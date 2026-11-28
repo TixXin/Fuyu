@@ -45,6 +45,7 @@ export type SlotName =
   | "island.overlay/v1"
   | "island.runner/v1"
   | "island.dev/v1"
+  | "side-dock.action/v1"
   | "settings.category/v1"
   | "settings.section/v1"
   | "settings.runner/v1"

@@ -136,7 +136,7 @@ declare module "cordis" {
     slots: {
       /**
        * Puts a component into a slot of the window this code runs in. The slot must be one of that window's
-       * (`island.*` in the island), or the plugin fails with `no-slot`. An item with the id of an existing one
+       * (`island.*` and `side-dock.*` in the island), or the plugin fails with `no-slot`. An item with the id of an existing one
        * replaces it until this plugin stops. Extra fields are the slot's metadata (see `SLOTS` in
        * `@fuyu/plugin-base/protocol`). Experimental until phase 5: the props a slot passes to the component.
        *
@@ -169,6 +169,13 @@ declare module "cordis" {
        * one `<svg>` with `currentColor`, taking `size`); without them Settings shows the plugin's name and a
        * puzzle piece. In a panel laid out by hand the box can be any size from the size's own cells up, so lay the
        * widget out from `width` and `height` rather than from `size` alone. A plugin adds at most 8 widgets.
+       *
+       * `side-dock.action/v1` puts a button on the quick strip of the side docks, after the strip's pages. Add it
+       * from the island code: that code also runs in each side dock window. The item's `component` is the icon (it
+       * gets `size` and `strokeWidth`, like a lucide icon), `label` names the button (a string or
+       * `{ "zh-CN": ..., en: ... }`, the plugin's `displayName` when left out) and `run({ edge })` is called with
+       * `"left"` or `"right"` when the button is clicked. The strip shows only in the three-stage side dock, at
+       * most 6 plugin buttons, 2 per plugin. Older versions of Fuyu have no such slot and fail with `no-slot`.
        */
       add(name: SlotName, item: { id: string; order?: number; component: unknown; [meta: string]: unknown }): () => Promise<void>;
     };

@@ -3,6 +3,7 @@ import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyle
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
+import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../i18n";
 import { sideDockEnabledSides, type SideDockEdge } from "../../lib/settings/sideDocks";
 import { useIslandPages } from "../../lib/settings/useIslandPages";
@@ -27,6 +28,8 @@ import "../island/slots/builtins";
 import { focusSideDock } from "./api";
 import { SideDockDrawerHeader } from "./SideDockDrawerHeader";
 import { renderSideDockIcon, sideDockPageLabel } from "./sideDockMeta";
+import { sideDockActionSlot } from "./sideDockActionSlot";
+import { SideDockActions } from "./SideDockActions";
 import { SideDockPageArrows } from "./SideDockPageArrows";
 import { SideDockRunners } from "./SideDockRunners";
 import { computeSideDockSurface } from "./sideDockSurfaceStyle";
@@ -64,7 +67,9 @@ export function SideDockWindow() {
 
   const enabledSides = useMemo(() => sideDockEnabledSides(sideDocks), [sideDocks]);
   const { features, dockPages, allEntries } = useSideDockPages(edge, settings, pageLayout, enabledSides);
-  const showStrip = sideDocks.stages === 3 && dockPages.length > 0;
+  const actions = useSlotEntries(sideDockActionSlot);
+  const stripCount = dockPages.length + actions.length;
+  const showStrip = sideDocks.stages === 3 && stripCount > 0;
 
   const {
     visualState,
@@ -84,7 +89,7 @@ export function SideDockWindow() {
     edge,
     sideDocks,
     saveSideDocks,
-    stripCount: dockPages.length,
+    stripCount,
     instantMotion,
   });
 
@@ -95,7 +100,7 @@ export function SideDockWindow() {
     [activePage, dockPages],
   );
 
-  const stripRailKey = `${visualState}|${currentEntry?.id ?? ""}|${sideDocks.stripStyle}|${sideDocks.density}|${dockPages.length}`;
+  const stripRailKey = `${visualState}|${currentEntry?.id ?? ""}|${sideDocks.stripStyle}|${sideDocks.density}|${stripCount}`;
   const stripRailRef = useSideDockPill(stripRef, "y", stripRailKey, instantMotion);
 
   const labelFor = useCallback(
@@ -376,6 +381,13 @@ export function SideDockWindow() {
                         </button>
                       );
                     })}
+                    <SideDockActions
+                      edge={edge}
+                      entries={actions}
+                      afterPages={dockPages.length > 0}
+                      showLabel={sideDocks.stripStyle === "label"}
+                      iconSize={sideDocks.density === "compact" ? 14 : 15}
+                    />
                   </div>
                 </nav>
               )}

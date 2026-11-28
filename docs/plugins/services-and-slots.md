@@ -75,6 +75,7 @@
 | `island.overlay/v1` | `island` | `list` | 1 | 无 | 悬浮岛下方的浮动气泡 / 消息横幅 |
 | `island.runner/v1` | `island` | `list` | 1 | 无 | 主窗口无界面常驻挂钩（事件监听、状态同步） |
 | `island.dev/v1` | `island` | `list` | 1（总上限 3） | 无 | 展开态顶部的演示 / 开发调试条 |
+| `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2 | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
@@ -130,6 +131,26 @@ ctx.slots.add("island.widget/v1", {
 - 面板可以「自己摆」：用户把框拉得比这一档的格子大，所以按 `width`、`height` 排版，不只看 `size`。
 - `icon` 要只画一个 `<svg>`、颜色用 `currentColor`、收 `size`：设置窗口不加载插件代码，岛把它画一次，把 SVG 文本报给设置。不写 `icon` 时设置里显示拼图块。
 - 一个插件最多 8 个组件。旧版本的浮屿不收第三方组件，登记时会抛 `forbidden`，想兼容旧版本就包一层 `try`，官方插件天气就是这样写的（`plugins/v3/official/weather/src/island.tsx`）。
+
+### 侧边翼快捷条的按钮（`side-dock.action/v1`）
+
+侧边翼窗口会运行插件的岛侧代码（插件的岛页面就是这样放进侧边翼的），所以在岛侧代码里注册；主岛不显示这一项。
+
+```ts
+ctx.slots.add("side-dock.action/v1", {
+  id: "quick-note",
+  label: { "zh-CN": "记一笔", en: "Quick note" },
+  component: NotebookPenIcon,
+  run: ({ edge }) => openQuickNote(edge),
+});
+```
+
+- `component` 是按钮的图标：收 `size`、`strokeWidth` 的组件（lucide 图标或自己的 SVG）。渲染出错时显示名字的第一个字。
+- `label`：字符串，或 `{ "zh-CN": "…", en: "…" }`，用作按钮的提示和读屏名；快捷条选了「图标 + 文字」时也显示在图标下面。不写时用插件的 `fuyu.displayName`。
+- `run({ edge })`：点按钮时调，`edge` 是 `"left"` 或 `"right"`，表示点的是哪一侧的侧边翼；可以返回 Promise，出错只记在控制台。按钮不会选中、不会打开抽屉，要显示界面就自己打开岛页面（`ctx.island.open(page)`）或独立窗口。
+- 只有三段式（把手 → 快捷条 → 抽屉）的侧边翼有快捷条；用户关了侧边翼或只用两段式时按钮不显示，插件照常运行。
+- 一个插件最多 2 个按钮，快捷条上一共最多 6 个，按 `order`、再按注册先后排。插件停用、卸载或出错停下时按钮随之撤掉。
+- 老版本的浮屿没有这个插槽，注册时抛 `no-slot`，想兼容就包一层 `try`。
 
 ### 插槽主题变量（`SLOT_THEME`）
 
