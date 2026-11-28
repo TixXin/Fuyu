@@ -13,11 +13,17 @@ export interface OfficialPluginMigration {
   registeredInYml: boolean;
 }
 
+export type LegacyMarketState = "switched" | "listed" | "unlisted" | "unknown";
+
 export interface LegacyV2Plugin {
   id: string;
   title: LocalizedPluginTitle | null;
   enabledInV2: boolean;
+  v3Id: string | null;
+  state: LegacyMarketState;
 }
+
+const LEGACY_MARKET_STATES: readonly LegacyMarketState[] = ["switched", "listed", "unlisted", "unknown"];
 
 export interface V2MigrationSnapshot {
   official: OfficialPluginMigration[];
@@ -67,10 +73,15 @@ function normalizeOther(value: unknown): LegacyV2Plugin | null {
   const raw = value as Record<string, unknown>;
   const id = typeof raw.id === "string" ? raw.id.trim() : "";
   if (!id) return null;
+  const v3Id = typeof raw.v3Id === "string" && raw.v3Id.trim() ? raw.v3Id.trim() : null;
+  const claimed = LEGACY_MARKET_STATES.find((state) => state === raw.state) ?? "unknown";
+  const state = v3Id === null && (claimed === "switched" || claimed === "listed") ? "unknown" : claimed;
   return {
     id,
     title: normalizeTitle(raw.title),
     enabledInV2: raw.enabledInV2 === true,
+    v3Id: state === "switched" || state === "listed" ? v3Id : null,
+    state,
   };
 }
 

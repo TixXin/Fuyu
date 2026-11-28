@@ -291,3 +291,80 @@ fn maps_legacy_focusd_system_monitor_alias_and_deduplicates_with_dev_id() {
     assert_eq!(cfg["barCpu"], false);
     assert_eq!(cfg["barMemory"], true);
 }
+
+#[test]
+fn derives_v3_names_only_from_github_scoped_v2_ids() {
+    use crate::plugin_kernel::v2_third_party::v3_candidate;
+    assert_eq!(v3_candidate("io.github.ShengLin1001.battery").as_deref(), Some("@shenglin1001/battery"));
+    assert_eq!(v3_candidate("com.github.someone.mcp-keeper").as_deref(), Some("@someone/mcp-keeper"));
+    assert_eq!(v3_candidate("io.github.someone.tools.clock").as_deref(), Some("@someone/clock"));
+    assert_eq!(v3_candidate("com.example.custom"), None);
+    assert_eq!(v3_candidate("io.github.someone"), None);
+    assert_eq!(v3_candidate("io.github.some/one.x"), None);
+}
+
+fn write_v2_folder_plugin(home: &std::path::Path, dir: &str, id: &str) {
+    let plugin_dir = home.join("plugins").join(dir);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(plugin_dir.join("fuyu-plugin.json"), json!({ "id": id, "name": dir }).to_string()).unwrap();
+}
+
+#[test]
+fn reports_third_party_plugins_against_the_cached_market_index() {
+    use crate::plugin_kernel::v2_third_party::LegacyMarketState;
+    let home = TempHome::new("third-party-market");
+    write_v2_folder_plugin(home.path(), "battery", "io.github.ShengLin1001.battery");
+    write_v2_folder_plugin(home.path(), "timesync", "io.github.shenglin1001.timesync");
+    write_v2_folder_plugin(home.path(), "gone", "io.github.shenglin1001.gone");
+    write_v2_folder_plugin(home.path(), "custom", "com.example.custom");
+
+    let pkg_dir = home.path().join("plugins-v3/packages/@shenglin1001/battery");
+    std::fs::create_dir_all(&pkg_dir).unwrap();
+    std::fs::write(pkg_dir.join("package.json"), json!({ "name": "@shenglin1001/battery", "version": "1.0.0" }).to_string()).unwrap();
+    std::fs::write(home.path().join("plugins-v3/plugins.yml"), "- id: \"@shenglin1001/battery\"\n  source: market\n").unwrap();
+
+    let state_of = |snapshot: &super::V2MigrationSnapshot, id: &str| {
+        let item = snapshot.other.iter().find(|item| item.id == id).unwrap();
+        (item.v3_id.clone(), item.state)
+    };
+
+    let before_index = migrate_and_scan(home.path());
+    assert_eq!(before_index.other.len(), 4);
+    assert_eq!(
+        state_of(&before_index, "io.github.ShengLin1001.battery"),
+        (Some("@shenglin1001/battery".to_owned()), LegacyMarketState::Switched)
+    );
+    assert_eq!(state_of(&before_index, "io.github.shenglin1001.timesync"), (None, LegacyMarketState::Unknown));
+    assert_eq!(state_of(&before_index, "com.example.custom"), (None, LegacyMarketState::Unknown));
+
+    let index_dir = home.path().join("plugins-v3/data/updater");
+    std::fs::create_dir_all(&index_dir).unwrap();
+    std::fs::write(
+        index_dir.join("index.v3.json"),
+        json!({
+            "format": 3,
+            "plugins": [
+                { "name": "@shenglin1001/battery", "versions": [] },
+                { "name": "@shenglin1001/timesync", "versions": [] },
+                { "name": "@someone-else/gone", "versions": [] }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let snapshot = migrate_and_scan(home.path());
+    assert_eq!(state_of(&snapshot, "io.github.ShengLin1001.battery").1, LegacyMarketState::Switched);
+    assert_eq!(
+        state_of(&snapshot, "io.github.shenglin1001.timesync"),
+        (Some("@shenglin1001/timesync".to_owned()), LegacyMarketState::Listed)
+    );
+    assert_eq!(state_of(&snapshot, "io.github.shenglin1001.gone"), (None, LegacyMarketState::Unlisted));
+    assert_eq!(state_of(&snapshot, "com.example.custom"), (None, LegacyMarketState::Unlisted));
+
+    std::fs::write(home.path().join("plugins-v3/plugins.yml"), "[]\n").unwrap();
+    assert_eq!(
+        state_of(&migrate_and_scan(home.path()), "io.github.ShengLin1001.battery"),
+        (Some("@shenglin1001/battery".to_owned()), LegacyMarketState::Listed)
+    );
+}
