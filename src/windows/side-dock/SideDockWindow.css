@@ -462,3 +462,11 @@
     width: var(--side-drawer-w);
   }
 }
+
+.side-dock-root .side-dock-drawer.island--appearance-liquidGlass.island--glass-active,
+.side-dock-root .side-dock-drawer.island--appearance-liquidGlass[data-glass-live] {
+  --glass-frost-alpha: min(0.95, max(var(--glass-intensity, 0.25), var(--glass-live-frost, 0)));
+  background: color-mix(in srgb, var(--island-background-color) calc(var(--glass-frost-alpha) * 100%), transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

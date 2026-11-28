@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { isMacOS } from "../../lib/platform";
 import { IslandGlassShader } from "./IslandGlassShader";
 import type { LiveBackdropState } from "./glassStatus";
-import { useGlassCapture } from "./useGlassCapture";
+import { useGlassCapture, type GlassCaptureSource } from "./useGlassCapture";
 import type { IslandGlassView } from "./useIslandGlass";
 import { useReducedTransparency } from "./useIslandGlassStatus";
 import { useWallpaperBackdrop } from "./useWallpaperBackdrop";
@@ -15,7 +15,7 @@ import "./IslandGlassWallpaper.css";
 const MAC_FAILED: LiveBackdropState = { state: "failed", reason: "unsupported" };
 const MAC_LIVE: LiveBackdropState = { state: "live" };
 
-export function IslandGlassLayer({ glass }: { glass?: IslandGlassView }) {
+export function IslandGlassLayer({ glass, captureSource }: { glass?: IslandGlassView; captureSource?: GlassCaptureSource }) {
   const [shaderFailed, setShaderFailed] = useState(false);
   const shader = glass?.shader === true && !shaderFailed;
   const fail = useCallback(() => setShaderFailed(true), []);
@@ -24,6 +24,7 @@ export function IslandGlassLayer({ glass }: { glass?: IslandGlassView }) {
   const choice = glass?.choice ?? "none";
   const captureEnabled = !isMacOS && choice === "native" && !transparencyOff;
   const captured = useGlassCapture({
+    source: captureSource,
     target: layer,
     enabled: captureEnabled,
     blur: glass?.blur ?? 0,

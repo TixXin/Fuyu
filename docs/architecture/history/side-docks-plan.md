@@ -1,8 +1,8 @@
 # 屏幕左右侧独立入口（侧边翼 / Side Docks）方案
 
-> 进度（2026-11-26）：Phase 0–2 已随 [C182](/docs/tasks/0-archive/C/C182.md) 合入；Phase 3（原生玻璃、`side-dock.action/v1` 插槽、回归页）是 [C187](/docs/tasks/C/C187.md)，做完后本文移到 `history/`。
+> 进度（2026-11-28）：已全部完成并归档。Phase 0–2 随 [C182](/docs/tasks/0-archive/C/C182.md) 合入；Phase 3（原生玻璃、`side-dock.action/v1` 插槽、回归页）随 [C187](/docs/tasks/0-archive/C/C187.md) 完成。
 >
-> 状态：**方向与 6 项问题已确认（2026-11-25，用户确认全部按推荐来）**；Phase 0 交互预览页：[side-docks-preview.html](../investigations/side-docks-preview.html)。参考用户提供的 MagIsland 磁吸岛侧边交互截图，结合浮屿当前主岛形态、侧边吸附（[island-docking-plan.md](history/island-docking-plan.md)）与插件平台第 3 版（[v3-everything-plugin.md](plugins/v3-everything-plugin.md)）起草。
+> 状态：**方向与 6 项问题已确认（2026-11-25，用户确认全部按推荐来）**；Phase 0 交互预览页：[side-docks-preview.html](../../investigations/side-docks-preview.html)。参考用户提供的 MagIsland 磁吸岛侧边交互截图，结合浮屿当前主岛形态、侧边吸附（[island-docking-plan.md](island-docking-plan.md)）与插件平台第 3 版（[v3-everything-plugin.md](../plugins/v3-everything-plugin.md)）起草。
 
 ## 1. 背景与要解决的问题
 
@@ -25,7 +25,7 @@
 
 ### 1.3 与现有「侧边吸附（C54.1）」的区别
 
-现有 [island-docking-plan.md](history/island-docking-plan.md) 里的左右侧抽屉，是把**唯一的主岛**整座搬到屏幕左/右边（顶边就没有岛了）。本方案则是**多入口并存**：顶部主岛照常负责强感知与实时状态，同时在屏幕左侧和/或右侧新增独立的**侧边翼（Side Dock）**入口，把顶岛里拥挤的 Tab 分流出来。
+现有 [island-docking-plan.md](island-docking-plan.md) 里的左右侧抽屉，是把**唯一的主岛**整座搬到屏幕左/右边（顶边就没有岛了）。本方案则是**多入口并存**：顶部主岛照常负责强感知与实时状态，同时在屏幕左侧和/或右侧新增独立的**侧边翼（Side Dock）**入口，把顶岛里拥挤的 Tab 分流出来。
 
 ---
 
@@ -97,7 +97,7 @@ stateDiagram-v2
 - **克制圆角与同心层级（用户确认：圆角降低）**：外框圆角默认降为 **`14px`**（可调 `6–22px`），内层卡片与输入框按同心原则自动取 `max(6px, r − 6px)`（默认 `8px`），整体视觉更利落、接近原生效率工具。
 - **导航去重可选**：在同时显示侧边快捷条时，支持开启**「隐藏抽屉顶部 Tab 栏，直接用侧边快捷条切页」**，为长列表多释放约 `44px` 纵向阅读高度。
 - **钉住常驻（Pin）**：页头提供图钉按钮，钉住后光标移开或点击外部桌面均不收起，方便一边对照待办/剪贴板/日历一边在主窗口工作。
-- **关闭与焦点**：沿用 [design/island.md](../design/island.md) 的不抢焦点原则；支持方向键 `← / →` 翻页、`Alt+1~9` 直达、`Esc` 由里往外退。
+- **关闭与焦点**：沿用 [design/island.md](../../design/island.md) 的不抢焦点原则；支持方向键 `← / →` 翻页、`Alt+1~9` 直达、`Esc` 由里往外退。
 
 ---
 
@@ -118,7 +118,7 @@ stateDiagram-v2
 
 ## 3.6 设置界面交互设计（可视化与拖拽）
 
-沿袭 [design/settings.md](../design/settings.md) 的「实时预览 + 缩略图选择卡 + 空间示意图」原则，不把侧边翼做成一堆枯燥的文本开关与滑块堆砌，而是围绕**直接操作（Direct Manipulation）**设计四块可视化工作台，嵌入「设置 → 岛屿布局」与「外观 → 位置与尺寸」：
+沿袭 [design/settings.md](../../design/settings.md) 的「实时预览 + 缩略图选择卡 + 空间示意图」原则，不把侧边翼做成一堆枯燥的文本开关与滑块堆砌，而是围绕**直接操作（Direct Manipulation）**设计四块可视化工作台，嵌入「设置 → 岛屿布局」与「外观 → 位置与尺寸」：
 
 1. **三停靠区空间拖拽画布（Spatial Layout Board）**
    - 按真实屏幕方位排布：**上方顶部主岛槽**、**左侧翼槽**、**右侧翼槽**，底部为**隐藏池**。
@@ -280,7 +280,7 @@ flowchart LR
 ### Phase 3：视觉精修与插件生态开放
 
 - 接入原生液态玻璃实时透出（Windows DXGI / macOS `NSVisualEffectView`）与一条轮廓反向圆弧；
-- 开放 `side-dock.action/v1` 插件插槽，补齐回归测试页与平台差异文档（[platforms.md](platforms.md)）。
+- 开放 `side-dock.action/v1` 插件插槽，补齐回归测试页与平台差异文档（[platforms.md](../platforms.md)）。
 
 ---
 

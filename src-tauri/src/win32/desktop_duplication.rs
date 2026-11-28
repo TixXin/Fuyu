@@ -31,6 +31,7 @@ const MAX_READ_WIDTH: u32 = 320;
 const MIN_READ_LEVEL: u32 = 2;
 const MAX_READ_LEVEL: u32 = 4;
 const WCA_EXCLUDED_FROM_DDA: u32 = 24;
+const KEPT_REGION_SIZES: usize = 3;
 
 pub(crate) type ScreenRect = (i32, i32, i32, i32);
 
@@ -80,7 +81,7 @@ pub(crate) struct Duplication {
     duplication: IDXGIOutputDuplication,
     pub(crate) monitor: ScreenRect,
     desktop: Option<ID3D11Texture2D>,
-    region: Option<RegionTextures>,
+    regions: Vec<RegionTextures>,
     metadata: Vec<u8>,
 }
 
@@ -159,7 +160,7 @@ impl Duplication {
                     duplication,
                     monitor,
                     desktop: None,
-                    region: None,
+                    regions: Vec::new(),
                     metadata: Vec::new(),
                 });
             }
@@ -304,7 +305,7 @@ impl Duplication {
     }
 
     fn region_textures(&mut self, size: (u32, u32)) -> windows::core::Result<RegionTextures> {
-        if let Some(textures) = self.region.as_ref().filter(|textures| textures.size == size) {
+        if let Some(textures) = self.regions.iter().find(|textures| textures.size == size) {
             return Ok(textures.clone());
         }
         let level = read_level(size.0);
@@ -350,7 +351,10 @@ impl Duplication {
             return Err(E_FAIL.into());
         };
         let textures = RegionTextures { size, level, mips, view, staging };
-        self.region = Some(textures.clone());
+        if self.regions.len() >= KEPT_REGION_SIZES {
+            self.regions.remove(0);
+        }
+        self.regions.push(textures.clone());
         Ok(textures)
     }
 }
