@@ -1,6 +1,6 @@
 # Windows 上窗口内容被裁掉：系统「文本大小」没算进窗口尺寸
 
-2026-11-23 排查。0.3.13-beta.2 有用户反馈所有窗口都显示不全。结论是推断出来的，还没在出问题的电脑上确认，确认方法见「先确认」。方案 A 已按任务 D122 实现，等 Windows 真机验证。
+2026-11-23 排查。0.3.13-beta.2 有用户反馈所有窗口都显示不全。结论是推断出来的，还没在出问题的电脑上确认，确认方法见「先确认」。方案 A 已按任务 D122 实现，2026-11-28 补了发糊的修正（见「补充」），等 Windows 真机验证。
 
 ## 现象
 
@@ -80,6 +80,25 @@ WebView2 画网页用的缩放（`RasterizationScale`）默认是「显示器缩
 - 窗口尺寸、定位、点击区域的代码都不动。
 - Mac 不受影响：WKWebView 不按系统文本大小缩放整页。
 - 不加设置项，不改 localStorage 和命令，对外契约没有变化。
+
+## 补充：只固定 RasterizationScale 会发糊（2026-11-28）
+
+方案 A 第一版（6d516f464，v0.3.13）把 `RasterizationScale` 直接设成显示器缩放。WebView2 团队在 [WebView2Feedback #3699](https://github.com/MicrosoftEdge/WebView2Feedback/issues/3699) 里说过：`RasterizationScale` 和「显示器缩放 × 文本大小」对不上时网页会稍微发糊，并建议用 `ZoomFactor` 抵消文本大小带来的放大。所以文本大小大于 100% 的电脑上，第一版不裁了，但字可能发虚。群反馈 FB-22（0.3.14）里设置窗口排版完整、文字发虚，和这条对得上，不过那位用户的文本大小没确认。
+
+改成：
+
+- `RasterizationScale` = 显示器缩放 × 文本大小，也就是 WebView2 自己期望的值；
+- `ZoomFactor` = 1 ÷ 文本大小，网页的 `devicePixelRatio` 和视口还是只含显示器缩放，窗口尺寸、定位、点击区域的代码照旧对得上；
+- 文本大小读注册表 `HKCU\Software\Microsoft\Accessibility` 的 `TextScaleFactor`（没有这一项或不在 100–225 之间按 100%），页面加载、`ScaleFactorChanged` 时重读；
+- 设 `ZoomFactor` 失败就退回第一版（只按显示器缩放设）；WebView2 运行时太旧、没有 `ICoreWebView2Controller3` 时，默认的缩放本来就含文本大小，单靠 `ZoomFactor` 也能抵消。
+
+文本大小是 100% 时两个值都和第一版一样。
+
+还要在 Windows 上看的：
+
+- 浮屿开着时改文本大小：`ShouldDetectMonitorScaleChanges` 已关，缩放不会自己变，界面应保持原样不裁；新的文本大小要到页面重载、换屏或重启才生效，在这之前可能稍糊。
+- `ZoomFactor` 是 Chromium 的页面缩放。`screen.availWidth` 这类屏幕尺寸在 Chromium 里不跟页面缩放，文本大小大于 100% 时可能和 `window.screenX`、视口差一个文本倍数；用到它的只有自定义面板编辑时算横向余量（`panelEditing.ts`），要实测编辑面板时岛不会贴到屏幕边外。
+- WebView2 按站点记住缩放，换页面后会恢复成该站点上次的值；所有窗口同源，`on_page_load` 的开始和完成两次都会重设。
 
 ## 风险
 
