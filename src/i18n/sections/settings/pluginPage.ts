@@ -174,7 +174,8 @@ export type SettingsPluginPageText = {
     ready: string;
     readyKept: string;
     getIt: string;
-    unavailable: string;
+    unlisted: string;
+    unknown: string;
     openMarket: string;
     dismiss: string;
   };
@@ -446,7 +447,8 @@ export const zhCN: SettingsPluginPageText = {
     ready: "新版在市场里",
     readyKept: "新版在市场里，设置已经备好",
     getIt: "去安装",
-    unavailable: "作者还没出新版，暂时用不了",
+    unlisted: "插件市场里没有对应的新版",
+    unknown: "旧版已停用，可以去插件市场找新版",
     openMarket: "去插件市场",
     dismiss: "知道了，不再提示",
   },
@@ -718,7 +720,8 @@ export const en: SettingsPluginPageText = {
     ready: "New version is in the market",
     readyKept: "New version is in the market; settings are ready",
     getIt: "Get it",
-    unavailable: "No new version from the author yet; unavailable for now",
+    unlisted: "No matching new version in the market",
+    unknown: "Old version retired; look for a new one in the market",
     openMarket: "Open market",
     dismiss: "Got it, don't show again",
   },

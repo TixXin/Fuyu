@@ -11,7 +11,17 @@ const STARTING: LiveBackdropState = { state: "starting" };
 const LIVE: LiveBackdropState = { state: "live" };
 const MAX_TRACK_MS = 1200;
 
-const sharedCapture = createGlassCaptureHub<GlassCaptureStart>(() => void stopGlassCapture().catch(() => {}));
+export type GlassCaptureSource = {
+  hub: ReturnType<typeof createGlassCaptureHub<GlassCaptureStart>>;
+  start: (channel: Channel<GlassCaptureData>, blur: number, saturation: number) => Promise<GlassCaptureStart>;
+  setOptions: (blur: number, saturation: number) => Promise<void>;
+};
+
+export const mainGlassCapture: GlassCaptureSource = {
+  hub: createGlassCaptureHub<GlassCaptureStart>(() => void stopGlassCapture().catch(() => {})),
+  start: startGlassCapture,
+  setOptions: setGlassCaptureOptions,
+};
 
 function viewBox(element: Element): ViewBox {
   const rect = element.getBoundingClientRect();
@@ -29,7 +39,9 @@ export function useGlassCapture({
   saturation,
   contrastGuard,
   islandBackground,
+  source = mainGlassCapture,
 }: {
+  source?: GlassCaptureSource;
   target: RefObject<HTMLElement | null>;
   enabled: boolean;
   blur: number;
@@ -125,10 +137,10 @@ export function useGlassCapture({
     island.addEventListener("transitionend", stopTracking);
     island.addEventListener("transitioncancel", stopTracking);
 
-    const capture = sharedCapture.join(onMessage, (deliver) => {
+    const capture = source.hub.join(onMessage, (deliver) => {
       const channel = new Channel<GlassCaptureData>();
       channel.onmessage = deliver;
-      return startGlassCapture(channel, options.current.blur, options.current.saturation);
+      return source.start(channel, options.current.blur, options.current.saturation);
     });
     void capture.started.then(
       (result) => {
@@ -151,12 +163,12 @@ export function useGlassCapture({
       setLive(STARTING);
       capture.leave();
     };
-  }, [enabled, target]);
+  }, [enabled, source, target]);
 
   useEffect(() => {
     if (!enabled || !isTauri()) return;
-    void setGlassCaptureOptions(blur, saturation).catch(() => {});
-  }, [enabled, blur, saturation, devicePixelRatio]);
+    void source.setOptions(blur, saturation).catch(() => {});
+  }, [enabled, source, blur, saturation, devicePixelRatio]);
 
   return enabled ? live : STARTING;
 }

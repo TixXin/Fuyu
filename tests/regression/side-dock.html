@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <title>侧边翼窗口检查</title>
+  <style>
+    html body { margin: 0; background: #20242c; font: 14px "Segoe UI", "Microsoft YaHei", sans-serif; color: #f1f0f6; }
+    main { display: grid; grid-template-columns: repeat(3, max-content); gap: 16px; padding: 16px; align-items: start; }
+    .sd-frame { position: relative; overflow: hidden; border-radius: 6px; transform: translateZ(0); background: linear-gradient(150deg, #1b3a7a, #2c64d8 55%, #f0c27a); }
+    .sd-frame h2 { position: absolute; left: 8px; top: 4px; margin: 0; font-size: 11px; font-weight: 500; opacity: 0.7; pointer-events: none; }
+    .sd-test-page { padding: 14px; font-size: 13px; line-height: 1.6; }
+    #results { max-width: 1400px; margin: 0 auto 24px; padding: 0 16px; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+  </style>
+  <main id="frames"></main>
+  <pre id="results" role="status">准备检查…</pre>
+  <script type="module" src="./side-dock.tsx"></script>
+</html>

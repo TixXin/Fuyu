@@ -51,7 +51,7 @@ export const CAPTURE = `(async () => {
     .replace(/blob:[^\\s"')]+/g, "blob:<url>");
   const unstableStyle = /^(transition|animation|will-change)(-|$)|^--(wave|timer)-/;
   const LIVE_TEXT = [".timer-panel__time", ".timer-chip__time", ".agent-session__elapsed"];
-  const MEASURED = ["island__page-pill", "clipboard-popup__spacer"];
+  const MEASURED = ["island__page-pill", "side-dock-drawer__tab-pill", "clipboard-popup__spacer"];
   const anchored = (el) => ["dialog", "menu", "tooltip", "listbox"].includes(el.getAttribute("role"));
   const measured = (el) => MEASURED.some((name) => el.classList.contains(name));
   const anchoredStyle = (value) => value.split("; ").map((d) => /^(left|top|right|bottom):\\s*-?[\\d.]+px$/.test(d) ? d.replace(/-?[\\d.]+px$/, "#px") : d).join("; ");

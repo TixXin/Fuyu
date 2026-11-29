@@ -30,7 +30,8 @@ export interface SlotHandle<Props extends object, Meta extends object> {
   items(group?: string): readonly SlotEntry<Props, Meta>[];
 }
 
-export type SlotIcon = ComponentType<{ size?: number | string; strokeWidth?: number | string; absoluteStrokeWidth?: boolean; className?: string }>;
+export type SlotIconProps = { size?: number | string; strokeWidth?: number | string; absoluteStrokeWidth?: boolean; className?: string };
+export type SlotIcon = ComponentType<SlotIconProps>;
 export type SlotWidth<Context = unknown> = number | ((context: Context) => number);
 
 export interface IslandPageMeta<Features = unknown, Page extends string = string> {
@@ -112,10 +113,23 @@ export interface PluginWindowViewMeta {
   title?: string;
 }
 
+export type SideDockActionProps = SlotIconProps;
+
+export interface SideDockActionMeta {
+  label?: SlotTitle | ((t: Translations) => string);
+  run: (context: { edge: "left" | "right" }) => void | Promise<void>;
+}
+
 const SLOT_NAMES = Object.keys(SLOTS) as SlotName[];
+const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island" };
+
+function homeOf(name: SlotName): SlotWindow {
+  const window = slotWindow(name) ?? "";
+  return SLOT_HOMES[window] ?? (window as SlotWindow);
+}
 
 function rulesOf(window: SlotWindow): Record<string, SlotRule> {
-  return Object.fromEntries(SLOT_NAMES.filter((name) => slotWindow(name) === window).map((name) => [name, SLOTS[name]]));
+  return Object.fromEntries(SLOT_NAMES.filter((name) => homeOf(name) === window).map((name) => [name, SLOTS[name]]));
 }
 
 const registries: Record<SlotWindow, SlotRegistry> = {
@@ -155,7 +169,7 @@ if (typeof window !== "undefined") {
 }
 
 export function slotWindowOf(name: SlotName): SlotWindow {
-  return slotWindow(name) as SlotWindow;
+  return homeOf(name);
 }
 
 export function defineSlot<Props extends object, Meta extends object = Record<never, never>>(name: SlotName, registry: SlotRegistry = windowSlots(slotWindowOf(name))): SlotHandle<Props, Meta> {

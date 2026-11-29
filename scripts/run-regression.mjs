@@ -36,6 +36,7 @@ export const PAGES = [
   "island-forms.html?test=1",
   "bottom-island.html?test=1",
   "side-island.html?test=1",
+  "side-dock.html?test=1",
   "tuck-hint.html?test=1",
   "island-resize.html?test=1",
   "page-arrows.html?test=1",

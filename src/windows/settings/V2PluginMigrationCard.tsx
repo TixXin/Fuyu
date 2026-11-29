@@ -57,12 +57,28 @@ export function V2PluginMigrationCard({ onOpenMarket }: { onOpenMarket?: (detail
               );
             })}
             {snapshot.other.map((item) => (
-              <li key={item.id} data-v2-other={item.id}>
+              <li key={item.id} data-v2-other={item.id} data-state={item.state}>
                 <span className="plugin-migration__name">
                   {resolveLegacyPluginTitle(item.title, item.id, locale)}
                   <small>{copy.oldPlugin}</small>
                 </span>
-                <span className="plugin-migration__state">{copy.unavailable}</span>
+                {item.state === "switched" ? (
+                  <span className="plugin-migration__state plugin-migration__state--ok">
+                    <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+                    {copy.switched}
+                  </span>
+                ) : item.state === "listed" && item.v3Id ? (
+                  <>
+                    <span className="plugin-migration__state">{copy.ready}</span>
+                    {onOpenMarket ? (
+                      <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" data-action="migration-get" onClick={() => onOpenMarket(item.v3Id ?? undefined)}>
+                        {copy.getIt}
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="plugin-migration__state">{item.state === "unlisted" ? copy.unlisted : copy.unknown}</span>
+                )}
               </li>
             ))}
           </ul>

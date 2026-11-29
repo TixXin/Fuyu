@@ -18,6 +18,7 @@ export type SideDockSurface = {
   isLight: boolean;
   isGlass: boolean;
   backgroundHex: string;
+  intensity: number;
   glassSettings: IslandSettings;
   style: CSSProperties;
 };
@@ -40,13 +41,12 @@ export function computeSideDockSurface(
         : CUSTOM_SOLID_DARK_BG;
   const opacityPct = followMain ? settings.opacity : isGlass ? sideDocks.surfaceOpacity : 98;
   const surfaceFill = hexToRgba(backgroundHex, opacityPct / 100);
-  const glassStrength = (followMain ? settings.glassIntensity : 68) / 100;
+  const intensity = followMain ? settings.glassIntensity : 68;
+  const glassStrength = intensity / 100;
   const panelBlurPx = Math.round(14 + glassStrength * 14);
-  const glassBackdrop = settings.glassBackdrop === "native" ? "wallpaper" : settings.glassBackdrop;
   const glassSettings: IslandSettings = {
     ...settings,
     appearanceMode: isGlass ? "liquidGlass" : "classic",
-    glassBackdrop,
     opacity: opacityPct,
     islandBackgroundColor: backgroundHex,
   };
@@ -90,5 +90,5 @@ export function computeSideDockSurface(
     "--side-drawer-h": `${sideDocks.drawerHeight}px`,
   } as CSSProperties;
 
-  return { isLight, isGlass, backgroundHex, glassSettings, style };
+  return { isLight, isGlass, backgroundHex, intensity, glassSettings, style };
 }

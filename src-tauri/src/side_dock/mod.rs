@@ -1,4 +1,7 @@
 pub(crate) mod geometry;
+pub(crate) mod glass;
+#[cfg(target_os = "macos")]
+mod glass_macos;
 
 use serde::Serialize;
 use std::{
@@ -478,6 +481,10 @@ macro_rules! tauri_commands {
             crate::side_dock::focus_side_dock,
             crate::side_dock::request_side_dock_page,
             crate::side_dock::preview_side_dock,
+            crate::side_dock::glass::sync_side_dock_glass,
+            crate::side_dock::glass::start_side_dock_glass_capture,
+            crate::side_dock::glass::set_side_dock_glass_capture_options,
+            crate::side_dock::glass::stop_side_dock_glass_capture,
         ] $($rest);*)
     };
 }

@@ -12,6 +12,7 @@ import type { PluginHostView, PluginStatus } from "../../src/windows/settings/us
 import type { BarUsageView } from "../../src/windows/settings/usePluginBarUsage";
 import { BAR, BAR_OPEN, ON_BAR, checkBarUsage } from "./pluginPageBar";
 import { checkRoster } from "./pluginPageRoster";
+import { checkMigration } from "./pluginPageMigration";
 import type { PluginDetailRequest } from "../../src/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../src/windows/settings/PluginsSettingsPage");
@@ -323,10 +324,7 @@ try {
   market.revokeOnEnable = null;
   check(row("revocation", "@me/gadget")?.querySelector(".plugin-row__switch[data-error]")?.getAttribute("title")?.includes(REASON.shady[locale]), "If turning a plugin on is refused as revoked, the switch gives the market's reason");
 
-  check(within("migration", "[data-banner='migration']")?.querySelector("[data-v2-official='dev.focusd.countdown'] [data-action='migration-get']"), "Migration: old official plugins not yet installed offer an install button");
-  await click(within("migration", "[data-action='migration-get']"));
-  check(opened.includes("migration:pluginMarket") && takeMarketViewRequest()?.detail === "@fuyu/countdown", "which opens that plugin in the market");
-  check(!within("normal", "[data-banner='migration']"), "The migration card only shows while it is pending");
+  await checkMigration({ check, click, within, opened, takeMarketViewRequest, text: t.migration });
 
   check(within("nodeDl", "[data-banner='runtime-downloading'] [role='progressbar']")?.getAttribute("aria-valuenow") === "40" && within("nodeDl", ".plugin-row--skeleton"), "Runtime downloading: a banner shows the progress above the loading list");
   check(within("nodeFail", "[data-banner='runtime-failed']")?.textContent!.includes("all 3 download sources failed") && !within("nodeFail", ".plugin-row--skeleton"), "Runtime failed: the banner says why and the loading list is gone");

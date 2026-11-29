@@ -15,6 +15,7 @@ mod safe_mode;
 mod secrets;
 mod v2_builtins;
 pub(crate) mod v2_migration;
+mod v2_third_party;
 pub(crate) mod worker;
 
 use std::{

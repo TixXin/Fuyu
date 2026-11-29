@@ -4125,7 +4125,7 @@
         "title": "Device batteries on the Fuyu panel",
         "description": "Keeps the battery of connected devices on the Fuyu panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
       },
-      "since": "next"
+      "since": "0.3.15-beta.2"
     },
     {
       "page": "behaviorAlerts",

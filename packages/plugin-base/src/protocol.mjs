@@ -54,6 +54,7 @@ export const SLOTS = {
   "island.overlay/v1": { kind: "list", perPlugin: 1, meta: [] },
   "island.runner/v1": { kind: "list", perPlugin: 1, meta: [] },
   "island.dev/v1": { kind: "list", max: 3, perPlugin: 1, meta: [] },
+  "side-dock.action/v1": { kind: "list", max: 6, perPlugin: 2, meta: ["label", "run"] },
   "settings.category/v1": { kind: "list", perPlugin: 2, meta: ["group", "icon", "tabs", "available", "feature", "aliases"] },
   "settings.section/v1": { kind: "list", perPlugin: 4, groupBy: "category", meta: ["category"] },
   "settings.runner/v1": { kind: "list", perPlugin: 1, meta: [] },

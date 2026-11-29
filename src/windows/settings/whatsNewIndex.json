@@ -279,7 +279,7 @@
     },
     {
       "page": "behaviorAlerts",
-      "since": "next",
+      "since": "0.3.15-beta.2",
       "zh-CN": {
         "group": "在小岛上提示",
         "title": "外设电量放到 Fuyu 面板"

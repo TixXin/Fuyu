@@ -1,6 +1,9 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri, type Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { SideDockEdge } from "../../lib/settings/sideDocks";
+import type { GlassCaptureStart } from "../island/api";
+import type { NativeGlassState } from "../island/types";
+import type { GlassCaptureData } from "../island/glassCaptureHub";
 
 export const SIDE_DOCK_OPEN_PAGE_EVENT = "side-dock-open-page";
 export const SIDE_DOCK_HOVER_EVENT = "side-dock-hover";
@@ -117,4 +120,38 @@ export async function listenSideDockPreview(
       onPreview(event.payload.open);
     }
   });
+}
+
+export type SideDockGlassFrame = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  radius: number;
+  attached: SideDockEdge | null;
+  squircle: boolean;
+  light: boolean;
+  tint: [number, number, number];
+  intensity: number;
+};
+
+export function syncSideDockGlass(edge: SideDockEdge, frame: SideDockGlassFrame | null): Promise<NativeGlassState> {
+  return invoke<NativeGlassState>("sync_side_dock_glass", { edge, frame });
+}
+
+export function startSideDockGlassCapture(
+  edge: SideDockEdge,
+  onFrame: Channel<GlassCaptureData>,
+  blur: number,
+  saturation: number,
+): Promise<GlassCaptureStart> {
+  return invoke<GlassCaptureStart>("start_side_dock_glass_capture", { edge, onFrame, blur, saturation });
+}
+
+export function setSideDockGlassCaptureOptions(edge: SideDockEdge, blur: number, saturation: number): Promise<void> {
+  return invoke<void>("set_side_dock_glass_capture_options", { edge, blur, saturation });
+}
+
+export function stopSideDockGlassCapture(edge: SideDockEdge): Promise<void> {
+  return invoke<void>("stop_side_dock_glass_capture", { edge });
 }

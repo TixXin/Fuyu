@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{builtins_file, v2_builtins};
+use super::{
+    builtins_file, v2_builtins,
+    v2_third_party::{self, LegacyMarketState},
+};
 use crate::user_error::UserError;
 
 pub(crate) const CHANGED_EVENT: &str = "v2-plugin-migration-changed";
@@ -19,7 +22,6 @@ const V2_MANIFEST_LEGACY: &str = "focusd-plugin.json";
 const V2_MANIFEST_CURRENT: &str = "fuyu-plugin.json";
 const V3_DIR: &str = "plugins-v3";
 const V3_CONFIG_FILE: &str = "plugins.yml";
-const V3_PACKAGES_DIR: &str = "packages";
 const V3_DATA_DIR: &str = "data";
 const PLUGIN_CONFIG_FILE: &str = "config.json";
 const RECORD_FILE: &str = "v2-plugins-migration.json";
@@ -134,6 +136,8 @@ pub(crate) struct LegacyV2Plugin {
     pub(crate) id: String,
     pub(crate) title: Option<LocalizedTitle>,
     pub(crate) enabled_in_v2: bool,
+    pub(crate) v3_id: Option<String>,
+    pub(crate) state: LegacyMarketState,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -446,15 +450,6 @@ pub(crate) fn append_market_entry(text: &str, v3_id: &str, disabled: bool) -> Re
     }
 }
 
-fn is_v3_package_installed(v3_dir: &Path, slug: &str, v3_id: &str) -> bool {
-    let manifest_path = v3_dir.join(V3_PACKAGES_DIR).join("@fuyu").join(slug).join("package.json");
-    let Ok(text) = std::fs::read_to_string(manifest_path) else { return false };
-    serde_json::from_str::<Value>(&text)
-        .ok()
-        .and_then(|pkg| pkg.get("name").and_then(Value::as_str).map(|name| name == v3_id))
-        .unwrap_or(false)
-}
-
 fn migrate_official_config(v3_dir: &Path, mapping: &OfficialMapping, settings: &Map<String, Value>) -> Result<bool, String> {
     let Some(builder) = mapping.build_config else { return Ok(false) };
     let Some(mapped) = builder(settings) else { return Ok(false) };
@@ -514,7 +509,7 @@ pub(crate) fn migrate_and_scan(home: &Path) -> V2MigrationSnapshot {
                 }
             }
         }
-        let installed = is_v3_package_installed(&v3_dir, mapping.slug, mapping.v3_id);
+        let installed = v2_third_party::is_package_installed(&v3_dir, mapping.v3_id);
         if installed && !record.yml_guided.contains(v2_id) {
             match guide_yml_entry(&yml_file, mapping.v3_id, !info.enabled) {
                 Ok(_) => {
@@ -535,12 +530,13 @@ pub(crate) fn migrate_and_scan(home: &Path) -> V2MigrationSnapshot {
     }
 
     let yml_text = std::fs::read_to_string(&yml_file).unwrap_or_default();
+    let market = v2_third_party::read_market_names(&v3_dir);
     let mut official = Vec::new();
     let mut other = Vec::new();
 
     for (v2_id, info) in &discovered {
         if let Some(mapping) = find_official(v2_id) {
-            let installed_in_v3 = is_v3_package_installed(&v3_dir, mapping.slug, mapping.v3_id);
+            let installed_in_v3 = v2_third_party::is_package_installed(&v3_dir, mapping.v3_id);
             let registered_in_yml = yml_contains_id(&yml_text, mapping.v3_id);
             official.push(OfficialPluginMigration {
                 v2_id: v2_id.clone(),
@@ -552,10 +548,13 @@ pub(crate) fn migrate_and_scan(home: &Path) -> V2MigrationSnapshot {
                 registered_in_yml,
             });
         } else {
+            let (v3_id, state) = v2_third_party::classify(&v3_dir, &yml_text, market.as_ref(), v2_id);
             other.push(LegacyV2Plugin {
                 id: v2_id.clone(),
                 title: info.title.clone(),
                 enabled_in_v2: info.enabled,
+                v3_id,
+                state,
             });
         }
     }

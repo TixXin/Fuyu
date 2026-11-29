@@ -3238,7 +3238,33 @@
                   去安装
                 </button>
               </li>
-              <li data-v2-other="com.example.custom">
+              <li data-state="switched" data-v2-other="io.github.someone.battery">
+                <span class="plugin-migration__name">
+                  电量
+                  <small>
+                    旧版插件
+                  </small>
+                </span>
+                <span class="plugin-migration__state plugin-migration__state--ok">
+                  <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  已换成新版
+                </span>
+              </li>
+              <li data-state="listed" data-v2-other="io.github.someone.timesync">
+                <span class="plugin-migration__name">
+                  对时
+                  <small>
+                    旧版插件
+                  </small>
+                </span>
+                <span class="plugin-migration__state">
+                  新版在市场里
+                </span>
+                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="migration-get" type="button">
+                  去安装
+                </button>
+              </li>
+              <li data-state="unlisted" data-v2-other="com.example.custom">
                 <span class="plugin-migration__name">
                   自定义小插件
                   <small>
@@ -3246,7 +3272,7 @@
                   </small>
                 </span>
                 <span class="plugin-migration__state">
-                  作者还没出新版，暂时用不了
+                  插件市场里没有对应的新版
                 </span>
               </li>
             </ul>

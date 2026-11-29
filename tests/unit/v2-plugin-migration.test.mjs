@@ -60,3 +60,30 @@ test("normalizeV2MigrationSnapshot parses official mappings, legacy plugins, and
   assert.equal(resolveLegacyPluginTitle(snapshot.other[0].title, snapshot.other[0].id, "en"), "Custom plugin");
   assert.equal(resolveLegacyPluginTitle(null, "com.example.custom", "en"), "com.example.custom");
 });
+
+test("normalizeV2MigrationSnapshot keeps the market state of third-party old plugins and drops ids it cannot act on", () => {
+  const snapshot = normalizeV2MigrationSnapshot({
+    official: [],
+    other: [
+      { id: "io.github.someone.battery", v3Id: "@someone/battery", state: "switched" },
+      { id: "io.github.someone.timesync", v3Id: " @someone/timesync ", state: "listed" },
+      { id: "io.github.someone.orphan", v3Id: null, state: "listed" },
+      { id: "com.example.custom", v3Id: "@someone/stray", state: "unlisted" },
+      { id: "com.example.older-host" },
+      { id: "com.example.weird", state: "bogus" },
+    ],
+    islandPending: false,
+    settingsPending: true,
+  });
+  assert.deepEqual(
+    snapshot.other.map((item) => [item.id, item.v3Id, item.state]),
+    [
+      ["io.github.someone.battery", "@someone/battery", "switched"],
+      ["io.github.someone.timesync", "@someone/timesync", "listed"],
+      ["io.github.someone.orphan", null, "unknown"],
+      ["com.example.custom", null, "unlisted"],
+      ["com.example.older-host", null, "unknown"],
+      ["com.example.weird", null, "unknown"],
+    ],
+  );
+});

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::Cursor;
 
 use image::{ImageBuffer, ImageFormat, Rgba};
@@ -135,7 +136,6 @@ define_class!(
 );
 
 struct MountedGlass {
-    window_number: isize,
     host: Retained<IslandGlassHostView>,
     visual: Retained<NSVisualEffectView>,
     glass: Option<Retained<NSView>>,
@@ -145,7 +145,7 @@ struct MountedGlass {
 }
 
 thread_local! {
-    static MOUNTED: RefCell<Option<MountedGlass>> = const { RefCell::new(None) };
+    static MOUNTED: RefCell<HashMap<isize, MountedGlass>> = RefCell::new(HashMap::new());
 }
 
 pub fn has_glass_effect_view() -> bool {
@@ -422,14 +422,12 @@ fn ensure_mounted(window: &NSWindow, mtm: MainThreadMarker) -> Option<()> {
     let window_number = window.windowNumber();
     let content_view = window.contentView()?;
     MOUNTED.with(|slot| {
-        let mut borrow = slot.borrow_mut();
-        let reuse = borrow.as_ref().is_some_and(|item| {
-            item.window_number == window_number && unsafe { item.host.superview() }.is_some()
-        });
-        if reuse {
+        let mut mounted = slot.borrow_mut();
+        mounted.retain(|number, item| *number == window_number || unsafe { item.host.superview() }.is_some());
+        if mounted.get(&window_number).is_some_and(|item| unsafe { item.host.superview() }.is_some()) {
             return Some(());
         }
-        if let Some(previous) = borrow.take() {
+        if let Some(previous) = mounted.remove(&window_number) {
             previous.host.removeFromSuperview();
         }
         let zero = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
@@ -456,8 +454,7 @@ fn ensure_mounted(window: &NSWindow, mtm: MainThreadMarker) -> Option<()> {
             content_view.addSubview(&host);
         }
 
-        *borrow = Some(MountedGlass {
-            window_number,
+        mounted.insert(window_number, MountedGlass {
             host,
             visual,
             glass,
@@ -484,8 +481,9 @@ pub fn sync_window_ptr(
 pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThreadMarker) -> NativeGlassDecision {
     let decision = choose_backend(spec, should_reduce_transparency(), has_glass_effect_view());
     if matches!(decision, NativeGlassDecision::Disabled | NativeGlassDecision::CssFallback) {
+        let window_number = window.windowNumber();
         MOUNTED.with(|slot| {
-            if let Some(mounted) = slot.borrow_mut().as_mut() {
+            if let Some(mounted) = slot.borrow_mut().get_mut(&window_number) {
                 mounted.host.setHidden(true);
                 mounted.visual.setHidden(true);
                 mounted.visual_visible = false;
@@ -516,10 +514,11 @@ pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThr
         NSSize::new(effect_box.width, effect_box.height),
     );
     let backing_scale = window.backingScaleFactor();
+    let window_number = window.windowNumber();
 
     MOUNTED.with(|slot| {
         let mut borrow = slot.borrow_mut();
-        let Some(mounted) = borrow.as_mut() else {
+        let Some(mounted) = borrow.get_mut(&window_number) else {
             return NativeGlassDecision::CssFallback;
         };
         mounted.host.setFrame(host_frame);

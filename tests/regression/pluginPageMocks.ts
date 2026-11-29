@@ -30,7 +30,11 @@ const migration = () => ({
     { v2Id: "dev.focusd.weather", v3Id: "@fuyu/weather", title: { "zh-CN": "天气", en: "Weather" }, enabledInV2: true, configMigrated: true, installedInV3: true, registeredInYml: true },
     { v2Id: "dev.focusd.countdown", v3Id: "@fuyu/countdown", title: { "zh-CN": "倒数日", en: "Countdown" }, enabledInV2: true, configMigrated: false, installedInV3: false, registeredInYml: false },
   ],
-  other: [{ id: "com.example.custom", title: { "zh-CN": "自定义小插件", en: "Custom gadget" }, enabledInV2: true }],
+  other: [
+    { id: "io.github.someone.battery", title: { "zh-CN": "电量", en: "Battery" }, enabledInV2: true, v3Id: "@someone/battery", state: "switched" },
+    { id: "io.github.someone.timesync", title: { "zh-CN": "对时", en: "Time sync" }, enabledInV2: true, v3Id: "@someone/timesync", state: "listed" },
+    { id: "com.example.custom", title: { "zh-CN": "自定义小插件", en: "Custom gadget" }, enabledInV2: true, v3Id: null, state: "unlisted" },
+  ],
   islandPending: false,
   settingsPending: ipc.migrationPending,
 });
