@@ -268,6 +268,35 @@
   line-height: 1.5;
 }
 
+.whats-new__release {
+  display: grid;
+  gap: 10px;
+}
+
+.whats-new__release + .whats-new__release {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-white-a08);
+}
+
+.whats-new__release-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.whats-new__release-version {
+  color: var(--color-accent);
+}
+
+.whats-new__release-date {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .whats-new__empty-box {
   padding: 20px 14px;
   text-align: center;

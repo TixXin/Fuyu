@@ -15,7 +15,8 @@
    - **准备就绪（`release`）**：汇总当前形态、动效与已启能力数 + 开机启动 + **按需进阶配置中心（`EXTENSION_REGISTRY`）**（AI Agent 配置、推荐插件套装、邮箱、全部设置）。
 2. **版本更新引导（`WHATS_NEW_REGISTRY`）**
    - **版本说明（`whatsNewNotes`）**：顶部为带水母徽标、版本号徽章、升级跨度与主题/条数统计的 Hero 舞台，下方通过 `releaseShowcase.ts` 自动按主题解析打包的本地中英文 Release Notes（`BUNDLED_RELEASES` + `historyNoteLines`），呈现可点击筛选的分类标签栏、双栏 Bento 特性卡片网格（按冒号拆出粗体标题与说明），并为匹配主题提供「真岛试看」一键联动真岛演示；底部可跳转设置查看完整版本历史。
-   - **多形态体验（`whatsNewForms`）**：复用的真实真岛形态选择器 + 左右侧翼一键分流体验卡，让升级用户直接试玩多形态停靠与侧翼分流。
+     - **跨版本升级**：`whatsNewSpan.ts` 的 `resolveGuideSpan` 取上次看过的版本（`fuyu-onboarding-guide-version`）之后、到当前版本为止的全部打包说明，从新到旧最多 6 版；跨度里有正式版时不再列它自己的测试版（正式版说明已合并各测试版）。多于一版时标签栏换成按版本筛选，每版带版本号和发布日期分段。没有上次版本时只显示当前这一版。
+   - **新设置与试玩（`whatsNewForms`）**：按版本变。用 `whatsNewIndex.json` 列出跨度内（上次版本之后到当前版本，`since: "next"` 不算）新加的设置，按设置页分组，过滤掉本平台没有的页，「去设置里看看」打开设置窗口（设置里这些行带 NEW）。这几版的说明提到形态才放形态选择器、提到侧边翼才放左右侧翼分流卡（`spanTouches`）；跨度内没有新设置时退回原来的形态选择器 + 侧翼分流卡。
 3. **进阶配置工作区（`AGENT_SETUP_REGISTRY`）**
    - 从收尾页点「配置 AI Agent 与手机推送」进入宽卡片无黑幕工作区，串起可视化 5 布局 `AgentCardsAct`、`AgentConnectAct`（SSH / 钩子 / 回复标记）和 5 步 `PushAct`（cc-connect 手机推送）。
 
@@ -41,5 +42,5 @@
 
 ## 回归页与单测
 
-- 单元测试：`tests/unit/onboarding-flow.test.mjs`、`tests/unit/onboarding-placement.test.mjs`、`tests/unit/onboarding-personas.test.mjs`。
-- 回归页：`tests/regression/onboarding.html`（`?act=1-5`、`?locale=en`、`?light=1`、`?open=1`、`?test=1`）与 `tests/regression/onboarding-push.html`。
+- 单元测试：`tests/unit/onboarding-flow.test.mjs`、`tests/unit/onboarding-whats-new-span.test.mjs`、`tests/unit/onboarding-placement.test.mjs`、`tests/unit/onboarding-personas.test.mjs`。
+- 回归页：`tests/regression/onboarding.html`（`?act=1-5`、`?locale=en`、`?light=1`、`?open=1`、`?test=1`；`?mode=whatsNew&version=<当前>&from=<上次>` 手动看更新引导）与 `tests/regression/onboarding-push.html`。

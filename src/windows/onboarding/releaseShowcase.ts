@@ -32,7 +32,7 @@ const INLINE_SECTION_HEADING = /^(修复|问题修复|改进|优化|其他|新�
 export function classifyReleaseTheme(heading: string): ReleaseSectionTheme {
   const text = heading.toLowerCase();
   if (/水母|jellyfish/.test(text)) return "jellyfish";
-  if (/侧翼|分流|side.?dock|wing/.test(text)) return "wing";
+  if (/侧边?翼|分流|side.?dock|wing/.test(text)) return "wing";
   if (/agent|代理|claude|codex|antigravity|额度|审批|通知/.test(text)) return "agent";
   if (/面板|翻页|组件|刘海|panel|widget|layout|布局|notch/.test(text)) return "panel";
   if (/外观|样式|字体|主题|玻璃|形态|theme|font|glass|appearance|form/.test(text)) return "appearance";
