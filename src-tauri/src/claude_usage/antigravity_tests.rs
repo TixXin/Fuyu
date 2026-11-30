@@ -32,6 +32,10 @@ fn parses_quota_summary_buckets_and_plan() {
 
     let status = r#"{"userStatus":{"planStatus":{"planInfo":{"planName":"Pro"}}}}"#;
     assert_eq!(parse_user_plan(status).as_deref(), Some("Pro"));
+    let ultra = r#"{"userStatus":{"userTier":{"name":"Google AI Ultra"},"planStatus":{"planInfo":{"planName":"Pro","teamsTier":"TEAMS_TIER_PRO"}}}}"#;
+    assert_eq!(parse_user_plan(ultra).as_deref(), Some("Google AI Ultra"));
+    let blank_tier = r#"{"userStatus":{"userTier":{"name":"  "},"planStatus":{"planInfo":{"planName":"Pro"}}}}"#;
+    assert_eq!(parse_user_plan(blank_tier).as_deref(), Some("Pro"));
     assert!(parse_quota_summary(r#"{"unexpected":true}"#).is_none());
     assert!(parse_quota_summary("<html>404</html>").is_none());
 }
