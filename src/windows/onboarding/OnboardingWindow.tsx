@@ -361,7 +361,7 @@ export function OnboardingWindow() {
               <WhatsNewNotesAct fromVersion={launch.fromVersion} onLeaveForSettings={leaveForSettings} onDemoScene={director.selectScene} />
             )}
             {currentStep.id === "whatsNewForms" && (
-              <WhatsNewFormsAct settings={settings} onSettingsChange={setSettings} onUserInteract={director.claimUserControl} onLeaveForSettings={leaveForSettings} onWingsPreview={director.setWingsPreview} />
+              <WhatsNewFormsAct fromVersion={launch.fromVersion} settings={settings} onSettingsChange={setSettings} onUserInteract={director.claimUserControl} onLeaveForSettings={leaveForSettings} onWingsPreview={director.setWingsPreview} />
             )}
             {currentStep.id === "agentCards" && <AgentCardsAct settings={settings} onSettingsChange={setSettings} />}
             {currentStep.id === "agentConnect" && <AgentConnectAct settings={settings} onSettingsChange={setSettings} />}

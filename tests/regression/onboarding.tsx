@@ -44,6 +44,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 const commands: { command: string; args: Record<string, unknown> }[] = [];
 let clipboard: Record<string, unknown> = { enabled: true, winV: false, shortcut: "Ctrl+Shift+W", shortcutEnabled: true };
 let launchAtStartup = false;
+let appVersion = "0.3.14-beta.1";
 let marker = false;
 let shelfItems: { id: string; addedAt: number }[] = [{ id: "earlier", addedAt: 1 }];
 let builtins: BuiltinPlugin[] = catalog.plugins.map(({ id, kind }) => ({
@@ -58,7 +59,7 @@ mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   commands.push({ command, args });
   switch (command) {
-    case "plugin:app|version": return "0.3.14-beta.1";
+    case "plugin:app|version": return appVersion;
     case "get_island_edge": return "top";
     case "get_island_taskbar": return { docked: false, placed: false, light: false };
     case "get_taskbar_layout": return [{ edge: "bottom" }];
@@ -151,7 +152,8 @@ const welcome = () => JSON.parse(localStorage.getItem("fuyu-onboarding-welcome")
 const director = () => JSON.parse(localStorage.getItem("fuyu-onboarding-director") ?? "{}") as { action?: string; page?: string };
 
 if (!automated) {
-  if (query.get("mode") === "whatsNew") setOnboardingLaunchMode("whatsNew", "0.3.13");
+  appVersion = query.get("version") ?? appVersion;
+  if (query.get("mode") === "whatsNew") setOnboardingLaunchMode("whatsNew", query.get("from") ?? "0.3.13");
   mount();
   setTimeout(() => void emit("onboarding-island", query.has("open") ? open : closed), 300);
   const target = Number(query.get("act") ?? 1);
@@ -350,6 +352,30 @@ if (!automated) {
     if (whatsNewImg) whatsNewImg.src = SAMPLE_QR;
     await press("下一步");
     check(title() === "在真岛上试试新形态与左右侧翼" && document.querySelectorAll("[data-island-form]").length === 7, "Second What's New act lets upgraded users try live island forms and side-dock split");
+
+    await act(async () => { whatsNewRoot.unmount(); });
+    appVersion = "0.3.15-beta.2";
+    setOnboardingLaunchMode("whatsNew", "0.3.14");
+    const spanRoot = createRoot(document.getElementById("root")!);
+    await act(async () => { spanRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
+    await placeIsland(closed);
+    const shown = () => [...document.querySelectorAll<HTMLElement>("[data-whats-new-release]")].map((node) => node.dataset.whatsNewRelease).join();
+    await until(() => shown() !== "");
+    check(shown() === "0.3.15-beta.2,0.3.15-beta.1", "Upgrading across versions lists every release since the last one seen, newest first");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-whats-new-tab="0.3.15-beta.1"]')!.click(); });
+    check(shown() === "0.3.15-beta.1", "A version tab narrows the notes to that one release");
+    check(Boolean(document.querySelector(".whats-new__next-hint")?.textContent?.includes("新加的")), "The footer points to the new settings on the next act");
+    await press("下一步");
+    await until(() => Boolean(document.querySelector("[data-whats-new-page]")));
+    const pages = [...document.querySelectorAll<HTMLElement>("[data-whats-new-page]")].map((node) => node.dataset.whatsNewPage).sort().join();
+    check(title() === "设置里新加了这些" && pages === "behavior,behaviorAlerts,islandPanel", "The second act lists the settings added since the last version seen, by settings page");
+    check(Boolean(document.querySelector(".side-dock-split")) && !document.querySelector("[data-island-form]"), "It offers the side-dock card because these notes change the wings, and leaves out the form picker they do not touch");
+    const spanImg = document.querySelector<HTMLImageElement>(".wechat-corner__qr img");
+    if (spanImg) spanImg.src = SAMPLE_QR;
+    const beforeOpen = opens();
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="whats-new-open-settings"]')!.click(); });
+    await wait(20);
+    check(opens() === beforeOpen + 1, "Open Settings on the new settings list opens the settings window");
 
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {

@@ -147,7 +147,10 @@ export type OnboardingText = {
     upgradedFrom: (from: string, to: string) => string;
     releasedAt: (date: string) => string;
     stats: (sections: number, items: number) => string;
+    spanStats: (versions: number, items: number) => string;
     lead: string;
+    spanLead: string;
+    allVersions: string;
     tabsLabel: string;
     allHighlights: string;
     autoGroups: {
@@ -160,11 +163,17 @@ export type OnboardingText = {
     };
     tryLive: string;
     nextFormsHint: string;
+    nextSettingsHint: (count: number) => string;
     loading: string;
     empty: string;
     openHistory: string;
     formsTitle: string;
     formsLead: string;
+    settingsTitle: string;
+    settingsLead: (from: string | null) => string;
+    settingsListLabel: string;
+    openSettings: string;
+    tryChanged: string;
     finish: string;
   };
   push: OnboardingPushText;
@@ -257,7 +266,7 @@ export const zhCN: OnboardingText = {
   },
   whatsNewStages: {
     whatsNewNotes: "版本说明",
-    whatsNewForms: "多形态体验",
+    whatsNewForms: "新设置与试玩",
   },
   setupStages: {
     agentCards: "会话样式",
@@ -467,7 +476,10 @@ export const zhCN: OnboardingText = {
     upgradedFrom: (from, to) => `已从 v${from.replace(/^v/i, "")} 升级至 v${to.replace(/^v/i, "")}`,
     releasedAt: (date) => `发布于 ${date}`,
     stats: (sections, items) => `${sections} 大主题 · ${items} 项升级`,
+    spanStats: (versions, items) => `${versions} 个版本 · ${items} 项升级`,
     lead: "按主题整理了本次版本的核心变化，点标签可快速筛选，带按钮的主题支持直接在顶部真岛试看。",
+    spanLead: "上次看过之后发了好几个版本，按版本从新到旧排好了，点标签可以只看某一版。",
+    allVersions: "全部版本",
     tabsLabel: "更新亮点分类",
     allHighlights: "全部亮点",
     autoGroups: {
@@ -480,11 +492,17 @@ export const zhCN: OnboardingText = {
     },
     tryLive: "真岛试看",
     nextFormsHint: "下一步可直接在真岛试玩新形态与左右侧翼",
+    nextSettingsHint: (count) => `下一步看看新加的 ${count} 项设置`,
     loading: "正在读取版本说明…",
     empty: "当前版本已更新就绪，可以在设置 → 关于 → 版本历史中查看完整记录。",
     openHistory: "查看完整版本历史",
     formsTitle: "在真岛上试试新形态与左右侧翼",
     formsLead: "点下面任意形态或一键分流，真岛与左右侧翼会立刻实时响应，随时可以还原。",
+    settingsTitle: "设置里新加了这些",
+    settingsLead: (from) => `${from ? `从 v${from.replace(/^v/i, "")} 升级以来，` : "这一版"}设置里多了下面这些，按设置页分好了。去设置里看，带 NEW 标记的就是它们。`,
+    settingsListLabel: "新加的设置",
+    openSettings: "去设置里看看",
+    tryChanged: "这几版也改了岛的形态或左右侧翼，下面可以直接在真岛上试。",
     finish: "我知道了，继续使用",
   },
   push: pushZhCN,
@@ -580,7 +598,7 @@ export const en: OnboardingText = {
   },
   whatsNewStages: {
     whatsNewNotes: "Release Notes",
-    whatsNewForms: "Try Forms",
+    whatsNewForms: "New Settings",
   },
   setupStages: {
     agentCards: "Layout",
@@ -790,7 +808,10 @@ export const en: OnboardingText = {
     upgradedFrom: (from, to) => `Updated from v${from.replace(/^v/i, "")} to v${to.replace(/^v/i, "")}`,
     releasedAt: (date) => `Released ${date}`,
     stats: (sections, items) => `${sections} areas · ${items} upgrades`,
+    spanStats: (versions, items) => `${versions} versions · ${items} upgrades`,
     lead: "Highlights grouped by feature area. Filter by topic or click Try live to see matching features on the real island.",
+    spanLead: "Several versions came out since you last looked. They are listed newest first; pick a tab to see just one.",
+    allVersions: "All versions",
     tabsLabel: "Release highlight categories",
     allHighlights: "All highlights",
     autoGroups: {
@@ -803,11 +824,17 @@ export const en: OnboardingText = {
     },
     tryLive: "Try live",
     nextFormsHint: "Next: try island forms & side-dock wings live",
+    nextSettingsHint: (count) => `Next: ${count} new ${count === 1 ? "setting" : "settings"}`,
     loading: "Loading release notes…",
     empty: "You're up to date. Full notes are always available in Settings → About → Version history.",
     openHistory: "View full version history",
     formsTitle: "Try island forms & side-dock wings live",
     formsLead: "Click any form or one-click split below to see the real island and wings respond immediately.",
+    settingsTitle: "New in Settings",
+    settingsLead: (from) => `${from ? `Since v${from.replace(/^v/i, "")}, ` : "In this version, "}these settings were added, grouped by page. In Settings they carry a NEW badge.`,
+    settingsListLabel: "New settings",
+    openSettings: "Open Settings",
+    tryChanged: "These versions also changed island forms or side-dock wings. Try them on the real island below.",
     finish: "Got it, continue",
   },
   push: pushEn,
