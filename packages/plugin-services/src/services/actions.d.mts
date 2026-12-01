@@ -1,0 +1,119 @@
+import type { ServiceDefinition } from "../define.mjs";
+
+export type ActionSurfaceName = "clipboard" | "selection" | "search" | "island" | "hotkey" | "settings";
+export type ActionRiskLevel = "none" | "low" | "medium" | "high";
+export type ActionLocalized = { "zh-CN": string; en: string };
+
+/** What the validator in `@fuyu/plugin-market/actions` worked out from the steps (its `summary`). */
+export type ActionSummaryInfo = {
+  id: string;
+  kind: "market" | "local";
+  risk: ActionRiskLevel;
+  input: "none" | "text";
+  surfaces: ActionSurfaceName[];
+  domains: string[];
+  plugins: string[];
+  ai: boolean;
+  commands: { program: string; args: string[]; cwd?: string; line: string }[];
+  secrets: string[];
+  sentences: ActionLocalized[];
+};
+
+export type ActionEntry = {
+  id: string;
+  /** The `.fuyu-action.json` document as stored. */
+  doc: Record<string, unknown>;
+  summary: ActionSummaryInfo;
+  /** `false` when the action's `platforms` leave out this computer; it is then in no entry point. */
+  available: boolean;
+  /** Secret names the steps use that have no value yet. */
+  missingSecrets: string[];
+  /** The `actions` plugin command that runs it from a shortcut, or `null` when it has no `keybinding` and no `hotkey` surface. */
+  command: string | null;
+};
+
+export type ActionBroken = { file: string; id: string | null; errors: { path: string; message: string }[] };
+
+export type ActionRunState = "running" | "done" | "failed" | "canceled" | "needs-confirm" | "needs-params" | "needs-secrets";
+
+export type ActionShown = { text: ActionLocalized; actions: ("copy" | "paste" | "todo")[] };
+
+export type ActionRunError = {
+  /** 1-based step number; 0 when the action failed before any step ran. */
+  step: number;
+  type: string;
+  code: string;
+  message: string;
+};
+
+export type ActionConfirmInfo = {
+  risk: ActionRiskLevel;
+  /** Why it asks: the first run, new domains or plugins since the last yes, or a `run` step that asks every time. */
+  reason: "first" | "changed" | "command";
+  sentences: ActionLocalized[];
+  /** Command lines of the `run` steps with this input filled in. */
+  commands: string[];
+};
+
+export type ActionRunResult = {
+  runId: string;
+  actionId: string;
+  state: Exclude<ActionRunState, "running">;
+  /** Output of the last step that has one. */
+  output: string | null;
+  shown: ActionShown[];
+  /** Set when an `ai` step ran: whether the model ran on this computer. */
+  ai: { local: boolean } | null;
+  error: (ActionRunError & { data?: { plugin?: string } }) | null;
+  confirm?: ActionConfirmInfo;
+  /** Parameters to ask before running (`needs-params`). */
+  params?: Record<string, unknown>[];
+  /** Secret names without a value (`needs-secrets`). */
+  secrets?: string[];
+  /** The input, so the island can run the action again after asking (`needs-*` states of text actions). */
+  input?: string;
+};
+
+export type ActionRunParams = {
+  id: string;
+  input?: string;
+  params?: Record<string, string | number | boolean>;
+  surface?: ActionSurfaceName;
+  /** Lets the caller cancel the run before it answers; letters, digits, `-` and `_`, at most 64. */
+  runId?: string;
+  /** The user said yes to the confirmation; `"always"` also ticks "don't ask again" for an action with a `run` step. */
+  confirmed?: boolean | "always";
+};
+
+export type ActionsMethods = {
+  list(): { actions: ActionEntry[]; broken: ActionBroken[] };
+  get(params: { id: string }): ActionEntry;
+  /** Checks the document with `checkAction` first; a document that fails is refused with code `invalid` and `data.errors`. */
+  save(params: { doc: Record<string, unknown> }): ActionEntry;
+  /** Also forgets the action's secrets, confirmations and remembered parameters. */
+  remove(params: { id: string }): { removed: boolean };
+  run(params: ActionRunParams): ActionRunResult;
+  cancel(params: { runId: string }): { canceled: boolean };
+  secrets(params: { id: string }): { names: string[]; missing: string[] };
+  setSecret(params: { id: string; name: string; value: string }): { names: string[]; missing: string[] };
+  removeSecret(params: { id: string; name: string }): { names: string[]; missing: string[] };
+};
+
+export type ActionRunEvent = {
+  runId: string;
+  actionId: string;
+  surface: ActionSurfaceName;
+  state: ActionRunState;
+  /** 1-based step that is running, while `state` is `running`. */
+  step?: number;
+  result?: ActionRunResult;
+};
+
+export type ActionsEvents = {
+  changed: { ids: string[] };
+  run: ActionRunEvent;
+};
+
+export type ActionsErrorCode = "bad-params" | "not-found" | "invalid" | "busy";
+
+export const actionsV1: ServiceDefinition<ActionsMethods, ActionsEvents, {}>;

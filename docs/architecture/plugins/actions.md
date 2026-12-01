@@ -367,3 +367,61 @@
 - 「你的文字」指 `{{input}}`、参数，以及用到它们的步骤的输出（顺着 `{{steps.x}}`、`{{prev}}` 往后传）。网址或请求里带了它就写「会把你的文字发给 …」，没带写「会连接 …」。
 - 句子按步骤顺序、去重；只有 `transform`、`show` 时写「只在本机处理文字、显示结果，不连网，也不改动别的东西」。
 - 命令行显示：含空白或引号的参数加双引号，里面的 `"` 写成 `\"`，反斜杠不转义（Windows 路径照原样）。
+
+## 十八、执行器的细节（E84.2 实现时定下的，2026-12-01）
+
+代码在 `src/features/actions/`：`host/` 是内置插件 `actions` 的宿主部分（默认开，`provides: ["actions/v1"]`），窗口侧只有岛上的一个 `island.runner/v1`（`actions.mirror`，备份同步用）。岛上的表单、结果卡（E84.3）和设置页（E84.4）都还没有，它们只调下面的 `actions/v1`。
+
+### 文件
+
+- 动作文件：插件数据目录（`plugins-v3/data/actions/`）的 `actions/<id 里的 / 换成 ~>.fuyu-action.json`，如 `local~k3m9x2qa.fuyu-action.json`；文件名和里面的 `id` 对不上、读不了或校验不过的都不加载，放进 `list` 的 `broken`（`{ file, id, errors }`），文件留着不动。
+- `save` 先把文档写成两格缩进的 JSON，用 `checkActionText` 校验这段文字（和读文件同一条路），不过回 `invalid`，`data.errors` 是校验器的 `{ path, message }`；过了才先写临时文件再改名。
+- 本机状态：同一目录的 `state.json`（`{ version: 1, confirmed: { <id>: { risk, domains, plugins, ai, always } }, params: { <id>: { <参数 id>: 值 } } }`），记确认过什么、`remember` 的参数上次填了什么。**只在本机**，不进备份和同步：在别的电脑上第一次跑照样要确认。
+
+### `actions/v1`
+
+| 方法 | 参数 → 结果 |
+|---|---|
+| `list()` | → `{ actions: ActionEntry[], broken }`；`ActionEntry` 是 `{ id, doc, summary, available, missingSecrets, command }`，`available` 看 `platforms`，`command` 是注册的命令 id 或 `null` |
+| `get({ id })` | → `ActionEntry`；没有回 `not-found` |
+| `save({ doc })` | → `ActionEntry`；同 id 覆盖 |
+| `remove({ id })` | → `{ removed }`；连带删掉它的密钥、确认记录和记住的参数 |
+| `run({ id, input?, params?, surface?, runId?, confirmed? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」） |
+| `cancel({ runId })` | → `{ canceled }` |
+| `secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | → `{ names, missing }`；`name` 必须是动作里用到的，值从不返回 |
+
+事件：`changed`（`{ ids }`，文件或密钥变了）、`run`（`{ runId, actionId, surface, state, step?, result? }`，开始每一步时 `state: "running"` 带 `step`，结束时带 `result`）。从剪贴板、快捷键触发的运行也发 `run`，岛上的结果卡、确认框就听它。
+
+`ActionRunResult` 是 `{ runId, actionId, state, output, shown, ai, error }`，`state`：
+
+- `done`：`output` 是最后一个有输出的步骤的结果，`shown` 是各 `show` 步骤替换好的 `{ text: { "zh-CN", en }, actions }`，`ai` 是 `{ local }` 或 `null`。
+- `failed` / `canceled`：`error` 是 `{ step, type, code, message, data? }`，`step` 从 1 数，0 表示还没开始（如要文字却没有，`code: "no-input"`）。
+- `needs-params`：多带 `params`（要问的参数，`value` 是缺省或上次的值）；带上 `params` 再调一次 `run`。
+- `needs-secrets`：多带 `secrets`（缺的名字）；先 `setSecret`。
+- `needs-confirm`：多带 `confirm: { risk, reason, sentences, commands }`，`reason` 是 `first`（第一次）、`changed`（多了域名、插件或用上 AI）、`command`（高风险每次都给看命令行），`commands` 是这次要跑的完整命令行；带 `confirmed` 再调一次。
+- 要文字的动作在这三种「还要问」的结果里带回 `input`，岛上重跑时原样交回。
+
+`code` 常见的：`timeout`、`canceled`、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）。
+
+### 限制
+
+- 整个动作 60 秒；`transform`、`show`、`copy` 这类本机步骤 10 秒；`http` 缺省 10 秒（`timeoutMs` 最多 30 秒）；`command` 30 秒；`ai` 60 秒；`run` 缺省 15 秒（最多 60 秒）。到时报 `timeout`，`cancel` 立即停在当前步。
+- 每步输出最多 100 万字；`http` 响应最多 1 MB，跟随最多 5 次同域名跳转（https 不跳到 http），别的域名回 `redirect`；`run` 的输出最多 1 MB。
+- `accepts.match` 的正则在 `node:vm` 里跑，50 毫秒没算完就当不匹配；`transform` 的 `replace`、`extract` 1 秒。
+- `run` 用 `execFile`，不经 shell，参数原样一个个交给程序；环境变量里名字含 `TOKEN`、`KEY`、`SECRET`、`PASSWORD` 的去掉；`program`、`cwd` 开头的 `~` 换成家目录。Windows 上 `.bat`、`.cmd` 只能经 shell 跑，所以回 `bad-input`。`openUrl` 在 Windows 用 `rundll32 url.dll,FileProtocolHandler`，Mac 用 `/usr/bin/open`。
+- `openUrl`、`http` 替换完再取一次协议和域名，和写死的对不上就报 `bad-input`。
+- 日志一行一步：`<id> step <n> <type> <ms> ms ok|failed (<code>)`，不记输入、输出、请求和密钥。没有动作在跑时没有定时器；跑完清掉 60 秒的那个。
+
+### 入口
+
+- **剪贴板、划词**：`surfaces` 里有 `clipboard` 或 `selection` 且要文字的动作，在宿主的 `clipboard.actions` 接缝注册 `action:<id>`（`group: "entry"`、`order: 500`），`match` 用 `accepts` 判断，打码的条目不给动作。剪贴板窗口原来只看得到窗口里注册的动作，现在经新服务 `clipboard.actions/v1`（剪贴板插件提供）在打开 `Ctrl+K` 面板时向宿主要列表、执行，第三方插件在宿主里注册的剪贴板动作也因此出现在面板里。在剪贴板运行要确认、填参数或密钥的动作时面板什么都不显示，确认框等 E84.3 接 `run` 事件。
+- **快捷键**：写了 `keybinding` 或 `surfaces` 里有 `hotkey` 的动作注册成命令：要文字的是 `text:<id>`，不要的是 `run:<id>`，标题「动作：<标题>」，快捷键走插件命令那套（冲突检查、改键、设置里的快捷键表）。Rust 收到 `actions` 插件 `text:` 开头命令的快捷键时先取选中文字，**不**把焦点给岛（要粘贴回原来的应用），再把文字作为 `args.text` 交给命令；取不到时用剪贴板历史里最近一条文字。
+- `search`、`island` 两个入口等 E84.3、E84.8。
+
+### 密钥
+
+存在 `secrets/v1` 里 `actions` 插件名下，名字是 `<动作 id 的 SHA-256 前 12 位十六进制>.<密钥名>`。系统里一个插件最多 32 个密钥，所以**所有动作加起来最多 32 个**，超了 `setSecret` 回宿主的错误。有动作缺密钥时插件设置提示「还差一步：给「<标题>」填 <名字>」（`ctx.settings.setup`），填齐后提示消失。
+
+### 备份和同步
+
+动作文件在宿主的数据目录里，设置备份和同步只认 `localStorage`，所以岛上维护一份镜像 `fuyu-actions`（`[{ id, doc }]`，进 `BACKUP_KEYS`，同步白名单里是 `byId`）和只在本机的 `fuyu-actions-local`（`{ seen: { <id>: <指纹> } }`）。岛启动、宿主重连、`changed` 事件和镜像被同步改写时对一次：本机文件相对 `seen` 变了，就以本机为准改镜像；镜像变了而本机没变，就把镜像里的写回文件（新的、改的 `save`，删掉的 `remove`）；读不了的文件不当成删除。写回失败的下次再试。密钥、`state.json` 都不跟着走。

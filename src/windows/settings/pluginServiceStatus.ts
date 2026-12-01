@@ -12,7 +12,7 @@ export const BUILTIN_PROVIDES: Readonly<Partial<Record<BuiltinPluginName, readon
   todos: ["todos/v1"],
   calendar: ["calendar/v1"],
   music: ["media/v1", "lyrics/v1"],
-  clipboard: ["clipboard/v1"],
+  clipboard: ["clipboard/v1", "clipboard.actions/v1"],
   screenshot: ["screenshot.actions/v1"],
   "file-shelf": ["file-shelf/v1"],
   translation: ["translator/v1", "ai/v1"],
@@ -23,6 +23,7 @@ export const BUILTIN_PROVIDES: Readonly<Partial<Record<BuiltinPluginName, readon
   search: ["search/v1"],
   ask: ["ask/v1"],
   "text-actions": ["text-actions/v1"],
+  actions: ["actions/v1"],
 });
 
 const INACTIVE_STATES = new Set<PluginHostState>(["disabled", "failed", "auto-disabled", "safe-mode", "stopped", "unloading"]);

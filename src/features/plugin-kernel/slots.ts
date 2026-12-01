@@ -7,7 +7,7 @@ import { installIpcLedger, type IpcInternals } from "./ipcLedger.ts";
 import type { SlotTitle } from "./slotTitle.ts";
 
 export type { SlotName };
-export type SlotWindow = "island" | "settings" | "plugin-window";
+export type SlotWindow = "island" | "settings" | "plugin-window" | "clipboard";
 
 export type SlotInput<Props extends object, Meta extends object> = Meta & {
   id: string;
@@ -137,6 +137,7 @@ const registries: Record<SlotWindow, SlotRegistry> = {
   island: createSlots(rulesOf("island")),
   settings: createSlots(rulesOf("settings")),
   "plugin-window": createSlots(rulesOf("plugin-window")),
+  clipboard: createSlots(rulesOf("clipboard")),
 };
 
 export function windowSlots(window: SlotWindow): SlotRegistry {

@@ -1,0 +1,109 @@
+import { randomUUID } from "node:crypto";
+import { commandPreviews, confirmReason, resolveParams, trustOf } from "./gate.mjs";
+import { ACTION_TIMEOUT_MS, runSteps } from "./runner.mjs";
+import { actionError } from "./store.mjs";
+import { stepError } from "./transform.mjs";
+
+const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const SURFACE_NAMES = new Set(["clipboard", "selection", "search", "island", "hotkey", "settings"]);
+
+export function createLauncher({ records, steps, secrets, state, emit, log, now = () => new Date(), clock = performance, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  const runs = new Map();
+
+  const launch = async (id, options = {}) => {
+    const record = records.get(id);
+    if (!record) throw actionError("not-found", `there is no action ${id}`);
+    if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
+    if (options.runId !== undefined && (typeof options.runId !== "string" || !RUN_ID.test(options.runId))) throw actionError("bad-params", "runId must be 1-64 letters, digits, - or _");
+    const runId = options.runId ?? randomUUID();
+    if (runs.has(runId)) throw actionError("busy", `the run ${runId} is still going`);
+    const surface = SURFACE_NAMES.has(options.surface) ? options.surface : "settings";
+    const { doc, summary } = record;
+    const input = summary.input === "text" ? (typeof options.input === "string" ? options.input : "") : "";
+    const base = { runId, actionId: id, output: null, shown: [], ai: null, error: null };
+    const finish = (result) => {
+      emit({ runId, actionId: id, surface, state: result.state, result });
+      return result;
+    };
+    const waiting = (fields) => finish({ ...base, ...fields, ...(summary.input === "text" ? { input } : {}) });
+    if (summary.input === "text" && input.trim() === "") {
+      return finish({ ...base, state: "failed", error: { step: 0, type: "input", code: "no-input", message: "this action needs text, and there was none" } });
+    }
+    const saved = await state.read();
+    const resolved = resolveParams(doc, options.params, saved.params[id]);
+    if (resolved.ask.length > 0) return waiting({ state: "needs-params", params: resolved.ask });
+    let secretValues = {};
+    if (summary.secrets.length > 0) {
+      const got = await secrets.values(id, summary.secrets).catch(() => ({ values: {}, missing: [...summary.secrets] }));
+      if (got.missing.length > 0) return waiting({ state: "needs-secrets", secrets: got.missing });
+      secretValues = got.values;
+    }
+    const reason = confirmReason(summary, saved.confirmed[id]);
+    if (reason && !options.confirmed) {
+      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, sentences: summary.sentences, commands: commandPreviews(doc, { input, params: resolved.values }) } });
+    }
+    if (reason || Object.keys(resolved.keep).length > 0) {
+      await state.update((next) => {
+        if (reason) next.confirmed[id] = trustOf(summary, options.confirmed, next.confirmed[id]);
+        if (Object.keys(resolved.keep).length > 0) next.params[id] = { ...(next.params[id] ?? {}), ...resolved.keep };
+      });
+    }
+    const controller = new AbortController();
+    runs.set(runId, controller);
+    const timer = setTimer(() => controller.abort(stepError("timeout", `the action took longer than ${ACTION_TIMEOUT_MS / 1000} s`)), ACTION_TIMEOUT_MS);
+    try {
+      const result = await runSteps({
+        doc,
+        input,
+        params: resolved.values,
+        secrets: secretValues,
+        steps,
+        signal: controller.signal,
+        deadline: clock.now() + ACTION_TIMEOUT_MS,
+        now: now(),
+        clock,
+        log: (entry) => log({ id, ...entry }),
+        onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
+      });
+      return finish({ ...base, ...result });
+    } finally {
+      clearTimer(timer);
+      runs.delete(runId);
+    }
+  };
+
+  const cancel = (runId, why = "canceled") => {
+    const controller = runs.get(runId);
+    if (!controller) return false;
+    controller.abort(stepError("canceled", why));
+    return true;
+  };
+
+  const cancelAll = (why) => {
+    for (const runId of [...runs.keys()]) cancel(runId, why);
+  };
+
+  return { launch, cancel, cancelAll, running: () => runs.size };
+}
+
+export function createStateCache(store) {
+  let cached = null;
+  let chain = Promise.resolve();
+  const read = async () => (cached ??= await store.readState());
+  const update = (change) => {
+    const step = chain.catch(() => undefined).then(async () => {
+      const next = structuredClone(await read());
+      change(next);
+      await store.writeState(next);
+      cached = next;
+    });
+    chain = step;
+    return step;
+  };
+  const forget = (id) =>
+    update((next) => {
+      delete next.confirmed[id];
+      delete next.params[id];
+    });
+  return { read, update, forget };
+}

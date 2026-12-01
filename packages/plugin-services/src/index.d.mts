@@ -1,9 +1,11 @@
 export * from "./define.mjs";
+export * from "./services/actions.mjs";
 export * from "./services/agents.mjs";
 export * from "./services/ai.mjs";
 export * from "./services/ask.mjs";
 export * from "./services/calendar.mjs";
 export * from "./services/clipboard.mjs";
+export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/fileShelf.mjs";
 export * from "./services/lyrics.mjs";
@@ -22,11 +24,13 @@ export * from "./services/todos.mjs";
 export * from "./services/translator.mjs";
 export * from "./generated/rust.mjs";
 export declare const SERVICES: readonly [
+  "actions/v1",
   "agents/v1",
   "ai/v1",
   "ask/v1",
   "calendar/v1",
   "clipboard/v1",
+  "clipboard.actions/v1",
   "commands/v1",
   "file-shelf/v1",
   "lyrics/v1",

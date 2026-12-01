@@ -35,6 +35,7 @@ export const BACKUP_KEYS = [
   "fuyu-calendar-prefs",
   "fuyu-battery-prefs",
   "fuyu-market-plugins",
+  "fuyu-actions",
 ] as const;
 
 export type BackupKey = (typeof BACKUP_KEYS)[number];

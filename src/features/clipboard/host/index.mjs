@@ -1,4 +1,5 @@
-import { clipboardV1 } from "@fuyu/plugin-services";
+import { clipboardActionsV1, clipboardV1 } from "@fuyu/plugin-services";
+import { clipboardActionsService } from "./actionService.mjs";
 import { createClipboardActionRegistry } from "./actions.mjs";
 import { clipboardSearchSource } from "./searchSource.mjs";
 
@@ -95,6 +96,10 @@ export function apply(ctx) {
       run: (id, context) => actions.run(id, context),
     }),
   );
+
+  const actionsProvider = ctx.services.provide(clipboardActionsV1, clipboardActionsService(actions));
+  const stopWatching = actions.subscribe(() => actionsProvider.emit("changed", {}));
+  ctx.effect(() => stopWatching, "clipboardActions.changed");
 
   const history = async (limit) =>
     serviceTexts(
