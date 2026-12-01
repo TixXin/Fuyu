@@ -3,6 +3,8 @@
 > 日期：2026-11-30。状态：**方案已定（2026-11-30，文末六项都按推荐）**，任务 E84（#1340），子任务 E84.1–E84.8 对应第十四节的 8 步。对应 [路线图](../roadmap-plan.md) 阶段 4.1。
 >
 > 前提：路线图「等你定的事」第 5 项已定（2026-11-30），只做浮屿自己的动作格式，不兼容 uTools / Raycast 插件。
+>
+> 校验库已实现（E84.1，2026-12-01），实现时定下的细节见第十七节。
 
 ## 一、要解决什么
 
@@ -131,7 +133,7 @@
 | `todo` | `title`、`date?`、`project?`、`note?` | 新待办的 id | `todos/v1.add` | 低 |
 | `note` | `append` | 无 | `todos/v1.setNote({ append })` | 低 |
 | `http` | `method`、`url`、`headers?`、`body?` 或 `json?`、`pick?`（取 JSON 里的一项）、`timeoutMs?` | 响应正文，或 `pick` 取到的值 | 宿主 `ctx.http` | 中 |
-| `ai` | `task`（`summarize`、`translate`、`polish`、`explain`……同 `translator/v1.rewrite` 的任务）或 `prompt`、`text` | 模型回答 | `translator/v1.rewrite`（模型和密钥用翻译设置里的） | 中 |
+| `ai` | `task`（`summarize`、`polish`、`grammar`、`translate`，同 `translator/v1.rewrite` 的任务）或 `prompt`（转成 `custom`），二选一；`text` | 模型回答 | `translator/v1.rewrite`（模型和密钥用翻译设置里的） | 中 |
 | `command` | `plugin`、`command`、`args?` | 命令的返回值（转成文字） | `commands/v1.run` | 中 |
 | `run` | `program`、`args`（数组）、`cwd?`、`stdin?`、`timeoutMs?` | 标准输出 | 宿主 `child_process.execFile` | 高 |
 
@@ -152,7 +154,7 @@
 | 值 | 入口 | 输入从哪来 | 依赖 |
 |---|---|---|---|
 | `clipboard` | 剪贴板弹窗 `Ctrl+K` 面板、岛内剪贴板行菜单 | 那一条剪贴板文字 | 已有接缝 `clipboard.actions`，`actions` 插件替每个动作注册一项 |
-| `selection` | 划词动作条 | 选中的文字 | 阶段 3.2 的划词动作条要开一个同样的接缝 |
+| `selection` | 划词动作条 | 选中的文字 | 已有接缝（C191.3）：同一个 `clipboard.actions`，动作写 `surfaces: ["selection"]`，见 [text-actions.md](../../features/text-actions.md) |
 | `search` | 统一搜索 | 搜索框文字（有 `keyword` 时是触发词后面的部分） | 阶段 3.5 的统一搜索要开一个「搜索结果来源」接缝 |
 | `island` | 侧边翼快捷条按钮（`side-dock.action/v1`），以后可以加自定义面板里的组件 | 无，或运行前问参数 | 已有插槽；一个插件最多 2 个按钮，给 `actions` 放宽到用户自选的 4 个；另做自定义面板里的「动作」组件（见第十五节第 5 项） |
 | `hotkey` | 全局快捷键 | 当前选中的文字（取不到时用剪贴板） | 已有命令快捷键的机制 |
@@ -315,3 +317,53 @@
 | 动作被用来钓鱼：标题写「翻译」，实际把选中文字发到陌生域名 | 域名写死、「它会做什么」逐条列出；第一次运行要确认；市场审核比标题和步骤；撤销名单可以下架 |
 | 编辑器做得太复杂，普通用户还是不会用 | 模板优先、试运行看得见每一步；第一版只把 10 个样板做顺 |
 | 和阶段 3 的接缝时间对不上 | 第一版不依赖阶段 3，先上剪贴板、侧边翼按钮和快捷键 |
+
+## 十七、校验库的细节（E84.1 实现时定下的，2026-12-01）
+
+代码在 `packages/plugin-market/src/actions/`，从 `@fuyu/plugin-market` 和不带 Node 依赖的子路径 `@fuyu/plugin-market/actions` 都能导入（岛的网页能直接打包），类型在 `actions/index.d.mts`。岛、执行器、编辑器和市场 CI 都调同一组函数：
+
+| 函数 | 做什么 |
+|---|---|
+| `checkAction(doc, { kind? })` | 返回 `{ ok, kind, errors, warnings, summary }`。`errors`、`warnings` 都是 `{ path, message }`；`summary` 只在 `ok` 时有。传 `kind: "market"` 时本地 id 报错（市场 CI 用） |
+| `checkActionText(text)` | 读文件文本：超过 64 KB 或不是 JSON 直接报错，再走 `checkAction` |
+| `summarizeAction(doc)` | 推导：`risk`、`domains`、`plugins`、`ai`、`commands`（带显示用的整行 `line`）、`secrets`、`surfaces`、`sentences`（中英文的「它会做什么」） |
+| `parseTemplate`、`renderTemplate`、`renderValue` | 模板解析和替换，执行器直接用，保证校验和执行是同一套规则 |
+| `urlTarget(url, schemes)` | 取写死的协议和域名；执行器替换完再调一次，确认域名没变 |
+
+### 顶层和输入
+
+- 本地动作 id 是 `local/` 加 8 位小写字母或数字；市场动作沿用插件名规则。
+- 本地动作的 `title`、`description` 和参数的 `label` 可以是字符串，或只写 `zh-CN`、`en` 其中一种；市场动作三者都要两种语言都有。
+- `icon`：lucide 图标名（小写加短横线）、`emoji:` 后 1–8 个字、`text:` 后 1–3 个字。
+- `keywords` 最多 16 个，每个最多 32 字；`keyword` 1–16 个字，不能有空白、`{`、`}`、`|`。
+- `accepts.match`、`minLength`、`maxLength` 只在 `input: "text"` 时能写；`match.regex` 不带标志编译。`accepts.input` 本身写错时只报这一处，不连带报每个 `{{input}}`。
+- 参数、步骤 id 和密钥名同一个规则：字母开头，字母、数字、`_`、`-`，最多 32 个。`select` 的 `options` 1–32 个不重复的字符串，`default` 要和类型对得上，其他类型不能写 `options`。
+- `surfaces` 写了就不能为空、不能重复。`input: "none"` 的动作不能进 `clipboard`、`selection`（报错）；要文字的动作放进 `island` 给告警（按钮没有输入，`{{input}}` 是空的）。
+
+### 模板
+
+- 写法 `{{ 变量 | 过滤器 | truncate:80 }}`，括号和 `|` 两边可以有空格。`truncate` 按字符（码点）截，`n` 是 1–100000。`first-line` 认 `\r\n`、`\r`、`\n`。
+- 没有转义：动作里不能写字面的 `{{`。
+- 值不是字符串时转成文字（数字、布尔值直接转，对象转成 JSON），不存在的变量是空字符串，查找不走原型链。
+- `{{prev}}` 是**最近一个有输出的**前面步骤的输出，跳过 `show`、`copy`、`paste`、`openUrl`、`note` 这些没有输出的步骤；前面没有有输出的步骤时报错。有输出的是 `transform`、`todo`、`http`、`ai`、`command`、`run`。
+- `{{steps.x}}` 只能指前面、有输出的步骤；`{{params.x}}` 要在 `params` 里声明；`input: "none"` 时不能用 `{{input}}`。
+- 必须写死、不收模板的字段：`transform` 的 `pattern`、`path`，`http` 的 `pick`，`command` 的 `plugin`、`command`，`run` 的 `program`、`cwd`，以及 `http.json`、`command.args` 里的键名。
+
+### 各步骤补充
+
+- **网址**（`openUrl`、`http`）：协议小写写死；`协议://域名[:端口]` 写完并以 `/`、`?` 或 `#` 结束后才能出现 `{{`；域名里不能有用户名、`\`、`%`、空白；中文域名按 punycode 列出。`mailto:` 后面可以全是模板，不算域名。
+- **`http`**：`method` 必填（`GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`）；`body` 和 `json` 二选一，`GET`、`HEAD` 不能带；请求头最多 32 个，不能写 `Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Cookie`，值要是一行（替换后出现换行由执行器拒绝）；`timeoutMs` 1–30000；`pick` 是 `data.items.0.name` 这样的点路径。
+- **密钥**：只能在 `http` 的请求头的值、`body` 和 `json` 的字符串值里；网址、请求头名和其他任何步骤都不行。
+- **`ai`**：`task` 是 `summarize`、`polish`、`grammar`、`translate`（`translator/v1.rewrite` 现有的任务，没有 `explain`），或写 `prompt`（执行时用 `custom`），两者只写一个。
+- **`command`**：`plugin` 是内置插件 id（如 `todos`）或 `@作者/名字`；不能调 `actions` 自己的命令，免得一个动作借另一个动作藏起风险。`args` 最多嵌套 8 层。
+- **`run`**：`program` 一行、写死；`args` 是最多 64 个字符串的数组，里面可以用模板；`cwd` 写死；`stdin` 可以用模板；`timeoutMs` 1–60000。
+- **`transform`**：所有 `op` 都要 `text`。`replace` 用 `pattern`、`replacement`、`ignoreCase?`，全部替换；`extract` 用 `pattern`、`group?`（不超过括号组数）、`ignoreCase?`；`json-get` 用 `path`；`timestamp-to-date` 的 `unit` 是 `auto`、`s`、`ms`；`date-to-timestamp` 的 `unit` 是 `s`、`ms`。
+- **`todo`**：`date` 写死时要是 `YYYY-MM-DD`，也可以用 `{{today}}` 这类模板。
+- **`show`**：`text` 是字符串或 `{ "zh-CN", "en" }`；`actions` 是 `copy`、`paste`、`todo` 里不重复的几个。
+
+### 推导
+
+- `domains` 同时列 `http` 和 `openUrl` 的域名（打开带文字的网址也会把文字交给那个网站），排好序；比较新旧版本多没多域名就用它。
+- 「你的文字」指 `{{input}}`、参数，以及用到它们的步骤的输出（顺着 `{{steps.x}}`、`{{prev}}` 往后传）。网址或请求里带了它就写「会把你的文字发给 …」，没带写「会连接 …」。
+- 句子按步骤顺序、去重；只有 `transform`、`show` 时写「只在本机处理文字、显示结果，不连网，也不改动别的东西」。
+- 命令行显示：含空白或引号的参数加双引号，里面的 `"` 写成 `\"`，反斜杠不转义（Windows 路径照原样）。

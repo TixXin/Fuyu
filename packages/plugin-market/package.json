@@ -10,6 +10,10 @@
       "types": "./src/index.d.mts",
       "default": "./src/index.mjs"
     },
+    "./actions": {
+      "types": "./src/actions/index.d.mts",
+      "default": "./src/actions/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {
