@@ -6,6 +6,7 @@ import test from "node:test";
 import { BUILD_APP_ARGS, BUNDLE_CONFIG } from "../../scripts/build-app-macos.mjs";
 import { BUILD_EXE_ARGS } from "../../scripts/build-exe.mjs";
 import { RELEASE_RESOURCES, resourcesOverlay, SHIPPED_FILES, verifyShippedResources } from "../../scripts/plugins-v3/release-resources.mjs";
+import { MAC_SHIPPED, MAC_SIDECAR, WINDOWS_SHIPPED, WINDOWS_STAGED } from "../../scripts/fuyu-cli/bundle.mjs";
 import { macOverlay, verifyMacResources } from "../../scripts/release/mac-build.mjs";
 import { localReleaseOverlay } from "../../scripts/release/prepare-release-config.mjs";
 import { windowsOverlay } from "../../scripts/release/windows-build.mjs";
@@ -18,14 +19,15 @@ test("the host and the built-in plugins land side by side under plugins-v3", () 
   assert.deepEqual(resourcesOverlay(), { bundle: { resources: { ...RELEASE_RESOURCES } } });
 });
 
-test("Windows, macOS and local release overlays all carry the same resources", () => {
+test("Windows, macOS and local release overlays all carry the same resources and the fuyu command", () => {
   const base = { version: "1.0.0", plugins: { updater: { pubkey: "KEY" } } };
   const win = windowsOverlay(base, "1.0.0");
   const local = localReleaseOverlay(base, { TAURI_UPDATER_PUBKEY: "KEY" });
   const mac = macOverlay();
-  assert.deepEqual(win.bundle.resources, { ...RELEASE_RESOURCES });
-  assert.deepEqual(local.bundle.resources, { ...RELEASE_RESOURCES });
+  assert.deepEqual(win.bundle.resources, { ...RELEASE_RESOURCES, [WINDOWS_STAGED]: WINDOWS_SHIPPED });
+  assert.deepEqual(local.bundle.resources, { ...RELEASE_RESOURCES, [WINDOWS_STAGED]: WINDOWS_SHIPPED });
   assert.deepEqual(mac.bundle.resources, { ...RELEASE_RESOURCES });
+  assert.deepEqual(mac.bundle.externalBin, [MAC_SIDECAR]);
   assert.equal(mac.bundle.createUpdaterArtifacts, false);
 });
 
@@ -39,6 +41,9 @@ test("installed and macOS bundle verifiers check every shipped file from the sin
     writeFileSync(full, "ok");
   }
   verifyShippedResources(resourcesDir);
+  assert.throws(() => verifyMacResources(appDir), /fuyu command/);
+  mkdirSync(join(appDir, dirname(MAC_SHIPPED)), { recursive: true });
+  writeFileSync(join(appDir, MAC_SHIPPED), "ok");
   verifyMacResources(appDir);
 
   for (const file of SHIPPED_FILES) {
@@ -55,10 +60,11 @@ test("development builds and build:exe do not bundle the resources", () => {
   const releaseKeys = new Set(Object.keys(RELEASE_RESOURCES));
   const releaseValues = new Set(Object.values(RELEASE_RESOURCES));
   for (const file of ["src-tauri/tauri.conf.json", "src-tauri/tauri.macos.conf.json", BUNDLE_CONFIG]) {
-    const resources = readJson(file).bundle?.resources ?? {};
-    for (const [key, value] of Object.entries(resources)) {
-      assert.ok(!releaseKeys.has(key) && !releaseValues.has(value), `${file} must not bundle ${key} -> ${value}`);
+    const bundle = readJson(file).bundle ?? {};
+    for (const [key, value] of Object.entries(bundle.resources ?? {})) {
+      assert.ok(!releaseKeys.has(key) && !releaseValues.has(value) && key !== WINDOWS_STAGED, `${file} must not bundle ${key} -> ${value}`);
     }
+    assert.ok(!(bundle.externalBin ?? []).includes(MAC_SIDECAR), `${file} must not bundle ${MAC_SIDECAR}: plain cargo builds would need it built first`);
   }
   for (const args of [BUILD_APP_ARGS, BUILD_EXE_ARGS]) {
     assert.ok(!args.some((arg) => arg.includes("tauri.release.conf.json") || arg.includes("resources")), args.join(" "));

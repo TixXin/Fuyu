@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { prepareReleaseResources, releaseResources, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
+import { buildCli, verifyMacCli, withCli } from "../fuyu-cli/bundle.mjs";
 import { downloadCiBuild, signUpdate, startCiBuild } from "./ci-build.mjs";
 import { releaseClock } from "./timing.mjs";
 
@@ -15,15 +16,13 @@ export function macArtifact(version) {
 
 export function macOverlay() {
   return {
-    bundle: {
-      createUpdaterArtifacts: false,
-      resources: releaseResources(),
-    },
+    bundle: withCli({ createUpdaterArtifacts: false, resources: releaseResources() }, "darwin"),
   };
 }
 
 export function verifyMacResources(appDir) {
   verifyShippedResources(join(appDir, "Contents", "Resources"));
+  verifyMacCli(appDir);
 }
 
 export function macFiles(dir, version) {
@@ -51,6 +50,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (command === "config") {
       writeFileSync("src-tauri/tauri.release.conf.json", `${JSON.stringify(macOverlay(), null, 2)}\n`);
       await prepareReleaseResources();
+      buildCli({ platform: "darwin" });
     } else if (command === "verify") {
       if (!arg) throw new Error("usage: node scripts/release/mac-build.mjs verify <appDir>");
       verifyMacResources(arg);
