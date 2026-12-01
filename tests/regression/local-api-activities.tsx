@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
+import "../../src/windows/island/IslandCollapsedBar.css";
 import { I18nProvider } from "../../src/i18n";
 import { ActivityLine } from "../../src/features/local-api/activities/ActivityLine";
 import { ActivityNotice, ActivityNoticeActions } from "../../src/features/local-api/activities/ActivityNotice";
@@ -64,12 +65,24 @@ const noticeText = () => document.querySelector(".harness-notice")?.textContent 
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".harness-notice button")].find((node) => node.textContent === label) ?? null;
 const click = (label: string) => act(async () => { button(label)!.click(); });
 const send = (activities: unknown[]) => act(async () => { await emit("local-api-activities", { activities }); });
+const barClipped = () => {
+  const bar = document.querySelector(".harness-line .local-api-activity-line__bar");
+  if (!bar) return "no bar";
+  const box = bar.getBoundingClientRect();
+  for (let node = bar.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (getComputedStyle(node).overflowY === "visible") continue;
+    const clip = node.getBoundingClientRect();
+    if (box.top < clip.top || box.bottom > clip.bottom) return `cut by .${node.className.split(" ")[0]}`;
+  }
+  return "";
+};
 const last = (command: string) => [...calls].reverse().find((call) => call.command === command);
 
 async function runChecks() {
   try {
     for (let tries = 0; tries < 50 && !lineText(); tries += 1) await wait(20);
     check(lineText().includes("构建 main") && lineText().includes("40%"), `Activities already on the island when it loads show on the line with their percent (${lineText()})`);
+    check(!barClipped(), `The thin progress bar under the line is not cut off by the line itself (${barClipped()})`);
     check(!lineText().includes("构建 noise") && !noticeText().includes("noise"), "A muted source is accepted but not shown");
     check(JSON.parse(window.localStorage.getItem("fuyu-plugin-notice-senders") ?? "[]").includes("local-api/muted"), "…and still listed as a sender so it can be unmuted");
     check(noticeText().includes("CI") && button("重试") && button("跳过"), `An unfinished activity with buttons raises a notice with them (${noticeText()})`);

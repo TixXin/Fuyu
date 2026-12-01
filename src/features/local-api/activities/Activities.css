@@ -53,6 +53,10 @@
   gap: 5px;
 }
 
+.island__active-task.local-api-activity-line {
+  overflow: visible;
+}
+
 .local-api-activity-line__title {
   min-width: 0;
   overflow: hidden;
