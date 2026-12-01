@@ -155,11 +155,11 @@
 |---|---|---|---|
 | `clipboard` | 剪贴板弹窗 `Ctrl+K` 面板、岛内剪贴板行菜单 | 那一条剪贴板文字 | 已有接缝 `clipboard.actions`，`actions` 插件替每个动作注册一项 |
 | `selection` | 划词动作条 | 选中的文字 | 已有接缝（C191.3）：同一个 `clipboard.actions`，动作写 `surfaces: ["selection"]`，见 [text-actions.md](../../features/text-actions.md) |
-| `search` | 统一搜索 | 搜索框文字（有 `keyword` 时是触发词后面的部分） | 阶段 3.5 的统一搜索要开一个「搜索结果来源」接缝 |
+| `search` | 统一搜索 | 搜索框文字（有 `keyword` 时是触发词后面的部分） | 已有接缝（C191.5）`search.sources`，`actions` 插件注册来源 `actions`（E84.8，见 [search.md](search.md) 第十一节） |
 | `island` | 侧边翼快捷条按钮（`side-dock.action/v1`），以后可以加自定义面板里的组件 | 无，或运行前问参数 | 已有插槽；一个插件最多 2 个按钮，给 `actions` 放宽到用户自选的 4 个；另做自定义面板里的「动作」组件（见第十五节第 5 项） |
 | `hotkey` | 全局快捷键 | 当前选中的文字（取不到时用剪贴板） | 已有命令快捷键的机制 |
 
-阶段 3 的两个接缝还没做。**第一版先做 `clipboard`、`island`、`hotkey` 三个入口**；`selection` 和 `search` 等阶段 3 的接缝做好后再接。动作文件不用改，`surfaces` 里写着的入口出现后自动生效。
+第一版先做了 `clipboard`、`island`、`hotkey` 三个入口；阶段 3 的划词动作条（C191.3）和统一搜索（C191.5）开出接缝后，E84.8 接上 `selection` 和 `search`。动作文件不用改，`surfaces` 里写着的入口出现后自动生效。
 
 ## 七、执行器：内置插件 `actions`
 
@@ -431,7 +431,8 @@
 
 - **剪贴板、划词**：`surfaces` 里有 `clipboard` 或 `selection` 且要文字的动作，在宿主的 `clipboard.actions` 接缝注册 `action:<id>`（`group: "entry"`、`order: 500`），`match` 用 `accepts` 判断，打码的条目不给动作。剪贴板窗口原来只看得到窗口里注册的动作，现在经新服务 `clipboard.actions/v1`（剪贴板插件提供）在打开 `Ctrl+K` 面板时向宿主要列表、执行，第三方插件在宿主里注册的剪贴板动作也因此出现在面板里。在剪贴板运行要确认、填参数或密钥的动作时面板什么都不显示，确认框等 E84.3 接 `run` 事件。
 - **快捷键**：写了 `keybinding` 或 `surfaces` 里有 `hotkey` 的动作注册成命令：要文字的是 `text:<id>`，不要的是 `run:<id>`，标题「动作：<标题>」，快捷键走插件命令那套（冲突检查、改键、设置里的快捷键表）。Rust 收到 `actions` 插件 `text:` 开头命令的快捷键时先取选中文字，**不**把焦点给岛（要粘贴回原来的应用），再把文字作为 `args.text` 交给命令；取不到时用剪贴板历史里最近一条文字。
-- `search`、`island` 两个入口等 E84.3、E84.8。
+- **统一搜索**（E84.8）：在 `search.sources` 注册来源 `actions`（`src/features/actions/host/searchSource.mjs`）。目录里每个 `surfaces` 含 `search`、能在本机用、没关掉的动作一条（标题、图标、`keywords`、`keyword` 来自动作文件）；要文字、写了 `accepts.match` 的动作，输入整段对得上时也作为结果出现。运行时 `surface: "search"`，输入是触发词后面的文字或整段输入；要文字的动作先按 `accepts` 核对，没有文字或对不上时在搜索页底部说明、不跑。回「还要问」的三种结果时搜索页不收起，交给岛上的动作页（第十九节）；跑超过 8 秒时先收起，动作接着跑。细节见 [search.md](search.md) 第十一节。
+- 划词动作条里的动作就是上面「剪贴板、划词」那一项：它和剪贴板共用 `clipboard.actions`，只看 `surfaces` 含 `selection` 的；E84.8 补了测试（`tests/unit/actions-surfaces.test.mjs`）。岛上的 `island` 入口见第十九节（E84.3）。
 
 ### 密钥
 

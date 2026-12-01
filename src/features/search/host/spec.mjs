@@ -36,6 +36,7 @@ export const LIMITS = Object.freeze({
 
 const ICON_SET = new Set(ICONS);
 const KEYWORD = /^[a-z0-9]{1,12}$/;
+const ITEM_KEYWORD = /^[^\s{}|]{1,16}$/u;
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -57,6 +58,12 @@ export function keywordOf(value) {
   if (typeof value !== "string") return null;
   const keyword = value.trim().toLowerCase();
   return KEYWORD.test(keyword) ? keyword : null;
+}
+
+export function itemKeywordOf(value) {
+  if (typeof value !== "string") return null;
+  const keyword = value.trim().toLowerCase();
+  return ITEM_KEYWORD.test(keyword) ? keyword : null;
 }
 
 function labelOf(value) {
@@ -124,7 +131,7 @@ export function catalogItemOf(sourceId, raw) {
   if (!item) return null;
   const keywords = keywordsOf(raw.keywords);
   if (keywords) item.keywords = keywords;
-  const keyword = keywordOf(raw.keyword);
+  const keyword = itemKeywordOf(raw.keyword);
   if (keyword) item.keyword = keyword;
   return item;
 }

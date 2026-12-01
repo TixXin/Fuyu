@@ -4,6 +4,7 @@ import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
 import { openExternal, runProgram } from "./program.mjs";
+import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
 import { createActionSecrets } from "./secrets.mjs";
 import { createSteps } from "./steps.mjs";
 import { actionError, createActionStore } from "./store.mjs";
@@ -158,6 +159,13 @@ export function apply(ctx) {
     await refreshMissing().catch(() => undefined);
     if (records.size > 0) changed([...records.keys()]);
   })();
+
+  ctx.inject(["search.sources"], (inner) => {
+    const api = inner.searchSources;
+    api.register(actionSearchSource({ records, ready: () => loaded, launch: (id, options) => launcher.launch(id, options), schedule: (callback, ms) => ctx.setTimeout(callback, ms) }));
+    const off = ctx.services.get(actionsV1).on("changed", () => void api.changed(SEARCH_SOURCE));
+    inner.effect(() => () => void off(), "actions.searchSources");
+  });
 
   const known = async (params, method) => {
     await loaded;

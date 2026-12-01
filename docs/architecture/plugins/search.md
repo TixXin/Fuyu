@@ -81,7 +81,7 @@ export function apply(ctx) {
 | `subtitle` | 否 | 第二行，最多 300 字（路径、快捷键、所在文件夹） |
 | `icon` | 否 | 同来源的 `icon` |
 | `keywords` | 否 | 搜索别名，最多 16 个、每个最多 64 字，只参与目录型匹配 |
-| `keyword` | 否 | 这一条自己的触发词（动作用：`gh tauri` 直接选中「用 GitHub 搜」并把 `tauri` 当输入） |
+| `keyword` | 否 | 这一条自己的触发词，1–16 个字，不含空格、`{`、`}`、`\|`，不分大小写（动作用：`gh tauri` 直接选中「用 GitHub 搜」并把 `tauri` 当输入） |
 | `score` | 否 | 查询型：0–1，来源自己算的匹配度，默认 0.5。计算器的结果给 1 |
 | `dedupe` | 否 | 去重键：几个来源给出同一个东西（同一个应用的路径）时只留分数高的那条 |
 | `copy` | 否 | 来源没写 `run` 时回车复制这段文字（计算结果） |
@@ -156,6 +156,7 @@ sequenceDiagram
 | `commands` | `search` 插件，读 `commands/v1.list()` | 目录 | `commands/v1.run`；不列 `search` 自己的命令 |
 | `clipboard` | 内置 `clipboard` 插件 | 目录（最近 50 条文字，标题取第一行，`cacheMs: 0`；打码的和超过 4000 字被截断的不收） | 复制这条（`copy`）；粘贴到之前的窗口留给第二动作 |
 | `todos` | 内置 `todos` 插件 | 目录（今天没做完的和计划里的，`cacheMs: 0`） | 打开岛上的待办页 |
+| `actions` | 内置 `actions` 插件（E84.8） | 目录加查询（`surfaces` 含 `search` 的动作；输入对得上 `accepts.match` 的要文字的动作），见第十一节 | 把输入交给动作运行，要问的交给岛上的动作页 |
 | `@fuyu/launcher` | 启动台 1.2.0 | 目录（扫到的应用，`dedupe` 是路径） | 打开应用并记进它自己的「最近」 |
 | `@fuyu/file-search` | 文件搜索 1.2.0 | 查询（Windows 走 Everything，Mac 走 Spotlight；至少 2 个字，最多 6 条，超时 1500 ms），触发词 `f` | 打开文件 |
 | `@fuyu/calculator` | 计算器 1.2.0 | 查询（算式、单位和汇率换算；纯数字、不含运算符的文字立刻返回空；超时 200 ms），不设触发词，输入算式就出结果 | 复制结果（`copy`，不写 `run`） |
@@ -195,7 +196,12 @@ sequenceDiagram
 
 ## 十一、和动作对齐（E84.8）
 
-动作执行器 `actions` 到时注册一个目录型来源 `actions`：每个 `surfaces` 含 `search` 的动作一条，`title` / `icon` / `keywords` / `keyword` 直接从动作文件来，`run(item, { text })` 把 `text` 当 `{{input}}` 跑。接缝不用为它改。
+E84.8 起，动作执行器 `actions` 注册来源 `actions`（目录型加查询型，`order` 50，`cacheMs: 0`，代码在 `src/features/actions/host/searchSource.mjs`）：
+
+- **目录**：每个 `surfaces` 含 `search`、能在本机用、没被关掉的动作一条，`id` 是动作 id，`title` / `icon` / `keyword` 直接从动作文件来，`keywords` 是另一种语言的标题加动作的 `keywords`，`subtitle` 是说明，有触发词时后面加 `<触发词> …` 提示，`dedupe` 是 `action:<动作 id>`。动作增删改、开关时调 `changed("actions")`。
+- **查询**：要文字、写了 `accepts.match` 的动作，输入整段对得上时作为结果给出（`score` 0.65，同样的 `dedupe`），和剪贴板里只给对得上的动作一样；没写 `match` 的动作不跟着每次输入出现。
+- **运行**：`run(item, { text })` 把 `text`（有触发词时是后面那段，否则是整段输入）当 `{{input}}`，以 `surface: "search"` 跑。要文字的动作先按 `accepts` 核对：没有文字或对不上时回 `message`（「「大写」用不了这段文字」），不跑。回 `needs-params` / `needs-secrets` / `needs-confirm` 时回 `keepOpen: true`，岛上的动作页听 `run` 事件来问（[actions.md](actions.md) 第十九节），问完带着 `surface: "search"` 重跑；`done`、`failed` 回空对象让岛收起，结果卡、出错卡在收起条上。动作跑超过 8 秒时先回空对象收起（搜索的 `run` 10 秒超时），动作在后面接着跑，收起条显示「正在运行」。
+- 条目的 `keyword` 为此放宽：1–16 个字，不含空格、`{`、`}`、`|`，转成小写（和动作文件的 `keyword` 规则一致，`gh`、`翻` 都行）；来源自己的 `keyword` 仍是 `[a-z0-9]{1,12}`。
 
 ## 十二、第一版不做
 

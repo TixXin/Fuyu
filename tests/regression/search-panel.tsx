@@ -22,15 +22,19 @@ const SOURCES = [
   source("todos", "待办", "Todos", 60),
   { ...source("files", "文件", "Files", 70, "f"), kind: "query" as const },
   { ...source("calc", "计算", "Calculator", 80), kind: "query" as const },
+  { ...source("actions", "动作", "Actions", 50), kind: "both" as const },
 ];
 const CATALOG = [
   { source: "launcher", id: "wechat", title: "微信", icon: "app-window", dedupe: "/apps/wechat" },
   { source: "launcher", id: "code", title: "Visual Studio Code", icon: "app-window" },
   { source: "commands", id: "weather#now", title: "查看天气", subtitle: "天气 · Alt+W", icon: "zap" },
   { source: "todos", id: "t1", title: "写周报", subtitle: "工作" },
+  { source: "actions", id: "local/github01", title: "用 GitHub 搜", subtitle: "在 GitHub 上搜代码 · gh …", icon: "globe", keyword: "gh", dedupe: "action:local/github01" },
+  { source: "actions", id: "local/shout002", title: "大写", subtitle: "喊 …", icon: "wand", keyword: "喊", dedupe: "action:local/shout002" },
 ];
 const queries: Array<{ text: string; source: string | null }> = [];
 const runs: string[] = [];
+const actionInputs: string[] = [];
 const provider = windowServices.provide(searchV1, {
   open: async () => ({ opened: true as const }),
   sources: async () => ({ sources: SOURCES }),
@@ -38,6 +42,7 @@ const provider = windowServices.provide(searchV1, {
   query: async ({ seq, text, source: scoped }) => {
     if (!text) return { seq, items: [], pending: [] };
     queries.push({ text, source: scoped ?? null });
+    if (text === "make it loud") return { seq, items: [{ source: "actions", id: "local/shout002", title: "大写", subtitle: "喊 …", icon: "wand", score: 0.65, dedupe: "action:local/shout002" }], pending: [] };
     if (/^\d+\s*\+\s*\d+$/.test(text)) return { seq, items: [{ source: "calc", id: "sum", title: `${text} = 2`, score: 1, icon: "calculator" }], pending: [] };
     if (text.startsWith("rep")) {
       window.setTimeout(() => {
@@ -48,8 +53,11 @@ const provider = windowServices.provide(searchV1, {
     }
     return { seq, items: [], pending: [] };
   },
-  run: async ({ source: from, id }) => {
+  run: async ({ source: from, id, text }) => {
     runs.push(`${from}:${id}`);
+    if (from === "actions") actionInputs.push(text ?? "");
+    if (from === "actions" && id === "local/shout002" && /\d/.test(text ?? "")) return { keepOpen: true, message: "「大写」用不了这段文字", page: null, copy: null };
+    if (from === "actions" && id === "local/shout002") return { keepOpen: true, message: null, page: null, copy: null };
     if (from === "calc") return { keepOpen: false, message: null, page: null, copy: "2" };
     if (from === "todos") return { keepOpen: false, message: null, page: "todo", copy: null };
     return { keepOpen: false, message: null, page: null, copy: null };
@@ -162,6 +170,24 @@ try {
   check(selected() !== first && selected() === titles()[1], "↓ 选下一条");
   await key("ArrowUp");
   check(selected() === first, "↑ 回到上一条");
+
+  const collapsedBefore = collapsed.length;
+  await type("gh tauri");
+  check(await until(() => titles()[0] === "用 GitHub 搜" && titles().length === 1), "动作的触发词 gh 加空格只列这个动作");
+  await key("Enter");
+  check(await until(() => actionInputs[actionInputs.length - 1] === "tauri") && collapsed.length === collapsedBefore + 1, "回车把触发词后面的文字交给动作运行，跑完收起");
+  await type("喊 hello");
+  check(await until(() => titles()[0] === "大写"), "中文触发词也认");
+  await type("make it loud");
+  check(await until(() => titles().includes("大写")), "输入的文字对得上动作的 accepts.match 时动作出现在结果里");
+  const shown = collapsed.length;
+  await until(() => selected() === "大写");
+  await key("Enter");
+  check(await until(() => actionInputs[actionInputs.length - 1] === "make it loud") && collapsed.length === shown && input().value === "make it loud", "动作还要问参数或确认时搜索页不收起，交给岛上的动作页");
+  await type("喊 Hello 42");
+  await until(() => titles()[0] === "大写");
+  await key("Enter");
+  check(await until(() => status() === "「大写」用不了这段文字") && collapsed.length === shown, "文字不合动作的要求时在底部说明，不收起");
 
   await type("zzzzqq");
   check(await until(() => status() === "没有找到「zzzzqq」"), "没有结果时写明");
