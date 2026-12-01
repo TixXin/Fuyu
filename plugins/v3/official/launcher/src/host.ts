@@ -15,6 +15,7 @@ import {
 } from "./model.ts";
 import { MAX_EXTRA_DIRS, normalizeSettings, type LauncherSettings } from "./settingsModel.ts";
 import { defaultAppRoots, expandHome, launchApplication, scanApplications } from "./scanner.ts";
+import { SEARCH_SOURCE_ID, launcherSearchItems, launcherSearchSource, withSearchSources, type SearchSourcesApi } from "./searchSource.ts";
 
 export const name = "@fuyu/launcher";
 export const inject = { clients: null, commands: null, island: { required: false } };
@@ -66,10 +67,13 @@ export function apply(ctx: Context) {
     } catch {}
   }
 
+  let searchSources: SearchSourcesApi | null = null;
+
   function scan(): void {
     const extra = stored.settings.extraDirs.map((dir) => expandHome(dir));
     scannedApps = scanApplications(defaultAppRoots(), process.platform, extra);
     scannedAt = Date.now();
+    searchSources?.changed(SEARCH_SOURCE_ID);
   }
 
   function ensureScanned(): void {
@@ -121,7 +125,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.rescan, async () => rescan());
 
-  ctx.clients.handle(METHODS.launch, async (params?: { path?: string }) => {
+  async function launch(params?: { path?: string }): Promise<LauncherState> {
     const targetPath = typeof params?.path === "string" ? params.path.trim() : "";
     if (!targetPath) {
       throw new Error("Application path is required");
@@ -143,7 +147,9 @@ export function apply(ctx: Context) {
       save();
     }
     return publish();
-  });
+  }
+
+  ctx.clients.handle(METHODS.launch, launch);
 
   ctx.clients.handle(METHODS.clearRecent, async () => {
     stored.usage = {};
@@ -157,6 +163,7 @@ export function apply(ctx: Context) {
     stored.usage = trimUsage(stored.usage, stored.settings.historyLimit);
     save();
     if (prev.extraDirs.join("\n") !== stored.settings.extraDirs.join("\n")) scan();
+    else if (prev.excluded.join("\n") !== stored.settings.excluded.join("\n")) searchSources?.changed(SEARCH_SOURCE_ID);
     return publish();
   });
 
@@ -169,6 +176,19 @@ export function apply(ctx: Context) {
       scan();
     }
     return publish();
+  });
+
+  withSearchSources(ctx, (api) => {
+    searchSources = api;
+    api.register(
+      launcherSearchSource(
+        () => {
+          ensureScanned();
+          return launcherSearchItems(scannedApps, stored.settings.excluded);
+        },
+        (path) => launch({ path }),
+      ),
+    );
   });
 
   ctx.commands.register("rescan", () => rescan(), { title: COMMAND_TITLES.rescan });

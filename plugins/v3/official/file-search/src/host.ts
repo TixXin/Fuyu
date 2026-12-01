@@ -20,6 +20,7 @@ import {
 } from "./model.ts";
 import { scanRecentFiles } from "./recent.ts";
 import { searchSpotlight } from "./spotlight.ts";
+import { SEARCH_LIMIT, SEARCH_TIMEOUT_MS as SOURCE_TIMEOUT_MS, SETTLE_MS, fileSearchSource, withSearchSources } from "./searchSource.ts";
 
 export const name = "@fuyu/file-search";
 export const inject = { clients: null, commands: null, island: { required: false }, settings: { required: false } };
@@ -124,23 +125,23 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.search, async (params?: { query?: unknown }) => {
-    const query = normalizeQuery(params?.query);
-    if (settings.rememberQuery) lastQuery = query;
+  async function find(query: string, timeoutMs: number, limit: number): Promise<SearchResult> {
     let result: SearchResult;
     if (backend === "everything") {
-      result = await searchEverything(query, { timeoutMs: SEARCH_TIMEOUT_MS, schedule }, undefined, settings.resultLimit);
+      result = await searchEverything(query, { timeoutMs, schedule }, undefined, limit);
     } else if (backend === "spotlight") {
-      result = await searchSpotlight(
-        query,
-        { timeoutMs: SEARCH_TIMEOUT_MS, schedule },
-        { limit: settings.resultLimit, scope: settings.macScope },
-      );
+      result = await searchSpotlight(query, { timeoutMs, schedule }, { limit, scope: settings.macScope });
     } else {
       result = emptyResult(query, "none", "unsupported");
     }
     rememberHits(result.hits);
     return result;
+  }
+
+  ctx.clients.handle(METHODS.search, async (params?: { query?: unknown }) => {
+    const query = normalizeQuery(params?.query);
+    if (settings.rememberQuery) lastQuery = query;
+    return find(query, SEARCH_TIMEOUT_MS, settings.resultLimit);
   });
 
   ctx.clients.handle(METHODS.lastQuery, async () => (settings.rememberQuery ? lastQuery : ""));
@@ -160,6 +161,13 @@ export function apply(ctx: Context) {
   };
 
   ctx.clients.handle(METHODS.open, openKnown(false));
+  withSearchSources(ctx, (api) => api.register(
+    fileSearchSource(
+      async (text) => (await find(normalizeQuery(text), SOURCE_TIMEOUT_MS - SETTLE_MS - 100, SEARCH_LIMIT)).hits,
+      (path) => openKnown(false)({ path }),
+      () => new Promise<void>((resolve) => schedule(resolve, SETTLE_MS)),
+    ),
+  ));
   ctx.clients.handle(METHODS.reveal, openKnown(true));
 
   ctx.clients.handle(METHODS.startEverything, async () => {

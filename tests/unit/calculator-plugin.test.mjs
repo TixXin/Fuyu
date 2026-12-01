@@ -18,6 +18,7 @@ import { describeChain, lookupTitle } from "../../plugins/v3/official/calculator
 import { annuity, combinedLoan, equalPrincipal } from "../../plugins/v3/official/calculator/src/loan.ts";
 import { DEFAULT_SETTINGS, TABS, mergePrefs, normalizeSettings, normalizePrefs, pushHistory } from "../../plugins/v3/official/calculator/src/model.ts";
 import { formatInBase, parseInBase } from "../../plugins/v3/official/calculator/src/radix.ts";
+import { calculate } from "../../plugins/v3/official/calculator/src/searchSource.ts";
 import { parseQuery, resolveUnit } from "../../plugins/v3/official/calculator/src/query.ts";
 import { bonusTax, salaryTax } from "../../plugins/v3/official/calculator/src/tax.ts";
 import { UNITS, convertUnit } from "../../plugins/v3/official/calculator/src/units.ts";
@@ -278,4 +279,17 @@ test("C149 the calculator packs, installs and runs in startHost", async () => {
   } finally {
     await host.stop();
   }
+});
+
+test("C191.5 the unified search answers sums and conversions, copies the plain number, and leaves words and plain numbers alone", () => {
+  let wanted = 0;
+  const env = { digits: () => 10, rates: () => ({ USD: 1, CNY: 7.2 }), wantRates: () => void (wanted += 1) };
+  const answer = (text, locale = "zh-CN") => calculate(text, locale, env).map((item) => [item.title, item.copy]);
+  assert.deepEqual(answer("(3+4)*2"), [["(3+4)*2 = 14", "14"]]);
+  assert.deepEqual(answer("5英尺换成米"), [["5英尺换成米 = 1.524 米", "1.524"]]);
+  assert.deepEqual(answer("5 ft to m", "en"), [["5 ft to m = 1.524 Metre", "1.524"]]);
+  assert.deepEqual(answer("100 usd to cny"), [["100 usd to cny = 720.00 CNY", "720.00"]]);
+  assert.equal(wanted, 1);
+  for (const text of ["2024", "vsc", "微信", "1/0", ""]) assert.deepEqual(answer(text), [], text);
+  assert.equal(calculate("1+1", "en", env)[0].subtitle, "Result · Enter to copy");
 });
