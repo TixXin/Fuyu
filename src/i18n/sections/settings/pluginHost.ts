@@ -23,10 +23,15 @@ export type BuiltinPluginName =
   | "local-api"
   | "center-pattern"
   | "messages"
+  | "app-notices"
   | "device-events"
   | "system-levels"
   | "caps-lock"
   | "device-use"
+  | "search"
+  | "ask"
+  | "text-actions"
+  | "actions"
   | "theme-market"
   | "updater";
 
@@ -118,10 +123,15 @@ export const zhCN: SettingsPluginHostText = {
     "local-api": "设置在 扩展 → 本机接口；转给待办、AI Agent、剪贴板的请求，那个插件关着时回 503",
     "center-pattern": "收起条中心的眼睛动画与随 Agent 状态变表情的宠物",
     messages: "QQ、微信提醒与多邮箱收信",
+    "app-notices": "勾选的其他应用发 Windows 通知时在岛上弹横幅，默认关",
     "device-events": "耳机连接断开、蓝牙低电量与插拔电源时在小岛提示",
     "system-levels": "调节音量或亮度时在收起的小岛或刘海两侧提示",
     "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
     "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
+    search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
+    ask: "一个快捷键在岛上问 AI，用翻译设置里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
+    "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
+    actions: "运行你建的「动作」：不写代码的步骤文件，出现在剪贴板 Ctrl+K、划词动作条和快捷键里；提供 actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
     updater: "后台检查版本更新与应用内安装",
   },
@@ -143,10 +153,15 @@ export const zhCN: SettingsPluginHostText = {
     "local-api": "本机接口",
     "center-pattern": "中心图案",
     messages: "消息",
+    "app-notices": "其他应用的通知",
     "device-events": "设备提示",
     "system-levels": "音量和亮度提示",
     "caps-lock": "大写锁定提示",
     "device-use": "摄像头和麦克风提示",
+    search: "统一搜索",
+    ask: "岛上快问",
+    "text-actions": "划词动作条",
+    actions: "动作",
     "theme-market": "主题市场",
     updater: "自动更新",
   },
@@ -243,10 +258,15 @@ export const en: SettingsPluginHostText = {
     "local-api": "Settings under Extensions → Local API; answers 503 when target plugin is off",
     "center-pattern": "Center eye animation and pets that react to AI Agent states",
     messages: "QQ, WeChat and mail alerts",
+    "app-notices": "Shows Windows notifications from apps you tick on the island; off by default",
     "device-events": "Headphone, low battery and power alerts on the collapsed island",
     "system-levels": "Volume and brightness popups on the collapsed island or notch",
     "caps-lock": "Shows Caps Lock on or off on the island, with a badge while on",
     "device-use": "Camera and microphone indicator on the collapsed bar",
+    search: "One shortcut opens a search box on the island for apps, files, plugin commands, clipboard and to-dos; provides search/v1",
+    ask: "One shortcut asks AI on the island with the model from Translation settings, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
+    "text-actions": "Select text and press a shortcut for translate, explain, summarize, rewrite, save as to-do, search and actions from plugins on the island; off by default, provides text-actions/v1",
+    actions: "Runs your actions: step files without code, in clipboard Ctrl+K, the selection bar and shortcuts; provides actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
     updater: "Background update checks and in-app installation",
   },
@@ -268,10 +288,15 @@ export const en: SettingsPluginHostText = {
     "local-api": "Local API",
     "center-pattern": "Center pattern",
     messages: "Messages",
+    "app-notices": "Other apps' notifications",
     "device-events": "Device alerts",
     "system-levels": "Volume and brightness",
     "caps-lock": "Caps Lock",
     "device-use": "Camera and mic in use",
+    search: "Search everything",
+    ask: "Quick ask",
+    "text-actions": "Selection actions",
+    actions: "Actions",
     "theme-market": "Theme market",
     updater: "Updates",
   },

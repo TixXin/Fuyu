@@ -1,0 +1,32 @@
+.agent-ask__detail {
+  margin: 0 0 6px;
+  color: rgba(var(--agent-ink), 0.72);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-ask__consent {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-ask__consent .agent-question__text {
+  margin: 0;
+}
+
+.agent-ask__preview {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-ask__hint {
+  margin: 0;
+  color: rgba(var(--agent-ink), 0.5);
+  font-size: 11px;
+  line-height: 1.35;
+}

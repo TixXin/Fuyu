@@ -14,6 +14,8 @@ pub(super) struct LocalApiConfig {
     pub allow_write: bool,
     #[serde(default)]
     pub allow_notify: bool,
+    #[serde(default)]
+    pub allow_activities: bool,
     #[serde(default = "preferred_port")]
     pub port: u16,
     #[serde(default)]
@@ -30,6 +32,7 @@ impl Default for LocalApiConfig {
             enabled: false,
             allow_write: false,
             allow_notify: false,
+            allow_activities: false,
             port: PREFERRED_PORT,
             token: String::new(),
         }

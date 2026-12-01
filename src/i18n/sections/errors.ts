@@ -164,6 +164,12 @@ export type ErrorCode =
   | "translation.noModel"
   | "translation.noResult"
   | "translation.cutOff"
+  | "ai.empty"
+  | "ai.messages"
+  | "ai.tooLong"
+  | "ai.image"
+  | "ai.noAnswer"
+  | "ai.cutOff"
   | "translation.unfinished"
   | "translation.copy"
   | "translation.key"
@@ -173,6 +179,8 @@ export type ErrorCode =
   | "translation.noKey"
   | "translation.status"
   | "planUsage.key"
+  | "relayBalance.provider"
+  | "relayBalance.url"
   | "editorExtension.unknown"
   | "editorExtension.noCli"
   | "editorExtension.failed"
@@ -367,6 +375,12 @@ export type ErrorCode =
   | "toast.unavailable"
   | "toast.checkAccess"
   | "toast.read"
+  | "toast.requestAccessStart"
+  | "toast.requestAccess"
+  | "toast.accessFailed"
+  | "toast.openSettings"
+  | "appNotices.unknownApp"
+  | "appNotices.open"
   | "qq.notReady"
   | "qq.unavailable"
   | "qq.requestAccessStart"
@@ -588,6 +602,12 @@ export const zhCN: ErrorsText = {
     "translation.noModel": ({ service }) => `请先在翻译设置中填写${service}的模型名称。`,
     "translation.noResult": ({ service }) => `${service} 未返回译文。`,
     "translation.cutOff": ({ service }) => `${service} 未完成翻译，请重试或缩短文本。`,
+    "ai.empty": "请先输入问题。",
+    "ai.messages": "这段对话的格式不对，请重新提问。",
+    "ai.tooLong": ({ max }) => `一段对话最多 ${max} 个字符，请重新提问或缩短内容。`,
+    "ai.image": ({ max }) => `一段对话最多带 ${max} 张图片，只支持 PNG、JPEG、WebP。`,
+    "ai.noAnswer": ({ service }) => `${service} 没有返回回答。`,
+    "ai.cutOff": ({ service }) => `${service} 没有答完，请再问一次或缩短问题。`,
     "translation.unfinished": ({ service }) => `${service} 未完成翻译。`,
     "translation.copy": "无法复制译文。",
     "translation.key": "请输入有效的 API 密钥。",
@@ -597,6 +617,8 @@ export const zhCN: ErrorsText = {
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
     "planUsage.key": "API Key 格式不对。",
+    "relayBalance.provider": "不认识这个中转站。",
+    "relayBalance.url": "填中转站的地址，例如 https://api.example.com。",
     "editorExtension.unknown": "不支持这个编辑器。",
     "editorExtension.noCli": ({ editor }) => `找不到 ${editor} 的命令行，打开 ${editor} 后再试一次。`,
     "editorExtension.failed": "扩展没有装上。",
@@ -791,6 +813,12 @@ export const zhCN: ErrorsText = {
     "toast.unavailable": "Windows 通知监听不可用。",
     "toast.checkAccess": "无法检查通知权限。",
     "toast.read": "无法读取 Windows 通知。",
+    "toast.requestAccessStart": "无法发起通知授权。",
+    "toast.requestAccess": "无法请求 Windows 通知权限。",
+    "toast.accessFailed": "Windows 通知授权失败。",
+    "toast.openSettings": "无法打开 Windows 通知设置。",
+    "appNotices.unknownApp": "这个应用不在发过通知的应用里。",
+    "appNotices.open": "无法打开这个应用。",
     "qq.notReady": "QQ 通知服务尚未就绪。",
     "qq.unavailable": "QQ 通知状态不可用。",
     "qq.requestAccessStart": "无法发起通知授权。",
@@ -1009,6 +1037,12 @@ export const en: ErrorsText = {
     "translation.noModel": ({ service }) => `Fill in the model name for ${service} in the translation settings first.`,
     "translation.noResult": ({ service }) => `${service} returned no translation.`,
     "translation.cutOff": ({ service }) => `${service} did not finish the translation; try again or shorten the text.`,
+    "ai.empty": "Type a question first.",
+    "ai.messages": "The conversation is not valid; start a new question.",
+    "ai.tooLong": ({ max }) => `At most ${max} characters in one conversation; start again or shorten it.`,
+    "ai.image": ({ max }) => `At most ${max} pictures in one conversation, as PNG, JPEG or WebP.`,
+    "ai.noAnswer": ({ service }) => `${service} returned no answer.`,
+    "ai.cutOff": ({ service }) => `${service} stopped before finishing the answer; ask again or shorten the question.`,
     "translation.unfinished": ({ service }) => `${service} did not finish the translation.`,
     "translation.copy": "Could not copy the translation.",
     "translation.key": "Enter a valid API key.",
@@ -1018,6 +1052,8 @@ export const en: ErrorsText = {
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
     "planUsage.key": "That does not look like an API key.",
+    "relayBalance.provider": "That relay is not supported.",
+    "relayBalance.url": "Enter the relay address, for example https://api.example.com.",
     "editorExtension.unknown": "That editor is not supported.",
     "editorExtension.noCli": ({ editor }) => `Could not find ${editor}'s command line. Open ${editor} and try again.`,
     "editorExtension.failed": "Could not install the extension.",
@@ -1212,6 +1248,12 @@ export const en: ErrorsText = {
     "toast.unavailable": "Windows notification listener is unavailable.",
     "toast.checkAccess": "Could not check notification permission.",
     "toast.read": "Could not read Windows notifications.",
+    "toast.requestAccessStart": "Could not start the notification permission request.",
+    "toast.requestAccess": "Could not request Windows notification permission.",
+    "toast.accessFailed": "Windows notification authorization failed.",
+    "toast.openSettings": "Could not open Windows notification settings.",
+    "appNotices.unknownApp": "This app is not among the apps that sent notifications.",
+    "appNotices.open": "Could not open the app.",
     "qq.notReady": "The QQ notification service is not ready yet.",
     "qq.unavailable": "The QQ notification state is unavailable.",
     "qq.requestAccessStart": "Could not start the notification permission request.",

@@ -15,6 +15,8 @@
 2. 输入文件名的一部分，结果随输入出现（默认最多 50 个，可在设置调整）；用 ↑ ↓ 选择，Enter 打开文件，Ctrl+Enter（macOS 上 ⌘+Enter）或右边文件夹按钮打开所在文件夹并选中。
 3. Esc 清空搜索。点搜索框右侧的设置按钮可直达本插件设置。
 
+装了带统一搜索的浮屿时，在统一搜索（默认 Alt+Space）里输入两个字以上也会列出最多 6 个文件和文件夹，回车打开；输入 `f 关键词` 只搜文件。
+
 ## 设置
 
 - **Spotlight 搜索范围**（仅 macOS）：用户目录（默认）/ 桌面与文档 / 全盘。
@@ -66,6 +68,8 @@ Press a shortcut and search every file on your computer by name: Everything on W
 1. Press `Ctrl+Alt+F` to open "File search": before typing, it shows recently modified files from Desktop, Downloads and Documents, plus one-click filter chips (**PDF / Docs / Images / Notes / Sheets**).
 2. Type part of a file name; results appear as you type (up to 50 by default, configurable). Use ↑ ↓ to select, Enter to open, Ctrl+Enter (⌘+Enter on macOS) or the folder button to reveal in folder.
 3. Esc clears the search. Click the settings icon beside the search box to open plugin settings.
+
+With a Fuyu that has unified search, typing two or more characters there (Alt+Space by default) also lists up to 6 files and folders; press Enter to open one, or type `f <words>` to search only files.
 
 ### Settings
 

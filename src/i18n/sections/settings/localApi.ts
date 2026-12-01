@@ -14,6 +14,8 @@ export type SettingsLocalApiText = {
   allowWriteHint: string;
   allowNotify: string;
   allowNotifyHint: string;
+  allowActivities: string;
+  allowActivitiesHint: string;
   address: string;
   configFile: string;
   token: string;
@@ -33,6 +35,9 @@ export type SettingsLocalApiText = {
   notices: string;
   canNotify: string;
   needsNotify: string;
+  activities: string;
+  canShowActivities: string;
+  needsActivities: string;
   canReadWrite: string;
   canRead: string;
   canReport: string;
@@ -45,6 +50,7 @@ export type SettingsLocalApiText = {
   tryTitle: string;
   tryHint: string;
   tryNotifyHint: string;
+  tryActivityHint: string;
   tryOffHint: string;
   shellMac: string;
   shellWin: string;
@@ -53,6 +59,23 @@ export type SettingsLocalApiText = {
   senderOn: string;
   senderMuted: string;
   docs: string;
+  mcp: SettingsLocalApiMcpText;
+};
+
+export type SettingsLocalApiMcpText = {
+  title: string;
+  hint: string;
+  command: string;
+  commandHint: string;
+  commandMissing: string;
+  installed: string;
+  other: string;
+  missing: string;
+  notDetected: string;
+  add: string;
+  update: string;
+  remove: string;
+  working: string;
 };
 
 export const zhCN: SettingsLocalApiText = {
@@ -71,6 +94,8 @@ export const zhCN: SettingsLocalApiText = {
   allowWriteHint: "关闭时只能读取，写请求回 403。",
   allowNotify: "允许弹消息",
   allowNotifyHint: "打开后脚本和其他程序能在岛上弹一条消息。和「允许修改」分开，关闭时回 403。",
+  allowActivities: "允许实时活动",
+  allowActivitiesHint: "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。",
   address: "地址",
   configFile: "配置文件",
   token: "访问令牌",
@@ -90,6 +115,9 @@ export const zhCN: SettingsLocalApiText = {
   notices: "弹消息",
   canNotify: "可以弹消息",
   needsNotify: "要先打开「允许弹消息」",
+  activities: "实时活动",
+  canShowActivities: "可以显示活动",
+  needsActivities: "要先打开「允许实时活动」",
   canReadWrite: "可读写",
   canRead: "只读",
   canReport: "可上报",
@@ -102,6 +130,7 @@ export const zhCN: SettingsLocalApiText = {
   tryTitle: "试一下",
   tryHint: "在终端里运行，会返回浮屿的版本号。令牌从配置文件里读，不用写进脚本。",
   tryNotifyHint: "在终端里运行，岛上会弹出一条消息。令牌从配置文件里读，不用写进脚本。",
+  tryActivityHint: "在终端里运行，岛上会出现一项带进度和「OK」按钮的活动，第二行一直等到你在岛上点了按钮。令牌从配置文件里读，不用写进脚本。",
   tryOffHint: "开启本机接口后即可复制并在终端里运行，令牌自动从配置文件读取。",
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
@@ -110,6 +139,21 @@ export const zhCN: SettingsLocalApiText = {
   senderOn: "照常弹出",
   senderMuted: "已静音，发来的消息不弹出",
   docs: "全部接口说明",
+  mcp: {
+    title: "给 AI 工具用（MCP）",
+    hint: "把浮屿写进 AI 代理的 MCP 配置，代理就能在岛上弹消息、加待办、往今天的笔记追加一行、读剪贴板里的文字。能不能做仍看上面的开关，没打开的会告诉代理该开哪一个。改完重开那个代理生效；只改名为 fuyu 的那一条，改前把原文件备份成 .fuyu-backup。",
+    command: "fuyu 命令",
+    commandHint: "其他支持 MCP 的工具，命令填这个路径，参数填 mcp。",
+    commandMissing: "这份浮屿旁边没有 fuyu 命令，装上安装包里的浮屿后才能配置。",
+    installed: "已配置",
+    other: "已有一条 fuyu，但指向别处（例如旧的 npx fuyu-plugin），点「更新」改成这里的",
+    missing: "还没配置",
+    notDetected: "没在这台电脑上找到它，配置后它装好就能用",
+    add: "添加",
+    update: "更新",
+    remove: "移除",
+    working: "正在写入…",
+  },
 };
 
 export const en: SettingsLocalApiText = {
@@ -128,6 +172,8 @@ export const en: SettingsLocalApiText = {
   allowWriteHint: "When off, it can only read; writes answer 403.",
   allowNotify: "Allow messages",
   allowNotifyHint: "Lets scripts and other programs pop a message on the island. Separate from “Allow changes”; when off, it answers 403.",
+  allowActivities: "Allow live activities",
+  allowActivitiesHint: "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island.",
   address: "Address",
   configFile: "Config file",
   token: "Access token",
@@ -147,6 +193,9 @@ export const en: SettingsLocalApiText = {
   notices: "Messages",
   canNotify: "Can pop messages",
   needsNotify: "Needs “Allow messages”",
+  activities: "Live activities",
+  canShowActivities: "Can show activities",
+  needsActivities: "Needs “Allow live activities”",
   canReadWrite: "Read & write",
   canRead: "Read only",
   canReport: "Can report",
@@ -159,6 +208,7 @@ export const en: SettingsLocalApiText = {
   tryTitle: "Try it",
   tryHint: "Run it in a terminal; it returns Fuyu's version. The token is read from the config file, so it never goes into your script.",
   tryNotifyHint: "Run it in a terminal; a message pops up on the island. The token is read from the config file, so it never goes into your script.",
+  tryActivityHint: "Run it in a terminal; an activity with progress and an “OK” button appears on the island, and the second line waits until you press it. The token is read from the config file, so it never goes into your script.",
   tryOffHint: "Turn Local API on to copy and run this snippet in a terminal. The token is read from the config file.",
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
@@ -167,4 +217,19 @@ export const en: SettingsLocalApiText = {
   senderOn: "Pops up as usual",
   senderMuted: "Muted; its messages do not pop up",
   docs: "All routes",
+  mcp: {
+    title: "For AI tools (MCP)",
+    hint: "Add Fuyu to an AI agent's MCP settings and the agent can show messages on the island, add todos, append a line to today's note and read text from the clipboard. The switches above still decide what is allowed; when one is off, the agent is told which one to turn on. Restart the agent after changing this. Only the entry named fuyu is changed, and the file is backed up as .fuyu-backup first.",
+    command: "fuyu command",
+    commandHint: "For other tools that support MCP, use this path as the command and mcp as the argument.",
+    commandMissing: "This copy of Fuyu has no fuyu command next to it; install Fuyu with its installer to set this up.",
+    installed: "Set up",
+    other: "Has a fuyu entry that points elsewhere (for example the old npx fuyu-plugin); Update points it here",
+    missing: "Not set up",
+    notDetected: "Not found on this computer; once it is installed it will pick this up",
+    add: "Add",
+    update: "Update",
+    remove: "Remove",
+    working: "Writing…",
+  },
 };

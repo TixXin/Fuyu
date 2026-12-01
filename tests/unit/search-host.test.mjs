@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, test } from "node:test";
+import { startHost } from "@fuyu/plugin-base/host";
+import { commandsV1, searchV1 } from "@fuyu/plugin-services";
+import { createSearchRegistry, FIRST_WAIT_MS } from "../../src/features/search/host/registry.mjs";
+
+const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
+const cleanup = [];
+after(async () => {
+  for (const step of cleanup.reverse()) await step();
+});
+
+const schedule = (callback, ms) => {
+  const timer = setTimeout(callback, ms);
+  return () => clearTimeout(timer);
+};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const label = { "zh-CN": "来源", en: "Source" };
+
+async function until(check, ms = 2000) {
+  const deadline = Date.now() + ms;
+  while (!check() && Date.now() < deadline) await sleep(10);
+  return check();
+}
+
+test("a second source with a taken id is refused and a taken keyword does nothing until the first one leaves", () => {
+  const registry = createSearchRegistry({ schedule });
+  const offFirst = registry.register({ id: "a", label, keyword: "f", items: () => [] });
+  assert.throws(() => registry.register({ id: "a", label, items: () => [] }), { code: "conflict" });
+  registry.register({ id: "b", label, keyword: "F", search: () => [] });
+  const byId = () => Object.fromEntries(registry.sources().map((source) => [source.id, source]));
+  assert.equal(byId().a.keyword, "f");
+  assert.deepEqual([byId().b.keyword, byId().b.keywordTaken], [null, true]);
+  offFirst();
+  assert.deepEqual([byId().b.keyword, byId().b.keywordTaken], ["f", false]);
+});
+
+test("a source without items() or search(), or without both labels, cannot register", () => {
+  const registry = createSearchRegistry({ schedule });
+  assert.throws(() => registry.register({ id: "x", label }), { code: "bad-params" });
+  assert.throws(() => registry.register({ id: "x", label: { en: "X" }, items: () => [] }), { code: "bad-params" });
+});
+
+test("query answers what came within the first wait, sends late sources as results, and drops a superseded query", async () => {
+  const late = [];
+  const registry = createSearchRegistry({ schedule, onResults: (payload) => late.push(payload) });
+  const signals = [];
+  registry.register({ id: "fast", label, search: ({ text }) => [{ id: "1", title: `fast ${text}`, score: 2 }] });
+  registry.register({
+    id: "slow",
+    label,
+    timeoutMs: 2000,
+    search: ({ text }, { signal }) => {
+      signals.push(signal);
+      return sleep(FIRST_WAIT_MS + 150).then(() => [{ id: "2", title: `slow ${text}` }]);
+    },
+  });
+  const first = await registry.query({ seq: 1, text: "ab", source: null, locale: "en" });
+  assert.deepEqual(first.items, [{ source: "fast", id: "1", title: "fast ab", score: 1 }]);
+  assert.deepEqual(first.pending, ["slow"]);
+  assert.ok(await until(() => late.length === 1));
+  assert.deepEqual(late[0], { seq: 1, source: "slow", items: [{ source: "slow", id: "2", title: "slow ab", score: 0.5 }] });
+
+  const second = registry.query({ seq: 2, text: "cd", source: null, locale: "en" });
+  await sleep(20);
+  await registry.query({ seq: 3, text: "ef", source: null, locale: "en" });
+  assert.equal(signals[1].aborted, true);
+  await second;
+  await sleep(FIRST_WAIT_MS + 250);
+  assert.deepEqual(late.map((payload) => payload.seq), [1, 3]);
+});
+
+test("a query source that times out or throws gives nothing and says why, without hurting the others", async () => {
+  const registry = createSearchRegistry({ schedule });
+  registry.register({ id: "stuck", label, timeoutMs: 60, search: () => new Promise(() => {}) });
+  registry.register({ id: "broken", label, search: () => { throw new Error("boom"); } });
+  registry.register({ id: "fine", label, minLength: 2, search: () => [{ id: "x", title: "X" }] });
+  const answer = await registry.query({ seq: 1, text: "a", source: null, locale: "zh-CN" });
+  assert.deepEqual(answer.items, []);
+  await sleep(100);
+  const status = Object.fromEntries(registry.sources().map((source) => [source.id, source.lastError]));
+  assert.deepEqual(status, { stuck: "timeout", broken: "boom", fine: null });
+  const scoped = await registry.query({ seq: 2, text: "ab", source: "fine", locale: "zh-CN" });
+  assert.deepEqual(scoped.items.map((item) => item.id), ["x"]);
+});
+
+test("catalog keeps a source's items until it says they changed, and run only takes items it handed out", async () => {
+  let version = 1;
+  let ran = null;
+  const registry = createSearchRegistry({ schedule });
+  registry.register({
+    id: "apps",
+    label,
+    items: ({ locale }) => [{ id: "a", title: `App ${version} ${locale}`, keywords: ["one", 2, ""] }, { id: "a", title: "dup" }, { title: "no id" }],
+    run: (item, context) => {
+      ran = [item.id, context.text];
+      return { message: "done" };
+    },
+  });
+  registry.register({ id: "calc", label, search: ({ text }) => [{ id: "r", title: `${text} = 2`, copy: "2" }] });
+  registry.register({ id: "flaky", label, items: () => { throw new Error("nope"); } });
+
+  const first = await registry.catalog({ locale: "en" });
+  assert.deepEqual(first.items, [{ source: "apps", id: "a", title: "App 1 en", keywords: ["one"] }]);
+  version = 2;
+  assert.equal((await registry.catalog({ locale: "en" })).items[0].title, "App 1 en");
+  assert.equal(registry.changed("apps"), true);
+  assert.equal((await registry.catalog({ locale: "en" })).items[0].title, "App 2 en");
+
+  assert.deepEqual(await registry.run({ source: "apps", id: "a", text: "x", locale: "en" }), { keepOpen: true, message: "done", page: null, copy: null });
+  assert.deepEqual(ran, ["a", "x"]);
+  await assert.rejects(registry.run({ source: "calc", id: "r", text: "", locale: "en" }), { code: "not-found" });
+  await registry.query({ seq: 1, text: "1+1", source: null, locale: "en" });
+  assert.deepEqual(await registry.run({ source: "calc", id: "r", text: "", locale: "en" }), { keepOpen: false, message: null, page: null, copy: "2" });
+  await assert.rejects(registry.run({ source: "gone", id: "r" }), { code: "not-found" });
+});
+
+test("the search plugin lists plugin commands and third-party sources, runs them, copies what a source hands out and asks the island to open", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "search-host-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const host = await startHost({ dir, builtins: BUILTINS });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  let service;
+  let commands;
+  await host.ctx.plugin({
+    name: "asker",
+    apply: (ctx) => {
+      service = ctx.services.get(searchV1);
+      commands = ctx.services.get(commandsV1);
+    },
+  });
+
+  let hello = 0;
+  let picked = null;
+  const notes = await host.ctx.plugin({
+    name: "notes",
+    inject: ["commands"],
+    apply: (ctx) => {
+      ctx.commands.register("hello", () => void (hello += 1), { title: { "zh-CN": "打招呼", en: "Say hello" } });
+      ctx.inject(["search.sources"], (inner) => {
+        inner.searchSources.register({
+          id: "@someone/notes",
+          label: { "zh-CN": "笔记", en: "Notes" },
+          icon: "notebook",
+          items: () => [{ id: "n1", title: "周报", keywords: ["weekly"] }],
+          run: (item) => {
+            picked = item.id;
+          },
+        });
+      });
+    },
+  });
+
+  await host.ctx.plugin({
+    name: "sums",
+    apply: (ctx) => {
+      ctx.inject(["search.sources"], (inner) => {
+        inner.searchSources.register({ id: "@someone/sums", label: { "zh-CN": "求和", en: "Sums" }, search: ({ text }) => [{ id: text, title: `${text} = 3`, copy: "3" }] });
+      });
+    },
+  });
+
+  let catalog = null;
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    catalog = await service.catalog({ locale: "en" });
+    if (catalog.items.some((item) => item.source === "@someone/notes") && catalog.items.some((item) => item.title === "Say hello")) break;
+    await sleep(20);
+  }
+  const summed = await service.query({ seq: 1, text: "1+2", locale: "en" });
+  assert.deepEqual(summed.items.map((item) => [item.source, item.title]), [["@someone/sums", "1+2 = 3"]]);
+  assert.equal((await service.run({ source: "@someone/sums", id: "1+2", locale: "en" })).copy, "3");
+  const command = catalog.items.find((item) => item.source === "commands" && item.title === "Say hello");
+  assert.ok(command, JSON.stringify(catalog.items));
+  assert.ok(command.keywords.includes("打招呼"));
+  assert.ok(!catalog.items.some((item) => item.source === "commands" && item.id.startsWith("search#")));
+  await service.run({ source: "commands", id: command.id, locale: "en" });
+  assert.equal(hello, 1);
+  await service.run({ source: "@someone/notes", id: "n1", locale: "en" });
+  assert.equal(picked, "n1");
+
+  let opened = 0;
+  service.on("open", () => void (opened += 1));
+  const listed = (await commands.list({})).items.find((item) => item.pluginId === "search" && item.id === "open");
+  assert.equal(listed?.defaultKeybinding, "Alt+Space");
+  await commands.run({ plugin: "search", command: "open" });
+  assert.ok(await until(() => opened === 1));
+
+  await notes.dispose();
+  const left = await service.sources({});
+  assert.ok(!left.sources.some((source) => source.id === "@someone/notes"));
+
+  const searchHooks = () =>
+    Object.entries(host.ctx.events._hooks)
+      .filter(([name]) => name.startsWith("service:"))
+      .flatMap(([, list]) => list)
+      .filter((hook) => hook.ctx?.fiber?.entry?.options?.id === "search").length;
+  assert.equal(searchHooks(), 1);
+  [...host.ctx.loader.entries()].find((entry) => entry.options.id === "search").update({ disabled: true });
+  assert.ok(await until(() => searchHooks() === 0), "search left a service listener behind");
+});

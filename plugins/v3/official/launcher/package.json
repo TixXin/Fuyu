@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/launcher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Type a few letters on the island to open any app on your computer; the ones you use most come first.",
   "keywords": [
@@ -65,7 +65,8 @@
     },
     "inject": {
       "optional": [
-        "island"
+        "island",
+        "search.sources"
       ]
     },
     "slots": [

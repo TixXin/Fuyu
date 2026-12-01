@@ -1,0 +1,11 @@
+{
+  "name": "fuyu-website",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.ts --port 4173",
+    "build": "tsc -p tsconfig.json && vite build --config vite.config.ts",
+    "preview": "vite preview --config vite.config.ts --port 4174"
+  }
+}

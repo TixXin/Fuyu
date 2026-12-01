@@ -11,6 +11,7 @@ import { checkUsage } from "./agent-sessions-usage";
 import { checkUsageViewAndEmpty } from "./agent-sessions-empty";
 import { checkSubagentCards, checkSubagents } from "./agent-sessions-subagents";
 import { checkChildSessions } from "./agent-sessions-children";
+import { checkContextMeter } from "./agent-sessions-context";
 import { checkExpandByDefault } from "./agent-sessions-expand";
 import { checkAgeColumns, renderAgeColumns } from "./agent-sessions-age";
 import { until } from "./pollUntil";
@@ -207,6 +208,7 @@ async function runChecks() {
     await checkExpandByDefault({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
     await checkAgeColumns({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
     await checkSubagentCards({ root, sessions, check });
+    await checkContextMeter({ root, sessions, check });
     await checkNarrow({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
 
     sizeFor(3);

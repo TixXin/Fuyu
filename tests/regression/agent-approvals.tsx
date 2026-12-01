@@ -11,6 +11,8 @@ import { until } from "./pollUntil";
 import "../../src/styles/tokens.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+const copied: string[] = [];
+Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
 
 const COMMAND = "pnpm test:regression agent && git status --short && cmd //c echo 一条很长的命令，用来看两行之后是否折叠，点开后能看到全部内容";
 const names: string[] = [];
@@ -139,6 +141,21 @@ try {
   await close("e2", "answeredElsewhere");
   await until(() => current() === null && island.mode === "collapsed");
   check(current() === null && island.mode === "collapsed", "全在终端答完后，由卡片打开的岛屿收起");
+
+  const EDIT = { file_path: "E:\\Projects\\fuyu\\src\\main.tsx", old_string: "keep\nold\n", new_string: "keep\nnew 1\nnew 2\n" };
+  await send(request("d1", "s1", { toolName: "Edit", toolInput: EDIT }));
+  await until(() => current() === "d1" && Boolean(document.querySelector("#fixture .agent-approval__edit-head")));
+  check(document.querySelector("#fixture .agent-approval__edit-head")?.textContent === "main.tsx+2−1", "编辑请求显示文件名和增删行数");
+  check(!document.querySelector("#fixture .agent-approval__diff"), "收起时不显示 diff");
+  await click(document.querySelector<HTMLElement>("#fixture .agent-approval__preview")!);
+  const diffLines = () => [...document.querySelectorAll("#fixture .agent-approval__diff-line")].map((line) => line.textContent).join("|");
+  await until(() => diffLines() === "- old|+ new 1|+ new 2");
+  check(diffLines() === "- old|+ new 1|+ new 2", "点开后显示 diff 摘要，只列改了的行");
+  await click(document.querySelector<HTMLElement>("#fixture .agent-approval__copy")!);
+  await until(() => copied.length === 1);
+  check(copied[0] === "-old\n+new 1\n+new 2" && document.querySelector("#fixture .agent-approval__copy")?.getAttribute("aria-label") === "已复制", "复制按钮复制整段 diff，并提示已复制");
+  await close("d1", "disconnected");
+  await until(() => current() === null && island.mode === "collapsed");
 
   await send(request("t1", "s1"));
   await until(() => !button("到终端")?.disabled);

@@ -45,6 +45,9 @@ export type SettingsScreenshotText = {
   restorePinsHint: string;
   agentSource: string;
   agentSourceHint: string;
+  askTitle: string;
+  askAi: string;
+  askAiHint: string;
   recordTitle: string;
   recordFps: string;
   recordFpsHint: string;
@@ -135,6 +138,9 @@ export const zhCN: SettingsScreenshotText = {
   restorePinsHint: "退出时开着的贴图下次启动回到原来的位置，缩放和透明度不变。图存在家目录的 screenshot-pins 里，关掉后一并删除。",
   agentSource: "发给 Agent 时附上来源",
   agentSourceHint: "截图时前台的应用、窗口标题和浏览器网址，和截图路径一起贴给 Agent。",
+  askTitle: "截图问 AI",
+  askAi: "选区工具栏显示「问 AI」",
+  askAiHint: "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。",
   recordTitle: "录屏",
   recordFps: "帧率",
   recordFpsHint: "60 帧更流畅，文件大一些。GIF 固定 15 帧。",
@@ -225,6 +231,9 @@ export const en: SettingsScreenshotText = {
   restorePinsHint: "Pins still open when Fuyu quits come back at the same place, size and opacity. They are kept in screenshot-pins in the home folder and deleted when this is turned off.",
   agentSource: "Say where a screenshot came from",
   agentSourceHint: "When sending to an agent, also paste the app, window title and browser address that were in front when you took it.",
+  askTitle: "Ask AI about a screenshot",
+  askAi: "Show Ask AI on the selection toolbar",
+  askAiHint: "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service.",
   recordTitle: "Screen recording",
   recordFps: "Frame rate",
   recordFpsHint: "60 is smoother and makes bigger files. GIFs are always 15.",

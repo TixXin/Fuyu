@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { after, test } from "node:test";
+import { startHost } from "@fuyu/plugin-base/host";
+import { actionsV1, clipboardActionsV1, commandsV1 } from "@fuyu/plugin-services";
+import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
+import { ACTION_TIMEOUT_MS } from "../../src/features/actions/host/runner.mjs";
+import { secretKey } from "../../src/features/actions/host/secrets.mjs";
+
+const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
+const cleanup = [];
+after(async () => {
+  for (const step of cleanup.reverse()) await step();
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(check, ms = 3000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    const value = await check();
+    if (value) return value;
+    await sleep(10);
+  }
+  return check();
+}
+
+function fakeRust() {
+  const toHost = new PassThrough();
+  const fromHost = new PassThrough();
+  const vault = new Map();
+  const methods = {
+    "pluginKernel.secretList": ({ plugin }) => ({ names: [...vault.keys()].filter((key) => key.startsWith(`${plugin}:`)).map((key) => key.slice(plugin.length + 1)) }),
+    "pluginKernel.secretGet": ({ plugin, name }) => ({ value: vault.get(`${plugin}:${name}`) ?? null }),
+    "pluginKernel.secretSet": ({ plugin, name, value }) => void vault.set(`${plugin}:${name}`, value) ?? {},
+    "pluginKernel.secretRemove": ({ plugin, name }) => ({ removed: vault.delete(`${plugin}:${name}`) }),
+    "clipboard.copyText": () => ({ ok: true }),
+  };
+  const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  createInterface({ input: fromHost }).on("line", async (line) => {
+    const message = JSON.parse(line);
+    if (message.id === undefined) return;
+    const method = methods[message.method];
+    if (!method) return write({ id: message.id, result: null });
+    write({ id: message.id, result: (await method(message.params)) ?? {} });
+  });
+  return { rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }), vault };
+}
+
+async function open(files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "actions-host-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const dataDir = join(dir, "data");
+  const actionsDir = join(dataDir, "actions", "actions");
+  if (Object.keys(files).length > 0) {
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(actionsDir, { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(actionsDir, name), text);
+  }
+  const rust = fakeRust();
+  const fetched = [];
+  const fetchImpl = async (url, init) => {
+    fetched.push({ url: String(url), headers: new Headers(init?.headers) });
+    return new Response(JSON.stringify({ answer: 42 }), { headers: { "content-type": "application/json" } });
+  };
+  const host = await startHost({ dir, dataDir, builtins: BUILTINS, rpc: rust.rpc, fetchImpl });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  let actions;
+  let clip;
+  let commands;
+  await host.ctx.plugin({
+    name: "caller",
+    apply: (ctx) => {
+      actions = ctx.services.get(actionsV1);
+      clip = ctx.services.get(clipboardActionsV1);
+      commands = ctx.services.get(commandsV1);
+    },
+  });
+  return { host, rust, actions, clip, commands, actionsDir, fetched };
+}
+
+const SHOUT = {
+  format: 1,
+  id: "local/shout001",
+  title: { "zh-CN": "大写", en: "Shout" },
+  accepts: { input: "text", match: { regex: "^[a-z ]+$" } },
+  surfaces: ["clipboard", "hotkey"],
+  keybinding: "Ctrl+Alt+U",
+  steps: [
+    { id: "up", type: "transform", op: "upper", text: "{{input}}" },
+    { type: "show", text: { "zh-CN": "结果 {{steps.up}}", en: "Got {{steps.up}}" } },
+  ],
+};
+
+const LOOKUP = {
+  format: 1,
+  id: "local/lookup01",
+  title: "Lookup",
+  accepts: { input: "text" },
+  surfaces: ["clipboard"],
+  steps: [{ type: "http", method: "GET", url: "https://api.example.com/q?s={{input|url}}", headers: { Authorization: "Bearer {{secret.token}}" } }],
+};
+
+test("saving checks the file first, writes it under the plugin's data folder and shows it in clipboard Ctrl+K and as a shortcut command", async () => {
+  const { host, actions, clip, commands, actionsDir } = await open({ "bad.fuyu-action.json": "{ nope" });
+  assert.equal(host.status().find((plugin) => plugin.id === "actions")?.state, "running");
+
+  await assert.rejects(actions.save({ doc: { ...SHOUT, steps: [] } }), (error) => error.code === "invalid" && Array.isArray(error.data?.errors));
+  assert.deepEqual(await actions.list({}).then((list) => list.actions), []);
+
+  const saved = await actions.save({ doc: SHOUT });
+  assert.equal(saved.id, SHOUT.id);
+  assert.equal(saved.command, "text:local/shout001");
+  assert.ok(readdirSync(actionsDir).includes("local~shout001.fuyu-action.json"));
+  assert.deepEqual(JSON.parse(readFileSync(join(actionsDir, "local~shout001.fuyu-action.json"), "utf8")).steps, SHOUT.steps);
+  const listed = await actions.list({});
+  assert.deepEqual(listed.actions.map((entry) => entry.id), [SHOUT.id]);
+  assert.equal(listed.broken.length, 1);
+  assert.equal(listed.broken[0].file, "bad.fuyu-action.json");
+
+  const item = { id: "c-1", kind: "text", text: "hello there", masked: false };
+  const shown = await until(async () => (await clip.actions({ item, locale: "en" })).actions.find((entry) => entry.id === "action:local/shout001"));
+  assert.equal(shown.label, "Shout");
+  assert.deepEqual((await clip.actions({ item: { ...item, text: "Hello 42" } })).actions.filter((entry) => entry.id.startsWith("action:")), [], "the declared match keeps it away from text that does not fit");
+  assert.deepEqual((await clip.actions({ item: { ...item, masked: true } })).actions.filter((entry) => entry.id.startsWith("action:")), [], "masked items never reach an action");
+  assert.deepEqual(await clip.run({ id: "action:local/shout001", item, locale: "en" }), { text: "Got HELLO THERE" });
+
+  const command = (await commands.list({})).items.find((entry) => entry.pluginId === "actions" && entry.id === "text:local/shout001");
+  assert.equal(command?.defaultKeybinding, "Ctrl+Alt+U");
+
+  const events = [];
+  actions.on("run", (event) => void events.push(event));
+  await commands.run({ plugin: "actions", command: "text:local/shout001", args: { text: "from a shortcut" } });
+  const done = await until(() => events.find((event) => event.state === "done"));
+  assert.equal(done.surface, "hotkey");
+  assert.equal(done.result.output, "FROM A SHORTCUT");
+  assert.deepEqual(done.result.shown.map((shownText) => shownText.text.en), ["Got FROM A SHORTCUT"]);
+
+  assert.deepEqual(await actions.remove({ id: SHOUT.id }), { removed: true });
+  assert.deepEqual(readdirSync(actionsDir), ["bad.fuyu-action.json"]);
+  assert.equal((await clip.actions({ item, locale: "en" })).actions.some((entry) => entry.id === "action:local/shout001"), false);
+  assert.equal((await commands.list({})).items.some((entry) => entry.pluginId === "actions" && entry.id === "text:local/shout001"), false);
+});
+
+test("an action asks for its secret, then for a first confirmation, then runs, and leaves no timer behind", async () => {
+  const { actions, rust, fetched } = await open({ "local~lookup01.fuyu-action.json": JSON.stringify(LOOKUP) });
+  const [entry] = await until(async () => (await actions.list({})).actions);
+  assert.deepEqual(entry.missingSecrets, ["token"]);
+
+  const first = await actions.run({ id: LOOKUP.id, input: "fuyu", surface: "clipboard" });
+  assert.equal(first.state, "needs-secrets");
+  assert.deepEqual(first.secrets, ["token"]);
+  await assert.rejects(actions.setSecret({ id: LOOKUP.id, name: "other", value: "x" }), { code: "bad-params" });
+  assert.deepEqual(await actions.setSecret({ id: LOOKUP.id, name: "token", value: "s3cret" }), { names: ["token"], missing: [] });
+  assert.equal(rust.vault.get(`actions:${secretKey(LOOKUP.id, "token")}`), "s3cret", "the secret is kept per action under the plugin's own name");
+
+  const asked = await actions.run({ id: LOOKUP.id, input: "fuyu" });
+  assert.equal(asked.state, "needs-confirm");
+  assert.equal(asked.confirm.reason, "first");
+  assert.equal(asked.input, "fuyu");
+
+  const timers = () => process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
+  const before = timers();
+  const ran = await actions.run({ id: LOOKUP.id, input: "a&b", confirmed: true, runId: "run-1" });
+  assert.equal(ran.state, "done", JSON.stringify(ran.error));
+  assert.equal(ran.output, '{"answer":42}');
+  assert.equal(fetched.at(-1).url, "https://api.example.com/q?s=a%26b");
+  assert.equal(fetched.at(-1).headers.get("authorization"), "Bearer s3cret");
+  const again = await actions.run({ id: LOOKUP.id, input: "fuyu" });
+  assert.equal(again.state, "done", "a confirmed action does not ask again while it stays the same");
+  assert.ok(await until(() => timers() <= before), "a finished run clears its 60 s timer");
+
+  const changed = { ...LOOKUP, steps: [{ ...LOOKUP.steps[0], url: "https://other.example.org/q?s={{input|url}}" }] };
+  await actions.save({ doc: changed });
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "fuyu" })).confirm?.reason, "changed", "a new site asks again");
+
+  await actions.remove({ id: LOOKUP.id });
+  assert.equal(rust.vault.size, 0, "removing an action deletes its secrets");
+});
+
+test("calls that run an action wait longer than the action's own 60 s limit, so the caller hears why it stopped", () => {
+  assert.ok(actionsV1.methods.run.timeoutMs > ACTION_TIMEOUT_MS);
+  assert.ok(clipboardActionsV1.methods.run.timeoutMs > ACTION_TIMEOUT_MS);
+});

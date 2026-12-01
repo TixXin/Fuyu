@@ -166,9 +166,52 @@ pub(super) fn apply_registered(
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open"), ("ask", "open")];
+
+#[cfg(any(windows, target_os = "macos"))]
+fn focus_island() {
+    use tauri::Manager;
+    let Some(app) = super::APP.get() else {
+        return;
+    };
+    if let Some(window) = app.get_webview_window(crate::island::WINDOW_LABEL) {
+        let _ = window.show();
+        crate::island::focus::focus_island_for_shortcut(&window);
+    }
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+const CAPTURES_SELECTION: &[(&str, &str)] = &[("text-actions", "open")];
+
+#[cfg(any(windows, target_os = "macos", test))]
+const TEXT_ACTION_PREFIX: (&str, &str) = ("actions", "text:");
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn selection_capture(plugin_id: &str, command: &str) -> Option<bool> {
+    if CAPTURES_SELECTION.contains(&(plugin_id, command)) {
+        return Some(true);
+    }
+    (plugin_id == TEXT_ACTION_PREFIX.0 && command.starts_with(TEXT_ACTION_PREFIX.1)).then_some(false)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 fn fire(plugin_id: String, command: String) {
+    let target = (plugin_id.as_str(), command.as_str());
+    if let Some(focus) = selection_capture(&plugin_id, &command) {
+        let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
+            let text = crate::translation::selection::capture_selection_text().unwrap_or_default();
+            if focus {
+                focus_island();
+            }
+            super::notify_hotkey(&plugin_id, &command, Some(serde_json::json!({ "text": text })));
+        });
+        return;
+    }
+    if FOCUSES_ISLAND.contains(&target) {
+        focus_island();
+    }
     let _ = thread::Builder::new().name("plugin-v3-hotkey".into()).spawn(move || {
-        super::notify_hotkey(&plugin_id, &command);
+        super::notify_hotkey(&plugin_id, &command, None);
     });
 }
 

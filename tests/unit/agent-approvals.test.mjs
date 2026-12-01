@@ -76,3 +76,29 @@ test("agent sounds: every event for a new install; islands that ran before keep 
   await withStorage([], () => assert.deepEqual(loadAgentSoundSettings(), DEFAULT_AGENT_SOUND_SETTINGS));
   await withStorage([["fuyu-settings", "{}"]], () => earlier(loadAgentSoundSettings()));
 });
+
+test("edits count only the lines that change and keep every diff line for copying", async () => {
+  const { diffText, editPreview } = await import("../../src/features/agent-status/approvals/editPreview.ts");
+  const edit = editPreview({ file_path: "src/a.ts", old_string: "keep\nold 1\nold 2\ntail\n", new_string: "keep\nnew 1\ntail\n" });
+  assert.deepEqual(edit, { files: ["src/a.ts"], added: 1, removed: 2, lines: [{ sign: "-", text: "old 1" }, { sign: "-", text: "old 2" }, { sign: "+", text: "new 1" }] });
+  const multi = editPreview({ file_path: "b.ts", edits: [{ old_string: "x", new_string: "y" }, { old_string: "", new_string: "z\r\nw" }] });
+  assert.deepEqual([multi.added, multi.removed], [3, 1]);
+  const write = editPreview({ file_path: "c.md", content: "a\nb\nc\n" });
+  assert.deepEqual([write.added, write.removed], [3, 0]);
+  const long = editPreview({ file_path: "d.txt", content: Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n") });
+  assert.equal(long.lines.length, 200);
+  assert.equal(diffText(long).split("\n").length, 200);
+  assert.equal(editPreview({ command: "npm test" }), null);
+  assert.equal(editPreview({ file_path: "e.ts" }), null);
+});
+
+test("apply_patch text is read from any field Codex might put it in", async () => {
+  const { editPreview } = await import("../../src/features/agent-status/approvals/editPreview.ts");
+  const patch = "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-old\n+new\n+more\n*** Add File: b.ts\n+fresh\n*** End Patch";
+  const fromArray = editPreview({ command: ["apply_patch", patch] });
+  assert.deepEqual(fromArray.files, ["src/a.ts", "b.ts"]);
+  assert.deepEqual([fromArray.added, fromArray.removed], [3, 1]);
+  assert.deepEqual(fromArray.lines[0], { sign: "@", text: "src/a.ts" });
+  const single = editPreview({ input: "*** Begin Patch\n*** Update File: x.rs\n-a\n+b\n*** End Patch\n" });
+  assert.deepEqual(single.lines, [{ sign: "-", text: "a" }, { sign: "+", text: "b" }]);
+});

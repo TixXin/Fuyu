@@ -10,6 +10,7 @@ import { installPackage, pack } from "../../packages/plugin-cli/src/index.mjs";
 import { rankApps, recentApps, recordAppLaunch, sameNameNames, trimUsage } from "../../plugins/v3/official/launcher/src/model.ts";
 import { expandHome, scanApplications } from "../../plugins/v3/official/launcher/src/scanner.ts";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../plugins/v3/official/launcher/src/settingsModel.ts";
+import { launcherSearchItems, launcherSearchSource } from "../../plugins/v3/official/launcher/src/searchSource.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../plugins/v3/official/launcher", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-e66-launcher-"));
@@ -113,7 +114,7 @@ test(
     const mail = make(appsDir, "Mail");
 
     const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-    assert.equal(packed.manifest.version, "1.1.0");
+    assert.equal(packed.manifest.version, "1.2.0");
     assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["open", "rescan"]);
     assert.equal(packed.manifest.fuyu.displayName.en, "App launcher");
     const hostDir = join(scratch, "host");
@@ -182,3 +183,16 @@ test(
     }
   },
 );
+
+test("C191.5 the unified search lists apps that are not excluded and opens them through the launcher", async () => {
+  const apps = [
+    { id: "a", name: "微信", path: "/Applications/WeChat.app", folder: "Applications" },
+    { id: "b", name: "Hidden", path: "/Applications/Hidden.app", folder: "" },
+  ];
+  const items = launcherSearchItems(apps, ["/Applications/Hidden.app"]);
+  assert.deepEqual(items, [{ id: "/Applications/WeChat.app", title: "微信", subtitle: "Applications", icon: "app-window", dedupe: "/applications/wechat.app" }]);
+  const launched = [];
+  const source = launcherSearchSource(() => items, async (path) => launched.push(path));
+  await source.run(source.items()[0]);
+  assert.deepEqual(launched, ["/Applications/WeChat.app"]);
+});

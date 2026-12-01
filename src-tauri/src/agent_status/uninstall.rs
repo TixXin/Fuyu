@@ -170,6 +170,7 @@ pub(crate) fn cleanup_for_app_uninstall(app_dir: &Path, home_dir: &Path, delete_
 
     let _ = uninstall_local_hooks_in(app_dir, home_dir);
     let _ = reply_marker::set_local(home_dir, false);
+    let _ = super::mcp_config::uninstall_everywhere(home_dir);
 
     let marker_path = app_dir.join(UNINSTALLED_HOOKS_FILE_NAME);
     if delete_data {

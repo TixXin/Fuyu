@@ -30,6 +30,10 @@ src/
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）
 │   ├── device-use/          # 摄像头、麦克风使用提示：折叠岛上的图标、设置项
 │   ├── clipboard/           # 剪贴板历史、快捷键
+│   ├── search/              # 统一搜索（内置插件 search）：host/ 是 search.sources 接缝和 search/v1 服务（来源登记、超时、取消），岛上的搜索页在 SearchPanel.tsx，拼音匹配和排序在 match.ts；来源写在各自插件里（剪贴板、待办的 host/searchSource.mjs）
+│   ├── ask/                 # 岛上快问（内置插件 ask，默认关）：host/ 是命令 open 和 ask/v1 服务，岛上的快问页在 AskPanel.tsx，拼对话和裁剪在 conversation.ts，问答走翻译插件的 ai/v1；语音提问用 voice_input_toggle 的 purpose "ask"；本地 / 云端标识在 components/ai-source/
+│   ├── text-actions/        # 划词动作条（内置插件 text-actions，默认关）：host/ 是命令 open 和 text-actions/v1 服务（列出、执行 surfaces 含 selection 的剪贴板动作），岛上的「划词」页在 TextActionsPanel.tsx，动作和提示词在 actions.ts；选中文字由 Rust 的 plugin_kernel/keybindings.rs 先取好再随命令交来
+│   ├── actions/             # 动作（内置插件 actions，E84.2）：host/ 是执行器和 actions/v1（读写动作文件、逐步执行、注册剪贴板动作和快捷键命令、密钥），mirror*.ts 是 fuyu-actions 备份同步镜像
 │   ├── file-shelf/          # 文件中转：拖到岛上的文件（只存路径）、拖出、复制、打开
 │   ├── screenshot/          # 截图（C41）：选区的纯计算（selection.ts，物理像素和 CSS 像素的换算）、放大镜、api.ts
 │   ├── center-pattern/      # 第 3 版内置插件 center-pattern（中心图案）：SVG 动画（眼睛跟随光标）、Codex Pets 宠物 sprite、宠物随 Agent 状态的 mood（经 agents/v1 读），配置在 plugins.yml，设置在 外观 的「中心图案」分组
@@ -37,6 +41,7 @@ src/
 │   ├── local-api/           # 第 3 版内置插件 local-api（本机接口）：设置是侧栏「扩展」组里单独的一页（页名 generalApi；LocalApiPageView.tsx 组装顶部状态卡与禁用区，LocalApiSettings.tsx 接实况与 Rust 令牌复制；LocalApiAccess.tsx 是权限开关与开放能力卡片网格；LocalApiSenders.tsx 和 senders.ts 是弹过消息的来源和各自的静音开关；LocalApiExample.tsx 和 example.ts 是可复制的示例；关闭时由 builtinModuleSwitches.tsx 渲染灰显禁用态且不调接口命令）。岛上接 Rust 转来的请求（local-api-request）的桥不在这里，在 island-bridge/
 │   ├── plugin-kernel/       # 插件平台第 3 版的窗口一侧：向 Rust 要宿主的地址（api.ts）、连宿主并按宿主登记的界面文件加载插件（runtime.ts，宿主默认启动，设 FUYU_PLUGINS_V3=0 关掉）；插槽：每个窗口一份注册表和各插槽的类型化句柄（slots.ts，名单和规则在 @fuyu/plugin-base/protocol 的 SLOTS）、渲染（SlotView.tsx）、订阅（useSlotEntries.ts），宿主关着时内置功能也经它们注册和渲染
 │   ├── messages/            # 消息导航与预览；mail/、qq-notifications/、wechat/ 子目录；banner/ 为岛下方的新消息横幅（分组与计时）；arrivals/ 为新消息自动展开的面板（只列这次到达的消息）；settings/ 是设置页的两个标签（来源列表、提醒方式和它的演示）；island/ 是它们在岛上的接线：读 QQ、微信、邮箱和插件通知（useIslandNotices）、收起条预览、横幅（useIslandBanner）、到达面板（useIslandMessagePanel）、未读时的贴边保持
+│   ├── app-notices/         # 其他应用的通知（内置插件 app-notices，默认关，仅 Windows）：设置是 消息 → 即时通讯 的「其他应用的通知」（AppNoticesSettings.tsx，勾选的应用存插件配置 apps，纯逻辑在 appNotices.ts），岛上经 island-notices/v1 弹横幅、点「打开」调 open_notice_app（plugin/runners.tsx）；不进消息页、不落盘
 │   ├── agent-status/        # AI 代理状态；sounds/ 为 Agent 音效：内置音效播放、设置 → 声音页、导入音效包；push/ 为手机推送（Bark 或 cc-connect，排队到离开电脑再发）
 │   ├── cc-connect/          # 第 3 版内置插件 cc-connect：设置是 AI Agent → 提醒 里的一节（CcConnectSettings.tsx 是程序路径和由岛启动，下面是找到的程序、找不到时下载、是否在运行、各项目聊过的会话）；CcConnectSetup.tsx 为新建机器人向导，FeishuSetup.tsx 为飞书扫码；plugin/services.ts 提供窗口服务 cc-connect/v1（定义在 lib/cc-connect/），手机推送经它发送和列目标
 │   ├── claude-usage/        # 收起条上的 Agent 用量双环（内置插件 claude-usage）：Claude Code、Codex 的用量经 agents/v1 取，GLM、Kimi 的用量和 Key 是自己的命令（api.ts）；阈值配色与悬停卡片文案（usageRing.ts），配置在 plugins.yml（usageConfig.ts、useUsageConfig.ts），设置在 AI Agent 页的「用量环」分组；用量的共用类型和工具在 lib/agent-usage/

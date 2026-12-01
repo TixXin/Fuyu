@@ -11,6 +11,7 @@ import { checkAboutPlugins } from "./settings-about-plugins";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
 import { checkLocalApiNotify } from "./settings-local-api";
+import { checkMcpSetup } from "./settings-mcp";
 import { checkNotchPreview } from "./settings-notch-preview";
 import { checkCollapsedLanes } from "./settings-collapsed-lanes";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
@@ -179,8 +180,9 @@ if (!automated) {
     check(categories().includes("generalApi") && element(".settings-sidebar__item[data-category='generalApi']").closest(".settings-sidebar__group")?.querySelector<HTMLElement>("[data-group]")?.dataset.group === "extensions" && !document.querySelector(".settings-tabs__tab"),
       "The local API is its own sidebar page in the Extensions group, with no tabs");
     const capabilityTitles = texts(".settings-capability-card__title");
-    check(texts(".settings-group__title") === "连接与凭据|权限|开放的能力|试一下" && ["待办和每日笔记", "AI Agent 状态灯", "弹消息", "剪贴板历史"].every((title) => capabilityTitles.includes(title)),
-      "The page has connection, permissions, capability cards and an example to try");
+    check(texts(".settings-group__title") === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）" && ["待办和每日笔记", "AI Agent 状态灯", "弹消息", "剪贴板历史"].every((title) => capabilityTitles.includes(title)),
+      "The page has connection, permissions, capability cards, an example to try and the MCP setup");
+    await checkMcpSetup(check, commands);
     const example = element(".local-api-example__code").textContent ?? "";
     check(example.includes("local-api.json") && example.includes("http://127.0.0.1:39271/v1/health") && !/[0-9a-f]{64}/.test(element(".editor-panel").textContent ?? ""),
       "The example reads the token from the config file and calls the health route; the page never shows the token");

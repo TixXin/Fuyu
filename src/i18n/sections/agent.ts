@@ -41,6 +41,7 @@ export type AgentText = {
     todosCurrent: (step: string) => string;
     backgroundTasks: (count: number) => string;
     contextTokens: (size: string) => string;
+    contextUsed: (percent: number, size: string) => string;
     remove: (title: string) => string;
     remoteOnly: (host: string) => string;
     thisComputer: string;
@@ -141,6 +142,7 @@ export type AgentText = {
     models: string;
     tightest: string;
     reset: string;
+    cost: (parts: { fiveHour: string; today: string; week: string }) => string;
   };
   empty: {
     ago: (minutes: number) => string;
@@ -183,17 +185,38 @@ export type AgentText = {
     terminalHint: string;
     toCursor: string;
     toCursorHint: string;
+    copy: string;
+    copied: string;
+    files: (name: string, count: number) => string;
+    diffStat: (added: number, removed: number) => string;
+    diffMore: (count: number) => string;
   };
   question: {
     label: string;
     other: string;
     submit: string;
   };
+  ask: {
+    consent: (name: string, place: string | null) => string;
+    consentHint: string;
+    allowOnce: string;
+    allowAlways: string;
+    deny: string;
+    yes: string;
+    no: string;
+    later: string;
+    laterHint: string;
+    reply: string;
+    send: string;
+  };
   quota: {
     low: (agent: string, window: string, used: number) => string;
     reset: (agent: string, window: string) => string;
     fiveHour: string;
     sevenDay: string;
+    budget: (period: string, spent: string, budget: string) => string;
+    day: string;
+    week: string;
   };
   push: Record<"waiting" | "completed" | "failed", (agent: string) => string> & { takeover: string };
 };
@@ -245,6 +268,7 @@ export const zhCN: AgentText = {
     todosCurrent: (step) => `正在：${step}`,
     backgroundTasks: (count) => `${count} 个后台任务`,
     contextTokens: (size) => `${size} tokens`,
+    contextUsed: (percent, size) => `上下文已用 ${percent}%（${size} tokens）`,
     remove: (title) => `归档「${title}」`,
     remoteOnly: (host) => `没找到连着 ${host} 的终端或编辑器窗口`,
     thisComputer: "本机",
@@ -346,6 +370,7 @@ export const zhCN: AgentText = {
     models: "其他额度",
     tightest: "只看最紧的一项",
     reset: "重置时间",
+    cost: ({ fiveHour, today, week }) => `估算花费：5 小时 ${fiveHour} · 今天 ${today} · 本周 ${week}`,
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "刚刚" : minutes < 60 ? `${minutes} 分钟前` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前` : `${Math.floor(minutes / 1440)} 天前`),
@@ -388,17 +413,38 @@ export const zhCN: AgentText = {
     terminalHint: "交回终端处理，并切换到它的窗口",
     toCursor: "去 Cursor",
     toCursorHint: "Cursor 里也会弹出确认，在那里点运行或跳过",
+    copy: "复制",
+    copied: "已复制",
+    files: (name, count) => `${name} 等 ${count} 个文件`,
+    diffStat: (added, removed) => `新增 ${added} 行，删除 ${removed} 行`,
+    diffMore: (count) => `还有 ${count} 行，复制可拿到全部`,
   },
   question: {
     label: "在问你",
     other: "其他回答…",
     submit: "提交",
   },
+  ask: {
+    consent: (name, place) => (place ? `允许 ${name} 在 ${place} 里向你提问吗？` : `允许 ${name} 向你提问吗？`),
+    consentHint: "它通过 MCP 等你在岛上回答。总是允许的可以在 设置 → AI Agent → 在岛上审批 里撤销。",
+    allowOnce: "允许这一次",
+    allowAlways: "总是允许",
+    deny: "拒绝",
+    yes: "是",
+    no: "否",
+    later: "稍后",
+    laterHint: "先不答，它会收到「没有回答」",
+    reply: "写一句回复…",
+    send: "发送",
+  },
   quota: {
     low: (agent, window, used) => `${agent} ${window}额度已用 ${used}%`,
     reset: (agent, window) => `${agent} ${window}额度已刷新`,
     fiveHour: "5 小时",
     sevenDay: "7 天",
+    budget: (period, spent, budget) => `${period}的 AI 花费约 ${spent}，超过预算 ${budget}`,
+    day: "今天",
+    week: "本周",
   },
   push: {
     waiting: (agent) => `${agent} 在等你确认或回答`,
@@ -455,6 +501,7 @@ export const en: AgentText = {
     todosCurrent: (step) => `Now: ${step}`,
     backgroundTasks: (count) => (count === 1 ? "1 background task" : `${count} background tasks`),
     contextTokens: (size) => `${size} tokens`,
+    contextUsed: (percent, size) => `Context ${percent}% used (${size} tokens)`,
     remove: (title) => `Archive "${title}"`,
     remoteOnly: (host) => `No terminal or editor window connected to ${host}`,
     thisComputer: "This computer",
@@ -555,6 +602,7 @@ export const en: AgentText = {
     models: "Other limits",
     tightest: "Only the tightest",
     reset: "Reset time",
+    cost: ({ fiveHour, today, week }) => `Estimated spend: 5-hour ${fiveHour} · today ${today} · this week ${week}`,
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`),
@@ -597,17 +645,38 @@ export const en: AgentText = {
     terminalHint: "Hand it back to the terminal and switch to its window",
     toCursor: "Open Cursor",
     toCursorHint: "Cursor also prompts; run or skip it there",
+    copy: "Copy",
+    copied: "Copied",
+    files: (name, count) => `${name} and ${count - 1} more`,
+    diffStat: (added, removed) => `${added} added, ${removed} removed`,
+    diffMore: (count) => `${count} more lines — copy to get them all`,
   },
   question: {
     label: "Asks you",
     other: "Something else…",
     submit: "Submit",
   },
+  ask: {
+    consent: (name, place) => (place ? `Let ${name} ask you questions in ${place}?` : `Let ${name} ask you questions?`),
+    consentHint: "It waits for your answer on the island through MCP. Callers you always allow can be revoked in Settings → AI Agent → Approve on the island.",
+    allowOnce: "Allow once",
+    allowAlways: "Always allow",
+    deny: "Deny",
+    yes: "Yes",
+    no: "No",
+    later: "Later",
+    laterHint: "Skip for now; it is told nobody answered",
+    reply: "Write a reply…",
+    send: "Send",
+  },
   quota: {
     low: (agent, window, used) => `${agent} ${window} usage at ${used}%`,
     reset: (agent, window) => `${agent} ${window} usage reset`,
     fiveHour: "5-hour",
     sevenDay: "7-day",
+    budget: (period, spent, budget) => `${period} AI spend is about ${spent}, over the ${budget} budget`,
+    day: "Today's",
+    week: "This week's",
   },
   push: {
     waiting: (agent) => `${agent} is waiting for your approval or answer`,

@@ -1,4 +1,4 @@
-import { Bell, Bot, ClipboardList, ListTodo } from "lucide-react";
+import { Activity, Bell, Bot, ClipboardList, ListTodo } from "lucide-react";
 import { SettingsCapabilityGrid, type CapabilityItem } from "../../components/settings/SettingsCapabilityGrid";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
@@ -6,9 +6,10 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
 import { useUnsupportedFeatures } from "../../lib/platform";
-import { isBuiltinEnabled } from "../plugin-kernel/builtinSwitches";
+import { isBuiltinEnabled, setBuiltinConfig } from "../plugin-kernel/builtinSwitches";
 import type { SettingsLink } from "../plugin-kernel/settingsCategories";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
+import { OWNER } from "./plugin/owner.ts";
 
 export function LocalApiAccess({
   allowWrite,
@@ -32,6 +33,10 @@ export function LocalApiAccess({
   const agents = isBuiltinEnabled(plugins, "agents");
   const clipboard = isBuiltinEnabled(plugins, "clipboard");
   const messages = isBuiltinEnabled(plugins, "messages");
+  const allowActivities = plugins?.find((item) => item.id === OWNER)?.config.allowActivities === true;
+  const saveActivities = (next: boolean) => {
+    void setBuiltinConfig(OWNER, "allowActivities", next || null).catch((reason: unknown) => console.error("Failed to save the activities switch", reason));
+  };
   const link = (page: SettingsLink) => (
     <SettingsLinkButton disabled={disabled} onClick={() => onOpenPage(page)}>
       {t.openPage}
@@ -69,6 +74,16 @@ export function LocalApiAccess({
       note: !messages ? t.featureOffNote : undefined,
       action: messages ? undefined : link("messages"),
     },
+    {
+      id: "activities",
+      icon: <Activity size={15} strokeWidth={2} />,
+      title: t.activities,
+      routes: ["/v1/activities"],
+      badge: !messages ? t.featureOff : allowActivities ? t.canShowActivities : t.needsActivities,
+      tone: !messages ? "off" : allowActivities ? "ok" : "warn",
+      note: !messages ? t.featureOffNote : undefined,
+      action: messages ? undefined : link("messages"),
+    },
   ];
 
   if (!unsupported.has("clipboard")) {
@@ -100,6 +115,13 @@ export function LocalApiAccess({
           checked={allowNotify}
           disabled={disabled}
           onChange={onAllowNotifyChange}
+        />
+        <SettingsToggleRow
+          title={t.allowActivities}
+          description={t.allowActivitiesHint}
+          checked={allowActivities}
+          disabled={disabled}
+          onChange={saveActivities}
         />
       </SettingsGroup>
       <SettingsGroup title={t.capabilitiesTitle} plain footer={<SettingsFootnote text={t.accessHint} />}>

@@ -1,0 +1,146 @@
+<body>
+  <div id="root">
+    <div class="screenshot-overlay" style="cursor: nwse-resize">
+      <canvas class="screenshot-overlay__picture" height="813" width="1280"></canvas>
+      <canvas class="screenshot-overlay__annotations" height="813" width="1280"></canvas>
+      <div class="screenshot-overlay__selection" style="left: 40px; top: 40px; width: 200px; height: 160px">
+        <span class="screenshot-overlay__handle" style="left: 0px; top: 0px"></span>
+        <span class="screenshot-overlay__handle" style="left: 100px; top: 0px"></span>
+        <span class="screenshot-overlay__handle" style="left: 200px; top: 0px"></span>
+        <span class="screenshot-overlay__handle" style="left: 200px; top: 80px"></span>
+        <span class="screenshot-overlay__handle" style="left: 200px; top: 160px"></span>
+        <span class="screenshot-overlay__handle" style="left: 100px; top: 160px"></span>
+        <span class="screenshot-overlay__handle" style="left: 0px; top: 160px"></span>
+        <span class="screenshot-overlay__handle" style="left: 0px; top: 80px"></span>
+        <span class="screenshot-overlay__size">
+          200
+          ×
+          160
+        </span>
+      </div>
+      <div aria-label="截图工具栏" class="screenshot-overlay__toolbar" role="toolbar" style="left: 4px; top: 208px">
+        <div class="screenshot-overlay__toolbar-row">
+          <button aria-label="矩形（R）" aria-pressed="false" class="screenshot-overlay__button" title="矩形（R）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="椭圆（E）" aria-pressed="false" class="screenshot-overlay__button" title="椭圆（E）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-circle" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="直线（按住 Shift 吸附角度）（L）" aria-pressed="false" class="screenshot-overlay__button" title="直线（按住 Shift 吸附角度）（L）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="箭头（A）" aria-pressed="false" class="screenshot-overlay__button" title="箭头（A）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-move-up-right" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="画笔（P）" aria-pressed="false" class="screenshot-overlay__button" title="画笔（P）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-pencil" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="荧光笔（H）" aria-pressed="false" class="screenshot-overlay__button" title="荧光笔（H）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-highlighter" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="文字（I）" aria-pressed="false" class="screenshot-overlay__button" title="文字（I）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-type" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="马赛克（X）" aria-pressed="false" class="screenshot-overlay__button" title="马赛克（X）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-grid3x3 lucide-grid-3x3" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="模糊（B）" aria-pressed="false" class="screenshot-overlay__button" title="模糊（B）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-droplets" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="聚光灯（框外压暗）（S）" aria-pressed="false" class="screenshot-overlay__button" title="聚光灯（框外压暗）（S）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-focus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="序号（N）" aria-pressed="false" class="screenshot-overlay__button" title="序号（N）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-hash" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <span class="screenshot-overlay__separator"></span>
+          <button aria-label="撤销（Ctrl+Z）" class="screenshot-overlay__button" disabled="" title="撤销（Ctrl+Z）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-undo2 lucide-undo-2" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="重做（Ctrl+Y）" class="screenshot-overlay__button" disabled="" title="重做（Ctrl+Y）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-redo2 lucide-redo-2" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <span class="screenshot-overlay__separator"></span>
+          <button aria-label="长截图（自动往下滚动拼接，也可以自己滚）" class="screenshot-overlay__button" title="长截图（自动往下滚动拼接，也可以自己滚）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square-bottom-dashed-scissors" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="录屏（3 秒后开始录这个区域，标注不会录进去）" class="screenshot-overlay__button" title="录屏（3 秒后开始录这个区域，标注不会录进去）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-video" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="自动打码（邮箱、手机号、IP、密钥）" class="screenshot-overlay__button" title="自动打码（邮箱、手机号、IP、密钥）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-eye-off" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="识别文字" class="screenshot-overlay__button" title="识别文字" type="button">
+            <svg aria-hidden="true" class="lucide lucide-scan-text" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="问 AI" aria-pressed="true" class="screenshot-overlay__button screenshot-overlay__button--active screenshot-overlay__ask-toggle" title="问 AI" type="button">
+            <svg aria-hidden="true" class="lucide lucide-message-circle-question-mark" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="贴到屏幕上（T）" class="screenshot-overlay__button" title="贴到屏幕上（T）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-pin" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="保存（Ctrl+S）" class="screenshot-overlay__button" title="保存（Ctrl+S）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-download" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="快捷键（?）" aria-pressed="false" class="screenshot-overlay__button screenshot-overlay__sheet-toggle" title="快捷键（?）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="取消（Esc）" class="screenshot-overlay__button" title="取消（Esc）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="复制（Enter）" class="screenshot-overlay__button screenshot-overlay__button--primary" title="复制（Enter）" type="button">
+            <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+      </div>
+      <section class="screenshot-ask" style="left: 248px; top: 264px; width: 360px; max-height: 545px">
+        <header class="screenshot-ask__head">
+          <span class="screenshot-ask__title">
+            问 AI
+          </span>
+          <span class="ai-source-badge" data-source="cloud" title="问题会发给翻译设置里配置的云端服务">
+            <svg aria-hidden="true" class="lucide lucide-cloud" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.363636363636363" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            <span>
+              云端
+            </span>
+          </span>
+          <button aria-label="关闭" class="screenshot-ask__icon" title="关闭" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2571428571428567" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </header>
+        <p class="screenshot-ask__source">
+          会附上本机识别出的 4 字
+        </p>
+        <label class="screenshot-ask__bar">
+          <textarea aria-label="问 AI" class="screenshot-ask__input" placeholder="问点什么，回车发送；不填就问「这是什么」" rows="1" spellcheck="false"></textarea>
+          <button aria-label="发送" class="screenshot-ask__icon screenshot-ask__icon--send" title="发送" type="button">
+            <svg aria-hidden="true" class="lucide lucide-arrow-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4285714285714284" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </label>
+      </section>
+      <div class="screenshot-overlay__guide screenshot-overlay__guide--h" style="top: 40px"></div>
+      <div class="screenshot-overlay__guide screenshot-overlay__guide--h" style="top: 199px"></div>
+      <div class="screenshot-overlay__guide screenshot-overlay__guide--v" style="left: 40px"></div>
+      <div class="screenshot-overlay__guide screenshot-overlay__guide--v" style="left: 239px"></div>
+      <div aria-hidden="true" class="screenshot-magnifier" style="left: 260px; top: 220px">
+        <canvas class="screenshot-magnifier__zoom" height="120" style="width: 120px; height: 120px" width="120"></canvas>
+        <div class="screenshot-magnifier__color">
+          <span class="screenshot-magnifier__swatch" style="background: rgb(128, 128, 128)"></span>
+          #808080
+        </div>
+        <div class="screenshot-magnifier__line">
+          240, 200
+        </div>
+        <div class="screenshot-magnifier__line">
+          200 × 160
+        </div>
+        <div class="screenshot-magnifier__line">
+          按 C 复制颜色
+        </div>
+        <div class="screenshot-magnifier__line">
+          按住 M 测量距离
+        </div>
+      </div>
+    </div>
+  </div>
+</body>

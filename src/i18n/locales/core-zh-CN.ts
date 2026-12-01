@@ -14,6 +14,8 @@ import { zhCN as clipboardPrivacy } from "../sections/clipboardPrivacy.ts";
 import { zhCN as common } from "../sections/common.ts";
 import { zhCN as errors } from "../sections/errors.ts";
 import { zhCN as fileShelf } from "../sections/fileShelf.ts";
+import { zhCN as search } from "../sections/search.ts";
+import { zhCN as ai } from "../sections/ai.ts";
 import { zhCN as island } from "../sections/island.ts";
 import { zhCN as islandWidgets } from "../sections/islandWidgets.ts";
 import { zhCN as mail } from "../sections/mail.ts";
@@ -34,6 +36,7 @@ import { zhCN as todoIsland } from "../sections/todoIsland.ts";
 import { zhCN as translator } from "../sections/translator.ts";
 import { zhCN as trayMenu } from "../sections/trayMenu.ts";
 import { zhCN as voiceInput } from "../sections/voiceInput.ts";
+import { zhCN as activities } from "../sections/activities.ts";
 import { zhCN as wechat } from "../sections/wechat.ts";
 
 const coreSettings = {
@@ -71,12 +74,15 @@ export const coreZhCN: Translations = {
   clipboardList,
   clipboardPrivacy,
   fileShelf,
+  search,
+  ai,
   screenshot,
   timer,
   settings: coreSettings,
   onboarding: {} as OnboardingText,
   errors,
   voiceInput,
+  activities,
   trayMenu,
   sync: {} as SyncText,
 };

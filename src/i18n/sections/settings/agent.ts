@@ -122,6 +122,32 @@ export type SettingsAgentText = {
   showModel: string;
   showActivity: string;
   showActivityHint: string;
+  cost: {
+    title: string;
+    hint: string;
+    spentTitle: string;
+    spent: (parts: { today: string; week: string; fiveHour: string }) => string;
+    reading: string;
+    unavailable: string;
+    unpriced: (models: string) => string;
+    prices: (date: string) => string;
+    builtInPrices: string;
+    daily: string;
+    dailyHint: string;
+    weekly: string;
+    weeklyHint: string;
+    unit: string;
+    relayTitle: string;
+    relayHint: string;
+    keyLabel: (name: string) => string;
+    urlLabel: (name: string) => string;
+    saved: string;
+    notSaved: string;
+    savedPlaceholder: string;
+    emptyPlaceholder: string;
+    save: string;
+    clear: string;
+  };
   usagePageTitle: string;
   usagePageHint: string;
   usagePreview: string;
@@ -226,6 +252,12 @@ export type SettingsAgentText = {
     whenInFrontHint: string;
     hint: string;
     hintMac: string;
+  };
+  askCallers: {
+    title: string;
+    hint: string;
+    anyFolder: string;
+    revoke: string;
   };
   filters: {
     title: string;
@@ -423,6 +455,32 @@ export const zhCN: SettingsAgentText = {
   showModel: "显示模型和推理强度",
   showActivity: "显示最近提问和正在用的工具",
   showActivityHint: "进行中的会话在回复上方显示你最近一次的提问，运行时显示它正在调用的工具（如 Bash 命令、正在改的文件）。",
+  cost: {
+    title: "花费估算与预算",
+    hint: "按 ccusage 的算法，用 Claude Code、Codex 本机日志里的 token 数乘模型单价估出来的花费（缓存写入、缓存读取分开计价），不是账单；订阅用户可以当作「换算成 API 价格大约多少」。",
+    spentTitle: "现在的花费",
+    spent: ({ today, week, fiveHour }) => `今天约 ${today} · 本周约 ${week} · 当前 5 小时约 ${fiveHour}`,
+    reading: "正在读取…",
+    unavailable: "读不到",
+    unpriced: (models) => `这些模型没有价格，没算进去：${models}`,
+    prices: (date) => `价格表 ${date} 从 LiteLLM 更新。`,
+    builtInPrices: "现在用的是内置价格表，联网后每天自动更新一次。",
+    daily: "每日预算",
+    dailyHint: "今天的花费超过时在岛上提醒一次；0 为关",
+    weekly: "每周预算",
+    weeklyHint: "从周一零点算起，超过时提醒一次；0 为关",
+    unit: "美元",
+    relayTitle: "中转站余额",
+    relayHint: "填了 Key 后，余额显示在 Agent 页顶部的额度里。Key 存在系统凭据管理器（钥匙串）里，不写进设置文件。",
+    keyLabel: (name) => `${name} 的 API Key`,
+    urlLabel: (name) => `${name} 的地址`,
+    saved: "已保存",
+    notSaved: "还没填",
+    savedPlaceholder: "已保存，填新的会替换",
+    emptyPlaceholder: "粘贴 API Key",
+    save: "保存",
+    clear: "清除",
+  },
   usagePageTitle: "Agent 页顶部的额度",
   usagePageHint: "跟着这台电脑上开着的 Agent 走，读得到额度的才列一行。新接入的默认显示，点图标或下面的胶囊隐藏那一家，点列隐藏整列；岛上右键额度行有同样的菜单。Claude Code 读它每次回复时交给状态栏的额度（安装钩子时接上，原来的状态栏照常显示），只用桌面端或隔得久了就让本机的 Claude Code 自己查一次，也读它自己缓存的额度和 claude-hud 的快照，Codex 读会话记录，其余几家和用量环用同一套读取；WorkBuddy 和 DeepSeek Harness 没有百分比，写的是积分和余额，GLM、Kimi 套餐在用量环里填了 Key 才有。",
   usagePreview: "额度预览",
@@ -534,6 +592,12 @@ export const zhCN: SettingsAgentText = {
     whenInFrontHint: "关闭时，会话所在的终端或编辑器窗口在前台，就直接在终端里审批。",
     hint: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 Ctrl+Alt+Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
     hintMac: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 ⌃⌥Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
+  },
+  askCallers: {
+    title: "可以向你提问的代理",
+    hint: "代理通过 MCP 的 ask_user 在岛上问你问题。这里列出你点过「总是允许」的代理和目录，撤销后它下次提问时会先问你是否允许。",
+    anyFolder: "任意目录",
+    revoke: "撤销",
   },
   filters: {
     title: "隐藏会话",
@@ -731,6 +795,32 @@ export const en: SettingsAgentText = {
   showModel: "Show the model and effort",
   showActivity: "Show the latest prompt and the tool in use",
   showActivityHint: "Sessions in progress show your latest prompt above the reply and, while running, the tool they are calling (a Bash command, the file being edited).",
+  cost: {
+    title: "Spend estimate and budget",
+    hint: "Worked out like ccusage: the tokens in this computer's Claude Code and Codex logs times each model's price, with cache writes and reads priced on their own. It is an estimate, not a bill; on a subscription it tells you roughly what the same use would cost at API prices.",
+    spentTitle: "Spent so far",
+    spent: ({ today, week, fiveHour }) => `About ${today} today · ${week} this week · ${fiveHour} in this 5-hour window`,
+    reading: "Reading…",
+    unavailable: "Unavailable",
+    unpriced: (models) => `No price for these models, so they are left out: ${models}`,
+    prices: (date) => `Prices updated from LiteLLM on ${date}.`,
+    builtInPrices: "Using the built-in price table; it updates itself once a day when online.",
+    daily: "Daily budget",
+    dailyHint: "Alert once on the island when today's spend goes over; 0 turns it off",
+    weekly: "Weekly budget",
+    weeklyHint: "Counted from Monday midnight; alert once when it goes over; 0 turns it off",
+    unit: "USD",
+    relayTitle: "Relay balance",
+    relayHint: "Once a key is saved, the balance shows with the usage at the top of the agent page. Keys are kept in the system credential store (Keychain), never in the settings file.",
+    keyLabel: (name) => `${name} API key`,
+    urlLabel: (name) => `${name} address`,
+    saved: "Saved",
+    notSaved: "Not set",
+    savedPlaceholder: "Saved; paste a new one to replace it",
+    emptyPlaceholder: "Paste the API key",
+    save: "Save",
+    clear: "Clear",
+  },
   usagePageTitle: "Usage on the agent page",
   usagePageHint: "Follows the agents turned on for this computer: each one whose usage can be read gets a row. New agents show by default; click an icon or a chip below to hide that agent, or a window chip to hide that column; right-clicking the usage row on the island opens the same menu. Claude Code is read from the limits it hands its status line with every reply (hooked up when you install the hooks; your own status line still shows), with Claude Code itself asked for the usage when you only use the desktop app or after a long gap, plus its own cached reading and the claude-hud snapshot if you use it, Codex from its session logs, and the rest the same way as the usage rings; WorkBuddy and DeepSeek Harness have no percentages, so their credits and balance are shown, and the GLM and Kimi plans need a key set under the usage rings.",
   usagePreview: "Usage preview",
@@ -842,6 +932,12 @@ export const en: SettingsAgentText = {
     whenInFrontHint: "Off, a request from a session whose terminal or editor window is in front is approved in that terminal.",
     hint: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (Ctrl+Alt+Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
     hintMac: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (⌃⌥Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
+  },
+  askCallers: {
+    title: "Agents that may ask you",
+    hint: "Agents ask you questions on the island through MCP's ask_user. These are the agents and folders you chose Always allow for; after you revoke one, its next question asks for your permission first.",
+    anyFolder: "Any folder",
+    revoke: "Revoke",
   },
   filters: {
     title: "Hide sessions",

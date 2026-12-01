@@ -15,7 +15,7 @@ export type AgentNoticeScrollbar = "auto" | "always";
 export type AgentNoticeClick = "window" | "page";
 export type AgentNoticeStack = "peek" | "count" | "wings";
 export type AgentNoticeButtonOrder = "allowRight" | "allowLeft";
-export type AgentUsageSource = "claudeCode" | "codex" | "antigravity" | "cursor" | "glm" | "kimi" | "workbuddy" | "dsh";
+export type AgentUsageSource = "claudeCode" | "codex" | "antigravity" | "cursor" | "glm" | "kimi" | "workbuddy" | "dsh" | "openrouter" | "newapi";
 export type AgentUsageItem = AgentUsageSource | "fiveHour" | "sevenDay" | "models";
 export type AgentUsageReset = "tightest" | "each" | "off";
 export type AgentUsageStyle = "number" | "bar" | "ring";
@@ -36,7 +36,7 @@ export const AGENT_NOTICE_SCROLLBARS: readonly AgentNoticeScrollbar[] = ["auto",
 export const AGENT_NOTICE_CLICKS: readonly AgentNoticeClick[] = ["window", "page"];
 export const AGENT_NOTICE_STACKS: readonly AgentNoticeStack[] = ["peek", "count", "wings"];
 export const AGENT_NOTICE_BUTTON_ORDERS: readonly AgentNoticeButtonOrder[] = ["allowRight", "allowLeft"];
-export const AGENT_USAGE_SOURCES: readonly AgentUsageSource[] = ["claudeCode", "codex", "antigravity", "cursor", "glm", "kimi", "workbuddy", "dsh"];
+export const AGENT_USAGE_SOURCES: readonly AgentUsageSource[] = ["claudeCode", "codex", "antigravity", "cursor", "glm", "kimi", "workbuddy", "dsh", "openrouter", "newapi"];
 export const AGENT_USAGE_COLUMNS = ["fiveHour", "sevenDay", "models"] as const;
 export const AGENT_USAGE_ITEMS: readonly AgentUsageItem[] = [...AGENT_USAGE_SOURCES, ...AGENT_USAGE_COLUMNS];
 export const AGENT_USAGE_RESETS: readonly AgentUsageReset[] = ["tightest", "each", "off"];
@@ -45,11 +45,12 @@ export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
 export const AGENT_NOTICE_MESSAGE_LINES = [4, 6, 8, 12, 0] as const;
 export const AGENT_NOTICE_COMMAND_LINES = [1, 2, 3, 5] as const;
-export const AGENT_NOTICE_YOUR_TURN_SECONDS = [0, 15, 30] as const;
+export const AGENT_NOTICE_YOUR_TURN_SECONDS = [0, 10, 15, 30] as const;
 export const AGENT_NOTICE_FAILED_SECONDS = [0, 10, 30] as const;
 export const AGENT_SESSION_HOURS = [1, 2, 6, 24] as const;
 export const AGENT_REMIND_SECONDS = [0, 30, 60, 120, 300] as const;
 export const AGENT_QUOTA_ALERT_PERCENTS = [0, 70, 80, 90] as const;
+export const AGENT_COST_BUDGET_MAX = 100_000;
 
 export type AgentSettingValues = {
   agentHostDisplay: AgentHostDisplay;
@@ -80,6 +81,8 @@ export type AgentSettingValues = {
   agentAlertSeconds: number;
   agentRemindSeconds: number;
   agentQuotaAlertPercent: number;
+  agentCostBudgetDaily: number;
+  agentCostBudgetWeekly: number;
   agentNoticeStyle: AgentNoticeStyle;
   agentNoticeNotch: AgentNoticeNotch;
   agentNoticeMessageLines: number;
@@ -127,6 +130,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentAlertSeconds: 3,
   agentRemindSeconds: 0,
   agentQuotaAlertPercent: 80,
+  agentCostBudgetDaily: 0,
+  agentCostBudgetWeekly: 0,
   agentNoticeStyle: "status",
   agentNoticeNotch: "band",
   agentNoticeMessageLines: 6,
@@ -134,7 +139,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeMarkdown: true,
   agentNoticeMeta: "hover",
   agentNoticeScrollbar: "auto",
-  agentNoticeYourTurnSeconds: 0,
+  agentNoticeYourTurnSeconds: 10,
   agentNoticeFailedSeconds: 0,
   agentNoticeHoverHold: true,
   agentNoticeClick: "window",
@@ -185,6 +190,8 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentAlertSeconds: oneOf(AGENT_ALERT_SECONDS, settings?.agentAlertSeconds, LEGACY_AGENT_FALLBACKS.agentAlertSeconds),
     agentRemindSeconds: oneOf(AGENT_REMIND_SECONDS, settings?.agentRemindSeconds, LEGACY_AGENT_FALLBACKS.agentRemindSeconds),
     agentQuotaAlertPercent: oneOf(AGENT_QUOTA_ALERT_PERCENTS, settings?.agentQuotaAlertPercent, DEFAULT_AGENT_SETTINGS.agentQuotaAlertPercent),
+    agentCostBudgetDaily: normalizeBudget(settings?.agentCostBudgetDaily),
+    agentCostBudgetWeekly: normalizeBudget(settings?.agentCostBudgetWeekly),
     agentNoticeStyle: oneOf(AGENT_NOTICE_STYLES, settings?.agentNoticeStyle, DEFAULT_AGENT_SETTINGS.agentNoticeStyle),
     agentNoticeNotch: oneOf(AGENT_NOTICE_NOTCHES, settings?.agentNoticeNotch, DEFAULT_AGENT_SETTINGS.agentNoticeNotch),
     agentNoticeMessageLines: oneOf(AGENT_NOTICE_MESSAGE_LINES, settings?.agentNoticeMessageLines, DEFAULT_AGENT_SETTINGS.agentNoticeMessageLines),
@@ -211,6 +218,10 @@ function normalizeHiddenProviders(settings: LegacyIslandSettings | null | undefi
     ...(settings?.agentShowClaudeCode === false ? ["claudeCode"] : []),
     ...(settings?.agentShowCodex === false ? ["codex"] : []),
   ];
+}
+
+export function normalizeBudget(saved: unknown): number {
+  return typeof saved === "number" && Number.isFinite(saved) ? Math.min(AGENT_COST_BUDGET_MAX, Math.max(0, Math.round(saved))) : 0;
 }
 
 function normalizeUsageHidden(saved: unknown): AgentUsageItem[] {

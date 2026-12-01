@@ -175,5 +175,10 @@ test("the settings page lists only the local API's own senders and its example c
     assert.ok(notice.includes("http://127.0.0.1:39271/v1/notify") && !notice.includes("/v1/health"));
     assert.deepEqual(JSON.parse(notice.match(/'(\{.*\})'/)[1]), { source: "demo", name: "Demo", title: "Hello from the local API" });
     assert.ok(notice.includes("/data/local-api.json") && !/[0-9a-f]{64}/.test(notice));
+    const activity = localApiExample({ ...input, windows, notify: true, activity: true });
+    assert.ok(activity.includes("http://127.0.0.1:39271/v1/activities/demo") && activity.includes("/v1/activities/demo/wait") && !activity.includes("/v1/notify"));
+    const body = JSON.parse(activity.match(/'(\{.*\})'/)[1]);
+    assert.match(body.source, /^[a-z0-9-]{1,32}$/);
+    assert.ok(body.title && body.progress >= 0 && body.progress <= 1 && body.buttons.length === 1 && /^[a-z0-9_-]{1,32}$/.test(body.buttons[0].id));
   }
 });

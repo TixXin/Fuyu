@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{json, Value};
 
-use super::{install, is_ours, never_installed, parse_snapshot, read_usage, uninstall, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
+use super::{install, is_ours, never_installed, parse_context_window, parse_snapshot, read_usage, uninstall, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
 use crate::agent_status::usage::{needs_fallback, newest, UsageSource};
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -136,4 +136,12 @@ fn the_script_finds_git_bash_from_any_git_exe_location() {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), bash.display().to_string(), "{git:?}");
     }
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn context_window_comes_with_its_session() {
+    let input = json!({ "session_id": "4ad229b0", "context_window": { "context_window_size": 1_000_000, "used_percentage": 14 } });
+    assert_eq!(parse_context_window(&input.to_string()), Some(("4ad229b0".to_string(), 1_000_000)));
+    assert_eq!(parse_context_window(&json!({ "session_id": "4ad229b0" }).to_string()), None);
+    assert_eq!(parse_context_window(&json!({ "context_window": { "context_window_size": 200_000 } }).to_string()), None);
 }

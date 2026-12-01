@@ -12,12 +12,13 @@ import {
   isText,
   isTextArray,
   isTime,
+  PLATFORMS,
+  parseName,
   problems,
   timeOf,
 } from "./fields.mjs";
 
 export const FORMAT = 3;
-export const PLATFORMS = ["windows", "macos"];
 export const MAX_SCREENSHOTS = 6;
 export const MAX_KEYWORDS = 32;
 export const MAX_DOCS = 16;
@@ -27,14 +28,9 @@ export const DEFAULT_MARKET = Object.freeze({
   officialRepository: "https://github.com/TixXin/fuyu",
 });
 
-const NAME = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9._-]*)$/;
 const MANIFEST_LISTS = ["nodeApis", "network", "provides", "replaces", "slots"];
 
-export function parseName(name) {
-  if (typeof name !== "string" || name.length > 214) return null;
-  const match = NAME.exec(name);
-  return match ? { scope: match[1], name: match[2] } : null;
-}
+export { PLATFORMS, parseName };
 
 export function checkHeader(report, doc) {
   if (!report.check(isObject(doc), "", "must be a JSON object")) return false;

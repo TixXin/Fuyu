@@ -50,6 +50,7 @@ src-tauri/src/
 ├── messages_plugin.rs       # 内置插件 messages：各消息来源的名字、从插件配置读开关（source_on），把每个来源的后台 worker 登记到插件内核
 ├── im_sources/              # 7 款聊天软件（Telegram、Discord、WhatsApp、TIM、飞书、钉钉、企业微信）的消息提醒：来源表（specs.rs）、快照（state.rs），Windows 读系统通知和任务栏闪烁（windows.rs），Mac 读程序坞角标（macos.rs），变化发 im-sources-changed
 ├── toast_notifications/     # Windows 系统通知的共用读取：单线程轮询 UserNotificationListener（poller.rs）、按通知缓存来源应用（cache.rs）、分给订阅的来源（router.rs）
+├── app_notices/             # 其他应用的通知（内置插件 app-notices）：Windows 订阅 toast_notifications 里勾选的应用（windows.rs），专门来源已接管的应用让出（router.rs 的 claimed_by），新通知发 app-notices-arrived 给岛；纯逻辑在 state.rs
 ├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）
 ├── voice_input/             # 语音输入：快捷键、录音（capture.rs）、下载识别组件和模型并核对 SHA-256（download.rs、packs.rs）、经 crates/sherpa-runtime 离线识别（engine.rs）；Mac 上换成 `*_macos.rs`
 ├── timer/                   # 内置插件 timer 的全局快捷键（默认 Ctrl+Alt+K，配置在 plugins.yml），按下时打开岛的计时器页；Mac 上是 hotkey_macos.rs

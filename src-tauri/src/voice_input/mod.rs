@@ -16,7 +16,7 @@ use tauri::AppHandle;
 use crate::user_error::UserError;
 
 pub use model::VoiceModelStatus;
-pub use session::VoiceInputState;
+pub use session::{Published, Purpose};
 
 pub(crate) const PLUGIN_ID: &str = "voice-input";
 pub(crate) const SHORTCUT_EVENT: &str = "voice-input-shortcut-status";
@@ -39,12 +39,12 @@ fn on_hotkey() {
     }
     let Some(app) = APP.get().cloned() else { return };
     std::thread::spawn(move || {
-        let _ = session::toggle(&app);
+        let _ = session::toggle(&app, None);
     });
 }
 
 #[tauri::command]
-pub fn voice_input_state() -> VoiceInputState {
+pub fn voice_input_state() -> Published {
     session::current()
 }
 
@@ -69,8 +69,8 @@ pub fn voice_input_shortcut_problem() -> Option<&'static str> {
 }
 
 #[tauri::command]
-pub async fn voice_input_toggle(app: AppHandle) -> Result<(), UserError> {
-    tauri::async_runtime::spawn_blocking(move || session::toggle(&app))
+pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
+    tauri::async_runtime::spawn_blocking(move || session::toggle(&app, purpose))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }

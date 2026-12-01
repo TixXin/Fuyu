@@ -1,3 +1,4 @@
+pub(crate) mod activities;
 mod bisect;
 pub(crate) mod builtins;
 mod builtins_file;
@@ -334,11 +335,14 @@ fn supervisor() -> Option<Arc<Supervisor>> {
     supervisor_slot()?.lock().ok()?.clone()
 }
 
-pub(crate) fn notify_hotkey(plugin_id: &str, command: &str) {
+pub(crate) fn notify_hotkey(plugin_id: &str, command: &str, args: Option<serde_json::Value>) {
     let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) else {
         return;
     };
-    let params = serde_json::json!({ "pluginId": plugin_id, "command": command });
+    let mut params = serde_json::json!({ "pluginId": plugin_id, "command": command });
+    if let Some(args) = args {
+        params["args"] = args;
+    }
     if let Err(error) = supervisor.call("hotkey", params, HOTKEY_TIMEOUT) {
         eprintln!("[plugins-v3] could not deliver hotkey {plugin_id}:{command}: {error}");
     }
@@ -362,6 +366,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 
 fn cleanup_host_resources() {
     keybindings::clear();
+    crate::local_api::activities::clear_plugin(None);
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {

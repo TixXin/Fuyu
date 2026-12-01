@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { classifyEs, esCandidates, findEverythingExe } from "../../plugins/v3/official/file-search/src/everything.ts";
 import { esArgs, mdfindArgs, normalizeQuery, openSpec, splitPath, toHits } from "../../plugins/v3/official/file-search/src/model.ts";
 import { runLines } from "../../plugins/v3/official/file-search/src/runLines.ts";
+import { fileSearchItems, fileSearchSource } from "../../plugins/v3/official/file-search/src/searchSource.ts";
 
 const outcome = (patch) => ({ lines: [], code: 0, missing: false, timedOut: false, truncated: false, stderr: "", ...patch });
 
@@ -79,4 +80,24 @@ test("C67 runLines stops a chatty search at the limit and reports a missing prog
 
   const missing = await runLines("fuyu-no-such-program-c67", [], { maxLines: 5, timeoutMs: 5000, schedule });
   assert.equal(missing.missing, true);
+});
+
+test("C191.5 the unified search gets at most 6 files, exact names first, and skips a search the next keystroke replaced", async () => {
+  const hits = Array.from({ length: 8 }, (_, index) => ({ path: `/Docs/Report ${index}.pdf`, name: index === 0 ? "report.pdf" : `Report ${index}.pdf`, folder: "/Docs" }));
+  hits.push({ path: "/Docs/report", name: "report", folder: "/Docs", isDir: true });
+  const items = fileSearchItems("report", hits, 20);
+  assert.equal(items.length, 6);
+  assert.deepEqual([items[0].score, items[1].score, items[0].dedupe], [0.85, 0.7, "/docs/report 0.pdf"]);
+  assert.equal(fileSearchItems("report", hits.slice(-1), 20)[0].icon, "folder");
+  let searched = 0;
+  const source = fileSearchSource(async () => {
+    searched += 1;
+    return hits;
+  }, async () => true, async () => undefined);
+  const controller = new AbortController();
+  controller.abort();
+  assert.deepEqual(await source.search({ text: "report" }, { limit: 20, signal: controller.signal }), []);
+  assert.equal(searched, 0);
+  assert.equal((await source.search({ text: "report" }, { limit: 3 })).length, 3);
+  assert.deepEqual([source.keyword, source.minLength], ["f", 2]);
 });

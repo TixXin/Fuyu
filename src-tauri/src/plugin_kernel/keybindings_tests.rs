@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{
-    apply_registered, clear, merge_conflicts, prepare, snapshot_counts, sync_hotkeys,
+    apply_registered, clear, merge_conflicts, prepare, selection_capture, snapshot_counts, sync_hotkeys,
     PluginHotkeyBindings, PluginHotkeySpec,
 };
 
@@ -71,4 +71,13 @@ fn sync_and_clear_update_and_reset_tracked_hotkey_state() {
     let (wanted_after, registered_after, conflicts_after) = snapshot_counts();
     assert_eq!((wanted_after, registered_after), (0, 0));
     assert!(conflicts_after.is_empty());
+}
+
+#[test]
+fn text_actions_capture_the_selection_without_taking_focus_while_the_selection_bar_takes_it() {
+    assert_eq!(selection_capture("text-actions", "open"), Some(true));
+    assert_eq!(selection_capture("actions", "text:local/ab12cd34"), Some(false));
+    assert_eq!(selection_capture("actions", "run:local/ab12cd34"), None);
+    assert_eq!(selection_capture("@someone/actions", "text:x"), None);
+    assert_eq!(selection_capture("search", "open"), None);
 }

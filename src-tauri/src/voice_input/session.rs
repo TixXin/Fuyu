@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use super::capture::{self, Capture};
@@ -28,6 +28,25 @@ pub enum VoiceInputState {
     Failed { error: UserError },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Purpose {
+    Ask,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Published {
+    #[serde(flatten)]
+    pub state: VoiceInputState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<Purpose>,
+}
+
+pub(crate) fn published(state: VoiceInputState, purpose: Option<Purpose>) -> Published {
+    let purpose = if matches!(state, VoiceInputState::Idle) { None } else { purpose };
+    Published { state, purpose }
+}
+
 struct Active {
     _capture: Capture,
     samples: Arc<Mutex<Vec<f32>>>,
@@ -38,13 +57,15 @@ static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 static PHASE: Mutex<VoiceInputState> = Mutex::new(VoiceInputState::Idle);
 static STARTING: AtomicBool = AtomicBool::new(false);
 static TRANSCRIBING: AtomicBool = AtomicBool::new(false);
+static PURPOSE: Mutex<Option<Purpose>> = Mutex::new(None);
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)).unwrap_or(0)
 }
 
-pub(crate) fn current() -> VoiceInputState {
-    PHASE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+pub(crate) fn current() -> Published {
+    let state = PHASE.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    published(state, *PURPOSE.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
 fn publish(app: &AppHandle, state: VoiceInputState) {
@@ -52,8 +73,16 @@ fn publish(app: &AppHandle, state: VoiceInputState) {
         VoiceInputState::Result { .. } | VoiceInputState::Failed { .. } => VoiceInputState::Idle,
         other => other.clone(),
     };
+    let purpose = {
+        let mut purpose = PURPOSE.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = *purpose;
+        if matches!(kept, VoiceInputState::Idle) {
+            *purpose = None;
+        }
+        now
+    };
     *PHASE.lock().unwrap_or_else(PoisonError::into_inner) = kept;
-    let _ = app.emit(STATE_EVENT, state);
+    let _ = app.emit(STATE_EVENT, published(state, purpose));
 }
 
 pub(crate) fn fail(app: &AppHandle, error: UserError) {
@@ -64,11 +93,11 @@ pub(crate) fn is_recording() -> bool {
     ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
-pub(crate) fn toggle(app: &AppHandle) -> Result<(), UserError> {
+pub(crate) fn toggle(app: &AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
     if is_recording() {
         stop(app, true)
     } else {
-        start(app)
+        start(app, purpose)
     }
 }
 
@@ -80,10 +109,11 @@ pub(crate) fn long_enough(samples: usize, rate: u32) -> bool {
     rate > 0 && (samples as u64).saturating_mul(1000) / u64::from(rate) >= MIN_MILLIS
 }
 
-pub(crate) fn start(app: &AppHandle) -> Result<(), UserError> {
+pub(crate) fn start(app: &AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
     if TRANSCRIBING.load(Ordering::SeqCst) || is_recording() || STARTING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    *PURPOSE.lock().unwrap_or_else(PoisonError::into_inner) = purpose;
     let result = open(app);
     STARTING.store(false, Ordering::SeqCst);
     if let Err(error) = &result {

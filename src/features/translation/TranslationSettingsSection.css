@@ -2,3 +2,10 @@
   color: var(--error-text, #ff9aa9);
   overflow-wrap: anywhere;
 }
+
+.translation-settings__local {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}

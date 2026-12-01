@@ -5,6 +5,7 @@ description = "A compact floating island shell for Windows."
 authors = ["you"]
 edition = "2021"
 license = "AGPL-3.0-only"
+default-run = "fuyu"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -46,6 +47,7 @@ quick-xml = "0.39"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 ring = "0.17"
 rrule = "0.14"
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "socks"] }
 rgb = "0.8"
@@ -127,5 +129,5 @@ ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 windows = { version = "0.62", features = ["ApplicationModel", "UI_Notifications_Management", "Win32_System_WinRT", "Win32_UI_Accessibility"] }
 
 [workspace]
-members = [".", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
-default-members = [".", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
+members = [".", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
+default-members = [".", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]

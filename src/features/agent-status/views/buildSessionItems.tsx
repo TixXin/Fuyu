@@ -2,6 +2,7 @@ import { Archive } from "lucide-react";
 import type { Translations } from "../../../i18n";
 import type { AgentCardEffects } from "../agentSettings";
 import { revealAgentSessionFolder, type AgentSessionSummary } from "../api";
+import { AgentContextMeter } from "../AgentContextMeter";
 import { AgentSessionChildren } from "../AgentSessionChildren";
 import { AgentSessionRowMenu } from "../AgentSessionRowMenu";
 import { AgentSubagents, listedSubagents } from "../AgentSubagents";
@@ -82,6 +83,7 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
         {t.agent.sessions.todos(session.todos.done, session.todos.total)}
       </span>
     ),
+    session.contextPercent != null && <AgentContextMeter key="context" className="agent-session__context" tokens={session.contextTokens} percent={session.contextPercent} />,
     session.backgroundTasks ? t.agent.sessions.backgroundTasks(session.backgroundTasks) : null,
   ].filter(Boolean).flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
   const reason = ctx.notFoundReasonFor(session.sessionId);

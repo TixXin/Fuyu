@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { AGENT_USAGE_SOURCES, type AgentUsageSource } from "./agentSettings";
-import { getAgentUsage, getAntigravityUsage, getCodexUsage, getCursorUsage, getHoverUsage, getPlanUsage, type AgentUsage, type HoverUsage } from "./api";
-import { EMPTY_USAGES, type AgentUsages, type CreditSource, type OtherSource } from "./usage";
+import { getAgentCost, getAgentUsage, getAntigravityUsage, getCodexUsage, getCursorUsage, getHoverUsage, getPlanUsage, type AgentUsage, type HoverUsage } from "./api";
+import { CREDIT_SOURCES, EMPTY_USAGES, type AgentUsages, type OtherSource } from "./usage";
 
 const REFRESH_MS = 30_000;
 
@@ -13,8 +13,6 @@ const OTHER_READERS: Record<OtherSource, () => Promise<AgentUsage>> = {
   kimi: () => getPlanUsage("kimi"),
 };
 
-const CREDIT_SOURCES: readonly CreditSource[] = ["workbuddy", "dsh"];
-
 function logged<T>(what: string, read: () => Promise<T>): Promise<T | null> {
   return read().catch((error: unknown) => {
     console.error(`Failed to read the ${what} usage`, error);
@@ -22,16 +20,17 @@ function logged<T>(what: string, read: () => Promise<T>): Promise<T | null> {
   });
 }
 
-async function readUsages(sources: readonly AgentUsageSource[]): Promise<AgentUsages> {
+async function readUsages(sources: readonly AgentUsageSource[], withCost: boolean): Promise<AgentUsages> {
   const others = (Object.keys(OTHER_READERS) as OtherSource[]).filter((source) => sources.includes(source));
   const credits = CREDIT_SOURCES.filter((source) => sources.includes(source));
-  const [claude, codex, otherValues, creditValues] = await Promise.all([
+  const [claude, codex, otherValues, creditValues, cost] = await Promise.all([
     sources.includes("claudeCode") ? logged("Claude", getAgentUsage) : null,
     sources.includes("codex") ? logged("Codex", getCodexUsage) : null,
     Promise.all(others.map((source) => logged(source, OTHER_READERS[source]))),
     Promise.all(credits.map((source) => logged<HoverUsage>(source, () => getHoverUsage(source)))),
+    withCost ? logged("cost", getAgentCost) : null,
   ]);
-  const result: AgentUsages = { claude: claude ?? null, codex: codex ?? null, others: {}, credits: {}, readAt: Date.now() };
+  const result: AgentUsages = { claude: claude ?? null, codex: codex ?? null, others: {}, credits: {}, cost: cost ?? null, readAt: Date.now() };
   others.forEach((source, index) => {
     const usage = otherValues[index];
     if (usage) result.others[source] = usage;
@@ -43,7 +42,7 @@ async function readUsages(sources: readonly AgentUsageSource[]): Promise<AgentUs
   return result;
 }
 
-export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES): AgentUsages {
+export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true): AgentUsages {
   const [usages, setUsages] = useState<AgentUsages>(EMPTY_USAGES);
   const key = sources.join(",");
 
@@ -55,7 +54,7 @@ export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSou
     let cancelled = false;
     const wanted = key.split(",") as AgentUsageSource[];
     const refresh = () => {
-      void readUsages(wanted).then((next) => {
+      void readUsages(wanted, withCost).then((next) => {
         if (!cancelled) setUsages(next);
       });
     };
@@ -65,7 +64,7 @@ export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSou
       cancelled = true;
       stop();
     };
-  }, [enabled, key]);
+  }, [enabled, key, withCost]);
 
   return usages;
 }

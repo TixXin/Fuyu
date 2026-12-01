@@ -6,6 +6,7 @@ use serde_json::Value;
 use super::session_host::SessionHost;
 use super::session_mode::{claude_permission_mode, claude_subagent_calls, claude_tool_results, codex_permission_mode};
 use super::background_tasks::{ended_tasks, started_tasks};
+use super::context_window::{claude_percent, claude_window, codex_percent};
 use super::reply_text::reply_ending;
 use super::title::{display_title, prompt_title, user_prompt_in_record};
 use super::todo_list::{claude_todo_list, codex_plan, unfinished, TodoProgress};
@@ -41,6 +42,7 @@ pub struct AgentSessionSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) remote_host: Option<String>,
     pub(super) context_tokens: Option<u64>,
+    pub(super) context_percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) parent_id: Option<String>,
 }
@@ -78,6 +80,7 @@ pub(super) struct SessionTail {
     pub(super) todos: Option<TodoProgress>,
     todos_seen: bool,
     pub(super) context_tokens: Option<u64>,
+    pub(super) context_percent: Option<u8>,
 }
 
 impl SessionTail {
@@ -186,8 +189,9 @@ pub(super) fn parse_claude_tail(tail: &str) -> SessionTail {
             if result.effort.is_none() && model.is_some() {
                 result.effort = string_field(&record, "effort");
             }
-            if result.context_tokens.is_none() && model.is_some() {
+            if let Some(model) = model.filter(|_| result.context_tokens.is_none()) {
                 result.context_tokens = claude_context_tokens(&message["usage"]);
+                result.context_percent = result.context_tokens.zip(claude_window(model)).and_then(|(tokens, window)| claude_percent(tokens, window));
             }
             if result.last_message.is_none() {
                 if let Some(text) = text_blocks(&message["content"]) {
@@ -308,7 +312,9 @@ pub(super) fn parse_codex_tail(tail: &str) -> SessionTail {
             continue;
         }
         if result.context_tokens.is_none() && payload_kind == "token_count" {
-            result.context_tokens = payload["info"]["last_token_usage"]["total_tokens"].as_u64();
+            let info = &payload["info"];
+            result.context_tokens = info["last_token_usage"]["total_tokens"].as_u64();
+            result.context_percent = result.context_tokens.zip(info["model_context_window"].as_u64()).and_then(|(tokens, window)| codex_percent(tokens, window));
         }
         if result.last_prompt.is_none() && payload_kind == "user_message" {
             result.last_prompt = payload["message"].as_str().and_then(prompt_title);
@@ -380,7 +386,7 @@ pub(super) fn record_cwd(line: &str) -> Option<String> {
 }
 
 fn claude_context_tokens(usage: &Value) -> Option<u64> {
-    let fields = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
+    let fields = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
     let total: u64 = fields.iter().filter_map(|field| usage[*field].as_u64()).sum();
     (total > 0).then_some(total)
 }

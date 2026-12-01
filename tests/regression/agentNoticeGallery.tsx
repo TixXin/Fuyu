@@ -53,6 +53,11 @@ export const permission: AgentApprovalRequest = {
   toolInput: { command: "rm -rf src-tauri/target/agents/debug/incremental/fuyu-3k2j9/", description: "清理增量缓存" }, permissionSuggestions: null, receivedAt: 0,
 };
 
+const edit: AgentApprovalRequest = {
+  ...permission, id: 3, agent: "claudeCode", sessionId: "n-turn", toolName: "Edit",
+  toolInput: { file_path: "/Users/me/projects/Fuyu/src/features/agent-status/approvals/AgentApprovalCard.tsx", old_string: "const a = 1;\nconst b = 2;\n", new_string: "const a = 1;\nconst b = 3;\nconst c = 4;\n" },
+};
+
 const question: AgentApprovalRequest = {
   ...permission, id: 2, kind: "question", agent: "claudeCode", sessionId: "n-turn", toolName: "AskUserQuestion",
   toolInput: { questions: [{ question: "刘海两边放什么？", header: "刘海", multiSelect: false, options: [{ label: "图标和状态", description: "" }, { label: "空着", description: "" }] }] },
@@ -92,6 +97,9 @@ export function NoticeGallery() {
         </Frame>
         <Frame id="allow-first">
           <AgentApprovalCard approvals={approvals(permission)} sessions={sessions} options={withOptions({ buttonOrder: "allowLeft", showKeys: false })} />
+        </Frame>
+        <Frame id="edit-approval">
+          <AgentApprovalCard approvals={approvals(edit)} sessions={sessions} options={withOptions({})} />
         </Frame>
       </div>
     </>

@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { translatorV1 } from "@fuyu/plugin-services";
+import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { fromRust, serviceCode } from "../../src/features/translation/host/index.mjs";
 
@@ -51,8 +51,9 @@ async function open(methods) {
   cleanup.push(() => host.stop());
   await host.settle();
   let translator;
-  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (translator = ctx.services.get(translatorV1)) });
-  return { host, rust, translator };
+  let ai;
+  await host.ctx.plugin({ name: "asker", apply: (ctx) => void ((translator = ctx.services.get(translatorV1)), (ai = ctx.services.get(aiV1))) });
+  return { host, rust, translator, ai };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -66,10 +67,17 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const hooks = (host, prefix) =>
-  Object.entries(host.ctx.events._hooks)
+const ownerOf = (ctx) => {
+  let fiber = ctx?.fiber;
+  while (fiber && !fiber.entry) fiber = fiber.parent?.fiber;
+  return fiber?.entry?.options?.id ?? null;
+};
+const strayHooks = (host, prefix) => {
+  const running = new Set(host.status().filter((plugin) => plugin.state === "running").map((plugin) => plugin.id));
+  return Object.entries(host.ctx.events._hooks)
     .filter(([name]) => name.startsWith(prefix))
-    .reduce((total, [, list]) => total + list.length, 0);
+    .reduce((total, [, list]) => total + list.filter((hook) => !running.has(ownerOf(hook.ctx))).length, 0);
+};
 const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
 
 test("the translation plugin provides translator/v1 and hands the engine choice to Rust", async () => {
@@ -114,6 +122,53 @@ test("rewrite passes on the pieces Rust streams and nothing else", async () => {
     { text: "hey all", task: "polish", prompt: null },
     { text: "hey all", task: "custom", prompt: "formal", provider: "openai", model: "gpt" },
   ]);
+});
+
+test("ask sends the whole conversation to Rust and streams the answer back", async () => {
+  const { rust, ai } = await open({
+    "translator.ask": (params, call) => {
+      if (params.messages.length > 1 && params.messages[1].text === "fail") throw rustError("ai.image", { args: { max: 4 } });
+      call.progress({ piece: "四" });
+      call.progress({ other: true });
+      return { text: "四", engine: params.provider ?? "deepseek", local: params.provider === "custom" ? true : "yes" };
+    },
+  });
+  const pieces = [];
+  const answer = await ai.ask({ messages: [{ role: "user", text: "二加二" }] }, { onProgress: (chunk) => pieces.push(chunk) });
+  assert.deepEqual(answer, { text: "四", engine: "deepseek", local: false });
+  assert.deepEqual(pieces, [{ piece: "四" }]);
+  const picture = { role: "user", images: ["data:image/png;base64,AA=="] };
+  assert.deepEqual(await ai.ask({ messages: [picture], system: "Be terse.", engine: { engine: "custom", model: "qwen3" } }), { text: "四", engine: "custom", local: true });
+  await assert.rejects(ai.ask({ messages: [{ role: "user", text: "x" }, { role: "user", text: "fail" }] }), { code: "bad-params", data: { reason: "ai.image", args: { max: 4 } } });
+  await assert.rejects(ai.ask({ messages: [], engine: { engine: "openai", secret: "x" } }), { code: "bad-params" });
+  assert.ok(!Object.hasOwn(translatorV1.methods, "ask"), "ask lives in ai/v1 so plugins that replace translator/v1 keep working");
+  assert.deepEqual(rust.asked("translator.ask").slice(0, 2), [
+    { messages: [{ role: "user", text: "二加二", images: [] }], system: null },
+    { messages: [{ role: "user", text: "", images: ["data:image/png;base64,AA=="] }], system: "Be terse.", provider: "custom", model: "qwen3" },
+  ]);
+});
+
+test("status says whether the chosen engine is set up and local, and plugin engines cannot answer", async () => {
+  const { rust, ai, host } = await open({
+    "translator.askStatus": (params) => (params.provider === "custom" ? { engine: "custom", ready: true, local: true } : { engine: "deepseek", ready: false, local: "no" }),
+  });
+  assert.deepEqual(await ai.status({}), { engine: "deepseek", ready: false, local: false, images: false });
+  assert.deepEqual(await ai.status({ engine: { engine: "custom", model: "qwen3" } }), { engine: "custom", ready: true, local: true, images: false });
+  await assert.rejects(ai.status({ engine: { engine: "custom", secret: "x" } }), { code: "bad-params" });
+  assert.deepEqual(rust.asked("translator.askStatus"), [{}, { provider: "custom", model: "qwen3" }]);
+  await host.ctx.plugin({
+    name: "deepl",
+    apply: (ctx) => {
+      ctx.inject(["translator.engines"], (inner) => inner.translatorEngines.register({ engine: "deepl", translate: ({ text }) => ({ text, engine: "deepl" }) }));
+    },
+  });
+  let status = null;
+  for (let tries = 0; tries < 100 && status?.engine !== "deepl"; tries += 1) {
+    status = await ai.status({ engine: { engine: "deepl" } });
+    if (status.engine !== "deepl") await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(status, { engine: "deepl", ready: false, local: false, images: false });
+  assert.equal(rust.asked("translator.askStatus").length, 2);
 });
 
 test("Rust's error codes become translator/v1 codes and keep the original in data", async () => {
@@ -192,7 +247,7 @@ test("turning the translation plugin off fails its waiting calls, cancels them i
   assert.ok(await until(() => host.status().find((plugin) => plugin.id === "translation")?.state !== "running"));
   assert.ok(!host.services().some((service) => service.name === "translator/v1"));
   await assert.rejects(translator.translate({ text: "again", direction: "auto" }), { code: "not-ready" });
-  assert.equal(hooks(host, "service:"), 0);
+  assert.equal(strayHooks(host, "service:"), 0);
   assert.equal(host.rustListeners().translation, undefined);
   assert.equal(liveTimers(host), 0);
 });

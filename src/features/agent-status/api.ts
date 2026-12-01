@@ -4,7 +4,7 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { AgentEffortLabels } from "./effortLabels";
 
 import type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
-import type { AgentUsage, HoverProviderId, HoverUsage } from "../../lib/agent-usage/types";
+import type { AgentCost, AgentUsage, HoverProviderId, HoverUsage, RelayProviderId } from "../../lib/agent-usage/types";
 import { readTestNoticeRequest, readTestNoticeResult, type TestNoticeRequest, type TestNoticeResult } from "./testNotice.ts";
 
 export type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
@@ -82,6 +82,7 @@ export type AgentSessionSummary = {
   remoteHost?: string;
   compacting?: boolean;
   contextTokens?: number | null;
+  contextPercent?: number | null;
   todos?: AgentTodoProgress | null;
   closed?: boolean;
   parentId?: string;
@@ -256,7 +257,7 @@ export function agentSessionsInFront(sessions: Pick<AgentSessionSummary, "provid
   });
 }
 
-export type { AgentUsage, AgentUsageError, AgentUsageErrorKind, HoverProviderId, HoverUsage, UsageWindow } from "../../lib/agent-usage/types";
+export type { AgentCost, AgentUsage, AgentUsageError, AgentUsageErrorKind, CostTotals, HoverProviderId, HoverUsage, UsageWindow } from "../../lib/agent-usage/types";
 
 export function getAgentUsage() {
   return invoke<AgentUsage | null>("get_agent_usage");
@@ -264,6 +265,10 @@ export function getAgentUsage() {
 
 export function getCodexUsage() {
   return invoke<AgentUsage | null>("get_codex_usage");
+}
+
+export function getAgentCost() {
+  return invoke<AgentCost | null>("get_agent_cost");
 }
 
 export function getPlanUsage(provider: "glm" | "kimi") {
@@ -278,8 +283,20 @@ export function getCursorUsage() {
   return invoke<AgentUsage>("get_cursor_usage", { refresh: false });
 }
 
-export function getHoverUsage(provider: HoverProviderId) {
+export function getHoverUsage(provider: HoverProviderId | RelayProviderId) {
   return invoke<HoverUsage>("get_hover_usage", { provider, refresh: false });
+}
+
+export type RelayProvider = RelayProviderId;
+
+export type RelayKeyState = { saved: boolean; url: string | null };
+
+export function setRelayKey(provider: RelayProvider, key: string, url: string | null) {
+  return invoke<boolean>("set_relay_key", { provider, key, url });
+}
+
+export function getRelayKey(provider: RelayProvider) {
+  return invoke<RelayKeyState>("get_relay_key", { provider });
 }
 
 export function getAgentHooksState() {

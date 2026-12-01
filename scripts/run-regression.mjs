@@ -17,6 +17,7 @@ export const PAGES = [
   "agent-notice-stack.html?test=1",
   "agent-alerts.html",
   "agent-approvals.html",
+  "agent-asks.html",
   "agent-test-notice.html",
   "agent-sessions.html?test=1",
   "agent-sessions-interact.html",
@@ -85,6 +86,7 @@ export const PAGES = [
   "clipboard-image-viewer.html?test=1",
   "tray-menu.html?test=1",
   "tray-menu-en.html?test=1",
+  "screenshot-ask.html",
   "screenshot-overlay.html",
   "screenshot-pin.html",
   "screenshot-card.html",
@@ -94,11 +96,15 @@ export const PAGES = [
   "screenshot-measure.html",
   "screenshot-record.html",
   "recording-notice.html",
+  "local-api-activities.html",
   "timer.html",
   "pomodoro-start.html",
   "island-blank-click.html",
   "todo-island.html",
   "todo-date-picker.html",
+  "search-panel.html",
+  "ask-panel.html",
+  "text-actions.html",
 ];
 
 const PAGE_TIMEOUT_MS = 120_000;

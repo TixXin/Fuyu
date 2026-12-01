@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { prepareReleaseResources, releaseResources } from "../plugins-v3/release-resources.mjs";
+import { buildCli, withCli } from "../fuyu-cli/bundle.mjs";
 
 const TARGET = "src-tauri/tauri.release.conf.json";
 
@@ -28,10 +29,7 @@ export function localReleaseOverlay(base, env = process.env) {
         pubkey,
       },
     },
-    bundle: {
-      createUpdaterArtifacts: true,
-      resources: releaseResources(),
-    },
+    bundle: withCli({ createUpdaterArtifacts: true, resources: releaseResources() }, "win32"),
   };
 
   const endpoints = (env.TAURI_UPDATER_ENDPOINTS ?? "")
@@ -60,6 +58,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const base = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
     const overlay = localReleaseOverlay(base, process.env);
     await prepareReleaseResources();
+    buildCli({ platform: "win32" });
     writeFileSync(TARGET, `${JSON.stringify(overlay, null, 2)}\n`);
     console.log(`Wrote ${TARGET} for v${overlay.version ?? base.version}`);
     if (!overlay.plugins.updater.endpoints?.length) {

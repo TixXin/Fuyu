@@ -81,7 +81,7 @@ const timerEntry = (host) => [...host.ctx.loader.entries()].find((entry) => entr
 const timerStatus = (host) => host.status().find((plugin) => plugin.id === "timer");
 const serviceHooks = (host) =>
   Object.entries(host.ctx.events._hooks)
-    .filter(([name]) => name.startsWith("service:"))
+    .filter(([name]) => name.startsWith("service:timers/v1:"))
     .reduce((total, [, hooks]) => total + hooks.length, 0);
 const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
 

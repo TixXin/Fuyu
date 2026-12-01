@@ -6,6 +6,8 @@ import type { AgentNoticeNotch, AgentNoticeStack as NoticeStackMode } from "../a
 import type { AgentNoticeOptions } from "../notice/noticeOptions";
 import { AgentApprovalCard } from "./AgentApprovalCard";
 import { AgentQuestionCard } from "./AgentQuestionCard";
+import { AgentAskCard } from "../asks/AgentAskCard";
+import { askProvider } from "../asks/askModel";
 import type { AgentApprovals } from "./useAgentApprovals";
 
 export function AgentApprovalNotice({
@@ -26,12 +28,14 @@ export function AgentApprovalNotice({
   const request = approvals.current;
   const t = useTranslation();
   if (!request) return null;
-  const items = [{ key: "approval", provider: request.agent, tone: "needs" as const, title: "", state: t.agentNotice.state[request.kind === "question" ? "question" : "needs"] }];
+  const items = [{ key: "approval", provider: request.ask ? askProvider(request.ask.source) ?? request.ask.source : request.agent, tone: "needs" as const, title: "", state: t.agentNotice.state[request.kind === "question" ? "question" : "needs"] }];
   return (
     <section className="agent-sessions" aria-label={t.agent.sessions.title}>
       <AgentNoticeWings mode={stackMode} notch={notch} items={items} activeKey="approval" />
       <AgentNoticeStack mode={stackMode} notch={notch} items={items} activeKey="approval" onSelect={() => {}}>
-        {() => request.kind === "question" ? (
+        {() => request.ask ? (
+          <AgentAskCard approvals={approvals} ask={request.ask} options={notice} statusInBand={statusInBand} />
+        ) : request.kind === "question" ? (
           <AgentQuestionCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
         ) : (
           <AgentApprovalCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />

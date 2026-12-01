@@ -1,0 +1,71 @@
+import type { ServiceDefinition } from "../define.mjs";
+
+export type SearchLabel = { "zh-CN": string; en: string };
+
+export type SearchLocale = "zh-CN" | "en";
+
+export type SearchSourceKind = "catalog" | "query" | "both";
+
+export type SearchSourceInfo = {
+  id: string;
+  label: SearchLabel;
+  icon: string | null;
+  keyword: string | null;
+  /** Another source registered the same keyword first, so this one's keyword does nothing. */
+  keywordTaken: boolean;
+  order: number;
+  kind: SearchSourceKind;
+  /** `timeout`, or the message the source last failed with; `null` when its last call went fine. */
+  lastError: string | null;
+  lastMs: number | null;
+};
+
+export type SearchCatalogItem = {
+  source: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon?: string;
+  keywords?: string[];
+  keyword?: string;
+  dedupe?: string;
+};
+
+export type SearchQueryItem = {
+  source: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon?: string;
+  /** How well the source thinks the item matches, from 0 to 1. */
+  score: number;
+  dedupe?: string;
+};
+
+export type SearchRunResult = {
+  keepOpen: boolean;
+  message: string | null;
+  /** An island page to open after running; only built-in sources can ask for one. */
+  page: string | null;
+  /** Text the island puts on the clipboard. */
+  copy: string | null;
+};
+
+export type SearchMethods = {
+  /** Opens search on the island with `query` in the box; at most 500 characters. */
+  open(params?: { query?: string }): { opened: true };
+  sources(): { sources: SearchSourceInfo[] };
+  catalog(params?: { locale?: SearchLocale }): { sources: SearchSourceInfo[]; items: SearchCatalogItem[] };
+  query(params: { seq: number; text: string; source?: string; locale?: SearchLocale }): { seq: number; items: SearchQueryItem[]; pending: string[] };
+  run(params: { source: string; id: string; text?: string; locale?: SearchLocale }): SearchRunResult;
+};
+
+export type SearchEvents = {
+  changed: {};
+  results: { seq: number; source: string; items: SearchQueryItem[] };
+  open: { query: string };
+};
+
+export type SearchErrorCode = "bad-params" | "not-found" | "timeout" | "failed";
+
+export const searchV1: ServiceDefinition<SearchMethods, SearchEvents, {}>;

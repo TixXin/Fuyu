@@ -1,0 +1,39 @@
+.agent-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+.agent-context__track {
+  position: relative;
+  width: 32px;
+  height: 3px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+}
+
+.agent-context__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.6);
+}
+
+.agent-context--mid .agent-context__fill {
+  background: var(--warning-text, var(--color-warning));
+}
+
+.agent-context--high .agent-context__fill {
+  background: var(--error-text, var(--color-danger));
+}
+
+.agent-context--high .agent-context__value {
+  color: var(--error-text, var(--color-danger));
+}
+
+.agent-context__value {
+  font-variant-numeric: tabular-nums;
+}

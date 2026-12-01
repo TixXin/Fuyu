@@ -1,5 +1,7 @@
-import { clipboardV1 } from "@fuyu/plugin-services";
+import { clipboardActionsV1, clipboardV1 } from "@fuyu/plugin-services";
+import { clipboardActionsService } from "./actionService.mjs";
 import { createClipboardActionRegistry } from "./actions.mjs";
+import { clipboardSearchSource } from "./searchSource.mjs";
 
 export const name = "clipboard";
 
@@ -79,7 +81,7 @@ export function apply(ctx) {
           return off;
         },
         list: () => actions.list(),
-        forItem: (item) => actions.forItem(item),
+        forItem: (item, surface) => actions.forItem(item, surface),
         run: (id, context) => actions.run(id, context),
       });
     },
@@ -90,18 +92,27 @@ export function apply(ctx) {
     Object.freeze({
       register: (spec) => actions.register(spec),
       list: () => actions.list(),
-      forItem: (item) => actions.forItem(item),
+      forItem: (item, surface) => actions.forItem(item, surface),
       run: (id, context) => actions.run(id, context),
     }),
   );
 
+  const actionsProvider = ctx.services.provide(clipboardActionsV1, clipboardActionsService(actions));
+  const stopWatching = actions.subscribe(() => actionsProvider.emit("changed", {}));
+  ctx.effect(() => stopWatching, "clipboardActions.changed");
+
+  const history = async (limit) =>
+    serviceTexts(
+      await ctx.rust.call("clipboard.history", { limit: limit ?? null }).catch((error) => {
+        throw fromRust(error);
+      }),
+    );
+  ctx.inject(["search.sources"], (inner) => {
+    inner.searchSources.register(clipboardSearchSource(history));
+  });
+
   ctx.services.provide(clipboardV1, {
-    history: async (params) =>
-      serviceTexts(
-        await ctx.rust.call("clipboard.history", { limit: limitOf(params) ?? null }).catch((error) => {
-          throw fromRust(error);
-        }),
-      ),
+    history: async (params) => history(limitOf(params)),
     copyText: async (params) => {
       const { text } = copyParamsOf(params);
       await ctx.rust.call("clipboard.copyText", { text }).catch((error) => {

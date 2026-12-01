@@ -9,8 +9,10 @@ import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useFlash } from "../../components/settings/useFlash";
 import { useErrorText, useTranslation } from "../../i18n";
 import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
+import { LocalModelDetect } from "./LocalModelDetect";
+import { AiPluginRow } from "./AiPluginRow";
 import { isLoopbackCustomBaseUrl } from "./providers";
-import type { TranslationSettings } from "./storage";
+import { canSeeImages, withImageModel, type TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./TranslationSettingsSection.css";
 import { isMacOS } from "../../lib/platform";
@@ -104,6 +106,13 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
             />
           }
         />
+        <LocalModelDetect
+          onPick={(customBaseUrl, model) => {
+            setSecretDraft("");
+            setServiceError("");
+            setSettings((current) => ({ ...current, provider: "custom", customBaseUrl, models: { ...current.models, custom: model } }));
+          }}
+        />
         {provider === "custom" && (
           <SettingsRow title={t.translator.baseUrl} description={t.translator.baseUrlHint}>
             <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => ({ ...current, customBaseUrl })); }} />
@@ -112,6 +121,7 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
         <SettingsRow title={t.translator.model}>
           <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => ({ ...current, models: { ...current.models, [provider]: model } })); }} />
         </SettingsRow>
+        <SettingsToggleRow title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
         {isBuiltin && (
           <SettingsSecretRow
             title={t.translator.secret}
@@ -131,6 +141,10 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
             onTest={hasStoredSecret || optionalLocalSecret || Boolean(secretDraft.trim()) ? () => void testSecret() : undefined}
           />
         )}
+      </SettingsGroup>
+      <SettingsGroup title={t.translator.aiTitle}>
+        <AiPluginRow plugin="ask" title={t.translator.quickAsk} description={t.translator.quickAskHint(isMacOS ? "Option+Shift+A" : "Alt+Shift+A")} />
+        <AiPluginRow plugin="text-actions" title={t.translator.textActions} description={t.translator.textActionsHint(isMacOS ? "Option+Shift+S" : "Alt+Shift+S")} />
       </SettingsGroup>
     </>
   );

@@ -6,6 +6,8 @@ const FEATURES: &[(&str, &str, &str)] = &[
     ("agentStatus.", "agents", "AI Agent is switched off in Fuyu."),
     ("clipboard.", "clipboard", "The clipboard is switched off in Fuyu."),
     ("notify", "messages", "Messages are switched off in Fuyu."),
+    ("activities.", "messages", "Messages are switched off in Fuyu."),
+    ("ask", "agents", "AI Agent is switched off in Fuyu, so questions have nowhere to show."),
 ];
 
 pub(super) fn check_with(method: &str, enabled: impl Fn(&str) -> bool) -> Result<(), ApiError> {

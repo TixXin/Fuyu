@@ -9,6 +9,7 @@ mod dsh_credentials;
 mod fallback;
 mod plan;
 mod plan_config;
+mod relay;
 mod source;
 mod workbuddy;
 mod workbuddy_plan;
@@ -315,6 +316,8 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
     match provider.as_str() {
         "workbuddy" => Ok(workbuddy::read(refresh).await),
         "dsh" => Ok(dsh::read(refresh).await),
+        "openrouter" => Ok(relay::read(relay::RelayProvider::OpenRouter, refresh).await),
+        "newapi" => Ok(relay::read(relay::RelayProvider::NewApi, refresh).await),
         _ => Err(format!("Unknown hover usage provider {provider}.")),
     }
 }
@@ -331,6 +334,22 @@ pub async fn set_plan_key(provider: String, key: String) -> Result<bool, crate::
 pub async fn has_plan_key(provider: String) -> Result<bool, crate::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
     tauri::async_runtime::spawn_blocking(move || plan::has_key(provider))
+        .await
+        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
+#[tauri::command]
+pub async fn set_relay_key(provider: String, key: String, url: Option<String>) -> Result<bool, crate::user_error::UserError> {
+    let provider = relay::RelayProvider::parse(&provider)?;
+    tauri::async_runtime::spawn_blocking(move || relay::save_key(provider, &key, url.as_deref()))
+        .await
+        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
+#[tauri::command]
+pub async fn get_relay_key(provider: String) -> Result<relay::RelayKeyState, crate::user_error::UserError> {
+    let provider = relay::RelayProvider::parse(&provider)?;
+    tauri::async_runtime::spawn_blocking(move || relay::key_state(provider))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
@@ -354,6 +373,8 @@ macro_rules! tauri_commands {
             crate::claude_usage::set_plan_key,
             crate::claude_usage::has_plan_key,
             crate::claude_usage::has_plan_config_key,
+            crate::claude_usage::set_relay_key,
+            crate::claude_usage::get_relay_key,
         ] $($rest)*)
     };
 }

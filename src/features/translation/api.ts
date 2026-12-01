@@ -83,3 +83,41 @@ export function rewriteText(text: string, task: RewriteTask, service: Translatio
   const onChunk = new Channel<string>(options.onChunk);
   return invoke<string>("rewrite_text", { text, task, prompt: options.prompt ?? null, ...service, onChunk });
 }
+
+export type AskMessage = {
+  role: "user" | "assistant";
+  text: string;
+  images?: string[];
+};
+
+export type Answer = {
+  text: string;
+  engine: string;
+  local: boolean;
+};
+
+export function askAi(messages: AskMessage[], service: TranslationService, options: { system?: string; onChunk?: (piece: string) => void } = {}) {
+  const onChunk = new Channel<string>(options.onChunk);
+  const turns = messages.map((message) => ({ role: message.role, text: message.text, images: message.images ?? [] }));
+  return invoke<Answer>("ask_ai", { messages: turns, system: options.system ?? null, ...service, onChunk });
+}
+
+export type AiReadiness = {
+  engine: string;
+  ready: boolean;
+  local: boolean;
+};
+
+export function getAiStatus(service: TranslationService) {
+  return invoke<AiReadiness>("ai_status", { ...service });
+}
+
+export type LocalServer = {
+  server: "ollama" | "lmstudio";
+  baseUrl: string;
+  models: string[];
+};
+
+export function detectLocalModels() {
+  return invoke<LocalServer[]>("detect_local_models");
+}

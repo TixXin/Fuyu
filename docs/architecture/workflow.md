@@ -319,6 +319,7 @@ Mac 上开发版的签名（G1.34）：钥匙串条目的「始终允许」认�
 - 列不出来、或 `codesign` 报 `unable to build chain to self-signed root`：缺 Apple 的中间证书 WWDR G3。到 https://www.apple.com/certificateauthority/ 下载 `AppleWWDRCAG3.cer`，双击装进登录钥匙串（或 `security import AppleWWDRCAG3.cer -k ~/Library/Keychains/login.keychain-db`），再查一次。
 - 自签名开发证书第一次需要时自动生成，和它专用的钥匙串文件、两个随机密码一起放在 `~/.tauri/fuyu/macos-dev/`，和发布用的自签名证书（`~/.tauri/fuyu/macos/`）分开；不导入登录钥匙串，不改钥匙串搜索列表。
 - 签的是 cargo 的原件 `target/debug/deps/fuyu-<hash>`，再复制成 `target/debug/fuyu`（先写旁边的临时文件再改名：系统按文件缓存签名，原地改写上次跑过的文件，下次启动会被杀掉）。cargo 每次编译或 `cargo run` 都会从 deps 重新复制一份盖过它，只签外面那份会被冲掉。
+- 先编译那一步要带 `--bin fuyu`（tauri 没传 `--bin` 时由脚本补上）：workspace 的 `default-members` 里还有 `fuyu-cli` 等别的包，不带它就编整个 workspace，fuyu 的 `deps/fuyu-<hash>` 和 `cargo run` 只编 fuyu 时的哈希不同，签好的那份被 `cargo run` 自己那份 ad-hoc 签名的盖掉，钥匙串又每次重编都弹（C190.3 加进 `fuyu-cli` 后出现过）。
 - 已经是「现在会用的那张证书」签的（cargo 没重新链接）就跳过；后来才建好 Apple Development 证书时，下次启动会换签。任何一步失败只打一行 `[dev-signing]` 警告，保留 ad-hoc 签名照常启动。
 - 换到 Apple Development 签名后，每个钥匙串条目第一次被读时还会弹一次（ACL 和分区列表记的还是旧签名），点「始终允许」，之后重编不再弹。
 - `cargo test`、Windows 上的 `tauri dev` / `tauri build` 都不经过它。

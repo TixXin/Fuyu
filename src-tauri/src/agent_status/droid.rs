@@ -155,6 +155,7 @@ pub(super) fn summary(
         remote_host: None,
         parent_id: None,
         context_tokens: None,
+        context_percent: None,
     }
 }
 

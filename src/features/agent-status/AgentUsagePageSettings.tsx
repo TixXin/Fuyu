@@ -14,7 +14,7 @@ import { AgentUsageLayoutArt } from "./AgentUsageLayoutArt";
 import { AGENTS } from "./agents";
 import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RESETS, AGENT_USAGE_SOURCES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageStyle } from "./agentSettings";
 import { getAgentHooksState, type AgentHooksState, type SessionProvider } from "./api";
-import { LAYOUT_CONTROLS, PLAN_SOURCES, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, usageSources, type UsageView } from "./usage";
+import { isCreditSource, LAYOUT_CONTROLS, PLAN_SOURCES, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, usageSources, type UsageView } from "./usage";
 import { useAgentUsages } from "./useAgentUsages";
 
 type Props = { settings: IslandSettings; onSettingsChange: (settings: IslandSettings) => void };
@@ -105,7 +105,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
                   <button key={source} type="button" className="agent-stage__chip" aria-pressed={shown(source)} disabled={lastOf(sources, source)} onClick={() => toggle(source)}>
                     <AgentProviderIcon provider={USAGE_SOURCE_ICONS[source]} size={14} />
                     {USAGE_SOURCE_LABELS[source]}
-                    {PLAN_SOURCES.includes(source) ? <small>{text.usagePlanTag}</small> : source === "workbuddy" || source === "dsh" ? <small>{text.usageCreditTag}</small> : null}
+                    {PLAN_SOURCES.includes(source) ? <small>{text.usagePlanTag}</small> : isCreditSource(source) ? <small>{text.usageCreditTag}</small> : null}
                   </button>
                 ))}
               </div>

@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod access;
 mod cache;
 #[cfg(windows)]
 mod poller;
@@ -172,7 +174,18 @@ pub(crate) fn is_source_running(source: &'static str) -> bool {
 }
 
 #[cfg(windows)]
-#[allow(dead_code)]
+pub(crate) use access::{open_settings, request_access};
+
+#[cfg(windows)]
+pub(crate) fn claimed_by(app: &ToastApp, except: &str) -> Option<&'static str> {
+    hub()
+        .dispatcher
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .claimed_by(app, except)
+}
+
+#[cfg(windows)]
 pub(crate) fn recent_apps() -> Vec<ToastApp> {
     hub()
         .cache

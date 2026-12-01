@@ -1,5 +1,6 @@
+use super::ask::{conversation, readiness_with, Readiness};
 use super::provider::{completions_url, find_provider};
-use super::request::{request, resolve_secret, Translated};
+use super::request::{instruction_and_text, request, resolve_secret, Target, Translated, Wait};
 use super::{
     address, engines_with, parse_optional_shortcut, EngineSecret, TranslatorEngines, WantedBinding,
     DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
@@ -48,14 +49,16 @@ fn engine(status: &str, kind: &str, body: &str) -> (Url, mpsc::Receiver<String>)
     (Url::parse(&format!("http://{address}/chat/completions")).unwrap(), received)
 }
 
+fn custom_target(endpoint: Url, secret: Option<&str>) -> Target {
+    Target { provider: find_provider(Some("custom")).unwrap(), endpoint, model: "test-model".into(), secret: secret.map(str::to_owned) }
+}
+
 fn ask(endpoint: Url, pieces: Option<&(dyn Fn(String) -> bool + Send + Sync)>) -> Result<Translated, UserError> {
-    let provider = find_provider(Some("custom")).unwrap();
-    tauri::async_runtime::block_on(request(provider, endpoint, "test-model", Some(SECRET), "Translate.", "hello", pieces))
+    tauri::async_runtime::block_on(request(&custom_target(endpoint, Some(SECRET)), instruction_and_text("Translate.", "hello"), Wait::Whole, pieces))
 }
 
 fn ask_without_secret(endpoint: Url) -> Result<Translated, UserError> {
-    let provider = find_provider(Some("custom")).unwrap();
-    tauri::async_runtime::block_on(request(provider, endpoint, "test-model", None, "Translate.", "hello", None))
+    tauri::async_runtime::block_on(request(&custom_target(endpoint, None), instruction_and_text("Translate.", "hello"), Wait::Whole, None))
 }
 
 fn only_in_the_header(request: &str) {
@@ -105,6 +108,34 @@ fn a_stream_stops_reading_once_the_caller_stops_wanting_pieces() {
     };
     assert_eq!(ask(endpoint, Some(&first_only)).unwrap().text, "一");
     assert_eq!(*pieces.lock().unwrap(), ["一"]);
+}
+
+#[test]
+fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
+    let body = "data: {\"choices\":[{\"delta\":{\"content\":\"三\"}}]}\n\ndata: [DONE]\n\n";
+    let (endpoint, seen) = engine("200 OK", "text/event-stream", body);
+    let turns = serde_json::from_value::<Vec<super::ask::AskMessage>>(json!([
+        { "role": "user", "text": "一" },
+        { "role": "assistant", "text": "二" },
+        { "role": "user", "text": "看图", "images": ["data:image/png;base64,iVBORw0KGgo="] }
+    ]))
+    .unwrap();
+    let pieces = Mutex::new(Vec::new());
+    let keep = |piece: String| {
+        pieces.lock().unwrap().push(piece);
+        true
+    };
+    let answered = tauri::async_runtime::block_on(request(&custom_target(endpoint, Some(SECRET)), conversation(&turns, None).unwrap(), Wait::Conversation, Some(&keep))).unwrap();
+    assert_eq!(answered.text, "三");
+    assert_eq!(*pieces.lock().unwrap(), ["三"]);
+    let wire = seen.recv().unwrap();
+    only_in_the_header(&wire);
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(sent["stream"], true);
+    let roles: Vec<&str> = sent["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user"]);
+    assert_eq!(sent["messages"][3]["content"][1]["image_url"]["url"], "data:image/png;base64,iVBORw0KGgo=");
+    assert!(serde_json::from_value::<Vec<super::ask::AskMessage>>(json!([{ "role": "user", "text": "x", "secret": "y" }])).is_err());
 }
 
 #[test]
@@ -199,7 +230,7 @@ fn empty_translation_shortcuts_turn_the_hotkey_off_without_falling_back_to_defau
 #[test]
 fn the_translator_methods_are_registered_for_the_host() {
     let serve = plugin_base::Serve::registered().unwrap();
-    for name in ["translator.engines", "translator.rewrite", "translator.translate"] {
+    for name in ["translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"] {
         assert!(serve.names().contains(&name), "{name} is missing from {:?}", serve.names());
     }
 }
@@ -263,8 +294,25 @@ fn the_host_cannot_choose_where_a_secret_goes_and_custom_uses_the_saved_address(
     assert!(seen.recv_timeout(Duration::from_millis(300)).is_err(), "the engine at the caller's address was reached");
     let (declarations, _) = plugin_base::ts::typescript(&plugin_base::ts::described());
     let entries: Vec<&str> = declarations.lines().filter(|line| line.trim_start().starts_with("\"translator.")).collect();
-    assert_eq!(entries.len(), 3, "{declarations}");
+    assert_eq!(entries.len(), 5, "{declarations}");
     assert!(entries.iter().all(|line| !line.contains("baseUrl")), "{entries:?}");
+    assert!(declarations.contains("export type AskMessage = "), "a list parameter must declare its item type: {declarations}");
+}
+
+#[test]
+fn readiness_says_whether_a_model_is_set_up_and_local_without_reaching_it() {
+    let none = |_: &super::provider::Provider| Ok(None);
+    let local = readiness_with(Some("custom"), Some("http://127.0.0.1:11434/v1"), Some("qwen3:8b"), none).unwrap();
+    assert_eq!(local, Readiness { engine: "custom", ready: true, local: true });
+    let remote = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), none).unwrap();
+    assert_eq!(remote, Readiness { engine: "custom", ready: false, local: false });
+    let keyed = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), |_| Ok(Some(SECRET.into()))).unwrap();
+    assert_eq!(keyed, Readiness { engine: "custom", ready: true, local: false });
+    let builtin = readiness_with(Some("deepseek"), None, None, none).unwrap();
+    assert_eq!(builtin, Readiness { engine: "deepseek", ready: false, local: false });
+    let broken = readiness_with(Some("custom"), Some("ftp://127.0.0.1/v1"), Some("m"), none).unwrap_err();
+    assert_eq!(broken.code(), "translation.urlScheme");
+    assert_eq!(readiness_with(Some("nope"), None, None, none).unwrap_err().code(), "translation.provider");
 }
 
 #[test]

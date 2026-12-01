@@ -1,6 +1,8 @@
 export const LANGUAGES = ["zh-CN", "en"];
+export const PLATFORMS = ["windows", "macos"];
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const NAME = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9._-]*)$/;
 const GITHUB_REPOSITORY = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)$/;
 
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -27,6 +29,12 @@ export function isHttpsUrl(value) {
   } catch {
     return false;
   }
+}
+
+export function parseName(name) {
+  if (typeof name !== "string" || name.length > 214) return null;
+  const match = NAME.exec(name);
+  return match ? { scope: match[1], name: match[2] } : null;
 }
 
 export function githubOwner(repository) {

@@ -29,7 +29,7 @@ export function planInvocation(args, { env = process.env, cwd = process.cwd(), p
   const targetDir = path.resolve(cwd, option(cargoArgs, "--target-dir") ?? env.CARGO_TARGET_DIR ?? env.CARGO_BUILD_TARGET_DIR ?? "target");
   const triple = option(cargoArgs, "--target") ?? env.CARGO_BUILD_TARGET;
   const binary = path.join(targetDir, ...(triple ? [triple] : []), "debug", BINARY);
-  return { mode: subcommand, buildArgs: ["build", ...cargoArgs], binary };
+  return { mode: subcommand, buildArgs: ["build", ...cargoArgs, ...(bin === undefined ? ["--bin", BINARY] : [])], binary };
 }
 
 function cargo(args) {

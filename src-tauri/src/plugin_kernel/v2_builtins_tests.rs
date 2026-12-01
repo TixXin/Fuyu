@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 
 const DEFAULT_OFF: [&str; 6] = ["cc-connect", "center-pattern", "claude-usage", "local-api", "session-ring", "ssh-tunnel"];
-const OFF_AND_NEWER_THAN_V2: [&str; 1] = ["caps-lock"];
+const OFF_AND_NEWER_THAN_V2: [&str; 4] = ["caps-lock", "ask", "app-notices", "text-actions"];
 
 fn plan_for(migration: &Migration, grants: &Map<String, Value>) -> Option<Plan> {
     plan(migration, grants, off_without_grant(&catalog(), migration))

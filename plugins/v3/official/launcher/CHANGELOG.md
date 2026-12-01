@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.2.0
+
+应用进了浮屿的统一搜索。
+
+- 按统一搜索的快捷键（默认 Alt+Space）打开岛上的搜索框，直接输入应用名、拼音或首字母缩写就能找到应用，回车打开；打开次数和启动台页面共用，越常用越靠前。
+- 排除的应用不会出现在统一搜索里；重新扫描、改额外文件夹后统一搜索里的应用列表跟着更新。
+- 需要带统一搜索的浮屿，旧版本里照常只有启动台页面。
+
+Apps are now in Fuyu's unified search.
+
+- Press the unified search shortcut (Alt+Space by default) to open the search box on the island, type an app's name, pinyin or initials, and press Enter to open it; launches count the same as from the launcher page, so frequent apps move up.
+- Excluded apps stay out of the unified search; rescanning or changing extra folders updates the list there too.
+- Needs a Fuyu with unified search; older versions keep just the launcher page.
+
 ## 1.1.0
 
 设置补完整，岛上的页面只留搜索框和结果。

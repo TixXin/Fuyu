@@ -254,6 +254,54 @@
       }
     },
     {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "本机模型"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Local models"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "这个模型能看图"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "This model can see pictures"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "岛上快问"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Quick ask on the island"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "划词动作条"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Selection actions"
+      }
+    },
+    {
       "page": "screenshot",
       "since": "0.3.14-beta.3",
       "zh-CN": {
@@ -263,6 +311,18 @@
       "en": {
         "group": "While capturing",
         "title": "Delayed screenshot timer"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "截图问 AI",
+        "title": "选区工具栏显示「问 AI」"
+      },
+      "en": {
+        "group": "Ask AI about a screenshot",
+        "title": "Show Ask AI on the selection toolbar"
       }
     },
     {
@@ -287,6 +347,78 @@
       "en": {
         "group": "Shown on the island",
         "title": "Device batteries on the Fuyu panel"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "next",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "现在的花费"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Spent so far"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每日预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Daily budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每周预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Weekly budget"
+      }
+    },
+    {
+      "page": "generalApi",
+      "since": "next",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities"
+      }
+    },
+    {
+      "page": "generalApi",
+      "since": "next",
+      "zh-CN": {
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令"
+      },
+      "en": {
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command"
       }
     }
   ]

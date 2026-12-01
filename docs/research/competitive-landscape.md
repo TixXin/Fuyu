@@ -96,7 +96,7 @@
 
 ## 浮屿的缺口汇总（按价值）
 
-已在仓库核对过：`agent-status/approvals` 有审批卡和提问卡，没有计划审阅和 diff；`local_api` 只有一次性的 `/v1/notify`；`phone_push` 是推送，没有手机端应用；岛显示在一块屏（可跟随）；`toast_notifications` 已用 UserNotificationListener，任意应用通知上岛是待做的 [C57](/docs/tasks/C/C57.md)。
+已在仓库核对过：`agent-status/approvals` 有审批卡和提问卡，没有计划审阅和 diff；`local_api` 只有一次性的 `/v1/notify`；`phone_push` 是推送，没有手机端应用；岛显示在一块屏（可跟随）；`toast_notifications` 已用 UserNotificationListener，任意应用通知上岛是待做的 [C57](/docs/tasks/0-archive/C/C57.md)。
 
 | 缺口 | 谁有 | 价值 | 难度 |
 |---|---|---|---|

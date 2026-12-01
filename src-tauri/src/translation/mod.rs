@@ -1,14 +1,16 @@
 pub(crate) mod address;
+pub(crate) mod ask;
 mod background;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
 #[cfg_attr(target_os = "macos", path = "placement_macos.rs")]
 mod placement;
+pub(crate) mod local_models;
 mod provider;
 mod request;
 pub(crate) mod rewrite;
 mod stream;
-mod selection;
+pub(crate) mod selection;
 #[cfg(test)]
 mod tests;
 
@@ -378,6 +380,9 @@ macro_rules! tauri_commands {
             crate::translation::address::save_translation_custom_address,
             crate::translation::translate_text,
             crate::translation::rewrite::rewrite_text,
+            crate::translation::ask::ask_ai,
+            crate::translation::ask::ai_status,
+            crate::translation::local_models::detect_local_models,
             crate::translation::set_translation_shortcut,
             crate::translation::set_translation_selection_shortcut,
             crate::translation::present_translation_window,

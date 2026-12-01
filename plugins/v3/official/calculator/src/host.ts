@@ -4,6 +4,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { RATES_URL, parseRatesResponse } from "./currency.ts";
 import { islandApi } from "./island-api.ts";
 import { EMPTY_RATES, METHODS, PAGE_ID, PLUGIN_NAME, TOPICS, defaultPrefs, mergePrefs, normalizePrefs, openingTab, type Prefs, type RatesSnapshot } from "./model.ts";
+import { calculatorSearchSource, withSearchSources } from "./searchSource.ts";
 import { COMMAND_TITLES } from "./text.ts";
 
 export const name = PLUGIN_NAME;
@@ -93,6 +94,16 @@ export function apply(ctx: Context) {
     return rates;
   });
   ctx.clients.handle(METHODS.refreshRates, () => refresh(true));
+
+  withSearchSources(ctx, (api) =>
+    api.register(
+      calculatorSearchSource({
+        digits: () => prefs.settings.digits,
+        rates: () => rates.rates,
+        wantRates: () => void refresh(false),
+      }),
+    ),
+  );
 
   const island = islandApi(ctx);
   if (island?.open) {

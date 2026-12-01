@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
 import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSnippet } from "./api";
@@ -8,7 +8,6 @@ import { ClipboardPauseBar, ClipboardPopupFooter, pausedNow, type MergeSeparator
 import { ClipboardPopupPreview } from "./ClipboardPopupPreview";
 import { ClipboardPopupList } from "./ClipboardPopupList";
 import { dayGroupStarts } from "./dayGroup";
-import { getClipboardActions, subscribeClipboardActions } from "./host/actions.mjs";
 import { deletedLabel, withoutPending } from "./pendingItems";
 import { withListActions } from "./listActions";
 import { recentItems, type RecentRange } from "./recentRange";
@@ -19,6 +18,7 @@ import { popupIndexAfterKey, toggleQueued } from "./popupKeys";
 import { isPinyinLoaded, loadPinyin, parsePopupQuery, queryNeedsPinyin } from "./popupQuery";
 import { isPrimaryKey } from "../../lib/shortcut/shortcut";
 import { usePopupHandlers } from "./usePopupHandlers";
+import { usePopupPluginActions } from "./usePopupPluginActions";
 import { usePopupPins } from "./usePopupPins";
 import { useSpacePeek } from "./useSpacePeek";
 import { useStrayKeys, type PopupKeyEvent } from "./useStrayKeys";
@@ -123,10 +123,9 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const isText = item?.kind === "text";
   const { removeMany } = deletion;
   const recent = useMemo(() => ({ count: (range: RecentRange) => recentItems(visible, range, now).length, remove: (range: RecentRange) => removeMany(recentItems(visible, range, Date.now())) }), [visible, now, removeMany]);
-  const pluginActions = useSyncExternalStore(subscribeClipboardActions, getClipboardActions);
+  const pluginActions = usePopupPluginActions(item, locale, mode === "panel");
   const actions = useMemo(
-    () => withPluginClipboardActions(withListActions(popupActions(item, capture, handlers, text.actions), item, t.clipboardList, recent), item, locale, { pasteText }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => withPluginClipboardActions(withListActions(popupActions(item, capture, handlers, text.actions), item, t.clipboardList, recent), item, locale, { pasteText }, pluginActions),
     [item, capture, handlers, text.actions, t.clipboardList, recent, locale, pasteText, pluginActions],
   );
 

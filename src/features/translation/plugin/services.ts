@@ -1,9 +1,9 @@
-import { translatorV1, type EngineChoice, type TranslationEngine } from "@fuyu/plugin-services";
+import { aiV1, translatorV1, type EngineChoice, type TranslationEngine } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
-import { hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
+import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../providers";
-import { loadSettings } from "../storage";
+import { canSeeImages, loadSettings } from "../storage";
 import { fromRust } from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
 
@@ -71,6 +71,31 @@ const provider = windowServices.provide(translatorV1, {
       translationEngines.entries(),
     ]);
     return { engines: [...builtins, ...extra] };
+  },
+}, { owner: OWNER });
+
+windowServices.provide(aiV1, {
+  ask: async ({ messages, system, engine }, caller) => {
+    const chosen = chosenEngine(engine);
+    if (translationEngines.get(chosen.id)) {
+      throw Object.assign(new Error(`translation engine ${chosen.id} does not support ask`), { code: "unsupported" });
+    }
+    if (!isBuiltinTranslationProvider(chosen.id)) {
+      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+    }
+    const service = builtinService(chosen.id, chosen.model);
+    const turns = messages.map((message) => ({ role: message.role, text: message.text ?? "", images: message.images }));
+    const onChunk = (piece: string) => caller.progress({ piece });
+    return askAi(turns, service, { system, onChunk }).catch(failed);
+  },
+  status: async ({ engine }) => {
+    const chosen = chosenEngine(engine);
+    if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false, images: false };
+    if (!isBuiltinTranslationProvider(chosen.id)) {
+      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+    }
+    const readiness = await getAiStatus(builtinService(chosen.id, chosen.model)).catch(failed);
+    return { ...readiness, images: canSeeImages(loadSettings(), chosen.id, chosen.model) };
   },
 }, { owner: OWNER });
 

@@ -6,6 +6,7 @@ mod claude_code;
 mod claude_desktop;
 mod claude_hooks;
 mod claude_statusline;
+mod context_window;
 mod codex;
 mod codex_hooks;
 mod codex_threads;
@@ -17,9 +18,11 @@ mod hooks_state;
 mod host;
 pub(crate) mod host_icon;
 mod codex_usage;
+mod cost;
 mod codex_version;
 mod magpie;
 mod markers;
+pub(crate) mod mcp_config;
 mod notifications;
 mod orca;
 pub(crate) mod reply_marker;
@@ -575,6 +578,16 @@ pub async fn get_codex_usage() -> Result<Option<usage::AgentUsage>, String> {
 }
 
 #[tauri::command]
+pub async fn get_agent_cost(app: AppHandle) -> Result<Option<cost::AgentCost>, String> {
+    let home_dir = windows_home_dir()?;
+    let fuyu_home = crate::home_dir::fuyu_home(app.path()).ok();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    tauri::async_runtime::spawn_blocking(move || cost::read(&home_dir, fuyu_home.as_deref(), now_ms))
+        .await
+        .map_err(|error| format!("Failed to join the agent cost task: {error}"))
+}
+
+#[tauri::command]
 pub async fn get_agent_host_icon(path: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || host_icon::icon_data_url(&path))
         .await
@@ -725,6 +738,7 @@ macro_rules! tauri_commands {
             crate::agent_status::refresh_agent_remote_hosts,
             crate::agent_status::get_agent_usage,
             crate::agent_status::get_codex_usage,
+            crate::agent_status::get_agent_cost,
             crate::agent_status::reply_marker::get_reply_marker_state,
             crate::agent_status::reply_marker::set_reply_marker,
             crate::agent_status::sound_packs::list_sound_packs,
@@ -733,6 +747,9 @@ macro_rules! tauri_commands {
             crate::agent_status::sound_packs::read_sound_pack_file,
             crate::agent_status::sound_packs::open_sound_pack_folder,
             crate::agent_status::approval_hotkeys::set_agent_approval_hotkeys,
+            crate::agent_status::mcp_config::get_mcp_setup,
+            crate::agent_status::mcp_config::install_mcp_client,
+            crate::agent_status::mcp_config::uninstall_mcp_client,
         ] $($rest)*)
     };
 }

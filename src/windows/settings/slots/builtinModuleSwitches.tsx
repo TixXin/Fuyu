@@ -1,6 +1,7 @@
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
+import { AppNoticesSwitch } from "../../../features/app-notices/AppNoticesSettings";
 import { LocalApiPageView } from "../../../features/local-api/LocalApiPageView";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../../../features/plugin-kernel/builtinSwitches";
 import type { SettingsLink } from "../../../features/plugin-kernel/settingsCategories";
@@ -10,7 +11,7 @@ import { useTranslation } from "../../../i18n";
 import type { BuiltinPluginName } from "../../../i18n/sections/settings/pluginHost";
 import { settingsSections } from "./sectionSlot";
 
-type ModuleCategory = "generalApi" | "agentRings" | "agentPush" | "agentRemote";
+type ModuleCategory = "generalApi" | "agentRings" | "agentPush" | "agentRemote" | "messagesIm";
 
 const noop = () => undefined;
 
@@ -101,6 +102,17 @@ function SshTunnelOff() {
   return <ModuleOffCard pluginId="ssh-tunnel" title={t.plugins.sshTunnel.group} description={t.pluginHost.builtinSummaries["ssh-tunnel"]} footer={t.plugins.sshTunnel.groupHint} />;
 }
 
+function AppNoticesOff() {
+  const t = useTranslation().messages.appNotices;
+  const plugins = useBuiltinPlugins();
+  if (isBuiltinEnabled(plugins, "app-notices", false)) return null;
+  return (
+    <SettingsGroup title={t.title}>
+      <AppNoticesSwitch enabled={false} searchable={false} />
+    </SettingsGroup>
+  );
+}
+
 const sections = settingsSections<object, ModuleCategory>();
 
 sections.add({ id: "generalApi.localApi.off", category: "generalApi", order: 10, component: LocalApiOff });
@@ -108,4 +120,5 @@ sections.add({ id: "agents.usage.off", category: "agentRings", order: 40, compon
 sections.add({ id: "agents.session-ring.off", category: "agentRings", order: 45, component: SessionRingOff });
 sections.add({ id: "agentAlerts.ccConnect.off", category: "agentPush", order: 30, component: CcConnectOff });
 sections.add({ id: "agentRemote.ssh-tunnel.off", category: "agentRemote", order: 20, component: SshTunnelOff });
+sections.add({ id: "messagesIm.appNotices.off", category: "messagesIm", order: 20, component: AppNoticesOff });
 islandItemStyles.add({ id: islandItemStyleId("center", "off"), category: "islandLayout", order: 10, component: CenterPatternOff });

@@ -1,6 +1,6 @@
 # 服务、接缝与插槽参考
 
-本文档列出插件平台已转正的全部**公开服务**、**7 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
+本文档列出插件平台已转正的全部**公开服务**、**8 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
 
 ---
 
@@ -11,6 +11,11 @@
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表 |
+| `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
+| `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
+| `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
+| `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc })`、`remove({ id })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调 |
+| `clipboard.actions/v1` | `clipboardActionsV1` | `clipboard` | `actions({ item, surface?, locale? })`、`run({ id, item, surface?, locale? })` | `changed` | 列出、执行在宿主里注册的剪贴板动作（下面第 5 个接缝），剪贴板窗口用它 |
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
 | `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit? })`、`copyText({ text })`、`pasteText({ text, enter? })` | 无 | 读取最近复制的文本记录（1–50 条）、写入剪贴板历史、向当前前台窗口粘贴文本 |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态 |
@@ -23,6 +28,7 @@
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前实验性独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
 | `reminders/v1` | `remindersV1` | `timer`（主窗口） | `push({ id, source, icon, title, detail?, snoozable? })` | 无 | 往主窗口提醒队列推送一条提醒卡片 |
 | `screenshot.actions/v1` | `screenshotActionsV1` | `screenshot` | `list()`、`run({ id, context })` | `changed` | 列出、运行宿主里登记的截图后动作；截图卡片和截图历史面板经它显示宿主插件的动作 |
+| `search/v1` | `searchV1` | `search` | `open({ query? })`、`sources()`、`catalog({ locale? })`、`query({ seq, text, source?, locale? })`、`run({ source, id, text?, locale? })` | `changed`、`results`、`open` | 统一搜索：列出已登记的搜索来源、取目录型来源的全部条目、问查询型来源（250 毫秒内答上的先回，晚到的经 `results` 补）、执行一条结果（返回 `{ keepOpen, message, page, copy }`）；`open` 在快捷键要岛打开搜索页时发（`{ query }`），方法 `open({ query? })` 让岛带着文字打开搜索页（C191.3）。设计见 [search.md](../architecture/plugins/search.md) |
 | `secrets/v1` | `secretsV1` | 宿主内核 | `list()`、`get({ name })`、`set({ name, value })`、`remove({ name })` | 无 | 插件自己的密钥，存在系统凭据里（Windows 凭据管理器、macOS 钥匙串），见下面「存密钥」 |
 | `timers/v1` | `timersV1` | `timer` | `list()`、`start({ kind, durationMs?, hidden? })`、`pause({ id })`、`resume({ id })`、`extend({ id, byMs? })`、`remove({ id })`、`dismissRinging()`、`adopt({ timers })` | `changed`、`due` | 倒计时、番茄钟与秒表的增删改查及到点事件。插件建的计时带 `owner`（宿主按调用方填，传了也不认；用户建的没有），不隐藏的在计时器页标出插件名；`hidden: true` 的不进计时器页和收起条，到点不响铃、不弹提醒，只发 `due`。插件只能 `pause`、`resume`、`extend`、`remove` 自己建的计时（`owner` 是它），别人的当作不存在：前三个报 `not-found`，`remove` 返回 `{ removed: false }`；插件调 `dismissRinging()` 只删它自己在响的计时（含隐藏的），用户关提醒时删在响且不隐藏的。`list()` 和事件照旧给全部计时；`adopt` 只加进新 id，已有的计时原样不动 |
 | `todos/v1` | `todosV1` | `todos` | `list({ date? })`、`days({ from, to })`、`add({ title, date?, project?, note? })`、`update({ id, title?, completed?, addFocusMinutes? })`、`remove({ id })`、`note({ date? })`、`setNote({ note } \| { append })` | `changed` | 今日待办、未来排期、历史归档与每日笔记读写 |
@@ -41,7 +47,7 @@
 
 ---
 
-## 二、7 个扩展接缝（Seam：多加一个来源 / 引擎 / 动作）
+## 二、8 个扩展接缝（Seam：多加一个来源 / 引擎 / 动作）
 
 除了通过 `provides` / `replaces` 整体替换上述服务外，插件还可以只往内置功能里**多加一个来源、引擎或动作**，插件停用时注册项自动撤除：
 
@@ -51,9 +57,10 @@
 | **2. 歌词来源** | `lyrics.sources` | `ctx.lyricsSources.register(spec)` | `{ id, label, order?, beforeBuiltin?, lookup(query) }`，按 `order` 优先级参与歌词查找 |
 | **3. 日历来源** | `calendar.sources` | `ctx.calendarSources.register(spec)` | `{ id, name, host?, events({ refresh }) }`，日程与内置 ICS/CalDAV 合并去重，单源抛错隔离进 `problems` |
 | **4. AI 代理接入** | `agents.sources` | `ctx.agentSources.register(spec)` | `{ provider, sessions?, others?, focus?, usage? }`，外部 Agent 会话、窗口聚焦器与额度汇入 `agents/v1` |
-| **5. 剪贴板动作** | `clipboard.actions` | `ctx.clipboardActions.register(spec)` | `{ id, label: { zh, en }, note?, keywords?, group?, match?(item), run(context) }`，出现在剪贴板弹窗 `Ctrl+K` 面板与岛内剪贴板行菜单 |
+| **5. 剪贴板动作** | `clipboard.actions` | `ctx.clipboardActions.register(spec)` | `{ id, label: { zh, en }, note?, keywords?, group?, surfaces?, match?(item), run(context) }`，出现在剪贴板弹窗 `Ctrl+K` 面板与岛内剪贴板行菜单；`surfaces` 缺省 `["clipboard"]`，写 `["clipboard", "selection"]` 或 `["selection"]` 的出现在划词动作条（C191.3），那里 `context.surface` 是 `"selection"`、`item` 是 `{ id: "selection", kind: "text", text }`，`run` 返回字符串或 `{ text }` 时显示在动作条下面；例子见 [text-actions.md](../features/text-actions.md) |
 | **6. 截图后动作** | `screenshot.actions` | `ctx.screenshotActions.register(spec)` | `{ id, label: { "zh-CN", en }, icon?, order?, keeps?, run({ path, saved, thumbnail, source, locale }) }`，出现在截图完成通知卡与截图历史面板；`source` 是截图开始时前台的 `{ app, title, url }` 或 `null`；`keeps: true` 时交给 `run` 的是复制进 `screenshots/kept/` 的那份（不被历史清理），适合要长期引用图片的动作；例子见官方插件「截图图床」（`plugins/v3/official/image-host/src/host.ts`） |
 | **7. 消息来源** | `messages.sources` | `ctx.messageSources.register(spec)` | `{ id, label, order?, status?, clear?, open? }`，可新增消息来源标签或按同名 `id`（如 `qqMail`）替换单个内置来源 |
+| **8. 搜索来源** | `search.sources` | `ctx.searchSources.register(spec)`、`ctx.searchSources.changed(id)` | `{ id, label: { "zh-CN", en }, icon?, keyword?, order?, items?({ locale }), search?({ text, locale }, { signal, limit }), minLength?, timeoutMs?, cacheMs?, run?(item, { locale, text }) }`，`items`（目录型，岛上按拼音和首字母本地匹配）和 `search`（查询型，每次输入都问，800 毫秒超时）至少给一个；条目 `{ id, title, subtitle?, icon?, keywords?, keyword?, score?, dedupe?, copy? }`，回车时调 `run`，没有 `run` 时复制 `copy`；出现在统一搜索（默认 `Alt+Space`）里。**要用 `ctx.inject(["search.sources"], (inner) => inner.searchSources.register(...))` 注册**，不要在导出的 `inject` 里写可选的 `search.sources`，否则统一搜索关着或旧版浮屿上插件会一直等着；例子见官方插件「应用启动台」（`plugins/v3/official/launcher/src/searchSource.ts`），字段细节见 [search.md](../architecture/plugins/search.md) |
 
 ---
 
@@ -303,3 +310,42 @@ export function apply(ctx) {
 - `ctx.locale.onChange(fn)`：监听设置切换语言；返回取消订阅函数，插件停用时也会自动解除。
 - `ctx.locale.pick(map)`：按当前语言从 `{ "zh-CN": "…", en: "…" }` 中选文案，缺哪种回退另一种，传入字符串时原样返回（去除首尾空白）。
 - 该接口为正式接口（非实验接口）。要兼容旧版本浮屿时，窗口代码可写 `ctx.locale?.current`，宿主代码把 `"locale"` 放进 `fuyu.inject.optional` 并写 `locale: { required: false }`。
+
+---
+
+## 七、在岛上显示进行中的事（`ctx.activities`）
+
+插件在做一件要等一会儿的事（同步、上传、盯着一次构建）时，可以把它当成一条实时活动放到岛上：收起条上一行标题和进度，鼠标移上去看详情，最多 3 个按钮。和本机接口的 `/v1/activities`、`fuyu activity` 命令是同一套活动（见 [本机接口](../features/local-api.md)「实时活动」），按插件分开：id 是插件自己的（别的插件、脚本用同一个 id 也碰不到你的），按钮也只有你自己听得到。2026-12-01 起（C190.2）。
+
+```ts
+// 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "activities"
+export const inject = ["activities"];
+export function apply(ctx) {
+  ctx.activities.onPress(({ id, button }) => {
+    if (id === "sync" && button === "cancel") controller.abort();
+  });
+
+  async function sync(files) {
+    await ctx.activities.start("sync", { title: "同步笔记", icon: "sync", progress: 0, buttons: [{ id: "cancel", label: "取消" }] });
+    try {
+      for (const [index, file] of files.entries()) {
+        await upload(file);
+        await ctx.activities.update("sync", { progress: (index + 1) / files.length, body: file.name });
+      }
+      await ctx.activities.end("sync", { title: "笔记已同步" });
+    } catch (error) {
+      await ctx.activities.end("sync", { state: "failed", title: "同步失败", body: String(error.message ?? error) });
+    }
+  }
+}
+```
+
+- `start(id, fields)`：放上岛，要 `title`；这个 id 已经在岛上时就是更新它，返回 `{ activity, created }`。`name`（显示的来源名）不写时用插件的显示名。
+- `update(id, fields)`：只改给了的字段。字段：`title`（1–120 字）、`body`（最多 500 字，`null` 或 `""` 清掉）、`name`（最多 40 字）、`progress`（0–1，不知道时 `null`）、`state`（`running`、`waiting`、`success`、`failed`；`waiting` 排在最前并弹提示）、`icon`（`download`、`upload`、`build`、`test`、`deploy`、`sync`、`terminal`、`bell`）、`buttons`（最多 3 个 `{ id, label }`，`id` 是 1–32 个小写字母、数字、`-`、`_`，`label` 1–24 字；`[]` 去掉）。写错的字段回 `bad-params`，错误信息里有字段名。
+- `end(id, fields?)`：标成 `success`（默认，进度到 1）或 `failed`，去掉按钮，10 秒后离开岛。
+- `remove(id)`：马上拿掉；不在岛上的 id 返回 `{ removed: false }`。一小时没更新的活动自己消失。
+- `onPress(listener)`：用户点了本插件活动上的按钮时收到 `{ id, button }`，插件停用时自动解除。点按钮不会改活动本身，要显示「已取消」就自己 `update` 或 `end`。
+- `list()`：本插件现在在岛上的活动。
+- id 是 1–64 个字母、数字、`-`、`_`、`.`。每个插件同时最多 8 条（第 9 条 `start` 回 `limit`），每分钟最多 300 次更新（超了也回 `limit`），所以只在进度真的变了时更新。
+- 浮屿设置里关了「消息」时调用回 `not-ready`。用户在插件通知开关里关了本插件的通知，它的活动也不显示（调用照常成功）。插件停用、浮屿重启插件宿主时，它的活动都从岛上拿掉。
+- 只有宿主代码能用。窗口里的按钮要放活动时，经自己宿主部分的 `ctx.clients.handle` 转过去。老版本的浮屿没有 `ctx.activities`：把 `activities` 写进 `fuyu.inject.optional`，代码里写 `activities: { required: false }`，用前判断 `ctx.activities` 在不在。

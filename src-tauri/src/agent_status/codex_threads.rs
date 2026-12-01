@@ -97,6 +97,7 @@ fn summary_from(thread: &Thread, tail: SessionTail) -> AgentSessionSummary {
         todos: None,
         closed: false,
         context_tokens: None,
+        context_percent: None,
         remote_host: None,
         parent_id: None,
     }

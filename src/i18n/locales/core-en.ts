@@ -14,6 +14,8 @@ import { en as clipboardPrivacy } from "../sections/clipboardPrivacy.ts";
 import { en as common } from "../sections/common.ts";
 import { en as errors } from "../sections/errors.ts";
 import { en as fileShelf } from "../sections/fileShelf.ts";
+import { en as search } from "../sections/search.ts";
+import { en as ai } from "../sections/ai.ts";
 import { en as island } from "../sections/island.ts";
 import { en as islandWidgets } from "../sections/islandWidgets.ts";
 import { en as mail } from "../sections/mail.ts";
@@ -34,6 +36,7 @@ import { en as todoIsland } from "../sections/todoIsland.ts";
 import { en as translator } from "../sections/translator.ts";
 import { en as trayMenu } from "../sections/trayMenu.ts";
 import { en as voiceInput } from "../sections/voiceInput.ts";
+import { en as activities } from "../sections/activities.ts";
 import { en as wechat } from "../sections/wechat.ts";
 
 const coreSettings = {
@@ -71,12 +74,15 @@ export const coreEn: Translations = {
   clipboardList,
   clipboardPrivacy,
   fileShelf,
+  search,
+  ai,
   screenshot,
   timer,
   settings: coreSettings,
   onboarding: {} as OnboardingText,
   errors,
   voiceInput,
+  activities,
   trayMenu,
   sync: {} as SyncText,
 };

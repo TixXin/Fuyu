@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SessionProvider } from "../api";
+import type { AgentAsk } from "../asks/askModel";
 
 export const AGENT_APPROVAL_REQUESTED_EVENT = "agent-approval-requested";
 export const AGENT_APPROVAL_CLOSED_EVENT = "agent-approval-closed";
@@ -16,6 +17,7 @@ export type AgentApprovalRequest = {
   permissionSuggestions: unknown[] | null;
   receivedAt: number;
   remoteHost?: string;
+  ask?: AgentAsk;
 };
 
 export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | "handedBack" | "shutdown" | "answeredElsewhere";

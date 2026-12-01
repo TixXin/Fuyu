@@ -32,7 +32,7 @@ fn meaningful(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
-pub(super) fn capture_selection_text() -> Option<String> {
+pub(crate) fn capture_selection_text() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         if let Some(text) = crate::macos::accessibility::selected_text().filter(|text| meaningful(text)) {

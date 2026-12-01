@@ -93,3 +93,35 @@
 - [Best landing page design inspiration sites in 2026](https://www.adhamdannaway.com/blog/web-design/landing-page-design-inspiration)
 - [15 Web Design Inspiration Sites to Bookmark in 2026](https://saaslandingpage.com/articles/10-inspiration-sites-every-landing-page-lover-should-bookmark/)
 - [The Best Landing Page Inspiration Sites in 2026](https://www.pagesthatprint.com/blog/best-landing-page-inspiration-sites)
+
+## 2026-11-30 补充调研：科幻感、HUD 美学与交互式桌面软件官网
+
+> 日期：2026-11-30。问题：为浮屿全新制作大气、科幻、炫酷且可在线体验核心功能的官网，学习 2025–2026 顶级科幻交互与桌面效率工具官网范式。范围：WebSearch 调研 Linear、Raycast、Cursor、Warp、Zed、Nothing、Arc、Alcove、NotchNook、Boring Notch、Vercel、Stripe 及 Awwwards 2025–2026 航天/科幻 HUD 获奖作品设计模式。
+
+### 核心结论
+
+1. **「产品即演示（Product is the Demo）」取代静态截图**：Linear、Raycast、Warp、Zed、Arc、NotchNook 与 Alcove 等头部桌面工具都将可交互的真实产品模拟嵌入首屏或核心舞台，让访客在不安装软件前即可悬停展开、点按切换、拖放文件、审批 AI Agent 任务。
+2. **「深海生物荧光 × 航天轨道 HUD」天然契合浮屿品牌**：浮屿官方应用图标母版（`docs/assets/logo/app-icon.svg`）本身采用深海暗底 `#03101F` 与 `#00C2FF` / `#2D5BFF` / `#7A3DFF` / `#00FFC8` 荧光渐变；结合 Awwwards 科幻 HUD 范式（精细 1px 网格、遥测角标、鼠标跟随聚光边框、等宽数据指标、全幅星海粒子光场），既避开千篇一律的「白底紫渐变」，又与浮屿的深海水母和顶边悬浮岛高度统一。
+3. **克制的高密度与可降级动效**：科幻视觉极易产生对比度疲劳与卡顿，必须以极深黑蓝底色锚定内容可读性，用 Canvas 60fps 粒子/轨道场替代沉重模型，并提供减弱动效（Eco Motion）与可选微交互音效（Web Audio 合成，零外链负担）。
+
+### 竞品与标杆参考矩阵
+
+| 产品 / 官网 | 核心借鉴点 |
+|---|---|
+| [Linear](https://linear.app) | 深空暗色基准、工程蓝图遥测角标（`FIG` / 状态码）、实时 AI Agent 工作流演示 |
+| [Raycast](https://www.raycast.com) | 零延迟悬停响应、命令面板在线体验、高密度扩展商店矩阵 |
+| [Warp](https://www.warp.dev) / [Zed](https://zed.dev) | 拟真原生桌面窗口壳、实时交互代码块与毫秒级状态切换 |
+| [Nothing](https://nothing.tech) | 工业极简点阵排版、可在线点击试玩的硬件/光效交互控件 |
+| [NotchNook](https://getnotchnook.com) / [Alcove](https://tryalcove.com) / [Boring Notch](https://theboring.name) | 顶部灵动岛悬停弹性形变、媒体歌词频谱、文件拖放中转站与音量/亮度 HUD 替换演示 |
+| Awwwards 航天科幻 HUD 作品 | 驾驶舱视角 FUI、坐标追踪准星、宏观星轨到微观模块的视觉节奏 |
+
+### 新官网落地架构（`website/`）
+
+- 独立于旧站，全新构建在 `website/`（Vite + React 19 + TypeScript），复用工作区依赖零额外安装成本，产物输出 `website/dist/`。
+- 内置双层实机体验：浏览器顶边常驻可交互「真·悬浮岛」 + 页面中央「全功能桌面沙盒」（支持切换 Windows 11 / macOS 15 壳、切换矢量/像素水母与 7 种状态、亲自试玩 AI Agent 审批、待办专注、音乐歌词、消息弹窗、剪贴板/文件中转、大模型翻译、音量亮度系统 HUD）。
+- 完整覆盖 17 家 AI 代理矩阵、16 个官方 v3 插件、双端安装引导与中英文实时切换。
+
+### 补充来源
+
+- [getnotchnook.com](https://getnotchnook.com) / [tryalcove.com](https://tryalcove.com) / [theboring.name](https://theboring.name)
+- [warp.dev](https://www.warp.dev) / [zed.dev](https://zed.dev) / [nothing.tech](https://nothing.tech) / [awwwards.com](https://www.awwwards.com)

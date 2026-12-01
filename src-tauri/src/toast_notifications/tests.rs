@@ -239,3 +239,28 @@ fn dispatcher_routes_polls_and_foreground_transitions_only_to_enabled_sources() 
     assert_eq!(dispatcher.set_enabled("telegram", false), (false, false));
     assert!(!dispatcher.any_enabled());
 }
+
+#[test]
+fn claimed_by_names_another_enabled_source_that_matches_the_app() {
+    let mut dispatcher = Dispatcher::default();
+    let subscribe = |dispatcher: &mut Dispatcher, source: &'static str, matchers: Vec<ToastMatcher>| {
+        dispatcher.subscribe(Subscription {
+            source,
+            matchers,
+            executables: Vec::new(),
+            on_poll: Arc::new(|_| {}),
+            on_foreground: Arc::new(|_| {}),
+        });
+    };
+    subscribe(&mut dispatcher, "feishu", vec![ToastMatcher::AumidContains("Feishu".into())]);
+    subscribe(&mut dispatcher, "app-notices", vec![ToastMatcher::AumidExact("com.squirrel.Feishu.Feishu".into())]);
+    let feishu = app("com.squirrel.Feishu.Feishu", "飞书");
+
+    dispatcher.set_enabled("app-notices", true);
+    assert_eq!(dispatcher.claimed_by(&feishu, "app-notices"), None);
+
+    dispatcher.set_enabled("feishu", true);
+    assert_eq!(dispatcher.claimed_by(&feishu, "app-notices"), Some("feishu"));
+    assert_eq!(dispatcher.claimed_by(&app("Microsoft.Outlook", "Outlook"), "app-notices"), None);
+    assert_eq!(dispatcher.claimed_by(&feishu, "feishu"), Some("app-notices"));
+}

@@ -38,14 +38,14 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     "With messages allowed the example sends one instead of calling the health route",
   );
 
-  check(groups() === "连接与凭据|权限|开放的能力|试一下", "No source list until something has sent a message");
+  check(groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "No source list until something has sent a message");
   localStorage.setItem(SENDERS_KEY, JSON.stringify(["dev.example.todo-sync", "local-api/ci", "local-api/backup"]));
   await announce(SENDERS_KEY);
   const sources = () => [...document.querySelectorAll<HTMLElement>(".editor-panel .settings-group")]
     .find((group) => group.querySelector(".settings-group__title")?.textContent === "消息来源");
   const sourceTitles = () => [...(sources()?.querySelectorAll(".settings-row__title") ?? [])].map((title) => title.textContent).join("|");
   check(
-    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下" && sourceTitles() === "backup|ci",
+    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下|给 AI 工具用（MCP）" && sourceTitles() === "backup|ci",
     "Sources that sent a message through the local API are listed by name, without the plugins that sent notices",
   );
   await act(async () => {
@@ -66,5 +66,25 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   await act(async () => {
     toggle("允许弹消息")?.click();
   });
-  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下", "Turning messages off again brings the health example back");
+  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "Turning messages off again brings the health example back");
+
+  check(
+    toggle("允许实时活动")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("/v1/activities") && (capability("实时活动")?.textContent ?? "").includes("要先打开「允许实时活动」"),
+    "Live activities are off by default with their own switch, and their card says to turn it on",
+  );
+  await act(async () => {
+    toggle("允许实时活动")?.click();
+  });
+  check(
+    toggle("允许实时活动")?.checked === true && toggle("允许弹消息")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("可以显示活动"),
+    "Turning live activities on leaves messages off, and the card says activities can be shown",
+  );
+  check(
+    example().includes("http://127.0.0.1:39271/v1/activities/demo") && example().includes("/v1/activities/demo/wait"),
+    "With live activities allowed the example puts one on the island and waits for its button",
+  );
+  await act(async () => {
+    toggle("允许实时活动")?.click();
+  });
+  check(toggle("允许实时活动")?.checked === false && example().includes("/v1/health"), "Turning live activities off again brings the health example back");
 }

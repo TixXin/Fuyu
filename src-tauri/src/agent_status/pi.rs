@@ -308,6 +308,7 @@ pub(super) fn summary(
         remote_host: None,
         parent_id: None,
         context_tokens: tail.context_tokens,
+        context_percent: None,
     }
 }
 

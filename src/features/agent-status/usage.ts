@@ -1,5 +1,5 @@
 import { liveUsage } from "../../lib/agent-usage/usage.ts";
-import type { AgentUsage, HoverUsage, UsageWindow } from "./api";
+import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
 import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
 export { isStale, liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
@@ -15,7 +15,13 @@ export function tightestWindow(usage: AgentUsage): UsageWindow | null {
   return windows.reduce<UsageWindow | null>((tightest, window) => (tightest === null || window.used > tightest.used ? window : tightest), null);
 }
 
-export type CreditSource = "workbuddy" | "dsh";
+export type CreditSource = "workbuddy" | "dsh" | "openrouter" | "newapi";
+
+export const CREDIT_SOURCES: readonly CreditSource[] = ["workbuddy", "dsh", "openrouter", "newapi"];
+
+export function isCreditSource(source: AgentUsageSource): source is CreditSource {
+  return (CREDIT_SOURCES as readonly string[]).includes(source);
+}
 export type OtherSource = "antigravity" | "cursor" | "glm" | "kimi";
 
 export type AgentUsages = {
@@ -23,10 +29,11 @@ export type AgentUsages = {
   codex: AgentUsage | null;
   others: Partial<Record<OtherSource, AgentUsage>>;
   credits: Partial<Record<CreditSource, HoverUsage>>;
+  cost?: AgentCost | null;
   readAt: number;
 };
 
-export const EMPTY_USAGES: AgentUsages = { claude: null, codex: null, others: {}, credits: {}, readAt: 0 };
+export const EMPTY_USAGES: AgentUsages = { claude: null, codex: null, others: {}, credits: {}, cost: null, readAt: 0 };
 
 export const USAGE_SOURCE_LABELS: Record<AgentUsageSource, string> = {
   claudeCode: "Claude Code",
@@ -37,6 +44,8 @@ export const USAGE_SOURCE_LABELS: Record<AgentUsageSource, string> = {
   kimi: "Kimi",
   workbuddy: "WorkBuddy",
   dsh: "DeepSeek Harness",
+  openrouter: "OpenRouter",
+  newapi: "New API",
 };
 
 export const USAGE_SOURCE_ICONS: Record<AgentUsageSource, string> = { ...Object.fromEntries(AGENT_USAGE_SOURCES.map((source) => [source, source])), glm: "zcode", kimi: "kimiCode" } as Record<AgentUsageSource, string>;
@@ -45,7 +54,12 @@ export const PLAN_SOURCES: readonly AgentUsageSource[] = ["glm", "kimi"];
 
 export type CreditFigures = { kind: "credits"; today: number; sevenDay: number; plan?: string | null } | { kind: "balance"; currency: string; total: string };
 
-export type UsageLine = { source: AgentUsageSource; usage: AgentUsage; credit?: undefined } | { source: CreditSource; credit: CreditFigures; usage?: undefined };
+export type UsageLine = { source: AgentUsageSource; usage: AgentUsage; credit?: undefined; cost?: CostTotals } | { source: CreditSource; credit: CreditFigures; usage?: undefined; cost?: undefined };
+
+export function costOf(usages: AgentUsages, source: AgentUsageSource): CostTotals | undefined {
+  const cost = source === "claudeCode" ? usages.cost?.claude : source === "codex" ? usages.cost?.codex : undefined;
+  return cost && (cost.week > 0 || cost.fiveHour > 0) ? cost : undefined;
+}
 
 export function creditFigures(usage: HoverUsage | undefined): CreditFigures | null {
   if (!usage) return null;
@@ -57,7 +71,7 @@ export function creditFigures(usage: HoverUsage | undefined): CreditFigures | nu
 function percentOf(usages: AgentUsages, source: AgentUsageSource): AgentUsage | null {
   if (source === "claudeCode") return usages.claude;
   if (source === "codex") return usages.codex;
-  if (source === "workbuddy" || source === "dsh") return null;
+  if (isCreditSource(source)) return null;
   return usages.others[source] ?? null;
 }
 
@@ -65,13 +79,14 @@ export function availableLines(usages: AgentUsages, agentsOff: readonly string[]
   const lines: UsageLine[] = [];
   for (const source of AGENT_USAGE_SOURCES) {
     if (agentsOff.includes(source)) continue;
-    if (source === "workbuddy" || source === "dsh") {
+    if (isCreditSource(source)) {
       const credit = creditFigures(usages.credits[source]);
       if (credit) lines.push({ source, credit });
       continue;
     }
     const usage = percentOf(usages, source);
-    if (usage && hasUsageNumbers(liveUsage(usage, usages.readAt))) lines.push({ source, usage: liveUsage(usage, usages.readAt) });
+    const cost = costOf(usages, source);
+    if (usage && hasUsageNumbers(liveUsage(usage, usages.readAt))) lines.push({ source, usage: liveUsage(usage, usages.readAt), ...(cost ? { cost } : {}) });
   }
   return lines;
 }
@@ -79,7 +94,7 @@ export function availableLines(usages: AgentUsages, agentsOff: readonly string[]
 export function usageLines(usages: AgentUsages, view: UsageView): UsageLine[] {
   return availableLines(usages, view.agentsOff)
     .filter((line) => !view.hidden.includes(line.source))
-    .map((line) => (line.usage ? { source: line.source, usage: shownUsage(line.usage, view) } : line))
+    .map((line) => (line.usage ? { ...line, usage: shownUsage(line.usage, view) } : line))
     .filter((line) => !line.usage || hasUsageNumbers(line.usage));
 }
 

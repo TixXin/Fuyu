@@ -15,6 +15,7 @@
      - **配置文件** 一行显示 `local-api.json` 的位置，能在文件夹里打开。
    - **权限**：需要添加、修改或删除时，打开 **允许修改待办、笔记和 Agent 状态**，关闭时只能读取，写请求返回 403。下面列出现在开放的三样（待办和每日笔记、AI Agent 状态灯、剪贴板历史）各自能不能用：对应的功能关着时写明请求会回 503，并给一个去那一页的链接；剪贴板历史另有自己的开关，这一行只指路，不显示那个开关现在的状态。
      - **允许弹消息**（2026-11-19 起，C142）：和「允许修改」分开的一个开关，默认关；关着时 `POST /v1/notify` 回 403。下面的列表多一行「弹消息」。
+     - **允许实时活动**（2026-12-01 起，C190.1）：又一个单独的开关，默认关；关着时 `/v1/activities` 下的路由回 403，关掉时岛上已有的活动一并清掉。下面的列表多一行「实时活动」。
    - **消息来源**：有来源弹过消息后才出现，一个来源一行开关。关掉的来源照常回 200，只是不弹出（`shown` 是 `false`）。
    - **试一下**：一段能直接复制的示例，调 `/v1/health`（打开「允许弹消息」后换成弹一条消息），令牌从配置文件里读（Windows 给 PowerShell，Mac 给 `sed` 加 `curl`）；右上角的链接打开这份文档。接口没在运行时不显示这一组。
 
@@ -25,10 +26,10 @@
 脚本也可以直接读取配置文件来获取端口和令牌，路径为 `%APPDATA%\com.tixxin.fuyu\local-api.json`：
 
 ```json
-{ "enabled": true, "allowWrite": true, "allowNotify": false, "port": 39271, "token": "64 位十六进制" }
+{ "enabled": true, "allowWrite": true, "allowNotify": false, "allowActivities": false, "port": 39271, "token": "64 位十六进制" }
 ```
 
-`enabled`、`allowWrite` 和 `allowNotify`（2026-11-19 起，旧文件里没有时当作 `false`）由插件的开关和设置写入，只供脚本参考；直接改这个文件不会让接口开启或关闭。
+`enabled`、`allowWrite`、`allowNotify`（2026-11-19 起）和 `allowActivities`（2026-12-01 起；旧文件里没有时都当作 `false`）由插件的开关和设置写入，只供脚本参考；直接改这个文件不会让接口开启或关闭。
 
 ## 安全
 
@@ -37,7 +38,7 @@
 - 带 `Origin` 头的请求（来自网页）一律拒绝，返回 403。
 - `Host` 必须是 `127.0.0.1:<端口>` 或 `localhost:<端口>`，用来防止 DNS 重绑定攻击。
 - 请求体最大 64 KB。
-- 只开放待办、每日笔记、AI Agent 状态灯和弹消息（弹消息默认关，只收纯文本，见下面「弹消息」）。剪贴板历史默认不开放，要在「设置 → 剪贴板」打开「允许本地接口读取历史」才能读（只读文字记录，打码的密钥只给打码后的样子，C38）。邮件、消息、凭据都不开放。
+- 只开放待办、每日笔记、AI Agent 状态灯、弹消息和实时活动（后两样默认关，只收纯文本和内置图标名，见下面「弹消息」「实时活动」）。剪贴板历史默认不开放，要在「设置 → 剪贴板」打开「允许本地接口读取历史」才能读（只读文字记录，打码的密钥只给打码后的样子，C38）。邮件、消息、凭据都不开放。
 
 ## 接口
 
@@ -45,7 +46,7 @@
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
-| GET | `/v1/health` | — | `{ app, version, apiVersion, allowWrite, allowNotify }` |
+| GET | `/v1/health` | — | `{ app, version, apiVersion, allowWrite, allowNotify, allowActivities }` |
 | GET | `/v1/todos` | — | `{ date, todos, scheduled, activeTodoId }` |
 | POST | `/v1/todos` | `{ "title": "...", "date"?: "YYYY-MM-DD", "project"?: "..." }` | 添加到今天列表的顶部；`date` 晚于今天时加入"以后"列表；`project` 是项目名（2026-11-16 起，多于 20 个字截断） |
 | PATCH | `/v1/todos/{id}` | `{ "title"?: "...", "completed"?: true, "addFocusMinutes"?: 25 }` | 只修改给出的字段；`addFocusMinutes` 是 1–600 的整数，给这条待办加专注分钟数（0.3.11 起），一次最多加从上次记到现在经过的分钟数，不是这个范围的整数回 400 |
@@ -56,10 +57,15 @@
 | PUT | `/v1/agent-status/{source}` | `{ "phase": "running", "name"?: "Aider", "title"?: "...", "taskId"?: "...", "host"?: "dev-box", "agent"?: "claudeCode", "cwd"?: "..." }` | 上报一个 AI Agent 的状态，见下文 |
 | DELETE | `/v1/agent-status/{source}` | — | 移除这个来源 |
 | POST | `/v1/notify` | `{ "source": "ci", "title": "...", "body"?: "...", "name"?: "CI", "durationMs"?: 5000 }` | 在岛上弹一条消息，回 `{ shown, receivedAt }`，见下文「弹消息」。**默认关**，要在 设置 → 本机接口 打开「允许弹消息」，不需要「允许修改」 |
+| GET | `/v1/activities` | — | `{ activities }`：岛上现在的实时活动，最近更新的在前。见下文「实时活动」 |
+| PUT | `/v1/activities/{id}` | `{ "source": "ci", "title": "...", "progress"?: 0.4, "state"?: "running", "buttons"?: [...] , ... }` | 新建或更新一个活动，回 `{ activity, created }`。**默认关**，要打开「允许实时活动」 |
+| DELETE | `/v1/activities/{id}` | — | 结束并移除，回 `{ removed, state }` |
+| GET | `/v1/activities/{id}/wait?timeout=60` | — | 挂着等用户点按钮（最长 300 秒），回 `{ event: "pressed", button }`、`{ event: "ended", state }` 或 `{ event: "timeout", state }` |
+| POST | `/v1/ask` | `{ "source": "mcp-claude-code", "title": "...", "name"?: "...", "cwd"?: "...", "body"?: "...", "options"?: [{ "id", "label" }], "allowText"?: true, "timeoutSeconds"?: 300 }` | 在岛上问用户一个问题，挂着等答完，回 `{ status: "answered", option, text }` 或 `{ status: "unanswered" }`；用户不允许这个调用方提问时 403。见下文「向用户提问」 |
 
 待办对象的格式为 `{ id, title, completed, createdAt, project? }`；`project` 是待办所属的项目（2026-11-12 起，issue #44），没有项目时不出现这个字段，接口和插件新建的待办不带项目。标题不能为空，最长 500 个字符。
 
-状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息），`404` 路径或待办不存在，`405` 方法不对，`413` 请求体太大，`429` 弹消息太频繁或来源太多，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
+状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息、未允许实时活动、用户不允许这个调用方提问），`404` 路径、待办或活动不存在，`405` 方法不对，`409` 活动属于别的来源，`413` 请求体太大，`429` 弹消息或活动更新太频繁、来源或活动太多、同时等待的请求太多、岛上排队的提问满了，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
 
 ### 功能关着时
 
@@ -71,8 +77,9 @@
 | `/v1/agent-status/{source}` | AI Agent `agents` | `AI Agent is switched off in Fuyu.` |
 | `/v1/clipboard` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
 | `/v1/notify` | 消息 `messages` | `Messages are switched off in Fuyu.` |
+| `/v1/activities`、`/v1/activities/{id}`、`/v1/activities/{id}/wait` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 
-先查开关再查「允许修改」和「允许弹消息」，所以关着的功能上写请求也是 503。`/v1/health` 不看这些开关。数据不受影响，打开插件后照常读写。以前（E36.3.38 起）待办关着时接口照旧读写待办，文件中转、音乐关着时旧版插件接口却回 503，现在统一成一条。
+先查开关再查「允许修改」「允许弹消息」和「允许实时活动」，所以关着的功能上写请求也是 503。`/v1/health` 不看这些开关。数据不受影响，打开插件后照常读写。以前（E36.3.38 起）待办关着时接口照旧读写待办，文件中转、音乐关着时旧版插件接口却回 503，现在统一成一条。
 
 ## 开发模式（已删除）
 
@@ -130,20 +137,148 @@ Invoke-RestMethod "$api/notify" -Method Post -Headers $headers -ContentType "app
   -Body ([Text.Encoding]::UTF8.GetBytes((@{ source = "ci"; name = "CI"; title = "构建通过" } | ConvertTo-Json)))
 ```
 
-## 给 AI 工具用：MCP
+## 实时活动
 
-`fuyu-plugin mcp`（C43、E59）是一个 MCP 服务器，走标准输入输出，通过本地接口给 Claude Code、Cursor 这类工具提供读写能力：
+`/v1/activities`（2026-12-01 起，C190.1）让脚本把一件**正在进行的事**放到岛上：下载、编译、CI、部署。和「弹消息」不同，活动会一直留着，可以反复更新进度，带最多 3 个按钮，用户点了哪个按钮会传回给脚本。
 
-- 读取：`clipboard_history`（最近的文字记录，可按文字筛选，需要开启「允许本地接口读取历史」）、`todos_today`、`daily_note`。
-- 写入与通知：`todo_add`、`todo_update`、`todo_delete`、`daily_note_set`、`agent_status_report`、`agent_status_clear`（需要打开「允许修改」）；`island_notify`（需要打开「允许弹消息」）。
+**开关**：设置 → 本机接口 打开「允许实时活动」（默认关，和「允许修改」「允许弹消息」分开）；消息（内置插件 `messages`）关着时回 503。
 
-端口和令牌每次都从 `local-api.json` 读，岛屿换了端口也不用改配置；也可以用 `--config <路径>` 指定配置文件。
+**新建或更新**：`PUT /v1/activities/{id}`。`id` 是 1–64 个字母、数字或 `- _ .`，由调用方自己定，同一个 `id` 再 `PUT` 就是更新。
 
-```sh
-claude mcp add fuyu -- npx -y fuyu-plugin mcp
+| 字段 | 说明 |
+|---|---|
+| `source` | 来源名，规则和弹消息一样（1–32 个小写字母、数字或 `-`）。新建时必填；更新时可省略，给了就必须和原来的一样，否则回 409 |
+| `title` | 新建时必填，最长 120 个字，不能为空 |
+| `body` | 最长 500 个字，岛上鼠标悬停时显示；`null` 或空字符串清掉 |
+| `name` | 岛上显示的来源名，最长 40 个字；`null` 改回用 `source` |
+| `progress` | 0 到 1 的数；`null` 或不给表示不知道进度 |
+| `state` | `running`（默认）、`waiting`（在等用户）、`success`、`failed` |
+| `icon` | 内置图标名：`download`、`upload`、`build`、`test`、`deploy`、`sync`、`terminal`、`bell`；不收图片地址 |
+| `buttons` | 最多 3 个 `{ "id": "retry", "label": "重试" }`；`id` 是 1–32 个小写字母、数字、`-` 或 `_`，同一个活动里不能重复，`label` 1–24 个字；`[]` 或 `null` 清掉 |
+
+更新时没给的字段保持原样。认不得的字段回 400。回 `{ "activity": {...}, "created": true }`。
+
+**岛上怎么显示**：收起的岛上，最该看的一项（先「在等用户」，再「进行中」，最后刚结束的）占一行，显示图标、标题和百分比（不知道进度时显示状态），下面一条细进度条，有多项时标「还有 N 项」。没结束、带按钮或状态是 `waiting` 的活动会在岛上弹出一条提示，按钮就在上面；点了之后按钮换成「已发送」，直到这项活动下一次更新。被静音的来源（设置 → 本机接口 →「消息来源」，和弹消息共用）照样收下，只是不显示。
+
+**等用户点按钮**：`GET /v1/activities/{id}/wait?timeout=60` 一直挂着，直到：
+
+- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到；
+- 活动结束（状态变成 `success` / `failed`，或被删掉、到时清掉）：回 `{ "event": "ended", "state": "..." }`；
+- 到了 `timeout` 秒（默认 60，最长 300）：回 `{ "event": "timeout", "state": "..." }`，脚本自己决定再等还是放弃。
+
+浮屿不会替用户点任何按钮。
+
+**结束**：`DELETE /v1/activities/{id}`；或者 `PUT` 成 `success` / `failed`，岛上显示 10 秒后自动清掉。1 小时没有更新的活动也会清掉。
+
+**限额**：经本机接口来的活动同时最多 16 项（所有来源合计，再新建回 429，更新已有的不受限）；每个来源每分钟最多 300 次更新；同时挂着的 `wait` 最多 32 个。活动只存在内存里，接口关掉、关掉「允许实时活动」或岛重启后就没了。
+
+**和插件的活动**：插件经 `ctx.activities` 放的活动（见 [服务、接缝与插槽参考](../plugins/services-and-slots.md)「七」）和这里的显示在同一处，但分开记：`/v1/activities` 列不出、改不了、等不到插件的活动，插件用同一个 `id` 也碰不到脚本的；限额也分开算（每个插件 8 项）。关掉接口或「允许实时活动」只清本机接口来的，插件的跟着插件停用走。
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"source":"ci","name":"CI","title":"构建 main","icon":"build","progress":0.4,"buttons":[{"id":"cancel","label":"取消"}]}' \
+  http://127.0.0.1:39271/v1/activities/build-42
+curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:39271/v1/activities/build-42/wait?timeout=120"
+curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"state":"success","progress":1,"buttons":[]}' \
+  http://127.0.0.1:39271/v1/activities/build-42
 ```
 
-其他工具在 MCP 配置里写命令 `npx`、参数 `["-y", "fuyu-plugin", "mcp"]`。
+### 命令行
+
+不想自己读令牌、拼 JSON 的话，用随安装包带的 `fuyu` 命令（在哪见下面「给 AI 工具用：MCP」，2026-12-01 起，C190.2）。它每次从 `local-api.json` 读端口和令牌：
+
+```bash
+fuyu activity start build-42 --title "构建 main" --icon build --progress 0 --button cancel=取消
+fuyu activity update build-42 --progress 60% --body "12 / 20 个 crate"
+fuyu activity end build-42            # 成功：进度拉满、按钮清掉，10 秒后离开岛
+fuyu activity end build-42 --failed   # 失败
+fuyu activity end build-42 --remove   # 立刻拿掉
+fuyu activity wait build-42 --timeout 600
+fuyu activity list
+```
+
+| 选项 | 说明 |
+|---|---|
+| `--title`、`--body`、`--name`、`--icon` | 同上表；`--body ""` 清掉 |
+| `--progress` | `0.6` 或 `60%` |
+| `--state` | `running`、`waiting`、`success`、`failed` |
+| `--source` | 来源名，默认 `cli`；静音按来源算，几个脚本想分开静音就各给一个 |
+| `--button id=文字` | 最多 3 个；`--no-buttons` 清掉 |
+| `--wait-button [--timeout 秒]` | 只跟 `start`：放上去后一直等到用户点按钮，把按钮 id 打到标准输出 |
+| `--config <路径>` | 指定 `local-api.json` |
+
+`start` 必须有 `--title`；`update` 只发给了的字段；`end` 默认 `success` 并把进度设成 1。`wait` 和 `--wait-button` 没给 `--timeout` 时一直等（每 5 分钟重新挂一次）。退出码：0 成功（等按钮时是点了按钮），1 浮屿拒绝或连不上（原因打在标准错误，例如「Fuyu's local API is switched off…」「Turn on "Allow live activities"…」），2 参数不对，3 等按钮时活动先结束了，4 等按钮超时。
+
+```bash
+case $(fuyu activity start deploy --title "部署到生产？" --state waiting --button go=部署 --button no=算了 --wait-button --timeout 300) in
+  go) ./deploy.sh && fuyu activity end deploy || fuyu activity end deploy --failed ;;
+  *) fuyu activity end deploy --remove ;;
+esac
+```
+
+编译、下载、CI 三个完整的接入脚本见 [live-activity-examples.md](live-activity-examples.md)。
+
+## 向用户提问
+
+`POST /v1/ask`（2026-12-01 起，C190.4）让代理在岛上问用户一个问题，并**挂着等**用户答完再返回，用户不用切回终端。它主要给 MCP 的 `ask_user` 工具用（见下一节），任何拿到令牌的脚本也能直接调。
+
+- **字段**：`source`（必填，规则同弹消息）、`title`（必填，问题，200 字以内）、`name`（显示名，40 字以内，默认同 `source`）、`cwd`（调用方的工作目录，1024 字以内）、`body`（说明，1000 字以内）、`options`（2–4 个 `{ id, label }`，id 是 1–32 个小写字母、数字、`-`、`_`，不能重复；不给就是「是 / 否」，id 为 `yes` / `no`）、`allowText`（允许用户写一句回复，最多 2000 字）、`timeoutSeconds`（1–600，默认 300）。多余的字段回 400。
+- **返回**：`{ status: "answered", option, text }`：`option` 是选中的 id 或 `null`，`text` 是写的回复或 `null`；`{ status: "unanswered" }`：到点没答，或用户点了「稍后」。**超时从不替用户选任何选项**。
+- **首次允许**：调用方按「`source` + `cwd`」区分。岛上第一次看到这个调用方时，卡片先问「允许 X 在 <项目> 里向你提问吗」：「允许这一次」只放行这个问题；「总是允许」记进 `localStorage` 的 `fuyu-agent-ask-callers`，以后直接出问题，在 设置 → AI Agent → 在岛上审批 的「可以向你提问的代理」里能逐个撤销；「拒绝」让接口回 403（`The user did not allow X to ask questions here.`），不记住，下次照样再问。
+- **卡片**：和阶段 1 的提问卡同一套外观，排在 Agent 审批之后、一次一张，卡上写「还有 N 个」；自动展开到 Agent 页、打字时推迟、处理完收起都和审批一样。前台正在看的会话、「在岛上审批」关着、免打扰、游戏模式下**照样弹**：是代理主动在等。
+- **限制**：岛上最多排 8 个，满了回 429；AI Agent 内置插件关着时回 503（问题没地方显示）；关掉本机接口时排着的提问都按「没答」返回。
+
+## 给 AI 工具用：MCP
+
+浮屿的安装包里带一个小命令 `fuyu`（2026-12-01 起，C190.3），`fuyu mcp` 是一个走标准输入输出的 MCP 服务器：Claude Code、Codex、Cursor 这类 AI 代理把它拉起来，每调一次工具它就向本机接口发一次请求。它没有自己的权限：本机接口关着（默认）就什么都做不了，令牌、「允许修改」「允许弹消息」、剪贴板的「允许本地接口读取历史」、限频和来源静音全照上面的规矩来。
+
+**在哪**：
+
+| 系统 | 位置 |
+|---|---|
+| Windows | 安装目录下的 `bin\fuyu.exe`（安装目录里的 `fuyu.exe` 是岛本身，所以命令单独放进 `bin`） |
+| macOS | `Fuyu.app/Contents/MacOS/fuyu-cli`（和应用一起签名；`Contents/MacOS/fuyu` 是岛本身） |
+
+设置 → 本机接口 →「给 AI 工具用（MCP）」第一行显示它的完整路径，可以复制。开发版（`pnpm tauri dev`）旁边没有它，要先编译 `fuyu-cli` 这个 crate；只在发版构建里打进安装包。
+
+**一键配置**：同一组里 Claude Code、Codex、Cursor 各一行，「添加」把浮屿写进它的 MCP 配置，「移除」只删这一条。改完重开那个代理生效。
+
+| 代理 | 配置文件 | 写进去的内容 |
+|---|---|---|
+| Claude Code | `~/.claude.json`（设了 `CLAUDE_CONFIG_DIR` 时是那里的 `.claude.json`） | `mcpServers.fuyu = { "type": "stdio", "command": "<fuyu 的路径>", "args": ["mcp"], "env": {} }` |
+| Codex | `~/.codex/config.toml`（或 `CODEX_HOME`） | `# BEGIN Fuyu MCP` 和 `# END Fuyu MCP` 之间的 `[mcp_servers.fuyu]`，`command` 和 `args = ["mcp"]` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.fuyu = { "command": "<fuyu 的路径>", "args": ["mcp"] }` |
+
+- 只动名为 `fuyu` 的那一条，别的服务器和设置原样留着；文件不存在时新建，内容没变时不写。改之前把原文件复制成同目录的 `<文件名>.fuyu-backup`（每次覆盖成改前那一份）。
+- 已经有一条 `fuyu` 但指向别处（例如下面旧的 `npx fuyu-plugin mcp`），那一行显示「指向别处」，「更新」把它改成这里的。Codex 里手写的 `[mcp_servers.fuyu]` 表（连同 `[mcp_servers.fuyu.*]` 子表）会换成浮屿管的那一块，免得同一个表写两遍让 Codex 读不了配置。
+- 配置文件不是合法的 JSON，或 `mcpServers` 不是对象时不改，报错让你先修。
+- Windows 上卸载浮屿时（不是升级），三家配置里的 `fuyu` 一并删掉，免得代理去启动一个已经不在的程序。
+- 本机接口关着时这一组变灰，也不去读这三个文件。
+
+其他支持 MCP 的工具，命令填 `fuyu` 的完整路径，参数填 `mcp`；也可以手动 `claude mcp add fuyu -- "<fuyu 的路径>" mcp`。
+
+**工具**（名字和参数是对外契约，见 [contracts.md](../architecture/contracts.md)）：
+
+| 工具 | 参数 | 转成 | 需要 |
+|---|---|---|---|
+| `notify` | `title`（必填，120 字以内）、`body`（500 字以内）、`durationMs`（1000–30000） | `POST /v1/notify` | 允许弹消息 |
+| `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
+| `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
+| `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+| `ask_user` | `question`（必填，200 字以内）、`detail`（1000 字以内）、`options`（2–4 个 `{ id, label }`，不给就是「是 / 否」，id 为 `yes` / `no`）、`allowText`、`timeoutSeconds`（1–600，默认 300） | `POST /v1/ask` | AI Agent 内置插件开着；第一次由用户在岛上允许 |
+| `activity` | `action`（必填：`start` / `update` / `end` / `wait` / `remove`）、`id`（必填）、`title`、`body`、`progress`、`state`、`icon`、`buttons`、`timeoutSeconds`（`wait` 用，1–300，默认 60） | `PUT` / `DELETE /v1/activities/{id}`、`GET /v1/activities/{id}/wait` | 允许实时活动 |
+
+- `notify` 的来源是 `mcp-<代理报的名字>`（例如 `mcp-claude-code`），显示名用代理报的标题，所以「消息来源」里每个代理各一行，可以分开静音。被静音或免打扰时工具照样成功，但会明说「收到了、没弹出」。
+- 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
+- `activity`（2026-12-01 起，C190.2）的来源和显示名同 `notify`；`end` 默认 `success`、进度拉满、按钮清掉；`wait` 回「用户点了某个按钮」「活动已结束」或「没等到」，代理可以据此决定下一步（比如问用户要不要部署）。
+- `ask_user`（2026-12-01 起，C190.4）带上 `fuyu mcp` 所在的工作目录，用户选了什么就原样告诉代理（「选了 X（id x）」「写了：…」）；没答就说「没人回答，什么都没选，自己决定，别当成同意」，**从不替用户选**。为了不被 Codex 默认 60 秒的工具超时掐断（`activity` 的 `wait` 最长 300 秒也一样），一键配置给 Codex 写上 `tool_timeout_sec = 630`（已经配过的显示「指向别处」，点「更新」换成新的）。
+- 插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
+
+`fuyu health` 查本机接口通不通：打印 `/v1/health` 的结果，失败时打印原因并以 1 退出。端口和令牌每次调用都从 `local-api.json` 重新读，岛换了端口或重新生成令牌也不用改代理的配置。找配置文件的顺序：`--config <路径>`、环境变量 `FUYU_HOME`、程序旁边（或上一层）有 `fuyu-portable.txt` 时的 `data` 文件夹、系统数据目录（Windows `%APPDATA%\com.tixxin.fuyu`，Mac `~/Library/Application Support/com.tixxin.fuyu`；数据目录换到别处时岛会在这里留一份）、`~/.fuyu`。开发版写进配置的会带 `--config`，指向开发版自己的文件。
+
+### 旧的 npm 版
+
+`fuyu-plugin mcp`（C43、E59）是 npm 包里的 Node 版，要先装 Node，工具名不一样：`clipboard_history`、`todos_today`、`daily_note`、`todo_add`、`todo_update`、`todo_delete`、`daily_note_set`、`agent_status_report`、`agent_status_clear`、`island_notify`。它还能用（`npx -y fuyu-plugin mcp`），新装的用上面的 `fuyu mcp` 就行。
 
 ## 示例
 

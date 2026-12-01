@@ -92,7 +92,7 @@ fn config_fills_in_a_token_and_keeps_saved_values() {
     assert_eq!(config.port, PREFERRED_PORT);
     assert!(is_valid_token(&config.token));
 
-    let saved = LocalApiConfig { enabled: true, allow_write: true, allow_notify: true, port: 40000, token: TOKEN.into() };
+    let saved = LocalApiConfig { enabled: true, allow_write: true, allow_notify: true, allow_activities: false, port: 40000, token: TOKEN.into() };
     std::fs::write(&path, serde_json::to_string(&saved).expect("json")).expect("write");
     assert_eq!(load_config(&path).expect("load"), (saved, false));
 

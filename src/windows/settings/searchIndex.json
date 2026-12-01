@@ -3223,6 +3223,20 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "本机模型",
+        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Local models",
+        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "模型"
       },
       "en": {
@@ -3234,12 +3248,54 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "这个模型能看图",
+        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "This model can see pictures",
+        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "API 密钥"
       },
       "en": {
         "group": "Translation service",
         "title": "API key"
       }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "岛上快问",
+        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Quick ask on the island",
+        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "划词动作条",
+        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Selection actions",
+        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
+      },
+      "since": "next"
     },
     {
       "page": "clipboard",
@@ -3924,6 +3980,20 @@
     {
       "page": "screenshot",
       "zh-CN": {
+        "group": "截图问 AI",
+        "title": "选区工具栏显示「问 AI」",
+        "description": "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
+      },
+      "en": {
+        "group": "Ask AI about a screenshot",
+        "title": "Show Ask AI on the selection toolbar",
+        "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
+      },
+      "since": "next"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
         "group": "快捷键",
         "title": "按 PrintScreen 截图",
         "description": "单独按 PrintScreen 时打开浮屿的截图，不再交给系统截图工具。Alt+PrintScreen 等组合键不受影响。"
@@ -4363,6 +4433,20 @@
       }
     },
     {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示",
+        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island",
+        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
+      },
+      "since": "next"
+    },
+    {
       "page": "messages",
       "zh-CN": {
         "group": "新消息提示",
@@ -4724,6 +4808,48 @@
         "title": "Which agents and windows",
         "description": "Layout, style and reset time are set here too; the island below shows each change at once, and options a layout does not use are hidden."
       }
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "现在的花费",
+        "description": "这些模型没有价格，没算进去：gpt-9-preview"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Spent so far",
+        "description": "No price for these models, so they are left out: gpt-9-preview"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每日预算",
+        "description": "今天的花费超过时在岛上提醒一次；0 为关"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Daily budget",
+        "description": "Alert once on the island when today's spend goes over; 0 turns it off"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每周预算",
+        "description": "从周一零点算起，超过时提醒一次；0 为关"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Weekly budget",
+        "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
+      },
+      "since": "next"
     },
     {
       "page": "agentRings",
@@ -5313,6 +5439,32 @@
         "title": "Allow messages",
         "description": "Lets scripts and other programs pop a message on the island. Separate from “Allow changes”; when off, it answers 403."
       }
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动",
+        "description": "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities",
+        "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
+      },
+      "since": "next"
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令"
+      },
+      "en": {
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command"
+      },
+      "since": "next"
     },
     {
       "page": "about",

@@ -79,6 +79,14 @@ mockIPC((command, payload) => {
   }
   switch (command) {
     case "get_builtin_plugins": return mockBuiltinPlugins();
+    case "get_app_notices_state": return {
+      status: "listening",
+      error: null,
+      apps: [
+        { id: "com.squirrel.Teams.Teams", name: "Microsoft Teams", coveredBy: null },
+        { id: "com.squirrel.Feishu.Feishu", name: "飞书", coveredBy: "feishu" },
+      ],
+    };
     case "set_builtin_plugin_enabled": {
       const list = mockBuiltinPlugins();
       builtins = list.map((plugin) => (plugin.id === String(args.id) ? { ...plugin, enabled: Boolean(args.enabled) } : plugin));
@@ -109,6 +117,8 @@ mockIPC((command, payload) => {
     case "get_launch_at_startup": return false;
     case "get_local_api_info": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json" };
     case "copy_local_api_token": return null;
+    case "get_mcp_setup": return mcpSetup(null);
+    case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
     case "get_webview_gpu_state": return { supported: true, configuredMode: "auto", activeMode: "auto", autoEnabled: false, autoReason: null, restartRequired: false, gpuUnstable: false };
     case "set_webview_gpu_mode": {
@@ -194,6 +204,7 @@ mockIPC((command, payload) => {
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
     case "has_translation_secret": return args.provider === "deepseek";
+    case "detect_local_models": return [{ server: "ollama", baseUrl: "http://127.0.0.1:11434/v1", models: ["qwen3:8b", "llama3.2:3b"] }];
     case "has_apple_music_token": return false;
     case "set_translation_shortcut": return args.shortcut;
     case "updater_configured": return true;
@@ -252,6 +263,9 @@ mockIPC((command, payload) => {
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
+    case "get_agent_cost": return { claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] }, dayStart: Date.now() - 3_600_000, weekStart: Date.now() - 3 * 86_400_000, readAt: Date.now(), pricesUpdatedAt: Date.UTC(2026, 10, 30) };
+    case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null } : { saved: false, url: null };
+    case "set_relay_key": return Boolean(args.key);
     case "uninstall_agent_status_hooks": return { removedAt: 1700000000000, remotes: [] };
     case "install_agent_status_hooks": return { scriptsDir: "C:\\Users\\demo\\.fuyu", statusPath: "", installedAt: 1700000000000, remotes: [], dshBridge: null };
     case "install_agent_hooks": return { results: (args.providers as string[]).map((provider) => ({ provider, error: null })), dshBridge: null };
@@ -294,3 +308,15 @@ internals.invoke = (command, args, options) => {
   if (command === "plugin:event|emit_to") emittedTo.push({ label: sent.target?.label ?? "", event: String(sent.event), payload: sent.payload });
   return mockedInvoke(command, args, options);
 };
+
+function mcpSetup(added: string | null) {
+  const home = "C:\\Users\\demo";
+  return {
+    command: "C:\\Program Files\\Fuyu\\bin\\fuyu.exe",
+    clients: [
+      { client: "claudeCode", configPath: `${home}\\.claude.json`, detected: true, state: "installed" },
+      { client: "codex", configPath: `${home}\\.codex\\config.toml`, detected: true, state: added === "codex" ? "installed" : "other" },
+      { client: "cursor", configPath: `${home}\\.cursor\\mcp.json`, detected: false, state: added === "cursor" ? "installed" : "missing" },
+    ],
+  };
+}

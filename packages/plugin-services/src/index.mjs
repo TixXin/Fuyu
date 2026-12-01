@@ -1,6 +1,10 @@
+import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
+import { aiV1 } from "./services/ai.mjs";
+import { askV1 } from "./services/ask.mjs";
 import { calendarV1 } from "./services/calendar.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
+import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { lyricsV1 } from "./services/lyrics.mjs";
@@ -11,16 +15,22 @@ import { pluginConfigV1 } from "./services/pluginConfig.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
+import { searchV1 } from "./services/search.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
+import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
 import { translatorV1 } from "./services/translator.mjs";
 
 export { DEFAULT_TIMEOUT_MS, MEMBER_NAME, SERVICE_NAME, defineService, isServiceDefinition } from "./define.mjs";
 export {
+  actionsV1,
   agentsV1,
+  aiV1,
+  askV1,
   calendarV1,
   clipboardV1,
+  clipboardActionsV1,
   commandsV1,
   fileShelfV1,
   lyricsV1,
@@ -31,16 +41,22 @@ export {
   pluginWindowsV1,
   remindersV1,
   screenshotActionsV1,
+  searchV1,
   secretsV1,
+  textActionsV1,
   timersV1,
   todosV1,
   translatorV1,
 };
 export { RUST_METHODS } from "./generated/rust.mjs";
 export const SERVICES = Object.freeze([
+  actionsV1.name,
   agentsV1.name,
+  aiV1.name,
+  askV1.name,
   calendarV1.name,
   clipboardV1.name,
+  clipboardActionsV1.name,
   commandsV1.name,
   fileShelfV1.name,
   lyricsV1.name,
@@ -51,7 +67,9 @@ export const SERVICES = Object.freeze([
   pluginWindowsV1.name,
   remindersV1.name,
   screenshotActionsV1.name,
+  searchV1.name,
   secretsV1.name,
+  textActionsV1.name,
   timersV1.name,
   todosV1.name,
   translatorV1.name,

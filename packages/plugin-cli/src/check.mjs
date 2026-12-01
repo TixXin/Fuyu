@@ -8,6 +8,7 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT = Object.freeze([
+  "activities",
   "clients",
   "commands",
   "config",
@@ -22,6 +23,7 @@ const KNOWN_INJECT = Object.freeze([
   "clipboard.actions",
   "screenshot.actions",
   "messages.sources",
+  "search.sources",
 ]);
 const KNOWN_INJECT_SET = new Set(KNOWN_INJECT);
 

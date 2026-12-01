@@ -4,6 +4,7 @@ import { useTranslation, type Translations } from "../../i18n";
 import { AgentProviderIcon } from "./AgentProviderIcon";
 import type { AgentUsageItem, AgentUsageSource, AgentUsageStyle } from "./agentSettings";
 import type { AgentUsage } from "./api";
+import { formatUsd } from "./quotaAlerts";
 import { formatCredit, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
 
 export const LEVEL_COLOR = { low: "var(--mint-text, var(--color-agent-idle))", medium: "var(--color-agent-waiting)", high: "var(--color-warning)" } as const;
@@ -49,7 +50,8 @@ export function useLineHover() {
       const reset = untilReset(cell.window.resetsAt, now);
       return { text: `${cell.label} ${Math.round(cell.window.used)}%${reset ? ` · ${t.agent.usage.resetsIn(reset)}` : ""}`, color: LEVEL_COLOR[usageLevel(cell.window.used)] };
     });
-    return [{ text: name }, ...rows, ...usageSourceLines(line.usage, now, t.claudeUsage).map((entry) => ({ ...entry, muted: true }))];
+    const cost = line.cost ? [{ text: t.agent.usage.cost({ fiveHour: formatUsd(line.cost.fiveHour), today: formatUsd(line.cost.today), week: formatUsd(line.cost.week) }), muted: true }] : [];
+    return [{ text: name }, ...rows, ...cost, ...usageSourceLines(line.usage, now, t.claudeUsage).map((entry) => ({ ...entry, muted: true }))];
   };
 }
 

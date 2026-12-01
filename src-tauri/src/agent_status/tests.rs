@@ -1680,8 +1680,12 @@ fn context_tokens_come_from_the_newest_model_call() {
         line(json!({"type": "assistant", "message": {"model": "<synthetic>", "content": [], "usage": {"input_tokens": 0, "output_tokens": 0}}})),
     ]
     .concat();
-    assert_eq!(parse_claude_tail(&claude).context_tokens, Some(8610));
+    let parsed = parse_claude_tail(&claude);
+    assert_eq!((parsed.context_tokens, parsed.context_percent), (Some(8210), Some(1)));
     assert_eq!(parse_claude_tail(&line(json!({"type": "user", "message": {"content": "hi"}}))).context_tokens, None);
+    let third_party = line(json!({"type": "assistant", "message": {"model": "glm-4.6", "content": [], "usage": {"input_tokens": 5000}}}));
+    let parsed = parse_claude_tail(&third_party);
+    assert_eq!((parsed.context_tokens, parsed.context_percent), (Some(5000), None));
 
     let codex = [
         line(json!({"type": "event_msg", "payload": {"type": "token_count", "info": {"last_token_usage": {"total_tokens": 900}}}})),
@@ -1689,7 +1693,11 @@ fn context_tokens_come_from_the_newest_model_call() {
         line(json!({"type": "event_msg", "payload": {"type": "token_count", "info": null}})),
     ]
     .concat();
-    assert_eq!(parse_codex_tail(&codex).context_tokens, Some(24_800));
+    let parsed = parse_codex_tail(&codex);
+    assert_eq!((parsed.context_tokens, parsed.context_percent), (Some(24_800), None));
+    let with_window = line(json!({"type": "event_msg", "payload": {"type": "token_count", "info": {"last_token_usage": {"total_tokens": 140_000}, "model_context_window": 272_000}}}));
+    let parsed = parse_codex_tail(&with_window);
+    assert_eq!((parsed.context_tokens, parsed.context_percent), (Some(140_000), Some(49)));
 }
 #[cfg(windows)]
 #[test]

@@ -67,6 +67,34 @@ export type ScreenshotText = {
     >;
   };
   qr: { title: string; button: (count: number) => string; link: string; text: string; open: string; copy: string; copied: string };
+  ask: {
+    button: string;
+    title: string;
+    close: string;
+    checking: string;
+    reading: string;
+    consentTitle: (service: string) => string;
+    consentBody: string;
+    consentAllow: string;
+    consentTextOnly: string;
+    nothing: string;
+    unreadable: string;
+    notConfigured: string;
+    aiOff: string;
+    openSettings: string;
+    sentImage: string;
+    sentText: (count: number) => string;
+    placeholder: string;
+    followUp: string;
+    defaultQuestion: string;
+    thinking: string;
+    send: string;
+    copy: string;
+    copied: string;
+    saveTodo: string;
+    savedTodo: string;
+    todosOff: string;
+  };
   pinMenu: {
     copy: string;
     save: string;
@@ -246,6 +274,34 @@ export const zhCN: ScreenshotText = {
     copy: "复制",
     copied: "已复制二维码内容",
   },
+  ask: {
+    button: "问 AI",
+    title: "问 AI",
+    close: "关闭",
+    checking: "正在看模型配置…",
+    reading: "正在识别截图里的文字…",
+    consentTitle: (service) => `把这张截图发给 ${service}？`,
+    consentBody: "这个模型标了「能看图」，选区截图（连同标注）会发到它的服务器上。同一个服务只问这一次。",
+    consentAllow: "发送截图",
+    consentTextOnly: "只发文字",
+    nothing: "截图里没认出文字，翻译设置里的模型又没标「能看图」，所以什么都没发。换一个能看图的模型并勾上「这个模型能看图」就能直接问图。",
+    unreadable: "没能识别截图里的文字",
+    notConfigured: "还没配置模型，先在翻译设置里选服务、填密钥。",
+    aiOff: "翻译插件关着，打开后才能问。",
+    openSettings: "去翻译设置",
+    sentImage: "会附上选区截图",
+    sentText: (count) => `会附上本机识别出的 ${count} 字`,
+    placeholder: "问点什么，回车发送；不填就问「这是什么」",
+    followUp: "接着问…",
+    defaultQuestion: "这张截图里是什么？讲一下要点。",
+    thinking: "正在想…",
+    send: "发送",
+    copy: "复制",
+    copied: "已复制",
+    saveTodo: "存为待办",
+    savedTodo: "已存为待办",
+    todosOff: "待办插件关着",
+  },
   pinMenu: {
     copy: "复制",
     save: "保存",
@@ -424,6 +480,34 @@ export const en: ScreenshotText = {
     open: "Open link",
     copy: "Copy",
     copied: "QR code content copied",
+  },
+  ask: {
+    button: "Ask AI",
+    title: "Ask AI",
+    close: "Close",
+    checking: "Checking the model…",
+    reading: "Reading the text in the screenshot…",
+    consentTitle: (service) => `Send this screenshot to ${service}?`,
+    consentBody: "This model is marked as able to see pictures, so the selected area (with your marks) goes to its servers. You are asked once per service.",
+    consentAllow: "Send screenshot",
+    consentTextOnly: "Text only",
+    nothing: "No text was found in the screenshot and the model in Translation settings is not marked as able to see pictures, so nothing was sent. Pick a model that can see pictures and turn on \"This model can see pictures\" to ask about the picture itself.",
+    unreadable: "Could not read the text in the screenshot",
+    notConfigured: "No model is set up yet. Pick a service and enter its key in Translation settings.",
+    aiOff: "The translation plugin is off. Turn it on to ask.",
+    openSettings: "Translation settings",
+    sentImage: "The selected area goes with your question",
+    sentText: (count) => (count === 1 ? "1 character read on this computer goes with your question" : `${count} characters read on this computer go with your question`),
+    placeholder: "Ask something and press Enter; leave it empty to ask what this is",
+    followUp: "Follow up…",
+    defaultQuestion: "What is in this screenshot? Give me the key points.",
+    thinking: "Thinking…",
+    send: "Send",
+    copy: "Copy",
+    copied: "Copied",
+    saveTodo: "Save as to-do",
+    savedTodo: "Saved as a to-do",
+    todosOff: "The to-do plugin is off",
   },
   pinMenu: {
     copy: "Copy",

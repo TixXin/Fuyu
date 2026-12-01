@@ -179,6 +179,15 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
   );
 }
 
+function AskSection({ screenshot, onScreenshotChange: setScreenshot }: ScreenshotSectionProps) {
+  const text = useTranslation().settings.screenshot;
+  return (
+    <SettingsGroup title={text.askTitle}>
+      <SettingsToggleRow title={text.askAi} description={text.askAiHint} checked={screenshot.askAi} onChange={(askAi) => setScreenshot({ ...screenshot, askAi })} />
+    </SettingsGroup>
+  );
+}
+
 function RecordSection({ screenshot, onScreenshotChange }: ScreenshotSectionProps) {
   return <RecordSettingsGroup screenshot={screenshot} onChange={onScreenshotChange} />;
 }
@@ -189,6 +198,7 @@ const sections = settingsSections<ScreenshotSectionProps, ScreenshotTab>();
 
 sections.add({ id: "screenshot.capturing", category: "screenshot", order: 10, component: CapturingSection });
 sections.add({ id: "screenshot.after", category: "screenshot", order: 20, component: AfterSection });
+sections.add({ id: "screenshot.ask", category: "screenshot", order: 25, component: AskSection });
 sections.add({ id: "screenshot.shortcuts", category: "screenshot", order: 30, component: ShortcutsSection });
 sections.add({ id: "screenshotRecord.record", category: "screenshotRecord", order: 10, component: RecordSection });
 

@@ -1,0 +1,177 @@
+export type AiAskText = {
+  title: string;
+  placeholder: string;
+  followUp: string;
+  inputLabel: string;
+  send: string;
+  restart: string;
+  answer: string;
+  thinking: string;
+  hint: string;
+  saveTodo: string;
+  saveNote: string;
+  copy: string;
+  savedTodo: string;
+  savedNote: string;
+  copied: string;
+  todosOff: string;
+  notConfigured: string;
+  openSettings: string;
+  aiOff: string;
+  turnsTrimmed: string;
+  voice: string;
+  voiceStop: string;
+  listening: string;
+  transcribing: string;
+  heardNothing: string;
+};
+
+export type AiActionsText = {
+  title: string;
+  selected: string;
+  nothingSelected: string;
+  actionsLabel: string;
+  translate: string;
+  explain: string;
+  summarize: string;
+  rewrite: string;
+  todo: string;
+  search: string;
+  ask: string;
+  result: string;
+  working: string;
+  copy: string;
+  copied: string;
+  savedTodo: string;
+  todosOff: string;
+  done: string;
+  pluginFailed: string;
+  translationOff: string;
+  setupHint: string;
+  hint: string;
+};
+
+export type AiText = {
+  local: string;
+  cloud: string;
+  localHint: string;
+  cloudHint: string;
+  ask: AiAskText;
+  actions: AiActionsText;
+};
+
+export const zhCN: AiText = {
+  local: "本地",
+  cloud: "云端",
+  localHint: "用的是这台电脑上的模型，问题不离开本机",
+  cloudHint: "问题会发给翻译设置里配置的云端服务",
+  ask: {
+    title: "快问",
+    placeholder: "问点什么，回车发送",
+    followUp: "接着问，回车发送",
+    inputLabel: "问题",
+    send: "发送",
+    restart: "重新开始",
+    answer: "回答",
+    thinking: "正在想…",
+    hint: "Esc 收起，收起后对话清空",
+    saveTodo: "存为待办",
+    saveNote: "存为今日笔记",
+    copy: "复制",
+    savedTodo: "已存为待办",
+    savedNote: "已存进今日笔记",
+    copied: "已复制",
+    todosOff: "待办插件关着，存不了",
+    notConfigured: "还没配置模型：在翻译设置里填好服务和密钥，或者检测本机模型",
+    openSettings: "去翻译设置",
+    aiOff: "快捷翻译插件关着，快问要用它的模型",
+    turnsTrimmed: "对话太长，最早的几轮没有发给模型",
+    voice: "语音提问",
+    voiceStop: "说完了",
+    listening: "正在听，说完点一下",
+    transcribing: "正在识别…",
+    heardNothing: "没听清，再说一次",
+  },
+  actions: {
+    title: "划词",
+    selected: "选中的文字",
+    nothingSelected: "没取到选中的文字：先在别的应用里选中一段，再按快捷键",
+    actionsLabel: "对选中的文字",
+    translate: "翻译",
+    explain: "解释",
+    summarize: "总结",
+    rewrite: "改写",
+    todo: "存为待办",
+    search: "搜索",
+    ask: "问 AI",
+    result: "结果",
+    working: "正在处理…",
+    copy: "复制",
+    copied: "已复制",
+    savedTodo: "已存为待办",
+    todosOff: "待办插件关着，存不了",
+    done: "已完成",
+    pluginFailed: "这个动作没做成",
+    translationOff: "快捷翻译插件关着，这个动作要用它的模型",
+    setupHint: "在翻译设置里配好模型后，可以解释、总结、改写",
+    hint: "数字键选动作，Esc 收起",
+  },
+};
+
+export const en: AiText = {
+  local: "Local",
+  cloud: "Cloud",
+  localHint: "Uses a model on this computer; the question stays here",
+  cloudHint: "The question goes to the cloud service set in Translation settings",
+  ask: {
+    title: "Quick ask",
+    placeholder: "Ask anything, Enter to send",
+    followUp: "Ask a follow-up, Enter to send",
+    inputLabel: "Question",
+    send: "Send",
+    restart: "Start over",
+    answer: "Answer",
+    thinking: "Thinking…",
+    hint: "Esc collapses; the chat is cleared then",
+    saveTodo: "Save as to-do",
+    saveNote: "Add to today's note",
+    copy: "Copy",
+    savedTodo: "Saved as a to-do",
+    savedNote: "Added to today's note",
+    copied: "Copied",
+    todosOff: "The To-dos plugin is off, so this can't be saved",
+    notConfigured: "No model yet: set a service and key in Translation settings, or detect a local model",
+    openSettings: "Translation settings",
+    aiOff: "Quick ask uses the Quick translation plugin's model, which is off",
+    turnsTrimmed: "The chat is long, so its first turns were not sent",
+    voice: "Ask by voice",
+    voiceStop: "Done",
+    listening: "Listening, tap when done",
+    transcribing: "Recognizing…",
+    heardNothing: "Didn't catch that, try again",
+  },
+  actions: {
+    title: "Selection",
+    selected: "Selected text",
+    nothingSelected: "No text was selected: select some in another app, then press the shortcut",
+    actionsLabel: "Do with the selection",
+    translate: "Translate",
+    explain: "Explain",
+    summarize: "Summarize",
+    rewrite: "Rewrite",
+    todo: "Save as to-do",
+    search: "Search",
+    ask: "Ask AI",
+    result: "Result",
+    working: "Working…",
+    copy: "Copy",
+    copied: "Copied",
+    savedTodo: "Saved as a to-do",
+    todosOff: "The To-dos plugin is off, so this can't be saved",
+    done: "Done",
+    pluginFailed: "That action didn't work",
+    translationOff: "This action uses the Quick translation plugin's model, which is off",
+    setupHint: "Set up a model in Translation settings to explain, summarize and rewrite",
+    hint: "Number keys pick an action, Esc collapses",
+  },
+};

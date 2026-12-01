@@ -165,6 +165,7 @@ fn summary(
         remote_host: None,
         parent_id: None,
         context_tokens: transcript.as_deref().and_then(context_tokens),
+        context_percent: None,
     })
 }
 
