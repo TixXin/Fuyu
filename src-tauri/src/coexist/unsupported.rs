@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
 
+#[path = "other.rs"]
+pub(crate) mod other;
+
 pub(crate) fn init(_app: &tauri::AppHandle) {}
 
 pub(crate) fn banner_visible(visible: bool) -> bool {
@@ -22,6 +25,7 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::coexist::get_dev_priority,
             crate::coexist::set_dev_priority,
+            crate::coexist::other::get_other_fuyu,
         ] $($rest)*)
     };
 }

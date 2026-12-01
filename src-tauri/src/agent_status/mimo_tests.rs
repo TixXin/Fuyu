@@ -130,7 +130,8 @@ fn installs_its_own_copy_of_the_plugin() {
     assert_eq!(state_with(&env, &none), HookInstallState::Current);
     let text = fs::read_to_string(plugin_path(&home, &none)).unwrap();
     assert!(text.contains("const ROUTE = \"/mimo/permission\";") && text.contains("`mimo-plugin-"));
-    assert!(!text.contains("opencode-plugin") && !text.contains("/opencode/permission"));
+    assert!(text.contains("const QUESTION_ROUTE = \"/mimo/question\";"));
+    assert!(!text.contains("opencode-plugin") && !text.contains("/opencode/permission") && !text.contains("/opencode/question"));
     assert!(!home.join(".config").join("opencode").exists());
 
     fs::write(plugin_path(&home, &none), "old").unwrap();

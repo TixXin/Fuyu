@@ -221,3 +221,25 @@ test("a turned-off action leaves the clipboard and its shortcut, stays off after
   assert.equal(await commandListed(), true);
   await assert.rejects(actions.setEnabled({ id: SHOUT.id }), (error) => error.code === "bad-params");
 });
+
+test("an imported action is marked as not reviewed on this computer only, an import asks again before the first run even when the id was confirmed, and a delete forgets the mark", async () => {
+  const { actions, actionsDir } = await open();
+  const stateOf = () => JSON.parse(readFileSync(join(actionsDir, "..", "state.json"), "utf8"));
+  await actions.setSecret({ id: (await actions.save({ doc: LOOKUP })).id, name: "token", value: "t" });
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x", confirmed: true })).state, "done");
+  assert.equal((await actions.get({ id: LOOKUP.id })).imported, null, "an action made here is not marked");
+
+  const imported = await actions.save({ doc: { ...LOOKUP, title: "Lookup from a friend" }, from: "link" });
+  assert.equal(imported.imported, "link");
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x" })).state, "needs-confirm", "an import that replaces a confirmed action asks again");
+  assert.equal(stateOf().imported[LOOKUP.id].from, "link");
+  assert.equal(JSON.parse(readFileSync(join(actionsDir, "local~lookup01.fuyu-action.json"), "utf8")).imported, undefined, "the mark never goes into the action file, which syncs");
+
+  assert.equal((await actions.save({ doc: { ...LOOKUP, title: "Edited here" } })).imported, "link", "editing it afterwards keeps the mark");
+  await assert.rejects(actions.save({ doc: SHOUT, from: "elsewhere" }), (error) => error.code === "bad-params");
+  assert.equal((await actions.save({ doc: SHOUT, from: "file" })).imported, "file");
+
+  await actions.remove({ id: LOOKUP.id });
+  assert.equal(stateOf().imported[LOOKUP.id], undefined);
+  assert.equal((await actions.save({ doc: LOOKUP })).imported, null, "saving it again after a delete is a fresh action");
+});

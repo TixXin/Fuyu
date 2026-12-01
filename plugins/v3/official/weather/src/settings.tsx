@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { HOUR_CHOICES, LEAD_CHOICES, REFRESH_CHOICES, WEATHER_SOURCES, type WeatherConfig, type WeatherSourceId } from "./config.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { CityManager } from "./settingsCities.tsx";
 import { problemText, textFor } from "./text.ts";
 import { useWeather } from "./useWeather.ts";
@@ -140,7 +141,10 @@ function Flag({
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function WeatherSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, saveConfig, searchCities, addCity, removeCity, setPrimaryCity } = useWeather(ctx);
     const { config } = state;
     const copy = textFor();

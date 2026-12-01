@@ -1,3 +1,4 @@
+import { checkActions } from "./actionIndex.mjs";
 import { checkBundles } from "./bundles.mjs";
 import { isPublicKeyEntry, isSignatureObject } from "./keys.mjs";
 import { isValidRange, isValidVersion } from "./semver.mjs";
@@ -132,7 +133,7 @@ function checkVersion(report, entry, path, plugin, options) {
   if (entry.docs !== undefined) checkDocs(report, entry.docs, `${path}.docs`);
 }
 
-function checkPublisher(report, publisher, path, scope, options) {
+export function checkPublisher(report, publisher, path, scope, options) {
   if (!report.check(isObject(publisher), path, "must be an object")) return;
   report.check(isText(publisher.github), `${path}.github`, "must be the GitHub account");
   report.check(typeof publisher.official === "boolean", `${path}.official`, "must be true or false");
@@ -168,5 +169,6 @@ export function validateIndex(doc, options = {}) {
   doc.plugins.forEach((plugin, i) => checkPlugin(report, plugin, `plugins[${i}]`, settings));
   checkUnique(report, doc.plugins, (plugin) => plugin?.name, "plugins", "name");
   checkBundles(report, doc, parseName);
+  checkActions(report, doc, settings, checkPublisher);
   return report.list;
 }

@@ -1,12 +1,5 @@
 import type { GpuEngineId, Layout, Locale, Platform } from "./protocol.ts";
 
-export function detectLocale(): Locale {
-  if (typeof navigator !== "undefined" && /^zh\b/i.test(navigator.language)) {
-    return "zh-CN";
-  }
-  return "en";
-}
-
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const gb = bytes / (1024 * 1024 * 1024);

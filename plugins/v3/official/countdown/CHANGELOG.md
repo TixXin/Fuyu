@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.1
+
+- 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
+
+- The interface language now follows Fuyu's Settings → General → Interface language instead of the system language, and open pages switch as soon as you change it. Fuyu versions before 0.3.14 keep using the system language.
+
 ## 1.3.0
 
 - 首次安装自带示例倒数日（元旦、农历春节与今年已过天数），装完即见完整效果；清空列表后支持一键载入示例。

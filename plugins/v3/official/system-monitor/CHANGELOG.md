@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.3
+
+- 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
+
+- The interface language now follows Fuyu's Settings → General → Interface language instead of the system language, and open pages switch as soon as you change it. Fuyu versions before 0.3.14 keep using the system language.
+
 ## 1.1.2
 
 - Mac 上 GPU 一行显示「共享 已用 / 总量」：Apple 芯片的显卡和系统共用内存，总量是系统内存，不是独立显存。

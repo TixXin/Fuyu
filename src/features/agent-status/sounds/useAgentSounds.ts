@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { visibilityInterval } from "../../../lib/useVisibilityInterval";
 import { agentSessionsInFront, type AgentSessionSummary } from "../api";
+import { clearlyInFront, frontQuery } from "../frontSessions";
 import { sessionKey } from "../unseen";
 import { rememberedPhase } from "../sessionLight";
 import { soundFor, type AgentSoundEvent } from "./events";
@@ -48,7 +49,7 @@ export function useAgentSounds(sessions: AgentSessionSummary[], canPlay: boolean
   }, []);
 }
 
-function playOne(candidates: Change[], { settings, canPlay }: { settings: AgentSoundSettings; canPlay: boolean }) {
+function playOne(candidates: Change[], { settings, canPlay, sessions }: { settings: AgentSoundSettings; canPlay: boolean; sessions: AgentSessionSummary[] }) {
   if (!canPlay || !settings.enabled) return;
   const changes = candidates.filter((change) => settings.events[change.event]);
   if (changes.length === 0) return;
@@ -59,12 +60,14 @@ function playOne(candidates: Change[], { settings, canPlay }: { settings: AgentS
     if (chosen) playAgentSound(chosen.event, settings);
     return;
   }
-  void agentSessionsInFront(needsCheck.map((change) => change.session))
+  const targets = needsCheck.map((change) => change.session);
+  void agentSessionsInFront(frontQuery(targets, sessions))
     .catch((error: unknown) => {
       console.error("Failed to check which agent windows are in front", error);
       return [] as string[];
     })
-    .then((inFront) => {
+    .then((front) => {
+      const inFront = clearlyInFront(front, targets);
       const chosen = pick(changes.filter((change) => !inFront.includes(change.session.sessionId)));
       if (chosen) playAgentSound(chosen.event, settings);
     });

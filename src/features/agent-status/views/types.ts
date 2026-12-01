@@ -50,6 +50,7 @@ export type SessionViewGroup = {
 
 export type SessionViewProps = {
   groups: SessionViewGroup[];
+  byStatus?: boolean;
   items: SessionViewItem[];
   hostDisplay: AgentHostDisplay;
   showElapsed: boolean;

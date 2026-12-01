@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { islandApi } from "./island-api.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   HISTORY_OPTIONS,
   RECENT_SHOWN_OPTIONS,
@@ -70,13 +71,15 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const canCollapse = Boolean(islandApi(ctx)?.collapse);
 
   function LauncherSettingsSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const launcher = useLauncher(ctx);
     const { state, busy, error, rescan, clearRecent, setSettings } = launcher;
     const { settings } = state;
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useState<{ total: number } | "cleared" | null>(null);
     const patch: Patch = (next) => {
       setNotice(null);
       void setSettings(next);
@@ -85,13 +88,13 @@ export default function apply(ctx: Context) {
     const handleRescan = async () => {
       setNotice(null);
       const next = await rescan();
-      if (next) setNotice(text.rescanDone(next.totalCount));
+      if (next) setNotice({ total: next.totalCount });
     };
 
     const handleClearRecent = async () => {
       setNotice(null);
       const next = await clearRecent();
-      if (next) setNotice(text.clearedDone);
+      if (next) setNotice("cleared");
     };
 
     return (
@@ -163,7 +166,7 @@ export default function apply(ctx: Context) {
           <ExcludedApps launcher={launcher} />
         </Group>
 
-        {notice && !error && <p className="fuyu-launcher-set__hint">{notice}</p>}
+        {notice && !error && <p className="fuyu-launcher-set__hint">{notice === "cleared" ? text.clearedDone : text.rescanDone(notice.total)}</p>}
         {error && !error.includes("missing-dir") && <p className="fuyu-launcher-set__hint">{error}</p>}
       </section>
     );

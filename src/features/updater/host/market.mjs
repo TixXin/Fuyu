@@ -3,7 +3,9 @@ import { dirname, join } from "node:path";
 import { compareVersions, selectVersions } from "../../../../packages/plugin-market/src/index.mjs";
 import { DATA_DIR, dataDirOf } from "../../../../packages/plugin-base/src/host/data.mjs";
 import { applyRevocationsToDir, inspectPackage as inspectFuyuPackage, installPackage, removeInstalledFromYml, uninstallPackage, writeInstalledToYml } from "../../../../packages/plugin-cli/src/installer.mjs";
+import { actionsV1 } from "../../../../packages/plugin-services/src/services/actions.mjs";
 import { marketV1 } from "../../../../packages/plugin-services/src/services/market.mjs";
+import { createMarketActions } from "./marketActions.mjs";
 import { dismissAutoUpdated, mergeAutoUpdated } from "./marketAutoUpdated.mjs";
 import { getMarketPluginDetails } from "./marketDetails.mjs";
 import { createBundleInstaller } from "./marketBundles.mjs";
@@ -50,6 +52,11 @@ export function createMarketService(options = {}) {
   const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()) });
   const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
+  const marketActions = createMarketActions({
+    dataDir, downloader, appVersion, platform, actions: options.actions ?? null, notify: () => notifyChanged(),
+    context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, now: nowFn(), revocations: readState(dataDir).revocations }),
+  });
+  const withActions = marketActions.withCatalog;
 
   const { verifyMarketStep, downloadAndInstallSteps, runSilentAutoUpdates } = createMarketInstaller({ pluginsDir, appVersion, platform, downloader });
 
@@ -113,7 +120,9 @@ export function createMarketService(options = {}) {
       return () => listeners.delete(listener);
     },
 
-    catalog: async () => snapshot(),
+    catalog: async () => withActions(snapshot()),
+
+    ...marketActions.methods,
 
     details: (params) => getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn() }),
 
@@ -123,20 +132,22 @@ export function createMarketService(options = {}) {
       const state = readState(dataDir);
       const now = nowFn();
       const { doc } = readVerifiedCachedIndex(dataDir, trust, now);
-      if (!doc) return snapshot();
-      const { upgraded, trustedAuthors, revokedDisabled } = await runSilentAutoUpdates({
+      if (!doc) return withActions(snapshot());
+      const actionUpgrades = await marketActions.sync(doc, { now, revocations: state.revocations, update: true });
+      const { upgraded: pluginUpgrades, trustedAuthors, revokedDisabled } = await runSilentAutoUpdates({
         doc,
         revocations: state.revocations,
         trustedAuthors: state.trustedAuthors,
         revokedDisabled: state.revokedDisabled,
         now,
       });
+      const upgraded = [...pluginUpgrades, ...actionUpgrades];
       if (upgraded.length > 0) {
         writeState(dataDir, { ...state, trustedAuthors, revokedDisabled, autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, upgraded, toTimestamp(now)) });
-        if (onConfigChanged) await onConfigChanged();
+        if (onConfigChanged && pluginUpgrades.length > 0) await onConfigChanged();
         notifyChanged();
       }
-      return snapshot();
+      return withActions(snapshot());
     },
 
     reconcileOfficial: async () => {
@@ -200,6 +211,7 @@ export function createMarketService(options = {}) {
         nextTrustedAuthors = autoRes.trustedAuthors;
         nextRevokedDisabled = autoRes.revokedDisabled;
       }
+      const actionUpgrades = await marketActions.sync(opened.doc, { now, revocations: nextRevocations, update: shouldAutoUpdate });
 
       writeState(dataDir, {
         ...state,
@@ -211,13 +223,13 @@ export function createMarketService(options = {}) {
         lastError: null,
         revocationWarning: revoked.warning,
         lastSource: downloader.last() ?? state.lastSource,
-        autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, upgraded, toTimestamp(now)),
+        autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, [...upgraded, ...actionUpgrades], toTimestamp(now)),
       });
       if ((disabledCount > 0 || upgraded.length > 0 || migratedOfficial.length > 0) && onConfigChanged) await onConfigChanged();
       notifyChanged();
       const next = snapshot();
       void media.refreshed(opened.doc, next.plugins);
-      return next;
+      return withActions(next);
     },
 
     inspectPackage: async (params) => {
@@ -343,7 +355,7 @@ export function createMarketService(options = {}) {
 }
 
 export const SETTINGS_WINDOW = "settings";
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated"]);
+export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction"]);
 
 export function assertSettingsWindow(method, caller) {
   if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
@@ -361,12 +373,14 @@ export function provideMarketService(ctx, options = {}) {
     }
   };
   const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
-  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, ...options });
+  const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
+  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, actions, ...options });
   const provider = ctx.services.provide(marketV1, {
     catalog: () => service.catalog(),
     details: (params) => service.details(params),
     media: (params) => service.media(params),
     inspectPackage: (params) => service.inspectPackage(params),
+    actionDetails: (params) => service.actionDetails(params),
     ...Object.fromEntries(SETTINGS_ONLY_METHODS.map((method) => [method, (params, caller) => {
       assertSettingsWindow(method, caller);
       return service[method](params);

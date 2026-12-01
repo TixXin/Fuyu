@@ -1,4 +1,5 @@
 import type { ServiceDefinition } from "../define.mjs";
+import type { ActionSummaryInfo } from "./actions.mjs";
 
 export type MarketLocalizedText = {
   "zh-CN": string;
@@ -132,9 +133,46 @@ export type MarketBundleInstallResult = {
   failed: { name: string; code: string; message: string }[];
 };
 
+export type MarketActionRisk = "none" | "low" | "medium" | "high";
+
+export type MarketCatalogAction = {
+  id: string;
+  official: boolean;
+  publisher: { github: string; official: boolean };
+  title: MarketLocalizedText;
+  description: MarketLocalizedText;
+  icon: string | null;
+  keywords: string[];
+  platforms: ("windows" | "macos")[] | null;
+  risk: MarketActionRisk;
+  firstPublishedAt: string | null;
+  latestVersion: string;
+  /** `market` when the file on this computer is one of the listed versions byte for byte, `other` for an action with the same id from elsewhere (imported, or changed). */
+  installed: "market" | "other" | null;
+  installedVersion: string | null;
+  enabled: boolean;
+  /** The version to install, or to update to when one is installed; `null` when there is none for this computer. */
+  candidate: { version: string; risk: MarketActionRisk; publishedAt: string; fresh: boolean; warned: boolean; urgent: boolean } | null;
+  blocked: { reason: "engines" | "platform"; range?: string } | null;
+  revoked: MarketRevocation | null;
+};
+
+export type MarketActionDetails = MarketCatalogAction & {
+  /** The version whose file is shown: the candidate, else the installed one, else the newest. */
+  version: string;
+  doc: Record<string, unknown>;
+  summary: ActionSummaryInfo;
+  warnings: { path: string; message: string }[];
+  versions: { version: string; publishedAt: string; risk: MarketActionRisk; urgent: boolean }[];
+};
+
 export type MarketCatalogSnapshot = {
   plugins: MarketCatalogPlugin[];
   bundles?: MarketCatalogBundle[];
+  /** Actions listed in the market (E84.6); missing from older hosts. */
+  actions?: MarketCatalogAction[];
+  /** `false` while the actions built-in is off: installed states are then unknown and installing fails. */
+  actionsAvailable?: boolean;
   installed: InstalledMarketPlugin[];
   marketSince?: string | null;
   updatedAt: number | null;
@@ -230,6 +268,9 @@ export type MarketMethods = {
   setEnabled(params: { id: string; enabled: boolean }): { id: string; enabled: boolean };
   uninstall(params: { id: string; removeData?: boolean }): { id: string; removed: true };
   dismissAutoUpdated(params: { at: number }): { dismissed: true };
+  actionDetails(params: { id: string; version?: string }): MarketActionDetails;
+  installAction(params: { id: string; version?: string }): { id: string; version: string; summary: ActionSummaryInfo };
+  uninstallAction(params: { id: string }): { id: string; removed: boolean };
 };
 
 export type MarketEvents = {

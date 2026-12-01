@@ -10,3 +10,9 @@ export function setShortcutCapture(enabled: boolean) {
 export function listenShortcutCaptured(handler: (shortcut: string) => void) {
   return listen<string>(SHORTCUT_CAPTURED_EVENT, ({ payload }) => handler(payload));
 }
+
+export type OtherFuyu = "release" | "development";
+
+export function getOtherFuyu() {
+  return invoke<OtherFuyu | null>("get_other_fuyu");
+}

@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 import type { relativeAge } from "./model.ts";
 
 type Age = NonNullable<ReturnType<typeof relativeAge>>;
@@ -137,7 +137,13 @@ const zhCN: typeof en = {
   showInBar: "显示未关闭的总数",
 };
 
-export const text = currentLocale() === "zh-CN" ? zhCN : en;
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 

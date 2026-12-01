@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { detectAlerts, phasesOf, takeDueReminders, trackWaiting, type AgentAlert, type AgentAlertKinds, type SessionPhases, type WaitingReminders } from "./alerts";
 import { agentSessionsInFront, type AgentSessionSummary } from "./api";
+import { clearlyInFront, frontQuery } from "./frontSessions";
 import { addNotices, hoverNotices, pruneNotices, sameNotices, sortNotices, type AlertedNotice, type NoticeDwell, type NoticeEntry } from "./noticeDwell";
 import { isTestSession, testNoticeBlock, testNotices, type TestNoticeOutcome } from "./testNotice";
 
@@ -119,12 +120,14 @@ export function useAgentAlerts({ sessions, kinds, dwell, canAlert, isOpenOnAgent
   }, [sessions, refresh]);
 
   const popUpRef = useRef((alerts: AgentAlert[], onShown?: (shown: AgentAlert[]) => void) => {
-    void agentSessionsInFront(alerts.map((alert) => alert.session))
+    const targets = alerts.map((alert) => alert.session);
+    void agentSessionsInFront(frontQuery(targets, sessionsRef.current))
       .catch((error: unknown) => {
         console.error("Failed to check which agent windows are in front", error);
         return [] as string[];
       })
-      .then((inFront) => {
+      .then((front) => {
+        const inFront = clearlyInFront(front, targets);
         const shown = alerts.filter((alert) => !inFront.includes(alert.session.sessionId));
         const current = latest.current;
         if (shown.length === 0 || !current.canAlert) return;

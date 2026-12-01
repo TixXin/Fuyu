@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   title: "To-do digest",
@@ -80,4 +80,8 @@ export type DigestText = typeof en;
 
 export const textFor = (locale: "zh-CN" | "en"): DigestText => (locale === "zh-CN" ? zhCN : en);
 
-export const text = textFor(currentLocale());
+export let text = textFor(currentLocale());
+
+onLocaleChange(() => {
+  text = textFor(currentLocale());
+});

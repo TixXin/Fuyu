@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { SettingsLinkButton } from "./SettingsLinkButton";
 import "./SettingsInlineConfirm.css";
 
-const CONFIRM_TIMEOUT_MS = 4_000;
+const LEAVE_GRACE_MS = 1_200;
 
 export function SettingsInlineConfirm({
   children,
@@ -24,12 +24,26 @@ export function SettingsInlineConfirm({
 }) {
   const common = useTranslation().common;
   const [confirming, setConfirming] = useState(false);
+  const group = useRef<HTMLSpanElement>(null);
+  const leaving = useRef(0);
 
   useEffect(() => {
     if (!confirming) return;
-    const timeout = window.setTimeout(() => setConfirming(false), CONFIRM_TIMEOUT_MS);
-    return () => window.clearTimeout(timeout);
+    const outside = (event: PointerEvent) => {
+      if (!group.current?.contains(event.target as Node | null)) setConfirming(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.clearTimeout(leaving.current);
+    };
   }, [confirming]);
+
+  const stay = () => window.clearTimeout(leaving.current);
+  const leave = () => {
+    stay();
+    leaving.current = window.setTimeout(() => setConfirming(false), LEAVE_GRACE_MS);
+  };
 
   if (!confirming) {
     return (
@@ -40,7 +54,20 @@ export function SettingsInlineConfirm({
   }
 
   return (
-    <span className="settings-inline-confirm" role="group" aria-label={hint}>
+    <span
+      ref={group}
+      className="settings-inline-confirm"
+      role="group"
+      aria-label={hint}
+      onPointerEnter={stay}
+      onPointerLeave={leave}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setConfirming(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setConfirming(false);
+      }}
+    >
       <SettingsLinkButton onClick={() => setConfirming(false)}>{cancelLabel ?? common.cancel}</SettingsLinkButton>
       <SettingsLinkButton
         tone="danger"

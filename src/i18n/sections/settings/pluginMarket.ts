@@ -137,6 +137,41 @@ export type SettingsPluginMarketText = {
     retry: string;
     close: string;
   };
+  actions: {
+    chip: string;
+    hint: string;
+    count: (count: number) => string;
+    empty: string;
+    noMatch: string;
+    official: string;
+    by: (github: string) => string;
+    installed: string;
+    other: string;
+    off: string;
+    revoked: string;
+    blocked: string;
+    update: (version: string) => string;
+    fresh: string;
+    install: string;
+    open: string;
+    kicker: string;
+    loading: string;
+    loadFailed: string;
+    retry: string;
+    steps: string;
+    surfaces: string;
+    versions: string;
+    version: (version: string) => string;
+    urgent: string;
+    replaceOther: string;
+    revokedBody: (reason: string) => string;
+    freshBody: string;
+    actionsOff: string;
+    uninstall: string;
+    installing: string;
+    installedNote: string;
+    close: string;
+  };
 };
 
 export const zhCN: SettingsPluginMarketText = {
@@ -309,6 +344,41 @@ export const zhCN: SettingsPluginMarketText = {
     retry: "重试没装上的",
     close: "完成",
   },
+  actions: {
+    chip: "动作",
+    hint: "动作是几步固定的操作：拿选中的文字去搜、存成待办、问 AI。装之前每一步都能看到，市场审过才上架。",
+    count: (count) => `共 ${count} 个动作`,
+    empty: "市场里还没有动作",
+    noMatch: "没有找到相关的动作",
+    official: "官方",
+    by: (github) => `@${github} 发布`,
+    installed: "已安装",
+    other: "已有同名动作",
+    off: "已关闭",
+    revoked: "已被市场撤销",
+    blocked: "要先更新浮屿",
+    update: (version) => `可更新到 ${version}`,
+    fresh: "刚发布",
+    install: "安装",
+    open: "详情",
+    kicker: "市场里的动作",
+    loading: "正在读取动作文件…",
+    loadFailed: "动作文件没读到",
+    retry: "重试",
+    steps: "步骤（只读）",
+    surfaces: "出现在",
+    versions: "版本",
+    version: (version) => `版本 ${version}`,
+    urgent: "安全更新",
+    replaceOther: "你已经有一个同名动作（来自文件或链接），安装后换成市场审过的这一版。",
+    revokedBody: (reason) => `市场撤销了这个版本：${reason}。它已经停用，等作者发新版或市场撤回撤销。`,
+    freshBody: "这个版本发布还不到 3 天，自动更新会再等等；现在装就是跳过等待。",
+    actionsOff: "「动作」功能关着，打开后才能安装。",
+    uninstall: "卸载",
+    installing: "正在安装…",
+    installedNote: "装好了，在「动作」页里能改快捷键、关掉或卸载。市场发新版会自动更新。",
+    close: "关闭",
+  },
 };
 
 export const en: SettingsPluginMarketText = {
@@ -480,5 +550,40 @@ export const en: SettingsPluginMarketText = {
     installedResult: (count) => (count === 1 ? "Installed 1 plugin. It is on the plugin page." : `Installed ${count} plugins. They are on the plugin page.`),
     retry: "Retry what failed",
     close: "Done",
+  },
+  actions: {
+    chip: "Actions",
+    hint: "An action is a few fixed steps: search the selected text, save it as a to-do, ask AI. You can read every step before installing, and the market reviews each one.",
+    count: (count) => (count === 1 ? "1 action" : `${count} actions`),
+    empty: "No actions in the market yet",
+    noMatch: "No matching actions",
+    official: "Official",
+    by: (github) => `by @${github}`,
+    installed: "Installed",
+    other: "You have one with this id",
+    off: "Turned off",
+    revoked: "Revoked by the market",
+    blocked: "Needs a newer Fuyu",
+    update: (version) => `Update to ${version}`,
+    fresh: "Just listed",
+    install: "Install",
+    open: "Details",
+    kicker: "Action in the market",
+    loading: "Reading the action file…",
+    loadFailed: "Could not read the action file",
+    retry: "Retry",
+    steps: "Steps (read-only)",
+    surfaces: "Shows up in",
+    versions: "Versions",
+    version: (version) => `Version ${version}`,
+    urgent: "Security fix",
+    replaceOther: "You already have an action with this id (from a file or link). Installing swaps it for the reviewed market version.",
+    revokedBody: (reason) => `The market revoked this version: ${reason}. It is turned off until the author lists a new version or the market lifts the revocation.`,
+    freshBody: "This version was listed less than 3 days ago, so automatic updates still wait. Installing now skips the wait.",
+    actionsOff: "The Actions feature is off. Turn it on to install actions.",
+    uninstall: "Uninstall",
+    installing: "Installing…",
+    installedNote: "Installed. Change its shortcut, turn it off or uninstall it on the Actions page. New market versions update it on their own.",
+    close: "Close",
   },
 };

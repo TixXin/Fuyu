@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { CitySearch } from "./citySearch.tsx";
 import {
   dateText,
@@ -13,6 +13,7 @@ import {
   zoneInfo,
 } from "./clock.ts";
 import { GlobeIcon, MoonIcon, PlusIcon, SunIcon, XIcon } from "./icons.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { MAX_CITIES, METHODS, TOPICS, cityLabel, primaryCity, type WorldCity, type WorldClockSettings, type WorldClockSnapshot } from "./model.ts";
 import { PAGE_TITLE, lang, text } from "./text.ts";
 import { useNow, useWorldClock } from "./useWorldClock.ts";
@@ -69,7 +70,10 @@ function ClockRow({ row, now, settings, onRemove }: { row: Row; now: number; set
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function WorldClockPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = useWorldClock(ctx);
     const { settings } = state;
     const now = useNow(settings.showSeconds);
@@ -108,6 +112,7 @@ export default function apply(ctx: Context) {
   }
 
   function WorldClockCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useWorldClock(ctx);
     const { settings } = state;
     const now = useNow(settings.showSeconds);

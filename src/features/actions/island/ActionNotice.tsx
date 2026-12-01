@@ -1,6 +1,6 @@
-import { CircleAlert, ClipboardPaste, Copy, ListPlus, Settings2, Square, X, Zap } from "lucide-react";
+import { Check, CircleAlert, ClipboardPaste, Copy, ListPlus, Settings2, Square, X, Zap } from "lucide-react";
 import { AiSourceBadge } from "../../../components/ai-source/AiSourceBadge";
-import { useTranslation } from "../../../i18n";
+import { useTranslation, type Translations } from "../../../i18n";
 import { failureText, noteLabel, type SettingsTarget } from "./ActionResultCard";
 import { firstLine, type ActionCard } from "./runModel.ts";
 import type { ActionRunning } from "./useActionRuns.ts";
@@ -20,6 +20,11 @@ export type ActionNoticeProps = {
 
 const ICONS = { copy: Copy, paste: ClipboardPaste, todo: ListPlus } as const;
 
+export function noticeLine(running: ActionRunning | null, card: ActionCard | null, t: Translations["actions"]): string | null {
+  if (card) return card.kind === "failed" ? `${t.error.title(card.title)} · ${failureText(card, t).why}` : firstLine(card.text);
+  return running ? t.running(running.title) : null;
+}
+
 export function ActionNotice({ running, card, onOpen, hold, release }: ActionNoticeProps) {
   const t = useTranslation().actions;
   if (!card && running) {
@@ -33,7 +38,7 @@ export function ActionNotice({ running, card, onOpen, hold, release }: ActionNot
   }
   if (!card) return null;
   const failed = card.kind === "failed";
-  const text = failed ? `${t.error.title(card.title)} · ${failureText(card, t).why}` : firstLine(card.text);
+  const text = noticeLine(running, card, t);
   return (
     <span className="action-notice" role={failed ? "alert" : "status"} data-state={card.kind} onPointerEnter={hold} onPointerLeave={release}>
       {failed ? <CircleAlert className="action-notice__icon action-notice__icon--alert" size={14} strokeWidth={2} aria-hidden="true" /> : <Zap className="action-notice__icon" size={14} strokeWidth={2} aria-hidden="true" />}
@@ -66,7 +71,7 @@ export function ActionNoticeActions({ running, card, onCancel, onClose, onSettin
   return (
     <span className="action-notice__actions" onPointerEnter={hold} onPointerLeave={release}>
       {card.kind === "done" && card.buttons.map((button) => {
-        const Icon = ICONS[button];
+        const Icon = note?.button !== button ? ICONS[button] : note.ok ? Check : CircleAlert;
         const label = noteLabel(button, note, t);
         return (
           <button key={button} type="button" className="action-notice__action" data-button={button} data-done={note?.button === button ? String(note.ok) : undefined} aria-label={label} title={label} onClick={stop(() => press(button))}>

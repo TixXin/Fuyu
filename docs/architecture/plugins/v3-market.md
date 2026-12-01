@@ -161,6 +161,66 @@
 - `installBundle({ id })` → `{ id, installed: [{ name, version }], failed: [{ name, code, message }] }`，只应答设置窗口。按清单顺序逐个安装 `available` 的成员，装着的不动，前面的成员作为依赖顺带装上的也跳过；一个失败不影响其余的，已经装上的留着，再调一次只装还没装上的。装上至少一个之后插件只重新加载一次。套装不存在回 `not-found`，参数不对回 `bad-params`。
 - 没审核的、作者密钥变了的版本没有能直接装的候选，在套装里算 `unavailable`，不会被一键装上。
 
+### 动作：`actions`
+
+索引顶层可以有 `actions`（E84.6，2026-12-01 起），列出市场上的「动作」（`.fuyu-action.json`，格式见 [actions.md](actions.md)）。没有这个字段的索引和这之前的岛屿都不受影响：旧岛屿忽略它。
+
+```json
+"actions": [
+  {
+    "id": "@someone/summarize-to-todo",
+    "publisher": { "github": "someone", "official": false },
+    "firstPublishedAt": "2027-03-10T00:00:00Z",
+    "versions": [
+      {
+        "version": "1.0.0",
+        "url": "https://raw.githubusercontent.com/TixXin/fuyu-plugins/<提交>/actions/someone/summarize-to-todo.fuyu-action.json",
+        "sha256": "…",
+        "size": 912,
+        "engines": { "fuyu": ">=0.8.0" },
+        "risk": "medium",
+        "title": { "zh-CN": "总结成待办", "en": "Summarize to to-do" },
+        "description": { "zh-CN": "…", "en": "…" },
+        "icon": "list-plus",
+        "publishedAt": "2027-03-10T00:00:00Z",
+        "reviewedAt": "2027-03-10T00:00:00Z"
+      }
+    ]
+  }
+]
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | `@<GitHub 用户，小写>/<名字>`，规则同插件名；`@fuyu/*` 是官方动作 |
+| `publisher` | 是 | 同插件；非官方的 `github` 要和 `id` 的作用域一致（不分大小写） |
+| `firstPublishedAt` | 否 | 第一次上架的时间，市场页「新上架」用 |
+| `versions[].url` | 是 | https，指向**钉在某个提交上**的动作文件（`raw.githubusercontent.com/TixXin/fuyu-plugins/<提交>/actions/…`），所以上架后的版本内容不会再变；路径以 `.fuyu-action.json` 结尾 |
+| `sha256`、`size` | 是 | 文件的 SHA-256 和字节数（最多 64 KB）。动作文件必须是两格缩进、结尾一个换行的 JSON（市场 CI 查），所以岛上把文件重新写一遍后哈希仍然一样，可以用它认出「这是市场上的哪个版本」 |
+| `engines.fuyu` | 是 | 从文件里抄出来 |
+| `risk` | 是 | `none`、`low`、`medium`、`high`，市场 CI 用 `checkAction` 推出来；岛装之前自己再推一遍，对不上就拒装 |
+| `title`、`description` | 是 | 中英文都要有，从文件里抄出来，给市场页的卡片用 |
+| `icon`、`keywords`、`platforms` | 否 | 从文件里抄出来；没有 `platforms` 表示两个系统都能用 |
+| `publishedAt`、`reviewedAt` | 是 | 进 `main` 的时间和审核时间；3 天冷静期从 `publishedAt` 算 |
+| `urgent` | 否 | 同插件，跳过冷静期 |
+
+- 文件内容（步骤）不进索引。详情页和安装时按 `url` 下载（走和插件一样的源和镜像），先比 SHA-256，再用 `checkActionText(text, { kind: "market" })` 校验，`id`、`version`、`risk` 要和索引一致。
+- 选版本用 `selectActionVersions`：就是 `selectVersions`，没写 `platforms` 当成两个系统都行，撤销看 `revoked.v3.json` 的 `actions`。
+- 格式由 `validateIndex` 校验（`packages/plugin-market/src/actionIndex.mjs`）。
+- 市场 CI 的审核分档用同一个包里的 `reviewActionText(text, { previousText, expectedId })`：返回 `tier`（`green` / `yellow` / `red`）和每条理由（`code` 加中英文）。红：校验不过（`invalid`，包括域名不写死）、不是两格缩进的 JSON（`not-canonical`）、`id` 和文件位置对不上（`id-mismatch`，位置由 `actionIdOfPath` 算）、版本号不比上一版新（`not-newer`）、带 `run` 步骤（`run`，第一版市场不收；以后有别的高风险步骤记成 `high`）、给了 `previousText` 却读不出或校验不过（`previous-unreadable`，这时不当成第一次上架）。黄：有中风险步骤（`medium`）、第一次上架（`first`，即没给 `previousText`）、比上一版多了域名、插件、密钥或 AI（`new-domains`、`new-plugins`、`new-secrets`、`new-ai`）。都没有是绿。
+
+宿主怎么用（`src/features/updater/host/marketActions.mjs`）：
+
+- 动作文件仍由内置插件 `actions` 存（`actions/v1`），市场只负责下载、校验和选版本：装、更新都是 `actions/v1.save({ doc, from: "market" })`，卸载是 `actions/v1.remove`。`actions` 插件关着时这些都回 `actions-off`，快照里 `actionsAvailable: false`。
+- **认出装的是市场上的哪个版本**：把本机的动作文件按 `canonicalActionText` 重新写一遍算 SHA-256，和索引里各版本的比；对上的是 `installed: "market"`，同 id 对不上的（从文件导入的、别的电脑同步来又改过的）是 `"other"`。不用额外记「从市场装过」，文件跟着备份同步到别的电脑后照样认得出来。
+- `catalog` / `refresh` / `autoUpdate` 的快照多 `actions: MarketCatalogAction[]`（`{ id, official, publisher, title, description, icon, keywords, platforms, risk, firstPublishedAt, latestVersion, installed, installedVersion, enabled, candidate, blocked, revoked }`，`candidate` 是没装时能装的、装了时能更新到的版本：`{ version, risk, publishedAt, fresh, warned, urgent }`）和 `actionsAvailable`。
+- `actionDetails({ id, version? })`：下载那个版本的文件（缓存在市场数据目录的 `actions/<sha256>.json`），返回上面的字段加 `version`、`doc`、`summary`、`warnings`、`versions`。不带 `version` 时取 `candidate`，没有就取装着的、再没有取最新的。
+- `installAction({ id, version? })` → `{ id, version, summary }`：装和更新是同一个方法；不带 `version` 时按选版本规则挑（冷静期内的新版本也能手动装）。下载后先比 SHA-256，再 `checkActionText(text, { kind: "market" })`，文件里的 `id`、`version` 和推出来的 `risk` 要和索引一致，不一致回 `bad-hash` 或 `invalid`。会替换同 id 的导入版本，并去掉「未经审核」的标记。
+- `uninstallAction({ id })` → `{ id, removed }`。`installAction`、`uninstallAction` 只应答设置窗口（`SETTINGS_ONLY_METHODS`）。
+- **自动更新**：`refresh` 和 `autoUpdate` 里，`installed: "market"` 的动作有 `autoUpdate` 候选（过了 3 天冷静期、没被警告）就静默装上，和插件的一起记进 `autoUpdated`（`name` 是动作 id）。新版本多了域名、插件或 AI 时，执行器第一次运行前会再问一次（[actions.md](actions.md) 第十八节），所以更新本身不用先问。
+- **撤销**：每次刷新后，对所有 `@作用域/名字` 的动作（不论是不是市场版本）按当前文件的 `version` 查 `actionRevocationOf`：`disable` 的调 `actions/v1.setRevoked({ id, revoked: { version, reason } })`，收回或换到没被撤销的版本后调 `setRevoked({ id, revoked: null })`。被撤销的动作不进剪贴板、快捷键和别的入口，`run` 回 `revoked`（设置页试运行也不行），`setEnabled({ enabled: true })` 回 `revoked`；标记记在 `actions` 插件本机的 `state.json`，不进同步。`warn` 只在市场页提示。
+- 只装了动作、没装插件时，`updater` 也照样定时刷新市场（启动后 30 秒一次，之后每 6 小时）。
+
 ## `revoked.v3.json`
 
 ```json
@@ -185,7 +245,8 @@
 | `name`、`version` | 插件名和版本；`"*"` 是所有版本 |
 | `level` | `warn`：提示原因，有修复版时优先推；`disable`：停掉这个版本、不能再启用，数据保留，用户可以卸载或换到没被撤销的版本。不再有第 2 版的 `uninstall` |
 | `reason` | 中英文原因，公开显示 |
-| `withdrawn[]` | 收回一条撤销：`id` 必须是本文件 `entries` 里的。收回后再也不会生效；要重新撤销就用新编号 |
+| `withdrawn[]` | 收回一条撤销：`id` 必须是本文件 `entries` 或 `actions` 里的。收回后再也不会生效；要重新撤销就用新编号 |
+| `actions[]` | 可选（E84.6 起），撤销市场上的动作，字段和 `entries` 一样，`name` 写动作的 `id`。编号和 `entries` 的一起算，不能重复。旧岛屿忽略它。`disable` 的动作在岛上标「已被市场撤销」，停用、不能再打开，可以卸载或等新版本 |
 
 ## 客户端的判断规则
 
@@ -204,10 +265,10 @@
 
 ### 撤销合并：`mergeRevoked`、`revocationOf`
 
-- 本机保存 `{ serial, entries, withdrawn }`。新名单的 `serial` 比保存的小就不合并。
+- 本机保存 `{ serial, entries, withdrawn }`，有动作的撤销时多一个 `actions`。新名单的 `serial` 比保存的小就不合并。
 - 只增：新名单里没有的旧条目照样保留，所以旧的缓存副本、暂时取不到都不会让撤销失效。新条目按编号加进来，已有编号不变。
 - 收回也只增：`withdrawn` 里的编号加进保存的收回列表，之后这条撤销不再生效。收回和撤销在同一个文件里，只有撤销密钥能签。
-- `revocationOf(状态, 名字, 版本)` 返回生效的条目和最高的级别（`disable` 高于 `warn`），没有就是 `null`。
+- `revocationOf(状态, 名字, 版本)` 返回生效的条目和最高的级别（`disable` 高于 `warn`），没有就是 `null`。动作用 `actionRevocationOf(状态, id, 版本)`，只看 `actions`。
 
 ### 选版本：`selectVersions`
 

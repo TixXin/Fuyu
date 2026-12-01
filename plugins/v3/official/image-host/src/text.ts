@@ -1,4 +1,4 @@
-import { currentLocale, type Locale } from "./locale.ts";
+import { currentLocale, onLocaleChange, type Locale } from "./locale.ts";
 import type { ErrorInfo } from "./model.ts";
 
 const en = {
@@ -117,7 +117,11 @@ export type HostText = typeof en;
 
 export const textFor = (locale: Locale): HostText => (locale === "zh-CN" ? zhCN : en);
 
-export const text = textFor(currentLocale());
+export let text = textFor(currentLocale());
+
+onLocaleChange(() => {
+  text = textFor(currentLocale());
+});
 
 export function failureText(error: ErrorInfo, text: HostText): string {
   switch (error.reason) {

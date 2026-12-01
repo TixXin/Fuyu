@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   EMPTY_STATE,
   METHODS,
@@ -14,16 +14,14 @@ import {
   type KeyName,
   type Missing,
 } from "./model.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { failureText, text } from "./text.ts";
 import "./styles.css";
 
 type Patch = (patch: Partial<HostConfig>) => Promise<HostConfig>;
 
-const MISSING_TEXT: Record<Missing, string> = {
-  endpoint: text.missingEndpoint,
-  bucket: text.missingBucket,
-  keys: text.missingKeys,
-};
+const missingText = (item: Missing): string =>
+  ({ endpoint: text.missingEndpoint, bucket: text.missingBucket, keys: text.missingKeys })[item];
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const clockOf = (at: number) => {
@@ -112,7 +110,7 @@ function Status({ state }: { state: HostState }) {
   return (
     <div className="fuyu-image-host__card">
       <p className="fuyu-image-host__summary">
-        {state.missing.length === 0 ? text.ready : `${text.missing}${state.missing.map((item) => MISSING_TEXT[item]).join(" · ")}`}
+        {state.missing.length === 0 ? text.ready : `${text.missing}${state.missing.map(missingText).join(" · ")}`}
       </p>
       {state.last && (
         <div className="fuyu-image-host__last">
@@ -126,7 +124,10 @@ function Status({ state }: { state: HostState }) {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function ImageHostSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const [state, setState] = useState<HostState>(EMPTY_STATE);
 
     const take = useCallback((next: HostState) => setState((prev) => (next.at >= prev.at ? next : prev)), []);

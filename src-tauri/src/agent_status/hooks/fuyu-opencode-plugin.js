@@ -6,6 +6,7 @@ const FUYU_DIR = "__FUYU_DIR__";
 const NOTES_DIR = join(FUYU_DIR, "agent-notifications");
 const CONFIG_FILE = join(FUYU_DIR, "agent-approval.json");
 const ROUTE = "/opencode/permission";
+const QUESTION_ROUTE = "/opencode/question";
 const WAIT_MS = 140000;
 const REPLIES = new Set(["once", "always", "reject"]);
 const open = new Map();
@@ -22,11 +23,11 @@ function noteFile(id) {
   return join(NOTES_DIR, `opencode-plugin-${String(id).replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
 }
 
-async function note(request) {
+async function note(request, waiting = { hook_event_name: "PermissionRequest" }) {
   try {
     if (!(await fuyuDirExists())) return;
     await mkdir(NOTES_DIR, { recursive: true });
-    await writeFile(noteFile(request.id), JSON.stringify({ hook_event_name: "PermissionRequest", session_id: request.sessionID }));
+    await writeFile(noteFile(request.id), JSON.stringify({ ...waiting, session_id: request.sessionID }));
   } catch {}
 }
 
@@ -56,6 +57,12 @@ function normalize(type, props) {
   };
 }
 
+function normalizeQuestion(props) {
+  if (!props || typeof props.id !== "string" || typeof props.sessionID !== "string") return null;
+  if (!Array.isArray(props.questions) || props.questions.length === 0) return null;
+  return { id: props.id, sessionID: props.sessionID, questions: props.questions };
+}
+
 async function readEndpoint(file) {
   try {
     const config = JSON.parse((await readFile(file, "utf8")).replace(/^﻿/, ""));
@@ -77,21 +84,21 @@ async function endpoint() {
   return configs.length ? configs : null;
 }
 
-async function post(configs, body, signal) {
+async function post(configs, body, signal, route = ROUTE) {
   for (const config of configs) {
-    const result = await postTo(config, body, signal);
+    const result = await postTo(config, body, signal, route);
     if (result.reached || signal?.aborted) return result.answer;
   }
   return null;
 }
 
-function postTo(config, body, signal) {
+function postTo(config, body, signal, route) {
   return new Promise((resolve) => {
     const req = httpRequest(
       {
         host: "127.0.0.1",
         port: config.port,
-        path: ROUTE,
+        path: route,
         method: "POST",
         signal,
         timeout: WAIT_MS,
@@ -147,6 +154,44 @@ async function reply(client, request, answer) {
   } catch {}
 }
 
+async function answerQuestion(client, request, answers) {
+  const raw = client?._client;
+  if (!raw || typeof raw.post !== "function") return;
+  try {
+    await raw.post({
+      url: "/question/{requestID}/reply",
+      path: { requestID: request.id },
+      body: { answers },
+      headers: { "Content-Type": "application/json" },
+    });
+  } catch {}
+}
+
+function isAnswers(value, count) {
+  return (
+    Array.isArray(value) &&
+    value.length === count &&
+    value.every((answer) => Array.isArray(answer) && answer.length > 0 && answer.every((label) => typeof label === "string"))
+  );
+}
+
+async function ask(client, request, directory, controller) {
+  const config = await endpoint();
+  if (!config || controller.signal.aborted) return;
+  const answer = await post(config, JSON.stringify({ ...request, cwd: directory }), controller.signal, QUESTION_ROUTE);
+  if (controller.signal.aborted || !open.has(request.id)) return;
+  if (!answer || !isAnswers(answer.answers, request.questions.length)) return;
+  await answerQuestion(client, request, answer.answers);
+  settle(request.id);
+}
+
+function track(request) {
+  if (!request || open.has(request.id)) return null;
+  const controller = new AbortController();
+  open.set(request.id, { controller, sessionID: request.sessionID });
+  return controller;
+}
+
 function settle(id) {
   const entry = open.get(id);
   if (!entry) return;
@@ -174,14 +219,23 @@ async function server({ client, directory }) {
         case "permission.asked":
         case "permission.updated": {
           const request = normalize(event.type, props);
-          if (!request || open.has(request.id)) return;
-          const controller = new AbortController();
-          open.set(request.id, { controller, sessionID: request.sessionID });
+          const controller = track(request);
+          if (!controller) return;
           await note(request);
           decide(client, request, directory, controller).catch(() => {});
           return;
         }
+        case "question.asked": {
+          const request = normalizeQuestion(props);
+          const controller = track(request);
+          if (!controller) return;
+          await note(request, { hook_event_name: "Notification", notification_type: "ask_user_question" });
+          ask(client, request, directory, controller).catch(() => {});
+          return;
+        }
         case "permission.replied":
+        case "question.replied":
+        case "question.rejected":
           settle(props?.requestID ?? props?.permissionID);
           return;
         case "session.idle":

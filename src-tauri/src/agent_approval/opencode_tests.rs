@@ -232,3 +232,47 @@ fn reads_what_the_1x_plugin_sends_and_answers_in_its_words() {
     assert_eq!(answer(Some(Decision::Terminal), None), json!({}));
     assert_eq!(answer(None, None), json!({}));
 }
+
+#[test]
+fn shows_a_plugin_question_as_a_question_card_and_answers_with_labels_in_order() {
+    use crate::agent_approval::decision::{question_reply, route, Answers, Kind};
+    assert_eq!(route("/opencode/question"), Some((Agent::Opencode, Kind::Question)));
+    assert_eq!(route("/mimo/question"), Some((Agent::Mimo, Kind::Question)));
+    assert_eq!(route("/claude/ask-user-question"), Some((Agent::ClaudeCode, Kind::Question)));
+    let body = json!({
+        "id": "que_1",
+        "sessionID": "ses_1",
+        "cwd": "/work/app",
+        "questions": [
+            { "question": "Which database?", "header": "DB", "options": [{ "label": "Postgres", "description": "relational" }, { "label": "SQLite", "description": "file" }] },
+            { "question": "Which checks?", "header": "CI", "multiple": true, "options": [{ "label": "lint", "description": "" }, { "label": "test", "description": "" }, { "label": "build", "description": "" }] },
+            { "question": "Anything else?", "header": "Notes", "options": [] },
+        ],
+    });
+    let input = HookInput::parse_request(Agent::Opencode, Kind::Question, body.to_string().as_bytes()).unwrap();
+    assert_eq!(input.session_id, "ses_1");
+    assert_eq!(input.cwd.as_deref(), Some("/work/app"));
+    assert!(input.is_question());
+    assert_eq!(input.tool_input["questions"][0]["options"][1], json!({ "label": "SQLite", "description": "file" }));
+    assert_eq!(input.tool_input["questions"][0]["multiSelect"], false);
+    assert_eq!(input.tool_input["questions"][1]["multiSelect"], true);
+    assert!(HookInput::parse_request(Agent::Mimo, Kind::Question, br#"{"id":"que_2","sessionID":"ses_1","questions":[]}"#).is_err());
+    assert!(HookInput::parse_request(Agent::Opencode, Kind::Question, br#"{"id":"que_2","questions":[{"question":"Why?"}]}"#).is_err());
+
+    let answers: Answers = [
+        ("Which database?".to_string(), "SQLite".to_string()),
+        ("Which checks?".to_string(), "lint, build".to_string()),
+        ("Anything else?".to_string(), "keep the old schema, please".to_string()),
+    ]
+    .into();
+    let reply: Value = serde_json::from_str(&question_reply(Agent::Opencode, Some(&answers), &input.tool_input)).unwrap();
+    assert_eq!(reply, json!({ "answers": [["SQLite"], ["lint", "build"], ["keep the old schema, please"]] }));
+
+    let mut partial = answers.clone();
+    partial.remove("Which checks?");
+    assert_eq!(question_reply(Agent::Mimo, Some(&partial), &input.tool_input), "{}");
+    assert_eq!(question_reply(Agent::Opencode, None, &input.tool_input), "{}");
+    let typed: Answers = [("Which checks?".to_string(), "lint, deploy".to_string())].into();
+    let one = json!({ "questions": [input.tool_input["questions"][1].clone()] });
+    assert_eq!(serde_json::from_str::<Value>(&question_reply(Agent::Opencode, Some(&typed), &one)).unwrap(), json!({ "answers": [["lint, deploy"]] }));
+}

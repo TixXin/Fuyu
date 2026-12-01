@@ -73,8 +73,8 @@ export function ActionResultCard({ card, onClose, onSettings }: ActionResultCard
             const Icon = BUTTON_ICONS[button];
             const label = noteLabel(button, note, t);
             return (
-              <button key={button} type="button" className="action-prompt__button" data-button={button} onClick={() => press(button)}>
-                <Icon size={13} strokeWidth={2} aria-hidden="true" />
+              <button key={button} type="button" className="action-prompt__button" data-button={button} data-done={note?.button === button ? String(note.ok) : undefined} onClick={() => press(button)}>
+                {note?.button === button && !note.ok ? <CircleAlert size={13} strokeWidth={2} aria-hidden="true" /> : <Icon size={13} strokeWidth={2} aria-hidden="true" />}
                 <span>{label}</span>
               </button>
             );

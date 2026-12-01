@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { actionsV1 } from "../../../../packages/plugin-services/src/services/actions.mjs";
 import { provideMarketService } from "./market.mjs";
 import { readInstalledPackages } from "./marketStore.mjs";
 
@@ -18,6 +19,7 @@ export function apply(ctx, options = {}) {
 
   let stopStartup = null;
   let stopInterval = null;
+  let armed = false;
 
   const clearPolling = () => {
     if (stopStartup) {
@@ -33,11 +35,12 @@ export function apply(ctx, options = {}) {
   };
 
   const syncPolling = (armStartup) => {
-    if (readInstalledPackages(pluginsDir).length === 0) {
+    if (readInstalledPackages(pluginsDir).length === 0 && !market.hasActions()) {
       clearPolling();
       return;
     }
-    if (armStartup && !stopStartup && typeof ctx?.setTimeout === "function") {
+    if (armStartup && !armed && !stopStartup && typeof ctx?.setTimeout === "function") {
+      armed = true;
       const delayMs = typeof safeOptions.startupDelayMs === "number" ? safeOptions.startupDelayMs : STARTUP_REFRESH_DELAY_MS;
       stopStartup = ctx.setTimeout(() => {
         stopStartup = null;
@@ -51,6 +54,9 @@ export function apply(ctx, options = {}) {
   };
 
   syncPolling(true);
+  const recheckActions = () => void market.checkActions().then(() => syncPolling(true));
+  recheckActions();
+  if (typeof ctx?.services?.get === "function") ctx.services.get(actionsV1).on("changed", recheckActions);
   const off = market.subscribe(() => syncPolling(false));
   if (typeof ctx?.effect === "function") ctx.effect(() => off, "updater.market.polling");
 }

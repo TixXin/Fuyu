@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { ShortcutKeys } from "../../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../../components/controls/ShortcutProblemLine";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useIslandExpandShortcutProblem } from "../../../lib/island-expand/useIslandExpandShortcutProblem";
 import { useIslandLayerShortcutProblem } from "../../../lib/island-layer/useIslandLayerShortcutProblem";
@@ -62,8 +63,8 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
     apply(target, captured);
   };
 
-  const formatProblem = (problem: "invalid" | "taken" | null) =>
-    problem === "invalid" && isMacOS ? text.shortcutInvalidMac : problem ? text.shortcutProblem[problem] : null;
+  const invalidText = (problem: "invalid" | "taken" | null) =>
+    problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null;
 
   const rows: {
     target: IslandShortcutTarget;
@@ -71,26 +72,29 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
     hint: string;
     shortcut: string;
     error: string | null;
+    problem: "invalid" | "taken" | null;
   }[] = [
     {
       target: "expand",
       label: text.islandExpandToggle,
       hint: text.islandExpandHint,
       shortcut: settings.islandExpandShortcut,
-      error: conflicts.expand ?? formatProblem(expandProblem),
+      error: conflicts.expand ?? invalidText(expandProblem),
+      problem: expandProblem,
     },
     {
       target: "layer",
       label: text.islandLayerToggle,
       hint: isMacOS ? text.islandLayerHintMac : text.islandLayerHint,
       shortcut: settings.islandLayerShortcut,
-      error: conflicts.layer ?? formatProblem(layerProblem),
+      error: conflicts.layer ?? invalidText(layerProblem),
+      problem: layerProblem,
     },
   ];
 
   return (
     <SettingsGroup title={text.islandLayerTitle}>
-      {rows.map(({ target, label, hint, shortcut, error }) => (
+      {rows.map(({ target, label, hint, shortcut, error, problem }) => (
         <div className="shortcut-row" key={target}>
           <div className="shortcut-control">
             <div className="shortcut-control__meta">
@@ -115,7 +119,7 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
             </div>
           </div>
           <p className="shortcut-control__note">{hint}</p>
-          {error && <p className="shortcut-control__error" role="alert">{error}</p>}
+          <ShortcutProblemLine message={error} taken={problem === "taken" ? shortcut : null} />
         </div>
       ))}
     </SettingsGroup>

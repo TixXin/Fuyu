@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/file-search",
-  "version": "1.2.0",
+  "version": "1.3.1",
   "type": "module",
   "description": "Press a shortcut and search every file on your computer by name: Everything on Windows, Spotlight on macOS.",
   "keywords": [

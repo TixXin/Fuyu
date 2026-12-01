@@ -7,7 +7,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) const PLUGIN_MARKET_INSTALL_EVENT: &str = "plugin-market-install-requested";
-const SCHEME: &str = "fuyu";
+pub(super) const SCHEME: &str = "fuyu";
 const MAX_LINK_LENGTH: usize = 512;
 const MAX_PLUGIN_NAME_LENGTH: usize = 214;
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
@@ -66,6 +66,10 @@ pub(crate) fn parse_market_install_link(link: &str) -> Option<String> {
     if parts.next().is_some() || !authority.eq_ignore_ascii_case("market") || !action.eq_ignore_ascii_case("install") {
         return None;
     }
+    package_name(raw_scope, name)
+}
+
+pub(super) fn package_name(raw_scope: &str, name: &str) -> Option<String> {
     let scope = raw_scope.strip_prefix('@').unwrap_or(raw_scope);
     if !is_valid_part(scope) || !is_valid_part(name) {
         return None;
@@ -83,10 +87,14 @@ where
 }
 
 #[cfg(target_os = "macos")]
+pub(super) fn is_cold_start() -> bool {
+    STARTED_AT.get().is_some_and(|at| at.elapsed() < COLD_START_WINDOW)
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn open_opened_urls(app: &AppHandle, urls: &[tauri::Url]) {
     if let Some(plugin) = urls.iter().find_map(|url| parse_market_install_link(url.as_str())) {
-        let cold_start = STARTED_AT.get().is_some_and(|at| at.elapsed() < COLD_START_WINDOW);
-        open(app, plugin, cold_start);
+        open(app, plugin, is_cold_start());
     }
 }
 
@@ -97,24 +105,28 @@ pub(crate) fn open(app: &AppHandle, plugin_name: String, cold_start: bool) {
         if cold_start {
             thread::sleep(COLD_START_DELAY);
         }
-        let _ = crate::island::show_island(&app);
-        let focus_script = r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "pluginMarket", requestedAt: Date.now() }))"#;
-        if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
-            let _ = settings.eval(focus_script);
-        } else if let Ok(window) = crate::island::main_window(&app) {
-            if let Err(error) = window.eval(focus_script) {
-                eprintln!("failed to ask settings for the pluginMarket page: {error}");
-            }
-        }
-        if let Err(error) = crate::settings_window::open(&app) {
-            eprintln!("could not open settings window for market link: {error}");
-            return;
-        }
-        let _ = app.emit_to(crate::settings_window::WINDOW_LABEL, PLUGIN_MARKET_INSTALL_EVENT, ());
+        reveal_settings(&app, "pluginMarket", PLUGIN_MARKET_INSTALL_EVENT);
     });
     if let Err(error) = spawned {
         eprintln!("could not open a market link: {error}");
     }
+}
+
+pub(super) fn reveal_settings(app: &AppHandle, section: &str, event: &str) {
+    let _ = crate::island::show_island(app);
+    let focus_script = format!(r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({{ section: "{section}", requestedAt: Date.now() }}))"#);
+    if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
+        let _ = settings.eval(&focus_script);
+    } else if let Ok(window) = crate::island::main_window(app) {
+        if let Err(error) = window.eval(&focus_script) {
+            eprintln!("failed to ask settings for the {section} page: {error}");
+        }
+    }
+    if let Err(error) = crate::settings_window::open(app) {
+        eprintln!("could not open settings window for the {section} page: {error}");
+        return;
+    }
+    let _ = app.emit_to(crate::settings_window::WINDOW_LABEL, event, ());
 }
 
 #[tauri::command]

@@ -39,7 +39,7 @@ const entryOf = (doc: Doc): ActionEntry => {
   const check = checkAction(doc);
   if (!check.ok) throw Object.assign(new Error("the action is not valid"), { code: "invalid", data: { errors: check.errors } });
   const summary = check.summary as unknown as ActionSummaryInfo;
-  return { id: doc.id, doc, summary, available: true, enabled: enabled.get(doc.id) ?? true, missingSecrets: summary.secrets.length > 0 ? [...summary.secrets] : [], command: doc.keybinding ? `text:${doc.id}` : null };
+  return { id: doc.id, doc, summary, available: true, enabled: enabled.get(doc.id) ?? true, imported: null, revoked: null, missingSecrets: summary.secrets.length > 0 ? [...summary.secrets] : [], command: doc.keybinding ? `text:${doc.id}` : null };
 };
 const addDoc = (doc: Doc) => docs.set(doc.id, doc);
 addDoc({ format: 1, id: "local/ghsearch", title: { "zh-CN": "用 GitHub 搜", en: "Search GitHub" }, keybinding: "Ctrl+Alt+G", accepts: { input: "text" }, steps: [{ type: "openUrl", url: "https://github.com/search?q={{input|url}}" }] });
@@ -62,6 +62,7 @@ const provider = windowServices.provide(actionsV1, {
     return entry;
   },
   remove: ({ id }) => ({ removed: docs.delete(id) }),
+  setRevoked: ({ id }) => entryOf(docs.get(id)!),
   setEnabled: ({ id, enabled: on }) => {
     toggles.push({ id, enabled: on });
     enabled.set(id, on);
@@ -155,6 +156,14 @@ try {
   await narrow.render();
   await until(() => narrow.element.querySelector("[data-action-id='local/ghsearch']"), "the narrow list");
   check(overflowing(narrow.element).length === 0, "Narrow window: no button, tag or template overflows");
+
+  const sample = stage("sample");
+  await sample.render();
+  await until(() => sample.element.querySelector("[data-sample='timestamp']"), "the official samples");
+  check(sample.element.querySelectorAll("[data-sample]").length === 10, "New: the ten official samples are offered under the templates");
+  await click(sample.element.querySelector("[data-sample='timestamp']"));
+  await until(() => sample.element.querySelector("[data-actions-view='editor']"), "the sample in the editor");
+  check(sample.element.querySelectorAll("[data-step]").length === 6 && !sample.element.querySelector("[data-summary='invalid']"), "Picking a sample opens a copy with all its steps that passes the check");
 
   const create = stage("create");
   await create.render();

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { ShortcutResetButton } from "../../components/controls/ShortcutResetButton";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
@@ -50,11 +51,12 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
     apply(action, shortcut);
   };
 
-  const problemOf = (action: ShortcutAction) => {
-    if (conflict?.action === action) return conflict.message;
+  const problemOf = (action: ShortcutAction, value: string) => {
+    if (conflict?.action === action) return { message: conflict.message };
     const found = status.find((entry) => entry.action === action);
-    if (!found) return "";
-    return isMacOS && found.problem === "invalid" ? text.shortcutInvalidMac : text.shortcutProblem[found.problem];
+    if (!found) return {};
+    if (found.problem === "taken") return { taken: value };
+    return { message: isMacOS && found.problem === "invalid" ? text.shortcutInvalidMac : text.shortcutProblem[found.problem] };
   };
 
   const macHints: Partial<Record<ShortcutAction, string>> = { region: text.regionHintMac, text: text.textHintMac, record: text.recordHintMac };
@@ -62,7 +64,7 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
   return SHORTCUT_ACTIONS.map((action) => {
     const value = settings.shortcuts[action];
     const fallback = DEFAULT_SHORTCUTS[action];
-    const problem = problemOf(action);
+    const problem = problemOf(action, value);
     return (
       <div className="shortcut-row" key={action}>
         <div className="shortcut-control">
@@ -89,7 +91,7 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
           </div>
         </div>
         <p className="screenshot-shortcut-hint">{(isMacOS && macHints[action]) || text.actionHints[action]}</p>
-        {problem && <p className="shortcut-control__error" role="alert">{problem}</p>}
+        <ShortcutProblemLine {...problem} />
       </div>
     );
   });

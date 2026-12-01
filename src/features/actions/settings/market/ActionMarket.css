@@ -1,0 +1,80 @@
+.action-market { gap: 10px; }
+
+.action-market__intro { flex-wrap: wrap; gap: 4px 12px; }
+.action-market__intro span { color: var(--text-3, var(--color-text-muted)); }
+
+.action-market__empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.action-market-card .actions-glyph { flex: none; }
+.action-market-card .market-card__action { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.action-market-card .market-card__blocked svg { margin-right: 4px; vertical-align: -2px; }
+
+.action-market-detail { width: min(680px, 100%); }
+
+.action-market__label {
+  color: var(--text-3, var(--color-text-muted));
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.action-market__surfaces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.action-market__steps,
+.action-market__versions {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.action-market__versions ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action-market__versions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.action-market__loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+}
+
+.action-market__bad {
+  color: var(--error-text, #ff8a9a);
+  background: color-mix(in srgb, var(--error-text, #ff8a9a) 9%, transparent);
+  border-color: color-mix(in srgb, var(--error-text, #ff8a9a) 26%, transparent);
+}
+
+.action-market-detail [data-load-failed] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

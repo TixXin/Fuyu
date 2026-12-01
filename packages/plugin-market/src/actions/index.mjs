@@ -10,6 +10,7 @@ export { MAX_REGEX } from "./context.mjs";
 export { FILTERS, VARIABLES, parseTemplate, renderTemplate, renderValue, templateRefs } from "./template.mjs";
 export { OPEN_SCHEMES, WEB_SCHEMES, urlTarget } from "./urls.mjs";
 export { RISK_LEVELS, STEP_RISKS, commandLine, summarizeAction } from "./summary.mjs";
+export { REVIEW_TIERS, actionIdOfPath, actionPathOf, canonicalActionText, reviewActionText } from "./review.mjs";
 
 export function checkAction(doc, options = {}) {
   const { kind, context } = validateActionDocument(doc, options);

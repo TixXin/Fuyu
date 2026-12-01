@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { findEverythingExe, searchEverything } from "./everything.ts";
+import { esCandidates, findEverythingExe, resolveToolPaths, searchEverything, type CustomPaths } from "./everything.ts";
 import { islandApi } from "./island-api.ts";
 import {
+  IDLE_INSTALL,
   METHODS,
   TOPICS,
   backendFor,
@@ -16,11 +17,14 @@ import {
   type FileHit,
   type FileSearchSettings,
   type FileSearchState,
+  type InstallState,
   type SearchResult,
 } from "./model.ts";
 import { scanRecentFiles } from "./recent.ts";
+import { runLines } from "./runLines.ts";
 import { searchSpotlight } from "./spotlight.ts";
 import { SEARCH_LIMIT, SEARCH_TIMEOUT_MS as SOURCE_TIMEOUT_MS, SETTLE_MS, fileSearchSource, withSearchSources } from "./searchSource.ts";
+import { installTools, wingetCandidates, type InstallTarget } from "./winget.ts";
 
 export const name = "@fuyu/file-search";
 export const inject = { clients: null, commands: null, island: { required: false }, settings: { required: false } };
@@ -34,6 +38,7 @@ const RECENT_LIMIT = 8;
 const DOWNLOAD_PAGE = "https://www.voidtools.com/downloads/";
 const COMMAND_TITLE = { "zh-CN": "打开文件搜索", en: "Open File search" };
 const DEFAULT_KEYBINDING = "Ctrl+Alt+F";
+const INSTALL_OUTPUT_LINES = 20_000;
 
 function detached(command: string, args: string[]): void {
   if (process.env.FUYU_FILE_SEARCH_DRY_RUN === "1") return;
@@ -67,6 +72,9 @@ export function apply(ctx: Context) {
   const openedRecent: FileHit[] = [];
   let settings = readSettings(join(ctx.dataDir, CONFIG_FILE));
   let lastQuery = "";
+  let install: InstallState = IDLE_INSTALL;
+  let installing = false;
+  const customPaths = (): CustomPaths => ({ everything: settings.everythingPath, es: settings.esPath });
 
   const schedule = (callback: () => void, ms: number) => {
     const dispose = ctx.setTimeout(callback, ms);
@@ -109,9 +117,17 @@ export function apply(ctx: Context) {
     lastQuery: settings.rememberQuery ? lastQuery : "",
     homeDir: home,
     at: Date.now(),
+    paths: backend === "everything" ? resolveToolPaths(customPaths()) : null,
+    install,
   });
 
-  const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+  const publish = () => {
+    try {
+      ctx.clients.publish(TOPICS.state, snapshot());
+    } catch {
+      return;
+    }
+  };
 
   ctx.clients.handle(METHODS.getState, async () => snapshot());
 
@@ -128,7 +144,7 @@ export function apply(ctx: Context) {
   async function find(query: string, timeoutMs: number, limit: number): Promise<SearchResult> {
     let result: SearchResult;
     if (backend === "everything") {
-      result = await searchEverything(query, { timeoutMs, schedule }, undefined, limit);
+      result = await searchEverything(query, { timeoutMs, schedule }, undefined, limit, customPaths());
     } else if (backend === "spotlight") {
       result = await searchSpotlight(query, { timeoutMs, schedule }, { limit, scope: settings.macScope });
     } else {
@@ -170,13 +186,47 @@ export function apply(ctx: Context) {
   ));
   ctx.clients.handle(METHODS.reveal, openKnown(true));
 
-  ctx.clients.handle(METHODS.startEverything, async () => {
+  async function startEverything(): Promise<boolean> {
     if (backend !== "everything") return false;
-    const exe = findEverythingExe();
+    const exe = findEverythingExe(undefined, settings.everythingPath);
     if (!exe) return false;
     detached(exe, ["-startup"]);
     await new Promise<void>((resolve) => schedule(resolve, START_WAIT_MS));
     return true;
+  }
+
+  ctx.clients.handle(METHODS.startEverything, startEverything);
+
+  function missingTools(): InstallTarget[] {
+    const everythingExe = findEverythingExe(undefined, settings.everythingPath);
+    const hasEs = esCandidates(everythingExe, undefined, settings.esPath).length > 1;
+    const targets: InstallTarget[] = [];
+    if (!everythingExe) targets.push("everything");
+    if (!hasEs) targets.push("es");
+    return targets;
+  }
+
+  ctx.clients.handle(METHODS.install, async () => {
+    if (backend !== "everything" || installing) return install;
+    installing = true;
+    void installTools({
+      targets: missingTools(),
+      winget: wingetCandidates(process.env),
+      run: (command, args, timeoutMs) => runLines(command, args, { maxLines: INSTALL_OUTPUT_LINES, timeoutMs, schedule }),
+      start: startEverything,
+      emit: (next) => {
+        install = next;
+        publish();
+      },
+    })
+      .catch(() => {
+        install = { ...IDLE_INSTALL, phase: "failed", failure: "unknown", at: Date.now() };
+        publish();
+      })
+      .finally(() => {
+        installing = false;
+      });
+    return install;
   });
 
   ctx.clients.handle(METHODS.openDownload, async () => {

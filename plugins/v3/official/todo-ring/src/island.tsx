@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { METHODS, percentOf, type UpcomingTodo } from "./model.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useRing } from "./useRing.ts";
 import "./styles.css";
@@ -81,7 +82,10 @@ function TodoRow({
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function TodoRingPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, failed, invoke } = useRing(ctx);
     const { settings } = state;
     const [undo, setUndo] = useState<UpcomingTodo | null>(null);
@@ -179,6 +183,7 @@ export default function apply(ctx: Context) {
   }
 
   function TodoRingCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useRing(ctx);
     const { settings } = state;
     if (!settings.showInBar || state.total <= 0) return null;

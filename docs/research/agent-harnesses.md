@@ -123,7 +123,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
 | 判断会话已退出 | ◐ | 2.x 会话属于后台服务而不是 TUI，服务退出时正在跑的会话记为 `interrupted` 原因 `shutdown`，但这种情况**不写** `time_idle`，会一直像在运行；要用 `service.json` 的 pid 判断服务还在不在。1.x 没有进程登记，只能靠超时 |
 | 「等你」 | ✓ 2.x（服务在跑时），✗ 1.x | 见上面第 2 步。不开服务的 `--standalone` TUI 用的是私有服务，不写 `service.json`，看不到 |
 | 在岛上审批 | ✓ 2.x，✗ 1.x 先不做 | 2.x 用 HTTP 回复，不用挂起钩子；1.x 的 `permission.ask` 钩子能把 `output.status` 改成 `allow` / `deny`，要写插件 |
-| 在岛上回答提问 | ✗ 未调研 | 2.x 有表单（`form`）接口，没细看 |
+| 在岛上回答提问 | ◐ 1.x（2026-12-01，B100.7） | 1.x 的 `question` 工具在 TUI、桌面版默认开着，插件能收到 `question.asked`、用 `POST /question/{requestID}/reply` 回答（v1.19.6 源码），已接；2.x（`dev` 分支）把提问换成了 `form` 接口（`GET /api/form`），还没发版定型，没接 |
 | 回复标记 | ✓ | 全局提示词文件 `~/.config/opencode/AGENTS.md`（`XDG_CONFIG_HOME` 优先），改完不用重启 |
 | 用量环 | ◐ | 只有用 OpenCode Go 订阅时才有额度窗口：`GET /api/experimental/usage/limits` 返回 `rolling` / `weekly` / `monthly` 三个窗口的 `percent` 和 `resetsAt`，和用量环对得上；用自己的 API key 时只有每个会话的 token 和花费（`session_v2.cost`、`tokens_*`），没有额度 |
 | SSH 远程 | ◐ | CLI 有 linux-x64 / arm64 和 musl 版。会话在 sqlite 里，现在的 `head` / `tail` 拉取脚本拉不了，要整个 `opencode.db`（连同 `-wal`）拉回来再读，或者远端有 `sqlite3` 时在远端查好再拉；远端服务的 HTTP 接口要转发端口才能用。glibc 要求未核实 |
@@ -410,6 +410,52 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
    - （附注：`erha19/ping-island` 的 `KimiAppHookGuard.swift` [58] 发现 Kimi 桌面版内置的 `kimi-code` 内核配置在 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/config.toml`，且每次启动会被 `daimon` 重写，这是桌面版状态接入的参考线索，但同样不能做审批。）
 2. **结论**：维持现状（只亮「等你」），在 #737 回复中附上 `MoonshotAI/kimi-code` 的源码依据。
 
+## 各家能批 / 能答复查（2026-12-01 追加，issue #1333）
+
+> 日期：2026-12-01。问题：任务 B100.7 要把「只能看」的代理升级到能在岛上审批、能在岛上回答它们自己的提问工具（Claude Code 的 `AskUserQuestion` 这一类），按用户量排序，先做钩子机制确定能做到的。范围：本机装着的 Cursor 3.32.4、WorkBuddy AI（内带 CodeBuddy Code 2.176）、Grok CLI 1.0.92、Antigravity CLI（agy）、DeepSeek Harness 桌面版 0.2.2-rc.1 的安装包；Qwen Code、Qoder CLI 1.1.103（npm 包）、ZCode、TRAE、Droid、DSH、Kimi Code、opencode、Copilot CLI 的源码或文档（版本和提交见来源 [66]–[79]）。只读，没跑任何一家，**都没在真岛实测**。相关任务：B100.7。
+
+### 结论
+
+排序按公开的 star 数、下载量和媒体口径粗排，只作先后参考。「能看」指会话列表、状态灯、等你，十八家都有（opencode、MiMo 没有状态灯，见 harnesses.md）。
+
+| 代理（大致按用户量） | 能批 | 能答 | 能答的依据 / 卡在哪 |
+|---|---|---|---|
+| Claude Code | ✓ | ✓ | `PreToolUse` 挂 `AskUserQuestion`，回 `updatedInput.answers` |
+| Codex | ✓ | ✗ | `request_user_input` 不经过 `PreToolUse`：openai/codex 里只有 shell、apply_patch、MCP 等少数 handler 带 `pre_tool_use_payload` [78] |
+| Cursor | ◐ | ✗ | `AskQuestion` 不在钩子的工具名表里（`hooks-exec/dist/tool-names.js`），直接进 App 自己的界面 [66] |
+| Copilot CLI | ✓ | ✗ | `ask_user` 没有答案字段，`modifiedArgs` 只能改问题；答案只能经 SDK 的 `onUserInputRequest` 或 `session.ui.handleHumanUserInput` 进来，要 SDK 或无头服务起的会话，用户终端里的会话用不上 [67] |
+| Antigravity（agy） | ✗ | ✗ | 审批：只有 `PreToolUse`，没有 `PermissionRequest`，挂它会拦住 TURBO 模式和只读命令，2026-11-24 已移除。提问：`ask_question` 的答案走它自己的 `RespondToAskQuestion` 通道，不走工具参数 [75] |
+| opencode | ◐ | ◐ | 1.x 已接（插件收 `question.asked`，调 `POST /question/{requestID}/reply`）[79]；2.x（`dev` 分支）把提问换成了 `form` 接口，还没发版定型 |
+| TRAE / TRAE CN | ◐ | ✗ 大概率 | 文档写钩子的 allow 盖不过「手动确认」；`AskUserQuestion` 收不收 `answers` 不知道（闭源）[72] |
+| Qoder CLI | ✓ | ◐ 能做没做 | `PermissionRequest` 回 `decision.behavior: allow` 加 `updatedInput.answers` 能答，但钩子和 Qoder 自己的提问框赛跑，框会先闪一下；`thread-session` 路径不跑钩子 [69] |
+| Kimi Code | ✗ | ✗ | 审批：`PermissionRequest` 是 fire-and-forget，`PreToolUse` 只认 deny。提问：`AskUserQuestion` 总是开自己的界面，要当会话宿主（ACP、KAP）才能答 [74] |
+| CodeBuddy Code | ✓ | ✗ | 工具把审批换成「总是问」，`PreToolUse` 要等用户在界面里答完才跑；预填 `answers` 只对 SDK / stream-json 的 `canUseTool` 或 ACP 宿主有效 [68] |
+| Qwen Code | ✓ | ✗ | `updatedInput` 会套用，但提问框照样弹，答案只从框里来 [70] |
+| WorkBuddy | ✓ | ✗ | 和 CodeBuddy 同一套代码，WorkBuddy 自己就是 SDK 宿主 [68] |
+| Droid | ✓ | ✗ | `AskUser` 只有 `questionnaire` 一个字段；答案只能经 JSON-RPC `droid.ask_user`、SDK 或云端接口 [71] |
+| Grok CLI | ✗ | ✗ | 审批：钩子回 allow 只表示不拦，没有阻塞的 `PermissionRequest`。提问：`ask_user_question` 的输入只有 `questions`，答案只经 ACP（`x.ai/ask_user_question`）[73] |
+| DeepSeek Harness | ✓ | ◐ 能做没做 | 插件监听 `user-questions/request` 瀑布能答，见下面「DSH」；没接的原因也在那里 |
+| ZCode | ✓ | ✓ | 和 Claude Code 一样，`PreToolUse` 的 allow 跳过它自己的提问框，已接 [76] |
+| MiMo Code | ✓ | ◐ | 复用 opencode 1.x 插件，已接（假定 MiMo 保留了 opencode 的 `question` 工具） |
+| pi | ◐ | ✗ | 没有提问工具 |
+
+验收里「再多至少 2 家能在岛上审批」做不到：审批还是 ✗ 的只剩 Antigravity、Kimi Code、Grok CLI，三家都是上游没有能挂起等结果的审批钩子（Antigravity 的 `PreToolUse` 能挡，但 2026-11-24 因为拦 TURBO 和只读命令移除了，要不要做成可选项得用户定）。◐ 的几家（Cursor、opencode、TRAE、pi）缺的那部分也卡在上游。
+
+「Claude Code 以外至少 1 家能作答」做到了：opencode 1.x、MiMo Code（提交 b592f2e8a）和 ZCode（提交 719e4b8f9），都没在真岛实测（#179）。
+
+### DSH
+
+源码 `deepseek-ai/deepseek-harness` 的 `master` 分支 [77]：
+
+- `ask_user_question` 工具调 `ctx.userQuestions.ask` / `askTimed`，再按代理分发 cordis 瀑布事件 `user-questions/request`（`ctx.waterfall(scopeTarget(agent, agent), ...)`），请求是 `{questions:[{id, question, detail?, header?, options?:[{label, description?}], multiSelect?, intent?}], agent?, signal?, wait?:{callId, timed?}}`。监听者回 `{answers:[{id, selected:string[], custom?}]}` 就答了，调 `next()` 交给下一个（桌面版的界面也是这条瀑布上的一个监听者）。
+- `intent.kind` 是 `plan-review`（计划审阅）或 `approval`（CUA 审批）的也走这条事件，要原样交给 `next()`。
+- 新版的提问是限时的（`askTimed`）：没有客户端认领（`attachWait`）时宿主自己的计时在走，到点后瀑布的 `signal` 中止，工具返回 `{pending: true, callId}`，之后只能从 DSH 界面以「迟到的回复」作答。插件像审批那样前置拦下并等岛上答复时，DSH 界面拿不到这个请求，时间一到岛上卡片就关、问题转到 DSH 界面里；要两边都能答，得自己调 `next()` 和岛上的答复赛跑。
+- 没接的原因：按代理分发的瀑布上，用根 `ctx.on` 注册的监听收不收得到，没核实；限时等待、和 DSH 界面赛跑这两处都只能在真机上核对；本机装的是 0.2.2-rc.1（2026-11-13），和 `master` 的提问实现是不是一版也没核实。DSH 排在用户量后段，留作后续：改 `hooks/fuyu-dsh-plugin.js`，加 `/dsh/question` 路由（请求和回包可仿 opencode 的 `/opencode/question`），测试另开 `tests/unit/dsh-plugin-questions.test.mjs`（现有测试文件 305 行）。
+
+### Qoder
+
+能答但框会闪，没接：`PermissionRequest` 钩子在 Qoder 弹出自己的提问框之后才回来，岛上答了框才关。要接就在 `claude_compat.rs` 给 Qoder 加一个提问路由、`PermissionRequest` 回包里带 `updatedInput.answers`，先在真机上看闪一下能不能接受。
+
 ## 来源
 
 1. Antigravity Hooks 文档：https://antigravity.google/docs/hooks/
@@ -477,3 +523,17 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
 63. Factory Droid Hooks 文档（`PreToolUse` 与 `permissionDecision`）：https://docs.factory.com/cli/configuration/hooks-guide
 64. Grok CLI 1.0.77 本地文档（`~/.grok/docs/user-guide/10-hooks.md` 第 415 行、`22-permissions-and-safety.md` 第 125–180 行，查询日期 2026-11-17）
 65. Kimi Code CLI 源码与插件文档（`packages/agent-core-v2/src/features/externalHooks/agent/agentExternalHooksService.ts`、`internal/runHook.ts`、`src/agent/permissionGate/permissionGateService.ts`、`docs/en/customization/hooks.md`、`docs/en/customization/plugins.md`，查询日期 2026-11-17）：https://github.com/MoonshotAI/kimi-code
+66. Cursor 3.32.4 安装包（`/Applications/Cursor.app/Contents/Resources/app/extensions/cursor-agent-host/dist/agent-host-daemon/dist/bin/daemon.cjs` 的 `createAskQuestionTool`，钩子工具名表 `hooks-exec/dist/tool-names.js`，查询日期 2026-12-01）
+67. Copilot CLI 钩子文档 https://docs.github.com/en/copilot/reference/hooks-configuration ；github/copilot-cli 的 `changelog.md` 和 issue #1128；microsoft/copilot-sdk 的 `docs/hooks/pre-tool-use.md`、`go/internal/e2e/ask_user_e2e_test.go`（查询日期 2026-12-01）
+68. WorkBuddy AI 安装包内的 CodeBuddy Code 2.176（`/Applications/WorkBuddy AI.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs`，查询日期 2026-12-01）
+69. Qoder CLI 1.1.103 npm 包 https://cdn.jsdelivr.net/npm/@qoder-ai/qodercli@1.1.103/bundle/qodercli.js 与钩子文档 https://docs.qoder.com/cli/hooks.md （查询日期 2026-12-01）
+70. Qwen Code 源码（提交 f074366，`packages/core/src/tools/askUserQuestion.ts` 第 198–251 行、`packages/core/src/core/coreToolScheduler.ts` 第 5000–5014 行）：https://github.com/QwenLM/qwen-code
+71. Droid 文档（Factory-AI/factory 的 `docs/reference/ask-user-tool.mdx`）与 https://docs.factory.com/reference/hooks-reference （查询日期 2026-12-01）
+72. TRAE 钩子配置参考：https://docs.trae.cn/ide_hook-configuration-reference.md （查询日期 2026-12-01）
+73. Grok CLI 1.0.92 本地文档（`~/.grok/docs/user-guide/10-hooks.md`、`03-keyboard-shortcuts.md`）与二进制 `~/.grok/downloads/grok-1.0.92-macos-aarch64` 里的字符串（查询日期 2026-12-01）
+74. Kimi Code 源码（MoonshotAI/kimi-code 提交 8bf8ba3，`packages/agent-core-v2/src/agent/tools/ask-user-question/askUserQuestionTool.ts`、`packages/agent-core-v2/src/features/externalHooks/agent/agentExternalHooksService.ts`）：https://github.com/MoonshotAI/kimi-code
+75. Antigravity CLI 本机二进制 `~/.local/bin/agy`（内嵌文档里的 `PreToolUse` 约定，`ask_question_handler`、`RespondToAskQuestion` 字符串，查询日期 2026-12-01）
+76. ZCode 源码（zai-org/ZCode 提交 a4b4445，`apps/zcode-cli/packages/core/src/` 下的 `tool/handlers/ask-user-question.ts`、`tool/executor/hook-flow.ts` 的 `applyPreToolPermissionDecision`、`tool/executor/call-runner.ts`、`permission/service.ts`）：https://github.com/zai-org/ZCode
+77. DeepSeek Harness 源码（`master` 分支，`packages/interaction/user-questions/src/index.ts`、`src/types.ts`、`docs/subsystems/user-questions.md`、`packages/interaction/tool-ask-user/src/index.ts`，查询日期 2026-12-01）：https://github.com/deepseek-ai/deepseek-harness
+78. Codex 源码（openai/codex，带 `pre_tool_use_payload` 的工具 handler，查询日期 2026-12-01）：https://github.com/openai/codex
+79. opencode v1.19.6 源码（`packages/opencode/src/tool/registry.ts`、`question` 工具与 `POST /question/{requestID}/reply`）：https://github.com/anomalyco/opencode

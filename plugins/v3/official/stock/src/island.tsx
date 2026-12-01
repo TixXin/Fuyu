@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowIcon, StockIcon } from "./icons.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   METHODS,
   displayCode,
@@ -30,9 +31,11 @@ function schemeClass(scheme: ColorScheme): string {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
 
   function StockPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, ready, error, invoke } = useStocks(ctx);
     const [selectedId, setSelectedId] = useState<string>("");
     const gradId = useId();
@@ -113,6 +116,7 @@ export default function apply(ctx: Context) {
   }
 
   function StockCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useStocks(ctx);
     const { settings } = state;
     const [index, setIndex] = useState(0);

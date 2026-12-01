@@ -14,14 +14,14 @@
 | `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
-| `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc })`、`remove({ id })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调 |
+| `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
 | `clipboard.actions/v1` | `clipboardActionsV1` | `clipboard` | `actions({ item, surface?, locale? })`、`run({ id, item, surface?, locale? })` | `changed` | 列出、执行在宿主里注册的剪贴板动作（下面第 5 个接缝），剪贴板窗口用它 |
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
 | `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit? })`、`copyText({ text })`、`pasteText({ text, enter? })` | 无 | 读取最近复制的文本记录（1–50 条）、写入剪贴板历史、向当前前台窗口粘贴文本 |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态 |
 | `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转 |
 | `lyrics/v1` | `lyricsV1` | `music` | `lookup(query)`、`sources()` | `changed` | 查询当前曲目的 LRC 同步歌词与双语翻译、列出已登记的歌词来源 |
-| `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })` | `changed` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录 |
+| `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })` | `changed` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`） |
@@ -42,6 +42,7 @@
 - `details({ name, locale? })`：详情页的资料，含 README 和更新记录的正文（`readme`、`changelog`，取不到是 `null`）、截图、命令、用到的插槽和能力、版本列表。装了的插件读本机文件；没装的从 GitHub 取，索引里带文档哈希的版本可以走下载镜像并校验，不带的只从 GitHub 直连（见 [市场](../architecture/plugins/v3-market.md) 的「详情页的文档」）。
 - `media({ url })`：把图标或截图的地址换成 `data:` 地址（`{ url, data }`，取不到时 `data` 是 `null`），窗口不直接连 GitHub。只认索引里登记了 SHA-256 的图（`catalog()` 给出的图标和截图都是），取回来校验哈希后缓存在数据目录的 `media/`；别的地址 `data` 是 `null`。
 - `dismissAutoUpdated({ at })`：用户看过「已自动更新」的提示后调，`at` 是快照里 `autoUpdated.at`；之后快照的 `autoUpdated` 回到 `null`，直到下一次自动更新。
+- 动作（E84.6）：快照多 `actions`（市场上的动作，每项带 `installed: "market" | "other" | null`、`candidate`、`blocked`、`revoked`）和 `actionsAvailable`（`actions` 插件关着时是 `false`）。`actionDetails({ id, version? })` 下载并校验那个版本的文件，返回 `doc`、`summary`（它会做什么）和 `versions`；`installAction`、`uninstallAction` 只应答设置窗口，文件经 `actions/v1` 保存。自动更新过的动作和插件一起记进 `autoUpdated`。格式见[市场](../architecture/plugins/v3-market.md#动作actions)。
 
 `media/v1` 的 `changed`：载荷和 `nowPlaying()` 的返回值同一个形状（带 `playing`）。系统媒体会话换歌、暂停或继续、换了播放器时发；短时间里连续来的几次变化合并成一次（约 150 ms），曲目、播放状态、播放器和可用的控制都没变时不发，所以只跳了进度不会收到。要显示进度的插件用载荷里的 `positionMs` 和 `updatedAt` 自己往前推，跳转后再 `nowPlaying()` 一次。
 
@@ -113,7 +114,7 @@ ctx.slots.add("island.page/v1", {
 - 收起条上的 `island.collapsed/v1` 项按实际渲染出来的宽度算进岛宽（写不写 `group` 都一样）：宿主把项放进一个不压缩内容的容器，量它的宽度，加在岛自己的宽度上。所以内容会变的项（读数、时间、倒计时）不用写 `width`，也不会被截断。
   - `width`（像素数，或按收起条上下文算的函数）是下限：内容更窄时也按它留位置，量到之前也先按它算。只在想给变化的内容预留固定位置时写。写成非正数、非数字或函数出错时当作没写。
   - 防抖：项变宽时岛马上跟着变宽（按 8px 取整）；变窄要窄出 32px 以上才收回。所以每秒刷新的读数只会让岛涨一次，不会来回改窗口大小；不用自己补空格或固定位数。
-  - 上限：收起条最宽 520px，和原生窗口的上限一致，也不超过当前收起缩放下舞台窗口放得下的宽度；收起条上的长消息（C124）用的是同一个上限。放不下时先压岛自己的文字，插件项最后在右端淡出裁掉，所以重要的读数放在前面。
+  - 上限：收起条自动撑到 520px 为止；用户在「外观 → 位置与尺寸」或拖收起条边缘拉长过的，按拉长后的宽度算，最宽到岛所在显示器的可用宽度（÷ 收起缩放，C192），原生窗口按同一套钳；放在任务栏里的收起条仍是 520px。收起条上的长消息（C124）用的是同一个上限。放不下时先压岛自己的文字，插件项最后在右端淡出裁掉（开了「放不下的项目收进「+N」」就收进 +N），所以重要的读数放在前面。
   - 项内不要写 `width: 100%`、`flex: 1` 这类撑满剩余空间的样式，容器按内容的 `max-content` 量，撑满写法会量不准；要省略号自己用 `max-width` 限定。
 
 ### 面板里的组件（`island.widget/v1`）

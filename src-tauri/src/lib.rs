@@ -140,6 +140,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(package) = plugin_kernel::package_open::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
                 plugin_kernel::package_open::open(app, package, false);
+            } else if let Some(request) = plugin_kernel::action_link::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
+                plugin_kernel::action_link::open(app, request, false);
             } else if let Some(plugin) = plugin_kernel::market_link::find_in_args(args.iter().skip(1)) {
                 plugin_kernel::market_link::open(app, plugin, false);
             } else {
@@ -271,8 +273,11 @@ pub fn run() {
             }
             plugin_kernel::package_open::mark_started();
             plugin_kernel::market_link::init();
+            plugin_kernel::action_link::init();
             if let Some(package) = plugin_kernel::package_open::find_in_args(std::env::args_os().skip(1), None) {
                 plugin_kernel::package_open::open(app.handle(), package, true);
+            } else if let Some(request) = plugin_kernel::action_link::find_in_args(std::env::args_os().skip(1), None) {
+                plugin_kernel::action_link::open(app.handle(), request, true);
             } else if let Some(plugin) = plugin_kernel::market_link::find_in_args(std::env::args().skip(1)) {
                 plugin_kernel::market_link::open(app.handle(), plugin, true);
             }
@@ -367,6 +372,7 @@ pub fn run() {
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {
                     let rest = plugin_kernel::package_open::open_opened_urls(_app, &urls);
+                    let rest = plugin_kernel::action_link::open_opened_urls(_app, &rest);
                     if !rest.is_empty() {
                         plugin_kernel::market_link::open_opened_urls(_app, &rest);
                     }

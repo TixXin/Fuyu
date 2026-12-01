@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.1
+
+- 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
+
+- The interface language now follows Fuyu's Settings → General → Interface language instead of the system language, and open pages switch as soon as you change it. Fuyu versions before 0.3.14 keep using the system language.
+
 ## 1.3.0
 
 - 新增 5 套可切换的岛页布局（默认「左图右表」，可在设置 → 插件 → 自选股 → 外观与布局里自由切换）：左图右表（分时看板）、瓷砖网格（3×2）、顶栏双列（置顶条 + 双栏列表 + 底部开高低收）、终端表格（含市场筛选与日内振幅滑轨）、极简竖卡（4 联大数字曲线卡）。

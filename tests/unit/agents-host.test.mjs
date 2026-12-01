@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { agentsV1 } from "@fuyu/plugin-services";
+import { agentsV1, commandsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../src/features/agent-status/host/index.mjs";
 import { agentFeedOf } from "../../src/features/agent-status/plugin/agentFeed.ts";
@@ -199,4 +199,22 @@ test("plugins can register external agent sources for sessions, focus and usage,
   assert.deepEqual(await agents.sessions(), { sessions: [ENTRY], others: [] });
   assert.deepEqual(await agents.usage(), { claude: null, codex: null });
   await offChanged();
+});
+
+test("the next-waiting shortcut is a command with a default key that asks the island to jump", async () => {
+  const { host, agents } = await open({ "agents.sessions": () => ({ sessions: [], others: [] }) });
+  let commands;
+  await host.ctx.plugin({ name: "shortcut-caller", apply: (ctx) => void (commands = ctx.services.get(commandsV1)) });
+  const asked = [];
+  const off = agents.on("nextWaiting", (event) => void asked.push(event));
+  let listed = null;
+  for (let tries = 0; tries < 100 && !listed; tries += 1) {
+    listed = (await commands.list({})).items.find((item) => item.pluginId === "agents" && item.id === "next-waiting") ?? null;
+    if (!listed) await sleep(10);
+  }
+  assert.equal(listed?.defaultKeybinding, "Alt+Shift+W");
+  await commands.run({ plugin: "agents", command: "next-waiting" });
+  assert.ok(await until(() => asked.length === 1));
+  assert.deepEqual(asked[0], {});
+  await off();
 });

@@ -4,7 +4,7 @@
 
 各家要声明哪些东西、以后怎么改成描述文件，见 [Agent 接入协议](harness-protocol.md)（B76）。Qoder、CodeBuddy、Qwen Code 已经只有描述文件 `src-tauri/src/agent_status/harnesses/<id>.json`，由 `build.rs` 生成模块（B77）。
 
-核对日期：2026-11-26（按 `main` 上的代码）。这份文档是各家接入细节的唯一来源：[agent-status-hooks.md](../../features/agent-status-hooks.md) 只写用户看得到的行为并链到这里，[contracts.md](../contracts.md) 只记对外契约（文件路径格式、标记格式、命令），每项功能在 Windows / macOS 上做到哪一步只记在 [platforms.md](../platforms.md)。各家的调研和来源见 [agent-harnesses.md](../../research/agent-harnesses.md)。标「未实测」的项都列在实测清单 #179 里。
+核对日期：2026-12-01（按 `main` 上的代码）。这份文档是各家接入细节的唯一来源：[agent-status-hooks.md](../../features/agent-status-hooks.md) 只写用户看得到的行为并链到这里，[contracts.md](../contracts.md) 只记对外契约（文件路径格式、标记格式、命令），每项功能在 Windows / macOS 上做到哪一步只记在 [platforms.md](../platforms.md)。各家的调研和来源见 [agent-harnesses.md](../../research/agent-harnesses.md)。标「未实测」的项都列在实测清单 #179 里。
 
 ## 形态和数据位置
 
@@ -33,7 +33,7 @@
 | 运行中 / 完成亮灯 | ✓ | ✓ | ✓ 未实测（#179） | ✓ | ✓ 挂了 `fuyu-island` 插件后实时亮灯（没挂只靠会话数） | ◐ 2.x 读 `time_busy`/`time_idle`/`idle_outcome`，1.x 和 2.2 之前的 2.x 从最后一条消息推断；状态灯只靠会话数 |
 | 「等你」 | ✓ | ✓ | ✓ 未实测（#179） | ✗ 钩子没有等授权事件 | ◐ 打开的提问，和岛上审批挂起时 | ◐ 2.x 后台服务在跑时、1.x 装了插件时 ✓，未实测（#179）；`--standalone`（2.x）✗，私有服务的地址和密码拿不到 |
 | 在岛上审批 | ✓ | ✓ | ✓ 允许 / 拒绝，未实测（#179） | ✗ 只有 `PreToolUse` 没有 `PermissionRequest`，挂它会拦住 TURBO 模式和只读命令且存在 fail-closed 风险（2026-11-24 移除） | ✓ 原生插件监听 `approval/request`（允许 `allowed-once` / 拒绝 `rejected` / 交回 `next()` / 取消联动，B72.1），未在真岛实测（#179） | ◐ 2.x 和 1.x（插件）允许一次 / 拒绝 / 交回终端，不做「总是允许」，未实测（#179）；`--standalone` ✗ |
-| 在岛上回答提问 | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| 在岛上回答提问 | ✓ | ✗ `request_user_input` 不经过钩子（B100.7） | ✗ | ✗ 钩子只有 `PreToolUse`，`AskQuestion` 答不了 | ✗ | ◐ 1.x 插件答 `question` 工具（B100.7），未实测（#179）；2.x ✗ |
 | 会话卡片：模型、推理强度 | ✓ | ✓ | ◐ 只有模型 | ◐ 推理强度只有 CLI（从模型名后缀拆） | ✓ 存档第 2、3 版（#397） | ✓ |
 | 会话卡片：权限模式 | ✓ | ✓ | ✗ 会话文件里没有 | ✗ 钩子输入没有 | ✓（#397），未实测（#179） | ◐ 只认「计划」，未实测（#179） |
 | 会话卡片：待办 | ✓ | ✓ | ◐ `TodoWrite`，未实测（#179） | ✗ 没有待办工具 | ✓（#397） | ✓ 未实测（#179） |
@@ -85,7 +85,7 @@ Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成�
 
 - **Rust**：`src-tauri/src/agent_status/harness.rs` 的 `HARNESSES`。每家在自己的模块里声明一个 `HARNESS`（`codex.rs`、`claude_code.rs`、`workbuddy.rs`、`antigravity.rs`、`dsh.rs`、`opencode.rs` 等），字段是这家有的能力：`hooks`（`Hooks { install, check, uninstall }`：怎么装、怎么判断装没装、怎么无损移除浮屿受管项；本机没有这家时 `check` 返回 `absent`，`uninstall` 只清浮屿受管条目/标记块/独占插件文件而不新建空配置或改动用户的其他钩子，B73.1）、`status_light`（状态灯的标记文件，快照 `agent-status.json` 里有这一家的键）、`sessions`（不走 JSONL 扫描的会话读取，本机和远程镜像两条路都会调，`ScanRoots::local_app_dir` 为空表示在读镜像）、`remote`（SSH 远程要拉的会话文件，同时决定 `mirror_path` 白名单和 `external.rs` 收的 `agent` 字段；`checkpoint_dirs` 里的 `.json` 整份拉取，不超过 512 KB）。安装/修复、移除钩子（`uninstall_agent_status_hooks`）、Windows 卸载前清理（`cleanup_for_app_uninstall`）与重装恢复（`restore_hooks_after_reinstall`，读 `uninstalled-hooks.json`）、改名后的重装、钩子状态、快照、清除状态都遍历这份列表；命令钩子包裹脚本存在性守卫、外部 JS 插件先校验家目录存在，脚本被手动删除后静默退出 0 且不重建 `~/.fuyu`（B73）。回复标记的提示词文件在 `reply_marker.rs` 的 `PROMPT_FILES`，每家的 `prompt_files` 写在自己的模块里，测试保证它和 `HARNESSES` 一致。
 - **前端**：`src/features/agent-status/agents.ts` 的 `AGENTS` 表写每家的名称和能力，`SessionProvider`、`AgentProvider`（有状态灯的）、`RemoteProvider` 从表里推出来；图标在 `AgentProviderIcon.tsx`。设置里「显示哪些 Agent」按 `AGENT_PROVIDER_LABELS` 生成，隐藏的存在 `agentHiddenProviders`，新加一家不用加设置字段。
-- **仍按家写的**：审批的 `Agent` 枚举（`agent_approval/decision.rs`，现在有六家；加一家要加一个枚举值、`path` 的一个分支、答复格式和 `AGENTS` 一项；opencode 2.x 的审批不走钩子，由 `agent_approval/opencode.rs` 轮询后台服务、经 `external.rs` 进队列；1.x 由插件 `hooks/fuyu-opencode-plugin.js` POST 到 `/opencode/permission`）、Claude Code 和 Codex 的 JSONL 会话扫描（`session_scan.rs`）、`hooks/` 里的钩子脚本（running、status、approval 认五家）、远程钩子（`remote_setup.rs`，只有 Claude Code 和 Antigravity）、cc-connect 的配置（`cc_connect/config_file.rs`）、推送接管命令（`push/pushText.ts`）、用量环。
+- **仍按家写的**：审批的 `Agent` 枚举（`agent_approval/decision.rs`，现在有六家；加一家要加一个枚举值、`path` 的一个分支、答复格式和 `AGENTS` 一项；opencode 2.x 的审批不走钩子，由 `agent_approval/opencode.rs` 轮询后台服务、经 `external.rs` 进队列；1.x 由插件 `hooks/fuyu-opencode-plugin.js` POST 到 `/opencode/permission`；提问另有 `question_path`：Claude Code 的 `/claude/ask-user-question`，opencode 和 MiMo 插件的 `/opencode/question`、`/mimo/question`，ZCode 的 `/zcode/ask-user-question`，B100.7）、Claude Code 和 Codex 的 JSONL 会话扫描（`session_scan.rs`）、`hooks/` 里的钩子脚本（running、status、approval 认五家）、远程钩子（`remote_setup.rs`，只有 Claude Code 和 Antigravity）、cc-connect 的配置（`cc_connect/config_file.rs`）、推送接管命令（`push/pushText.ts`）、用量环。
 - **不按家写的提问**：MCP 工具 `ask_user`（C190.4，2026-12-01 起）让任何支持 MCP 的代理在岛上向用户提问并等答案，不用装钩子，也不进审批的 `Agent` 枚举：`fuyu mcp` 转成本机接口的 `POST /v1/ask`，岛上排在审批队列后面，用审批卡同一套外观。图标按 MCP 客户端名猜（`asks/askModel.ts` 的 `askProvider`，认不出的用通用机器人图标）。见 [local-api.md](../../features/local-api.md)「向用户提问」。
 
 接一家新代理：写它自己的模块并声明 `HARNESS`，在 `HARNESSES` 里加一行，前端 `AGENTS` 加一行、`AgentProviderIcon.tsx` 加图标。之后给它补哪项能力，就在它的 `HARNESS` 里填哪个字段，不用改中心文件。
@@ -145,7 +145,8 @@ opencode，id `opencode`。代码在 `opencode.rs`、`opencode_plugin.rs`、`ope
 | 状态灯 | ✗ 没有状态灯一行，只通过 Agent 页的会话计数 |
 | 等你和审批：2.x | 后台服务在跑时才有。岛每 5 秒读一次 `service.json`，没有活着的 opencode 进程占着它时不做别的；服务在跑时每 1.5 秒问一次 `GET /api/session/active`，再问每个运行中会话的 `GET /api/session/:id/permission`，用服务的密码做 Basic 认证，只发往回环的 `http://` 地址；密码只留在 Rust 内存，不写日志、不交给页面。每个挂起的请求都让会话显示等你（`agent-notifications/opencode-permission-<id>.json`，请求没了就删），不管岛上审批开没开。开着时还出卡片：允许回 `once`，拒绝回 `reject` 带理由，「去终端」只关卡片。不做「总是允许」，因为 opencode 会把 `always` 存成这个项目的永久规则。在 opencode 里先回答的，下一次轮询时关卡片；没人点的卡片 2 分钟后关掉，不再出现 |
 | 等你和审批：1.x 插件 | 1.x 没有后台服务，「安装/修复」在装了 opencode 时把 `fuyu-island.js` 写进 opencode 配置目录（`$XDG_CONFIG_HOME/opencode`，默认 `~/.config/opencode`）的 `plugin/`，里面写好岛的数据目录。插件状态（absent / notInstalled / outdated / current）和别家钩子一起上报，但没有状态灯一行，过期了也不提示。1.19.5 的插件类型声明了 `permission.ask`，但 opencode 从不调它，所以插件监听 `event`：收到 `permission.asked` 时写 `agent-notifications/opencode-plugin-<请求 id>.json`（`{"hook_event_name":"PermissionRequest","session_id":…}`，和别家的等你文件同格式），并把请求连同 `cwd` POST 到审批端点的 `/opencode/permission`（端口和令牌读数据目录里的 `agent-approval.json`）。岛回 `{"reply":"once"\|"always"\|"reject","message"?}`，「去终端」、超时或审批关着时回 `{}`；插件用自己的 `client` 把答复交给 opencode。opencode 自己的提示照样出，谁先答算谁：收到 `permission.replied`、`session.idle` 或 `session.error` 时插件丢掉请求、删掉等你文件，卡片关掉。默认导出同时带 `server`（1.x）和空的 `setup`，因为 2.x 也扫这个目录；2.x 会不会安静地加载它还没查。用 1.19.5 对着假端点试过（允许、带理由拒绝、在 opencode 里先答），没跟岛一起试 |
-| 没做 | `opencode --standalone`（2.x）的等你和审批：私有服务的密码只在子进程的 `OPENCODE_PASSWORD` 里，地址只在通往 TUI 的管道上，也不写 `service.json`，真要做得靠 2.x 的服务端插件；在岛上回答提问；用量（只有 OpenCode Go 订阅有额度窗口，#170）；cc-connect |
+| 在岛上回答提问：1.x 插件（B100.7） | 1.x 在 TUI、桌面版里默认开着 `question` 工具（v1.19.6 `tool/registry.ts`：`["app","cli","desktop"].includes(client)`）。插件收到 `question.asked`（`{id, sessionID, questions:[{question, header, options:[{label, description}], multiple?, custom?}]}`）时写等你文件（`{"hook_event_name":"Notification","notification_type":"ask_user_question",…}`），把请求连同 `cwd` POST 到 `/opencode/question`。岛把它转成 Claude Code 形状的 `AskUserQuestion`（`multiple` → `multiSelect`），用同一张提问卡；答了回 `{"answers":[["标签",…],…]}`（按问题顺序，多选的「a, b」拆回各个标签，打的字原样作一项），「去终端」、超时、没答全或审批关着回 `{}`。插件只在答案条数对得上时用 `client._client.post` 调 `POST /question/{requestID}/reply`；opencode 里先答了（`question.replied` / `question.rejected`）或会话结束时丢掉请求、删掉等你文件、卡片关掉。不做「拒绝」：卡片上的「去终端」就是让 opencode 自己的提问框来答。插件对假的岛和假的 `client` 测过（`tests/unit/opencode-plugin.test.mjs`），没跟真的 opencode 跑过（#179） |
+| 没做 | `opencode --standalone`（2.x）的等你和审批：私有服务的密码只在子进程的 `OPENCODE_PASSWORD` 里，地址只在通往 TUI 的管道上，也不写 `service.json`，真要做得靠 2.x 的服务端插件；2.x 的在岛上回答提问（`dev` 分支里提问换成了 `form` 接口，还没发版定型）；用量（只有 OpenCode Go 订阅有额度窗口，#170）；cc-connect |
 
 ## Claude Code 兼容的三家（B48）
 
@@ -203,11 +204,12 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 | 层 | ZCode |
 |---|---|
 | 配置 | `~/.zcode/cli/config.json`；`~/.zcode` 在才装；装时把 `hooks.enabled` 设成 true（用户关掉后钩子状态显示要修复），别的字段不动；改了钩子要新开 ZCode 会话才生效 |
-| 钩子 | UserPromptSubmit、PreToolUse 亮灯，Stop 记完成，PermissionRequest 存进 `agent-notifications` 并走岛上审批 |
+| 钩子 | UserPromptSubmit、PreToolUse 亮灯，Stop 记完成，PermissionRequest 存进 `agent-notifications` 并走岛上审批，PreToolUse（matcher `AskUserQuestion`）走岛上回答提问（B100.7） |
 | 会话 | `~/.zcode/cli/db/db.sqlite`（`ZCODE_SESSION_DB_PATH` 优先，只认绝对路径），只读；标题、目录、模型、最近提问和回复、当前工具、待办、上下文 token 都有 |
 | 状态灯 | ✓ `agent-zcode-running.flag` |
-| 等你 | PermissionRequest |
+| 等你 | PermissionRequest；岛上等你回答提问时由岛写等你文件（B100.7） |
 | 岛上审批 | ✓ `/zcode/permission-request`，回 Claude Code 的 `hookSpecificOutput.decision.behavior` |
+| 岛上回答提问 | ◐ `/zcode/ask-user-question`（B100.7，2026-12-01）：请求和回包同 Claude Code 的 `/claude/ask-user-question`，答了回 `permissionDecision: allow` 加 `updatedInput.answers`（问题 → 答案）。ZCode 源码（a4b4445，`apps/zcode-cli/packages/core/src/`）里 `AskUserQuestion` 走 `requiresUserInteraction`，PreToolUse 回 allow 时 `tool/executor/hook-flow.ts` 的 `applyPreToolPermissionDecision` 跳过它自己的提问框，`call-runner.ts` 用 `updatedInput` 执行，`tool/handlers/ask-user-question.ts` 读 `answers`。「去终端」、超时、审批关着回 `{}`，交给 ZCode 自己的提问框。这时 ZCode 没有等你事件，岛自己写 `agent-notifications/zcode-approval-<id>.json`（`notification_type: ask_user_question`）。只装了审批没装这条的旧配置，钩子状态显示要修复。按源码写，未实测（#179） |
 | 回复标记 | `~/.zcode/AGENTS.md` |
 | 点会话跳过去 | ◐ 通用的终端窗口匹配；桌面版的进程名没核实 |
 | 判断会话已退出 | ✗ |
@@ -239,7 +241,7 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 
 小米 MiMo Code（终端 CLI，opencode 的分支），id `mimo`。代码在 `mimo.rs`。按源码写，没在真机上跑过（#179）。
 
-照 opencode 1.x 的接法，两样都复用：会话用 `opencode.rs` 的读取器（`message` 表有 `agent_id` 列时只看主代理的消息，`title_source` 为 `fallback` 的占位标题当没有标题，对 opencode 没影响）；插件是岛的 opencode 插件复制一份，只换审批路由和通知文件名前缀。
+照 opencode 1.x 的接法，两样都复用：会话用 `opencode.rs` 的读取器（`message` 表有 `agent_id` 列时只看主代理的消息，`title_source` 为 `fallback` 的占位标题当没有标题，对 opencode 没影响）；插件是岛的 opencode 插件复制一份，只换审批路由、提问路由和通知文件名前缀。
 
 | 层 | MiMo Code |
 |---|---|
@@ -249,6 +251,7 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 | 状态灯 | ✗ 和 opencode 一样，三态从会话库读 |
 | 等你 | 插件收到 `permission.asked` 时写 `agent-notifications/mimo-plugin-<id>.json` |
 | 岛上审批 | ✓ `/mimo/permission`，回 `once` / `always` / `reject`；没有 opencode 2.x 那样的后台服务，不轮询 |
+| 岛上回答提问 | ◐ `/mimo/question`，和 opencode 1.x 插件一样（B100.7）；假定 MiMo 留着 opencode 的 `question` 工具和 `/question/{id}/reply`，没核实 |
 | 回复标记 | `<配置>/AGENTS.md`（MiMo 也读 `~/.claude/CLAUDE.md`，标记一样，不冲突） |
 | 点会话跳过去 | ◐ 通用的终端窗口匹配 |
 | 判断会话已退出、用量环、SSH 远程、cc-connect | ✗ / ✗ / ✗（有 Linux CLI，能做）/ — |

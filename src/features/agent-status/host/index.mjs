@@ -2,6 +2,11 @@ import { agentsV1 } from "@fuyu/plugin-services";
 import { createAgentSourceRegistry, normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
 
 export const name = "agents";
+export const inject = { commands: null };
+
+export const NEXT_WAITING_COMMAND = "next-waiting";
+export const NEXT_WAITING_KEYBINDING = "Alt+Shift+W";
+const NEXT_WAITING_TITLE = Object.freeze({ "zh-CN": "跳到下一个等你的 Agent 会话", en: "Jump to the next agent session waiting on you" });
 
 const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
 const FOCUS_FIELDS = new Set(["provider", "sessionId", "cwd", "title"]);
@@ -68,6 +73,8 @@ export function apply(ctx) {
     },
     remoteHosts: () => call("remoteHosts", null),
   });
+
+  ctx.commands.register(NEXT_WAITING_COMMAND, () => void provider.emit("nextWaiting", {}), { title: NEXT_WAITING_TITLE, keybinding: NEXT_WAITING_KEYBINDING });
 
   const unsub = registry.subscribe(() => {
     void registry

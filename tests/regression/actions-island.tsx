@@ -2,9 +2,10 @@ import "../../src/styles/tokens.css";
 import { act, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { actionsV1, clipboardV1, todosV1, type ActionEntry, type ActionRunParams, type ActionRunResult } from "@fuyu/plugin-services";
+import { actionsV1, todosV1, type ActionEntry, type ActionRunParams, type ActionRunResult } from "@fuyu/plugin-services";
 import { I18nProvider, LOCALE_STORAGE_KEY, useLocale, type LocaleCode } from "../../src/i18n";
 import { windowServices } from "../../src/features/plugin-kernel/services";
+import "../../src/features/clipboard/plugin/services";
 import { ActionNotice, ActionNoticeActions } from "../../src/features/actions/island/ActionNotice";
 import { ActionsPageView } from "../../src/features/actions/island/ActionsPageView";
 import { ActionsWidget } from "../../src/features/actions/island/ActionsWidget";
@@ -24,7 +25,19 @@ localStorage.removeItem("fuyu-actions-island");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
 const builtin = (id: string) => ({ id, kind: "builtin", enabled: true, background: [], config: {} });
-mockIPC((command) => (command === "get_builtin_plugins" ? ["actions", "clipboard", "todos"].map(builtin) : null), { shouldMockEvents: true });
+const clipboardWrites: string[] = [];
+const historyAdds: string[] = [];
+let copyFails = false;
+mockIPC((command, args) => {
+  const text = (args as { text?: string } | undefined)?.text ?? "";
+  if (command === "get_builtin_plugins") return ["actions", "clipboard", "todos"].map(builtin);
+  if (command === "copy_message_text") {
+    if (copyFails) throw new Error("Could not open the clipboard");
+    clipboardWrites.push(text);
+  }
+  if (command === "add_clipboard_history_text") historyAdds.push(text);
+  return null;
+}, { shouldMockEvents: true });
 
 const doc = (id: string, zh: string, en: string, icon?: string) => ({ format: 1, id, title: { "zh-CN": zh, en }, ...(icon ? { icon } : {}), steps: [{ type: "show" as const, text: "x" }] });
 const DOCS = [
@@ -37,12 +50,11 @@ const DOCS = [
 localStorage.setItem("fuyu-actions", JSON.stringify(DOCS.map((item) => ({ id: item.id, doc: item }))));
 
 const summary = (id: string) => ({ id, kind: "local" as const, risk: "low" as const, input: "none" as const, surfaces: ["island" as const], domains: [], plugins: [], ai: false, commands: [], secrets: [], sentences: [] });
-const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, enabled: true, missingSecrets: [], command: null }));
+const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, enabled: true, imported: null, revoked: null, missingSecrets: [], command: null }));
 
 const base = (call: ActionRunParams): ActionRunResult => ({ runId: call.runId ?? "x", actionId: call.id, state: "done", output: null, shown: [], ai: null, error: null });
 const runs: ActionRunParams[] = [];
 const secretsSet: unknown[] = [];
-const copied: string[] = [];
 const todoAdds: unknown[] = [];
 
 async function run(call: ActionRunParams): Promise<ActionRunResult> {
@@ -69,6 +81,7 @@ const impl = {
   save: async () => ENTRIES[0],
   remove: async () => ({ removed: true }),
   setEnabled: async () => ENTRIES[0],
+  setRevoked: async () => ENTRIES[0],
   run,
   cancel: async () => ({ canceled: true }),
   secrets: async () => ({ names: ["token"], missing: ["token"] }),
@@ -76,11 +89,6 @@ const impl = {
   removeSecret: async () => ({ names: ["token"], missing: ["token"] }),
 };
 const provider = windowServices.provide(actionsV1, impl as never, { owner: "actions" });
-windowServices.provide(clipboardV1, {
-  history: async () => ({ items: [] }),
-  copyText: async ({ text }: { text: string }) => { copied.push(text); return { ok: true as const }; },
-  pasteText: async () => ({ ok: true as const }),
-} as never, { owner: "clipboard" });
 windowServices.provide(todosV1, {
   list: async () => ({ date: "2026-12-01", todos: [], scheduled: [], activeTodoId: null }),
   days: async () => ({ days: [] }),
@@ -173,10 +181,20 @@ try {
   check(text(".action-notice__text") === "结果：你好", "收起条的横条只显示第一行");
   check($$(".action-card__buttons .action-prompt__button").map((item) => item.dataset.button).join(",") === "copy,todo", "结果卡只给 show 声明的按钮");
   await click($(".action-card [data-button='copy']"));
-  check(await until(() => copied[0] === "结果：你好\n第二行" && text(".action-card [data-button='copy']") === "已复制"), "复制结果");
+  check(await until(() => clipboardWrites[0] === "结果：你好\n第二行" && text(".action-card [data-button='copy']") === "已复制"), "复制经窗口里的 clipboard/v1 写进系统剪贴板");
+  check(historyAdds[0] === "结果：你好\n第二行", "复制的结果也记进剪贴板历史");
+  await click($(".action-notice__actions [data-button='copy']"));
+  check(await until(() => clipboardWrites[1] === "结果：你好\n第二行" && $(".action-notice__actions [data-button='copy']")?.dataset.done === "true"), "收起条上的复制也写进系统剪贴板，按钮变成打勾");
   await click($(".action-notice__actions [data-button='todo']"));
   check(await until(() => JSON.stringify(todoAdds[0]) === JSON.stringify({ title: "结果：你好", note: "结果：你好\n第二行" })), "横条上的按钮把结果加为待办，第一行作标题");
   check(await until(() => text(".action-card [data-button='copy']") === "复制"), "「已复制」过一会儿变回去");
+  copyFails = true;
+  await click($(".action-card [data-button='copy']"));
+  await click($(".action-notice__actions [data-button='copy']"));
+  check(await until(() => text(".action-card [data-button='copy']") === "没做成" && $(".action-card [data-button='copy']")?.dataset.done === "false"
+    && $(".action-notice__actions [data-button='copy']")?.dataset.done === "false" && $(".action-notice__actions [data-button='copy']")?.getAttribute("aria-label") === "没做成"),
+    "写剪贴板失败时结果卡和收起条的按钮都显示没做成");
+  copyFails = false;
 
   await click(row("AI 总结")?.querySelector(".actions-page__run"));
   check(await until(() => $(".action-card")?.dataset.kind === "failed"), "出错时显示出错卡");

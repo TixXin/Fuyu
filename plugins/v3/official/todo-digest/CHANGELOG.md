@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.1
+
+- 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
+
+- The interface language now follows Fuyu's Settings → General → Interface language instead of the system language, and open pages switch as soon as you change it. Fuyu versions before 0.3.14 keep using the system language.
+
 ## 1.1.0
 
 有了设置：可以每天定时写入，同一天再写会替换上一份，不再越叠越多。

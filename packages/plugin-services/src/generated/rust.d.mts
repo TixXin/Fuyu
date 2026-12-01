@@ -32,6 +32,8 @@ export type CalendarSourceInfo = { id: string, kind: string, name: string, host:
 
 export type CalendarSources = { sources: Array<CalendarSourceInfo>, };
 
+export type ClipboardDone = { ok: boolean, };
+
 export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, };
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
@@ -43,6 +45,10 @@ export type FileShelfEntry = { missing: boolean, unreachable: boolean, id: strin
 export type FileShelfSnapshot = { items: Array<FileShelfEntry>, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
+
+export type Lyrics = { source: string, lrc: string, translation: string | null, };
+
+export type LyricsLookupQuery = { title: string, artist: string, album: string, durationMs: number, folder: string, online: boolean, chinese: boolean, trackId: string | null, sourceApp: string | null, };
 
 export type NowPlaying = { available: boolean, playing: boolean, audible: boolean, title: string | null, artist: string | null, album: string | null, sourceApp: string | null, sourceFrontmost: boolean, positionMs: number, durationMs: number, canSeek: boolean, canNext: boolean, canPrevious: boolean, updatedAt: number, };
 
@@ -82,9 +88,12 @@ export type RustMethods = {
   "app.version": { params: Record<string, never> | null; result: AppVersion };
   "calendar.events": { params: { refresh?: boolean | null }; result: CalendarEvents };
   "calendar.sources": { params: Record<string, never> | null; result: CalendarSources };
+  "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
   "clipboard.history": { params: { limit?: number | null }; result: ClipboardTexts };
+  "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };
+  "lyrics.lookup": { params: { query: LyricsLookupQuery }; result: Lyrics | null };
   "media.next": { params: Record<string, never> | null; result: NowPlaying };
   "media.nowPlaying": { params: Record<string, never> | null; result: NowPlaying };
   "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
@@ -117,4 +126,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.history", "fileShelf.add", "fileShelf.list", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];

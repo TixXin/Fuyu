@@ -1,0 +1,1941 @@
+<body>
+  <div id="gallery">
+    <section class="settings-stage gallery__stage settings-stage--light" data-stage="install">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="Drop to import this action">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            Chain a few steps without writing code: search, reformat, ask AI or run a command. Actions show up in the clipboard Ctrl+K panel, the selection bar and shortcuts.
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              Import file
+            </button>
+            <input accept=".fuyuaction,.json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                New action
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search a site
+                </span>
+                <span class="actions-template__hint">
+                  Put the selected text in a web address and open it
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Reformat and copy
+                </span>
+                <span class="actions-template__hint">
+                  Tidy the text and put it back on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Ask AI
+                </span>
+                <span class="actions-template__hint">
+                  Summarize, polish or translate, shown on the island
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Run a command
+                </span>
+                <span class="actions-template__hint">
+                  Run a program on this computer and see its output
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Blank
+                </span>
+                <span class="actions-template__hint">
+                  Start from one step
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                Official samples
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-sample="github-search" role="listitem" title="Search GitHub for the selected text: code, repositories and issues" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search-code" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with GitHub
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search GitHub for the selected text: code, repositories and issues
+                </span>
+              </button>
+              <button class="actions-template" data-sample="bing-search" role="listitem" title="Search Bing for the selected text and open the results in the browser" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with Bing
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search Bing for the selected text and open the results in the browser
+                </span>
+              </button>
+              <button class="actions-template" data-sample="timestamp" role="listitem" title="Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-calendar-clock" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Timestamp ⇄ date
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="json-format" role="listitem" title="Indents JSON by two spaces, ready to copy or paste back" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Format JSON
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Indents JSON by two spaces, ready to copy or paste back
+                </span>
+              </button>
+              <button class="actions-template" data-sample="base64" role="listitem" title="Decodes text that looks like Base64 and encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-binary" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Base64 encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text that looks like Base64 and encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="url-codec" role="listitem" title="Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-link" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  URL encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="summarize-todo" role="listitem" title="Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note" type="button">
+                <svg aria-hidden="true" class="lucide lucide-list-plus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Summarize to to-do
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note
+                </span>
+              </button>
+              <button class="actions-template" data-sample="translate-copy" role="listitem" title="Translates the selection with the AI from your translation settings and puts the result on the clipboard" type="button">
+                <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Translate and copy
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Translates the selection with the AI from your translation settings and puts the result on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-sample="vscode" role="listitem" title="Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-code-xml" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Open path in VS Code
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market
+                </span>
+              </button>
+              <button class="actions-template" data-sample="exchange-rate" role="listitem" title="Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed" type="button">
+                <svg aria-hidden="true" class="lucide lucide-coins" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Exchange rate
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed
+                </span>
+              </button>
+            </div>
+            <div class="settings-group__footer">
+              Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                My actions
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Search GitHub
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        Low risk
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Search GitHub&quot;" checked="" id="_id1_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Old lookup&quot;" checked="" id="_id2_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="Imported from a file or link, not reviewed by the Fuyu market">
+                        Not reviewed
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Friend's other lookup&quot;" checked="" id="_id3_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id4_" aria-modal="true" class="actions-import action-market-detail" data-action-market-detail="@someone/shout" data-phase="failed" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  Action in the market
+                </span>
+                <span class="actions-import__title" id="_id4_">
+                  @someone/shout
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    @someone/shout
+                  </code>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <p class="actions-page__error" data-load-failed="true" role="alert">
+                <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                Could not read the action file
+                :
+                the service market/v1 has no provider in this window and the plugin host is not connected
+                <button class="actions-btn actions-btn--ghost" data-action="reload" type="button">
+                  Retry
+                </button>
+              </p>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="close" type="button">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage settings-stage--light" data-stage="link">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="Drop to import this action">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            Chain a few steps without writing code: search, reformat, ask AI or run a command. Actions show up in the clipboard Ctrl+K panel, the selection bar and shortcuts.
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              Import file
+            </button>
+            <input accept=".fuyuaction,.json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                New action
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search a site
+                </span>
+                <span class="actions-template__hint">
+                  Put the selected text in a web address and open it
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Reformat and copy
+                </span>
+                <span class="actions-template__hint">
+                  Tidy the text and put it back on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Ask AI
+                </span>
+                <span class="actions-template__hint">
+                  Summarize, polish or translate, shown on the island
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Run a command
+                </span>
+                <span class="actions-template__hint">
+                  Run a program on this computer and see its output
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Blank
+                </span>
+                <span class="actions-template__hint">
+                  Start from one step
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                Official samples
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-sample="github-search" role="listitem" title="Search GitHub for the selected text: code, repositories and issues" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search-code" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with GitHub
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search GitHub for the selected text: code, repositories and issues
+                </span>
+              </button>
+              <button class="actions-template" data-sample="bing-search" role="listitem" title="Search Bing for the selected text and open the results in the browser" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with Bing
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search Bing for the selected text and open the results in the browser
+                </span>
+              </button>
+              <button class="actions-template" data-sample="timestamp" role="listitem" title="Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-calendar-clock" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Timestamp ⇄ date
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="json-format" role="listitem" title="Indents JSON by two spaces, ready to copy or paste back" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Format JSON
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Indents JSON by two spaces, ready to copy or paste back
+                </span>
+              </button>
+              <button class="actions-template" data-sample="base64" role="listitem" title="Decodes text that looks like Base64 and encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-binary" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Base64 encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text that looks like Base64 and encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="url-codec" role="listitem" title="Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-link" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  URL encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="summarize-todo" role="listitem" title="Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note" type="button">
+                <svg aria-hidden="true" class="lucide lucide-list-plus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Summarize to to-do
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note
+                </span>
+              </button>
+              <button class="actions-template" data-sample="translate-copy" role="listitem" title="Translates the selection with the AI from your translation settings and puts the result on the clipboard" type="button">
+                <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Translate and copy
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Translates the selection with the AI from your translation settings and puts the result on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-sample="vscode" role="listitem" title="Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-code-xml" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Open path in VS Code
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market
+                </span>
+              </button>
+              <button class="actions-template" data-sample="exchange-rate" role="listitem" title="Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed" type="button">
+                <svg aria-hidden="true" class="lucide lucide-coins" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Exchange rate
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed
+                </span>
+              </button>
+            </div>
+            <div class="settings-group__footer">
+              Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                My actions
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Search GitHub
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        Low risk
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Search GitHub&quot;" checked="" id="_id5_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Old lookup&quot;" checked="" id="_id6_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="Imported from a file or link, not reviewed by the Fuyu market">
+                        Not reviewed
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Friend's other lookup&quot;" checked="" id="_id7_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id8_" aria-modal="true" class="actions-import" data-from="link" data-import="ready" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  Import action
+                </span>
+                <span class="actions-import__title" id="_id8_">
+                  Friend's lookup
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    local/friend01
+                  </code>
+                  <span>
+                    From a share link
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <p class="actions-import__warning" data-warning="unreviewed" role="note">
+                <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  This action has not been reviewed by the Fuyu market. Only import actions from people you trust, and check what it does below.
+                </span>
+              </p>
+              <p class="actions-import__text" data-replaces="local/friend01">
+                You already have “Old lookup”; importing replaces it.
+              </p>
+              <section aria-live="polite" class="actions-summary actions-summary--medium" data-summary="medium">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    What it does
+                  </span>
+                  <span class="actions-tag actions-tag--medium">
+                    Risk: Asks first
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    Sends your text to api.example.com
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                Cancel
+              </button>
+              <button class="actions-btn actions-btn--primary" data-action="import" type="button">
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage settings-stage--light" data-stage="accept">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="Drop to import this action">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            Chain a few steps without writing code: search, reformat, ask AI or run a command. Actions show up in the clipboard Ctrl+K panel, the selection bar and shortcuts.
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              Import file
+            </button>
+            <input accept=".fuyuaction,.json,application/json" hidden="" type="file">
+          </div>
+          <p class="actions-page__notice" data-imported="local/friend02" role="status">
+            Imported “Friend's other lookup”. It still asks you the first time it runs.
+          </p>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                New action
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search a site
+                </span>
+                <span class="actions-template__hint">
+                  Put the selected text in a web address and open it
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Reformat and copy
+                </span>
+                <span class="actions-template__hint">
+                  Tidy the text and put it back on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Ask AI
+                </span>
+                <span class="actions-template__hint">
+                  Summarize, polish or translate, shown on the island
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Run a command
+                </span>
+                <span class="actions-template__hint">
+                  Run a program on this computer and see its output
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Blank
+                </span>
+                <span class="actions-template__hint">
+                  Start from one step
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                Official samples
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-sample="github-search" role="listitem" title="Search GitHub for the selected text: code, repositories and issues" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search-code" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with GitHub
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search GitHub for the selected text: code, repositories and issues
+                </span>
+              </button>
+              <button class="actions-template" data-sample="bing-search" role="listitem" title="Search Bing for the selected text and open the results in the browser" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with Bing
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search Bing for the selected text and open the results in the browser
+                </span>
+              </button>
+              <button class="actions-template" data-sample="timestamp" role="listitem" title="Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-calendar-clock" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Timestamp ⇄ date
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="json-format" role="listitem" title="Indents JSON by two spaces, ready to copy or paste back" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Format JSON
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Indents JSON by two spaces, ready to copy or paste back
+                </span>
+              </button>
+              <button class="actions-template" data-sample="base64" role="listitem" title="Decodes text that looks like Base64 and encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-binary" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Base64 encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text that looks like Base64 and encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="url-codec" role="listitem" title="Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-link" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  URL encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="summarize-todo" role="listitem" title="Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note" type="button">
+                <svg aria-hidden="true" class="lucide lucide-list-plus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Summarize to to-do
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note
+                </span>
+              </button>
+              <button class="actions-template" data-sample="translate-copy" role="listitem" title="Translates the selection with the AI from your translation settings and puts the result on the clipboard" type="button">
+                <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Translate and copy
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Translates the selection with the AI from your translation settings and puts the result on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-sample="vscode" role="listitem" title="Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-code-xml" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Open path in VS Code
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market
+                </span>
+              </button>
+              <button class="actions-template" data-sample="exchange-rate" role="listitem" title="Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed" type="button">
+                <svg aria-hidden="true" class="lucide lucide-coins" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Exchange rate
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed
+                </span>
+              </button>
+            </div>
+            <div class="settings-group__footer">
+              Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                My actions
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Search GitHub
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        Low risk
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Search GitHub&quot;" checked="" id="_id9_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Old lookup&quot;" checked="" id="_id10_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="Imported from a file or link, not reviewed by the Fuyu market">
+                        Not reviewed
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Friend's other lookup&quot;" checked="" id="_id11_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage settings-stage--light" data-stage="drop">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="Drop to import this action">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            Chain a few steps without writing code: search, reformat, ask AI or run a command. Actions show up in the clipboard Ctrl+K panel, the selection bar and shortcuts.
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              Import file
+            </button>
+            <input accept=".fuyuaction,.json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                New action
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search a site
+                </span>
+                <span class="actions-template__hint">
+                  Put the selected text in a web address and open it
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Reformat and copy
+                </span>
+                <span class="actions-template__hint">
+                  Tidy the text and put it back on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Ask AI
+                </span>
+                <span class="actions-template__hint">
+                  Summarize, polish or translate, shown on the island
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Run a command
+                </span>
+                <span class="actions-template__hint">
+                  Run a program on this computer and see its output
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Blank
+                </span>
+                <span class="actions-template__hint">
+                  Start from one step
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                Official samples
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-sample="github-search" role="listitem" title="Search GitHub for the selected text: code, repositories and issues" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search-code" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with GitHub
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search GitHub for the selected text: code, repositories and issues
+                </span>
+              </button>
+              <button class="actions-template" data-sample="bing-search" role="listitem" title="Search Bing for the selected text and open the results in the browser" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with Bing
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search Bing for the selected text and open the results in the browser
+                </span>
+              </button>
+              <button class="actions-template" data-sample="timestamp" role="listitem" title="Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-calendar-clock" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Timestamp ⇄ date
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="json-format" role="listitem" title="Indents JSON by two spaces, ready to copy or paste back" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Format JSON
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Indents JSON by two spaces, ready to copy or paste back
+                </span>
+              </button>
+              <button class="actions-template" data-sample="base64" role="listitem" title="Decodes text that looks like Base64 and encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-binary" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Base64 encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text that looks like Base64 and encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="url-codec" role="listitem" title="Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-link" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  URL encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="summarize-todo" role="listitem" title="Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note" type="button">
+                <svg aria-hidden="true" class="lucide lucide-list-plus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Summarize to to-do
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note
+                </span>
+              </button>
+              <button class="actions-template" data-sample="translate-copy" role="listitem" title="Translates the selection with the AI from your translation settings and puts the result on the clipboard" type="button">
+                <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Translate and copy
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Translates the selection with the AI from your translation settings and puts the result on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-sample="vscode" role="listitem" title="Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-code-xml" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Open path in VS Code
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market
+                </span>
+              </button>
+              <button class="actions-template" data-sample="exchange-rate" role="listitem" title="Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed" type="button">
+                <svg aria-hidden="true" class="lucide lucide-coins" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Exchange rate
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed
+                </span>
+              </button>
+            </div>
+            <div class="settings-group__footer">
+              Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                My actions
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Search GitHub
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        Low risk
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Search GitHub&quot;" checked="" id="_id12_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Old lookup&quot;" checked="" id="_id13_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="Imported from a file or link, not reviewed by the Fuyu market">
+                        Not reviewed
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Friend's other lookup&quot;" checked="" id="_id14_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id15_" aria-modal="true" class="actions-import" data-from="file" data-import="invalid" role="dialog">
+            <div class="actions-import__head">
+              <svg aria-hidden="true" class="lucide lucide-shield-alert actions-import__bad" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  Import action
+                </span>
+                <span class="actions-import__title" id="_id15_">
+                  This is not a usable action
+                </span>
+                <span class="actions-import__source">
+                  <span>
+                    From the file broken.fuyu-action.json
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <section aria-live="polite" class="actions-summary actions-summary--invalid" data-summary="invalid">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    2 things to fix before saving
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    <code>
+                      title
+                    </code>
+                    must be text, or zh-CN and en
+                  </li>
+                  <li>
+                    <code>
+                      steps
+                    </code>
+                    must list 1 to 20 steps
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage gallery__stage--narrow settings-stage--light" data-stage="narrow">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="Drop to import this action">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            Chain a few steps without writing code: search, reformat, ask AI or run a command. Actions show up in the clipboard Ctrl+K panel, the selection bar and shortcuts.
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              Import file
+            </button>
+            <input accept=".fuyuaction,.json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                New action
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search a site
+                </span>
+                <span class="actions-template__hint">
+                  Put the selected text in a web address and open it
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Reformat and copy
+                </span>
+                <span class="actions-template__hint">
+                  Tidy the text and put it back on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Ask AI
+                </span>
+                <span class="actions-template__hint">
+                  Summarize, polish or translate, shown on the island
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Run a command
+                </span>
+                <span class="actions-template__hint">
+                  Run a program on this computer and see its output
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Blank
+                </span>
+                <span class="actions-template__hint">
+                  Start from one step
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                Official samples
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-sample="github-search" role="listitem" title="Search GitHub for the selected text: code, repositories and issues" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search-code" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with GitHub
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search GitHub for the selected text: code, repositories and issues
+                </span>
+              </button>
+              <button class="actions-template" data-sample="bing-search" role="listitem" title="Search Bing for the selected text and open the results in the browser" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Search with Bing
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Search Bing for the selected text and open the results in the browser
+                </span>
+              </button>
+              <button class="actions-template" data-sample="timestamp" role="listitem" title="Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-calendar-clock" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Timestamp ⇄ date
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Turns a Unix timestamp (seconds or milliseconds) into local time, or a date into a timestamp in seconds, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="json-format" role="listitem" title="Indents JSON by two spaces, ready to copy or paste back" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Format JSON
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Indents JSON by two spaces, ready to copy or paste back
+                </span>
+              </button>
+              <button class="actions-template" data-sample="base64" role="listitem" title="Decodes text that looks like Base64 and encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-binary" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Base64 encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text that looks like Base64 and encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="url-codec" role="listitem" title="Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input" type="button">
+                <svg aria-hidden="true" class="lucide lucide-link" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  URL encode / decode
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Decodes text with %XX escapes and percent-encodes anything else, picking the direction from the input
+                </span>
+              </button>
+              <button class="actions-template" data-sample="summarize-todo" role="listitem" title="Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note" type="button">
+                <svg aria-hidden="true" class="lucide lucide-list-plus" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Summarize to to-do
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Has AI sum up the selection in one line and adds it to today's to-dos, with the full text as the note
+                </span>
+              </button>
+              <button class="actions-template" data-sample="translate-copy" role="listitem" title="Translates the selection with the AI from your translation settings and puts the result on the clipboard" type="button">
+                <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Translate and copy
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Translates the selection with the AI from your translation settings and puts the result on the clipboard
+                </span>
+              </button>
+              <button class="actions-template" data-sample="vscode" role="listitem" title="Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-code-xml" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Open path in VS Code
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Opens the selected file or folder path in VS Code. It runs a program on this computer, so it is a template only, not in the market
+                </span>
+              </button>
+              <button class="actions-template" data-sample="exchange-rate" role="listitem" title="Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed" type="button">
+                <svg aria-hidden="true" class="lucide lucide-coins" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  Exchange rate
+                </span>
+                <span class="actions-template__hint actions-template__hint--clamp">
+                  Looks up today's rate between two currencies: the European Central Bank's daily reference rates from Frankfurter (frankfurter.dev), no key needed
+                </span>
+              </button>
+            </div>
+            <div class="settings-group__footer">
+              Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                My actions
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Search GitHub
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        Low risk
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Search GitHub&quot;" checked="" id="_id16_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Old lookup&quot;" checked="" id="_id17_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        Asks first
+                      </span>
+                      <span class="actions-tag">
+                        Selection
+                      </span>
+                      <span class="actions-tag">
+                        Clipboard
+                      </span>
+                      <span class="actions-tag">
+                        Search
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="Imported from a file or link, not reviewed by the Fuyu market">
+                        Not reviewed
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="Turn on &quot;Friend's other lookup&quot;" checked="" id="_id18_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="Shortcut: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="Shortcut: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Set shortcut
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    Try
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    Edit
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    Export file
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    Copy link
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id19_" aria-modal="true" class="actions-import" data-from="file" data-import="ready" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  Import action
+                </span>
+                <span class="actions-import__title" id="_id19_">
+                  A lookup with a long title that has to wrap
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    local/friend03
+                  </code>
+                  <span>
+                    From the file a-file-with-a-rather-long-name-for-a-narrow-window.fuyuaction
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <p class="actions-import__warning" data-warning="unreviewed" role="note">
+                <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  This action has not been reviewed by the Fuyu market. Only import actions from people you trust, and check what it does below.
+                </span>
+              </p>
+              <section aria-live="polite" class="actions-summary actions-summary--medium" data-summary="medium">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    What it does
+                  </span>
+                  <span class="actions-tag actions-tag--medium">
+                    Risk: Asks first
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    Sends your text to api.example.com
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                Cancel
+              </button>
+              <button class="actions-btn actions-btn--primary" data-action="import" type="button">
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>

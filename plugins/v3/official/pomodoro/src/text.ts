@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   title: "Pomodoro",
@@ -102,7 +102,13 @@ const zhCN: typeof en = {
   },
 };
 
-export const text = currentLocale() === "zh-CN" ? zhCN : en;
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 
@@ -110,4 +116,9 @@ export const COMMAND_TITLES = {
   start: { "zh-CN": zhCN.command.start, en: en.command.start },
   stop: { "zh-CN": zhCN.command.stop, en: en.command.stop },
   pause: { "zh-CN": zhCN.command.pause, en: en.command.pause },
+};
+
+export const NOTICE_ACTIONS = {
+  again: [zhCN.notice.again, en.notice.again],
+  takeBreak: [zhCN.notice.takeBreak, en.notice.takeBreak],
 };

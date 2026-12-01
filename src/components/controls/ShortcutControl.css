@@ -97,6 +97,23 @@
   overflow-wrap: anywhere;
 }
 
+.shortcut-control__problem {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-sm);
+}
+
+.shortcut-control__problem .shortcut-control__error {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.shortcut-control__problem .settings-link-button {
+  margin-inline-start: -6px;
+}
+
 .shortcut-control__note {
   margin: 0;
   color: var(--color-text-subtle);

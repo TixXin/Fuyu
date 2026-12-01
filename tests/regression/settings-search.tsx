@@ -4,6 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { isSearchIndexLoaded } from "../../src/windows/settings/SettingsSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
@@ -99,6 +100,7 @@ const current = () =>
 
 try {
   await act(async () => { root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>); });
+  await unfoldSettingsSidebar();
   if (collect) {
     const rows: ({ page: string } & SettingsRowText)[] = [];
     for (const category of await allPages()) {
@@ -163,6 +165,18 @@ try {
       behindTab = document.querySelector(".editor-panel [role='tabpanel'] .settings-row--found");
     }
     check(text(behindTab?.querySelector(".settings-row__title")) === "水母画风" && behindTab?.checkVisibility(), "…and opening it switches to that item's tab and marks the row");
+    await type("");
+    await openPage("pluginsV3");
+    await type("每日预算");
+    await act(async () => { document.querySelector<HTMLButtonElement>(".settings-sidebar__hit[data-page='agentRings']")!.click(); });
+    let budget: HTMLElement | null = null;
+    for (let spent = 0; !budget && spent < 2500; spent += 50) {
+      await wait(50);
+      budget = document.querySelector<HTMLElement>(".editor-panel .settings-row--found");
+    }
+    check(current() === "agentRings" && text(budget?.querySelector(".settings-row__title")) === "每日预算", "Clicking a hit from another page opens its page and marks the row");
+    const shifted = [document.scrollingElement, ...document.querySelectorAll(".settings-layout, .settings-layout *")].filter((element) => element && element.scrollTop > 0 && !element.matches(".editor-panel"));
+    check(shifted.length === 0, "…scrolling only the page, not the window around it");
     await type("");
     await openPage("themeStyle");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent === "液态玻璃")!.click(); });

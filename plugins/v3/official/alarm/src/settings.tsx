@@ -1,7 +1,8 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { playAlarmTone } from "./chime.ts";
 import { displayFor } from "./display.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { ALARM_TONES, METHODS, type AlarmTone } from "./model.ts";
 import { AlarmList } from "./settingsAlarms.tsx";
 import { RING_CHOICES, SNOOZE_CHOICES, type AlarmSettings } from "./settingsModel.ts";
@@ -13,7 +14,7 @@ import "./settings.css";
 type Patch = (patch: Partial<AlarmSettings>) => void;
 type ChoiceKey = "timeFormat" | "weekStart" | "onceAfter" | "barMode";
 
-const OPTIONS: Record<ChoiceKey, [string, string][]> = {
+const options = (): Record<ChoiceKey, [string, string][]> => ({
   timeFormat: [
     ["system", text.formatSystem],
     ["24", text.format24],
@@ -33,7 +34,7 @@ const OPTIONS: Record<ChoiceKey, [string, string][]> = {
     ["ringing", text.barRinging],
     ["always", text.barAlways],
   ],
-};
+});
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -58,7 +59,7 @@ function Choice({ name, label, settings, patch }: { name: ChoiceKey; label: stri
   return (
     <Row label={label}>
       <div className="fuyu-alarm-set__seg" role="radiogroup" aria-label={label}>
-        {OPTIONS[name].map(([value, caption]) => (
+        {options()[name].map(([value, caption]) => (
           <button
             key={value}
             type="button"
@@ -99,7 +100,10 @@ function Flag({ label, checked, onChange }: { label: string; checked: boolean; o
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function AlarmSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = useAlarm(ctx);
     const { settings } = state;
     const view = displayFor(settings);

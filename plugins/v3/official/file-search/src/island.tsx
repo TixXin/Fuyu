@@ -1,9 +1,10 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ClockIcon, CloseIcon, FileSearchIcon, FolderIcon, SearchIcon, SettingsIcon } from "./icons.tsx";
 import { islandApi } from "./island-api.ts";
-import { METHODS, extensionOf, fileKindOf, shortenFolder, type FileHit } from "./model.ts";
+import { IDLE_INSTALL, METHODS, extensionOf, fileKindOf, shortenFolder, type FileHit } from "./model.ts";
 import { Notice } from "./notice.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useFileSearch, useFileSearchState } from "./useFileSearch.ts";
 import "./styles.css";
@@ -41,16 +42,18 @@ interface PageProps {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
 
   function FileSearchPage(props?: PageProps) {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const [query, setQuery] = useState("");
     const [selectedIndex, setSelectedIndex] = useState(0);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
     const restoredRef = useRef(false);
     const { state } = useFileSearchState(ctx);
-    const scopeKey = `${state.settings.resultLimit}:${state.settings.macScope}`;
+    const scopeKey = `${state.settings.resultLimit}:${state.settings.macScope}:${state.settings.everythingPath}:${state.settings.esPath}`;
     const { result, loading, error, retry, call } = useFileSearch(ctx, query, scopeKey);
     const isExpanded = !props?.mode || props.mode === "expanded";
     const mac = isMacLike();
@@ -199,6 +202,8 @@ export default function apply(ctx: Context) {
       body = (
         <Notice
           result={result}
+          install={state.install ?? IDLE_INSTALL}
+          onInstall={() => void call(METHODS.install)}
           onRetry={retry}
           onDownload={() => void call(METHODS.openDownload)}
           onStart={() => call(METHODS.startEverything)}

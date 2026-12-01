@@ -14,6 +14,9 @@ export const marketV1 = defineService("market/v1", {
     setEnabled: true,
     uninstall: true,
     dismissAutoUpdated: true,
+    actionDetails: { timeoutMs: 60_000 },
+    installAction: { timeoutMs: 60_000 },
+    uninstallAction: true,
   },
   events: { changed: true },
 });

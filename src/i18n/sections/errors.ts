@@ -282,6 +282,9 @@ export type ErrorCode =
   | "settingsBackup.badName"
   | "settingsBackup.badContent"
   | "settingsBackup.tooManyNames"
+  | "actionFile.badName"
+  | "actionFile.badContent"
+  | "actionFile.tooLarge"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -552,7 +555,7 @@ export const zhCN: ErrorsText = {
     "startup.disabledByPolicy": "开机自启被组织的策略禁用了。",
     "startup.enabledByPolicy": "开机自启由组织的策略开启，这里关不掉。",
     "shortcut.timeout": "快捷键更新超时。",
-    "shortcut.taken": ({ shortcut }) => `快捷键 ${shortcut} 已被占用或无法注册。`,
+    "shortcut.taken": ({ shortcut }) => `${shortcut} 被别的程序或系统占用了，换一个组合键吧。`,
     "calendar.save": "无法保存日历设置。",
     "calendar.link": "订阅链接无效。",
     "calendar.linkScheme": "订阅链接要以 https:// 或 webcal:// 开头。",
@@ -720,6 +723,9 @@ export const zhCN: ErrorsText = {
     "settingsBackup.badName": "备份文件名无效。",
     "settingsBackup.badContent": "这不是有效的设置或主题备份。",
     "settingsBackup.tooManyNames": ({ name, dir }) => `${dir} 里叫 ${name} 的文件太多，请清理后重试。`,
+    "actionFile.badName": "动作文件名无效，要以 .fuyuaction 结尾。",
+    "actionFile.badContent": "这不是有效的动作文件。",
+    "actionFile.tooLarge": ({ path }) => `${path} 超过 64 KB，不像是动作文件。`,
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
     "notificationVerify.start": "无法启动通知验收记录。",
@@ -987,7 +993,7 @@ export const en: ErrorsText = {
     "startup.disabledByPolicy": "Launch at startup is turned off by your organization's policy.",
     "startup.enabledByPolicy": "Launch at startup is turned on by your organization's policy and can't be turned off here.",
     "shortcut.timeout": "Changing the shortcut took too long.",
-    "shortcut.taken": ({ shortcut }) => `The shortcut ${shortcut} is taken or cannot be registered.`,
+    "shortcut.taken": ({ shortcut }) => `Another app or the system is using ${shortcut}. Pick another combination.`,
     "calendar.save": "Could not save the calendar settings.",
     "calendar.link": "The subscription link is not valid.",
     "calendar.linkScheme": "The subscription link must start with https:// or webcal://.",
@@ -1155,6 +1161,9 @@ export const en: ErrorsText = {
     "settingsBackup.badName": "Not a settings backup file name.",
     "settingsBackup.badContent": "Not a settings or theme backup.",
     "settingsBackup.tooManyNames": ({ name, dir }) => `Too many files named ${name} in ${dir}; clear some and try again.`,
+    "actionFile.badName": "Not a valid action file name; it has to end in .fuyuaction.",
+    "actionFile.badContent": "This is not a valid action file.",
+    "actionFile.tooLarge": ({ path }) => `${path} is larger than 64 KB, so it is not an action file.`,
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",
     "notificationVerify.start": "Could not start recording notification verification.",

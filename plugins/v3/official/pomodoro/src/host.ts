@@ -22,13 +22,11 @@ import {
   type PomodoroSnapshot,
   type StoredPomodoro,
 } from "./model.ts";
-import { COMMAND_TITLES, text } from "./text.ts";
+import { bindLocale } from "./locale.ts";
+import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
 export const name = "@fuyu/pomodoro";
 export const inject = ["clients", "commands", "timers/v1", "todos/v1", "messages/v1"];
-
-const T = text.notice;
-
 
 function readStored(file: string): StoredPomodoro {
   try {
@@ -39,6 +37,7 @@ function readStored(file: string): StoredPomodoro {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const timers = ctx.services.get(timersV1);
   const todos = ctx.services.get(todosV1);
   const messages = ctx.services.get(messagesV1);
@@ -189,8 +188,8 @@ export function apply(ctx: Context) {
 
   function countText() {
     const goal = stored.dailyGoal;
-    const count = T.count(stored.rounds, goal);
-    return goal > 0 && stored.rounds === goal ? `${count} · ${T.goalReached}` : count;
+    const count = text.notice.count(stored.rounds, goal);
+    return goal > 0 && stored.rounds === goal ? `${count} · ${text.notice.goalReached}` : count;
   }
 
   async function recordFocus(todoId: string, focusedMs: number) {
@@ -207,24 +206,24 @@ export function apply(ctx: Context) {
     const body = label ? `${label} · ${count}` : count;
     if (stored.autoStartBreak) {
       await startPhase(kind);
-      await notify(T.focusDone, `${body} · ${T.breakStarted(kind, phaseMinutes(kind, stored))}`, [T.again]);
+      await notify(text.notice.focusDone, `${body} · ${text.notice.breakStarted(kind, phaseMinutes(kind, stored))}`, [text.notice.again]);
       return;
     }
     stored.breakDue = kind;
     save();
     publish();
-    await notify(T.focusDone, body, [T.takeBreak, T.again]);
+    await notify(text.notice.focusDone, body, [text.notice.takeBreak, text.notice.again]);
   }
 
   async function finishBreak() {
     if (stored.autoStartFocus) {
       await startPhase("focus", stored.lastTodoId);
-      await notify(T.breakDone, T.focusStarted(stored.rounds + 1), []);
+      await notify(text.notice.breakDone, text.notice.focusStarted(stored.rounds + 1), []);
       return;
     }
     save();
     publish();
-    await notify(T.breakDone, countText(), [T.again]);
+    await notify(text.notice.breakDone, countText(), [text.notice.again]);
   }
 
   async function completePhase(timerId: string) {
@@ -295,8 +294,8 @@ export function apply(ctx: Context) {
   });
   messages.on("action", ({ pluginId, action }) => {
     if (pluginId !== name) return;
-    if (action === T.again) void startPhase("focus", stored.lastTodoId).catch(() => {});
-    else if (action === T.takeBreak) void startBreak().catch(() => {});
+    if (NOTICE_ACTIONS.again.includes(action)) void startPhase("focus", stored.lastTodoId).catch(() => {});
+    else if (NOTICE_ACTIONS.takeBreak.includes(action)) void startBreak().catch(() => {});
   });
 
   void timers.list().then(handleTimers, () => {});

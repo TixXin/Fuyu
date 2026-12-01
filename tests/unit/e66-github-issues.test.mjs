@@ -197,9 +197,9 @@ test("host: fresh install seeds a sample repository, replacing on add and asking
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test("manifest: GitHub Issues in both languages, 1.2.1, refresh command wired, check passes", async () => {
+test("manifest: GitHub Issues in both languages, 1.2.2, refresh command wired, check passes", async () => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, "package.json"), "utf8"));
-  assert.equal(manifest.version, "1.2.1");
+  assert.equal(manifest.version, "1.2.2");
   assert.deepEqual(manifest.fuyu.displayName, { "zh-CN": "GitHub Issues", en: "GitHub Issues" });
   assert.equal(manifest.description, manifest.fuyu.description.en);
   assert.ok(manifest.fuyu.inject.required.includes("commands"));

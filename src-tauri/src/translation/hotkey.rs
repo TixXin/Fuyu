@@ -217,8 +217,10 @@ fn register_default(
 }
 
 fn register_binding(hwnd: HWND, id: i32, binding: &ShortcutBinding) -> Result<(), UserError> {
-    win32::hotkey::register(hwnd, id, binding.modifiers, binding.key_code)
-        .map_err(|error| UserError::new("shortcut.taken", format!("The shortcut {} is taken or cannot be registered.", binding.label)).arg("shortcut", binding.label.as_str()).detail(error))
+    win32::hotkey::register(hwnd, id, binding.modifiers, binding.key_code).map_err(|error| {
+        eprintln!("Could not register the translation shortcut {}: {error}", binding.label);
+        UserError::new("shortcut.taken", format!("The shortcut {} is taken or cannot be registered.", binding.label)).arg("shortcut", binding.label.as_str())
+    })
 }
 
 fn apply_binding_change(

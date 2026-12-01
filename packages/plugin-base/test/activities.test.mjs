@@ -108,7 +108,57 @@ test("when a plugin stops, Rust is told to take its activities off the island", 
   assert.ok(!rust.seen.some(([method, params]) => method === "pluginKernel.activityClear" && params.plugin === "beta"), "beta never used activities");
 });
 
-test("start fills in the plugin's display name in the system language unless a name is given", () => {
+test("activity and tool names follow the app's interface language, not the host process locale", async () => {
+  globalThis.activityProbes = {};
+  const rust = fakeRust();
+  const made = workspace({
+    "data/plugins.yml": '- id: "@ann/probe"\n  source: market\n',
+    "data/packages/@ann/probe/package.json": JSON.stringify({
+      name: "@ann/probe",
+      version: "1.0.0",
+      type: "module",
+      license: "MIT",
+      repository: "github:ann/plugin",
+      engines: { fuyu: ">=0.5.0" },
+      fuyu: {
+        manifest: 1,
+        displayName: { "zh-CN": "实测探针", en: "Probe" },
+        description: { "zh-CN": "探针", en: "A probe" },
+        icon: "icon.svg",
+        categories: ["utilities"],
+        host: "host.mjs",
+        inject: { required: ["activities", "mcp"] },
+      },
+    }),
+    "data/packages/@ann/probe/icon.svg": "<svg/>",
+    "data/packages/@ann/probe/host.mjs": [
+      'export const name = "probe";',
+      'export const inject = ["activities", "mcp"];',
+      "export function apply(ctx) {",
+      '  ctx.mcp.tool("ping", { description: "Ping." }, () => "pong");',
+      "  globalThis.activityProbes = { ...globalThis.activityProbes, probe: ctx };",
+      "}",
+    ].join("\n"),
+  });
+  cleanup.push(made.remove);
+  const host = await startHost({ dir: join(made.dir, "data"), rpc: rust.rpc, locale: "zh-CN" });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const probe = globalThis.activityProbes.probe;
+  const started = () => rust.seen.filter(([method, params]) => method === "pluginKernel.activityPut" && params.activity.title).map(([, params]) => params.activity.name);
+  const toolNames = async () => (await rust.call("mcpToolsList", {})).result.tools.map((tool) => tool.pluginName);
+
+  await probe.activities.start("sync", { title: "Sync" });
+  assert.deepEqual(started(), ["实测探针"]);
+  assert.deepEqual(await toolNames(), ["实测探针"]);
+
+  host.locale.set("en");
+  await probe.activities.start("sync", { title: "Sync again" });
+  assert.deepEqual(started(), ["实测探针", "Probe"], "an activity started after the switch takes the new language; the earlier one keeps its name");
+  assert.deepEqual(await toolNames(), ["Probe"]);
+});
+
+test("start fills in the plugin's display name in the chosen language unless a name is given", () => {
   const caller = (displayName) => ({ fiber: { entry: { options: { id: "weather", [SOURCE]: { displayName } } } } });
   assert.equal(displayNameOf(caller({ "zh-CN": "天气", en: "Weather" }), true), "天气");
   assert.equal(displayNameOf(caller({ "zh-CN": "天气", en: "Weather" }), false), "Weather");

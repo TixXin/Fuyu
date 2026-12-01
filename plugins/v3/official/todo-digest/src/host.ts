@@ -17,6 +17,7 @@ import {
   type StoredDigest,
   type WriteOutcome,
 } from "./model.ts";
+import { bindLocale, onLocaleChange } from "./locale.ts";
 import { text } from "./text.ts";
 
 export const name = "@fuyu/todo-digest";
@@ -31,6 +32,7 @@ function msUntilNextDay(now: number): number {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const todos = ctx.services.get(todosV1);
   const messages = ctx.services.get(messagesV1);
   const stateFile = join(ctx.dataDir, "todo-digest.json");
@@ -135,6 +137,11 @@ export function apply(ctx: Context) {
   todos.on("changed", () => {
     void refresh();
   });
+  ctx.effect(() =>
+    onLocaleChange(() => {
+      if (latest.error !== null) void refresh();
+    }),
+  );
   void refresh();
   scheduleDay();
   ctx.setTimeout(tick, 5_000);

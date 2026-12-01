@@ -33,7 +33,17 @@ function systemIsChinese() {
   }
 }
 
-export function displayNameOf(caller, chinese = systemIsChinese()) {
+function callerIsChinese(caller) {
+  try {
+    const current = caller?.locale?.current;
+    if (typeof current === "string") return current.toLowerCase().startsWith("zh");
+  } catch {
+    return systemIsChinese();
+  }
+  return systemIsChinese();
+}
+
+export function displayNameOf(caller, chinese = callerIsChinese(caller)) {
   const name = entryOf(caller)?.options?.[SOURCE]?.displayName;
   if (typeof name === "string") return name || null;
   if (!isObject(name)) return null;

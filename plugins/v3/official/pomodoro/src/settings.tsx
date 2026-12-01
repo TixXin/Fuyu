@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { playChime } from "./chime.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { LIMITS, METHODS, type PomodoroSettings } from "./model.ts";
 import { text } from "./text.ts";
 import { usePomodoro } from "./usePomodoro.ts";
@@ -9,8 +10,6 @@ import "./settings.css";
 type Patch = (patch: Partial<PomodoroSettings>) => void;
 type NumberKey = keyof typeof LIMITS;
 type FlagKey = "autoStartBreak" | "autoStartFocus" | "sound" | "todosExpanded" | "showInBar";
-
-const S = text.set;
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -71,7 +70,11 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function PomodoroSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
+    const S = text.set;
     const { state, error, invoke } = usePomodoro(ctx);
     const { settings } = state;
     const patch: Patch = (next) => invoke(METHODS.setSettings, next);

@@ -7,6 +7,7 @@ import "../../src/windows/island/IslandApp";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import type { IslandMode } from "../../src/windows/island/types";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { requestSettingsFocus } from "../../src/windows/settings/storage";
 import { I18nProvider } from "../../src/i18n";
 import { useQQNotifications } from "../../src/features/messages/qq-notifications/QQNotifications";
@@ -65,6 +66,7 @@ async function mount() {
     createRoot(document.getElementById("settings")!).render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>);
   });
   await update(checkForUpdate);
+  await unfoldSettingsSidebar();
 }
 
 const messages: string[] = [];

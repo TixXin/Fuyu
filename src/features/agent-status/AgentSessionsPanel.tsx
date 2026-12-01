@@ -122,7 +122,7 @@ export function AgentSessionsPanel({
   const nested: NestedSessions = !reveal && (view === "focused" || view === "minimal") ? nestSessions(sessions) : { roots: sessions, children: new Map() };
   const childDepth = new Map([...nested.children.values()].flat().map((child) => [sessionKey(child.session), child.depth]));
   const shownChildren = (key: string) => (openChildren.isOpen(key) ? nested.children.get(key) ?? [] : []);
-  const arranged = arrangeSessions(nested.roots, sort, group).map((entry, _, groups) => ({
+  const arranged = arrangeSessions(nested.roots, sort, group, unseen?.keys).map((entry, _, groups) => ({
     ...entry,
     heading: !reveal && (group === "project" || (group === "computer" && (groups.length > 1 || entry.host !== null))),
   }));
@@ -308,6 +308,7 @@ export function AgentSessionsPanel({
   }));
   const viewProps: SessionViewProps = {
     groups: viewGroups,
+    byStatus: group === "status",
     items: viewGroups.flatMap((entry) => entry.items),
     hostDisplay,
     showElapsed,

@@ -1,6 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { until } from "./pollUntil";
+import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
@@ -103,6 +104,7 @@ if (!automated) {
 } else {
   try {
     await act(async () => { mount(); });
+    await unfoldSettingsSidebar();
     check(categories().length > 0, "The sidebar lists the settings pages");
 
     const pages = [...categories(), "generalData", "generalSync", "theme", "themeStyle", "appearance", "behaviorTuck", "shortcutsIsland", "shortcutsReference", "todosReminders", "todosArchive", "musicLyrics", "musicLyricsStyle", "clipboardHistory", "clipboardSnippets", "timerAlerts", "behaviorAlerts", "messagesIm", "agentConnect", "agentApprovals", "agentAppearance", "agentSessions", "agentRings", "agentAlerts", "sounds", "agentPush", "agentRemote"];

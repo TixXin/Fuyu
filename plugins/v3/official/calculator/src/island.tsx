@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { CalculatorIcon } from "./icons.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { PAGE_ID, shownTab, visibleTabs, type Tab } from "./model.ts";
 import { BmiPanel } from "./panels/BmiPanel.tsx";
 import { CalcPanel } from "./panels/CalcPanel.tsx";
@@ -53,7 +54,10 @@ function navLabel(tab: Tab): string {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function CalculatorPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const api = usePrefs(ctx);
     const tab = shownTab(api.prefs.tab, api.prefs.settings);
     const tabs = visibleTabs(api.prefs.settings);

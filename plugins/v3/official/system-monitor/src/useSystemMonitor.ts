@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_CONFIG,
   METHODS,
@@ -8,25 +8,25 @@ import {
   type MonitorConfig,
   type MonitorState,
 } from "./protocol.ts";
-import { detectLocale } from "./text.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
-const INITIAL: MonitorState = {
-  config: { ...DEFAULT_CONFIG, locale: detectLocale() },
+const initialState = (): MonitorState => ({
+  config: { ...DEFAULT_CONFIG, locale: currentLocale() },
   platform: "other",
   features: featuresFor("other"),
   sample: null,
   sampling: false,
   updatedAt: 0,
-};
+});
 
 function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
 export function useSystemMonitor(ctx: Context, watchPage = false) {
-  const locale = detectLocale();
+  const locale = useSyncExternalStore(onLocaleChange, currentLocale);
   const viewerId = useId();
-  const [state, setState] = useState<MonitorState>(INITIAL);
+  const [state, setState] = useState<MonitorState>(initialState);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,11 +36,11 @@ export function useSystemMonitor(ctx: Context, watchPage = false) {
     const off = ctx.host.on(TOPICS.state, take);
     if (watchPage) {
       ctx.host
-        .call<MonitorState>(METHODS.watchPage, { viewerId, active: true, locale })
+        .call<MonitorState>(METHODS.watchPage, { viewerId, active: true, locale: currentLocale() })
         .then(take, (reason: unknown) => setError(errorText(reason)));
     } else {
       ctx.host
-        .call<MonitorState>(METHODS.getState, { locale })
+        .call<MonitorState>(METHODS.getState, { locale: currentLocale() })
         .then(take, (reason: unknown) => setError(errorText(reason)));
     }
     return () => {
@@ -49,13 +49,13 @@ export function useSystemMonitor(ctx: Context, watchPage = false) {
         void ctx.host.call(METHODS.watchPage, { viewerId, active: false }).catch(() => {});
       }
     };
-  }, [ctx, locale, viewerId, watchPage]);
+  }, [ctx, viewerId, watchPage]);
 
   const updateConfig = useCallback(
     (patch: Partial<MonitorConfig>) => {
       setError(null);
       return ctx.host
-        .call<MonitorState>(METHODS.setConfig, { ...patch, locale })
+        .call<MonitorState>(METHODS.setConfig, { ...patch, locale: currentLocale() })
         .then((next) => {
           setState(next);
           return next;
@@ -65,16 +65,16 @@ export function useSystemMonitor(ctx: Context, watchPage = false) {
           return null;
         });
     },
-    [ctx, locale],
+    [ctx],
   );
 
   const refresh = useCallback(() => {
     setError(null);
     ctx.host
-      .call<MonitorState>(METHODS.refresh, { locale })
+      .call<MonitorState>(METHODS.refresh, { locale: currentLocale() })
       .then(setState)
       .catch((reason: unknown) => setError(errorText(reason)));
-  }, [ctx, locale]);
+  }, [ctx]);
 
   return { state, locale, error, updateConfig, refresh };
 }

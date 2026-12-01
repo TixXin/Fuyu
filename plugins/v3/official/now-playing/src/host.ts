@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { mediaV1, messagesV1, type NowPlaying } from "@fuyu/plugin-services";
-import { currentLocale } from "./locale.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   LAST_ONLY_WAIT_MS,
   METHODS,
@@ -43,13 +43,16 @@ function writeConfig(dir: string, config: NoticeConfig): void {
   writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(config, null, 2)}\n`, "utf8");
 }
 
+type NoteKey = "nothingPlaying" | "shown" | "notShown";
+
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const media = ctx.services.get(mediaV1);
   const messages = ctx.services.get(messagesV1);
 
   let config = readConfig(ctx.dataDir);
   let current: NowPlaying | null = null;
-  let note: string | null = null;
+  let noteKey: NoteKey | null = null;
   let lastKey: string | null = null;
   let readFailed = false;
   let lastHeardAt = 0;
@@ -59,7 +62,7 @@ export function apply(ctx: Context) {
   let stopReread: (() => Promise<void>) | null = null;
 
   const text = () => TEXT[currentLocale()];
-  const snapshot = (): NoticeState => ({ config, current, note, updatedAt: Date.now() });
+  const snapshot = (): NoticeState => ({ config, current, note: noteKey ? text()[noteKey] : null, updatedAt: Date.now() });
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
   const save = () => writeConfig(ctx.dataDir, config);
 
@@ -168,7 +171,7 @@ export function apply(ctx: Context) {
     const wasOn = config.autoNotify;
     const { seenApps } = config;
     config = { ...normalizeConfig(patch, config), seenApps };
-    note = null;
+    noteKey = null;
     save();
     if (!config.autoNotify) cancelWait();
     if (config.autoNotify && !wasOn) await prime();
@@ -180,10 +183,16 @@ export function apply(ctx: Context) {
   const showNow = async () => {
     const latest = await read();
     const shown = await show(latest);
-    note = shown === null ? text().nothingPlaying : shown ? text().shown : text().notShown;
+    noteKey = shown === null ? "nothingPlaying" : shown ? "shown" : "notShown";
     publish();
     return snapshot();
   };
+
+  ctx.effect(() =>
+    onLocaleChange(() => {
+      if (noteKey) publish();
+    }),
+  );
 
   ctx.clients.handle(METHODS.showNow, showNow);
   ctx.commands.register("show", showNow, { title: COMMAND_TITLE });

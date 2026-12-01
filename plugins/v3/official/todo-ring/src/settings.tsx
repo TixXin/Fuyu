@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { METHODS, SHOW_COUNTS, type RingSettings } from "./model.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { text } from "./text.ts";
 import { useRing } from "./useRing.ts";
 import "./settings.css";
@@ -64,16 +65,20 @@ function Flag({ name, label, hint, settings, patch }: { name: FlagKey; label: st
   );
 }
 
-const COUNT_OPTIONS = SHOW_COUNTS.map((count) => [count, count === 0 ? text.showNone : String(count)] as const);
+const countOptions = () => SHOW_COUNTS.map((count) => [count, count === 0 ? text.showNone : String(count)] as const);
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function TodoRingSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, failed, invoke } = useRing(ctx);
     const { settings } = state;
     const patch: Patch = (next) => void invoke(METHODS.setSettings, next, text.saveFailed);
+    const options = countOptions();
     const counts = (SHOW_COUNTS as readonly number[]).includes(settings.showCount)
-      ? COUNT_OPTIONS
-      : [...COUNT_OPTIONS, [settings.showCount, String(settings.showCount)] as const];
+      ? options
+      : [...options, [settings.showCount, String(settings.showCount)] as const];
     return (
       <section className="fuyu-todo-ring-set">
         <Group title={text.contentTitle}>

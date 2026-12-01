@@ -40,7 +40,7 @@ ctx.inject(["clipboard.actions"], (inner) => {
 - `surfaces` 缺省是 `["clipboard"]`，只在剪贴板里，现有剪贴板动作行为不变；写 `"selection"` 的出现在划词动作条。
 - 在动作条里，`run` 拿到 `{ item: { id: "selection", kind: "text", text, … }, locale, surface: "selection" }`。返回字符串或 `{ text }` 时显示在动作条下面，其他返回值只提示「已完成」，抛错显示「这个动作没做成」。
 - 剪贴板插件关着时这个接缝不存在，动作条里就没有插件动作。
-- 和「动作」格式（[actions.md](../architecture/plugins/actions.md) 第六节）的 `selection` 入口对齐：动作执行器替 `surfaces` 含 `selection` 的动作注册一项就能出现。
+- 和「动作」格式（[actions.md](../architecture/plugins/actions.md) 第六节）的 `selection` 入口对齐：内置插件 `actions` 替 `surfaces` 含 `selection`、要文字的动作各注册一项 `action:<动作 id>`（E84.2 起，E84.8 补测试），`match` 按动作的 `accepts`（含 `match`）判断，所以动作条里只出现对得上选中文字的动作；动作文件不用改。动作要填参数、密钥或要确认时，岛转到「动作」页问，问完原样重跑，结果显示在收起条上（[actions.md](../architecture/plugins/actions.md) 第十九节）。
 
 ## 不做的事
 

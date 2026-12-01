@@ -179,6 +179,14 @@ async function runChecks() {
     await until(() => Math.abs(islandBox().width - box.width) < 0.5 && !root().className.includes("is-near") && !root().className.includes("glow"), 2000);
     await until(() => !badge().classList.contains("is-shown"), 2000);
     check(!badge().classList.contains("is-shown"), "松手一会儿后尺寸标签收起");
+    await resize(400, 0, true, true);
+    await until(() => latest.collapsedWidthExtra === 400);
+    check(latest.collapsedWidthExtra === 400, "拖折叠岛边缘能拉过原来的 +180");
+    await resize(5000, 0, true, true);
+    await until(() => latest.collapsedWidthExtra === 1920 - 4 - 24 - 340);
+    check(latest.collapsedWidthExtra === 1552, "拉过头停在 1920 宽的显示器放得下的宽度（缩放 1 时 +1552）");
+    await resize(-1552, 0, true, true);
+    await until(() => latest.collapsedWidthExtra === 0 && !badge().classList.contains("is-shown"), 2000);
 
     await act(async () => setNotch(true));
     check(document.querySelectorAll(".island-resize__cap").length === 2, "刘海形态下折叠岛两端也有小拉环");

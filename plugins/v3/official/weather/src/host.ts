@@ -5,7 +5,7 @@ import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
 import { clockOfIso, convertForecastUnits, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
-import { currentLocale } from "./locale.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import { fetchAirQuality } from "./openMeteo.ts";
 import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
 import { fetchWeatherWithFallback } from "./sources.ts";
@@ -53,6 +53,7 @@ function resolveFetcher(ctx: Context): HttpFetch {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
   const fetcher = resolveFetcher(ctx);
 

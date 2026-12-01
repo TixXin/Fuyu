@@ -22,6 +22,7 @@ import {
   type IssuesState,
   type RepoError,
 } from "./model.ts";
+import { bindLocale } from "./locale.ts";
 import { SETUP_HINT, hostText } from "./text.ts";
 
 export const name = "@fuyu/github-issues";
@@ -71,6 +72,7 @@ function reportSetup(ctx: Context, state: PluginSetupState): void {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
 
   let settings = loadSettings(ctx.dataDir);

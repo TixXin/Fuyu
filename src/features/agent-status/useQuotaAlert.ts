@@ -19,12 +19,12 @@ export function useQuotaAlert(usages: AgentUsages, percent: number, { quiet, can
 
   useEffect(() => {
     const { percent: level, quiet: silent, canPopUp: canShow, sounds: soundSettings, budgets: limits } = latest.current;
-    const alerts: QuotaAlert[] = [...takeBudgetAlerts(stateRef.current, usages.cost, limits), ...takeQuotaAlerts(stateRef.current, usages, level, usages.readAt)];
+    const alerts: QuotaAlert[] = [...takeBudgetAlerts(stateRef.current, usages.cost, limits, canShow), ...takeQuotaAlerts(stateRef.current, usages, level, usages.readAt)];
     const newest = alerts.find((item) => item.kind !== "reset") ?? alerts[0];
     if (!newest) return;
     if (!silent) playAgentSound(newest.kind === "reset" ? "quotaReset" : "quotaLow", soundSettings);
     if (canShow) setAlert(newest);
-  }, [usages]);
+  }, [usages, canPopUp]);
 
   useEffect(() => {
     if (!canPopUp) setAlert(null);

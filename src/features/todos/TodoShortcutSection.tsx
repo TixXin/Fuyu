@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
@@ -60,7 +61,7 @@ export function TodoShortcutSection({
     apply(captured);
   };
 
-  const shown = conflict ?? (problem === "invalid" && isMacOS ? text.shortcutInvalidMac : problem ? text.shortcutProblem[problem] : null);
+  const shown = conflict ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
   const groupTitle = title ?? text.featureTitle;
 
   return (
@@ -92,7 +93,7 @@ export function TodoShortcutSection({
               </button>
             </div>
           </div>
-          {shown && <p className="shortcut-control__error" role="alert">{shown}</p>}
+          <ShortcutProblemLine message={shown} taken={problem === "taken" ? shortcut : null} />
         </div>
       ) : (
         <SettingsRow

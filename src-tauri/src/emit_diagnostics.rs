@@ -18,6 +18,7 @@ use tauri::{AppHandle, Listener};
 const MAX_DISTINCT_HASHES: usize = 65_536;
 
 const KNOWN_EVENTS: &[&str] = &[
+    "action-import-requested",
     "agent-approval-closed",
     "agent-approval-hotkey",
     "agent-approval-requested",

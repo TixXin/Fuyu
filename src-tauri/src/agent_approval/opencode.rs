@@ -13,7 +13,7 @@ use std::{
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::decision::{Agent, Decision, HookInput};
+use super::decision::{Agent, Answers, Decision, HookInput, QUESTION_TOOL};
 use super::external::{self, ExternalRequest};
 use crate::plugin_kernel::worker::{Stop, Worker};
 
@@ -219,6 +219,79 @@ pub(super) fn plugin_input(body: &[u8]) -> Result<HookInput, &'static str> {
         agent_id: None,
         remote_host: None,
     })
+}
+
+pub(super) fn question_input(body: &[u8]) -> Result<HookInput, &'static str> {
+    let value: Value = serde_json::from_slice(body).map_err(|_| "The body is not JSON.")?;
+    let text = |key: &str| value[key].as_str().filter(|text| !text.is_empty()).map(str::to_string);
+    let session_id = text("sessionID").ok_or("No sessionID.")?;
+    let questions: Vec<Value> = value["questions"].as_array().into_iter().flatten().filter_map(question).collect();
+    if questions.is_empty() {
+        return Err("No questions.");
+    }
+    Ok(HookInput {
+        session_id,
+        cwd: text("cwd"),
+        tool_name: QUESTION_TOOL.to_string(),
+        tool_input: json!({ "questions": questions }),
+        permission_suggestions: None,
+        agent_id: None,
+        remote_host: None,
+    })
+}
+
+fn question(value: &Value) -> Option<Value> {
+    let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_string();
+    let asked = text(value, "question");
+    if asked.trim().is_empty() {
+        return None;
+    }
+    let options: Vec<Value> = value["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|option| option["label"].as_str().is_some_and(|label| !label.trim().is_empty()))
+        .map(|option| json!({ "label": text(option, "label"), "description": text(option, "description") }))
+        .collect();
+    Some(json!({
+        "question": asked,
+        "header": text(value, "header"),
+        "multiSelect": value["multiple"].as_bool().unwrap_or(false),
+        "options": options,
+    }))
+}
+
+pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -> String {
+    let Some(answers) = answers.filter(|answers| !answers.is_empty()) else {
+        return "{}".to_string();
+    };
+    let picked: Option<Vec<Vec<String>>> = tool_input["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|question| {
+            let answer = answers.get(question["question"].as_str()?)?.trim();
+            (!answer.is_empty()).then(|| labels_of(question, answer))
+        })
+        .collect();
+    match picked.filter(|picked| !picked.is_empty()) {
+        Some(picked) => json!({ "answers": picked }).to_string(),
+        None => "{}".to_string(),
+    }
+}
+
+fn labels_of(question: &Value, answer: &str) -> Vec<String> {
+    let options: Vec<&str> = question["options"].as_array().into_iter().flatten().filter_map(|option| option["label"].as_str()).collect();
+    if options.contains(&answer) {
+        return vec![answer.to_string()];
+    }
+    if question["multiSelect"].as_bool() == Some(true) {
+        let parts: Vec<&str> = answer.split(", ").collect();
+        if parts.iter().all(|part| options.contains(part)) {
+            return parts.into_iter().map(str::to_string).collect();
+        }
+    }
+    vec![answer.to_string()]
 }
 
 pub(super) fn plugin_response(decision: Option<Decision>, message: Option<&str>) -> String {

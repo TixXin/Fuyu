@@ -17,6 +17,7 @@ import { useFullscreenAgentAlerts } from "../useFullscreenAgentAlerts";
 import { useAgentIndicator } from "../useAgentIndicator";
 import { useIslandAgentAlerts } from "../useIslandAgentAlerts";
 import { useIslandAgents } from "../useIslandAgents";
+import { useNextWaitingJump } from "../useNextWaitingJump";
 import { useQuotaAlert } from "../useQuotaAlert";
 import { useTideRecorder } from "../useAgentTide";
 import { demoAgentSessions } from "./demo";
@@ -50,6 +51,8 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   const { agentStatus, agentSessions, listedAgentSessions, activeAgentSessionCount, unseenAgentSessions, agentRemoval, agentSession, agentInterjection, agentActivity, agentOthers, agentUsages } =
     useIslandAgents(settings, demoSessions);
   useTideRecorder(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active);
+  const openAgentPage = useCallback(() => openIslandPage("agents"), [openIslandPage]);
+  useNextWaitingJump({ sessions: listedAgentSessions, unseen: unseenAgentSessions, enabled: features.agents && settings.agentStatusEnabled && !demo.active, openAgentPage });
   const budgetOn = settings.agentStatusEnabled && !demo.active;
   const budgets = useMemo(() => ({ day: budgetOn ? settings.agentCostBudgetDaily : 0, week: budgetOn ? settings.agentCostBudgetWeekly : 0 }), [budgetOn, settings.agentCostBudgetDaily, settings.agentCostBudgetWeekly]);
   const quotaAlert = useQuotaAlert(agentUsages, settings.agentStatusEnabled ? settings.agentQuotaAlertPercent : 0, {

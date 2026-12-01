@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEv
 import { X } from "lucide-react";
 import { commandsV1, type CommandItem } from "@fuyu/plugin-services";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { ShortcutResetButton } from "../../components/controls/ShortcutResetButton";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../components/settings/SettingsRow";
@@ -115,7 +116,7 @@ export function PluginShortcutSection({
         const key = rowKey(item);
         const changed = item.keybinding !== item.defaultKeybinding;
         const hasConflict = Boolean(item.keybinding && (item.conflicts.includes(item.keybinding) || item.conflicts.length > 0));
-        const error = errors[key] || (hasConflict ? text.pluginInUse : "");
+        const error = errors[key] || null;
         return (
           <div className="shortcut-row" key={key}>
             <div className="shortcut-control">
@@ -149,11 +150,7 @@ export function PluginShortcutSection({
                 </button>
               </div>
             </div>
-            {error ? (
-              <p className="shortcut-control__error" role="alert">
-                {error}
-              </p>
-            ) : null}
+            <ShortcutProblemLine message={error} taken={hasConflict ? item.keybinding : null} />
           </div>
         );
       })}

@@ -7,6 +7,7 @@ import { ActionField } from "./ActionField";
 import { setStepField, variablesAt, variableToken, withStepId, type DraftDoc } from "./draft.ts";
 import { StepFields } from "./StepFields";
 import { stringField, type StepKit } from "./stepKit.ts";
+import { followSiteTitle } from "./templates.ts";
 import { STEP_RISKS } from "./validator.ts";
 
 export type StepDrag = {
@@ -53,7 +54,7 @@ export function StepCard({
     idFor: (field) => `${base}-${field}`,
     invalid: (field) => problems.some((problem) => problem.path === field || problem.path.startsWith(`${field}.`) || problem.path.startsWith(`${field}[`)),
     text: (field) => stringField(step, field),
-    set: (field, value) => update((current) => setStepField(current, index, field, value)),
+    set: (field, value) => update((current) => followSiteTitle(setStepField(current, index, field, value), index, field)),
     tokenOf: (choice, encode) => {
       if (choice.kind !== "step" || choice.name) return variableToken(choice, null, encode);
       const named = withStepId(doc, choice.index);

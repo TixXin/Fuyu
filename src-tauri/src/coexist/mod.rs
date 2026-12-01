@@ -1,3 +1,4 @@
+pub(crate) mod other;
 mod state;
 
 use std::{
@@ -213,6 +214,7 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::coexist::get_dev_priority,
             crate::coexist::set_dev_priority,
+            crate::coexist::other::get_other_fuyu,
         ] $($rest)*)
     };
 }

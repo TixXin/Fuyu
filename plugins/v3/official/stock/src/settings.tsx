@@ -1,5 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   BAR_SECONDS_OPTIONS,
   LAYOUT_OPTIONS,
@@ -72,20 +73,23 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
   );
 }
 
-const SCHEMES: readonly (readonly [ColorScheme, string])[] = [
+const schemes = (): readonly (readonly [ColorScheme, string])[] => [
   ["redUp", text.redUp],
   ["greenUp", text.greenUp],
 ];
 
-const LAYOUTS: readonly (readonly [LayoutMode, string])[] = LAYOUT_OPTIONS.map((mode) => [mode, text.layouts[mode]] as const);
+const layouts = (): readonly (readonly [LayoutMode, string])[] => LAYOUT_OPTIONS.map((mode) => [mode, text.layouts[mode]] as const);
 
-const BAR_MODES: readonly (readonly [BarMode, string])[] = [
+const barModes = (): readonly (readonly [BarMode, string])[] => [
   ["rotate", text.barRotate],
   ["fixed", text.barFixed],
 ];
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function StockSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke, search, addStock } = useStocks(ctx);
     const { settings } = state;
     const patch: Patch = (next) => invoke(METHODS.setSettings, next);
@@ -95,8 +99,8 @@ export default function apply(ctx: Context) {
           <StockList stocks={settings.stocks} invoke={invoke} search={search} addStock={addStock} />
         </Group>
         <Group title={text.colorsTitle} hint={text.layoutHint}>
-          <Segmented label={text.layoutLabel} value={settings.layout} options={LAYOUTS} onChange={(layout) => patch({ layout })} />
-          <Segmented label={text.colorScheme} value={settings.colorScheme} options={SCHEMES} onChange={(colorScheme) => patch({ colorScheme })} />
+          <Segmented label={text.layoutLabel} value={settings.layout} options={layouts()} onChange={(layout) => patch({ layout })} />
+          <Segmented label={text.colorScheme} value={settings.colorScheme} options={schemes()} onChange={(colorScheme) => patch({ colorScheme })} />
         </Group>
         <Group title={text.refreshTitle} hint={text.refreshHint}>
           <Segmented
@@ -112,7 +116,7 @@ export default function apply(ctx: Context) {
           <Segmented
             label={text.barMode}
             value={settings.barMode}
-            options={BAR_MODES}
+            options={barModes()}
             disabled={!settings.showInBar}
             onChange={(barMode) => patch({ barMode })}
           />

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { closure, lintable, rustFilters, rustReaders, select, specifiers } from "../../scripts/test-changed.mjs";
+import { closure, lintGroups, lintable, rustFilters, rustReaders, select, specifiers } from "../../scripts/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 
@@ -102,4 +102,17 @@ test("ESLint gets the changed scripts that still exist, not Rust, styles or dele
     lintable(["src/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs", "src/a.css", "src-tauri/src/lib.rs", "src-tauri/scripts/x.mjs", "src/gone.ts", "docs/x.md"], exists),
     ["src/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs"],
   );
+});
+
+test("a plugin with its own ESLint config is linted from its folder, so two configs never meet in one run", () => {
+  const configs = new Set([path.join("R", "plugins/v3/official/file-search", "eslint.config.mjs")]);
+  const groups = lintGroups(
+    ["src/a.ts", "plugins/v3/official/file-search/src/host.ts", "scripts/x.mjs", "plugins\\v3\\official\\file-search\\src\\deep\\b.tsx", "plugins/v3/official/other/src/c.ts"],
+    (file) => configs.has(file),
+    "R",
+  );
+  assert.deepEqual([...groups], [
+    ["", ["src/a.ts", "scripts/x.mjs", "plugins/v3/official/other/src/c.ts"]],
+    ["plugins/v3/official/file-search", ["src/host.ts", "src/deep/b.tsx"]],
+  ]);
 });

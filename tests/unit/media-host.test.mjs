@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { lyricsV1, mediaV1 } from "@fuyu/plugin-services";
+import { RUST_METHODS, lyricsV1, mediaV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { fromRust, positionOf, serviceNowPlaying } from "../../src/features/media/host/index.mjs";
 import { lyricsQueryOf, normalizeLyricsResult } from "../../src/features/media/host/lyricsSources.mjs";
@@ -21,6 +21,7 @@ after(async () => {
 });
 
 function fakeRust(methods) {
+  assert.deepEqual(Object.keys(methods).filter((method) => !RUST_METHODS.includes(method)), [], "the fake answers only methods Rust registers");
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const seen = [];

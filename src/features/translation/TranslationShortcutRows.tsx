@@ -1,8 +1,10 @@
 import { useEffect, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { X } from "lucide-react";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { ShortcutResetButton } from "../../components/controls/ShortcutResetButton";
 import { useErrorText, useTranslation } from "../../i18n";
+import { isNativeError } from "../../i18n/nativeError";
 import { buildShortcutFromEvent, shortcutLabel } from "../../lib/shortcut/shortcut";
 import { useShortcutCapture } from "../../lib/shortcut/useShortcutCapture";
 import { setTranslationSelectionShortcut, setTranslationShortcut } from "./api";
@@ -10,6 +12,8 @@ import { DEFAULT_SETTINGS, type TranslationSettings } from "./storage";
 import "../../components/controls/ShortcutControl.css";
 
 export type TranslationShortcutTarget = "window" | "selection";
+
+type RowProblem = { message?: string; taken?: string };
 
 export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }: {
   settings: TranslationSettings;
@@ -19,18 +23,20 @@ export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }:
   const t = useTranslation();
   const errorText = useErrorText();
   const [recording, setRecording] = useState<TranslationShortcutTarget | null>(null);
-  const [errors, setErrors] = useState<Record<TranslationShortcutTarget, string>>({ window: "", selection: "" });
-  const setError = (target: TranslationShortcutTarget, error: string) => setErrors((current) => ({ ...current, [target]: error }));
+  const [problems, setProblems] = useState<Record<TranslationShortcutTarget, RowProblem>>({ window: {}, selection: {} });
+  const setProblem = (target: TranslationShortcutTarget, problem: RowProblem) => setProblems((current) => ({ ...current, [target]: problem }));
+  const failed = (target: TranslationShortcutTarget, shortcut: string, failure: unknown) =>
+    setProblem(target, isNativeError(failure) && failure.code === "shortcut.taken" ? { taken: shortcut } : { message: errorText(failure) });
 
   useEffect(() => {
     let didCancel = false;
-    const check = (target: TranslationShortcutTarget, register: Promise<string>) => {
+    const check = (target: TranslationShortcutTarget, shortcut: string, register: Promise<string>) => {
       void register
-        .then(() => { if (!didCancel) setError(target, ""); })
-        .catch((failure) => { if (!didCancel) setError(target, errorText(failure)); });
+        .then(() => { if (!didCancel) setProblem(target, {}); })
+        .catch((failure) => { if (!didCancel) failed(target, shortcut, failure); });
     };
-    check("window", setTranslationShortcut(settings.shortcut));
-    check("selection", setTranslationSelectionShortcut(settings.selectionShortcut));
+    check("window", settings.shortcut, setTranslationShortcut(settings.shortcut));
+    check("selection", settings.selectionShortcut, setTranslationSelectionShortcut(settings.selectionShortcut));
     return () => { didCancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -55,16 +61,16 @@ export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }:
 
   const apply = (target: TranslationShortcutTarget, shortcut: string) => {
     const owner = shortcut ? takenBy(shortcut, target) : null;
-    if (owner) { setError(target, t.settings.shortcuts.taken(shortcutLabel(shortcut), owner)); return; }
+    if (owner) { setProblem(target, { message: t.settings.shortcuts.taken(shortcutLabel(shortcut), owner) }); return; }
     const register = target === "window" ? setTranslationShortcut : setTranslationSelectionShortcut;
     void register(shortcut)
       .then((registered) => {
         onSettingsChange((current) => target === "window"
           ? { ...current, shortcut: registered }
           : { ...current, selectionShortcut: registered });
-        setError(target, "");
+        setProblem(target, {});
       })
-      .catch((failure) => setError(target, errorText(failure)));
+      .catch((failure) => failed(target, shortcut, failure));
   };
 
   const rows: [TranslationShortcutTarget, string, string, string][] = [
@@ -97,7 +103,7 @@ export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }:
           </button>
         </div>
       </div>
-      {errors[target] && <p className="shortcut-control__error" role="alert">{errors[target]}</p>}
+      <ShortcutProblemLine {...problems[target]} />
     </div>
   ));
 }

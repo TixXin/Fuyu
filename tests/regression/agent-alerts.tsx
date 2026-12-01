@@ -100,6 +100,11 @@ try {
   await act(async () => setSessions([session("a", "completed"), session("b", "waiting")]));
   await wait(50);
   check(island.mode === "collapsed", "会话窗口已在前台时不弹");
+  inFront = ["a", "b"];
+  await act(async () => setSessions([session("a", "completed"), session("b", "completed")]));
+  await until(() => island.mode === "expanded" && latestAlert()?.key === "claudeCode:b");
+  check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:b", "前台的终端里不止一个会话时，分不清在看哪个，照常弹出");
+  await until(() => island.mode === "collapsed");
   inFront = [];
 
   await act(async () => setSessions([session("a", "running"), session("b", "running")]));
@@ -281,6 +286,19 @@ try {
   const gone = session("d", "completed");
   await act(async () => panel.render(<AgentSessionsPanel sessions={listed} hostDisplay="off" reveal={card("d", gone)} />));
   check(rows().join() === "claudeCode:d", "列表里没有这个会话（只列运行中的）时，按提醒时的样子显示它");
+
+  const grouped = [...listed, session("w", "waiting")];
+  const keysInList = () => [...document.querySelectorAll<HTMLElement>("#panel .agent-sessions__list > li")].map((item) => item.dataset.sessionKey).join();
+  const unseenA = { keys: new Set(["claudeCode:a"]), markSeen: () => undefined };
+  await act(async () => panel.render(<AgentSessionsPanel sessions={grouped} hostDisplay="off" view="focused" group="status" unseen={unseenA} />));
+  check(keysInList() === "section:need,claudeCode:w,section:run,claudeCode:b,section:review,claudeCode:a,section:done,claudeCode:c", `按状态分组时分成等你、运行中、待审阅、完成四段（${keysInList()}）`);
+  check(document.querySelector("#panel [data-session-key='section:need']")?.textContent === "等你 · 1", "每段标题写着这一段有几个会话");
+  await act(async () => panel.render(<AgentSessionsPanel sessions={grouped.map((one) => (one.sessionId === "b" ? { ...one, phase: "waiting" } : one))} hostDisplay="off" view="focused" group="status" unseen={unseenA} />));
+  const needPart = keysInList().split(",section:review")[0].split(",").sort().join();
+  check(needPart === "claudeCode:b,claudeCode:w,section:need" && !keysInList().includes("section:run"), `会话要你处理时从运行中挪到等你（${keysInList()}）`);
+  await act(async () => panel.render(<AgentSessionsPanel sessions={grouped} hostDisplay="off" view="focused" group="computer" unseen={unseenA} />));
+  check(!document.querySelector("#panel [data-session-key='section:need']"), "不按状态分组时没有这几段");
+  await act(async () => panel.render(<AgentSessionsPanel sessions={listed} hostDisplay="off" reveal={card("d", gone)} />));
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

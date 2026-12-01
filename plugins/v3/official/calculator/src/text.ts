@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 import type { Tab } from "./model.ts";
 
 const en = {
@@ -333,8 +333,15 @@ const zhCN: typeof en = {
   command: { open: "打开计算器" },
 };
 
-export const locale = currentLocale();
-export const text = locale === "zh-CN" ? zhCN : en;
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
+
+export let locale = currentLocale();
+export let text = pick();
+
+onLocaleChange(() => {
+  locale = currentLocale();
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 

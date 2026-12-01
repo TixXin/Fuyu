@@ -31,7 +31,7 @@
 
 ## 三、核心决定
 
-1. **动作是一个 JSON 文件**，后缀 `.fuyu-action.json`。跟插件清单、主题文件一样用 JSON；用户在设置里的编辑器里点出来，不用手写。
+1. **动作是一个 JSON 文件**，后缀 `.fuyu-action.json`（导出给别人的文件改用单段后缀 `.fuyuaction`，内容不变，见第二十节）。跟插件清单、主题文件一样用 JSON；用户在设置里的编辑器里点出来，不用手写。
 2. **步骤类型是固定的一张表**（见第五节），没有能执行任意代码的步骤。拼接数据只靠 `{{变量}}` 模板，没有表达式语言。
 3. **由一个内置插件 `actions` 执行**，跑在宿主（Node）里。每种步骤都转发给已有的服务（`commands/v1`、`translator/v1`、`todos/v1`、`clipboard/v1`、`ctx.http`），不另造能力。
 4. **作者不写权限，校验器从步骤推出来。** 插件的代码没法完全静态分析，所以要作者自己声明 `network`；动作的内容是完全已知的，推出来的结果不会和实际行为对不上。为此规定：网址的协议和域名必须写死，模板只能出现在路径和查询参数里。
@@ -155,11 +155,11 @@
 |---|---|---|---|
 | `clipboard` | 剪贴板弹窗 `Ctrl+K` 面板、岛内剪贴板行菜单 | 那一条剪贴板文字 | 已有接缝 `clipboard.actions`，`actions` 插件替每个动作注册一项 |
 | `selection` | 划词动作条 | 选中的文字 | 已有接缝（C191.3）：同一个 `clipboard.actions`，动作写 `surfaces: ["selection"]`，见 [text-actions.md](../../features/text-actions.md) |
-| `search` | 统一搜索 | 搜索框文字（有 `keyword` 时是触发词后面的部分） | 阶段 3.5 的统一搜索要开一个「搜索结果来源」接缝 |
+| `search` | 统一搜索 | 搜索框文字（有 `keyword` 时是触发词后面的部分） | 已有接缝（C191.5）`search.sources`，`actions` 插件注册来源 `actions`（E84.8，见 [search.md](search.md) 第十一节） |
 | `island` | 侧边翼快捷条按钮（`side-dock.action/v1`），以后可以加自定义面板里的组件 | 无，或运行前问参数 | 已有插槽；一个插件最多 2 个按钮，给 `actions` 放宽到用户自选的 4 个；另做自定义面板里的「动作」组件（见第十五节第 5 项） |
 | `hotkey` | 全局快捷键 | 当前选中的文字（取不到时用剪贴板） | 已有命令快捷键的机制 |
 
-阶段 3 的两个接缝还没做。**第一版先做 `clipboard`、`island`、`hotkey` 三个入口**；`selection` 和 `search` 等阶段 3 的接缝做好后再接。动作文件不用改，`surfaces` 里写着的入口出现后自动生效。
+第一版先做了 `clipboard`、`island`、`hotkey` 三个入口；阶段 3 的划词动作条（C191.3）和统一搜索（C191.5）开出接缝后，E84.8 接上 `selection` 和 `search`。动作文件不用改，`surfaces` 里写着的入口出现后自动生效。
 
 ## 七、执行器：内置插件 `actions`
 
@@ -206,14 +206,15 @@
 - 作者往 `TixXin/fuyu-plugins` 提 PR，把文件放在 `actions/<GitHub 用户>/<名字>.fuyu-action.json`。不用构建，也不用提交号。
 - 市场 CI 校验格式，推出等级和「它会做什么」，贴进 PR：
   - **绿**：只有无 / 低风险步骤。
-  - **黄**：有中风险步骤；或首次上架；或比上一版多了域名、插件。
-  - **红**：校验不过；或带 `run` 步骤（第一版市场不收，见第十五节第 4 项）。
+  - **黄**：有中风险步骤；或首次上架；或比上一版多了域名、插件、密钥或 AI。
+  - **红**：校验不过；不是两格缩进、结尾一个换行的 JSON；`id` 和文件位置对不上；版本号不比上一版新；或带 `run` 步骤（第一版市场不收，见第十五节第 4 项）。
+  - 分档代码是 `@fuyu/plugin-market` 的 `reviewActionText`（E84.6），市场 CI 和岛共用；作者怎么提交见[上架一个动作](../../plugins/actions.md)。
 - 每个版本仍由维护者点批准，和插件一样（[审核看什么](../../plugins/review.md)）。协作者和「信任作者」的绿档自动批准规则同样适用。
 - 因为是一屏能看完的 JSON，批准一个绿档动作预计 1 分钟以内，这就是比插件快的地方。
 
 ### 索引
 
-`index.v3.json` 顶层加可选字段 `actions`，和 `bundles` 一样，旧岛屿会忽略它：
+`index.v3.json` 顶层加可选字段 `actions`，和 `bundles` 一样，旧岛屿会忽略它。下面是 E84.6 实际定下的格式，字段表见 [v3-market.md](v3-market.md#动作actions)：
 
 ```json
 "actions": [
@@ -223,10 +224,15 @@
     "versions": [
       {
         "version": "1.0.0",
-        "path": "actions/someone/summarize-to-todo.fuyu-action.json",
+        "url": "https://raw.githubusercontent.com/TixXin/fuyu-plugins/<提交>/actions/someone/summarize-to-todo.fuyu-action.json",
         "sha256": "…",
+        "size": 912,
         "engines": { "fuyu": ">=0.8.0" },
         "risk": "medium",
+        "title": { "zh-CN": "总结成待办", "en": "Summarize to to-do" },
+        "description": { "zh-CN": "让 AI 总结选中的文字，存成一条待办", "en": "Summarize the selection with AI and save it as a to-do" },
+        "icon": "list-plus",
+        "publishedAt": "2027-03-10T00:00:00Z",
         "reviewedAt": "2027-03-10T00:00:00Z"
       }
     ],
@@ -235,14 +241,16 @@
 ]
 ```
 
-- 文件内容不进索引，只放路径和 SHA-256。下载走和插件一样的源与镜像，下载后先校验哈希。
+- 文件内容不进索引，只放钉在提交上的地址、SHA-256 和卡片要用的标题、简介、图标。下载走和插件一样的源与镜像，下载后先校验哈希。
+- 文件必须是两格缩进的 JSON，所以岛把文件重新写一遍算出的哈希和索引一样，靠它认出装的是市场上的哪一版，不用另记「从市场装过」。
 - 3 天冷静期、选版本、撤销名单（`revoked.v3.json` 加 `actions`）都沿用插件的规则。
 - 校验代码放进 `packages/plugin-market`，市场 CI 和岛共用一份。
 
 ### 市场页
 
 - 插件市场里多一个分类「动作」，卡片用动作的图标和标题，不要求截图。
-- 详情页显示：步骤列表（编辑器的只读视图）、「它会做什么」、出现在哪些入口。
+- 详情页显示：步骤列表（编辑器的只读视图）、「它会做什么」、出现在哪些入口、版本记录。`fuyu://action/install/<id>` 打开的也是这个详情。
+- 实现在 `src/features/actions/settings/market/`，市场页 `PluginMarketView` 只接上分类和弹窗（E84.6）。
 - 套装（`bundles`）以后可以同时放插件和动作。第一版不做。
 
 ## 十、编辑器
@@ -269,12 +277,35 @@
 - 拖动只能从卡片左上角的把手开始（避免拖到输入框里的文字），另有上移、下移按钮给键盘用。
 - 「高级」切到 JSON 直接改，解析不了时留在 JSON 里并提示；切回表单前先解析。参数（`params`）、图标、平台这些表单里没有的字段只能在 JSON 里改，表单改动时原样保留。
 - 试运行：先保存（有改动且校验通过时），再以 `surface: "settings"`、`trace: true` 调 `run`；`needs-params`、`needs-secrets`、`needs-confirm` 在页里问完带 `params`、`confirmed` 和原样的输入重跑（确认会记进本机 `state.json`，和岛上确认一样）。运行中按 `run` 事件的 `step` 显示到第几步，结束后列出每一步的输出、岛上会显示的文字和 AI 在本机还是云端。
-- 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、复制 JSON（导出成文件和链接是 E84.5）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
+- 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、导出文件和复制链接（E84.5，见第二十节）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
 - 从市场装的动作（id 不是 `local/`）只读；「复制一份来改」去掉 `version`、`engines`，换新的本地 id，标题加「（副本）」，打开成新动作，保存后才写文件。
+
+### 官方样板（E84.7，2026-12-01）
+
+10 个官方样板写在 `src/features/actions/settings/officialActions.ts`，设置「动作」页的「新建动作」下面单列一组「官方样板」，点一个打开一份本地副本（去掉 `version`、`engines`，换 `local/` id，标题、说明保留中英文）。其中 9 个以 `@fuyu/<名字>` 上架市场，文件在市场仓库 `actions/fuyu/`，内容由同一个文件写出（`marketSampleText`，两格缩进、结尾一个换行）：
+
+| 样板 | 市场 id | 风险 | 做法 |
+|---|---|---|---|
+| 用 GitHub 搜、用必应搜 | `@fuyu/github-search`、`@fuyu/bing-search` | 低 | `openUrl`，网址和「常用网站」下拉里的一样 |
+| 时间戳互转 | `@fuyu/timestamp-convert` | 无 | 见下 |
+| JSON 格式化 | `@fuyu/json-format` | 无 | `json-format` → `show` |
+| Base64 编解码、网址编解码 | `@fuyu/base64`、`@fuyu/url-codec` | 无 | 见下 |
+| 总结成待办 | `@fuyu/summarize-to-todo` | 中 | `ai` 总结 → `todo`（第一行作标题，原文进备注） |
+| 翻译后复制 | `@fuyu/translate-and-copy` | 中 | `ai` 翻译（目标语言用翻译设置里的）→ `copy` |
+| 查汇率 | `@fuyu/exchange-rate` | 中 | 参数 `from`、`to`（13 种货币）；`http` 取 Frankfurter 的 `api.frankfurter.dev/v2/rate/<from>/<to>`（欧洲央行每日参考汇率，免密钥），`json-get` 取 `rate`、`date`。格式没有算术，所以只显示「1 USD = x CNY」，不换算金额 |
+| 在 VS Code 打开路径 | 不上架（带 `run`） | 高 | Mac：`/usr/bin/open -a "Visual Studio Code" <路径>`；Windows：`rundll32.exe url.dll,FileProtocolHandler vscode://file/<路径>`（`code` 是 `.cmd`，动作不经 shell 跑不了；直接跑 `Code.exe` 会被 15 秒超时连 VS Code 一起杀掉）。新建时按当前系统选，写上 `platforms` |
+
+**两个方向的样板怎么不靠分支**：格式第 1 版没有分支，所以两个方向都算，用 `transform` 的 `replace` 先按输入长什么样把不该走的那一路换成空字符串（Base64、网址的编解码对空字符串不报错）或占位值（时间戳的两个方向对空字符串会报错，用 `0` 和 `2000-01-01` 占位），最后只留对的那一路：
+
+- 网址：带 `%XX` 的解码，其余编码。
+- Base64：至少 8 个字、能被 4 整除的 Base64 字符、带字母又带数字或 `+/=` 的解码，其余编码（`password`、`12345678` 这种会被编码）。
+- 时间戳：9–13 位整数（可带负号）按秒或毫秒换成本地时间，其余按日期换成秒；最后一步把「输入、两种结果」三行拼起来，用一个带两组括号的正则取 `$1$2`，只有对上的那一组有值。`accepts.match` 只收时间戳和 `YYYY-MM-DD`、`YYYY/M/D` 这类日期。
+
+样板的单元测试在 `tests/unit/actions-official-samples.test.mjs`：每个都过校验器，9 个按 `actions/fuyu/<名字>.fuyu-action.json` 过 `reviewActionText` 不是红档，VS Code 那个是红档（`run`）；纯文本的几个和查汇率（假的 Frankfurter 回复）用执行器跑真实输入。
 
 ## 十一、分享（和阶段 4.2 衔接）
 
-- **文件**：导出就是 `.fuyu-action.json` 本身，双击或拖进设置页导入。
+- **文件**：导出成 `.fuyuaction`（内容就是动作文件本身），双击或拖进设置页导入。
 - **市场链接**：`fuyu://action/install/@<用户>/<名字>`，复用 `market_link.rs` 的解析和「唤起岛 → 打开确认框」流程。
 - **本地分享链接**：`fuyu://action/import?d=<base64url(gzip(JSON))>`，长度上限从 512 提到 8 KB，只给动作用。
 - 不是从市场来的动作，导入确认上写明「这个动作没有经过浮屿市场的审核」，样式同手动安装 `.fuyu`（[清单和安装包](../../plugins/package.md#三种装法)），之后标「未经审核」。
@@ -290,7 +321,7 @@
 
 ## 十三、对外契约（实现时写进 [contracts.md](../contracts.md)）
 
-- 动作文件格式 `format: 1` 和后缀 `.fuyu-action.json`
+- 动作文件格式 `format: 1` 和后缀 `.fuyu-action.json`；导出文件的后缀 `.fuyuaction`
 - `fuyu://action/install/…`、`fuyu://action/import?d=…` 两种链接
 - `index.v3.json` 的 `actions` 字段、`revoked.v3.json` 的 `actions` 字段
 - 内置插件 id `actions`、它的数据目录 `actions/`
@@ -431,7 +462,8 @@
 
 - **剪贴板、划词**：`surfaces` 里有 `clipboard` 或 `selection` 且要文字的动作，在宿主的 `clipboard.actions` 接缝注册 `action:<id>`（`group: "entry"`、`order: 500`），`match` 用 `accepts` 判断，打码的条目不给动作。剪贴板窗口原来只看得到窗口里注册的动作，现在经新服务 `clipboard.actions/v1`（剪贴板插件提供）在打开 `Ctrl+K` 面板时向宿主要列表、执行，第三方插件在宿主里注册的剪贴板动作也因此出现在面板里。在剪贴板运行要确认、填参数或密钥的动作时面板什么都不显示，确认框等 E84.3 接 `run` 事件。
 - **快捷键**：写了 `keybinding` 或 `surfaces` 里有 `hotkey` 的动作注册成命令：要文字的是 `text:<id>`，不要的是 `run:<id>`，标题「动作：<标题>」，快捷键走插件命令那套（冲突检查、改键、设置里的快捷键表）。Rust 收到 `actions` 插件 `text:` 开头命令的快捷键时先取选中文字，**不**把焦点给岛（要粘贴回原来的应用），再把文字作为 `args.text` 交给命令；取不到时用剪贴板历史里最近一条文字。
-- `search`、`island` 两个入口等 E84.3、E84.8。
+- **统一搜索**（E84.8）：在 `search.sources` 注册来源 `actions`（`src/features/actions/host/searchSource.mjs`）。目录里每个 `surfaces` 含 `search`、能在本机用、没关掉的动作一条（标题、图标、`keywords`、`keyword` 来自动作文件）；要文字、写了 `accepts.match` 的动作，输入整段对得上时也作为结果出现。运行时 `surface: "search"`，输入是触发词后面的文字或整段输入；要文字的动作先按 `accepts` 核对，没有文字或对不上时在搜索页底部说明、不跑。回「还要问」的三种结果时搜索页不收起，交给岛上的动作页（第十九节）；跑超过 8 秒时先收起，动作接着跑。细节见 [search.md](search.md) 第十一节。
+- 划词动作条里的动作就是上面「剪贴板、划词」那一项：它和剪贴板共用 `clipboard.actions`，只看 `surfaces` 含 `selection` 的；E84.8 补了测试（`tests/unit/actions-surfaces.test.mjs`）。岛上的 `island` 入口见第十九节（E84.3）。
 
 ### 密钥
 
@@ -465,3 +497,37 @@
 - 「动作」页列出这些动作，每行可以运行、放到侧边翼、放进面板组件。挑的结果存在本机的 `fuyu-actions-island`（`{ dock, widget }`），不进备份和同步。
 - 侧边翼快捷条：`actions` 按 `dock` 注册最多 4 个 `side-dock.action/v1` 按钮（用户定，第十五节第 5 项），id `action:<动作 id>`，标题和图标取镜像 `fuyu-actions` 里的动作文件，所以侧边翼窗口不用连宿主就能画出来；点按钮时侧边翼窗口直接调 `run`（`surface: "island"`），要问的由主岛接事件来问。
 - 面板组件「动作」（`island.widget/v1`，id `actions`，尺寸 `s`、`m`、`l`、`w`）：按 `widget` 的顺序放按钮，放不下的不显示；没挑时提示「选动作」，点了打开「动作」页。
+
+## 二十、分享的细节（E84.5 实现时定下的，2026-12-01）
+
+链接和文件的解析在 `src-tauri/src/plugin_kernel/action_link.rs`，界面在 `src/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
+
+### 进来的三条路
+
+- **链接**：`fuyu://action/install/@<用户>/<名字>` 复用 `market_link` 的名字规则；`fuyu://action/import?d=…` 由 Rust 解码（base64url → gunzip，解压最多读 64 KB + 1 字节，防压缩炸弹），只把 JSON 对象原文交给页面。格式校验仍由页面用 `checkActionText` 做，和保存时同一条路。
+- **文件**：名字以 `.fuyuaction` 结尾的都认，`x (1).fuyuaction` 这样的重名下载也认；最初导出的 `.fuyu-action.json` 也还认（以 `.json` 结尾、含 `.fuyu-action`）。
+- **拖进来、点「导入文件」**：设置「动作」页整页都能放，读文件前 64 KB + 1 字节，超了由校验器报「大于 64 KB」。
+
+三条路都汇到同一个确认框。Rust 只存最近一个请求；设置窗口没开时先唤起岛、把焦点请求设成 `actions`、开设置窗口，页面加载时自己来取，开着时再靠事件 `action-import-requested` 提醒它取。
+
+### 双击就进浮屿：`.fuyuaction`
+
+最初导出的是 `.fuyu-action.json`，最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON，只能把浮屿登记成 `.json` 的「打开方式」候选，双击打不进浮屿。用户因此定了单段后缀 `.fuyuaction`（2026-12-01）：
+
+- 导出只写 `.fuyuaction`，内容和以前一样是两格缩进的动作 JSON。插件数据目录里存动作用的文件名、市场仓库里的路径不变，仍是 `.fuyu-action.json`。
+- 关联写在 `tauri.conf.json` 的 `bundle.fileAssociations`：Windows 安装包注册 `.fuyuaction`（卸载时删）；Mac 的 `Info.plist` 导出 UTI `com.tixxin.fuyu.action`，遵从 `public.json`（访达的快速查看按 JSON 显示），浮屿是它的 `Owner`。`tauri.macos.conf.json` 的 `fileAssociations` 会整个替换基础配置的数组，所以 `.fuyu`、`.fuyuaction` 两条在那里各写一遍。MSIX 清单的 `fuyuaction` 关联同时列 `.fuyuaction` 和 `.json`。
+- 双击时浮屿没在运行：文件路径是启动参数（Mac 是 `RunEvent::Opened`），岛起来 1.5 秒后打开设置页；已经在运行：Windows 经单实例插件把参数转给正在运行的浮屿，Mac 由系统发 `Opened` 给它。两种都汇到同一个确认框。
+- 旧文件照样能导入：「打开方式」候选（Windows 的 `OpenWithProgids`，Mac 的 `public.json` `Alternate`）和拖进设置页都还在，文件名规则两种都认。
+- 开发 lane（`pnpm tauri dev`）不写注册表，也没有安装包，在开发版里双击不会进来，只能拖。
+
+### 导入确认和「未经审核」
+
+- 确认框写明来源（文件名或「分享链接」），能用的动作显示「没有经过浮屿市场的审核」的提醒和「它会做什么」（`ActionSummaryPanel`，等级、句子、`run` 的命令行），同 id 已有动作时写明会替换哪一个；校验不过的只列出原因，没有「导入」按钮。焦点默认在「取消」上。
+- 确认后调 `actions/v1.save({ doc, from })`。宿主在本机 `state.json` 记 `imported`，并删掉这个 id 的确认记录：导入替换了一个确认过的动作时，第一次运行会重新问。
+- 列表上带 `imported` 的动作标「未经审核」；`@用户/名字` 这种市场格式的 id 从文件导入后放进单独的「导入的」分组（只读，同市场动作），不和「从市场装的」混在一起。
+- 标记只在本机：动作文件跟着同步到别的电脑后不带标记（那台电脑的用户就是导入它的人）。E84.6 从市场装时应清掉这个标记。
+
+### 导出
+
+- 「导出文件」把动作写成两格缩进的 JSON，以 `.fuyuaction` 存进下载文件夹，文件名取标题（去掉 `\ / : * ? " < > |` 和控制字符，最多 60 个字），标题不能用时取 id 的最后一段，然后在文件管理器里选中它。
+- 「复制链接」把紧凑 JSON 经浏览器的 `CompressionStream("gzip")` 压缩、base64url 编码，超过 8 KB 不给链接，提示改用文件。

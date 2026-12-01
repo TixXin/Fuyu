@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { buildDigest } from "./digest.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { EMPTY_STATE, METHODS, TOPICS, clockOf, isValidTime, type DigestSettings, type DigestState } from "./model.ts";
 import { text } from "./text.ts";
 import "./styles.css";
@@ -85,7 +86,10 @@ function Preview({ state, now }: { state: DigestState; now: number }) {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function DigestSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const [state, setState] = useState<DigestState>(EMPTY_STATE);
     const [writing, setWriting] = useState(false);
     const [error, setError] = useState<string | null>(null);

@@ -51,8 +51,8 @@ export function spentIn(cost: AgentCost, period: BudgetPeriod): number {
   return period === "day" ? cost.claude.today + cost.codex.today : cost.claude.week + cost.codex.week;
 }
 
-export function takeBudgetAlerts(state: QuotaState, cost: AgentCost | null | undefined, budgets: Budgets): BudgetAlert[] {
-  if (!cost) return [];
+export function takeBudgetAlerts(state: QuotaState, cost: AgentCost | null | undefined, budgets: Budgets, canShow = true): BudgetAlert[] {
+  if (!cost || !canShow) return [];
   const alerts: BudgetAlert[] = [];
   for (const period of ["day", "week"] as const) {
     const budget = budgets[period];

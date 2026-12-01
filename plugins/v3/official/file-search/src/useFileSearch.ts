@@ -53,7 +53,15 @@ export function useFileSearchState(ctx: Context) {
     [ctx, take],
   );
 
-  return { state, ready, error, setSettings };
+  const invoke = useCallback(
+    (method: string) => {
+      setError(null);
+      ctx.host.call<unknown>(method).catch((reason: unknown) => setError(errorText(reason)));
+    },
+    [ctx],
+  );
+
+  return { state, ready, error, setSettings, invoke };
 }
 
 export function useFileSearch(ctx: Context, query: string, scopeKey: string) {

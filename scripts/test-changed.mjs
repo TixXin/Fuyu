@@ -157,6 +157,20 @@ function changedFiles(since) {
 
 export const lintable = (changed, exists = existsSync) => changed.filter((file) => /\.(ts|tsx|mjs|js)$/.test(file) && !file.startsWith("src-tauri/") && exists(path.join(ROOT, file)));
 
+const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"];
+
+export function lintGroups(files, exists = existsSync, root = ROOT) {
+  const groups = new Map();
+  for (const raw of files) {
+    const file = raw.replaceAll("\\", "/");
+    let dir = path.posix.dirname(file);
+    while (dir !== "." && !ESLINT_CONFIGS.some((name) => exists(path.join(root, dir, name)))) dir = path.posix.dirname(dir);
+    const key = dir === "." ? "" : dir;
+    groups.set(key, [...(groups.get(key) ?? []), key ? path.posix.relative(key, file) : file]);
+  }
+  return groups;
+}
+
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 function main(args) {
@@ -184,7 +198,10 @@ function main(args) {
   if (linted.length) console.log(`[test:changed] ESLint 查改动的 ${linted.length} 个脚本文件`);
   if (dryRun) return 0;
   let code = 0;
-  if (linted.length) code ||= spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...linted], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  for (const [dir, files] of lintGroups(linted)) {
+    const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+    code ||= status;
+  }
   if (tests.length) code ||= spawnSync(process.execPath, ["--test", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages.map(pageWord)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;

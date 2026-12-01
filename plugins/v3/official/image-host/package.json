@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/image-host",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Uploads a screenshot to your own S3-compatible storage (R2, S3, OSS, COS or MinIO) and copies the link.",
   "keywords": [

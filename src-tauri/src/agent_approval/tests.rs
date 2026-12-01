@@ -336,6 +336,8 @@ fn answers_go_back_in_the_tools_input() {
     assert_eq!(output["updatedInput"]["questions"], questions()["questions"]);
     assert_eq!(output["updatedInput"]["answers"]["接下来做什么？"], "随便写点什么");
     assert_eq!(route("/claude/ask-user-question"), Some((Agent::ClaudeCode, Kind::Question)));
+    assert_eq!(route("/zcode/ask-user-question"), Some((Agent::Zcode, Kind::Question)));
+    assert_eq!(route("/zcode/permission-request"), Some((Agent::Zcode, Kind::Permission)));
 }
 
 #[test]
@@ -353,20 +355,52 @@ fn a_question_takes_answers_or_a_hand_back_and_an_approval_does_not_take_answers
 }
 
 #[test]
-fn a_question_answered_on_the_island_reaches_claude_code() {
+fn a_question_answered_on_the_island_reaches_claude_code_and_zcode() {
     let server = TestServer::start(Duration::from_secs(30));
-    let request = raw_request(server.port, "/claude/ask-user-question", TOKEN, "", &question_body("s1"));
-    let port = server.port;
-    let waiting = thread::spawn(move || send(port, &request));
+    for (n, (path, agent)) in [("/claude/ask-user-question", Agent::ClaudeCode), ("/zcode/ask-user-question", Agent::Zcode)].into_iter().enumerate() {
+        let request = raw_request(server.port, path, TOKEN, "", &question_body("s1"));
+        let port = server.port;
+        let waiting = thread::spawn(move || send(port, &request));
+        server.wait_for(|server| server.requested().len() == n + 1);
+        let shown = server.shared.pending()[0].clone();
+        assert_eq!((shown.agent, shown.kind, shown.tool_name.as_str()), (agent, Kind::Question, "AskUserQuestion"));
+        server.shared.decide(shown.id, answered(&[("接下来做什么？", "写文档")])).unwrap();
+        let (status, body) = waiting.join().unwrap();
+        let output: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "allow");
+        assert_eq!(output["hookSpecificOutput"]["updatedInput"]["questions"], questions()["questions"]);
+        assert_eq!(output["hookSpecificOutput"]["updatedInput"]["answers"]["接下来做什么？"], "写文档");
+        assert_eq!(server.closed()[n].1, CloseReason::Decided);
+    }
+}
+
+#[test]
+fn an_opencode_question_answered_on_the_island_goes_back_as_label_lists() {
+    let server = TestServer::start(Duration::from_secs(30));
+    let body = json!({
+        "id": "que_1",
+        "sessionID": "ses_1",
+        "questions": [{ "question": "接下来做什么？", "header": "下一步", "options": [{ "label": "写文档", "description": "" }, { "label": "修 bug", "description": "" }] }],
+    })
+    .to_string();
+    let ask = |body: &str| {
+        let request = raw_request(server.port, "/opencode/question", TOKEN, "", body);
+        let port = server.port;
+        thread::spawn(move || send(port, &request))
+    };
+    let waiting = ask(&body);
     server.wait_for(|server| server.requested().len() == 1);
     let shown = server.shared.pending()[0].clone();
-    assert_eq!((shown.kind, shown.tool_name.as_str()), (Kind::Question, "AskUserQuestion"));
+    assert_eq!((shown.agent, shown.kind, shown.tool_name.as_str()), (Agent::Opencode, Kind::Question, "AskUserQuestion"));
     server.shared.decide(shown.id, answered(&[("接下来做什么？", "写文档")])).unwrap();
-    let (status, body) = waiting.join().unwrap();
-    let output: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(status, 200);
-    assert_eq!(output["hookSpecificOutput"]["updatedInput"]["answers"]["接下来做什么？"], "写文档");
-    assert_eq!(server.closed()[0].1, CloseReason::Decided);
+    let (status, reply) = waiting.join().unwrap();
+    assert_eq!((status, serde_json::from_str::<Value>(&reply).unwrap()), (200, json!({ "answers": [["写文档"]] })));
+
+    let waiting = ask(&body);
+    server.wait_for(|server| server.requested().len() == 2);
+    server.shared.decide(server.requested()[1].0, out(Decision::Terminal, None)).unwrap();
+    assert_eq!(waiting.join().unwrap(), (200, "{}".to_string()));
 }
 
 #[test]
@@ -616,13 +650,22 @@ fn agents_without_a_waiting_event_get_a_waiting_note_while_the_island_asks() {
     let mut queue = Queue::default();
     let (trae, _) = queue.push(Agent::Trae, Kind::Permission, HookInput::parse(hook_body("c1", "RunCommand").as_bytes()).unwrap(), 1);
     let (cc, _) = queue.push(Agent::ClaudeCode, Kind::Permission, HookInput::parse(hook_body("s", "Bash").as_bytes()).unwrap(), 2);
-    super::waiting::note(&dir, &trae);
-    super::waiting::note(&dir, &cc);
+    let (cc_question, _) = queue.push(Agent::ClaudeCode, Kind::Question, HookInput::parse(question_body("s").as_bytes()).unwrap(), 3);
+    let (zcode, _) = queue.push(Agent::Zcode, Kind::Permission, HookInput::parse(hook_body("z1", "Bash").as_bytes()).unwrap(), 4);
+    let (zcode_question, _) = queue.push(Agent::Zcode, Kind::Question, HookInput::parse(question_body("z1").as_bytes()).unwrap(), 5);
+    for request in [&trae, &cc, &cc_question, &zcode, &zcode_question] {
+        super::waiting::note(&dir, request);
+    }
     let notes = dir.join("agent-notifications");
-    let saved: Value = serde_json::from_str(&std::fs::read_to_string(notes.join(format!("trae-approval-{}.json", trae.id))).unwrap()).unwrap();
-    assert_eq!(saved, json!({ "hook_event_name": "PermissionRequest", "session_id": "c1" }));
-    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 1);
+    let read = |name: String| serde_json::from_str::<Value>(&std::fs::read_to_string(notes.join(name)).unwrap()).unwrap();
+    assert_eq!(read(format!("trae-approval-{}.json", trae.id)), json!({ "hook_event_name": "PermissionRequest", "session_id": "c1" }));
+    assert_eq!(
+        read(format!("zcode-approval-{}.json", zcode_question.id)),
+        json!({ "hook_event_name": "Notification", "notification_type": "ask_user_question", "session_id": "z1" })
+    );
+    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 2);
     super::waiting::clear(&dir, trae.id);
+    super::waiting::clear(&dir, zcode_question.id);
     assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -310,6 +310,8 @@ fn readiness_says_whether_a_model_is_set_up_and_local_without_reaching_it() {
     assert_eq!(keyed, Readiness { engine: "custom", ready: true, local: false });
     let builtin = readiness_with(Some("deepseek"), None, None, none).unwrap();
     assert_eq!(builtin, Readiness { engine: "deepseek", ready: false, local: false });
+    let modelless = readiness_with(Some("siliconflow"), None, Some(" "), |_| Ok(Some(SECRET.into()))).unwrap();
+    assert_eq!(modelless, Readiness { engine: "siliconflow", ready: false, local: false });
     let broken = readiness_with(Some("custom"), Some("ftp://127.0.0.1/v1"), Some("m"), none).unwrap_err();
     assert_eq!(broken.code(), "translation.urlScheme");
     assert_eq!(readiness_with(Some("nope"), None, None, none).unwrap_err().code(), "translation.provider");

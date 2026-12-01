@@ -4,6 +4,7 @@ import { LOCALE_STORAGE_KEY } from "../../src/i18n";
 import type { HostNodeStatus } from "../../src/features/plugin-kernel/api";
 import type { HostInfo, PluginStatus } from "../../src/windows/settings/usePluginHostStatus";
 import { ICON_SVG } from "./pluginMarketFixtures";
+import { marketActionMethods, marketActions } from "./marketActionMocks";
 
 export const locale = location.pathname.includes("-en") ? "en" : "zh-CN";
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -143,11 +144,12 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
     ...(market.manualInstalled["@me/gadget"] ? [entry("@me/gadget", "小工具", "Gadget", "试验用的小工具", "A gadget for trying things", { install: candidate("0.1.0", false) })] : []),
   ].map(with_);
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated });
+export const marketSnapshot = () => ({ plugins: marketPlugins(), installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),
   refresh: () => (market.calls.push("refresh"), marketSnapshot()),
+  ...marketActionMethods,
   details: ({ name }) => market.details[name] ?? ({
     name, displayName: loc("天气", "Weather"), description: loc("天气预报", "Forecast"),
     official: name.startsWith("@fuyu/"), publisherName: "TixXin", author: "TixXin", license: "MIT",

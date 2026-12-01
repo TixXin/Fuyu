@@ -10,6 +10,7 @@ import {
   type AgentQuestionAnswers,
   type AgentApprovalRequest,
 } from "./api";
+import { clearlyInFront, frontQuery } from "../frontSessions";
 import { closeAgentAsk, answerAgentAsk, getAgentAsks, listenAgentAsks } from "../asks/api";
 import { askProvider, replyOf, type AgentAsk } from "../asks/askModel";
 
@@ -27,12 +28,15 @@ export type AgentApprovals = {
 type AgentApprovalOptions = {
   enabled: boolean;
   whenInFront?: boolean;
+  sessions?: AgentSessionSummary[];
   isOpenOnAgents: boolean;
   onOpen: () => void;
   onClose: () => void;
 };
 
 const TYPING_RETRY_MS = 1000;
+const NO_SESSIONS: AgentSessionSummary[] = [];
+export const HAND_BACK_GRACE_MS = 3000;
 
 function isTyping() {
   const element = document.activeElement;
@@ -63,14 +67,14 @@ function settleAsk(ask: AgentAsk, decision: AgentApprovalDecision, answers?: Age
   void done.catch(report);
 }
 
-export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
+export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_SESSIONS, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
   const [queue, setQueue] = useState<AgentApprovalRequest[]>([]);
   const [asks, setAsks] = useState<AgentAsk[]>([]);
   const [cardHeight, setCardHeight] = useState(DEFAULT_CARD_HEIGHT);
   const openedRef = useRef(false);
-  const latest = useRef({ enabled, whenInFront, isOpenOnAgents, onOpen, onClose });
+  const latest = useRef({ enabled, whenInFront, sessions, isOpenOnAgents, onOpen, onClose });
   useLayoutEffect(() => {
-    latest.current = { enabled, whenInFront, isOpenOnAgents, onOpen, onClose };
+    latest.current = { enabled, whenInFront, sessions, isOpenOnAgents, onOpen, onClose };
   });
 
   const drop = useCallback((id: number) => setQueue((items) => items.filter((item) => item.id !== id)), []);
@@ -83,9 +87,11 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
       if (!latest.current.enabled) return handBack(request);
       const queue = () => setQueue((items) => (items.some((item) => item.id === request.id) ? items : [...items, request]));
       if (latest.current.whenInFront) return queue();
-      void agentSessionsInFront([{ provider: request.agent, sessionId: request.sessionId }])
+      const target = { provider: request.agent, sessionId: request.sessionId };
+      void agentSessionsInFront(frontQuery([target], latest.current.sessions))
         .catch(() => [] as string[])
-        .then((inFront) => {
+        .then((front) => {
+          const inFront = clearlyInFront(front, [target]);
           if (inFront.includes(request.sessionId) || !latest.current.enabled) handBack(request);
           else queue();
         });
@@ -130,8 +136,11 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
 
   useEffect(() => {
     if (enabled || queue.length === 0) return;
-    queue.forEach((request) => void decideAgentApproval(request.id, "terminal").catch(report));
-    setQueue([]);
+    const timer = window.setTimeout(() => {
+      queue.forEach((request) => void decideAgentApproval(request.id, "terminal").catch(report));
+      setQueue([]);
+    }, HAND_BACK_GRACE_MS);
+    return () => window.clearTimeout(timer);
   }, [enabled, queue]);
 
   const pending = useMemo(() => [...queue, ...asks.map(askRequest)], [queue, asks]);

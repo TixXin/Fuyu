@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   title: "App launcher",
@@ -92,6 +92,12 @@ const zh: Text = {
   noExcluded: "没有排除的应用。",
 };
 
-export const text: Text = currentLocale() === "zh-CN" ? zh : en;
+const pick = (): Text => (currentLocale() === "zh-CN" ? zh : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zh.title, en: en.title };

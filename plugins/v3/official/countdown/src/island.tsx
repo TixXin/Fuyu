@@ -1,6 +1,8 @@
 import type { Context } from "@fuyu/plugin-base";
+import { useSyncExternalStore } from "react";
 import { CalendarIcon, ChevronIcon, SettingsIcon } from "./icons.tsx";
 import { barLabel, formatItemDate, heroLabel, rowLabel } from "./labels.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, barItem, pageView, readingOf, type CountdownItem, type CountdownSettings } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useBackground, useCountdown, useToday } from "./useCountdown.ts";
@@ -73,9 +75,11 @@ function Row({ item, at, settings }: { item: CountdownItem; at: number; settings
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
 
   function CountdownPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = useCountdown(ctx);
     const at = useToday();
     const { settings } = state;
@@ -138,6 +142,7 @@ export default function apply(ctx: Context) {
   }
 
   function CountdownCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useCountdown(ctx);
     const at = useToday();
     const { settings } = state;
