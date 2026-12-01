@@ -26,7 +26,7 @@ let ready = false;
 const asked: AiMessage[][] = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
-  status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready }),
+  status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready, images: false }),
   ask: async ({ messages }, caller) => {
     asked.push(messages);
     const question = messages[messages.length - 1].text ?? "";

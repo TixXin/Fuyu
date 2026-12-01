@@ -19,6 +19,8 @@ export type AiStatus = {
   ready: boolean;
   /** The engine runs on this computer, so questions and pictures stay here. */
   local: boolean;
+  /** The user marked the chosen model as one that can see pictures (Settings > Translation). Plugin hosts cannot read that setting and always say false. */
+  images: boolean;
 };
 
 export type AiMethods = {

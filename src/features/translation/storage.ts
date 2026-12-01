@@ -15,6 +15,7 @@ export type TranslationSettings = {
   models: Partial<Record<TranslationProvider, string>>;
   pasteClipboardOnOpen: boolean;
   autoTranslate: boolean;
+  imageModels: string[];
 };
 export const STORAGE_KEY = "fuyu-translation-settings";
 const LEGACY_DEFAULT_SHORTCUTS = new Set(["Alt+Space", "Alt+C"]);
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   models: {},
   pasteClipboardOnOpen: true,
   autoTranslate: false,
+  imageModels: [],
 };
 
 function normalizeModels(value: unknown): TranslationSettings["models"] {
@@ -39,6 +41,29 @@ function normalizeModels(value: unknown): TranslationSettings["models"] {
         isTranslationProvider(entry[0]) && typeof entry[1] === "string",
     ),
   );
+}
+
+const MAX_IMAGE_MODELS = 64;
+const MAX_IMAGE_MODEL_KEY = 300;
+
+export function imageModelKey(provider: string, model: string | null | undefined): string {
+  return `${provider}:${model?.trim() ?? ""}`;
+}
+
+export function canSeeImages(settings: TranslationSettings, provider: string, model: string | null | undefined): boolean {
+  return settings.imageModels.includes(imageModelKey(provider, model));
+}
+
+export function withImageModel(settings: TranslationSettings, provider: string, model: string | null | undefined, images: boolean): TranslationSettings {
+  const key = imageModelKey(provider, model);
+  const rest = settings.imageModels.filter((entry) => entry !== key);
+  return { ...settings, imageModels: images ? [...rest, key].slice(-MAX_IMAGE_MODELS) : rest };
+}
+
+function normalizeImageModels(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const keys = value.filter((entry): entry is string => typeof entry === "string" && entry.includes(":") && entry.length <= MAX_IMAGE_MODEL_KEY);
+  return [...new Set(keys)].slice(-MAX_IMAGE_MODELS);
 }
 
 function normalizeShortcut(value: unknown, fallback: string, legacyDefaults?: ReadonlySet<string>): string {
@@ -60,6 +85,7 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     selectionShortcut: normalizeShortcut(value.selectionShortcut, DEFAULT_SELECTION_SHORTCUT),
     pasteClipboardOnOpen: value.pasteClipboardOnOpen !== false,
     autoTranslate: value.autoTranslate === true,
+    imageModels: normalizeImageModels(value.imageModels),
   };
 }
 

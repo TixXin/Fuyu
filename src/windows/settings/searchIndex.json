@@ -3248,6 +3248,20 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "这个模型能看图",
+        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "This model can see pictures",
+        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "API 密钥"
       },
       "en": {
@@ -3962,6 +3976,20 @@
         "title": "Bring pins back after a restart",
         "description": "Pins still open when Fuyu quits come back at the same place, size and opacity. They are kept in screenshot-pins in the home folder and deleted when this is turned off."
       }
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截图问 AI",
+        "title": "选区工具栏显示「问 AI」",
+        "description": "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
+      },
+      "en": {
+        "group": "Ask AI about a screenshot",
+        "title": "Show Ask AI on the selection toolbar",
+        "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
+      },
+      "since": "next"
     },
     {
       "page": "screenshot",

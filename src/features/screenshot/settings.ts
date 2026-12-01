@@ -41,6 +41,7 @@ export type ScreenshotSettings = {
   historyText: boolean;
   agentSource: boolean;
   restorePins: boolean;
+  askAi: boolean;
   shortcutPanel: ShortcutPanelState;
   shortcutCorner: ShortcutPanelCorner;
   record: RecordSettings;
@@ -69,6 +70,7 @@ export const DEFAULT_SCREENSHOT_SETTINGS: ScreenshotSettings = {
   historyText: true,
   agentSource: true,
   restorePins: true,
+  askAi: false,
   shortcutPanel: "open",
   shortcutCorner: "bl",
   record: { fps: 30, quality: "standard", systemAudio: true, microphone: false, format: "mp4", ownWindows: false },
@@ -114,6 +116,7 @@ export function normalizeScreenshotSettings(value: unknown): ScreenshotSettings 
     historyText: saved.historyText !== false,
     agentSource: saved.agentSource !== false,
     restorePins: saved.restorePins !== false,
+    askAi: saved.askAi === true,
     shortcutPanel: oneOf(SHORTCUT_PANEL_STATES, saved.shortcutPanel, DEFAULT_SCREENSHOT_SETTINGS.shortcutPanel),
     shortcutCorner: oneOf(SHORTCUT_PANEL_CORNERS, saved.shortcutCorner, DEFAULT_SCREENSHOT_SETTINGS.shortcutCorner),
     record: recordOf(saved.record),

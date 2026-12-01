@@ -30,6 +30,7 @@
 - 原生命令 `ask_ai`：多轮对话（`user` / `assistant`），`user` 可带 PNG、JPEG、WebP 图片（data URL，要模型本身支持看图），逐字返回，回答带 `local`（请求是否发往本机）。条数、字数、图片数和大小有上限，超时按「连上 10 秒、两次收到数据间隔 30 秒、整次 5 分钟」算。
 - 别的功能和插件经服务 `ai/v1` 的 `ask` 调用（由本插件提供，和 `translator/v1` 分开，替换翻译服务的插件不受影响）；插件注册的翻译引擎不支持问答。`ai/v1` 的 `status`（命令 `ai_status`）不发请求，只说配没配好、是不是本机，快问用它在发问前决定显示「本地 / 云端」还是「去翻译设置」。
 - 「快问与划词」分组里的「岛上快问」开关切的是内置插件 `ask`（见 [ask.md](ask.md)），「划词动作条」开关切的是内置插件 `text-actions`（见 [text-actions.md](text-actions.md)，和这里的「翻译选中文字」快捷键分开）。
+- 模型下面的「这个模型能看图」（C191.4，默认不勾）按「服务 + 模型」记在 `fuyu-translation-settings.imageModels`，经 `ai/v1.status` 的 `images` 告诉调用方；目前只有截图问 AI 用它决定发截图还是只发识别出的文字（见 [screenshot.md](screenshot.md)「截图问 AI」）。
 - 这一层不存对话、不开任何默认功能，不调用时不占资源。字段和错误码见 [contracts.md](../architecture/contracts.md)「其他」里 C191.1 那条。
 
 ## 数据与实现

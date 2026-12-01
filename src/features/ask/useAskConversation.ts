@@ -56,7 +56,7 @@ export function useAskConversation(active: boolean) {
     ai.ask({ messages }, { onProgress: ({ piece }) => update(id, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
       (answer) => {
         update(id, (turn) => ({ ...turn, answer: answer.text, state: "done" }));
-        if (id === request.current) setReadiness({ engine: answer.engine, ready: true, local: answer.local });
+        if (id === request.current) setReadiness((current) => ({ engine: answer.engine, ready: true, local: answer.local, images: current !== null && "images" in current && current.images }));
       },
       (error: unknown) => {
         const failure = failureOf(error);

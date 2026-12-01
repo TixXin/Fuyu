@@ -21,7 +21,7 @@ let ready = false;
 const asked: Array<{ system?: string; messages: AiMessage[] }> = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
-  status: async () => ({ engine: "custom", ready, local: ready }),
+  status: async () => ({ engine: "custom", ready, local: ready, images: false }),
   ask: async ({ messages, system }, caller) => {
     asked.push({ system, messages });
     if (messages[0].text === "坏掉的") throw Object.assign(new Error("no key"), { code: "no-secret" });

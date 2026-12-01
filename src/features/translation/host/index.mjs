@@ -98,9 +98,9 @@ export function apply(ctx) {
     },
     status: async (params) => {
       const engine = engineOf("status", params ?? {});
-      if (engine.provider && registry.get(engine.provider)) return { engine: engine.provider, ready: false, local: false };
+      if (engine.provider && registry.get(engine.provider)) return { engine: engine.provider, ready: false, local: false, images: false };
       const result = await call("askStatus", { ...engine });
-      return { engine: result?.engine, ready: result?.ready === true, local: result?.local === true };
+      return { engine: result?.engine, ready: result?.ready === true, local: result?.local === true, images: false };
     },
   });
 

@@ -86,6 +86,7 @@ export const PAGES = [
   "clipboard-image-viewer.html?test=1",
   "tray-menu.html?test=1",
   "tray-menu-en.html?test=1",
+  "screenshot-ask.html",
   "screenshot-overlay.html",
   "screenshot-pin.html",
   "screenshot-card.html",

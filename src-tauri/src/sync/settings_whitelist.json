@@ -1,7 +1,7 @@
 {
   "version": 1,
   "optionalGroups": {
-    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl"],
+    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels"],
     "screenshotCapture": ["fuyu-screenshot-settings/printScreen", "fuyu-screenshot-settings/record"],
     "agentSoundOutput": ["fuyu-agent-sounds/volume", "fuyu-agent-sounds/pack"],
     "agentPushDelivery": ["fuyu-agent-push/enabled", "fuyu-agent-push/channel"],
@@ -283,7 +283,8 @@
         "customBaseUrl": "optional",
         "models": "optional",
         "pasteClipboardOnOpen": "sync",
-        "autoTranslate": "sync"
+        "autoTranslate": "sync",
+        "imageModels": "optional"
       }
     },
     "fuyu-music-sources": "local",
@@ -311,6 +312,7 @@
         "historyText": "sync",
         "agentSource": "sync",
         "restorePins": "sync",
+        "askAi": "sync",
         "shortcutPanel": "sync",
         "shortcutCorner": "sync",
         "record": "optional",
@@ -360,6 +362,7 @@
     "fuyu-calendar-prefs": "sync",
     "fuyu-todo-prefs": "sync",
     "fuyu-battery-prefs": "sync",
-    "fuyu-market-plugins": "byId"
+    "fuyu-market-plugins": "byId",
+    "fuyu-actions": "byId"
   }
 }

@@ -269,6 +269,18 @@
       "page": "translation",
       "since": "next",
       "zh-CN": {
+        "group": "翻译服务",
+        "title": "这个模型能看图"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "This model can see pictures"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
         "group": "快问与划词",
         "title": "岛上快问"
       },
@@ -299,6 +311,18 @@
       "en": {
         "group": "While capturing",
         "title": "Delayed screenshot timer"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "截图问 AI",
+        "title": "选区工具栏显示「问 AI」"
+      },
+      "en": {
+        "group": "Ask AI about a screenshot",
+        "title": "Show Ask AI on the selection toolbar"
       }
     },
     {

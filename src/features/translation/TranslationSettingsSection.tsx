@@ -12,7 +12,7 @@ import { deleteTranslationSecret, saveTranslationSecret, translateText } from ".
 import { LocalModelDetect } from "./LocalModelDetect";
 import { AiPluginRow } from "./AiPluginRow";
 import { isLoopbackCustomBaseUrl } from "./providers";
-import type { TranslationSettings } from "./storage";
+import { canSeeImages, withImageModel, type TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./TranslationSettingsSection.css";
 import { isMacOS } from "../../lib/platform";
@@ -121,6 +121,7 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
         <SettingsRow title={t.translator.model}>
           <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => ({ ...current, models: { ...current.models, [provider]: model } })); }} />
         </SettingsRow>
+        <SettingsToggleRow title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
         {isBuiltin && (
           <SettingsSecretRow
             title={t.translator.secret}

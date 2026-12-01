@@ -3,7 +3,7 @@ import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../providers";
-import { loadSettings } from "../storage";
+import { canSeeImages, loadSettings } from "../storage";
 import { fromRust } from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
 
@@ -90,11 +90,12 @@ windowServices.provide(aiV1, {
   },
   status: async ({ engine }) => {
     const chosen = chosenEngine(engine);
-    if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false };
+    if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false, images: false };
     if (!isBuiltinTranslationProvider(chosen.id)) {
       throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
     }
-    return getAiStatus(builtinService(chosen.id, chosen.model)).catch(failed);
+    const readiness = await getAiStatus(builtinService(chosen.id, chosen.model)).catch(failed);
+    return { ...readiness, images: canSeeImages(loadSettings(), chosen.id, chosen.model) };
   },
 }, { owner: OWNER });
 
