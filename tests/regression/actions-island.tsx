@@ -37,7 +37,7 @@ const DOCS = [
 localStorage.setItem("fuyu-actions", JSON.stringify(DOCS.map((item) => ({ id: item.id, doc: item }))));
 
 const summary = (id: string) => ({ id, kind: "local" as const, risk: "low" as const, input: "none" as const, surfaces: ["island" as const], domains: [], plugins: [], ai: false, commands: [], secrets: [], sentences: [] });
-const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, enabled: true, imported: null, missingSecrets: [], command: null }));
+const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, enabled: true, imported: null, revoked: null, missingSecrets: [], command: null }));
 
 const base = (call: ActionRunParams): ActionRunResult => ({ runId: call.runId ?? "x", actionId: call.id, state: "done", output: null, shown: [], ai: null, error: null });
 const runs: ActionRunParams[] = [];
@@ -69,6 +69,7 @@ const impl = {
   save: async () => ENTRIES[0],
   remove: async () => ({ removed: true }),
   setEnabled: async () => ENTRIES[0],
+  setRevoked: async () => ENTRIES[0],
   run,
   cancel: async () => ({ canceled: true }),
   secrets: async () => ({ names: ["token"], missing: ["token"] }),

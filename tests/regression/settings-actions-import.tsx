@@ -47,11 +47,11 @@ const t = TRANSLATIONS[locale].settings.actions;
 type Doc = Record<string, unknown> & { id: string };
 const docs = new Map<string, Doc>();
 const imported = new Map<string, ActionImportSource>();
-const saves: { doc: Doc; from?: ActionImportSource }[] = [];
+const saves: { doc: Doc; from?: ActionImportSource | "market" }[] = [];
 const entryOf = (doc: Doc): ActionEntry => {
   const check = checkAction(doc);
   if (!check.ok) throw Object.assign(new Error("the action is not valid"), { code: "invalid", data: { errors: check.errors } });
-  return { id: doc.id, doc, summary: check.summary as unknown as ActionSummaryInfo, available: true, enabled: true, imported: imported.get(doc.id) ?? null, missingSecrets: [], command: null };
+  return { id: doc.id, doc, summary: check.summary as unknown as ActionSummaryInfo, available: true, enabled: true, imported: imported.get(doc.id) ?? null, revoked: null, missingSecrets: [], command: null };
 };
 const SEARCH: Doc = { format: 1, id: "local/ghsearch", title: { "zh-CN": "用 GitHub 搜", en: "Search GitHub" }, accepts: { input: "text" }, steps: [{ type: "openUrl", url: "https://github.com/search?q={{input|url}}" }] };
 const lookup = (id: string, title: string): Doc => ({
@@ -71,12 +71,13 @@ const provider = windowServices.provide(actionsV1, {
   save: ({ doc, from }) => {
     const entry = entryOf(doc as Doc);
     saves.push({ doc: doc as Doc, from });
-    if (from) imported.set(entry.id, from);
+    if (from && from !== "market") imported.set(entry.id, from);
     docs.set(entry.id, doc as Doc);
     queueMicrotask(() => provider.emit("changed", { ids: [entry.id] }));
     return entryOf(doc as Doc);
   },
   remove: ({ id }) => ({ removed: docs.delete(id) }),
+  setRevoked: ({ id }) => entryOf(docs.get(id)!),
   setEnabled: ({ id }) => entryOf(docs.get(id)!),
   run: (params) => ({ runId: "r", actionId: params.id, state: "done" as const, output: null, shown: [], ai: null, error: null }),
   cancel: () => ({ canceled: false }),
@@ -138,8 +139,9 @@ try {
   pending = { kind: "install", id: "@someone/shout" };
   await act(async () => { await emit(ACTION_IMPORT_EVENT); });
   await until(() => dialog(install.element), "the install dialog");
-  check(dialog(install.element)?.dataset.import === "install" && dialog(install.element)?.textContent?.includes("@someone/shout"), "fuyu://action/install: the event pulls the request and says the market does not have it yet");
-  check(!install.element.querySelector("[data-action='import']"), "and offers nothing to install");
+  check(dialog(install.element)?.dataset.actionMarketDetail === "@someone/shout" && dialog(install.element)?.textContent?.includes("@someone/shout"), "fuyu://action/install: the event pulls the request and opens the market detail for that id");
+  await until(() => dialog(install.element)?.dataset.phase === "failed", "the market detail to give up without a market");
+  check(!install.element.querySelector("[data-action='import']") && !install.element.querySelector("[data-action='install']"), "and offers nothing to install when the market cannot read it");
 
   const link = stage("link");
   pending = { kind: "link", text: JSON.stringify(lookup("local/friend01", "Friend's lookup")) };

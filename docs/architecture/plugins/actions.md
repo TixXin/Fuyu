@@ -206,14 +206,15 @@
 - 作者往 `TixXin/fuyu-plugins` 提 PR，把文件放在 `actions/<GitHub 用户>/<名字>.fuyu-action.json`。不用构建，也不用提交号。
 - 市场 CI 校验格式，推出等级和「它会做什么」，贴进 PR：
   - **绿**：只有无 / 低风险步骤。
-  - **黄**：有中风险步骤；或首次上架；或比上一版多了域名、插件。
-  - **红**：校验不过；或带 `run` 步骤（第一版市场不收，见第十五节第 4 项）。
+  - **黄**：有中风险步骤；或首次上架；或比上一版多了域名、插件、密钥或 AI。
+  - **红**：校验不过；不是两格缩进、结尾一个换行的 JSON；`id` 和文件位置对不上；版本号不比上一版新；或带 `run` 步骤（第一版市场不收，见第十五节第 4 项）。
+  - 分档代码是 `@fuyu/plugin-market` 的 `reviewActionText`（E84.6），市场 CI 和岛共用；作者怎么提交见[上架一个动作](../../plugins/actions.md)。
 - 每个版本仍由维护者点批准，和插件一样（[审核看什么](../../plugins/review.md)）。协作者和「信任作者」的绿档自动批准规则同样适用。
 - 因为是一屏能看完的 JSON，批准一个绿档动作预计 1 分钟以内，这就是比插件快的地方。
 
 ### 索引
 
-`index.v3.json` 顶层加可选字段 `actions`，和 `bundles` 一样，旧岛屿会忽略它：
+`index.v3.json` 顶层加可选字段 `actions`，和 `bundles` 一样，旧岛屿会忽略它。下面是 E84.6 实际定下的格式，字段表见 [v3-market.md](v3-market.md#动作actions)：
 
 ```json
 "actions": [
@@ -223,10 +224,15 @@
     "versions": [
       {
         "version": "1.0.0",
-        "path": "actions/someone/summarize-to-todo.fuyu-action.json",
+        "url": "https://raw.githubusercontent.com/TixXin/fuyu-plugins/<提交>/actions/someone/summarize-to-todo.fuyu-action.json",
         "sha256": "…",
+        "size": 912,
         "engines": { "fuyu": ">=0.8.0" },
         "risk": "medium",
+        "title": { "zh-CN": "总结成待办", "en": "Summarize to to-do" },
+        "description": { "zh-CN": "让 AI 总结选中的文字，存成一条待办", "en": "Summarize the selection with AI and save it as a to-do" },
+        "icon": "list-plus",
+        "publishedAt": "2027-03-10T00:00:00Z",
         "reviewedAt": "2027-03-10T00:00:00Z"
       }
     ],
@@ -235,14 +241,16 @@
 ]
 ```
 
-- 文件内容不进索引，只放路径和 SHA-256。下载走和插件一样的源与镜像，下载后先校验哈希。
+- 文件内容不进索引，只放钉在提交上的地址、SHA-256 和卡片要用的标题、简介、图标。下载走和插件一样的源与镜像，下载后先校验哈希。
+- 文件必须是两格缩进的 JSON，所以岛把文件重新写一遍算出的哈希和索引一样，靠它认出装的是市场上的哪一版，不用另记「从市场装过」。
 - 3 天冷静期、选版本、撤销名单（`revoked.v3.json` 加 `actions`）都沿用插件的规则。
 - 校验代码放进 `packages/plugin-market`，市场 CI 和岛共用一份。
 
 ### 市场页
 
 - 插件市场里多一个分类「动作」，卡片用动作的图标和标题，不要求截图。
-- 详情页显示：步骤列表（编辑器的只读视图）、「它会做什么」、出现在哪些入口。
+- 详情页显示：步骤列表（编辑器的只读视图）、「它会做什么」、出现在哪些入口、版本记录。`fuyu://action/install/<id>` 打开的也是这个详情。
+- 实现在 `src/features/actions/settings/market/`，市场页 `PluginMarketView` 只接上分类和弹窗（E84.6）。
 - 套装（`bundles`）以后可以同时放插件和动作。第一版不做。
 
 ## 十、编辑器

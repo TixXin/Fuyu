@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { CloudOff, LoaderCircle, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import type { PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
+import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionMarketModel";
+import { ActionMarketDetail } from "../../features/actions/settings/market/ActionMarketDetail";
+import { ActionMarketSection } from "../../features/actions/settings/market/ActionMarketSection";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
 import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
@@ -52,6 +55,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const [sort, setSort] = useState<PluginMarketSort>("recommended");
   const [detailName, setDetailName] = useState<string | null>(initialDetail);
   const [bundleId, setBundleId] = useState<string | null>(initialBundle);
+  const [actionId, setActionId] = useState<string | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
   useEffect(() => {
     if (!followRequests) return;
@@ -65,6 +69,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   }, [followRequests]);
   const plugins = snapshot?.plugins ?? [];
   const bundles = snapshot?.bundles ?? [];
+  const actions = snapshot?.actions ?? [];
   const [openedAt] = useState(Date.now);
   const newNames = newListings(plugins, snapshot?.marketSince, openedAt);
   const flow = usePluginInstallFlow(onReload, snapshot ? { plugins, manualAllowed: snapshot.manualAllowed } : null);
@@ -98,7 +103,8 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     setDetailName(matched.name);
   }, [host, onConsumeInstall, requestedInstall, snapshot]);
 
-  const categoryName = (id: string) => text.categories[id] ?? id;
+  const categoryName = (id: string) => (id === ACTIONS_CATEGORY ? text.actions.chip : text.categories[id] ?? id);
+  const categories = actions.length > 0 ? [...categoryCounts(plugins), { id: ACTIONS_CATEGORY, count: actions.length }] : categoryCounts(plugins);
   const nameOf = (id: string) => {
     const found = plugins.find((plugin) => plugin.name === id);
     return found ? localized(found.displayName, locale, id) : id;
@@ -170,14 +176,14 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
         </div>
       </>
     );
-  } else if (plugins.length === 0 && marketError) {
+  } else if (plugins.length === 0 && actions.length === 0 && marketError) {
     body = (
       <PluginMarketEmpty kind="error" icon={<CloudOff size={22} strokeWidth={1.8} />} title={text.error.title} body={text.error.body} detail={marketError}>
         {retry}
         {fileButton}
       </PluginMarketEmpty>
     );
-  } else if (plugins.length === 0) {
+  } else if (plugins.length === 0 && actions.length === 0) {
     body = (
       <PluginMarketEmpty kind="empty-index" icon={<Store size={22} strokeWidth={1.8} />} title={text.emptyIndex.title} body={text.emptyIndex.body}>
         {onRefresh ? <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" disabled={refreshing} onClick={onRefresh}>{text.refresh}</button> : null}
@@ -200,8 +206,12 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
           {time ? <span>{marketError ? text.cachedAt(time) : text.indexUpdated(time)}</span> : null}
           {onOpenPage && installed > 0 ? <button className="plugin-link" type="button" data-action="market-installed" onClick={() => onOpenPage("pluginsV3")}>{text.installedLink(installed)}</button> : null}
         </div>
-        <PluginMarketToolbar query={query} category={category} sort={sort} total={plugins.length} categories={categoryCounts(plugins)} categoryName={categoryName} onQuery={setQuery} onCategory={pickCategory} onSort={setSort} />
-        <PluginMarketBrowse plugins={plugins} bundles={bundles} newNames={newNames} query={query} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onInstallFile={file.pick} onOpenBundle={setBundleId} />
+        <PluginMarketToolbar query={query} category={category} sort={sort} total={plugins.length} categories={categories} categoryName={categoryName} onQuery={setQuery} onCategory={pickCategory} onSort={setSort} />
+        {category === ACTIONS_CATEGORY ? (
+          <ActionMarketSection actions={actions} query={query} sort={sort} available={snapshot?.actionsAvailable !== false} onOpen={setActionId} />
+        ) : (
+          <PluginMarketBrowse plugins={plugins} bundles={bundles} newNames={newNames} query={query} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onInstallFile={file.pick} onOpenBundle={setBundleId} />
+        )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
       </>
     );
@@ -214,6 +224,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       {file.input}
       {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} /> : null}
       {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} plugins={plugins} onClose={() => setBundleId(null)} onInstalled={onReload} /> : null}
+      {actionId ? <ActionMarketDetail key={actionId} id={actionId} available={snapshot?.actionsAvailable !== false} onChanged={onReload} onClose={() => setActionId(null)} /> : null}
       {flow.modal}
     </div>
   );

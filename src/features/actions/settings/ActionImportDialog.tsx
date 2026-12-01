@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { ShieldAlert, Store } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionGlyph } from "./ActionRow";
 import { ActionSummaryPanel } from "./ActionSummaryPanel";
 import { isLocalId, textOf } from "./draft.ts";
+import { ActionMarketDetail } from "./market/ActionMarketDetail";
 import type { ImportOffer } from "./importOffer.ts";
 import "./ActionImport.css";
 
@@ -39,31 +40,7 @@ export function ActionImportDialog({
     }
   };
 
-  if (offer.kind === "install") {
-    return (
-      <div className="actions-import__backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}>
-        <div className="actions-import" role="dialog" aria-modal="true" aria-labelledby={titleId} data-import="install" onKeyDown={keys}>
-          <div className="actions-import__head">
-            <span className="actions-glyph">
-              <Store size={16} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <div className="actions-import__heading">
-              <span id={titleId} className="actions-import__title">
-                {t.share.marketTitle}
-              </span>
-              <code className="actions-import__id">{offer.id}</code>
-            </div>
-          </div>
-          <p className="actions-import__text">{t.share.marketBody(offer.id)}</p>
-          <div className="actions-import__buttons">
-            <button ref={cancelRef} className="actions-btn" type="button" data-action="dismiss" onClick={close}>
-              {t.share.gotIt}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (offer.kind === "install") return <ActionMarketDetail id={offer.id} onClose={onDismiss} />;
 
   const { check, doc, replaces } = offer;
   const title = doc ? textOf(doc.title, lang) || String(doc.id) : t.share.invalidTitle;

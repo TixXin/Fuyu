@@ -58,6 +58,8 @@ export const PAGES = [
   "plugin-page-en.html",
   "plugin-market.html",
   "plugin-market-en.html",
+  "plugin-market-actions.html",
+  "plugin-market-actions-en.html",
   "plugin-diagnostics.html",
   ...BUILTINS_OFF_PAGES,
   "todos-off.html",

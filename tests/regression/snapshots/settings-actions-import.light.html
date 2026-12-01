@@ -243,26 +243,39 @@
           </section>
         </div>
         <div class="actions-import__backdrop">
-          <div aria-labelledby="_id4_" aria-modal="true" class="actions-import" data-import="install" role="dialog">
+          <div aria-labelledby="_id4_" aria-modal="true" class="actions-import action-market-detail" data-action-market-detail="@someone/shout" data-phase="failed" role="dialog">
             <div class="actions-import__head">
               <span class="actions-glyph">
-                <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
               </span>
               <div class="actions-import__heading">
-                <span class="actions-import__title" id="_id4_">
-                  市场里还没有这个动作
+                <span class="actions-import__kicker">
+                  市场里的动作
                 </span>
-                <code class="actions-import__id">
+                <span class="actions-import__title" id="_id4_">
                   @someone/shout
-                </code>
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    @someone/shout
+                  </code>
+                </span>
               </div>
             </div>
-            <p class="actions-import__text">
-              动作市场还没开放，暂时装不了 @someone/shout。可以请作者把动作文件或分享链接发给你。
-            </p>
+            <div class="actions-import__body">
+              <p class="actions-page__error" data-load-failed="true" role="alert">
+                <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                动作文件没读到
+                :
+                the service market/v1 has no provider in this window and the plugin host is not connected
+                <button class="actions-btn actions-btn--ghost" data-action="reload" type="button">
+                  重试
+                </button>
+              </p>
+            </div>
             <div class="actions-import__buttons">
-              <button class="actions-btn" data-action="dismiss" type="button">
-                知道了
+              <button class="actions-btn actions-btn--ghost" data-action="close" type="button">
+                关闭
               </button>
             </div>
           </div>
