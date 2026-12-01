@@ -11,6 +11,7 @@ mod dev_island;
 #[cfg(debug_assertions)]
 mod lab;
 mod notify;
+mod plugin_tools;
 mod routes;
 mod server;
 pub(crate) mod settings;
@@ -19,6 +20,8 @@ mod switches;
 mod activity_tests;
 #[cfg(test)]
 mod ask_tests;
+#[cfg(test)]
+mod plugin_tools_tests;
 #[cfg(test)]
 mod tests;
 
@@ -197,6 +200,11 @@ pub fn close_local_api_ask(id: u64, declined: bool) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+pub async fn get_local_api_plugin_tools() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(plugin_tools::for_settings).await.map_err(|error| error.to_string())?
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
@@ -206,6 +214,7 @@ macro_rules! tauri_commands {
             crate::local_api::get_local_api_asks,
             crate::local_api::answer_local_api_ask,
             crate::local_api::close_local_api_ask,
+            crate::local_api::get_local_api_plugin_tools,
             crate::local_api::settings::get_local_api_info,
             crate::local_api::settings::reset_local_api_token,
             crate::local_api::settings::copy_local_api_token,

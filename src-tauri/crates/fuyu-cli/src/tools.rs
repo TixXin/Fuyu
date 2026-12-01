@@ -220,6 +220,9 @@ pub fn call(client: &Client, name: &str, args: &Map<String, Value>, caller: &Cal
     if name == crate::ask_tool::NAME {
         return crate::ask_tool::call(client, args, caller);
     }
+    if crate::plugin_tools::is_plugin_tool(name) {
+        return crate::plugin_tools::call(client, name, args);
+    }
     let request = request_for(name, args, caller)?;
     let data = client.call(request.method, &request.path, request.body.as_ref(), request.needs).map_err(ToolError::Failed)?;
     Ok(answer_for(name, args, caller, data))

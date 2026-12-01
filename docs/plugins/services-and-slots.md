@@ -349,3 +349,38 @@ export function apply(ctx) {
 - id 是 1–64 个字母、数字、`-`、`_`、`.`。每个插件同时最多 8 条（第 9 条 `start` 回 `limit`），每分钟最多 300 次更新（超了也回 `limit`），所以只在进度真的变了时更新。
 - 浮屿设置里关了「消息」时调用回 `not-ready`。用户在插件通知开关里关了本插件的通知，它的活动也不显示（调用照常成功）。插件停用、浮屿重启插件宿主时，它的活动都从岛上拿掉。
 - 只有宿主代码能用。窗口里的按钮要放活动时，经自己宿主部分的 `ctx.clients.handle` 转过去。老版本的浮屿没有 `ctx.activities`：把 `activities` 写进 `fuyu.inject.optional`，代码里写 `activities: { required: false }`，用前判断 `ctx.activities` 在不在。
+
+## 八、给 AI 代理提供工具（`ctx.mcp`）
+
+插件可以把自己的能力做成工具，交给 Claude Code、Codex、Cursor 这类 AI 代理调用：用户在设置 → 本机接口里把浮屿配给代理后，代理经 `fuyu mcp` 看到浮屿自己的工具，也看到各插件注册的工具（见 [本机接口](../features/local-api.md)「插件提供的工具」）。2026-12-01 起（C190.6）。
+
+```ts
+// 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "mcp"
+export const inject = ["mcp"];
+export function apply(ctx) {
+  ctx.mcp.tool(
+    "forecast",
+    {
+      title: { "zh-CN": "天气预报", en: "Forecast" },
+      description: "Weather forecast for a city for the next 3 days. Use it when the user asks about the weather.",
+      inputSchema: { type: "object", required: ["city"], properties: { city: { type: "string", description: "City name" } } },
+      readOnly: true,
+    },
+    async ({ city }) => {
+      if (typeof city !== "string" || city.trim() === "") throw new Error("city is required");
+      const days = await fetchForecast(city);
+      return days.map((day) => `${day.date}: ${day.summary}, ${day.low}-${day.high}°C`).join("\n");
+    },
+  );
+}
+```
+
+- 代理看到的名字是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`，例如 `@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`。
+- `name`：1–40 个小写字母、数字或 `_`，以字母开头，同一个插件里不重复；每个插件最多 16 个工具。
+- `description`（必填，最多 1000 字）：写清做什么、什么时候该用，代理靠它挑工具，用英文写效果最好。`title` 是设置里显示的名字，字符串或分语言。
+- `inputSchema`：参数的 JSON Schema，`type` 必须是 `"object"`，转成 JSON 后最多 16000 字；不写就是没有参数。代理什么都可能传，处理函数里自己检查。
+- `readOnly: true` 表示只读不改，代理可以不问用户就调。
+- 处理函数收到参数对象，返回字符串就原样交给代理，返回别的值转成 JSON，什么都不返回是「Done.」，最多 10 万字。抛出错误时代理收到一次失败的调用和错误信息。一次调用最多 120 秒。
+- `tool()` 返回撤销函数；插件停用时它注册的工具自动撤掉。代理一般只在启动时读一次工具列表，所以运行中新注册的工具要等代理重开才看得到。
+- 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
+- 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。

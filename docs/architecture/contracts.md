@@ -389,6 +389,11 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
   - 新 MCP 工具 `ask_user`：`question`（必填）、`detail?`、`options?`、`allowText?`、`timeoutSeconds?`，转成 `POST /v1/ask`，`source` / `name` 同 `notify`，`cwd` 是 `fuyu mcp` 的工作目录。Codex 一键配置的块里多一行 `tool_timeout_sec = 630`（旧块显示「指向别处」，点「更新」换掉）。
   - 新 Tauri 命令 `get_local_api_asks`（无参数，返回同 `local-api-asks` 事件的载荷）、`answer_local_api_ask`（`id`、`option: string | null`、`text: string | null`）、`close_local_api_ask`（`id`、`declined: boolean`：`true` 是拒绝这个调用方，`false` 是没作答）；新事件 `local-api-asks`；新 `localStorage` 键 `fuyu-agent-ask-callers`（见上表）。
   - 岛上由 AI Agent 的审批队列显示：MCP 提问排在 Agent 审批之后，`AgentApprovalRequest` 多一个可选字段 `ask`（只在前端，不是 Rust 契约）。
+- 插件给 AI 代理提供 MCP 工具（C190.6，2026-12-01 起，issue #1353）：
+  - 插件注入名 `mcp`，`ctx.mcp.tool(name, { title?, description, inputSchema?, readOnly? }, handler)`：`name` 是 1–40 个小写字母、数字或 `_`、以字母开头，每个插件最多 16 个；返回撤销函数，插件停用时自动撤掉。`fuyu-plugin check` 认得这个注入名。
+  - Rust 调 Node 的新方法 `mcpToolsList`（无参数，回 `{ tools: [{ plugin, pluginName, name, title: { "zh-CN", en }, description, inputSchema, readOnly }] }`）、`mcpToolCall`（`{ plugin, tool, arguments }`，回 `{ text }`，插件抛错时回错误）。
+  - 新路由 `GET /v1/mcp/tools`、`POST /v1/mcp/tools/call`（字段 `name`、`arguments?`），代理看到的工具名是 `<插件 id 转成小写和 _>__<工具名>`，不超过 64 字；不需要「允许修改」等开关，插件宿主没在跑时 503，没有这个工具 404，用户关掉 403，插件报错 502。`fuyu mcp` 的 `tools/list` 把它们排在自己的 6 个工具后面，名字带 `__` 的 `tools/call` 转过去。
+  - 新设置键 `plugins-v3/plugins.yml` 里 `local-api` 的 `config.toolsOff`（字符串，`"插件 id/工具名"` 的 JSON 数组，排好序；没有就是都开着，读不出来时当作没关任何工具），和 `allowWrite` 等开关存在同一处、经 `set_builtin_plugin_config` 写。新 Tauri 命令 `get_local_api_plugin_tools`（无参数，回 `{ tools: [{ key, name, plugin, pluginName, tool, title, description, readOnly, enabled }] }`，插件宿主没在跑时报错），设置页用它列出工具。
 - 内置插件迁移，消息（E36.3.44，2026-11-16 起）：
   - 内置插件 `messages` 管邮箱、QQ、微信三个来源，默认开着；它是新开关，没有旧值要迁。三个来源的开关是它的配置：`plugins.yml` 里 `- id: messages` 的 `config` 下 `qq`、`wechat`、`mail`（布尔），经 `set_builtin_plugin_config` 写。
   - 旧开关迁过来：配置里还没有某个来源时，主窗口在 `messages/plugin/sourceSwitches.ts`（`qq`、`wechat`、`mail` 三源统一，2026-11-17 E36.3.50 收口）用旧值写进去一次（`fuyu-qq-notifications-enabled`、`fuyu-wechat-reminders-enabled` 不是 `"false"` 就是开，`fuyu-settings` 的 `mailEnabled`）；新装的用户旧位置也没有值，写进默认值（三个都开），Rust 因此不会一直等着不开监听。之后以 `plugins.yml` 配置为准，运行时不再往旧位置回写镜像；设置的导出、恢复与 `settings.json` 同步由 `settings-backup` 的开关桥接一并带上并恢复这三个来源。

@@ -62,6 +62,8 @@
 | DELETE | `/v1/activities/{id}` | — | 结束并移除，回 `{ removed, state }` |
 | GET | `/v1/activities/{id}/wait?timeout=60` | — | 挂着等用户点按钮（最长 300 秒），回 `{ event: "pressed", button }`、`{ event: "ended", state }` 或 `{ event: "timeout", state }` |
 | POST | `/v1/ask` | `{ "source": "mcp-claude-code", "title": "...", "name"?: "...", "cwd"?: "...", "body"?: "...", "options"?: [{ "id", "label" }], "allowText"?: true, "timeoutSeconds"?: 300 }` | 在岛上问用户一个问题，挂着等答完，回 `{ status: "answered", option, text }` 或 `{ status: "unanswered" }`；用户不允许这个调用方提问时 403。见下文「向用户提问」 |
+| GET | `/v1/mcp/tools` | — | 列出正在运行的插件注册的 MCP 工具（用户关掉的不列），给 `fuyu mcp` 用：`{ tools: [{ name, title?, description, inputSchema, annotations?, plugin }] }`；插件宿主没在跑时 503。见下文「插件提供的工具」 |
+| POST | `/v1/mcp/tools/call` | `{ "name": "fuyu_weather__forecast", "arguments"?: { ... } }` | 调一个插件工具，回 `{ text }`；没有这个工具 404，用户关掉了 403，插件自己报错 502（带插件的错误信息），最长等 120 秒 |
 
 待办对象的格式为 `{ id, title, completed, createdAt, project? }`；`project` 是待办所属的项目（2026-11-12 起，issue #44），没有项目时不出现这个字段，接口和插件新建的待办不带项目。标题不能为空，最长 500 个字符。
 
@@ -272,7 +274,17 @@ esac
 - 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
 - `activity`（2026-12-01 起，C190.2）的来源和显示名同 `notify`；`end` 默认 `success`、进度拉满、按钮清掉；`wait` 回「用户点了某个按钮」「活动已结束」或「没等到」，代理可以据此决定下一步（比如问用户要不要部署）。
 - `ask_user`（2026-12-01 起，C190.4）带上 `fuyu mcp` 所在的工作目录，用户选了什么就原样告诉代理（「选了 X（id x）」「写了：…」）；没答就说「没人回答，什么都没选，自己决定，别当成同意」，**从不替用户选**。为了不被 Codex 默认 60 秒的工具超时掐断（`activity` 的 `wait` 最长 300 秒也一样），一键配置给 Codex 写上 `tool_timeout_sec = 630`（已经配过的显示「指向别处」，点「更新」换成新的）。
-- 插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
+- 插件提供的工具排在这 6 个后面，见下一节。
+
+### 插件提供的工具
+
+2026-12-01 起（C190.6）插件可以用 `ctx.mcp.tool(...)` 给 AI 代理提供自己的工具（写法见 [插件文档](../plugins/services-and-slots.md)「给 AI 代理提供工具」）。
+
+- **名字**：代理看到的是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`（`@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`），总长不超过 64；浮屿自己的 6 个工具名字里没有 `__`，所以不会撞。两个插件的 id 转出来一样时，先列出的那个算数。
+- **链路**：`fuyu mcp` 回 `tools/list` 时先列自己的 6 个，再问 `GET /v1/mcp/tools` 补上插件的（接口没开、浮屿没在运行时就只有自己的 6 个）；名字带 `__` 的 `tools/call` 转成 `POST /v1/mcp/tools/call`，Rust 在这次请求自己的线程上把调用交给插件宿主执行，最长等 120 秒，不经过岛窗口。
+- **开关**：不另设总开关，本机接口开着就能用；插件工具默认开着。设置 → 本机接口最下面「插件提供的工具」列出每个正在运行的插件工具（本机接口关着或没有插件注册工具时这一组不显示），可以逐个关掉，关掉的记在 `plugins.yml` 里 `local-api` 的配置 `toolsOff`（`"插件 id/工具名"` 的 JSON 数组字符串）。关掉的不出现在 `tools/list`，直接调回 403。
+- **结果**：插件返回的字符串原样给代理，别的值转成 JSON，什么都没返回时是「Done.」；超过 10 万字截断。插件抛出的错误以 `isError` 的结果交给代理，带插件自己的错误信息。
+- 代理一般只在启动时读一次工具列表，插件装好、启用或开关改过之后要重开代理。
 
 `fuyu health` 查本机接口通不通：打印 `/v1/health` 的结果，失败时打印原因并以 1 退出。端口和令牌每次调用都从 `local-api.json` 重新读，岛换了端口或重新生成令牌也不用改代理的配置。找配置文件的顺序：`--config <路径>`、环境变量 `FUYU_HOME`、程序旁边（或上一层）有 `fuyu-portable.txt` 时的 `data` 文件夹、系统数据目录（Windows `%APPDATA%\com.tixxin.fuyu`，Mac `~/Library/Application Support/com.tixxin.fuyu`；数据目录换到别处时岛会在这里留一份）、`~/.fuyu`。开发版写进配置的会带 `--config`，指向开发版自己的文件。
 

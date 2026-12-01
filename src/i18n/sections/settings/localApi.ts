@@ -56,6 +56,8 @@ export type SettingsLocalApiText = {
   shellWin: string;
   sendersTitle: string;
   sendersHint: string;
+  pluginToolsTitle: string;
+  pluginToolsHint: string;
   senderOn: string;
   senderMuted: string;
   docs: string;
@@ -135,6 +137,8 @@ export const zhCN: SettingsLocalApiText = {
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
   sendersTitle: "消息来源",
+  pluginToolsTitle: "插件提供的工具",
+  pluginToolsHint: "正在运行的插件通过 MCP 给 AI 代理提供的工具，关掉的代理就看不到、也调不了。代理一般在启动时读取工具列表，改动后重开代理才生效。",
   sendersHint: "弹过消息的来源都列在这里。关掉的来源照常回 200，只是不弹出。每个来源每分钟最多 10 条，同时最多 16 个来源。",
   senderOn: "照常弹出",
   senderMuted: "已静音，发来的消息不弹出",
@@ -213,6 +217,8 @@ export const en: SettingsLocalApiText = {
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
   sendersTitle: "Message sources",
+  pluginToolsTitle: "Tools from plugins",
+  pluginToolsHint: "Tools that running plugins offer to AI agents through MCP. Agents cannot see or call a tool that is off. Agents usually read the list when they start, so restart the agent after a change.",
   sendersHint: "Every source that has sent a message is listed here. A source that is off still gets 200, its messages just do not pop up. At most 10 messages a minute per source, and 16 sources at a time.",
   senderOn: "Pops up as usual",
   senderMuted: "Muted; its messages do not pop up",

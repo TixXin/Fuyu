@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "fuyu";
-const INSTRUCTIONS: &str = "Tools for the Fuyu floating island on this computer: show a message on the island, show a long task as a live activity with progress and buttons, ask the user a question and wait for the answer, add a todo, append to today's note and read recent clipboard text. Each tool goes through Fuyu's local API, so the user decides in Fuyu > Settings > Local API what is allowed; when a tool says it is turned off, tell the user which switch to turn on instead of retrying.";
+const INSTRUCTIONS: &str = "Tools for the Fuyu floating island on this computer: show a message on the island, show a long task as a live activity with progress and buttons, ask the user a question and wait for the answer, add a todo, append to today's note and read recent clipboard text. Tools named <plugin>__<tool> come from Fuyu plugins the user installed. Each tool goes through Fuyu's local API, so the user decides in Fuyu > Settings > Local API what is allowed; when a tool says it is turned off, tell the user which switch to turn on instead of retrying.";
 
 fn reply(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
@@ -19,6 +19,7 @@ fn failure(id: &Value, code: i64, message: &str) -> Value {
 pub enum Step {
     Answer(Value),
     Call { id: Value, name: String, args: Map<String, Value> },
+    List(Value),
     Nothing,
 }
 
@@ -43,7 +44,7 @@ pub fn step(message: &Value, caller: &mut Caller) -> Step {
             ))
         }
         Some("ping") => Step::Answer(reply(&id, json!({}))),
-        Some("tools/list") => Step::Answer(reply(&id, json!({ "tools": tools::list() }))),
+        Some("tools/list") => Step::List(id),
         Some("tools/call") => {
             let Some(name) = params.get("name").and_then(Value::as_str) else {
                 return Step::Answer(failure(&id, -32602, "tools/call needs a tool name"));
@@ -58,6 +59,14 @@ pub fn step(message: &Value, caller: &mut Caller) -> Step {
         Some(method) => Step::Answer(failure(&id, -32601, &format!("Method not found: {method}"))),
         None => Step::Answer(failure(&id, -32600, "Invalid request")),
     }
+}
+
+pub fn list_reply(id: &Value, plugin_tools: Vec<Value>) -> Value {
+    let mut tools = tools::list();
+    if let Some(list) = tools.as_array_mut() {
+        list.extend(plugin_tools);
+    }
+    reply(id, json!({ "tools": tools }))
 }
 
 pub fn finish_call(id: &Value, outcome: Result<String, ToolError>) -> Value {
@@ -93,6 +102,7 @@ pub fn serve(input: impl BufRead, output: Box<dyn Write + Send>, client: Client)
         };
         match step(&message, &mut caller) {
             Step::Answer(answer) => send(&output, &answer),
+            Step::List(id) => send(&output, &list_reply(&id, crate::plugin_tools::fetch(&client))),
             Step::Nothing => {}
             Step::Call { id, name, args } => {
                 let output = Arc::clone(&output);
@@ -134,6 +144,17 @@ mod tests {
         assert_eq!(answer["error"]["code"], -32601);
         let Step::Answer(answer) = step(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "notify", "arguments": [] } }), &mut caller) else { panic!("expected an answer") };
         assert_eq!(answer["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn plugin_tools_are_listed_after_fuyus_own() {
+        let mut caller = Caller::default();
+        assert!(matches!(step(&json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/list" }), &mut caller), Step::List(_)));
+        let answer = list_reply(&json!(5), vec![json!({ "name": "fuyu_weather__forecast" })]);
+        let names: Vec<&str> = answer["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+        assert_eq!(names.first(), Some(&"notify"));
+        assert_eq!(names.last(), Some(&"fuyu_weather__forecast"));
+        assert_eq!(names.len(), 7);
     }
 
     #[test]

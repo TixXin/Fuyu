@@ -16,6 +16,7 @@ import { LocalApiAccess } from "./LocalApiAccess";
 import { LocalApiCopyButton } from "./LocalApiCopyButton";
 import { LocalApiExample } from "./LocalApiExample";
 import { LocalApiSenders } from "./LocalApiSenders";
+import { LocalApiPluginTools } from "./LocalApiPluginTools";
 import { McpSetup } from "./McpSetup";
 
 export type LocalApiCopied = "address" | "token";
@@ -148,6 +149,8 @@ export function LocalApiPageView({
         <LocalApiExample info={enabled ? info : null} notify={allowNotify} disabled={!enabled} onOpenDocs={onOpenDocs} />
 
         <McpSetup disabled={!enabled} />
+
+        <LocalApiPluginTools disabled={!enabled} />
       </SettingsDisabledArea>
     </>
   );

@@ -10,7 +10,7 @@ use tiny_http::{Header, Request, Response, Server};
 use crate::agent_status;
 
 use super::{
-    activities, ask, bridge, notify,
+    activities, ask, bridge, notify, plugin_tools,
     routes::{self, ApiCall, ApiError, RequestHeaders, API_VERSION, MAX_BODY_BYTES},
 };
 
@@ -126,6 +126,9 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
     }
     if call.method == ask::METHOD {
         return ask::handle(&call.params);
+    }
+    if call.method == plugin_tools::LIST || call.method == plugin_tools::CALL {
+        return plugin_tools::handle(call.method, &call.params);
     }
     let to_api_error = |(status, message): (u16, String)| ApiError::new(status, message);
     match call.method {

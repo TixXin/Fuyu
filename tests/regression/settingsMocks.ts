@@ -118,6 +118,8 @@ mockIPC((command, payload) => {
     case "get_local_api_info": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json" };
     case "copy_local_api_token": return null;
     case "get_mcp_setup": return mcpSetup(null);
+    case "get_local_api_plugin_tools":
+      return { tools: [{ key: "@fuyu/weather/forecast", name: "fuyu_weather__forecast", plugin: "@fuyu/weather", pluginName: "天气", tool: "forecast", title: { "zh-CN": "天气预报", en: "Forecast" }, description: "Weather for a city.", readOnly: true, enabled: true }] };
     case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
     case "get_webview_gpu_state": return { supported: true, configuredMode: "auto", activeMode: "auto", autoEnabled: false, autoReason: null, restartRequired: false, gpuUnstable: false };
