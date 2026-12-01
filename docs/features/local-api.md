@@ -180,6 +180,41 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"state":"success","progress":
   http://127.0.0.1:39271/v1/activities/build-42
 ```
 
+### 命令行
+
+不想自己读令牌、拼 JSON 的话，用随安装包带的 `fuyu` 命令（在哪见下面「给 AI 工具用：MCP」，2026-12-01 起，C190.2）。它每次从 `local-api.json` 读端口和令牌：
+
+```bash
+fuyu activity start build-42 --title "构建 main" --icon build --progress 0 --button cancel=取消
+fuyu activity update build-42 --progress 60% --body "12 / 20 个 crate"
+fuyu activity end build-42            # 成功：进度拉满、按钮清掉，10 秒后离开岛
+fuyu activity end build-42 --failed   # 失败
+fuyu activity end build-42 --remove   # 立刻拿掉
+fuyu activity wait build-42 --timeout 600
+fuyu activity list
+```
+
+| 选项 | 说明 |
+|---|---|
+| `--title`、`--body`、`--name`、`--icon` | 同上表；`--body ""` 清掉 |
+| `--progress` | `0.6` 或 `60%` |
+| `--state` | `running`、`waiting`、`success`、`failed` |
+| `--source` | 来源名，默认 `cli`；静音按来源算，几个脚本想分开静音就各给一个 |
+| `--button id=文字` | 最多 3 个；`--no-buttons` 清掉 |
+| `--wait-button [--timeout 秒]` | 只跟 `start`：放上去后一直等到用户点按钮，把按钮 id 打到标准输出 |
+| `--config <路径>` | 指定 `local-api.json` |
+
+`start` 必须有 `--title`；`update` 只发给了的字段；`end` 默认 `success` 并把进度设成 1。`wait` 和 `--wait-button` 没给 `--timeout` 时一直等（每 5 分钟重新挂一次）。退出码：0 成功（等按钮时是点了按钮），1 浮屿拒绝或连不上（原因打在标准错误，例如「Fuyu's local API is switched off…」「Turn on "Allow live activities"…」），2 参数不对，3 等按钮时活动先结束了，4 等按钮超时。
+
+```bash
+case $(fuyu activity start deploy --title "部署到生产？" --state waiting --button go=部署 --button no=算了 --wait-button --timeout 300) in
+  go) ./deploy.sh && fuyu activity end deploy || fuyu activity end deploy --failed ;;
+  *) fuyu activity end deploy --remove ;;
+esac
+```
+
+编译、下载、CI 三个完整的接入脚本见 [live-activity-examples.md](live-activity-examples.md)。
+
 ## 给 AI 工具用：MCP
 
 浮屿的安装包里带一个小命令 `fuyu`（2026-12-01 起，C190.3），`fuyu mcp` 是一个走标准输入输出的 MCP 服务器：Claude Code、Codex、Cursor 这类 AI 代理把它拉起来，每调一次工具它就向本机接口发一次请求。它没有自己的权限：本机接口关着（默认）就什么都做不了，令牌、「允许修改」「允许弹消息」、剪贴板的「允许本地接口读取历史」、限频和来源静音全照上面的规矩来。
@@ -217,10 +252,12 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"state":"success","progress":
 | `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
 | `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
 | `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+| `activity` | `action`（必填：`start` / `update` / `end` / `wait` / `remove`）、`id`（必填）、`title`、`body`、`progress`、`state`、`icon`、`buttons`、`timeoutSeconds`（`wait` 用，1–300，默认 60） | `PUT` / `DELETE /v1/activities/{id}`、`GET /v1/activities/{id}/wait` | 允许实时活动 |
 
 - `notify` 的来源是 `mcp-<代理报的名字>`（例如 `mcp-claude-code`），显示名用代理报的标题，所以「消息来源」里每个代理各一行，可以分开静音。被静音或免打扰时工具照样成功，但会明说「收到了、没弹出」。
 - 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
-- 实时活动（`activity`）随 C190.2 加；插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
+- `activity`（2026-12-01 起，C190.2）的来源和显示名同 `notify`；`end` 默认 `success`、进度拉满、按钮清掉；`wait` 回「用户点了某个按钮」「活动已结束」或「没等到」，代理可以据此决定下一步（比如问用户要不要部署）。
+- 插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
 
 `fuyu health` 查本机接口通不通：打印 `/v1/health` 的结果，失败时打印原因并以 1 退出。端口和令牌每次调用都从 `local-api.json` 重新读，岛换了端口或重新生成令牌也不用改代理的配置。找配置文件的顺序：`--config <路径>`、环境变量 `FUYU_HOME`、程序旁边（或上一层）有 `fuyu-portable.txt` 时的 `data` 文件夹、系统数据目录（Windows `%APPDATA%\com.tixxin.fuyu`，Mac `~/Library/Application Support/com.tixxin.fuyu`；数据目录换到别处时岛会在这里留一份）、`~/.fuyu`。开发版写进配置的会带 `--config`，指向开发版自己的文件。
 

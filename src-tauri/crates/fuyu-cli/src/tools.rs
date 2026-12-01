@@ -52,7 +52,7 @@ fn slug(text: &str) -> String {
 }
 
 pub fn list() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name": "notify",
             "title": "Show a message on the Fuyu island",
@@ -106,7 +106,11 @@ pub fn list() -> Value {
                 }
             }
         }
-    ])
+    ]);
+    if let Some(list) = tools.as_array_mut() {
+        list.push(crate::activity_tool::schema());
+    }
+    tools
 }
 
 fn text(args: &Map<String, Value>, field: &str, max: usize, required: bool) -> Result<Option<String>, ToolError> {
@@ -209,6 +213,9 @@ fn clipboard_answer(args: &Map<String, Value>, data: &Value) -> String {
 }
 
 pub fn call(client: &Client, name: &str, args: &Map<String, Value>, caller: &Caller) -> Result<String, ToolError> {
+    if name == "activity" {
+        return crate::activity_tool::call(client, args, caller);
+    }
     let request = request_for(name, args, caller)?;
     let data = client.call(request.method, &request.path, request.body.as_ref(), request.needs).map_err(ToolError::Failed)?;
     Ok(answer_for(name, args, caller, data))

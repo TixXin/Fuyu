@@ -12,6 +12,7 @@ pub enum Needs {
     Write,
     Notify,
     ClipboardRead,
+    Activities,
 }
 
 impl Needs {
@@ -21,6 +22,7 @@ impl Needs {
             Needs::Write => " Turn on \"Allow changes to todos, notes and agent status\" in Fuyu > Settings > Local API.",
             Needs::Notify => " Turn on \"Allow messages\" in Fuyu > Settings > Local API.",
             Needs::ClipboardRead => " Turn on \"Allow the local API to read history\" in Fuyu > Settings > Clipboard.",
+            Needs::Activities => " Turn on \"Allow live activities\" in Fuyu > Settings > Local API.",
         }
     }
 }
@@ -64,6 +66,9 @@ pub fn interpret(config: &LocalApi, reply: Result<Response, Failure>, needs: Nee
     }
     let detail = error.unwrap_or_else(|| format!("HTTP {}", response.status));
     Err(match response.status {
+        400 => format!("Fuyu did not accept the request: {detail}"),
+        404 => format!("Fuyu could not find it: {detail}"),
+        409 => format!("Fuyu refused: {detail}"),
         401 => "Fuyu rejected the access token in local-api.json. If the token was just regenerated, try again; otherwise switch the local API off and on in Fuyu > Settings > Local API.".to_string(),
         403 => format!("Fuyu refused: {detail}{}", needs.hint()),
         429 => format!("Fuyu is limiting requests: {detail} Wait a minute and try again."),

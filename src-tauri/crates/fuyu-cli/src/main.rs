@@ -1,3 +1,6 @@
+mod activity;
+mod activity_cli;
+mod activity_tool;
 mod api;
 mod config;
 mod http;
@@ -12,6 +15,8 @@ const USAGE: &str = "fuyu: talk to the Fuyu island on this computer through its 
 Usage:
   fuyu mcp [--config <local-api.json>]      Serve Fuyu's tools to an AI agent over MCP (stdio)
   fuyu health [--config <local-api.json>]   Check that Fuyu's local API answers
+  fuyu activity <start|update|end|wait|list> ...
+                                           Show ongoing work on the island (fuyu activity --help)
   fuyu --version
 
 Switch the local API on in Fuyu > Settings > Local API first.";
@@ -20,6 +25,8 @@ Switch the local API on in Fuyu > Settings > Local API first.";
 enum Command {
     Mcp(Option<PathBuf>),
     Health(Option<PathBuf>),
+    Activity(activity_cli::Invocation),
+    ActivityHelp,
     Version,
     Help,
 }
@@ -37,6 +44,8 @@ fn parse(args: &[String]) -> Result<Command, String> {
     match first.as_str() {
         "mcp" => config().map(Command::Mcp),
         "health" => config().map(Command::Health),
+        "activity" if rest.is_empty() || matches!(rest[0].as_str(), "--help" | "-h" | "help") => Ok(Command::ActivityHelp),
+        "activity" => activity_cli::parse(rest).map(Command::Activity),
         "--version" | "-V" | "version" => Ok(Command::Version),
         "--help" | "-h" | "help" => Ok(Command::Help),
         other => Err(format!("unknown command {other}")),
@@ -64,6 +73,15 @@ fn main() {
                 1
             }
         },
+        Ok(Command::Activity(invocation)) => activity_cli::run(&client(invocation.config), invocation.run),
+        Ok(Command::ActivityHelp) => {
+            println!("{}", activity_cli::USAGE);
+            0
+        }
+        Err(error) if args.first().is_some_and(|first| first == "activity") => {
+            eprintln!("fuyu activity: {error}\n\n{}", activity_cli::USAGE);
+            2
+        }
         Ok(Command::Version) => {
             println!("fuyu {}", env!("CARGO_PKG_VERSION"));
             0

@@ -19,7 +19,7 @@ fn caller_comes_from_client_info() {
 #[test]
 fn tool_names_are_the_contract() {
     let names: Vec<String> = list().as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard"]);
+    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard", "activity"]);
 }
 
 #[test]
