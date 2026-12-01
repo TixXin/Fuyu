@@ -82,6 +82,7 @@ export type AgentSessionSummary = {
   remoteHost?: string;
   compacting?: boolean;
   contextTokens?: number | null;
+  contextPercent?: number | null;
   todos?: AgentTodoProgress | null;
   closed?: boolean;
   parentId?: string;

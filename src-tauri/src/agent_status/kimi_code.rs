@@ -143,6 +143,7 @@ pub(super) fn summary(session_id: String, state: &Value, mut tail: SessionTail, 
         remote_host: None,
         parent_id: None,
         context_tokens: tail.context_tokens,
+        context_percent: None,
     }
 }
 

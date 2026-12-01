@@ -8,6 +8,8 @@ use std::{
 };
 
 use super::claude_desktop;
+use super::claude_statusline;
+use super::context_window::claude_percent;
 use super::codex;
 use super::codex_threads::{self, Thread};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
@@ -68,6 +70,7 @@ fn scan(
     let codex_index = read_tail(&codex_home.join("session_index.jsonl"));
     let threads = codex_threads::recent_threads(&codex_home, now - window_ms).unwrap_or_default();
     let desktop = claude_desktop::sessions(home_dir, now - window_ms);
+    let statusline = app_dir.and_then(claude_statusline::read_context_window);
     let mut live_claude = registry;
     let mut live_workbuddy = None;
     let mut workbuddy_running = None;
@@ -87,6 +90,9 @@ fn scan(
                     "claudeCode" => {
                         let session = desktop.get(&summary.session_id);
                         claude_desktop::merge(&mut summary, session);
+                        if let Some((_, window)) = statusline.as_ref().filter(|(id, _)| *id == summary.session_id) {
+                            summary.context_percent = summary.context_tokens.and_then(|tokens| claude_percent(tokens, *window));
+                        }
                     }
                     _ => {}
                 }
@@ -476,6 +482,7 @@ fn summary_from(
         todos: parsed.todos,
         closed: false,
         context_tokens: parsed.context_tokens,
+        context_percent: parsed.context_percent,
         remote_host: None,
         parent_id: None,
     }

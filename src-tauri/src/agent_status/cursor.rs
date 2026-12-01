@@ -312,6 +312,7 @@ fn read_session(project: &str, file: &Path, meta: &TitleMeta, now: i64, window_m
         todos: None,
         closed: false,
         context_tokens: meta.context_tokens,
+        context_percent: None,
         remote_host: None,
         parent_id: None,
     })

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { AppWindow, Archive, ArrowLeft, Copy, FolderOpen } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { AgentContextMeter } from "../AgentContextMeter";
 import { AgentProviderIcon } from "../AgentProviderIcon";
 import { listedSubagents } from "../AgentSubagents";
-import { formatTokens } from "../sessionList";
 import { getAgentProviderLabel } from "../status";
 import { effectClasses, SessionProviderMark, SessionStatusSlot } from "./SessionItemBits";
 import type { SessionViewItem, SessionViewProps } from "./types";
@@ -119,9 +119,7 @@ export function SplitSessionsView({
             </span>
             {showModel && selected.model && <span className="agent-split__chip agent-split__chip--mono">{selected.model}</span>}
             {selected.pillMode && <span className={`agent-split__chip agent-v__model-mode--${selected.session.permissionMode}`}>{selected.pillMode}</span>}
-            {selected.session.contextTokens ? (
-              <span className="agent-split__chip agent-split__chip--mono">{text.contextTokens(formatTokens(selected.session.contextTokens))}</span>
-            ) : null}
+            <AgentContextMeter className="agent-split__chip agent-split__chip--mono" tokens={selected.session.contextTokens} percent={selected.session.contextPercent} />
           </div>
           {selected.notFound && <p className="agent-split__notice" role="status">{selected.notFound}</p>}
           {showActivity && selected.session.lastPrompt && (

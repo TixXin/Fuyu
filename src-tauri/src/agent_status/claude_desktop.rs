@@ -196,6 +196,7 @@ mod tests {
             todos: None,
             closed: false,
             context_tokens: None,
+            context_percent: None,
             remote_host: None,
             parent_id: None,
         };

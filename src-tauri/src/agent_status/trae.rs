@@ -274,6 +274,7 @@ fn summary(edition: &Edition, session_id: String, saved: &[Saved], now: i64) -> 
         remote_host: None,
         parent_id: None,
         context_tokens: None,
+        context_percent: None,
     }
 }
 

@@ -102,8 +102,23 @@ pub(super) fn is_ours(command: &str) -> bool {
 }
 
 pub(super) fn read_usage(app_dir: &Path) -> Option<AgentUsage> {
-    let path = app_dir.join(SNAPSHOT_FILE_NAME);
-    let file = fs::File::open(&path).ok()?;
+    let (text, updated_at) = read_snapshot(app_dir)?;
+    parse_snapshot(&text, updated_at)
+}
+
+pub(super) fn read_context_window(app_dir: &Path) -> Option<(String, u64)> {
+    parse_context_window(&read_snapshot(app_dir)?.0)
+}
+
+pub(super) fn parse_context_window(text: &str) -> Option<(String, u64)> {
+    let input = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok()?;
+    let session_id = input["session_id"].as_str().filter(|id| !id.is_empty())?;
+    let size = input["context_window"]["context_window_size"].as_u64().filter(|size| *size > 0)?;
+    Some((session_id.to_string(), size))
+}
+
+fn read_snapshot(app_dir: &Path) -> Option<(String, Option<i64>)> {
+    let file = fs::File::open(app_dir.join(SNAPSHOT_FILE_NAME)).ok()?;
     let updated_at = file
         .metadata()
         .and_then(|meta| meta.modified())
@@ -112,7 +127,7 @@ pub(super) fn read_usage(app_dir: &Path) -> Option<AgentUsage> {
         .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok());
     let mut text = String::new();
     file.take(MAX_SNAPSHOT_BYTES).read_to_string(&mut text).ok()?;
-    parse_snapshot(&text, updated_at)
+    Some((text, updated_at))
 }
 
 pub(super) fn parse_snapshot(text: &str, updated_at: Option<i64>) -> Option<AgentUsage> {

@@ -41,6 +41,7 @@ export type AgentText = {
     todosCurrent: (step: string) => string;
     backgroundTasks: (count: number) => string;
     contextTokens: (size: string) => string;
+    contextUsed: (percent: number, size: string) => string;
     remove: (title: string) => string;
     remoteOnly: (host: string) => string;
     thisComputer: string;
@@ -250,6 +251,7 @@ export const zhCN: AgentText = {
     todosCurrent: (step) => `正在：${step}`,
     backgroundTasks: (count) => `${count} 个后台任务`,
     contextTokens: (size) => `${size} tokens`,
+    contextUsed: (percent, size) => `上下文已用 ${percent}%（${size} tokens）`,
     remove: (title) => `归档「${title}」`,
     remoteOnly: (host) => `没找到连着 ${host} 的终端或编辑器窗口`,
     thisComputer: "本机",
@@ -465,6 +467,7 @@ export const en: AgentText = {
     todosCurrent: (step) => `Now: ${step}`,
     backgroundTasks: (count) => (count === 1 ? "1 background task" : `${count} background tasks`),
     contextTokens: (size) => `${size} tokens`,
+    contextUsed: (percent, size) => `Context ${percent}% used (${size} tokens)`,
     remove: (title) => `Archive "${title}"`,
     remoteOnly: (host) => `No terminal or editor window connected to ${host}`,
     thisComputer: "This computer",

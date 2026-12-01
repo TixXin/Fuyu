@@ -6,6 +6,7 @@ mod claude_code;
 mod claude_desktop;
 mod claude_hooks;
 mod claude_statusline;
+mod context_window;
 mod codex;
 mod codex_hooks;
 mod codex_threads;

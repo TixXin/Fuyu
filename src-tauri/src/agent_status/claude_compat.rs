@@ -401,6 +401,7 @@ fn read_session(spec: &Compat, path: &Path, modified: i64) -> Option<(AgentSessi
         todos: parsed.todos,
         closed: false,
         context_tokens: parsed.context_tokens,
+        context_percent: None,
         remote_host: None,
         parent_id: None,
     };
