@@ -1,4 +1,10 @@
 [
+  "ai.cutOff",
+  "ai.empty",
+  "ai.image",
+  "ai.messages",
+  "ai.noAnswer",
+  "ai.tooLong",
   "bark.key",
   "bark.noKey",
   "bark.scheme",

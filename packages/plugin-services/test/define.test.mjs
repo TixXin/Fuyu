@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineService, isServiceDefinition, timersV1, translatorV1 } from "@fuyu/plugin-services";
+import { aiV1, defineService, isServiceDefinition, timersV1, translatorV1 } from "@fuyu/plugin-services";
 
 test("a service name carries its version, like a slot name", () => {
   const echo = defineService("demo.echo/v2", { methods: { echo: true } });
@@ -32,6 +32,9 @@ test("the built-in services are declared, and the translator says nothing about 
   assert.deepEqual(Object.keys(timersV1.events), ["changed", "due"]);
   assert.equal(translatorV1.name, "translator/v1");
   assert.equal(translatorV1.methods.rewrite.progress, true);
+  assert.equal(aiV1.name, "ai/v1");
+  assert.equal(aiV1.methods.ask.progress, true);
+  assert.ok(!Object.keys(aiV1.methods).some((name) => /secret|key|token/i.test(name)));
   assert.ok(!Object.keys(translatorV1.methods).some((name) => /secret|key|token/i.test(name)));
   assert.equal(isServiceDefinition({ name: "timers/v1" }), false);
 });

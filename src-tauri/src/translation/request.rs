@@ -31,6 +31,45 @@ pub(super) fn resolve_secret(
     Err(UserError::new("translation.noKey", format!("Set up the API key for {name} first.")).arg("service", name))
 }
 
+pub(super) struct Target {
+    pub(super) provider: &'static Provider,
+    pub(super) endpoint: Url,
+    pub(super) model: String,
+    pub(super) secret: Option<String>,
+}
+
+pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Target, UserError> {
+    let provider = find_provider(provider)?;
+    let base_url = address::stored_or(provider, base_url, address::read)?;
+    let endpoint = completions_url(provider, base_url.as_deref())?;
+    let model = resolve_model(provider, model)?;
+    let secret = resolve_secret(provider, &endpoint, read_secret)?;
+    Ok(Target { provider, endpoint, model, secret })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Wait {
+    Whole,
+    Conversation,
+}
+
+impl Wait {
+    fn client(self) -> reqwest::ClientBuilder {
+        let client = reqwest::Client::builder();
+        match self {
+            Self::Whole => client.timeout(Duration::from_secs(30)),
+            Self::Conversation => client.connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(300)),
+        }
+    }
+}
+
+pub(super) fn instruction_and_text(instruction: &str, text: &str) -> serde_json::Value {
+    serde_json::json!([
+        {"role":"system","content":instruction},
+        {"role":"user","content":text}
+    ])
+}
+
 pub(super) async fn complete(
     instruction: &str,
     text: &str,
@@ -39,26 +78,15 @@ pub(super) async fn complete(
     model: Option<&str>,
     on_chunk: Option<Pieces<'_>>,
 ) -> Result<Translated, UserError> {
-    let provider = find_provider(provider)?;
-    let base_url = address::stored_or(provider, base_url, address::read)?;
-    let endpoint = completions_url(provider, base_url.as_deref())?;
-    let model = resolve_model(provider, model)?;
-    let secret = resolve_secret(provider, &endpoint, read_secret)?;
-    request(provider, endpoint, &model, secret.as_deref(), instruction, text, on_chunk).await
+    let target = target(provider, base_url, model)?;
+    request(&target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
 }
 
-pub(super) async fn request(
-    provider: &Provider,
-    endpoint: Url,
-    model: &str,
-    secret: Option<&str>,
-    instruction: &str,
-    text: &str,
-    on_chunk: Option<Pieces<'_>>,
-) -> Result<Translated, UserError> {
+pub(super) async fn request(target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
+    let provider = target.provider;
     let name = provider.name;
-    let mut client = reqwest::Client::builder().timeout(Duration::from_secs(30));
-    if is_loopback_url(&endpoint) {
+    let mut client = wait.client();
+    if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {
         client = crate::system::proxy::apply_reqwest(client)?;
@@ -67,18 +95,15 @@ pub(super) async fn request(
         .build()
         .map_err(|error| UserError::new("http.client", "Could not set up the connection.").detail(error))?;
 
-    let mut builder = client.post(endpoint);
-    if let Some(secret) = secret.map(str::trim).filter(|secret| !secret.is_empty()) {
+    let mut builder = client.post(target.endpoint.clone());
+    if let Some(secret) = target.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty()) {
         builder = builder.bearer_auth(secret);
     }
     let response = builder
         .json(&serde_json::json!({
-            "model": model,
+            "model": target.model,
             "stream": on_chunk.is_some(),
-            "messages": [
-                {"role":"system","content":instruction},
-                {"role":"user","content":text}
-            ]
+            "messages": messages
         }))
         .send()
         .await

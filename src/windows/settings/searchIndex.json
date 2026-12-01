@@ -3223,6 +3223,20 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "本机模型",
+        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Local models",
+        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "模型"
       },
       "en": {

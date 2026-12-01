@@ -129,7 +129,7 @@ test("explainWaitingFor, explainReplacedServices and detectServiceConflicts cove
   );
   assert.deepEqual(conflicts, [
     { service: "lyrics/v1", existingPluginId: "music", canYieldOnlyService: true },
-    { service: "translator/v1", existingPluginId: "translation", canYieldOnlyService: false },
+    { service: "translator/v1", existingPluginId: "translation", canYieldOnlyService: true },
   ]);
 });
 

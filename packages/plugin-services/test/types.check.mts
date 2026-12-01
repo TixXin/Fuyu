@@ -1,4 +1,4 @@
-import { RUST_METHODS, calendarV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
+import { RUST_METHODS, aiV1, calendarV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
 
 declare const timers: ServiceClient<typeof timersV1>;
 const listed: Promise<{ timers: Timer[]; at: number }> = timers.list();
@@ -40,6 +40,10 @@ void translator.rewrite({ text: "hi", task: "polish" }, { onProgress: (chunk) =>
 void translator.engines().then((result) => result.engines.map((entry) => [entry.hasSecret, entry.label?.en, entry.defaultModel]));
 void translator.translate({ text: "hi", direction: "auto", engine: { engine: "deepl", model: "deepl-pro" } });
 void translator.on("changed", () => {});
+declare const ai: ServiceClient<typeof aiV1>;
+void ai.ask({ messages: [{ role: "user", text: "hi", images: ["data:image/png;base64,AA=="] }] }, { onProgress: (chunk) => chunk.piece.length }).then((answer) => [answer.text, answer.local]);
+// @ts-expect-error only user and assistant turns
+void ai.ask({ messages: [{ role: "system", text: "hi" }] });
 // @ts-expect-error translate does not stream
 void translator.translate({ text: "hi", direction: "auto" }, { onProgress: (chunk: string) => chunk });
 

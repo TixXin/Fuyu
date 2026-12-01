@@ -1,4 +1,5 @@
 import { agentsV1 } from "./services/agents.mjs";
+import { aiV1 } from "./services/ai.mjs";
 import { calendarV1 } from "./services/calendar.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
 import { commandsV1 } from "./services/commands.mjs";
@@ -19,6 +20,7 @@ import { translatorV1 } from "./services/translator.mjs";
 export { DEFAULT_TIMEOUT_MS, MEMBER_NAME, SERVICE_NAME, defineService, isServiceDefinition } from "./define.mjs";
 export {
   agentsV1,
+  aiV1,
   calendarV1,
   clipboardV1,
   commandsV1,
@@ -39,6 +41,7 @@ export {
 export { RUST_METHODS } from "./generated/rust.mjs";
 export const SERVICES = Object.freeze([
   agentsV1.name,
+  aiV1.name,
   calendarV1.name,
   clipboardV1.name,
   commandsV1.name,

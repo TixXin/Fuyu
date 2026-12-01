@@ -20,13 +20,22 @@
   - 接口地址存在 `fuyu-translation-settings.customBaseUrl`，并由窗口同步写入凭据条目 `custom-address`，供宿主侧 `translator/v1` 调用（不接受调用方临时传入地址，防止将密钥发往未授权端点）。
   - 远端地址必须使用 `https://`，且不得包含用户名密码或查询参数，调用前要求已保存 API 密钥。
   - **本机回环免密钥**（C110，#815）：当自定义接口地址的主机为本机回环（`localhost`、`127.0.0.1`、`[::1]`，支持 `http://` 或 `https://`，如本机 Ollama `http://localhost:11434/v1` 或 MTranServer）时，无需保存 API 密钥即可直接用于快捷翻译、划词翻译、自动翻译与改写，未保存密钥时请求不附带 `Authorization` 头；若本机服务开启了鉴权并保存了密钥，仍照常附带 `Bearer` 头。
+- **检测本机模型**（C191.1）：设置 → 翻译 →「本机模型」点「检测」，探测本机的 Ollama（`11434`）和 LM Studio（`1234`），列出能聊天的模型；选一个就改用「自定义」服务并填好地址（`http://127.0.0.1:<端口>/v1`）和模型名。不随安装包带模型。
 - **插件扩展引擎**（E36.4.2）：插件可通过 `ctx.translatorEngines.register(spec)` 注册自定义翻译/改写引擎（如离线词典或免配翻译插件），自动出现在翻译服务下拉列表中。
+
+## AI 问答（阶段 3 的地基）
+
+快问、划词动作条、截图问 AI（C191.2–C191.4）共用翻译设置里的服务、模型和密钥，不另开一套配置：
+
+- 原生命令 `ask_ai`：多轮对话（`user` / `assistant`），`user` 可带 PNG、JPEG、WebP 图片（data URL，要模型本身支持看图），逐字返回，回答带 `local`（请求是否发往本机）。条数、字数、图片数和大小有上限，超时按「连上 10 秒、两次收到数据间隔 30 秒、整次 5 分钟」算。
+- 别的功能和插件经服务 `ai/v1` 的 `ask` 调用（由本插件提供，和 `translator/v1` 分开，替换翻译服务的插件不受影响）；插件注册的翻译引擎不支持问答。
+- 这一层不存对话、不开任何默认功能，不调用时不占资源。字段和错误码见 [contracts.md](../architecture/contracts.md)「其他」里 C191.1 那条。
 
 ## 数据与实现
 
 | 部分 | 位置 |
 |---|---|
-| 原生命令、凭据、`translator.*` 宿主方法 | `src-tauri/src/translation/mod.rs`、`address.rs`、`provider.rs`、`request.rs`、`rewrite.rs`、`stream.rs` |
+| 原生命令、凭据、`translator.*` 宿主方法 | `src-tauri/src/translation/mod.rs`、`address.rs`、`provider.rs`、`request.rs`、`rewrite.rs`、`ask.rs`、`local_models.rs`、`stream.rs` |
 | 全局快捷键与后台窗口生命周期 | `src-tauri/src/translation/background.rs`、`hotkey.rs`（Windows）、`hotkey_macos.rs`（macOS） |
 | 宿主插件与引擎注册表 | `src/features/translation/host/index.mjs`、`host/engines.mjs` |
 | 前端设置、面板、独立窗口与接线 | `src/features/translation/`、`src/windows/translation/TranslationWindow.tsx` |

@@ -9,6 +9,7 @@ import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useFlash } from "../../components/settings/useFlash";
 import { useErrorText, useTranslation } from "../../i18n";
 import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
+import { LocalModelDetect } from "./LocalModelDetect";
 import { isLoopbackCustomBaseUrl } from "./providers";
 import type { TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
@@ -103,6 +104,13 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
               }}
             />
           }
+        />
+        <LocalModelDetect
+          onPick={(customBaseUrl, model) => {
+            setSecretDraft("");
+            setServiceError("");
+            setSettings((current) => ({ ...current, provider: "custom", customBaseUrl, models: { ...current.models, custom: model } }));
+          }}
         />
         {provider === "custom" && (
           <SettingsRow title={t.translator.baseUrl} description={t.translator.baseUrlHint}>

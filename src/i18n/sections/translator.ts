@@ -21,6 +21,13 @@ export type TranslatorText = {
   model: string;
   modelDefault: (model: string) => string;
   modelRequired: string;
+  localModels: string;
+  localModelsHint: string;
+  localDetect: string;
+  localDetecting: string;
+  localNone: string;
+  localFound: (count: number) => string;
+  localPick: string;
   secret: string;
   replaceSecret: string;
   enterSecret: string;
@@ -99,6 +106,13 @@ export const zhCN: TranslatorText = {
   model: "模型",
   modelDefault: (model) => `留空使用 ${model}`,
   modelRequired: "填写服务商提供的模型名称或接入点 ID",
+  localModels: "本机模型",
+  localModelsHint: "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型",
+  localDetect: "检测",
+  localDetecting: "检测中…",
+  localNone: "没找到在运行的 Ollama 或 LM Studio",
+  localFound: (count) => `找到 ${count} 个模型，选一个填入`,
+  localPick: "选择模型",
   secret: "API 密钥",
   replaceSecret: "输入新密钥以替换",
   enterSecret: "输入 API 密钥",
@@ -177,6 +191,13 @@ export const en: TranslatorText = {
   model: "Model",
   modelDefault: (model) => `Leave empty for ${model}`,
   modelRequired: "Model name or endpoint ID from the provider",
+  localModels: "Local models",
+  localModelsHint: "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in",
+  localDetect: "Detect",
+  localDetecting: "Detecting…",
+  localNone: "No running Ollama or LM Studio found",
+  localFound: (count) => `Found ${count} ${count === 1 ? "model" : "models"}; pick one to fill in`,
+  localPick: "Pick a model",
   secret: "API key",
   replaceSecret: "Enter a new key to replace it",
   enterSecret: "Enter your API key",

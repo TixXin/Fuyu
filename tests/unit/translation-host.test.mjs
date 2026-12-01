@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { translatorV1 } from "@fuyu/plugin-services";
+import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { fromRust, serviceCode } from "../../src/features/translation/host/index.mjs";
 
@@ -51,8 +51,9 @@ async function open(methods) {
   cleanup.push(() => host.stop());
   await host.settle();
   let translator;
-  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (translator = ctx.services.get(translatorV1)) });
-  return { host, rust, translator };
+  let ai;
+  await host.ctx.plugin({ name: "asker", apply: (ctx) => void ((translator = ctx.services.get(translatorV1)), (ai = ctx.services.get(aiV1))) });
+  return { host, rust, translator, ai };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -113,6 +114,30 @@ test("rewrite passes on the pieces Rust streams and nothing else", async () => {
   assert.deepEqual(rust.asked("translator.rewrite"), [
     { text: "hey all", task: "polish", prompt: null },
     { text: "hey all", task: "custom", prompt: "formal", provider: "openai", model: "gpt" },
+  ]);
+});
+
+test("ask sends the whole conversation to Rust and streams the answer back", async () => {
+  const { rust, ai } = await open({
+    "translator.ask": (params, call) => {
+      if (params.messages.length > 1 && params.messages[1].text === "fail") throw rustError("ai.image", { args: { max: 4 } });
+      call.progress({ piece: "四" });
+      call.progress({ other: true });
+      return { text: "四", engine: params.provider ?? "deepseek", local: params.provider === "custom" ? true : "yes" };
+    },
+  });
+  const pieces = [];
+  const answer = await ai.ask({ messages: [{ role: "user", text: "二加二" }] }, { onProgress: (chunk) => pieces.push(chunk) });
+  assert.deepEqual(answer, { text: "四", engine: "deepseek", local: false });
+  assert.deepEqual(pieces, [{ piece: "四" }]);
+  const picture = { role: "user", images: ["data:image/png;base64,AA=="] };
+  assert.deepEqual(await ai.ask({ messages: [picture], system: "Be terse.", engine: { engine: "custom", model: "qwen3" } }), { text: "四", engine: "custom", local: true });
+  await assert.rejects(ai.ask({ messages: [{ role: "user", text: "x" }, { role: "user", text: "fail" }] }), { code: "bad-params", data: { reason: "ai.image", args: { max: 4 } } });
+  await assert.rejects(ai.ask({ messages: [], engine: { engine: "openai", secret: "x" } }), { code: "bad-params" });
+  assert.ok(!Object.hasOwn(translatorV1.methods, "ask"), "ask lives in ai/v1 so plugins that replace translator/v1 keep working");
+  assert.deepEqual(rust.asked("translator.ask").slice(0, 2), [
+    { messages: [{ role: "user", text: "二加二", images: [] }], system: null },
+    { messages: [{ role: "user", text: "", images: ["data:image/png;base64,AA=="] }], system: "Be terse.", provider: "custom", model: "qwen3" },
   ]);
 });
 

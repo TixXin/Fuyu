@@ -164,6 +164,12 @@ export type ErrorCode =
   | "translation.noModel"
   | "translation.noResult"
   | "translation.cutOff"
+  | "ai.empty"
+  | "ai.messages"
+  | "ai.tooLong"
+  | "ai.image"
+  | "ai.noAnswer"
+  | "ai.cutOff"
   | "translation.unfinished"
   | "translation.copy"
   | "translation.key"
@@ -588,6 +594,12 @@ export const zhCN: ErrorsText = {
     "translation.noModel": ({ service }) => `请先在翻译设置中填写${service}的模型名称。`,
     "translation.noResult": ({ service }) => `${service} 未返回译文。`,
     "translation.cutOff": ({ service }) => `${service} 未完成翻译，请重试或缩短文本。`,
+    "ai.empty": "请先输入问题。",
+    "ai.messages": "这段对话的格式不对，请重新提问。",
+    "ai.tooLong": ({ max }) => `一段对话最多 ${max} 个字符，请重新提问或缩短内容。`,
+    "ai.image": ({ max }) => `一段对话最多带 ${max} 张图片，只支持 PNG、JPEG、WebP。`,
+    "ai.noAnswer": ({ service }) => `${service} 没有返回回答。`,
+    "ai.cutOff": ({ service }) => `${service} 没有答完，请再问一次或缩短问题。`,
     "translation.unfinished": ({ service }) => `${service} 未完成翻译。`,
     "translation.copy": "无法复制译文。",
     "translation.key": "请输入有效的 API 密钥。",
@@ -1009,6 +1021,12 @@ export const en: ErrorsText = {
     "translation.noModel": ({ service }) => `Fill in the model name for ${service} in the translation settings first.`,
     "translation.noResult": ({ service }) => `${service} returned no translation.`,
     "translation.cutOff": ({ service }) => `${service} did not finish the translation; try again or shorten the text.`,
+    "ai.empty": "Type a question first.",
+    "ai.messages": "The conversation is not valid; start a new question.",
+    "ai.tooLong": ({ max }) => `At most ${max} characters in one conversation; start again or shorten it.`,
+    "ai.image": ({ max }) => `At most ${max} pictures in one conversation, as PNG, JPEG or WebP.`,
+    "ai.noAnswer": ({ service }) => `${service} returned no answer.`,
+    "ai.cutOff": ({ service }) => `${service} stopped before finishing the answer; ask again or shorten the question.`,
     "translation.unfinished": ({ service }) => `${service} did not finish the translation.`,
     "translation.copy": "Could not copy the translation.",
     "translation.key": "Enter a valid API key.",

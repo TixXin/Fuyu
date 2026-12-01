@@ -1,11 +1,11 @@
-import { translatorV1 } from "@fuyu/plugin-services";
+import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { createEngineRegistry } from "./engines.mjs";
 
 export const name = "translation";
 
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "unsupported", "empty-text", "no-secret", "no-address", "engine-failed"]);
-const RENAMED = { inactive: "peer-gone", "translation.noKey": "no-secret", "translation.noAddress": "no-address", "translation.empty": "empty-text" };
-const CALLER_MISTAKES = /^translation\.(tooLong|direction|provider|url[A-Za-z]*|modelLong|noModel)$/;
+const RENAMED = { inactive: "peer-gone", "translation.noKey": "no-secret", "translation.noAddress": "no-address", "translation.empty": "empty-text", "ai.empty": "empty-text" };
+const CALLER_MISTAKES = /^(translation\.(tooLong|direction|provider|url[A-Za-z]*|modelLong|noModel)|ai\.(messages|tooLong|image))$/;
 const ENGINE_FIELDS = new Set(["engine", "model"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -31,7 +31,7 @@ export function fromRust(error) {
 }
 
 function engineOf(method, params) {
-  if (!isObject(params)) throw translatorError("bad-params", `translator/v1 ${method} needs an object with the text`);
+  if (!isObject(params)) throw translatorError("bad-params", `translator/v1 ${method} needs an object with the ${method === "ask" ? "messages" : "text"}`);
   const { engine } = params;
   if (engine === undefined || engine === null) return {};
   const extra = isObject(engine) ? Object.keys(engine).filter((key) => !ENGINE_FIELDS.has(key)) : [];
@@ -44,7 +44,7 @@ const translated = (result) => ({ text: result?.text, engine: result?.engine });
 export function apply(ctx) {
   const registry = createEngineRegistry();
   const call = (method, params, options) =>
-    ctx.rust.call(`translator.${method}`, params, { timeoutMs: translatorV1.methods[method].timeoutMs, ...options }).catch((error) => {
+    ctx.rust.call(`translator.${method}`, params, { timeoutMs: translatorV1.methods[method]?.timeoutMs, ...options }).catch((error) => {
       throw fromRust(error);
     });
 
@@ -80,6 +80,21 @@ export function apply(ctx) {
         ? result.engines.map((entry) => ({ engine: entry?.engine, hasSecret: entry?.hasSecret === true }))
         : [];
       return { engines: [...builtins, ...extra] };
+    },
+  });
+
+  ctx.services.provide(aiV1, {
+    ask: async (params, caller) => {
+      const engine = engineOf("ask", params);
+      if (engine.provider && registry.get(engine.provider)) {
+        throw translatorError("unsupported", `translation engine ${engine.provider} does not support ask`);
+      }
+      const onProgress = (data) => {
+        if (typeof data?.piece === "string") caller.progress({ piece: data.piece });
+      };
+      const messages = Array.isArray(params.messages) ? params.messages.map((message) => ({ role: message?.role, text: message?.text ?? "", images: message?.images ?? [] })) : params.messages;
+      const result = await call("ask", { messages, system: params.system ?? null, ...engine }, { onProgress, timeoutMs: aiV1.methods.ask.timeoutMs });
+      return { text: result?.text, engine: result?.engine, local: result?.local === true };
     },
   });
 

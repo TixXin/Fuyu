@@ -28,6 +28,7 @@ impl TypeVisitor for Collect<'_> {
             self.declarations.insert(T::ident(self.config), T::decl(self.config));
         }
         T::visit_dependencies(self);
+        T::visit_generics(self);
     }
 }
 

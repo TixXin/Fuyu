@@ -194,6 +194,7 @@ mockIPC((command, payload) => {
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
     case "has_translation_secret": return args.provider === "deepseek";
+    case "detect_local_models": return [{ server: "ollama", baseUrl: "http://127.0.0.1:11434/v1", models: ["qwen3:8b", "llama3.2:3b"] }];
     case "has_apple_music_token": return false;
     case "set_translation_shortcut": return args.shortcut;
     case "updater_configured": return true;

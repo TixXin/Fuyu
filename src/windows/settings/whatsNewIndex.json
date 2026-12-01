@@ -254,6 +254,18 @@
       }
     },
     {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "本机模型"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Local models"
+      }
+    },
+    {
       "page": "screenshot",
       "since": "0.3.14-beta.3",
       "zh-CN": {
