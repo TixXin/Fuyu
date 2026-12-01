@@ -94,6 +94,7 @@ export const PAGES = [
   "screenshot-measure.html",
   "screenshot-record.html",
   "recording-notice.html",
+  "local-api-activities.html",
   "timer.html",
   "pomodoro-start.html",
   "island-blank-click.html",

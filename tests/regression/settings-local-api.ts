@@ -67,4 +67,24 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     toggle("允许弹消息")?.click();
   });
   check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下", "Turning messages off again brings the health example back");
+
+  check(
+    toggle("允许实时活动")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("/v1/activities") && (capability("实时活动")?.textContent ?? "").includes("要先打开「允许实时活动」"),
+    "Live activities are off by default with their own switch, and their card says to turn it on",
+  );
+  await act(async () => {
+    toggle("允许实时活动")?.click();
+  });
+  check(
+    toggle("允许实时活动")?.checked === true && toggle("允许弹消息")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("可以显示活动"),
+    "Turning live activities on leaves messages off, and the card says activities can be shown",
+  );
+  check(
+    example().includes("http://127.0.0.1:39271/v1/activities/demo") && example().includes("/v1/activities/demo/wait"),
+    "With live activities allowed the example puts one on the island and waits for its button",
+  );
+  await act(async () => {
+    toggle("允许实时活动")?.click();
+  });
+  check(toggle("允许实时活动")?.checked === false && example().includes("/v1/health"), "Turning live activities off again brings the health example back");
 }

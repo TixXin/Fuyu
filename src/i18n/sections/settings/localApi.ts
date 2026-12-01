@@ -50,6 +50,7 @@ export type SettingsLocalApiText = {
   tryTitle: string;
   tryHint: string;
   tryNotifyHint: string;
+  tryActivityHint: string;
   tryOffHint: string;
   shellMac: string;
   shellWin: string;
@@ -112,6 +113,7 @@ export const zhCN: SettingsLocalApiText = {
   tryTitle: "试一下",
   tryHint: "在终端里运行，会返回浮屿的版本号。令牌从配置文件里读，不用写进脚本。",
   tryNotifyHint: "在终端里运行，岛上会弹出一条消息。令牌从配置文件里读，不用写进脚本。",
+  tryActivityHint: "在终端里运行，岛上会出现一项带进度和「OK」按钮的活动，第二行一直等到你在岛上点了按钮。令牌从配置文件里读，不用写进脚本。",
   tryOffHint: "开启本机接口后即可复制并在终端里运行，令牌自动从配置文件读取。",
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
@@ -174,6 +176,7 @@ export const en: SettingsLocalApiText = {
   tryTitle: "Try it",
   tryHint: "Run it in a terminal; it returns Fuyu's version. The token is read from the config file, so it never goes into your script.",
   tryNotifyHint: "Run it in a terminal; a message pops up on the island. The token is read from the config file, so it never goes into your script.",
+  tryActivityHint: "Run it in a terminal; an activity with progress and an “OK” button appears on the island, and the second line waits until you press it. The token is read from the config file, so it never goes into your script.",
   tryOffHint: "Turn Local API on to copy and run this snippet in a terminal. The token is read from the config file.",
   shellMac: "Terminal · curl",
   shellWin: "PowerShell",
