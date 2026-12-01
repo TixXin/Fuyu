@@ -269,7 +269,7 @@
 - 拖动只能从卡片左上角的把手开始（避免拖到输入框里的文字），另有上移、下移按钮给键盘用。
 - 「高级」切到 JSON 直接改，解析不了时留在 JSON 里并提示；切回表单前先解析。参数（`params`）、图标、平台这些表单里没有的字段只能在 JSON 里改，表单改动时原样保留。
 - 试运行：先保存（有改动且校验通过时），再以 `surface: "settings"`、`trace: true` 调 `run`；`needs-params`、`needs-secrets`、`needs-confirm` 在页里问完带 `params`、`confirmed` 和原样的输入重跑（确认会记进本机 `state.json`，和岛上确认一样）。运行中按 `run` 事件的 `step` 显示到第几步，结束后列出每一步的输出、岛上会显示的文字和 AI 在本机还是云端。
-- 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、复制 JSON（导出成文件和链接是 E84.5）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
+- 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、导出文件和复制链接（E84.5，见第二十节）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
 - 从市场装的动作（id 不是 `local/`）只读；「复制一份来改」去掉 `version`、`engines`，换新的本地 id，标题加「（副本）」，打开成新动作，保存后才写文件。
 
 ## 十一、分享（和阶段 4.2 衔接）
@@ -465,3 +465,31 @@
 - 「动作」页列出这些动作，每行可以运行、放到侧边翼、放进面板组件。挑的结果存在本机的 `fuyu-actions-island`（`{ dock, widget }`），不进备份和同步。
 - 侧边翼快捷条：`actions` 按 `dock` 注册最多 4 个 `side-dock.action/v1` 按钮（用户定，第十五节第 5 项），id `action:<动作 id>`，标题和图标取镜像 `fuyu-actions` 里的动作文件，所以侧边翼窗口不用连宿主就能画出来；点按钮时侧边翼窗口直接调 `run`（`surface: "island"`），要问的由主岛接事件来问。
 - 面板组件「动作」（`island.widget/v1`，id `actions`，尺寸 `s`、`m`、`l`、`w`）：按 `widget` 的顺序放按钮，放不下的不显示；没挑时提示「选动作」，点了打开「动作」页。
+
+## 二十、分享的细节（E84.5 实现时定下的，2026-12-01）
+
+链接和文件的解析在 `src-tauri/src/plugin_kernel/action_link.rs`，界面在 `src/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
+
+### 进来的三条路
+
+- **链接**：`fuyu://action/install/@<用户>/<名字>` 复用 `market_link` 的名字规则；`fuyu://action/import?d=…` 由 Rust 解码（base64url → gunzip，解压最多读 64 KB + 1 字节，防压缩炸弹），只把 JSON 对象原文交给页面。格式校验仍由页面用 `checkActionText` 做，和保存时同一条路。
+- **文件**：名字以 `.json` 结尾、含 `.fuyu-action` 的都认，浏览器重名下载出来的 `x.fuyu-action (1).json` 也认。
+- **拖进来、点「导入文件」**：设置「动作」页整页都能放，读文件前 64 KB + 1 字节，超了由校验器报「大于 64 KB」。
+
+三条路都汇到同一个确认框。Rust 只存最近一个请求；设置窗口没开时先唤起岛、把焦点请求设成 `actions`、开设置窗口，页面加载时自己来取，开着时再靠事件 `action-import-requested` 提醒它取。
+
+### 为什么不能「双击就进浮屿」
+
+`.fuyu-action.json` 的最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON。所以浮屿只把自己登记成 `.json` 的「打开方式」候选（Windows 的 `OpenWithProgids`，Mac 的 `LSHandlerRank: Alternate`），不改默认程序。用户的 `.json` 没有默认程序时，双击会弹「选择打开方式」，浮屿在列表里；有默认程序（VS Code、记事本）时用右键「打开方式」或拖进设置页。要真正双击就进浮屿，只能另加一个单段后缀（比如 `.fuyuaction`），那是改文件格式，等用户定。
+
+### 导入确认和「未经审核」
+
+- 确认框写明来源（文件名或「分享链接」），能用的动作显示「没有经过浮屿市场的审核」的提醒和「它会做什么」（`ActionSummaryPanel`，等级、句子、`run` 的命令行），同 id 已有动作时写明会替换哪一个；校验不过的只列出原因，没有「导入」按钮。焦点默认在「取消」上。
+- 确认后调 `actions/v1.save({ doc, from })`。宿主在本机 `state.json` 记 `imported`，并删掉这个 id 的确认记录：导入替换了一个确认过的动作时，第一次运行会重新问。
+- 列表上带 `imported` 的动作标「未经审核」；`@用户/名字` 这种市场格式的 id 从文件导入后放进单独的「导入的」分组（只读，同市场动作），不和「从市场装的」混在一起。
+- 标记只在本机：动作文件跟着同步到别的电脑后不带标记（那台电脑的用户就是导入它的人）。E84.6 从市场装时应清掉这个标记。
+
+### 导出
+
+- 「导出文件」把动作写成两格缩进的 JSON 存进下载文件夹，文件名取标题（去掉 `\ / : * ? " < > |` 和控制字符，最多 60 个字），标题不能用时取 id 的最后一段，然后在文件管理器里选中它。
+- 「复制链接」把紧凑 JSON 经浏览器的 `CompressionStream("gzip")` 压缩、base64url 编码，超过 8 KB 不给链接，提示改用文件。

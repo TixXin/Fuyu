@@ -1,0 +1,1418 @@
+<body>
+  <div id="gallery">
+    <section class="settings-stage gallery__stage" data-stage="install">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="松开就导入这个动作">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            不用写代码，把几步操作串起来：搜一下、改个格式、问 AI、跑一条命令。动作出现在剪贴板 Ctrl+K、划词和快捷键里。
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              导入文件
+            </button>
+            <input accept=".json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                新建动作
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  用某个网站搜
+                </span>
+                <span class="actions-template__hint">
+                  选中的文字放进网址，在浏览器里打开
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  改格式后复制
+                </span>
+                <span class="actions-template__hint">
+                  整理一下文字，再放回剪贴板
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  问 AI
+                </span>
+                <span class="actions-template__hint">
+                  让 AI 总结、润色或翻译，结果显示在岛上
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  跑一条命令
+                </span>
+                <span class="actions-template__hint">
+                  在电脑上运行一个程序，看它的输出
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  空白
+                </span>
+                <span class="actions-template__hint">
+                  从一步开始自己搭
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                我的动作
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      用 GitHub 搜
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        低风险
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「用 GitHub 搜」" checked="" id="_id1_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Old lookup」" checked="" id="_id2_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="从文件或链接导入，没有经过浮屿市场的审核">
+                        未经审核
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Friend's other lookup」" checked="" id="_id3_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id4_" aria-modal="true" class="actions-import" data-import="install" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__title" id="_id4_">
+                  市场里还没有这个动作
+                </span>
+                <code class="actions-import__id">
+                  @someone/shout
+                </code>
+              </div>
+            </div>
+            <p class="actions-import__text">
+              动作市场还没开放，暂时装不了 @someone/shout。可以请作者把动作文件或分享链接发给你。
+            </p>
+            <div class="actions-import__buttons">
+              <button class="actions-btn" data-action="dismiss" type="button">
+                知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage" data-stage="link">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="松开就导入这个动作">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            不用写代码，把几步操作串起来：搜一下、改个格式、问 AI、跑一条命令。动作出现在剪贴板 Ctrl+K、划词和快捷键里。
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              导入文件
+            </button>
+            <input accept=".json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                新建动作
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  用某个网站搜
+                </span>
+                <span class="actions-template__hint">
+                  选中的文字放进网址，在浏览器里打开
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  改格式后复制
+                </span>
+                <span class="actions-template__hint">
+                  整理一下文字，再放回剪贴板
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  问 AI
+                </span>
+                <span class="actions-template__hint">
+                  让 AI 总结、润色或翻译，结果显示在岛上
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  跑一条命令
+                </span>
+                <span class="actions-template__hint">
+                  在电脑上运行一个程序，看它的输出
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  空白
+                </span>
+                <span class="actions-template__hint">
+                  从一步开始自己搭
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                我的动作
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      用 GitHub 搜
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        低风险
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「用 GitHub 搜」" checked="" id="_id5_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Old lookup」" checked="" id="_id6_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="从文件或链接导入，没有经过浮屿市场的审核">
+                        未经审核
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Friend's other lookup」" checked="" id="_id7_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id8_" aria-modal="true" class="actions-import" data-from="link" data-import="ready" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  导入动作
+                </span>
+                <span class="actions-import__title" id="_id8_">
+                  Friend's lookup
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    local/friend01
+                  </code>
+                  <span>
+                    来自分享链接
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <p class="actions-import__warning" data-warning="unreviewed" role="note">
+                <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  这个动作没有经过浮屿市场的审核。只导入你信任的人发来的动作，先看清下面它会做什么。
+                </span>
+              </p>
+              <p class="actions-import__text" data-replaces="local/friend01">
+                你已经有「Old lookup」，导入会替换它。
+              </p>
+              <section aria-live="polite" class="actions-summary actions-summary--medium" data-summary="medium">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    它会做什么
+                  </span>
+                  <span class="actions-tag actions-tag--medium">
+                    风险：要确认
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    会把你的文字发给 api.example.com
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                取消
+              </button>
+              <button class="actions-btn actions-btn--primary" data-action="import" type="button">
+                导入
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage" data-stage="accept">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="松开就导入这个动作">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            不用写代码，把几步操作串起来：搜一下、改个格式、问 AI、跑一条命令。动作出现在剪贴板 Ctrl+K、划词和快捷键里。
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              导入文件
+            </button>
+            <input accept=".json,application/json" hidden="" type="file">
+          </div>
+          <p class="actions-page__notice" data-imported="local/friend02" role="status">
+            已导入「Friend's other lookup」。第一次运行时还会再问你一次。
+          </p>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                新建动作
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  用某个网站搜
+                </span>
+                <span class="actions-template__hint">
+                  选中的文字放进网址，在浏览器里打开
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  改格式后复制
+                </span>
+                <span class="actions-template__hint">
+                  整理一下文字，再放回剪贴板
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  问 AI
+                </span>
+                <span class="actions-template__hint">
+                  让 AI 总结、润色或翻译，结果显示在岛上
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  跑一条命令
+                </span>
+                <span class="actions-template__hint">
+                  在电脑上运行一个程序，看它的输出
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  空白
+                </span>
+                <span class="actions-template__hint">
+                  从一步开始自己搭
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                我的动作
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      用 GitHub 搜
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        低风险
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「用 GitHub 搜」" checked="" id="_id9_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Old lookup」" checked="" id="_id10_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="从文件或链接导入，没有经过浮屿市场的审核">
+                        未经审核
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Friend's other lookup」" checked="" id="_id11_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage" data-stage="drop">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="松开就导入这个动作">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            不用写代码，把几步操作串起来：搜一下、改个格式、问 AI、跑一条命令。动作出现在剪贴板 Ctrl+K、划词和快捷键里。
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              导入文件
+            </button>
+            <input accept=".json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                新建动作
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  用某个网站搜
+                </span>
+                <span class="actions-template__hint">
+                  选中的文字放进网址，在浏览器里打开
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  改格式后复制
+                </span>
+                <span class="actions-template__hint">
+                  整理一下文字，再放回剪贴板
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  问 AI
+                </span>
+                <span class="actions-template__hint">
+                  让 AI 总结、润色或翻译，结果显示在岛上
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  跑一条命令
+                </span>
+                <span class="actions-template__hint">
+                  在电脑上运行一个程序，看它的输出
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  空白
+                </span>
+                <span class="actions-template__hint">
+                  从一步开始自己搭
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                我的动作
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      用 GitHub 搜
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        低风险
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「用 GitHub 搜」" checked="" id="_id12_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Old lookup」" checked="" id="_id13_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="从文件或链接导入，没有经过浮屿市场的审核">
+                        未经审核
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Friend's other lookup」" checked="" id="_id14_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id15_" aria-modal="true" class="actions-import" data-from="file" data-import="invalid" role="dialog">
+            <div class="actions-import__head">
+              <svg aria-hidden="true" class="lucide lucide-shield-alert actions-import__bad" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  导入动作
+                </span>
+                <span class="actions-import__title" id="_id15_">
+                  这不是能用的动作
+                </span>
+                <span class="actions-import__source">
+                  <span>
+                    来自文件 broken.fuyu-action.json
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <section aria-live="polite" class="actions-summary actions-summary--invalid" data-summary="invalid">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    还有 2 处要改，改好才能保存
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    <code>
+                      title
+                    </code>
+                    must be text, or zh-CN and en
+                  </li>
+                  <li>
+                    <code>
+                      steps
+                    </code>
+                    must list 1 to 20 steps
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-stage gallery__stage gallery__stage--narrow" data-stage="narrow">
+      <div class="actions-dropzone" data-dragging="false" data-drop-label="松开就导入这个动作">
+        <div class="actions-page" data-actions-view="list">
+          <p class="actions-page__hint">
+            不用写代码，把几步操作串起来：搜一下、改个格式、问 AI、跑一条命令。动作出现在剪贴板 Ctrl+K、划词和快捷键里。
+          </p>
+          <div class="actions-import-bar">
+            <p class="actions-page__hint">
+              别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。
+            </p>
+            <button class="actions-btn" data-action="import-file" type="button">
+              <svg aria-hidden="true" class="lucide lucide-file-up" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              导入文件
+            </button>
+            <input accept=".json,application/json" hidden="" type="file">
+          </div>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                新建动作
+              </h2>
+            </div>
+            <div class="actions-templates" role="list">
+              <button class="actions-template" data-template="search" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  用某个网站搜
+                </span>
+                <span class="actions-template__hint">
+                  选中的文字放进网址，在浏览器里打开
+                </span>
+              </button>
+              <button class="actions-template" data-template="format" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-braces" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  改格式后复制
+                </span>
+                <span class="actions-template__hint">
+                  整理一下文字，再放回剪贴板
+                </span>
+              </button>
+              <button class="actions-template" data-template="ai" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  问 AI
+                </span>
+                <span class="actions-template__hint">
+                  让 AI 总结、润色或翻译，结果显示在岛上
+                </span>
+              </button>
+              <button class="actions-template" data-template="command" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-square-terminal" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  跑一条命令
+                </span>
+                <span class="actions-template__hint">
+                  在电脑上运行一个程序，看它的输出
+                </span>
+              </button>
+              <button class="actions-template" data-template="blank" role="listitem" type="button">
+                <svg aria-hidden="true" class="lucide lucide-file-plus-corner" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="actions-template__title">
+                  空白
+                </span>
+                <span class="actions-template__hint">
+                  从一步开始自己搭
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                我的动作
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="actions-row" data-action-id="local/ghsearch" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      用 GitHub 搜
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--low" data-risk="low">
+                        低风险
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「用 GitHub 搜」" checked="" id="_id16_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: local/ghsearch" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: local/ghsearch" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend01" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Old lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Old lookup」" checked="" id="_id17_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Old lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Old lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div class="actions-row" data-action-id="local/friend02" data-enabled="true">
+                <div class="actions-row__main">
+                  <span class="actions-glyph">
+                    <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="actions-row__text">
+                    <span class="actions-row__title">
+                      Friend's other lookup
+                    </span>
+                    <span class="actions-row__tags">
+                      <span class="actions-tag actions-tag--medium" data-risk="medium">
+                        要确认
+                      </span>
+                      <span class="actions-tag">
+                        划词
+                      </span>
+                      <span class="actions-tag">
+                        剪贴板
+                      </span>
+                      <span class="actions-tag">
+                        搜索
+                      </span>
+                      <span class="actions-tag actions-tag--warn" data-unreviewed="true" title="从文件或链接导入，没有经过浮屿市场的审核">
+                        未经审核
+                      </span>
+                    </span>
+                  </div>
+                  <span class="settings-switch">
+                    <input aria-label="启用「Friend's other lookup」" checked="" id="_id18_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="actions-row__buttons">
+                  <span class="actions-shortcut">
+                    <button aria-label="快捷键: Friend's other lookup" class="actions-btn actions-btn--sm" data-action="shortcut" title="快捷键: Friend's other lookup" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      设快捷键
+                    </button>
+                  </span>
+                  <button class="actions-btn actions-btn--sm" data-action="run" type="button">
+                    试运行
+                  </button>
+                  <button class="actions-btn actions-btn--sm" data-action="edit" type="button">
+                    编辑
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="export" type="button">
+                    导出文件
+                  </button>
+                  <button class="actions-btn actions-btn--sm actions-btn--ghost" data-action="link" type="button">
+                    复制链接
+                  </button>
+                  <button class="settings-link-button settings-link-button--danger" type="button">
+                    删除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="actions-import__backdrop">
+          <div aria-labelledby="_id19_" aria-modal="true" class="actions-import" data-from="file" data-import="ready" role="dialog">
+            <div class="actions-import__head">
+              <span class="actions-glyph">
+                <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="actions-import__heading">
+                <span class="actions-import__kicker">
+                  导入动作
+                </span>
+                <span class="actions-import__title" id="_id19_">
+                  A lookup with a long title that has to wrap
+                </span>
+                <span class="actions-import__source">
+                  <code class="actions-import__id">
+                    local/friend03
+                  </code>
+                  <span>
+                    来自文件 a-file-with-a-rather-long-name-for-a-narrow-window.fuyu-action.json
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="actions-import__body">
+              <p class="actions-import__warning" data-warning="unreviewed" role="note">
+                <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  这个动作没有经过浮屿市场的审核。只导入你信任的人发来的动作，先看清下面它会做什么。
+                </span>
+              </p>
+              <section aria-live="polite" class="actions-summary actions-summary--medium" data-summary="medium">
+                <div class="actions-summary__head">
+                  <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span class="actions-summary__title">
+                    它会做什么
+                  </span>
+                  <span class="actions-tag actions-tag--medium">
+                    风险：要确认
+                  </span>
+                </div>
+                <ul class="actions-summary__list">
+                  <li>
+                    会把你的文字发给 api.example.com
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="actions-import__buttons">
+              <button class="actions-btn actions-btn--ghost" data-action="cancel" type="button">
+                取消
+              </button>
+              <button class="actions-btn actions-btn--primary" data-action="import" type="button">
+                导入
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>

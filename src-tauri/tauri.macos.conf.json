@@ -5,6 +5,23 @@
     "beforeBuildCommand": "node scripts/macos/mediaremote-adapter.mjs && pnpm build"
   },
   "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["fuyu"],
+        "name": "Fuyu Plugin Package",
+        "description": "Fuyu Plugin Package",
+        "role": "Viewer",
+        "mimeType": "application/vnd.fuyu.plugin+zip"
+      },
+      {
+        "ext": ["json"],
+        "contentTypes": ["public.json"],
+        "name": "Fuyu Action",
+        "description": "Fuyu Action",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
     "macOS": {
       "minimumSystemVersion": "15.0",
       "entitlements": "Entitlements.plist"

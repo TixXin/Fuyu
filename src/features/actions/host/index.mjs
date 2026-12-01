@@ -11,6 +11,8 @@ import { actionError, createActionStore } from "./store.mjs";
 export const name = "actions";
 export const inject = { commands: null, settings: null, http: null };
 
+const IMPORT_SOURCES = ["file", "link"];
+
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function idOf(params, method) {
@@ -105,7 +107,9 @@ export function apply(ctx) {
     }
   };
   let disabled = {};
-  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, command: commandIdOf(doc, summary), missing: null });
+  let imported = {};
+  const importedOf = (id) => (IMPORT_SOURCES.includes(imported[id]?.from) ? imported[id].from : null);
+  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, imported: importedOf(doc.id), command: commandIdOf(doc, summary), missing: null });
 
   const refreshMissing = async (ids = [...records.keys()]) => {
     for (const id of ids) {
@@ -117,6 +121,14 @@ export function apply(ctx) {
     await ctx.settings.setup?.(hint ? { needed: true, hint } : { needed: false });
   };
 
+  const markImported = async (id, from) => {
+    imported[id] = { from, at: Date.now() };
+    await state.update((next) => {
+      next.imported = { ...(next.imported ?? {}), [id]: imported[id] };
+      delete next.confirmed[id];
+    });
+  };
+
   const changed = (ids) => void provider?.emit("changed", { ids });
 
   const loaded = (async () => {
@@ -125,7 +137,9 @@ export function apply(ctx) {
       return { actions: [], broken: [] };
     });
     broken = read.broken;
-    disabled = { ...((await state.read().catch(() => null))?.disabled ?? {}) };
+    const saved = await state.read().catch(() => null);
+    disabled = { ...(saved?.disabled ?? {}) };
+    imported = { ...(saved?.imported ?? {}) };
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
@@ -160,7 +174,10 @@ export function apply(ctx) {
     save: async (params) => {
       await loaded;
       if (!isObject(params) || !isObject(params.doc)) throw actionError("bad-params", "actions/v1.save needs { doc }");
-      const record = recordOf(await store.save(params.doc));
+      if (params.from !== undefined && !IMPORT_SOURCES.includes(params.from)) throw actionError("bad-params", `actions/v1.save takes from: ${IMPORT_SOURCES.join(" or ")}`);
+      const saved = await store.save(params.doc);
+      if (params.from !== undefined) await markImported(saved.doc.id, params.from);
+      const record = recordOf(saved);
       register(record);
       await refreshMissing([record.doc.id]).catch(() => undefined);
       changed([record.doc.id]);
@@ -174,6 +191,7 @@ export function apply(ctx) {
       unregister(id);
       records.delete(id);
       delete disabled[id];
+      delete imported[id];
       if (record) await secrets.clear(id, record.summary.secrets);
       await state.forget(id).catch(() => undefined);
       await refreshMissing([]).catch(() => undefined);

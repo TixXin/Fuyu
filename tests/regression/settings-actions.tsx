@@ -39,7 +39,7 @@ const entryOf = (doc: Doc): ActionEntry => {
   const check = checkAction(doc);
   if (!check.ok) throw Object.assign(new Error("the action is not valid"), { code: "invalid", data: { errors: check.errors } });
   const summary = check.summary as unknown as ActionSummaryInfo;
-  return { id: doc.id, doc, summary, available: true, enabled: enabled.get(doc.id) ?? true, missingSecrets: summary.secrets.length > 0 ? [...summary.secrets] : [], command: doc.keybinding ? `text:${doc.id}` : null };
+  return { id: doc.id, doc, summary, available: true, enabled: enabled.get(doc.id) ?? true, imported: null, missingSecrets: summary.secrets.length > 0 ? [...summary.secrets] : [], command: doc.keybinding ? `text:${doc.id}` : null };
 };
 const addDoc = (doc: Doc) => docs.set(doc.id, doc);
 addDoc({ format: 1, id: "local/ghsearch", title: { "zh-CN": "用 GitHub 搜", en: "Search GitHub" }, keybinding: "Ctrl+Alt+G", accepts: { input: "text" }, steps: [{ type: "openUrl", url: "https://github.com/search?q={{input|url}}" }] });

@@ -1,4 +1,7 @@
 [
+  "actionFile.badContent",
+  "actionFile.badName",
+  "actionFile.tooLarge",
   "ai.cutOff",
   "ai.empty",
   "ai.image",

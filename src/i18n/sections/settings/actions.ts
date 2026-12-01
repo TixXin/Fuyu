@@ -29,8 +29,33 @@ export type SettingsActionsText = {
   run: string;
   edit: string;
   view: string;
-  exportJson: string;
-  exported: string;
+  share: {
+    importFile: string;
+    importHint: string;
+    dropHere: string;
+    importedTitle: string;
+    imported: (title: string) => string;
+    unreviewed: string;
+    unreviewedHint: string;
+    exportFile: string;
+    exportedFile: string;
+    copyLink: string;
+    linkCopied: string;
+    linkTooLong: string;
+    dialogTitle: string;
+    fromFile: (name: string) => string;
+    fromLink: string;
+    warning: string;
+    replaces: (title: string) => string;
+    readOnlyNote: string;
+    invalidTitle: string;
+    cancel: string;
+    confirm: string;
+    importing: string;
+    marketTitle: string;
+    marketBody: (id: string) => string;
+    gotIt: string;
+  };
   remove: string;
   removeConfirm: string;
   removeHint: string;
@@ -181,8 +206,33 @@ export const zhCN: SettingsActionsText = {
   run: "试运行",
   edit: "编辑",
   view: "查看",
-  exportJson: "复制 JSON",
-  exported: "已复制",
+  share: {
+    importFile: "导入文件",
+    importHint: "别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。",
+    dropHere: "松开就导入这个动作",
+    importedTitle: "导入的",
+    imported: (title) => `已导入「${title}」。第一次运行时还会再问你一次。`,
+    unreviewed: "未经审核",
+    unreviewedHint: "从文件或链接导入，没有经过浮屿市场的审核",
+    exportFile: "导出文件",
+    exportedFile: "已存到下载",
+    copyLink: "复制链接",
+    linkCopied: "已复制链接",
+    linkTooLong: "动作太大，做不成链接（上限 8 KB），请导出文件发给别人。",
+    dialogTitle: "导入动作",
+    fromFile: (name) => `来自文件 ${name}`,
+    fromLink: "来自分享链接",
+    warning: "这个动作没有经过浮屿市场的审核。只导入你信任的人发来的动作，先看清下面它会做什么。",
+    replaces: (title) => `你已经有「${title}」，导入会替换它。`,
+    readOnlyNote: "这是市场格式的动作，导入后只能看；要改的话复制一份。",
+    invalidTitle: "这不是能用的动作",
+    cancel: "取消",
+    confirm: "导入",
+    importing: "正在导入…",
+    marketTitle: "市场里还没有这个动作",
+    marketBody: (id) => `动作市场还没开放，暂时装不了 ${id}。可以请作者把动作文件或分享链接发给你。`,
+    gotIt: "知道了",
+  },
   remove: "删除",
   removeConfirm: "删除",
   removeHint: "连同它的密钥一起删掉，不能撤销。",
@@ -355,8 +405,33 @@ export const en: SettingsActionsText = {
   run: "Try",
   edit: "Edit",
   view: "View",
-  exportJson: "Copy JSON",
-  exported: "Copied",
+  share: {
+    importFile: "Import file",
+    importHint: "Drop a .fuyu-action.json someone sent you on this page, or use Import file. Opening a fuyu://action share link also brings you here.",
+    dropHere: "Drop to import this action",
+    importedTitle: "Imported",
+    imported: (title) => `Imported “${title}”. It still asks you the first time it runs.`,
+    unreviewed: "Not reviewed",
+    unreviewedHint: "Imported from a file or link, not reviewed by the Fuyu market",
+    exportFile: "Export file",
+    exportedFile: "Saved to Downloads",
+    copyLink: "Copy link",
+    linkCopied: "Link copied",
+    linkTooLong: "This action is too big for a link (8 KB at most). Export it as a file instead.",
+    dialogTitle: "Import action",
+    fromFile: (name) => `From the file ${name}`,
+    fromLink: "From a share link",
+    warning: "This action has not been reviewed by the Fuyu market. Only import actions from people you trust, and check what it does below.",
+    replaces: (title) => `You already have “${title}”; importing replaces it.`,
+    readOnlyNote: "This is a market-style action, so it is read-only once imported; make a copy to change it.",
+    invalidTitle: "This is not a usable action",
+    cancel: "Cancel",
+    confirm: "Import",
+    importing: "Importing…",
+    marketTitle: "This action is not in the market yet",
+    marketBody: (id) => `The action market is not open yet, so ${id} can't be installed. Ask its author to send you the action file or a share link.`,
+    gotIt: "Got it",
+  },
   remove: "Delete",
   removeConfirm: "Delete",
   removeHint: "Its secrets go too. This cannot be undone.",

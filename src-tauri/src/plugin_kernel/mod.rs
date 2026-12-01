@@ -1,3 +1,4 @@
+pub(crate) mod action_link;
 pub(crate) mod activities;
 mod bisect;
 pub(crate) mod builtins;
@@ -654,6 +655,8 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::v2_migration::dismiss_v2_plugin_migration,
             crate::plugin_kernel::package_open::take_pending_plugin_package,
             crate::plugin_kernel::market_link::take_pending_market_install,
+            crate::plugin_kernel::action_link::take_pending_action_import,
+            crate::plugin_kernel::action_link::save_action_file,
         ] $($rest)*)
     };
 }

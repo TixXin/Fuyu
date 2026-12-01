@@ -7,4 +7,5 @@
   <data name="DisplayName" xml:space="preserve"><value>Fuyu - Island</value></data>
   <data name="Description" xml:space="preserve"><value>A floating island for todos, calendar, media, clipboard, screenshots and AI agent status.</value></data>
   <data name="PluginPackage" xml:space="preserve"><value>Fuyu plugin package</value></data>
+  <data name="ActionFile" xml:space="preserve"><value>Fuyu action</value></data>
 </root>

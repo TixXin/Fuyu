@@ -70,6 +70,8 @@ export const PAGES = [
   "settings-sidebar.html",
   "settings-actions.html",
   "settings-actions-en.html",
+  "settings-actions-import.html",
+  "settings-actions-import-en.html",
   "settings-search.html",
   "page-switch.html",
   "settings-feature-off.html",

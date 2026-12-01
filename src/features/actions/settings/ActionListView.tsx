@@ -1,9 +1,10 @@
-import { Braces, FileWarning, FilePlus2, Search, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
+import { useRef } from "react";
+import { Braces, FileUp, FileWarning, FilePlus2, Search, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
 import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
-import { useErrorText, useTranslation } from "../../../i18n";
+import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionRow } from "./ActionRow";
-import { isLocalId } from "./draft.ts";
+import { isLocalId, textOf } from "./draft.ts";
 import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
 import type { ActionListState } from "./useActionList.ts";
 
@@ -13,16 +14,25 @@ export function ActionListView({
   list,
   onCreate,
   onOpen,
+  onImportFiles,
+  imported,
+  importFailure,
 }: {
   list: ActionListState;
   onCreate: (key: TemplateKey) => void;
   onOpen: (entry: ActionEntry, trial: boolean) => void;
+  onImportFiles: (files: File[]) => void;
+  imported: ActionEntry | null;
+  importFailure: unknown;
 }) {
   const t = useTranslation().settings.actions;
   const errorText = useErrorText();
+  const { locale } = useLocale();
+  const fileInput = useRef<HTMLInputElement>(null);
   const entries = list.entries ?? [];
   const mine = entries.filter((entry) => isLocalId(entry.id));
-  const market = entries.filter((entry) => !isLocalId(entry.id));
+  const market = entries.filter((entry) => !isLocalId(entry.id) && !entry.imported);
+  const importedOthers = entries.filter((entry) => !isLocalId(entry.id) && entry.imported);
   const row = (entry: ActionEntry) => (
     <ActionRow key={entry.id} entry={entry} command={entry.command ? list.commands.get(entry.command) ?? null : null} onOpen={(trial) => onOpen(entry, trial)} />
   );
@@ -30,6 +40,33 @@ export function ActionListView({
   return (
     <div className="actions-page" data-actions-view="list">
       <p className="actions-page__hint">{t.hint}</p>
+      <div className="actions-import-bar">
+        <p className="actions-page__hint">{t.share.importHint}</p>
+        <button className="actions-btn" type="button" data-action="import-file" onClick={() => fileInput.current?.click()}>
+          <FileUp size={14} strokeWidth={2} aria-hidden="true" />
+          {t.share.importFile}
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => {
+            onImportFiles([...(event.target.files ?? [])]);
+            event.target.value = "";
+          }}
+        />
+      </div>
+      {imported ? (
+        <p className="actions-page__notice" role="status" data-imported={imported.id}>
+          {t.share.imported(textOf(imported.doc.title, locale === "en" ? "en" : "zh-CN") || imported.id)}
+        </p>
+      ) : null}
+      {importFailure ? (
+        <p className="actions-page__error" role="alert">
+          {errorText(importFailure)}
+        </p>
+      ) : null}
       <SettingsGroup title={t.newTitle} plain>
         <div className="actions-templates" role="list">
           {TEMPLATE_KEYS.map((key) => {
@@ -52,6 +89,7 @@ export function ActionListView({
       <SettingsGroup title={t.mineTitle}>
         {list.entries && mine.length === 0 ? <p className="actions-page__empty">{t.empty}</p> : mine.map(row)}
       </SettingsGroup>
+      {importedOthers.length > 0 ? <SettingsGroup title={t.share.importedTitle}>{importedOthers.map(row)}</SettingsGroup> : null}
       {market.length > 0 ? <SettingsGroup title={t.marketTitle}>{market.map(row)}</SettingsGroup> : null}
       {list.broken.length > 0 ? (
         <SettingsGroup title={t.brokenTitle} footer={t.brokenHint}>

@@ -282,6 +282,9 @@ export type ErrorCode =
   | "settingsBackup.badName"
   | "settingsBackup.badContent"
   | "settingsBackup.tooManyNames"
+  | "actionFile.badName"
+  | "actionFile.badContent"
+  | "actionFile.tooLarge"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -720,6 +723,9 @@ export const zhCN: ErrorsText = {
     "settingsBackup.badName": "备份文件名无效。",
     "settingsBackup.badContent": "这不是有效的设置或主题备份。",
     "settingsBackup.tooManyNames": ({ name, dir }) => `${dir} 里叫 ${name} 的文件太多，请清理后重试。`,
+    "actionFile.badName": "动作文件名无效，要以 .fuyu-action.json 结尾。",
+    "actionFile.badContent": "这不是有效的动作文件。",
+    "actionFile.tooLarge": ({ path }) => `${path} 超过 64 KB，不像是动作文件。`,
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
     "notificationVerify.start": "无法启动通知验收记录。",
@@ -1155,6 +1161,9 @@ export const en: ErrorsText = {
     "settingsBackup.badName": "Not a settings backup file name.",
     "settingsBackup.badContent": "Not a settings or theme backup.",
     "settingsBackup.tooManyNames": ({ name, dir }) => `Too many files named ${name} in ${dir}; clear some and try again.`,
+    "actionFile.badName": "Not a valid action file name; it has to end in .fuyu-action.json.",
+    "actionFile.badContent": "This is not a valid action file.",
+    "actionFile.tooLarge": ({ path }) => `${path} is larger than 64 KB, so it is not an action file.`,
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",
     "notificationVerify.start": "Could not start recording notification verification.",

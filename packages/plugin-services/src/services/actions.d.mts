@@ -28,11 +28,15 @@ export type ActionEntry = {
   available: boolean;
   /** `false` after `setEnabled({ enabled: false })`: it leaves the clipboard and its shortcut, and only the settings page can still run it. Kept on this computer only. */
   enabled: boolean;
+  /** How it came here when it was imported rather than made here or installed from the market: shown as not reviewed. Kept on this computer only. */
+  imported: ActionImportSource | null;
   /** Secret names the steps use that have no value yet. */
   missingSecrets: string[];
   /** The `actions` plugin command that runs it from a shortcut, or `null` when it has no `keybinding` and no `hotkey` surface. */
   command: string | null;
 };
+
+export type ActionImportSource = "file" | "link";
 
 export type ActionBroken = { file: string; id: string | null; errors: { path: string; message: string }[] };
 
@@ -103,8 +107,8 @@ export type ActionRunParams = {
 export type ActionsMethods = {
   list(): { actions: ActionEntry[]; broken: ActionBroken[] };
   get(params: { id: string }): ActionEntry;
-  /** Checks the document with `checkAction` first; a document that fails is refused with code `invalid` and `data.errors`. */
-  save(params: { doc: Record<string, unknown> }): ActionEntry;
+  /** Checks the document with `checkAction` first; a document that fails is refused with code `invalid` and `data.errors`. `from` marks an import from a file or a share link: the entry is then `imported` and earlier confirmations of that id are forgotten. */
+  save(params: { doc: Record<string, unknown>; from?: ActionImportSource }): ActionEntry;
   /** Also forgets the action's secrets, confirmations and remembered parameters. */
   remove(params: { id: string }): { removed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): ActionEntry;

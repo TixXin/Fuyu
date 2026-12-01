@@ -40,6 +40,14 @@
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="fuyuaction">
+            <uap:DisplayName>ms-resource:ActionFile</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/json">.json</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

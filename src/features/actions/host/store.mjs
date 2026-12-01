@@ -94,9 +94,9 @@ export function createActionStore(dataDir) {
     try {
       const value = JSON.parse(await readFile(stateFile, "utf8"));
       const object = (item) => (item && typeof item === "object" && !Array.isArray(item) ? item : {});
-      return { version: 1, confirmed: object(value?.confirmed), params: object(value?.params), disabled: object(value?.disabled) };
+      return { version: 1, confirmed: object(value?.confirmed), params: object(value?.params), disabled: object(value?.disabled), imported: object(value?.imported) };
     } catch {
-      return { version: 1, confirmed: {}, params: {}, disabled: {} };
+      return { version: 1, confirmed: {}, params: {}, disabled: {}, imported: {} };
     }
   };
 

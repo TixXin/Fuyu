@@ -108,6 +108,7 @@ export function createStateCache(store) {
       delete next.confirmed[id];
       delete next.params[id];
       if (next.disabled) delete next.disabled[id];
+      if (next.imported) delete next.imported[id];
     });
   return { read, update, forget };
 }
