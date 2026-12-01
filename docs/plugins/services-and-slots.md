@@ -82,7 +82,7 @@
 | `island.overlay/v1` | `island` | `list` | 1 | 无 | 悬浮岛下方的浮动气泡 / 消息横幅 |
 | `island.runner/v1` | `island` | `list` | 1 | 无 | 主窗口无界面常驻挂钩（事件监听、状态同步） |
 | `island.dev/v1` | `island` | `list` | 1（总上限 3） | 无 | 展开态顶部的演示 / 开发调试条 |
-| `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2 | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
+| `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2（内置插件 `actions` 是用户挑的 4 个） | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
@@ -157,6 +157,7 @@ ctx.slots.add("side-dock.action/v1", {
 - `run({ edge })`：点按钮时调，`edge` 是 `"left"` 或 `"right"`，表示点的是哪一侧的侧边翼；可以返回 Promise，出错只记在控制台。按钮不会选中、不会打开抽屉，要显示界面就自己打开岛页面（`ctx.island.open(page)`）或独立窗口。
 - 只有三段式（把手 → 快捷条 → 抽屉）的侧边翼有快捷条；用户关了侧边翼或只用两段式时按钮不显示，插件照常运行。
 - 一个插件最多 2 个按钮，快捷条上一共最多 6 个，按 `order`、再按注册先后排。插件停用、卸载或出错停下时按钮随之撤掉。
+- 例外（E84.3，2026-12-01 起，用户定）：内置插件 `actions`（动作）最多 4 个按钮，是用户在岛上「动作」页里挑的动作，存在 `fuyu-actions-island` 的 `dock`；它的按钮 id 是 `action:<动作 id>`，`order` 从 500 起。第三方插件仍是 2 个，快捷条一共仍最多 6 个，所以 `actions` 放满 4 个时只剩 2 个位置给别的插件。
 - 老版本的浮屿没有这个插槽，注册时抛 `no-slot`，想兼容就包一层 `try`。
 
 ### 插槽主题变量（`SLOT_THEME`）

@@ -1,8 +1,10 @@
 import { readJson, readString, writeJson } from "../../lib/storage.ts";
+import { normalizePicks, type IslandPicks } from "./island/runModel.ts";
 import { normalizeMirrorLocal, parseMirror, type MirrorItem, type MirrorLocal } from "./mirror.ts";
 
 export const ACTIONS_KEY = "fuyu-actions";
 export const ACTIONS_LOCAL_KEY = "fuyu-actions-local";
+export const ACTIONS_ISLAND_KEY = "fuyu-actions-island";
 
 function announce(key: string, oldValue: string | null) {
   if (typeof window === "undefined" || typeof StorageEvent !== "function") return;
@@ -30,6 +32,24 @@ export function subscribeMirror(listener: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onStorage = (event: StorageEvent) => {
     if (event.key === null || event.key === ACTIONS_KEY) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+export function loadPicks(): IslandPicks {
+  return normalizePicks(readJson(ACTIONS_ISLAND_KEY));
+}
+
+export function savePicks(picks: IslandPicks) {
+  const before = readString(ACTIONS_ISLAND_KEY);
+  if (writeJson(ACTIONS_ISLAND_KEY, normalizePicks(picks))) announce(ACTIONS_ISLAND_KEY, before);
+}
+
+export function subscribeIsland(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === ACTIONS_KEY || event.key === ACTIONS_ISLAND_KEY) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);

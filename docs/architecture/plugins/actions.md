@@ -425,3 +425,28 @@
 ### 备份和同步
 
 动作文件在宿主的数据目录里，设置备份和同步只认 `localStorage`，所以岛上维护一份镜像 `fuyu-actions`（`[{ id, doc }]`，进 `BACKUP_KEYS`，同步白名单里是 `byId`）和只在本机的 `fuyu-actions-local`（`{ seen: { <id>: <指纹> } }`）。岛启动、宿主重连、`changed` 事件和镜像被同步改写时对一次：本机文件相对 `seen` 变了，就以本机为准改镜像；镜像变了而本机没变，就把镜像里的写回文件（新的、改的 `save`，删掉的 `remove`）；读不了的文件不当成删除。写回失败的下次再试。密钥、`state.json` 都不跟着走。
+
+## 十九、岛上的部分（E84.3 实现时定下的，2026-12-01）
+
+代码在 `src/features/actions/island/`（界面和纯逻辑 `runModel.ts`）和 `plugin/`（注册）。岛只调 `actions/v1`，不碰动作文件。
+
+### 谁来问
+
+- 岛上的 `island.runner/v1`（`actions.island`）听 `run` 事件。剪贴板、划词、快捷键、侧边翼按钮触发的运行回 `needs-params`、`needs-secrets`、`needs-confirm` 时，岛展开到按需打开的「动作」页（`island.page/v1`，id `actions`，不进页头）问；问完带上 `params`、`confirmed`、原样的 `input` 和原来的入口（`surface`）重跑，这一次由岛自己发起，结果也由岛显示。设置页试运行（`surface: "settings"`）的事件岛不管。
+- 参数问完后如果还要确认，确认后的重跑仍带着刚填的参数，否则执行器会再问一遍。
+- 密钥在岛上直接填（密码框），经 `setSecret` 存，再重跑；存不上时表单里提示，不重跑。
+- 确认框三种：`first`（第一次运行）、`changed`（多了域名、插件或用上 AI）、`command`（高风险，每次显示这次的完整命令行）。只有高风险的确认框有「以后不再问」，勾了就带 `confirmed: "always"`。
+
+### 结果和出错
+
+- `done` 且有 `show` 步骤时出结果卡：各 `show` 的文字按界面语言取、空行隔开；按钮是各 `show` 声明过的 `copy`、`paste`、`todo` 的并集（复制经 `clipboard/v1.copyText`，粘贴经 `pasteText`，加为待办经 `todos/v1.add`，第一行作标题、多行时全文进备注）；用过 AI 的标本地还是云端。没有 `show` 的动作跑完不打扰。
+- `failed` 出出错卡：第几步、什么类型、为什么（常见的 `code` 有中英文说法，别的显示执行器的原话）；`ai-not-set` 给「去设置 AI」，`plugin-missing` 给「去看插件」。`canceled` 不出卡。
+- 结果卡和出错卡在收起条上是 `island.notice/v1` 横条（第一行文字和按钮，点文字展开到「动作」页看全文），完成的 9 秒、出错的 14 秒后收起，鼠标停在上面时不收。剪贴板、划词里跑完的结果由剪贴板窗口自己显示，岛上不重复。
+- 跑得超过 0.6 秒时横条显示「正在运行」和第几步，带一个停止按钮（`cancel`）。
+
+### 岛上的按钮
+
+- 能放到岛上的动作：`available`、没被关掉、推导出的 `surfaces` 含 `island`（不要文字的动作默认就有）。
+- 「动作」页列出这些动作，每行可以运行、放到侧边翼、放进面板组件。挑的结果存在本机的 `fuyu-actions-island`（`{ dock, widget }`），不进备份和同步。
+- 侧边翼快捷条：`actions` 按 `dock` 注册最多 4 个 `side-dock.action/v1` 按钮（用户定，第十五节第 5 项），id `action:<动作 id>`，标题和图标取镜像 `fuyu-actions` 里的动作文件，所以侧边翼窗口不用连宿主就能画出来；点按钮时侧边翼窗口直接调 `run`（`surface: "island"`），要问的由主岛接事件来问。
+- 面板组件「动作」（`island.widget/v1`，id `actions`，尺寸 `s`、`m`、`l`、`w`）：按 `widget` 的顺序放按钮，放不下的不显示；没挑时提示「选动作」，点了打开「动作」页。

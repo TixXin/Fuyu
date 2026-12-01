@@ -105,6 +105,7 @@ export const PAGES = [
   "search-panel.html",
   "ask-panel.html",
   "text-actions.html",
+  "actions-island.html",
 ];
 
 const PAGE_TIMEOUT_MS = 120_000;
