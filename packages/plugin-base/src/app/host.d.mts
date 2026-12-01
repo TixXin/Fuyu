@@ -33,14 +33,33 @@ export interface PluginActivitiesHub {
   deliver(params: unknown): boolean;
 }
 
+export interface PluginMcpToolInfo {
+  plugin: string;
+  pluginName: string;
+  name: string;
+  title: { "zh-CN": string; en: string };
+  description: string;
+  inputSchema: Record<string, unknown>;
+  readOnly: boolean;
+}
+
+export interface PluginMcpToolsHub {
+  attach(rpc: { handle(method: string, handler: (params: unknown) => unknown): void }): void;
+  list(): { tools: PluginMcpToolInfo[] };
+  call(params: unknown): Promise<{ text: string }>;
+}
+
 export interface AppHost {
   settingsOpener: SettingsOpener;
   islandControl: IslandControlHub;
   pluginActivities: PluginActivitiesHub;
+  pluginMcpTools: PluginMcpToolsHub;
 }
 
 export declare const APP_HOST_EXTENSIONS: readonly HostExtension[];
 export const ACTIVITY_PRESSED: "activityPressed";
+export const MCP_TOOLS_LIST: "mcpToolsList";
+export const MCP_TOOL_CALL: "mcpToolCall";
 export const SETTINGS_OPEN_EVENT: "settings.open";
 export const SETTINGS_OPENER_WINDOW: "island";
 export const SETUP_HINT_MAX: number;

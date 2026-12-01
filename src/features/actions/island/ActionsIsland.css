@@ -1,0 +1,409 @@
+.actions-page {
+  gap: 8px;
+  padding: 4px 4px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.action-prompt,
+.action-card,
+.actions-page__running {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--list-ink), 0.12);
+  border-radius: var(--radius-xl);
+  background: rgba(var(--list-ink), 0.05);
+}
+
+.action-prompt[data-risk="high"] {
+  border-color: color-mix(in srgb, var(--warning-text, #ffd479) 45%, transparent);
+}
+
+.action-card[data-kind="failed"] {
+  border-color: color-mix(in srgb, var(--error-text, #ff8a8a) 45%, transparent);
+}
+
+.action-prompt__title,
+.action-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.action-prompt__title > span,
+.action-card__title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-prompt__hint,
+.action-card__where,
+.actions-page__empty {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.action-prompt__risk {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--warning-text, #ffd479) 16%, transparent);
+  color: var(--warning-text, #ffd479);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.action-prompt__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.action-prompt__field,
+.action-prompt__block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.action-prompt__label {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.action-prompt__label--code,
+.action-prompt__command {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.action-prompt__input {
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(var(--list-ink), 0.16);
+  border-radius: var(--radius-md);
+  background: rgba(var(--list-ink), 0.06);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.action-prompt__input:focus-visible {
+  border-color: color-mix(in srgb, var(--list-accent) 70%, transparent);
+}
+
+.action-prompt__input[aria-invalid="true"] {
+  border-color: color-mix(in srgb, var(--error-text, #ff8a8a) 70%, transparent);
+}
+
+.action-prompt__error,
+.action-card__alert {
+  margin: 0;
+  color: var(--error-text, #ff8a8a);
+  font-size: 11.5px;
+}
+
+.action-prompt__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-1);
+  font-size: 12.5px;
+}
+
+.action-prompt__check input {
+  margin: 0;
+  accent-color: var(--list-accent);
+}
+
+.action-prompt__sentences {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-1);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.action-prompt__command {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background: rgba(var(--list-ink), 0.08);
+  color: var(--text-1);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.action-prompt__buttons,
+.action-card__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.action-card__buttons {
+  justify-content: flex-start;
+}
+
+.action-prompt__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(var(--list-ink), 0.16);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--motion-ease), border-color var(--motion-base) var(--motion-ease);
+}
+
+.action-prompt__button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-prompt__button:hover:not(:disabled),
+.action-prompt__button:focus-visible {
+  background: rgba(var(--list-ink), 0.08);
+}
+
+.action-prompt__button--primary {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--list-accent) 22%, transparent);
+  color: var(--list-accent-text);
+  font-weight: 600;
+}
+
+.action-prompt__button--primary:hover:not(:disabled),
+.action-prompt__button--primary:focus-visible {
+  background: color-mix(in srgb, var(--list-accent) 32%, transparent);
+}
+
+.action-prompt__button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.action-card__icon-button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--motion-base) var(--motion-ease), color var(--motion-base) var(--motion-ease);
+}
+
+.action-card__icon-button:hover:not(:disabled),
+.action-card__icon-button:focus-visible {
+  background: rgba(var(--list-ink), 0.08);
+  color: var(--text-1);
+}
+
+.action-card__icon-button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--list-accent) 20%, transparent);
+  color: var(--list-accent-text);
+}
+
+.action-card__icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.action-card__text,
+.action-card__why {
+  margin: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  color: var(--text-1);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.action-card__detail {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions-page__running {
+  flex-direction: row;
+  align-items: center;
+  color: var(--text-1);
+  font-size: 12.5px;
+}
+
+.actions-page__running-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions-page__step,
+.actions-page__count {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions-page__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.actions-page__list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 2px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.actions-page__empty {
+  padding: 4px 6px;
+}
+
+.actions-page__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px 2px 6px;
+  border-radius: var(--radius-lg);
+}
+
+.actions-page__row:hover {
+  background: rgba(var(--list-ink), 0.05);
+}
+
+.actions-page__icon {
+  flex: none;
+  width: 22px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-2);
+}
+
+.actions-page__title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions-page__run {
+  color: var(--list-accent-text);
+}
+
+.actions-widget {
+  --list-ink: var(--island-ink-rgb, 241, 240, 246);
+  --list-accent: var(--color-accent);
+  --list-accent-text: color-mix(in srgb, var(--list-accent) 62%, rgb(var(--list-ink)));
+  height: 100%;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.actions-widget--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: rgba(var(--list-ink), 0.68);
+  text-align: center;
+}
+
+.actions-widget__empty {
+  font-size: 11.5px;
+}
+
+.actions-widget__tile {
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: rgba(var(--list-ink), 0.07);
+  color: rgba(var(--list-ink), 0.92);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--motion-ease);
+}
+
+.actions-widget__tile:hover,
+.actions-widget__tile:focus-visible {
+  background: rgba(var(--list-ink), 0.14);
+}
+
+.actions-widget__tile--manage {
+  background: transparent;
+  color: rgba(var(--list-ink), 0.6);
+}
+
+.actions-widget__label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

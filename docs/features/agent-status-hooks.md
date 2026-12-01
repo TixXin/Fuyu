@@ -183,6 +183,18 @@ The same settings page takes an **OpenRouter** API key and a **New API** address
 
 Checked against ccusage 20.1.2 on 2026-12-01 (macOS): the seven closed days 2026-11-24 to 11-30 matched to the cent for Claude Code ($78.80, $108.78, $119.62, $88.26, $92.90, $22.62, $88.34), the active block started at the same hour, and Codex matched for every day it was used in November (for example $28.09 vs $28.0867 on 11-02, $0.21 vs $0.2059 on 11-22).
 
+## Unpushed Commits, PR and CI (B100.6)
+
+Once a local session is no longer running, its card on the agent page gets a small row under it when the session's folder is a git repository with something to act on:
+
+- **N commits not pushed**: commits on the current branch that are not on its upstream yet (or on no remote branch at all when the branch has no upstream).
+- **Open PR**: on a branch other than the remote's default branch, with commits ahead of the default branch and no open PR. It never creates the PR for you: when the branch is pushed it runs `gh pr create --web`, which opens GitHub's form in the browser; when there are still unpushed commits it copies `git push -u <remote> <branch>` and says so on the row instead of pushing.
+- **#N · View CI · status**: the branch has an open PR (`gh pr view`); the status rolls up its checks into running, passed, failed or no checks (any failure wins), and the button opens the PR's checks page.
+
+On the default branch only the unpushed count shows. Nothing shows, and nothing is reported as an error, when `gh` or `git` is not installed (looked up on `PATH`, then Homebrew / `/usr/local/bin`, or `Program Files\Git\cmd`, `Program Files\GitHub CLI` and Scoop shims on Windows; on a Mac `/usr/bin/git` is only used when the Command Line Tools or Xcode are installed, so the island never triggers their install prompt), when the folder is not a repository, has no remote, sits on a detached HEAD, or `gh` fails for any reason other than "no pull requests found" (for example not logged in). Running sessions, SSH remote sessions and child sessions are skipped.
+
+Throttling: the page asks only for finished sessions and passes the session's last activity time. The native side (`agent_status/git_state.rs`, command `get_agent_session_git_state`) keeps one answer per folder for 60 seconds, reuses it while it is newer than that activity, never queries a folder twice within 5 seconds and runs one query at a time. `gh` is only called when the branch has an upstream and is not the default branch. While a row is shown it refreshes every 5 minutes, every minute while CI is running, and stops while the page is hidden. One query is about six short `git` calls plus at most one `gh pr view`; on a 2026 MacBook that is about 0.1 s of CPU for git and 0.1 s for gh (mostly waiting on the network).
+
 ## Reply Status Marker
 
 **Settings → AI Agent → reply status marker** asks each agent to end every reply with one character (`↩` your turn, `⋯` waiting on a background task, `✓` done), so the Agent page can tell what a finished session waits for. The island appends a marked section to the end of each agent's global prompt file, and only where that agent's folder already exists; which file each agent gets, here and on SSH remote computers, is in [harnesses.md → 回复标记写哪个文件](../architecture/agent/harnesses.md#回复标记写哪个文件). TRAE and Cursor get none.

@@ -16,7 +16,7 @@
 | 内置插件 | id `search`，代码 `src/features/search/`，没有 Rust 后台（`background: []`） |
 | 接缝 | 宿主注入名 `search.sources`，访问器 `ctx.searchSources` |
 | 服务 | `search/v1`（窗口用）：方法 `open()`、`sources()`、`catalog()`、`query()`、`run()`；事件 `changed`、`results`、`open` |
-| 命令 | `search` 插件的 `open`（全局快捷键，默认 `Alt+Space`，见第八节） |
+| 命令 | `search` 插件的 `open`（全局快捷键，默认 `Ctrl+Alt+Space`，Mac 上是 ⌃⌥⌘Space，见第八节） |
 | 岛上页面 | id `search`，`onDemand: true`（`IslandPageMeta` 新字段：不进页头、Alt+数字、页面循环和关页面后的回退，只被命令打开） |
 | localStorage | `fuyu-search-usage`（岛窗口，选过的结果和次数，见第六节） |
 
@@ -164,8 +164,8 @@ sequenceDiagram
 
 ## 八、快捷键
 
-- `search` 插件注册命令 `open`，默认快捷键 `Alt+Space`（Mac 上是 Option+Space），按下后 Rust 先把焦点交给岛（同待办、剪贴板的快捷键，`focus_island_for_shortcut`），再交给宿主执行命令，岛打开搜索页并聚焦输入框。再按一次收起。
-- 用户在插件页的命令列表里改键或清空，冲突（被 PowerToys Run、Alfred、Raycast 占用）照旧在那里提示，走现有的 `commands/v1.setKeybinding`。
+- `search` 插件注册命令 `open`，默认快捷键 Windows 上是 `Ctrl+Alt+Space`，Mac 上是 `Ctrl+Alt+Win+Space`，显示为 ⌃⌥⌘Space（Control+Option+Command+Space；`openKeybindingFor(process.platform)` 按平台给），按下后 Rust 先把焦点交给岛（同待办、剪贴板的快捷键，`focus_island_for_shortcut`），再交给宿主执行命令，岛打开搜索页并聚焦输入框。再按一次收起。
+- 用户在插件页的命令列表里改键或清空，被别的软件占用时照旧在那里提示冲突，走现有的 `commands/v1.setKeybinding`。不用 `Alt+Space` 是因为它是 PowerToys Run 的默认键（Mac 上 Option+Space 也常被 Alfred、Raycast 占）。Mac 上不用和 Windows 相同的 ⌃⌥Space：系统「选择输入法菜单中的下一个输入法」默认就是它，中文用户常用它切输入法。⌃⌘Space（表情与符号）、⌥⌘Space（访达搜索）、⌘Space（聚焦搜索）、⌥Space（Alfred、Raycast）也都被占，⌃⌥⌘Space 不在系统快捷键表里。
 - **和启动台的分工**：启动台的「打开应用启动台」保持不设默认键，它的岛页面留着做「按字母浏览全部应用、管理排除和扫描目录」；找应用、开应用的日常入口改成统一搜索。文件搜索的 `Ctrl+Alt+F` 不变（直接进它的大列表）。
 
 ## 九、权限和隐私
@@ -208,5 +208,5 @@ sequenceDiagram
 
 | # | 问题 | 推荐 |
 |---|---|---|
-| 1 | 默认快捷键 | `Alt+Space`（PowerToys Run、Alfred、Raycast 的常见键，装了它们会冲突，插件页里提示改键）；保守一点可以用 `Ctrl+Alt+Space` |
+| 1 | 默认快捷键 | **已定（2026-12-01，用户）**：`Ctrl+Alt+Space`；Mac 上单独用 ⌃⌥⌘Space，避开切输入法的 ⌃⌥Space（第八节）。原推荐的 `Alt+Space` 和 PowerToys Run、Alfred、Raycast 撞键 |
 | 2 | 第三方查询型来源收到每次输入，还是只在触发词后收到 | 先收到每次输入（同 Raycast、Alfred），靠审核把关 |

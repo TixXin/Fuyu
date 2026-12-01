@@ -1,4 +1,6 @@
 import { act } from "react";
+import { until } from "./pollUntil";
+import { mockBuiltinPlugins } from "./settingsMocks";
 
 const SENDERS_KEY = "fuyu-plugin-notice-senders";
 const MUTES_KEY = "fuyu-plugin-notice-mutes";
@@ -16,6 +18,7 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   const groups = () => [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|");
   const example = () => document.querySelector(".local-api-example__code")?.textContent ?? "";
   const stored = (key: string) => JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+  await until(() => groups().includes("插件提供的工具"));
   const announce = async (key: string) => {
     await act(async () => {
       window.dispatchEvent(new StorageEvent("storage", { key }));
@@ -38,14 +41,14 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     "With messages allowed the example sends one instead of calling the health route",
   );
 
-  check(groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "No source list until something has sent a message");
+  check(groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）|插件提供的工具", "No source list until something has sent a message");
   localStorage.setItem(SENDERS_KEY, JSON.stringify(["dev.example.todo-sync", "local-api/ci", "local-api/backup"]));
   await announce(SENDERS_KEY);
   const sources = () => [...document.querySelectorAll<HTMLElement>(".editor-panel .settings-group")]
     .find((group) => group.querySelector(".settings-group__title")?.textContent === "消息来源");
   const sourceTitles = () => [...(sources()?.querySelectorAll(".settings-row__title") ?? [])].map((title) => title.textContent).join("|");
   check(
-    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下|给 AI 工具用（MCP）" && sourceTitles() === "backup|ci",
+    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下|给 AI 工具用（MCP）|插件提供的工具" && sourceTitles() === "backup|ci",
     "Sources that sent a message through the local API are listed by name, without the plugins that sent notices",
   );
   await act(async () => {
@@ -66,7 +69,7 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   await act(async () => {
     toggle("允许弹消息")?.click();
   });
-  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "Turning messages off again brings the health example back");
+  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）|插件提供的工具", "Turning messages off again brings the health example back");
 
   check(
     toggle("允许实时活动")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("/v1/activities") && (capability("实时活动")?.textContent ?? "").includes("要先打开「允许实时活动」"),
@@ -87,4 +90,16 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     toggle("允许实时活动")?.click();
   });
   check(toggle("允许实时活动")?.checked === false && example().includes("/v1/health"), "Turning live activities off again brings the health example back");
+
+  const toolsOff = () => mockBuiltinPlugins().find((plugin) => plugin.id === "local-api")?.config.toolsOff;
+  const tool = "天气预报 · 天气";
+  check(toggle(tool)?.checked === true && (row(tool)?.textContent ?? "").includes("fuyu_weather__forecast"), "A running plugin's MCP tool is listed with the name agents see, switched on by default");
+  await act(async () => {
+    toggle(tool)?.click();
+  });
+  check(toggle(tool)?.checked === false && toolsOff() === '["@fuyu/weather/forecast"]', "Switching a plugin tool off stores it in the local API's toolsOff list");
+  await act(async () => {
+    toggle(tool)?.click();
+  });
+  check(toggle(tool)?.checked === true && toolsOff() === null, "Switching it back on clears the setting instead of keeping an empty list");
 }

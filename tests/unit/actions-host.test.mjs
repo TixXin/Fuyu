@@ -189,3 +189,35 @@ test("calls that run an action wait longer than the action's own 60 s limit, so 
   assert.ok(actionsV1.methods.run.timeoutMs > ACTION_TIMEOUT_MS);
   assert.ok(clipboardActionsV1.methods.run.timeoutMs > ACTION_TIMEOUT_MS);
 });
+
+test("a turned-off action leaves the clipboard and its shortcut, stays off after a save, is kept only in the local state file, and the settings page can still try it step by step", async () => {
+  const { actions, clip, commands, actionsDir } = await open();
+  await actions.save({ doc: SHOUT });
+  const item = { id: "c-2", kind: "text", text: "quiet please", masked: false };
+  const offered = async () => (await clip.actions({ item, locale: "en" })).actions.some((entry) => entry.id === "action:local/shout001");
+  const commandListed = async () => (await commands.list({})).items.some((entry) => entry.pluginId === "actions" && entry.id === "text:local/shout001");
+  assert.equal(await until(offered), true);
+
+  const off = await actions.setEnabled({ id: SHOUT.id, enabled: false });
+  assert.equal(off.enabled, false);
+  assert.equal(await offered(), false);
+  assert.equal(await commandListed(), false);
+  await assert.rejects(actions.run({ id: SHOUT.id, input: "hi", surface: "island" }), (error) => error.code === "unavailable");
+
+  await actions.save({ doc: { ...SHOUT, title: "Shout louder" } });
+  assert.equal((await actions.get({ id: SHOUT.id })).enabled, false, "saving an edit keeps it off");
+  assert.deepEqual(JSON.parse(readFileSync(join(actionsDir, "..", "state.json"), "utf8")).disabled, { [SHOUT.id]: true });
+  assert.equal(JSON.parse(readFileSync(join(actionsDir, "local~shout001.fuyu-action.json"), "utf8")).enabled, undefined, "the switch never goes into the action file, which syncs");
+  const tried = await actions.run({ id: SHOUT.id, input: "quiet please", surface: "settings", trace: true });
+  assert.equal(tried.state, "done");
+  assert.deepEqual(tried.trace.map(({ step, type, ok, output }) => ({ step, type, ok, output })), [
+    { step: 1, type: "transform", ok: true, output: "QUIET PLEASE" },
+    { step: 2, type: "show", ok: true, output: null },
+  ]);
+  assert.equal((await actions.run({ id: SHOUT.id, input: "no trace", surface: "settings" })).trace, undefined, "only a run that asks gets the steps back");
+
+  await actions.setEnabled({ id: SHOUT.id, enabled: true });
+  assert.equal(await until(offered), true);
+  assert.equal(await commandListed(), true);
+  await assert.rejects(actions.setEnabled({ id: SHOUT.id }), (error) => error.code === "bad-params");
+});

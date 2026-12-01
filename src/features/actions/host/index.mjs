@@ -77,7 +77,7 @@ export function apply(ctx) {
   };
   const addClip = (record) => {
     dropClip(record.doc.id);
-    if (!clip || !record.available) return;
+    if (!clip || !record.available || record.disabled) return;
     const spec = clipboardSpecOf(record.doc, record.summary, fromClipboard);
     if (spec) clip.offs.set(record.doc.id, clip.api.register(spec));
   };
@@ -99,12 +99,13 @@ export function apply(ctx) {
     unregister(record.doc.id);
     records.set(record.doc.id, record);
     addClip(record);
-    if (record.command && record.available) {
+    if (record.command && record.available && !record.disabled) {
       const id = record.doc.id;
       commandOffs.set(id, ctx.commands.register(record.command, (args) => void fromHotkey(id, args), { title: commandTitleOf(record.doc), keybinding: record.doc.keybinding }));
     }
   };
-  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), command: commandIdOf(doc, summary), missing: null });
+  let disabled = {};
+  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, command: commandIdOf(doc, summary), missing: null });
 
   const refreshMissing = async (ids = [...records.keys()]) => {
     for (const id of ids) {
@@ -124,6 +125,7 @@ export function apply(ctx) {
       return { actions: [], broken: [] };
     });
     broken = read.broken;
+    disabled = { ...((await state.read().catch(() => null))?.disabled ?? {}) };
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
@@ -171,6 +173,7 @@ export function apply(ctx) {
       const removed = await store.remove(id);
       unregister(id);
       records.delete(id);
+      delete disabled[id];
       if (record) await secrets.clear(id, record.summary.secrets);
       await state.forget(id).catch(() => undefined);
       await refreshMissing([]).catch(() => undefined);
@@ -180,6 +183,21 @@ export function apply(ctx) {
     run: async (params) => {
       await loaded;
       return launcher.launch(idOf(params, "run"), isObject(params) ? params : {});
+    },
+    setEnabled: async (params) => {
+      const record = await known(params, "setEnabled");
+      if (typeof params.enabled !== "boolean") throw actionError("bad-params", "actions/v1.setEnabled needs { id, enabled }");
+      const id = record.doc.id;
+      if (params.enabled) delete disabled[id];
+      else disabled[id] = true;
+      await state.update((next) => {
+        next.disabled = { ...(next.disabled ?? {}) };
+        if (params.enabled) delete next.disabled[id];
+        else next.disabled[id] = true;
+      });
+      register({ ...record, disabled: !params.enabled });
+      changed([id]);
+      return entryOf(records.get(id));
     },
     cancel: (params) => {
       if (!isObject(params) || typeof params.runId !== "string") throw actionError("bad-params", "actions/v1.cancel needs { runId }");

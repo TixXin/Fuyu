@@ -1713,6 +1713,105 @@
           </div>
         </section>
       </div>
+      <div class="notice-frame" id="plan-approval" style="width: 380px">
+        <section aria-label="Mac 刘海形态的弹出卡片 · 审阅计划" class="agent-notice agent-notice--status agent-notice--tone-needs agent-approval agent-plan" role="alertdialog">
+          <div class="agent-notice__main">
+            <span class="agent-notice__icon" style="--notice-icon: 26px">
+              <img alt="" aria-hidden="true" class="agent-provider-icon agent-provider-icon--claudeCode" draggable="false" height="26" src="/src/assets/brands/claude-code.png" width="26">
+            </span>
+            <div class="agent-notice__content">
+              <div class="agent-notice__row">
+                <span class="agent-notice__headline">
+                  计划等你审阅
+                </span>
+                <span class="agent-notice__count">
+                  还有 1 个
+                </span>
+              </div>
+              <span class="agent-notice__title" title="Mac 刘海形态的弹出卡片">
+                <span class="agent-notice__title-prefix">
+                  Fuyu
+                  ·
+                </span>
+                Mac 刘海形态的弹出卡片
+              </span>
+              <div class="agent-notice__body">
+                <div class="agent-notice-message" style="--notice-lines: 6">
+                  <div class="agent-notice-message__text">
+                    <div class="markdown agent-notice-message__markdown">
+                      <h3>
+                        计划审阅卡
+                      </h3>
+                      <ol>
+                        <li>
+                          <strong>
+                            Rust
+                          </strong>
+                          ：
+                          <code>
+                            ExitPlanMode
+                          </code>
+                          走审批端点，批准时带回
+                          <code>
+                            updatedInput
+                          </code>
+                        </li>
+                        <li>
+                          <strong>
+                            岛
+                          </strong>
+                          ：渲染 Markdown 计划，三个按钮
+                        </li>
+                        <li>
+                          补回归页和快照
+                        </li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
+                <button aria-expanded="false" class="agent-plan__toggle" type="button">
+                  展开完整内容
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="agent-notice__actions">
+            <button aria-keyshortcuts="Control+Alt+T" aria-label="到终端" class="agent-notice__button agent-notice__button--terminal" title="交回终端处理，并切换到它的窗口 (Ctrl+Alt+T)" type="button">
+              <span class="agent-notice__label">
+                到终端
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-square-terminal agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <kbd aria-hidden="true" class="agent-notice__key">
+                Ctrl+Alt+T
+              </kbd>
+            </button>
+            <button aria-keyshortcuts="Control+Alt+N" aria-label="退回" class="agent-notice__button agent-notice__button--reject" title="写几句反馈，让它接着改计划 (Ctrl+Alt+N)" type="button">
+              <span class="agent-notice__label">
+                退回
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-undo2 lucide-undo-2 agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <kbd aria-hidden="true" class="agent-notice__key">
+                Ctrl+Alt+N
+              </kbd>
+            </button>
+            <button aria-label="批准并自动编辑" class="agent-notice__button agent-notice__button--accept-edits" title="批准计划，之后改文件不再逐个确认" type="button">
+              <span class="agent-notice__label">
+                批准并自动编辑
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-check-check agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-keyshortcuts="Control+Alt+Y" aria-label="批准" class="agent-notice__button agent-notice__button--approve agent-notice__button--primary" title="(Ctrl+Alt+Y)" type="button">
+              <span class="agent-notice__label">
+                批准
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-check agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <kbd aria-hidden="true" class="agent-notice__key">
+                Ctrl+Alt+Y
+              </kbd>
+            </button>
+          </div>
+        </section>
+      </div>
       <div class="notice-frame" id="edit-approval" style="width: 380px">
         <section aria-label="Mac 刘海形态的弹出卡片 · 请求使用 Edit" class="agent-notice agent-notice--status agent-notice--tone-needs agent-approval" role="alertdialog">
           <div class="agent-notice__main">

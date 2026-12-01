@@ -121,6 +121,7 @@ export function SplitSessionsView({
             {selected.pillMode && <span className={`agent-split__chip agent-v__model-mode--${selected.session.permissionMode}`}>{selected.pillMode}</span>}
             <AgentContextMeter className="agent-split__chip agent-split__chip--mono" tokens={selected.session.contextTokens} percent={selected.session.contextPercent} />
           </div>
+          {selected.git}
           {selected.notFound && <p className="agent-split__notice" role="status">{selected.notFound}</p>}
           {showActivity && selected.session.lastPrompt && (
             <div className="agent-split__prompt">{text.yourPrompt(selected.session.lastPrompt)}</div>

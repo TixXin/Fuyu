@@ -15,6 +15,7 @@ import { zhCN as common } from "../sections/common.ts";
 import { zhCN as errors } from "../sections/errors.ts";
 import { zhCN as fileShelf } from "../sections/fileShelf.ts";
 import { zhCN as search } from "../sections/search.ts";
+import { zhCN as actions } from "../sections/actions.ts";
 import { zhCN as ai } from "../sections/ai.ts";
 import { zhCN as island } from "../sections/island.ts";
 import { zhCN as islandWidgets } from "../sections/islandWidgets.ts";
@@ -75,6 +76,7 @@ export const coreZhCN: Translations = {
   clipboardPrivacy,
   fileShelf,
   search,
+  actions,
   ai,
   screenshot,
   timer,

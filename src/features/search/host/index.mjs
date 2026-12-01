@@ -7,7 +7,8 @@ export const name = "search";
 export const inject = { commands: null };
 
 export const OPEN_COMMAND = "open";
-export const OPEN_KEYBINDING = "Alt+Space";
+export const openKeybindingFor = (platform) => (platform === "darwin" ? "Ctrl+Alt+Win+Space" : "Ctrl+Alt+Space");
+export const OPEN_KEYBINDING = openKeybindingFor(process.platform);
 const OPEN_TITLE = Object.freeze({ "zh-CN": "统一搜索", en: "Search everything" });
 
 export function apply(ctx) {

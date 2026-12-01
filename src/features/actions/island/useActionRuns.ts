@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { actionsV1, type ActionRunParams, type ActionRunResult, type ActionSurfaceName } from "@fuyu/plugin-services";
+import { useLocale } from "../../../i18n";
+import { windowServices } from "../../plugin-kernel/services";
+import { docOf } from "./picksStore.ts";
+import { cardOf, langOf, promptOf, titleOf, type ActionCard, type ActionPrompt, type ParamValues } from "./runModel.ts";
+import { useActionCard } from "./useActionCard.ts";
+
+const actions = windowServices.get(actionsV1);
+const QUIET_SURFACES = new Set<ActionSurfaceName>(["clipboard", "selection"]);
+
+export type ActionRunning = { runId: string; actionId: string; title: string; step: number | null; surface: ActionSurfaceName };
+
+export type ActionsIsland = {
+  prompt: ActionPrompt | null;
+  running: ActionRunning | null;
+  card: ActionCard | null;
+  submitting: boolean;
+  secretFailed: boolean;
+  start: (id: string) => void;
+  answerParams: (values: ParamValues) => void;
+  answerSecrets: (values: Record<string, string>) => void;
+  confirm: (always: boolean) => void;
+  dismissPrompt: () => void;
+  cancel: () => void;
+  dismissCard: () => void;
+  holdCard: () => void;
+  releaseCard: () => void;
+  openPage: () => void;
+};
+
+const newRunId = () => `island-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+function failure(error: unknown, actionId: string, title: string): ActionCard {
+  const value = (error ?? {}) as { code?: unknown; message?: unknown };
+  const code = typeof value.code === "string" ? value.code : "failed";
+  const message = typeof value.message === "string" ? value.message : String(error);
+  return { kind: "failed", key: newRunId(), actionId, title, step: 0, type: "start", code, message, plugin: null };
+}
+
+export function useActionRuns(openPage: () => void): ActionsIsland {
+  const { locale } = useLocale();
+  const lang = langOf(locale);
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const [prompt, setPrompt] = useState<ActionPrompt | null>(null);
+  const [running, setRunning] = useState<ActionRunning | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [secretFailed, setSecretFailed] = useState(false);
+  const { card, show: showCard, dismiss: dismissCard, hold: holdCard, release: releaseCard } = useActionCard();
+  const own = useRef(new Set<string>());
+  const openRef = useRef(openPage);
+  openRef.current = openPage;
+
+  const titleFor = useCallback((id: string) => titleOf(docOf(id), langRef.current, id), []);
+
+  const settle = useCallback((result: ActionRunResult, surface: ActionSurfaceName, params?: ParamValues) => {
+    const title = titleFor(result.actionId);
+    const asked = promptOf(result, { title, surface, params }, langRef.current);
+    if (asked) {
+      setSecretFailed(false);
+      setPrompt(asked);
+      openRef.current();
+      return;
+    }
+    const next = cardOf(result, title, langRef.current);
+    if (next) showCard(next);
+  }, [showCard, titleFor]);
+
+  const launch = useCallback(async (call: Omit<ActionRunParams, "runId">) => {
+    const runId = newRunId();
+    const surface = call.surface ?? "island";
+    const title = titleFor(call.id);
+    own.current.add(runId);
+    setRunning({ runId, actionId: call.id, title, step: null, surface });
+    try {
+      settle(await actions.run({ ...call, surface, runId }), surface, call.params);
+    } catch (error) {
+      showCard(failure(error, call.id, title));
+    } finally {
+      own.current.delete(runId);
+      setRunning((now) => (now?.runId === runId ? null : now));
+    }
+  }, [settle, showCard, titleFor]);
+
+  useEffect(() => {
+    const off = actions.on("run", (event) => {
+      if (event.surface === "settings") return;
+      if (event.state === "running") {
+        if (QUIET_SURFACES.has(event.surface) && !own.current.has(event.runId)) return;
+        const step = typeof event.step === "number" ? event.step : null;
+        setRunning((now) => (now?.runId === event.runId ? { ...now, step } : { runId: event.runId, actionId: event.actionId, title: titleFor(event.actionId), step, surface: event.surface }));
+        return;
+      }
+      if (own.current.has(event.runId)) return;
+      setRunning((now) => (now?.runId === event.runId ? null : now));
+      const result = event.result;
+      if (!result) return;
+      if (QUIET_SURFACES.has(event.surface) && !result.state.startsWith("needs-")) return;
+      settle(result, event.surface);
+    });
+    return () => void off();
+  }, [settle, titleFor]);
+
+  const rerun = useCallback((extra: Partial<ActionRunParams>) => {
+    if (!prompt) return;
+    setPrompt(null);
+    void launch({ id: prompt.actionId, surface: prompt.surface, ...(prompt.input !== undefined ? { input: prompt.input } : {}), ...(prompt.params ? { params: prompt.params } : {}), ...extra });
+  }, [launch, prompt]);
+
+  const answerSecrets = useCallback((values: Record<string, string>) => {
+    if (!prompt || prompt.kind !== "secrets") return;
+    setSubmitting(true);
+    setSecretFailed(false);
+    void (async () => {
+      try {
+        for (const name of prompt.names) {
+          const value = values[name]?.trim();
+          if (value) await actions.setSecret({ id: prompt.actionId, name, value });
+        }
+        rerun({});
+      } catch {
+        setSecretFailed(true);
+      } finally {
+        setSubmitting(false);
+      }
+    })();
+  }, [prompt, rerun]);
+
+  const cancel = useCallback(() => {
+    if (running) void actions.cancel({ runId: running.runId }).catch(() => undefined);
+  }, [running]);
+
+  const start = useCallback((id: string) => void launch({ id, surface: "island" }), [launch]);
+
+  return useMemo(() => ({
+    prompt,
+    running,
+    card,
+    submitting,
+    secretFailed,
+    start,
+    answerParams: (values) => rerun({ params: values }),
+    answerSecrets,
+    confirm: (always) => rerun({ confirmed: always ? "always" : true }),
+    dismissPrompt: () => setPrompt(null),
+    cancel,
+    dismissCard,
+    holdCard,
+    releaseCard,
+    openPage,
+  }), [answerSecrets, cancel, card, dismissCard, holdCard, releaseCard, openPage, prompt, rerun, running, secretFailed, start, submitting]);
+}
+
+export function startFromElsewhere(id: string) {
+  void actions.run({ id, surface: "island", runId: newRunId() }).catch((error: unknown) => console.error(`[actions] ${id} could not start`, error));
+}

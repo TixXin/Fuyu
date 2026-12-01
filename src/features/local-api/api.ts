@@ -67,3 +67,7 @@ export function installMcpClient(client: McpClient) {
 export function uninstallMcpClient(client: McpClient) {
   return invoke<McpSetup>("uninstall_mcp_client", { client });
 }
+
+export function getLocalApiPluginTools() {
+  return invoke<unknown>("get_local_api_plugin_tools");
+}

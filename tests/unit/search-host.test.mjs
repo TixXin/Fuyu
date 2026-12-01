@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { commandsV1, searchV1 } from "@fuyu/plugin-services";
 import { createSearchRegistry, FIRST_WAIT_MS } from "../../src/features/search/host/registry.mjs";
+import { openKeybindingFor } from "../../src/features/search/host/index.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
 const cleanup = [];
@@ -188,7 +189,7 @@ test("the search plugin lists plugin commands and third-party sources, runs them
   let opened = 0;
   service.on("open", () => void (opened += 1));
   const listed = (await commands.list({})).items.find((item) => item.pluginId === "search" && item.id === "open");
-  assert.equal(listed?.defaultKeybinding, "Alt+Space");
+  assert.equal(listed?.defaultKeybinding, openKeybindingFor(process.platform));
   await commands.run({ plugin: "search", command: "open" });
   assert.ok(await until(() => opened === 1));
 
@@ -204,4 +205,9 @@ test("the search plugin lists plugin commands and third-party sources, runs them
   assert.equal(searchHooks(), 1);
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "search").update({ disabled: true });
   assert.ok(await until(() => searchHooks() === 0), "search left a service listener behind");
+});
+
+test("the open key is Ctrl+Alt+Space on Windows and Control+Option+Command+Space on the Mac, clear of the input source switch", () => {
+  assert.equal(openKeybindingFor("win32"), "Ctrl+Alt+Space");
+  assert.equal(openKeybindingFor("darwin"), "Ctrl+Alt+Win+Space");
 });

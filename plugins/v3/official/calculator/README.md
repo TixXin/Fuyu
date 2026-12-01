@@ -25,7 +25,7 @@
 
 命令「打开计算器」可以在浮屿的快捷键设置里绑一个键。
 
-装了带统一搜索的浮屿时，在统一搜索（默认 Alt+Space）里直接写算式或换算（如 `(3+4)*2`、`5 英尺换成米`），结果排在最前，回车复制数字。
+装了带统一搜索的浮屿时，在统一搜索（默认 Ctrl+Alt+Space，Mac 上是 ⌃⌥⌘Space）里直接写算式或换算（如 `(3+4)*2`、`5 英尺换成米`），结果排在最前，回车复制数字。
 
 ### 设置
 
@@ -57,7 +57,7 @@ Every number field takes an expression such as `12*3` and shows what it works ou
 
 The "Open Calculator" command can be bound to a key in Fuyu's shortcut settings.
 
-With a Fuyu that has unified search, type a sum or a conversion there (Alt+Space by default), such as `(3+4)*2` or `5 ft to m`; the answer comes first and Enter copies the number.
+With a Fuyu that has unified search, type a sum or a conversion there (Ctrl+Alt+Space by default, ⌃⌥⌘Space on the Mac), such as `(3+4)*2` or `5 ft to m`; the answer comes first and Enter copies the number.
 
 ### Settings
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{
-    decision::{permission_response, question_response, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH},
+    decision::{permission_response, plan_response, question_response, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
     queue::{ApprovalRequest, CloseReason, Outcome, Queue},
 };
@@ -225,6 +225,7 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
 
     let suggestions = input.permission_suggestions.clone();
     let tool_input = input.tool_input.clone();
+    let plan = agent == Agent::ClaudeCode && kind == Kind::Permission && input.tool_name == PLAN_TOOL;
     let (request, shown) = shared.queue().push(agent, kind, input, unix_millis());
     if shown {
         (shared.notify)(ApprovalEvent::Requested(request.clone()));
@@ -242,7 +243,11 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     Ok(Some(match kind {
         Kind::Permission => {
             let message = outcome.as_ref().and_then(|outcome| outcome.message.as_deref());
-            permission_response(agent, decision, message, suggestions.as_ref())
+            if plan {
+                plan_response(decision, message, &tool_input)
+            } else {
+                permission_response(agent, decision, message, suggestions.as_ref())
+            }
         }
         Kind::Question => {
             let answers = outcome.as_ref().filter(|_| decision == Some(Decision::Answer)).and_then(|outcome| outcome.answers.as_ref());

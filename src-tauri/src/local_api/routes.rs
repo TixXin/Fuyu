@@ -107,7 +107,10 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
         ("DELETE", ["v1", "activities", id]) => Ok(call("activities.remove", json!({ "id": id }), false)),
         ("GET", ["v1", "activities", id, "wait"]) => Ok(call("activities.wait", json!({ "id": id, "timeout": query_number(url, "timeout") }), false)),
         ("POST", ["v1", "ask"]) => Ok(call(super::ask::METHOD, body_object(body)?, false)),
+        ("GET", ["v1", "mcp", "tools"]) => Ok(call(super::plugin_tools::LIST, Value::Null, false)),
+        ("POST", ["v1", "mcp", "tools", "call"]) => Ok(call(super::plugin_tools::CALL, body_object(body)?, false)),
         (_, ["v1", "health"] | ["v1", "todos"] | ["v1", "todos", _] | ["v1", "note"] | ["v1", "clipboard"] | ["v1", "agent-status", _] | ["v1", "notify"] | ["v1", "ask"])
+        | (_, ["v1", "mcp", "tools"] | ["v1", "mcp", "tools", "call"])
         | (_, ["v1", "activities"] | ["v1", "activities", _] | ["v1", "activities", _, "wait"]) => {
             Err(ApiError::new(405, "Method not allowed for this path."))
         }

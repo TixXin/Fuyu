@@ -258,6 +258,20 @@
 
 以后可以接阶段 4.3 的 AI 生成：用一句话描述，生成一份动作草稿，打开在编辑器里由用户检查后保存。生成结果和手写的一样要过校验和确认。
 
+### 实现（E84.4，2026-12-01）
+
+代码在 `src/features/actions/settings/`，由 `actions/plugin/settings.tsx` 注册成侧栏「扩展」下的分类 `actions`（插件关掉时这一页跟着撤）。只调 `actions/v1` 和 `commands/v1`；校验和「它会做什么」直接用 `packages/plugin-market/src/actions/` 的 `checkAction`（经 `settings/validator.ts` 相对导入，根目录不依赖 `@fuyu/plugin-market`）。
+
+- 模板在 `templates.ts`：用某个网站搜（`openUrl`，「常用网站」下拉里有 Google、Bing、DuckDuckGo、百度、GitHub、Wikipedia、YouTube、Bilibili、知乎、MDN，选了直接填好网址）、改格式后复制（整理 JSON → 复制 → 显示）、问 AI（总结 → 显示）、跑一条命令（`git --version` → 显示）、空白。新动作的 id 是 `local/` 加 8 位随机字母数字，标题用当时的界面语言写成一个字符串。
+- 加一步时的默认内容：前面有带输出的步骤就填 `{{prev}}`，否则要文字的动作填 `{{input}}`；网址里用 `{{input|url}}`。只有 `command`、`run` 加上时就不合法（要用户填命令、程序），错误标在那张卡上。
+- 变量下拉按位置列出能用的：`{{input}}`（要文字时）、`{{prev}}`（前面有带输出的步骤时）、前面每个带输出的步骤、参数、`{{today}}`、`{{now}}`。选了一个还没名字的步骤时，给那一步自动起名 `step<n>`（重名时加 `_2`）再插入 `{{steps.step<n>}}`；网址字段插入时带 `|url`。
+- 校验错误按路径分：`steps[i]…` 标在第 i 张卡上（卡变红、列出原话），其余放在「基本」和顶上的摘要里；有错时「保存」锁住。校验器的错误只有英文，原样显示。
+- 拖动只能从卡片左上角的把手开始（避免拖到输入框里的文字），另有上移、下移按钮给键盘用。
+- 「高级」切到 JSON 直接改，解析不了时留在 JSON 里并提示；切回表单前先解析。参数（`params`）、图标、平台这些表单里没有的字段只能在 JSON 里改，表单改动时原样保留。
+- 试运行：先保存（有改动且校验通过时），再以 `surface: "settings"`、`trace: true` 调 `run`；`needs-params`、`needs-secrets`、`needs-confirm` 在页里问完带 `params`、`confirmed` 和原样的输入重跑（确认会记进本机 `state.json`，和岛上确认一样）。运行中按 `run` 事件的 `step` 显示到第几步，结束后列出每一步的输出、岛上会显示的文字和 AI 在本机还是云端。
+- 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、复制 JSON（导出成文件和链接是 E84.5）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
+- 从市场装的动作（id 不是 `local/`）只读；「复制一份来改」去掉 `version`、`engines`，换新的本地 id，标题加「（副本）」，打开成新动作，保存后才写文件。
+
 ## 十一、分享（和阶段 4.2 衔接）
 
 - **文件**：导出就是 `.fuyu-action.json` 本身，双击或拖进设置页导入。
@@ -382,11 +396,12 @@
 
 | 方法 | 参数 → 结果 |
 |---|---|
-| `list()` | → `{ actions: ActionEntry[], broken }`；`ActionEntry` 是 `{ id, doc, summary, available, missingSecrets, command }`，`available` 看 `platforms`，`command` 是注册的命令 id 或 `null` |
+| `list()` | → `{ actions: ActionEntry[], broken }`；`ActionEntry` 是 `{ id, doc, summary, available, enabled, missingSecrets, command }`，`available` 看 `platforms`，`command` 是注册的命令 id 或 `null` |
 | `get({ id })` | → `ActionEntry`；没有回 `not-found` |
 | `save({ doc })` | → `ActionEntry`；同 id 覆盖 |
 | `remove({ id })` | → `{ removed }`；连带删掉它的密钥、确认记录和记住的参数 |
-| `run({ id, input?, params?, surface?, runId?, confirmed? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」） |
+| `setEnabled({ id, enabled })` | → `ActionEntry`；关掉的动作不进剪贴板、划词和快捷键，岛上和别的入口跑它回 `unavailable`，只有设置页（`surface: "settings"`）还能试运行；记在本机 `state.json` 的 `disabled`，不写进动作文件、不跟着同步（E84.4） |
+| `run({ id, input?, params?, surface?, runId?, confirmed?, trace? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」）；`trace: true` 时结果多一个 `trace`：跑过的每一步 `{ step, type, ok, output, ms }`，没有输出的步骤 `output` 是 `null`（设置页试运行用，E84.4） |
 | `cancel({ runId })` | → `{ canceled }` |
 | `secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | → `{ names, missing }`；`name` 必须是动作里用到的，值从不返回 |
 
@@ -425,3 +440,28 @@
 ### 备份和同步
 
 动作文件在宿主的数据目录里，设置备份和同步只认 `localStorage`，所以岛上维护一份镜像 `fuyu-actions`（`[{ id, doc }]`，进 `BACKUP_KEYS`，同步白名单里是 `byId`）和只在本机的 `fuyu-actions-local`（`{ seen: { <id>: <指纹> } }`）。岛启动、宿主重连、`changed` 事件和镜像被同步改写时对一次：本机文件相对 `seen` 变了，就以本机为准改镜像；镜像变了而本机没变，就把镜像里的写回文件（新的、改的 `save`，删掉的 `remove`）；读不了的文件不当成删除。写回失败的下次再试。密钥、`state.json` 都不跟着走。
+
+## 十九、岛上的部分（E84.3 实现时定下的，2026-12-01）
+
+代码在 `src/features/actions/island/`（界面和纯逻辑 `runModel.ts`）和 `plugin/`（注册）。岛只调 `actions/v1`，不碰动作文件。
+
+### 谁来问
+
+- 岛上的 `island.runner/v1`（`actions.island`）听 `run` 事件。剪贴板、划词、快捷键、侧边翼按钮触发的运行回 `needs-params`、`needs-secrets`、`needs-confirm` 时，岛展开到按需打开的「动作」页（`island.page/v1`，id `actions`，不进页头）问；问完带上 `params`、`confirmed`、原样的 `input` 和原来的入口（`surface`）重跑，这一次由岛自己发起，结果也由岛显示。设置页试运行（`surface: "settings"`）的事件岛不管。
+- 参数问完后如果还要确认，确认后的重跑仍带着刚填的参数，否则执行器会再问一遍。
+- 密钥在岛上直接填（密码框），经 `setSecret` 存，再重跑；存不上时表单里提示，不重跑。
+- 确认框三种：`first`（第一次运行）、`changed`（多了域名、插件或用上 AI）、`command`（高风险，每次显示这次的完整命令行）。只有高风险的确认框有「以后不再问」，勾了就带 `confirmed: "always"`。
+
+### 结果和出错
+
+- `done` 且有 `show` 步骤时出结果卡：各 `show` 的文字按界面语言取、空行隔开；按钮是各 `show` 声明过的 `copy`、`paste`、`todo` 的并集（复制经 `clipboard/v1.copyText`，粘贴经 `pasteText`，加为待办经 `todos/v1.add`，第一行作标题、多行时全文进备注）；用过 AI 的标本地还是云端。没有 `show` 的动作跑完不打扰。
+- `failed` 出出错卡：第几步、什么类型、为什么（常见的 `code` 有中英文说法，别的显示执行器的原话）；`ai-not-set` 给「去设置 AI」，`plugin-missing` 给「去看插件」。`canceled` 不出卡。
+- 结果卡和出错卡在收起条上是 `island.notice/v1` 横条（第一行文字和按钮，点文字展开到「动作」页看全文），完成的 9 秒、出错的 14 秒后收起，鼠标停在上面时不收。剪贴板、划词里跑完的结果由剪贴板窗口自己显示，岛上不重复。
+- 跑得超过 0.6 秒时横条显示「正在运行」和第几步，带一个停止按钮（`cancel`）。
+
+### 岛上的按钮
+
+- 能放到岛上的动作：`available`、没被关掉、推导出的 `surfaces` 含 `island`（不要文字的动作默认就有）。
+- 「动作」页列出这些动作，每行可以运行、放到侧边翼、放进面板组件。挑的结果存在本机的 `fuyu-actions-island`（`{ dock, widget }`），不进备份和同步。
+- 侧边翼快捷条：`actions` 按 `dock` 注册最多 4 个 `side-dock.action/v1` 按钮（用户定，第十五节第 5 项），id `action:<动作 id>`，标题和图标取镜像 `fuyu-actions` 里的动作文件，所以侧边翼窗口不用连宿主就能画出来；点按钮时侧边翼窗口直接调 `run`（`surface: "island"`），要问的由主岛接事件来问。
+- 面板组件「动作」（`island.widget/v1`，id `actions`，尺寸 `s`、`m`、`l`、`w`）：按 `widget` 的顺序放按钮，放不下的不显示；没挑时提示「选动作」，点了打开「动作」页。

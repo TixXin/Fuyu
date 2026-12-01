@@ -255,7 +255,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "翻译服务",
         "title": "本机模型"
@@ -267,7 +267,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "翻译服务",
         "title": "这个模型能看图"
@@ -279,7 +279,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "快问与划词",
         "title": "岛上快问"
@@ -291,7 +291,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "快问与划词",
         "title": "划词动作条"
@@ -315,7 +315,7 @@
     },
     {
       "page": "screenshot",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "截图问 AI",
         "title": "选区工具栏显示「问 AI」"
@@ -351,7 +351,7 @@
     },
     {
       "page": "messagesIm",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "其他应用的通知",
         "title": "在岛上显示"
@@ -363,7 +363,7 @@
     },
     {
       "page": "agentRings",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "花费估算与预算",
         "title": "现在的花费"
@@ -375,7 +375,7 @@
     },
     {
       "page": "agentRings",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "花费估算与预算",
         "title": "每日预算"
@@ -387,7 +387,7 @@
     },
     {
       "page": "agentRings",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "花费估算与预算",
         "title": "每周预算"
@@ -399,7 +399,7 @@
     },
     {
       "page": "generalApi",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "权限",
         "title": "允许实时活动"
@@ -411,7 +411,7 @@
     },
     {
       "page": "generalApi",
-      "since": "next",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "给 AI 工具用（MCP）",
         "title": "fuyu 命令"

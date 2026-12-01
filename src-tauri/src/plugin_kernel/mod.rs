@@ -7,6 +7,7 @@ mod containment;
 pub(crate) mod diagnostics;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
+pub(crate) mod mcp_tools;
 mod methods;
 mod node_status;
 pub(crate) mod package_open;

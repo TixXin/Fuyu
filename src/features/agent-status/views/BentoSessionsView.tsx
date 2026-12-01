@@ -131,6 +131,7 @@ export function BentoSessionsView({
     return (
       <li key={item.key} data-session-key={item.key} className="agent-bento__cell">
         <SessionHoverWrap item={item}>{button}</SessionHoverWrap>
+        {item.git}
         {item.menu}
         {item.archive}
       </li>

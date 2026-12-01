@@ -6,6 +6,7 @@ import { AgentContextMeter } from "../AgentContextMeter";
 import { AgentSessionChildren } from "../AgentSessionChildren";
 import { AgentSessionRowMenu } from "../AgentSessionRowMenu";
 import { AgentSubagents, listedSubagents } from "../AgentSubagents";
+import { AgentGitActions } from "../git/AgentGitActions";
 import { shownEffort } from "../effortLabels";
 import type { NestedSessions } from "../sessionChildren";
 import { SessionElapsed } from "../SessionElapsed";
@@ -74,6 +75,9 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
       )}
     </>
   );
+  const git = session.cwd && !session.remoteHost && !session.parentId && !active
+    ? <AgentGitActions key="git" session={session} onNotice={(text) => ctx.onRowNotice({ key, text })} />
+    : undefined;
   const elapsed = ctx.showElapsed && session.turnStartedAt !== null;
   const statusParts = [
     elapsed && <SessionElapsed key="elapsed" session={session} />,
@@ -148,7 +152,8 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
     orbit,
     notFound,
     depth: Math.min(ctx.childDepth.get(key) ?? 0, MAX_CHILD_DEPTH),
-    subagents,
+    subagents: subagents || git ? <>{subagents}{git}</> : undefined,
+    git,
     menu,
     archive,
     hoverSuppressed: ctx.menuKey !== null,

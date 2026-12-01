@@ -68,6 +68,8 @@ export const PAGES = [
   "plugin-collapsed-width.html",
   "settings.html?test=1",
   "settings-sidebar.html",
+  "settings-actions.html",
+  "settings-actions-en.html",
   "settings-search.html",
   "page-switch.html",
   "settings-feature-off.html",
@@ -105,6 +107,7 @@ export const PAGES = [
   "search-panel.html",
   "ask-panel.html",
   "text-actions.html",
+  "actions-island.html",
 ];
 
 const PAGE_TIMEOUT_MS = 120_000;

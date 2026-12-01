@@ -30,6 +30,7 @@ export type SessionViewItem = {
   notFound: string | null;
   depth: number;
   subagents?: ReactNode;
+  git?: ReactNode;
   menu?: ReactNode;
   archive?: ReactNode;
   hoverSuppressed: boolean;

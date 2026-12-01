@@ -4,6 +4,7 @@ import type { AgentApprovalRequest } from "../../src/features/agent-status/appro
 import type { AgentApprovals } from "../../src/features/agent-status/approvals/useAgentApprovals";
 import { AgentApprovalCard } from "../../src/features/agent-status/approvals/AgentApprovalCard";
 import { AgentQuestionCard } from "../../src/features/agent-status/approvals/AgentQuestionCard";
+import { AgentPlanCard } from "../../src/features/agent-status/approvals/AgentPlanCard";
 import { AgentSessionsPanel } from "../../src/features/agent-status/AgentSessionsPanel";
 import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "../../src/features/agent-status/notice/noticeOptions";
 import type { AgentNoticeStyle } from "../../src/features/agent-status/agentSettings";
@@ -58,6 +59,11 @@ const edit: AgentApprovalRequest = {
   toolInput: { file_path: "/Users/me/projects/Fuyu/src/features/agent-status/approvals/AgentApprovalCard.tsx", old_string: "const a = 1;\nconst b = 2;\n", new_string: "const a = 1;\nconst b = 3;\nconst c = 4;\n" },
 };
 
+const planRequest: AgentApprovalRequest = {
+  ...permission, id: 4, agent: "claudeCode", sessionId: "n-turn", toolName: "ExitPlanMode",
+  toolInput: { plan: "# 计划审阅卡\n\n1. **Rust**：`ExitPlanMode` 走审批端点，批准时带回 `updatedInput`\n2. **岛**：渲染 Markdown 计划，三个按钮\n3. 补回归页和快照" },
+};
+
 const question: AgentApprovalRequest = {
   ...permission, id: 2, kind: "question", agent: "claudeCode", sessionId: "n-turn", toolName: "AskUserQuestion",
   toolInput: { questions: [{ question: "刘海两边放什么？", header: "刘海", multiSelect: false, options: [{ label: "图标和状态", description: "" }, { label: "空着", description: "" }] }] },
@@ -97,6 +103,9 @@ export function NoticeGallery() {
         </Frame>
         <Frame id="allow-first">
           <AgentApprovalCard approvals={approvals(permission)} sessions={sessions} options={withOptions({ buttonOrder: "allowLeft", showKeys: false })} />
+        </Frame>
+        <Frame id="plan-approval">
+          <AgentPlanCard approvals={approvals(planRequest)} sessions={sessions} options={withOptions({})} />
         </Frame>
         <Frame id="edit-approval">
           <AgentApprovalCard approvals={approvals(edit)} sessions={sessions} options={withOptions({})} />

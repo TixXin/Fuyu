@@ -31,6 +31,7 @@ const focused: string[] = [];
 let hotkeys: string[] = [];
 let endpointEnabled = false;
 let answered: Record<string, string> | null = null;
+let sentMessage: string | null = null;
 mockIPC(
   (command, args) => {
     const payload = args as Record<string, unknown>;
@@ -39,6 +40,7 @@ mockIPC(
     if (command === "agent_approval_decide") {
       decisions.push(`${nameOf(payload.id)}:${String(payload.decision)}`);
       answered = (payload.answers as Record<string, string> | null) ?? null;
+      sentMessage = (payload.message as string | null) ?? null;
     }
     if (command === "focus_agent_window") focused.push(String(payload.sessionId));
     if (command === "set_agent_approval_enabled") endpointEnabled = Boolean(payload.enabled);
@@ -156,6 +158,38 @@ try {
   check(copied[0] === "-old\n+new 1\n+new 2" && document.querySelector("#fixture .agent-approval__copy")?.getAttribute("aria-label") === "已复制", "复制按钮复制整段 diff，并提示已复制");
   await close("d1", "disconnected");
   await until(() => current() === null && island.mode === "collapsed");
+
+  const PLAN = { plan: "# 计划\n\n1. 先改审批卡\n2. 再补回归页", planFilePath: "/tmp/plan.md" };
+  const plan = (name: string) => send(request(name, "s1", { toolName: "ExitPlanMode", toolInput: PLAN }));
+  await plan("m1");
+  await until(() => current() === "m1" && Boolean(document.querySelector("#fixture .agent-plan")));
+  check(document.querySelector("#fixture .agent-plan .agent-notice-message h3")?.textContent === "计划" && !document.querySelector("#fixture .agent-approval__preview"), "ExitPlanMode 弹计划卡，按 Markdown 显示计划，不是普通审批卡");
+  check(["退回", "批准并自动编辑", "批准", "到终端"].every((name) => button(name)), "计划卡有批准、批准并自动编辑、退回和到终端");
+  await until(() => !button("批准并自动编辑")?.disabled);
+  await click(button("批准并自动编辑"));
+  await until(() => last(decisions) === "m1:acceptEdits" && current() === null);
+  check(last(decisions) === "m1:acceptEdits", "「批准并自动编辑」发回 acceptEdits");
+
+  await plan("m2");
+  await until(() => current() === "m2" && !button("退回")?.disabled);
+  await click(button("退回"));
+  const box = () => document.querySelector<HTMLTextAreaElement>("#fixture .agent-plan__feedback");
+  await until(() => box());
+  check(box() && button("发送反馈") && !button("批准"), "点「退回」出现反馈框，按钮换成取消和发送反馈");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), "先别动数据库");
+    box()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(button("发送反馈"));
+  await until(() => last(decisions) === "m2:deny" && current() === null);
+  check(last(decisions) === "m2:deny" && sentMessage === "先别动数据库", "发送反馈时拒绝并把反馈原样带回去");
+
+  await plan("m3");
+  await until(() => current() === "m3" && !button("批准")?.disabled);
+  await click(button("批准"));
+  await until(() => last(decisions) === "m3:allow" && current() === null);
+  check(last(decisions) === "m3:allow", "「批准」发回 allow");
+  await until(() => island.mode === "collapsed");
 
   await send(request("t1", "s1"));
   await until(() => !button("到终端")?.disabled);

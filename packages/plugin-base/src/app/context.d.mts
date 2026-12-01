@@ -45,6 +45,17 @@ export interface PluginActivity {
   updatedAt: number;
 }
 
+export interface PluginMcpToolMeta {
+  /** Shown in Fuyu's settings and to agents that show titles; a string or per language. Defaults to the name. */
+  title?: string | { "zh-CN"?: string; en?: string };
+  /** What the tool does and when an agent should use it, up to 1000 characters. Agents pick tools by this text. */
+  description: string;
+  /** JSON Schema of the arguments, with `type: "object"`; up to 16000 characters as JSON. Defaults to no arguments. */
+  inputSchema?: Record<string, unknown> & { type: "object" };
+  /** `true` when the tool only reads, so agents may call it without asking the user first. */
+  readOnly?: boolean;
+}
+
 export interface AppContext {
   /**
    * The plugin's own page in Fuyu's settings. `open()` opens the settings window (or brings it to the front) on
@@ -117,5 +128,24 @@ export interface AppContext {
     remove(id: string): Promise<{ removed: boolean; state?: PluginActivityState }>;
     list(): Promise<{ activities: PluginActivity[] }>;
     onPress(listener: (event: { id: string; button: string }) => void): () => void;
+  };
+  /**
+   * Tools this plugin offers to AI agents through Fuyu's MCP server (`fuyu mcp`), next to Fuyu's own tools. An agent
+   * set up with Fuyu in Settings > Local API sees each tool as `<plugin>__<name>` (the plugin id in lowercase
+   * letters, digits and `_`, for example `fuyu_weather__forecast`) and calls it with arguments that match
+   * `inputSchema`. Host code only: list `mcp` in `inject`.
+   *
+   * `tool(name, meta, handler)` registers one; it goes away when the plugin stops, or when the returned function is
+   * called. `name` is 1-40 lowercase letters, digits or `_`, starting with a letter, and different within this
+   * plugin; a plugin has at most 16 tools. `handler(args)` gets the arguments as an object and returns what the agent
+   * reads: a string as it is, anything else as JSON, nothing as "Done."; at most 100000 characters. A thrown error
+   * goes back to the agent as a failed call with its message. A call may take up to 120 seconds.
+   *
+   * The user sees every tool in Settings > Local API and can switch each one off; tools work only while the local
+   * API is on. Agents usually read the tool list when they start, so a tool registered later shows up the next time
+   * the agent starts. Check the arguments yourself: agents can send anything.
+   */
+  mcp: {
+    tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>) => unknown): () => void;
   };
 }

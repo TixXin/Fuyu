@@ -14,6 +14,7 @@ const KNOWN_INJECT = Object.freeze([
   "config",
   "http",
   "island",
+  "mcp",
   "settings",
   "windows",
   "translator.engines",

@@ -17,7 +17,7 @@ export type SettingsCategoriesText = {
   keywords: Record<
     | "overview" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
     | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput"
-    | "pluginsV3" | "pluginMarket" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
+    | "pluginsV3" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
   >;
   entries: { general: string; islandLayout: string; behavior: string; behaviorAlerts: string; appearance: string; shortcuts: string; todos: string; music: string; clipboard: string; screenshot: string; messages: string; agents: string; agentAppearance: string; agentAlerts: string; calendar: string; about: string };
@@ -79,6 +79,7 @@ export type SettingsCategoriesText = {
   agentConnect: string;
   pluginsV3: string;
   pluginMarket: string;
+  actions: string;
   pluginDiagnostics: string;
   about: string;
   aboutChangelog: string;
@@ -153,6 +154,7 @@ export const zhCN: SettingsCategoriesText = {
     agentConnect: "回复状态标记 编辑器扩展 VS Code Cursor 连接",
     pluginsV3: "插件 已安装 扩展 启用 停用 卸载 重启 出错 设置 权限 命令 快捷键 更新 从文件安装 .fuyu",
     pluginMarket: "插件市场 扩展 下载 安装 更新 官方 第三方 浏览 .fuyu",
+    actions: "动作 自动化 步骤 模板 搜索 网站 复制 AI 命令 快捷键 .fuyu-action",
     pluginDiagnostics: "运行诊断 插件进程 内存 CPU 占用 出错 安全模式 运行环境 Node 排查 二分 卡顿",
     about: "版本 更新 检查更新 测试版 通道 官网 反馈 Star 重置 退出",
     aboutChangelog: "更新日志 版本历史 发行说明 新功能",
@@ -281,6 +283,7 @@ export const zhCN: SettingsCategoriesText = {
   agentConnect: "连接与扩展",
   pluginsV3: "插件",
   pluginMarket: "插件市场",
+  actions: "动作",
   pluginDiagnostics: "运行诊断",
   about: "关于",
   aboutChangelog: "更新日志",
@@ -355,6 +358,7 @@ export const en: SettingsCategoriesText = {
     agentConnect: "reply status marker editor extension vs code cursor connection",
     pluginsV3: "plugins installed extensions enable disable uninstall restart errors settings permissions commands shortcuts updates install from file .fuyu",
     pluginMarket: "plugin market store extensions download install update official browse .fuyu",
+    actions: "actions automation steps templates search website copy ai command shortcut workflow .fuyu-action",
     pluginDiagnostics: "diagnostics plugin process memory cpu usage errors safe mode runtime node troubleshoot bisect slow",
     about: "version updates check beta channel website feedback star reset quit",
     aboutChangelog: "changelog version history release notes what's new",
@@ -483,6 +487,7 @@ export const en: SettingsCategoriesText = {
   agentConnect: "Connection",
   pluginsV3: "Plugins",
   pluginMarket: "Plugin market",
+  actions: "Actions",
   pluginDiagnostics: "Diagnostics",
   about: "About",
   aboutChangelog: "Changelog",

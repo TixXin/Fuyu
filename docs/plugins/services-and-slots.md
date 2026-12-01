@@ -60,7 +60,7 @@
 | **5. 剪贴板动作** | `clipboard.actions` | `ctx.clipboardActions.register(spec)` | `{ id, label: { zh, en }, note?, keywords?, group?, surfaces?, match?(item), run(context) }`，出现在剪贴板弹窗 `Ctrl+K` 面板与岛内剪贴板行菜单；`surfaces` 缺省 `["clipboard"]`，写 `["clipboard", "selection"]` 或 `["selection"]` 的出现在划词动作条（C191.3），那里 `context.surface` 是 `"selection"`、`item` 是 `{ id: "selection", kind: "text", text }`，`run` 返回字符串或 `{ text }` 时显示在动作条下面；例子见 [text-actions.md](../features/text-actions.md) |
 | **6. 截图后动作** | `screenshot.actions` | `ctx.screenshotActions.register(spec)` | `{ id, label: { "zh-CN", en }, icon?, order?, keeps?, run({ path, saved, thumbnail, source, locale }) }`，出现在截图完成通知卡与截图历史面板；`source` 是截图开始时前台的 `{ app, title, url }` 或 `null`；`keeps: true` 时交给 `run` 的是复制进 `screenshots/kept/` 的那份（不被历史清理），适合要长期引用图片的动作；例子见官方插件「截图图床」（`plugins/v3/official/image-host/src/host.ts`） |
 | **7. 消息来源** | `messages.sources` | `ctx.messageSources.register(spec)` | `{ id, label, order?, status?, clear?, open? }`，可新增消息来源标签或按同名 `id`（如 `qqMail`）替换单个内置来源 |
-| **8. 搜索来源** | `search.sources` | `ctx.searchSources.register(spec)`、`ctx.searchSources.changed(id)` | `{ id, label: { "zh-CN", en }, icon?, keyword?, order?, items?({ locale }), search?({ text, locale }, { signal, limit }), minLength?, timeoutMs?, cacheMs?, run?(item, { locale, text }) }`，`items`（目录型，岛上按拼音和首字母本地匹配）和 `search`（查询型，每次输入都问，800 毫秒超时）至少给一个；条目 `{ id, title, subtitle?, icon?, keywords?, keyword?, score?, dedupe?, copy? }`，回车时调 `run`，没有 `run` 时复制 `copy`；出现在统一搜索（默认 `Alt+Space`）里。**要用 `ctx.inject(["search.sources"], (inner) => inner.searchSources.register(...))` 注册**，不要在导出的 `inject` 里写可选的 `search.sources`，否则统一搜索关着或旧版浮屿上插件会一直等着；例子见官方插件「应用启动台」（`plugins/v3/official/launcher/src/searchSource.ts`），字段细节见 [search.md](../architecture/plugins/search.md) |
+| **8. 搜索来源** | `search.sources` | `ctx.searchSources.register(spec)`、`ctx.searchSources.changed(id)` | `{ id, label: { "zh-CN", en }, icon?, keyword?, order?, items?({ locale }), search?({ text, locale }, { signal, limit }), minLength?, timeoutMs?, cacheMs?, run?(item, { locale, text }) }`，`items`（目录型，岛上按拼音和首字母本地匹配）和 `search`（查询型，每次输入都问，800 毫秒超时）至少给一个；条目 `{ id, title, subtitle?, icon?, keywords?, keyword?, score?, dedupe?, copy? }`，回车时调 `run`，没有 `run` 时复制 `copy`；出现在统一搜索（默认 `Ctrl+Alt+Space`，Mac 上是 ⌃⌥⌘Space）里。**要用 `ctx.inject(["search.sources"], (inner) => inner.searchSources.register(...))` 注册**，不要在导出的 `inject` 里写可选的 `search.sources`，否则统一搜索关着或旧版浮屿上插件会一直等着；例子见官方插件「应用启动台」（`plugins/v3/official/launcher/src/searchSource.ts`），字段细节见 [search.md](../architecture/plugins/search.md) |
 
 ---
 
@@ -82,7 +82,7 @@
 | `island.overlay/v1` | `island` | `list` | 1 | 无 | 悬浮岛下方的浮动气泡 / 消息横幅 |
 | `island.runner/v1` | `island` | `list` | 1 | 无 | 主窗口无界面常驻挂钩（事件监听、状态同步） |
 | `island.dev/v1` | `island` | `list` | 1（总上限 3） | 无 | 展开态顶部的演示 / 开发调试条 |
-| `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2 | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
+| `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2（内置插件 `actions` 是用户挑的 4 个） | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
@@ -157,6 +157,7 @@ ctx.slots.add("side-dock.action/v1", {
 - `run({ edge })`：点按钮时调，`edge` 是 `"left"` 或 `"right"`，表示点的是哪一侧的侧边翼；可以返回 Promise，出错只记在控制台。按钮不会选中、不会打开抽屉，要显示界面就自己打开岛页面（`ctx.island.open(page)`）或独立窗口。
 - 只有三段式（把手 → 快捷条 → 抽屉）的侧边翼有快捷条；用户关了侧边翼或只用两段式时按钮不显示，插件照常运行。
 - 一个插件最多 2 个按钮，快捷条上一共最多 6 个，按 `order`、再按注册先后排。插件停用、卸载或出错停下时按钮随之撤掉。
+- 例外（E84.3，2026-12-01 起，用户定）：内置插件 `actions`（动作）最多 4 个按钮，是用户在岛上「动作」页里挑的动作，存在 `fuyu-actions-island` 的 `dock`；它的按钮 id 是 `action:<动作 id>`，`order` 从 500 起。第三方插件仍是 2 个，快捷条一共仍最多 6 个，所以 `actions` 放满 4 个时只剩 2 个位置给别的插件。
 - 老版本的浮屿没有这个插槽，注册时抛 `no-slot`，想兼容就包一层 `try`。
 
 ### 插槽主题变量（`SLOT_THEME`）
@@ -349,3 +350,38 @@ export function apply(ctx) {
 - id 是 1–64 个字母、数字、`-`、`_`、`.`。每个插件同时最多 8 条（第 9 条 `start` 回 `limit`），每分钟最多 300 次更新（超了也回 `limit`），所以只在进度真的变了时更新。
 - 浮屿设置里关了「消息」时调用回 `not-ready`。用户在插件通知开关里关了本插件的通知，它的活动也不显示（调用照常成功）。插件停用、浮屿重启插件宿主时，它的活动都从岛上拿掉。
 - 只有宿主代码能用。窗口里的按钮要放活动时，经自己宿主部分的 `ctx.clients.handle` 转过去。老版本的浮屿没有 `ctx.activities`：把 `activities` 写进 `fuyu.inject.optional`，代码里写 `activities: { required: false }`，用前判断 `ctx.activities` 在不在。
+
+## 八、给 AI 代理提供工具（`ctx.mcp`）
+
+插件可以把自己的能力做成工具，交给 Claude Code、Codex、Cursor 这类 AI 代理调用：用户在设置 → 本机接口里把浮屿配给代理后，代理经 `fuyu mcp` 看到浮屿自己的工具，也看到各插件注册的工具（见 [本机接口](../features/local-api.md)「插件提供的工具」）。2026-12-01 起（C190.6）。
+
+```ts
+// 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "mcp"
+export const inject = ["mcp"];
+export function apply(ctx) {
+  ctx.mcp.tool(
+    "forecast",
+    {
+      title: { "zh-CN": "天气预报", en: "Forecast" },
+      description: "Weather forecast for a city for the next 3 days. Use it when the user asks about the weather.",
+      inputSchema: { type: "object", required: ["city"], properties: { city: { type: "string", description: "City name" } } },
+      readOnly: true,
+    },
+    async ({ city }) => {
+      if (typeof city !== "string" || city.trim() === "") throw new Error("city is required");
+      const days = await fetchForecast(city);
+      return days.map((day) => `${day.date}: ${day.summary}, ${day.low}-${day.high}°C`).join("\n");
+    },
+  );
+}
+```
+
+- 代理看到的名字是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`，例如 `@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`。
+- `name`：1–40 个小写字母、数字或 `_`，以字母开头，同一个插件里不重复；每个插件最多 16 个工具。
+- `description`（必填，最多 1000 字）：写清做什么、什么时候该用，代理靠它挑工具，用英文写效果最好。`title` 是设置里显示的名字，字符串或分语言。
+- `inputSchema`：参数的 JSON Schema，`type` 必须是 `"object"`，转成 JSON 后最多 16000 字；不写就是没有参数。代理什么都可能传，处理函数里自己检查。
+- `readOnly: true` 表示只读不改，代理可以不问用户就调。
+- 处理函数收到参数对象，返回字符串就原样交给代理，返回别的值转成 JSON，什么都不返回是「Done.」，最多 10 万字。抛出错误时代理收到一次失败的调用和错误信息。一次调用最多 120 秒。
+- `tool()` 返回撤销函数；插件停用时它注册的工具自动撤掉。代理一般只在启动时读一次工具列表，所以运行中新注册的工具要等代理重开才看得到。
+- 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
+- 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。

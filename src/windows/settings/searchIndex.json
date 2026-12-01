@@ -3231,7 +3231,7 @@
         "title": "Local models",
         "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "translation",
@@ -3256,7 +3256,7 @@
         "title": "This model can see pictures",
         "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "translation",
@@ -3281,7 +3281,7 @@
         "title": "Quick ask on the island",
         "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "translation",
@@ -3295,7 +3295,7 @@
         "title": "Selection actions",
         "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "clipboard",
@@ -3989,7 +3989,7 @@
         "title": "Show Ask AI on the selection toolbar",
         "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "screenshot",
@@ -4444,7 +4444,7 @@
         "title": "Show on the island",
         "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "messages",
@@ -4821,7 +4821,7 @@
         "title": "Spent so far",
         "description": "No price for these models, so they are left out: gpt-9-preview"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "agentRings",
@@ -4835,7 +4835,7 @@
         "title": "Daily budget",
         "description": "Alert once on the island when today's spend goes over; 0 turns it off"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "agentRings",
@@ -4849,7 +4849,7 @@
         "title": "Weekly budget",
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "agentRings",
@@ -5452,7 +5452,7 @@
         "title": "Allow live activities",
         "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "generalApi",
@@ -5464,7 +5464,7 @@
         "group": "For AI tools (MCP)",
         "title": "fuyu command"
       },
-      "since": "next"
+      "since": "0.3.15-beta.3"
     },
     {
       "page": "about",
