@@ -13,6 +13,7 @@ export const RUST_METHODS = Object.freeze([
   "clipboard.pasteText",
   "fileShelf.add",
   "fileShelf.list",
+  "lyrics.lookup",
   "media.next",
   "media.nowPlaying",
   "media.playPause",

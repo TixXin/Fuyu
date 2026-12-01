@@ -2,6 +2,7 @@ mod amll;
 mod apple_token;
 mod applemusic;
 mod found;
+mod host;
 mod inflink;
 mod krc;
 mod kugou;
@@ -44,7 +45,9 @@ const APPLE_SOURCE: &str = "apple-music";
 const APPLE_TOKEN_EVENT: &str = "apple-music-token-changed";
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, ts(rename = "LyricsLookupQuery"))]
 pub struct LyricsQuery {
     title: String,
     #[serde(default)]
@@ -52,6 +55,7 @@ pub struct LyricsQuery {
     #[serde(default)]
     album: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(type = "number"))]
     duration_ms: i64,
     #[serde(default)]
     folder: String,
@@ -64,10 +68,12 @@ pub struct LyricsQuery {
     #[serde(default)]
     source_app: Option<String>,
     #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
     apple_music: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Lyrics {
     source: &'static str,
@@ -243,6 +249,10 @@ async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<
 
 #[tauri::command]
 pub async fn get_lyrics(app: AppHandle, query: LyricsQuery) -> Result<Option<Lyrics>, String> {
+    find_lyrics(query, crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())).await
+}
+
+async fn find_lyrics(query: LyricsQuery, home: Result<PathBuf, String>) -> Result<Option<Lyrics>, String> {
     if query.title.trim().is_empty() {
         return Ok(None);
     }
@@ -266,7 +276,7 @@ pub async fn get_lyrics(app: AppHandle, query: LyricsQuery) -> Result<Option<Lyr
     if !query.online {
         return Ok(None);
     }
-    let cache_dir = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?.join(CACHE_DIR_NAME);
+    let cache_dir = home?.join(CACHE_DIR_NAME);
     let apple_token = if apple_wanted(&query) { apple_token::read().ok().flatten() } else { None };
     let key = lyrics_cache_key(&query, apple_token.is_some());
     let answer = match read_cache(&cache_dir, &key, now_secs()) {
