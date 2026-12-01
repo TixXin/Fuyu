@@ -8,6 +8,7 @@ import { isMacOS } from "../../../lib/platform";
 import { shortcutLabel } from "../../../lib/shortcut/shortcut";
 import { APPROVAL_HOTKEYS } from "./api";
 import { approvalLabel } from "./approvalLabel";
+import { AgentAskCallers } from "../asks/AgentAskCallers";
 import { useAgentApprovalSettings } from "./useAgentApprovalSettings";
 
 export function AgentApprovalSettings() {
@@ -30,6 +31,7 @@ export function AgentApprovalSettings() {
           />
         )}
       </SettingsGroup>
+      <AgentAskCallers />
       <SettingsGroup title={shortcutsText.approvalTitle} footer={<SettingsFootnote text={shortcutsText.approvalHint} />}>
         {APPROVAL_HOTKEYS.map(({ action, shortcut }) => (
           <SettingsRow

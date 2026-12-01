@@ -10,6 +10,8 @@ import {
   type AgentQuestionAnswers,
   type AgentApprovalRequest,
 } from "./api";
+import { closeAgentAsk, answerAgentAsk, getAgentAsks, listenAgentAsks } from "../asks/api";
+import { askProvider, replyOf, type AgentAsk } from "../asks/askModel";
 
 const DEFAULT_CARD_HEIGHT = 148;
 
@@ -41,8 +43,29 @@ function report(error: unknown) {
   console.error("Failed to answer an agent permission request", error);
 }
 
+function askRequest(ask: AgentAsk): AgentApprovalRequest {
+  return {
+    id: -ask.id,
+    kind: "question",
+    agent: askProvider(ask.source) ?? "claudeCode",
+    sessionId: "",
+    cwd: ask.cwd,
+    toolName: "ask_user",
+    toolInput: null,
+    permissionSuggestions: null,
+    receivedAt: ask.askedAt,
+    ask,
+  };
+}
+
+function settleAsk(ask: AgentAsk, decision: AgentApprovalDecision, answers?: AgentQuestionAnswers) {
+  const done = decision === "answer" ? answerAgentAsk(ask.id, replyOf(answers)) : closeAgentAsk(ask.id, decision === "deny");
+  void done.catch(report);
+}
+
 export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
   const [queue, setQueue] = useState<AgentApprovalRequest[]>([]);
+  const [asks, setAsks] = useState<AgentAsk[]>([]);
   const [cardHeight, setCardHeight] = useState(DEFAULT_CARD_HEIGHT);
   const openedRef = useRef(false);
   const latest = useRef({ enabled, whenInFront, isOpenOnAgents, onOpen, onClose });
@@ -85,6 +108,23 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
   }, [drop]);
 
   useEffect(() => {
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void listenAgentAsks(setAsks)
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch(report);
+    void getAgentAsks()
+      .then((pending) => {
+        if (!cancelled) setAsks(pending);
+      })
+      .catch(report);
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, []);
+
+  useEffect(() => {
     void setAgentApprovalEnabled(enabled).catch(report);
   }, [enabled]);
 
@@ -94,7 +134,8 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
     setQueue([]);
   }, [enabled, queue]);
 
-  const current = queue[0] ?? null;
+  const pending = useMemo(() => [...queue, ...asks.map(askRequest)], [queue, asks]);
+  const current = pending[0] ?? null;
   const currentId = current?.id ?? null;
   useEffect(() => {
     if (currentId === null) {
@@ -123,6 +164,12 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
   const decide = useCallback(
     (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers) => {
       if (!current) return;
+      const { ask } = current;
+      if (ask) {
+        setAsks((items) => items.filter((item) => item.id !== ask.id));
+        settleAsk(ask, decision, answers);
+        return;
+      }
       drop(current.id);
       void decideAgentApproval(current.id, decision, undefined, answers).catch(report);
     },
@@ -130,7 +177,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
   );
 
   return useMemo(
-    () => ({ current, queued: Math.max(0, queue.length - 1), decide, cardHeight, measure: setCardHeight }),
-    [current, queue.length, decide, cardHeight],
+    () => ({ current, queued: Math.max(0, pending.length - 1), decide, cardHeight, measure: setCardHeight }),
+    [current, pending.length, decide, cardHeight],
   );
 }

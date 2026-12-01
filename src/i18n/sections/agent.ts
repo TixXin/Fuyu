@@ -196,6 +196,19 @@ export type AgentText = {
     other: string;
     submit: string;
   };
+  ask: {
+    consent: (name: string, place: string | null) => string;
+    consentHint: string;
+    allowOnce: string;
+    allowAlways: string;
+    deny: string;
+    yes: string;
+    no: string;
+    later: string;
+    laterHint: string;
+    reply: string;
+    send: string;
+  };
   quota: {
     low: (agent: string, window: string, used: number) => string;
     reset: (agent: string, window: string) => string;
@@ -410,6 +423,19 @@ export const zhCN: AgentText = {
     label: "在问你",
     other: "其他回答…",
     submit: "提交",
+  },
+  ask: {
+    consent: (name, place) => (place ? `允许 ${name} 在 ${place} 里向你提问吗？` : `允许 ${name} 向你提问吗？`),
+    consentHint: "它通过 MCP 等你在岛上回答。总是允许的可以在 设置 → AI Agent → 在岛上审批 里撤销。",
+    allowOnce: "允许这一次",
+    allowAlways: "总是允许",
+    deny: "拒绝",
+    yes: "是",
+    no: "否",
+    later: "稍后",
+    laterHint: "先不答，它会收到「没有回答」",
+    reply: "写一句回复…",
+    send: "发送",
   },
   quota: {
     low: (agent, window, used) => `${agent} ${window}额度已用 ${used}%`,
@@ -629,6 +655,19 @@ export const en: AgentText = {
     label: "Asks you",
     other: "Something else…",
     submit: "Submit",
+  },
+  ask: {
+    consent: (name, place) => (place ? `Let ${name} ask you questions in ${place}?` : `Let ${name} ask you questions?`),
+    consentHint: "It waits for your answer on the island through MCP. Callers you always allow can be revoked in Settings → AI Agent → Approve on the island.",
+    allowOnce: "Allow once",
+    allowAlways: "Always allow",
+    deny: "Deny",
+    yes: "Yes",
+    no: "No",
+    later: "Later",
+    laterHint: "Skip for now; it is told nobody answered",
+    reply: "Write a reply…",
+    send: "Send",
   },
   quota: {
     low: (agent, window, used) => `${agent} ${window} usage at ${used}%`,

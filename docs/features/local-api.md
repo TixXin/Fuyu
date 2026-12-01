@@ -61,10 +61,11 @@
 | PUT | `/v1/activities/{id}` | `{ "source": "ci", "title": "...", "progress"?: 0.4, "state"?: "running", "buttons"?: [...] , ... }` | 新建或更新一个活动，回 `{ activity, created }`。**默认关**，要打开「允许实时活动」 |
 | DELETE | `/v1/activities/{id}` | — | 结束并移除，回 `{ removed, state }` |
 | GET | `/v1/activities/{id}/wait?timeout=60` | — | 挂着等用户点按钮（最长 300 秒），回 `{ event: "pressed", button }`、`{ event: "ended", state }` 或 `{ event: "timeout", state }` |
+| POST | `/v1/ask` | `{ "source": "mcp-claude-code", "title": "...", "name"?: "...", "cwd"?: "...", "body"?: "...", "options"?: [{ "id", "label" }], "allowText"?: true, "timeoutSeconds"?: 300 }` | 在岛上问用户一个问题，挂着等答完，回 `{ status: "answered", option, text }` 或 `{ status: "unanswered" }`；用户不允许这个调用方提问时 403。见下文「向用户提问」 |
 
 待办对象的格式为 `{ id, title, completed, createdAt, project? }`；`project` 是待办所属的项目（2026-11-12 起，issue #44），没有项目时不出现这个字段，接口和插件新建的待办不带项目。标题不能为空，最长 500 个字符。
 
-状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息、未允许实时活动），`404` 路径、待办或活动不存在，`405` 方法不对，`409` 活动属于别的来源，`413` 请求体太大，`429` 弹消息或活动更新太频繁、来源或活动太多、同时等待的请求太多，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
+状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息、未允许实时活动、用户不允许这个调用方提问），`404` 路径、待办或活动不存在，`405` 方法不对，`409` 活动属于别的来源，`413` 请求体太大，`429` 弹消息或活动更新太频繁、来源或活动太多、同时等待的请求太多、岛上排队的提问满了，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
 
 ### 功能关着时
 
@@ -215,6 +216,16 @@ esac
 
 编译、下载、CI 三个完整的接入脚本见 [live-activity-examples.md](live-activity-examples.md)。
 
+## 向用户提问
+
+`POST /v1/ask`（2026-12-01 起，C190.4）让代理在岛上问用户一个问题，并**挂着等**用户答完再返回，用户不用切回终端。它主要给 MCP 的 `ask_user` 工具用（见下一节），任何拿到令牌的脚本也能直接调。
+
+- **字段**：`source`（必填，规则同弹消息）、`title`（必填，问题，200 字以内）、`name`（显示名，40 字以内，默认同 `source`）、`cwd`（调用方的工作目录，1024 字以内）、`body`（说明，1000 字以内）、`options`（2–4 个 `{ id, label }`，id 是 1–32 个小写字母、数字、`-`、`_`，不能重复；不给就是「是 / 否」，id 为 `yes` / `no`）、`allowText`（允许用户写一句回复，最多 2000 字）、`timeoutSeconds`（1–600，默认 300）。多余的字段回 400。
+- **返回**：`{ status: "answered", option, text }`：`option` 是选中的 id 或 `null`，`text` 是写的回复或 `null`；`{ status: "unanswered" }`：到点没答，或用户点了「稍后」。**超时从不替用户选任何选项**。
+- **首次允许**：调用方按「`source` + `cwd`」区分。岛上第一次看到这个调用方时，卡片先问「允许 X 在 <项目> 里向你提问吗」：「允许这一次」只放行这个问题；「总是允许」记进 `localStorage` 的 `fuyu-agent-ask-callers`，以后直接出问题，在 设置 → AI Agent → 在岛上审批 的「可以向你提问的代理」里能逐个撤销；「拒绝」让接口回 403（`The user did not allow X to ask questions here.`），不记住，下次照样再问。
+- **卡片**：和阶段 1 的提问卡同一套外观，排在 Agent 审批之后、一次一张，卡上写「还有 N 个」；自动展开到 Agent 页、打字时推迟、处理完收起都和审批一样。前台正在看的会话、「在岛上审批」关着、免打扰、游戏模式下**照样弹**：是代理主动在等。
+- **限制**：岛上最多排 8 个，满了回 429；AI Agent 内置插件关着时回 503（问题没地方显示）；关掉本机接口时排着的提问都按「没答」返回。
+
 ## 给 AI 工具用：MCP
 
 浮屿的安装包里带一个小命令 `fuyu`（2026-12-01 起，C190.3），`fuyu mcp` 是一个走标准输入输出的 MCP 服务器：Claude Code、Codex、Cursor 这类 AI 代理把它拉起来，每调一次工具它就向本机接口发一次请求。它没有自己的权限：本机接口关着（默认）就什么都做不了，令牌、「允许修改」「允许弹消息」、剪贴板的「允许本地接口读取历史」、限频和来源静音全照上面的规矩来。
@@ -252,11 +263,13 @@ esac
 | `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
 | `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
 | `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+| `ask_user` | `question`（必填，200 字以内）、`detail`（1000 字以内）、`options`（2–4 个 `{ id, label }`，不给就是「是 / 否」，id 为 `yes` / `no`）、`allowText`、`timeoutSeconds`（1–600，默认 300） | `POST /v1/ask` | AI Agent 内置插件开着；第一次由用户在岛上允许 |
 | `activity` | `action`（必填：`start` / `update` / `end` / `wait` / `remove`）、`id`（必填）、`title`、`body`、`progress`、`state`、`icon`、`buttons`、`timeoutSeconds`（`wait` 用，1–300，默认 60） | `PUT` / `DELETE /v1/activities/{id}`、`GET /v1/activities/{id}/wait` | 允许实时活动 |
 
 - `notify` 的来源是 `mcp-<代理报的名字>`（例如 `mcp-claude-code`），显示名用代理报的标题，所以「消息来源」里每个代理各一行，可以分开静音。被静音或免打扰时工具照样成功，但会明说「收到了、没弹出」。
 - 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
 - `activity`（2026-12-01 起，C190.2）的来源和显示名同 `notify`；`end` 默认 `success`、进度拉满、按钮清掉；`wait` 回「用户点了某个按钮」「活动已结束」或「没等到」，代理可以据此决定下一步（比如问用户要不要部署）。
+- `ask_user`（2026-12-01 起，C190.4）带上 `fuyu mcp` 所在的工作目录，用户选了什么就原样告诉代理（「选了 X（id x）」「写了：…」）；没答就说「没人回答，什么都没选，自己决定，别当成同意」，**从不替用户选**。为了不被 Codex 默认 60 秒的工具超时掐断（`activity` 的 `wait` 最长 300 秒也一样），一键配置给 Codex 写上 `tool_timeout_sec = 630`（已经配过的显示「指向别处」，点「更新」换成新的）。
 - 插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
 
 `fuyu health` 查本机接口通不通：打印 `/v1/health` 的结果，失败时打印原因并以 1 退出。端口和令牌每次调用都从 `local-api.json` 重新读，岛换了端口或重新生成令牌也不用改代理的配置。找配置文件的顺序：`--config <路径>`、环境变量 `FUYU_HOME`、程序旁边（或上一层）有 `fuyu-portable.txt` 时的 `data` 文件夹、系统数据目录（Windows `%APPDATA%\com.tixxin.fuyu`，Mac `~/Library/Application Support/com.tixxin.fuyu`；数据目录换到别处时岛会在这里留一份）、`~/.fuyu`。开发版写进配置的会带 `--config`，指向开发版自己的文件。

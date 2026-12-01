@@ -2,6 +2,7 @@ mod activity;
 mod activity_cli;
 mod activity_tool;
 mod api;
+mod ask_tool;
 mod config;
 mod http;
 mod mcp;

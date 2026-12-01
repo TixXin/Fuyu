@@ -176,10 +176,12 @@ fn state_json(path: &Path, server: Option<&McpServer>) -> McpState {
     }
 }
 
+const CODEX_TOOL_TIMEOUT_SECS: u64 = 630;
+
 pub(super) fn codex_block(server: &McpServer) -> String {
     let args: Vec<String> = server.args.iter().map(|arg| toml_basic_string(arg)).collect();
     format!(
-        "{CODEX_BLOCK_BEGIN}\n[mcp_servers.{SERVER_NAME}]\ncommand = {}\nargs = [{}]\n{CODEX_BLOCK_END}\n",
+        "{CODEX_BLOCK_BEGIN}\n[mcp_servers.{SERVER_NAME}]\ncommand = {}\nargs = [{}]\ntool_timeout_sec = {CODEX_TOOL_TIMEOUT_SECS}\n{CODEX_BLOCK_END}\n",
         toml_basic_string(&server.command),
         args.join(", ")
     )

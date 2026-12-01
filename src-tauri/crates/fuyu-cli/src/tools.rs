@@ -109,6 +109,7 @@ pub fn list() -> Value {
     ]);
     if let Some(list) = tools.as_array_mut() {
         list.push(crate::activity_tool::schema());
+        list.push(crate::ask_tool::schema());
     }
     tools
 }
@@ -215,6 +216,9 @@ fn clipboard_answer(args: &Map<String, Value>, data: &Value) -> String {
 pub fn call(client: &Client, name: &str, args: &Map<String, Value>, caller: &Caller) -> Result<String, ToolError> {
     if name == "activity" {
         return crate::activity_tool::call(client, args, caller);
+    }
+    if name == crate::ask_tool::NAME {
+        return crate::ask_tool::call(client, args, caller);
     }
     let request = request_for(name, args, caller)?;
     let data = client.call(request.method, &request.path, request.body.as_ref(), request.needs).map_err(ToolError::Failed)?;

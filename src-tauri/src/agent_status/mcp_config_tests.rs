@@ -78,7 +78,7 @@ fn codex_block_is_appended_once_and_removed_cleanly() {
     let installed = installed_codex(original, &server());
     assert!(installed.starts_with(original.trim_end()));
     assert!(installed.ends_with(
-        "# BEGIN Fuyu MCP\n[mcp_servers.fuyu]\ncommand = \"C:\\\\Program Files\\\\Fuyu\\\\bin\\\\fuyu.exe\"\nargs = [\"mcp\"]\n# END Fuyu MCP\n"
+        "# BEGIN Fuyu MCP\n[mcp_servers.fuyu]\ncommand = \"C:\\\\Program Files\\\\Fuyu\\\\bin\\\\fuyu.exe\"\nargs = [\"mcp\"]\ntool_timeout_sec = 630\n# END Fuyu MCP\n"
     ));
     assert_eq!(installed_codex(&installed, &server()), installed);
     assert_eq!(state_codex(&installed, Some(&server())), McpState::Installed);

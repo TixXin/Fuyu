@@ -253,6 +253,12 @@ export type SettingsAgentText = {
     hint: string;
     hintMac: string;
   };
+  askCallers: {
+    title: string;
+    hint: string;
+    anyFolder: string;
+    revoke: string;
+  };
   filters: {
     title: string;
     hint: string;
@@ -587,6 +593,12 @@ export const zhCN: SettingsAgentText = {
     hint: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 Ctrl+Alt+Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
     hintMac: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 ⌃⌥Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
   },
+  askCallers: {
+    title: "可以向你提问的代理",
+    hint: "代理通过 MCP 的 ask_user 在岛上问你问题。这里列出你点过「总是允许」的代理和目录，撤销后它下次提问时会先问你是否允许。",
+    anyFolder: "任意目录",
+    revoke: "撤销",
+  },
   filters: {
     title: "隐藏会话",
     hint: "符合任一条的会话在岛上完全不出现：Agent 页、会话数、收起条标题、提醒和音效都不算它。目录规则也隐藏它的子目录，可以用 * 代表任意字符，例如 */agy-title-* 能藏住每次换一个临时目录的脚本会话；文字规则匹配会话标题（没有标题时是第一句提示词）或最近一句提示词，不分大小写。",
@@ -920,6 +932,12 @@ export const en: SettingsAgentText = {
     whenInFrontHint: "Off, a request from a session whose terminal or editor window is in front is approved in that terminal.",
     hint: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (Ctrl+Alt+Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
     hintMac: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (⌃⌥Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
+  },
+  askCallers: {
+    title: "Agents that may ask you",
+    hint: "Agents ask you questions on the island through MCP's ask_user. These are the agents and folders you chose Always allow for; after you revoke one, its next question asks for your permission first.",
+    anyFolder: "Any folder",
+    revoke: "Revoke",
   },
   filters: {
     title: "Hide sessions",

@@ -1,0 +1,76 @@
+<body>
+  <div id="fixture">
+    <section aria-label="Agent 会话" class="agent-sessions">
+      <div aria-hidden="true" class="agent-notice-stack__notch" data-island-notch-band="">
+        <span class="agent-notice-stack__wing agent-notice-stack__wing--left">
+          <span class="agent-notice-stack__ring agent-notice-stack--tone-needs" style="--stack-icon: 16px">
+            <img alt="" aria-hidden="true" class="agent-provider-icon agent-provider-icon--claudeCode" draggable="false" height="16" src="/src/assets/brands/claude-code.png" width="16">
+          </span>
+        </span>
+        <span class="agent-notice-stack__camera"></span>
+        <span class="agent-notice-stack__wing agent-notice-stack__wing--right agent-notice-stack--tone-needs">
+          <span class="agent-notice-stack__state">
+            等你回答
+          </span>
+        </span>
+      </div>
+      <div class="agent-notice-stack agent-notice-stack--peek agent-notice-stack--notch-band">
+        <section aria-label="Claude Code · 在问你" class="agent-notice agent-notice--status agent-notice--tone-yourTurn agent-approval agent-question agent-ask" role="alertdialog">
+          <div class="agent-notice__main">
+            <span class="agent-notice__icon" style="--notice-icon: 26px">
+              <img alt="" aria-hidden="true" class="agent-provider-icon agent-provider-icon--claudeCode" draggable="false" height="26" src="/src/assets/brands/claude-code.png" width="26">
+            </span>
+            <div class="agent-notice__content">
+              <div class="agent-notice__row">
+                <span class="agent-notice__headline">
+                  等你回答
+                </span>
+              </div>
+              <span class="agent-notice__title" title="Claude Code">
+                <span class="agent-notice__title-prefix">
+                  fuyu
+                  ·
+                </span>
+                Claude Code
+              </span>
+              <div class="agent-notice__body">
+                <div class="agent-ask__consent">
+                  <p class="agent-question__text">
+                    允许 Claude Code 在 fuyu 里向你提问吗？
+                  </p>
+                  <p class="agent-ask__detail agent-ask__preview">
+                    要发布第 6 版吗？
+                  </p>
+                  <p class="agent-ask__hint">
+                    它通过 MCP 等你在岛上回答。总是允许的可以在 设置 → AI Agent → 在岛上审批 里撤销。
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="agent-notice__actions agent-notice__actions--no-keys">
+            <button aria-label="拒绝" class="agent-notice__button agent-notice__button--deny" type="button">
+              <span class="agent-notice__label">
+                拒绝
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-x agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="允许这一次" class="agent-notice__button agent-notice__button--allowOnce" type="button">
+              <span class="agent-notice__label">
+                允许这一次
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-check agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="总是允许" class="agent-notice__button agent-notice__button--allowAlways agent-notice__button--primary" type="button">
+              <span class="agent-notice__label">
+                总是允许
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-check-check agent-notice__button-icon" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+          </div>
+        </section>
+      </div>
+    </section>
+    <div id="settings"></div>
+  </div>
+</body>
