@@ -68,7 +68,7 @@ const provider = windowServices.provide(actionsV1, {
     queueMicrotask(() => provider.emit("changed", { ids: [id] }));
     return entryOf(docs.get(id)!);
   },
-  run: (params) => {
+  run: (params): ActionRunResult => {
     runs.push(params);
     const base: ActionRunResult = { runId: params.runId ?? "r", actionId: params.id, state: "done", output: null, shown: [], ai: null, error: null };
     if (params.id === "local/aisumm01" && !params.confirmed && !confirmed) {
@@ -226,7 +226,8 @@ try {
   check(trial.element.querySelector("[data-ask='confirm']")?.textContent?.includes(locale === "en" ? "Gives your text to AI" : "会把你的文字交给 AI"), "Trial: an action that needs a yes asks in the page first");
   await click(trial.element.querySelector("[data-action='confirm']"));
   await until(() => trial.element.querySelector("[data-trial='done']"), "the finished trial");
-  check(runs.at(-1)?.confirmed === true && runs.at(-1)?.trace === true && runs.at(-1)?.surface === "settings" && runs.at(-1)?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
+  const lastRun = runs[runs.length - 1];
+  check(lastRun?.confirmed === true && lastRun?.trace === true && lastRun?.surface === "settings" && lastRun?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
   check(trial.element.querySelectorAll("[data-status='ok']").length === 2 && trial.element.querySelector(".actions-trial__step pre")?.textContent === "一句话", "Each step shows its state and output");
   check(trial.element.querySelector(".actions-trial__shown") && trial.element.textContent?.includes(t.trialAiCloud), "What the island would show and where AI ran are listed");
 

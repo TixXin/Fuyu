@@ -26,7 +26,7 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const builtin = (id: string) => ({ id, kind: "builtin", enabled: true, background: [], config: {} });
 mockIPC((command) => (command === "get_builtin_plugins" ? ["actions", "clipboard", "todos"].map(builtin) : null), { shouldMockEvents: true });
 
-const doc = (id: string, zh: string, en: string, icon?: string) => ({ format: 1, id, title: { "zh-CN": zh, en }, ...(icon ? { icon } : {}), steps: [{ type: "show", text: "x" }] });
+const doc = (id: string, zh: string, en: string, icon?: string) => ({ format: 1, id, title: { "zh-CN": zh, en }, ...(icon ? { icon } : {}), steps: [{ type: "show" as const, text: "x" }] });
 const DOCS = [
   doc("local/params01", "翻译成外语", "Translate it", "languages"),
   doc("local/aifail01", "AI 总结", "Summarize with AI", "emoji:✨"),
@@ -37,7 +37,7 @@ const DOCS = [
 localStorage.setItem("fuyu-actions", JSON.stringify(DOCS.map((item) => ({ id: item.id, doc: item }))));
 
 const summary = (id: string) => ({ id, kind: "local" as const, risk: "low" as const, input: "none" as const, surfaces: ["island" as const], domains: [], plugins: [], ai: false, commands: [], secrets: [], sentences: [] });
-const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, missingSecrets: [], command: null }));
+const ENTRIES: ActionEntry[] = DOCS.map((item) => ({ id: item.id, doc: item, summary: summary(item.id), available: true, enabled: true, missingSecrets: [], command: null }));
 
 const base = (call: ActionRunParams): ActionRunResult => ({ runId: call.runId ?? "x", actionId: call.id, state: "done", output: null, shown: [], ai: null, error: null });
 const runs: ActionRunParams[] = [];
@@ -78,7 +78,7 @@ const impl = {
 const provider = windowServices.provide(actionsV1, impl as never, { owner: "actions" });
 windowServices.provide(clipboardV1, {
   history: async () => ({ items: [] }),
-  copyText: async ({ text }) => { copied.push(text); return { ok: true as const }; },
+  copyText: async ({ text }: { text: string }) => { copied.push(text); return { ok: true as const }; },
   pasteText: async () => ({ ok: true as const }),
 } as never, { owner: "clipboard" });
 windowServices.provide(todosV1, {
