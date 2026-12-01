@@ -9,6 +9,7 @@ import { ActivityLine } from "../../src/features/local-api/activities/ActivityLi
 import { ActivityNotice, ActivityNoticeActions } from "../../src/features/local-api/activities/ActivityNotice";
 import { lineActivity, noticeActivity } from "../../src/features/local-api/activities/activityModel";
 import { useLocalApiActivities } from "../../src/features/local-api/activities/useLocalApiActivities";
+import "../../src/features/screenshot/ScreenshotNotice.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -20,6 +21,8 @@ const item = (id: string, extra: Record<string, unknown> = {}) => ({
   state: "running", icon: "build", buttons: [], updatedAt: 1, ...extra,
 });
 const RETRY = [{ id: "retry", label: "重试" }, { id: "skip", label: "跳过" }];
+const LONG = "这个按钮的文字实在太长了放不下";
+const LABELS = [{ id: "log", label: "看日志" }, { id: "six", label: "六个字的按钮" }, { id: "long", label: LONG }];
 const calls: { command: string; payload: unknown }[] = [];
 mockIPC((command, payload) => {
   calls.push({ command, payload });
@@ -64,6 +67,17 @@ const lineText = () => document.querySelector(".harness-line")?.textContent ?? "
 const noticeText = () => document.querySelector(".harness-notice")?.textContent ?? "";
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".harness-notice button")].find((node) => node.textContent === label) ?? null;
 const click = (label: string) => act(async () => { button(label)!.click(); });
+const fits = (label: string) => {
+  const node = button(label);
+  return node !== null && node.scrollWidth <= node.clientWidth;
+};
+const ellipsized = (label: string) => {
+  const node = button(label);
+  if (!node) return false;
+  const style = getComputedStyle(node);
+  return node.getBoundingClientRect().width <= 96 && node.scrollWidth > node.clientWidth && style.textOverflow === "ellipsis" && !style.display.includes("grid");
+};
+const widths = () => [...document.querySelectorAll<HTMLButtonElement>(".harness-notice button")].map((node) => `${node.textContent} ${node.clientWidth}/${node.scrollWidth}`).join(", ");
 const send = (activities: unknown[]) => act(async () => { await emit("local-api-activities", { activities }); });
 const barClipped = () => {
   const bar = document.querySelector(".harness-line .local-api-activity-line__bar");
@@ -105,6 +119,10 @@ async function runChecks() {
 
     await send([item("main", { state: "success", progress: 1, buttons: RETRY, updatedAt: 10 })]);
     check(lineText().includes("100%") && !noticeText(), `A finished activity stays on the line but drops its notice and buttons (${noticeText()})`);
+
+    await send([item("labels", { buttons: LABELS, updatedAt: 11 })]);
+    check(fits("看日志") && fits("六个字的按钮"), `Buttons of up to six characters show in full, even with the screenshot notice styles loaded after them (${widths()})`);
+    check(ellipsized(LONG), `A longer button label stops at 96px with an ellipsis (${widths()})`);
 
     await send([]);
     check(!lineText() && !noticeText(), "When the list is empty nothing is shown");
