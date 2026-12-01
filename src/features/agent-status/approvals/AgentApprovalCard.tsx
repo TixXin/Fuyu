@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Check, CheckCheck, SquareTerminal, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
@@ -11,6 +11,7 @@ import { APPROVAL_HOTKEYS, type AgentApprovalDecision } from "./api";
 import type { AgentApprovals } from "./useAgentApprovals";
 import { useApprovalCard } from "./useApprovalCard";
 import { alwaysAllowRule, approvalPreview } from "./preview";
+import { ApprovalPreview } from "./ApprovalPreview";
 import "./AgentApprovalCard.css";
 
 export { APPROVAL_ARM_MS } from "./useApprovalCard";
@@ -97,16 +98,12 @@ export function AgentApprovalCard({
       body={
         <>
           {preview.note && <p className="agent-approval__note">{preview.note}</p>}
-          <button
-            className={`agent-approval__preview agent-approval__preview--${preview.kind}${expanded ? " agent-approval__preview--expanded" : ""}`}
-            type="button"
-            aria-expanded={expanded}
-            title={expanded ? labels.collapse : labels.expand}
-            style={{ "--notice-command-lines": approvalCommandLines(options.commandLines) } as CSSProperties}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {preview.text}
-          </button>
+          <ApprovalPreview
+            toolInput={request.toolInput}
+            expanded={expanded}
+            onToggle={() => setExpanded((value) => !value)}
+            lines={approvalCommandLines(options.commandLines)}
+          />
         </>
       }
       actions={<NoticeActions actions={actions} order={options.buttonOrder} showKeys={options.showKeys} />}

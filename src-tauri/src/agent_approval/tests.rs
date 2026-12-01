@@ -689,3 +689,21 @@ fn a_development_build_announces_its_own_endpoint_beside_the_release_file_and_ta
     assert_eq!(std::fs::read_to_string(&release).unwrap(), r#"{"port":56439,"token":"release"}"#);
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+fn no_answer_from_the_island_never_lets_a_tool_run() {
+    use super::decision::{permission_response, AGENTS};
+    let suggestions = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash" }], "behavior": "allow", "destination": "session" }]);
+    for agent in AGENTS {
+        for decision in [None, Some(Decision::Terminal), Some(Decision::Answer)] {
+            for suggested in [None, Some(&suggestions)] {
+                let reply = permission_response(agent, decision, Some("x"), suggested);
+                let text = serde_json::from_str::<Value>(&reply).unwrap().to_string();
+                for granted in ["\"allow\"", "\"once\"", "\"always\"", "allowed"] {
+                    assert!(!text.contains(granted), "{agent:?} {decision:?} -> {reply}");
+                }
+            }
+        }
+    }
+    assert_eq!(question_response(None, &json!({ "questions": [] })), "{}");
+}

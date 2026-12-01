@@ -183,6 +183,11 @@ export type AgentText = {
     terminalHint: string;
     toCursor: string;
     toCursorHint: string;
+    copy: string;
+    copied: string;
+    files: (name: string, count: number) => string;
+    diffStat: (added: number, removed: number) => string;
+    diffMore: (count: number) => string;
   };
   question: {
     label: string;
@@ -388,6 +393,11 @@ export const zhCN: AgentText = {
     terminalHint: "交回终端处理，并切换到它的窗口",
     toCursor: "去 Cursor",
     toCursorHint: "Cursor 里也会弹出确认，在那里点运行或跳过",
+    copy: "复制",
+    copied: "已复制",
+    files: (name, count) => `${name} 等 ${count} 个文件`,
+    diffStat: (added, removed) => `新增 ${added} 行，删除 ${removed} 行`,
+    diffMore: (count) => `还有 ${count} 行，复制可拿到全部`,
   },
   question: {
     label: "在问你",
@@ -597,6 +607,11 @@ export const en: AgentText = {
     terminalHint: "Hand it back to the terminal and switch to its window",
     toCursor: "Open Cursor",
     toCursorHint: "Cursor also prompts; run or skip it there",
+    copy: "Copy",
+    copied: "Copied",
+    files: (name, count) => `${name} and ${count - 1} more`,
+    diffStat: (added, removed) => `${added} added, ${removed} removed`,
+    diffMore: (count) => `${count} more lines — copy to get them all`,
   },
   question: {
     label: "Asks you",

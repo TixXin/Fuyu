@@ -34,7 +34,7 @@ pub enum Kind {
 pub(super) const QUESTION_PATH: &str = "/claude/ask-user-question";
 pub(super) const ACTIVITY_PATH: &str = "/claude/activity";
 
-const AGENTS: [Agent; 16] = [
+pub(super) const AGENTS: [Agent; 16] = [
     Agent::ClaudeCode,
     Agent::Codex,
     Agent::Workbuddy,
