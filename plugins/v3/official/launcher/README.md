@@ -18,7 +18,7 @@
 
 插件带两个命令：「打开应用启动台」（展开岛并切到这一页）和「重新扫描应用」，可以在「设置 → 插件」的插件详情里给它们设快捷键。「打开应用启动台」和「打开应用后收起岛」需要较新的浮屿，旧版本里不出现。
 
-装了带统一搜索的浮屿时，应用也会出现在统一搜索里：按统一搜索的快捷键（默认 Alt+Space），输入应用名、拼音或首字母缩写，回车打开。排除的应用不会出现。
+装了带统一搜索的浮屿时，应用也会出现在统一搜索里：按统一搜索的快捷键（默认 Ctrl+Alt+Space），输入应用名、拼音或首字母缩写，回车打开。排除的应用不会出现。
 
 刚装的应用没出现时，在设置里点「重新扫描」，或者等自动重新扫描。
 
@@ -74,7 +74,7 @@ Type a few letters on the island to open any app on your computer; the ones you 
 
 The plugin has two commands, "Open App launcher" (expands the island on this page) and "Rescan apps"; give them shortcuts in the plugin's details under Settings → Plugins. "Open App launcher" and "Collapse the island after opening an app" need a newer Fuyu and are hidden on older versions.
 
-With a Fuyu that has unified search, apps show up there too: press the unified search shortcut (Alt+Space by default), type an app's name, pinyin or initials and press Enter. Excluded apps stay out.
+With a Fuyu that has unified search, apps show up there too: press the unified search shortcut (Ctrl+Alt+Space by default), type an app's name, pinyin or initials and press Enter. Excluded apps stay out.
 
 If a newly installed app is missing, click "Rescan now" in the settings, or wait for the automatic rescan.
 

@@ -188,7 +188,7 @@ test("the search plugin lists plugin commands and third-party sources, runs them
   let opened = 0;
   service.on("open", () => void (opened += 1));
   const listed = (await commands.list({})).items.find((item) => item.pluginId === "search" && item.id === "open");
-  assert.equal(listed?.defaultKeybinding, "Alt+Space");
+  assert.equal(listed?.defaultKeybinding, "Ctrl+Alt+Space");
   await commands.run({ plugin: "search", command: "open" });
   assert.ok(await until(() => opened === 1));
 

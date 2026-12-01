@@ -4,13 +4,13 @@
 
 计算进了浮屿的统一搜索。
 
-- 在统一搜索（默认 Alt+Space）里直接输入算式或换算，如 `(3+4)*2`、`5 英尺换成米`、`100 usd to cny`，结果排在最前，回车复制数字。
+- 在统一搜索（默认 Ctrl+Alt+Space）里直接输入算式或换算，如 `(3+4)*2`、`5 英尺换成米`、`100 usd to cny`，结果排在最前，回车复制数字。
 - 汇率用的还是计算器存下的那份，过期了会在后台更新；只写一个数字或不含运算的文字时不出结果。
 - 需要带统一搜索的浮屿，旧版本里照常只有计算器页面。
 
 Calculations are now in Fuyu's unified search.
 
-- Type a sum or a conversion in the unified search (Alt+Space by default), such as `(3+4)*2`, `5 ft to m` or `100 usd to cny`; the answer comes first and Enter copies the number.
+- Type a sum or a conversion in the unified search (Ctrl+Alt+Space by default), such as `(3+4)*2`, `5 ft to m` or `100 usd to cny`; the answer comes first and Enter copies the number.
 - Exchange rates come from the calculator's saved copy and refresh in the background when old; a plain number or words without a sum give no answer.
 - Needs a Fuyu with unified search; older versions keep just the calculator page.
 

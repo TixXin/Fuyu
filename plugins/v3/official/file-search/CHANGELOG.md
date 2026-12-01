@@ -4,13 +4,13 @@
 
 文件进了浮屿的统一搜索。
 
-- 在统一搜索（默认 Alt+Space）里输入两个字以上，会一起列出最多 6 个文件和文件夹，回车打开；输入 `f 关键词` 只搜文件。
+- 在统一搜索（默认 Ctrl+Alt+Space）里输入两个字以上，会一起列出最多 6 个文件和文件夹，回车打开；输入 `f 关键词` 只搜文件。
 - 用的还是 Windows 上的 Everything、macOS 上的 Spotlight，输入停下 0.15 秒才去查，查得慢的结果会晚一点补进来。
 - 需要带统一搜索的浮屿，旧版本里照常只有文件搜索页面。
 
 Files are now in Fuyu's unified search.
 
-- Type two or more characters in the unified search (Alt+Space by default) to see up to 6 matching files and folders, and press Enter to open one; type `f <words>` to search only files.
+- Type two or more characters in the unified search (Ctrl+Alt+Space by default) to see up to 6 matching files and folders, and press Enter to open one; type `f <words>` to search only files.
 - It still uses Everything on Windows and Spotlight on macOS, waits until you pause for 0.15 s, and slow results join the list a moment later.
 - Needs a Fuyu with unified search; older versions keep just the file search page.
 
