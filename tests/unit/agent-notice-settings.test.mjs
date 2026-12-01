@@ -11,7 +11,7 @@ test("agent notice settings default to the recommended set and fall back per fie
   assert.equal(notice.agentNoticeMarkdown, true);
   assert.equal(notice.agentNoticeMeta, "hover");
   assert.equal(notice.agentNoticeScrollbar, "auto");
-  assert.equal(notice.agentNoticeYourTurnSeconds, 0);
+  assert.equal(notice.agentNoticeYourTurnSeconds, 10);
   assert.equal(notice.agentNoticeFailedSeconds, 0);
   assert.equal(notice.agentNoticeHoverHold, true);
   assert.equal(notice.agentNoticeClick, "window");

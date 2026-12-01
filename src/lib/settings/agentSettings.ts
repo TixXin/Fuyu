@@ -45,7 +45,7 @@ export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
 export const AGENT_NOTICE_MESSAGE_LINES = [4, 6, 8, 12, 0] as const;
 export const AGENT_NOTICE_COMMAND_LINES = [1, 2, 3, 5] as const;
-export const AGENT_NOTICE_YOUR_TURN_SECONDS = [0, 15, 30] as const;
+export const AGENT_NOTICE_YOUR_TURN_SECONDS = [0, 10, 15, 30] as const;
 export const AGENT_NOTICE_FAILED_SECONDS = [0, 10, 30] as const;
 export const AGENT_SESSION_HOURS = [1, 2, 6, 24] as const;
 export const AGENT_REMIND_SECONDS = [0, 30, 60, 120, 300] as const;
@@ -139,7 +139,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeMarkdown: true,
   agentNoticeMeta: "hover",
   agentNoticeScrollbar: "auto",
-  agentNoticeYourTurnSeconds: 0,
+  agentNoticeYourTurnSeconds: 10,
   agentNoticeFailedSeconds: 0,
   agentNoticeHoverHold: true,
   agentNoticeClick: "window",
