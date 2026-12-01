@@ -131,6 +131,8 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `qq-notifications-changed` | `qq_notifications/mod.rs` | `main`、`settings` |
 | `wechat-reminder-changed` | `wechat_reminders/mod.rs` | `main`、`settings` |
 | `im-sources-changed`（载荷 `{ source, snapshot, newestId, replacedId?, windowVisible }`：7 个内置聊天来源之一的快照变化，`replacedId` 表示 2 秒窗口内真实系统 Toast 合并替换了刚才的任务栏闪烁提醒，C102.2） | `im_sources/mod.rs` | `main`、`settings` |
+| `app-notices-arrived`（载荷 `{ id, appId, appName, title, body, createdAt, icon }`：勾选的应用来了一条新的 Windows 通知；`icon` 是应用图标的 `data:` 地址，读不到时是 `null`，C57） | `app_notices/windows.rs` | `main` |
+| `app-notices-changed`（载荷 `{ status, error, apps: [{ id, name, coveredBy }] }`：通知读取的状态或最近发过通知的应用变了；`coveredBy` 是已经负责这个应用的专门来源 id，比如 `feishu`，C57） | `app_notices/windows.rs` | `settings` |
 | `translation-window-opened` | `translation/mod.rs` | 广播 |
 | `translation-selection`（载荷为 `string`：「翻译选中文字」快捷键取到的文字，没有可译内容时为空字符串） | `translation/mod.rs` | 广播 |
 | `translation-island-shortcut`（翻译设为「岛内页面」时按下翻译快捷键：先唤出主窗口，再让它切换翻译页） | `translation/mod.rs` | 广播 |
@@ -477,6 +479,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | 插件审核器认旧数据目录 | `packages/plugin-review/src/scan.mjs` | 查插件有没有偷读本应用数据时漏掉旧目录；建议一直留 |
 
 - 大写锁定提示（C173，2026-11-22）：新内置插件 `caps-lock`（默认关，`background: ["watcher"]`，配置键 `mode`：`flash` / `badge` / `both`，默认 `both`；`offAlert`、`badgeClick`：布尔，默认都是 `true`）；新命令 `get_caps_lock_state`（无参数，返回布尔）、`turn_off_caps_lock`（无参数，返回布尔，关掉了或本来就关着是 `true`）；事件 `caps-lock-changed`（发给主窗口，载荷 `{ on, source }`，`source` 是 `key` 或 `wake`：两次读数间隔 2 秒以上时算睡眠回来，岛上不弹，只更新角标）；`island.alert/v1` 多内置提示 `caps-lock`（`order` 5，排在设备提示前面）；`island.collapsed/v1` 多内置收起项 `caps-lock`（大写开着、提示方式不是「只一闪」时才画；不在默认顺序里，没存过位置时放在右侧，`fuyu-collapsed-items` 格式不变）。
+- 其他应用的通知（C57，2026-12-01）：新内置插件 `app-notices`（默认关，`background: ["listener"]`，只在 Windows 上有用）；配置键 `apps`：字符串，内容是 JSON 数组 `[{ id, name }]`（`id` 是应用的 AUMID，最多 50 个，重复的和带控制字符、双引号的丢掉），经 `set_builtin_plugin_config` 写。它是 `toast_notifications` 的一个来源（`app-notices`），同一个应用已经由开着的专门来源（QQ、飞书等）负责时让给专门来源。新命令 `get_app_notices_state`（无参数，返回 `{ status, error, apps }`）、`request_app_notices_access`（返回 `allowed` / `denied` / `unspecified`）、`open_app_notices_settings(access)`、`open_notice_app(id)`（只认勾选过或最近发过通知的应用）；Mac 上都回 `platform.unsupported`。新错误码 `toast.requestAccessStart`、`toast.requestAccess`、`toast.accessFailed`、`toast.openSettings`、`appNotices.unknownApp`、`appNotices.open`。岛上的横幅走 `island-notices/v1`（`pluginId` 是 `app-notices`，按钮的 `id` 是 `open:<AUMID>`）。通知内容不落盘。
 还用着旧名、但不属于上表的（不要当成漏改）：
 
 - 第 2 版插件系统里的旧名（内置插件 id `focusd.*`、`FOCUSD_PLUGIN_*`、`focusd-plugin.json`、`--focusd-*`、`*.plugin.focusd.invalid`、示例插件 `dev.focusd.*` 等，见上面「插件改名」）：2026-11-18 随 E36.6.5、E36.6.6 删掉第 2 版时去掉。还留着的有意为之：`plugin_kernel/v2_migration.rs` 和它的测试要认 `dev.focusd.*`、`focusd.*` 和 `focusd-plugin.json` 才能帮老用户迁移；冻结的第 2 版市场文件（`plugins/index.json`、`plugins/packages/`）和包签名域串 `focusd-plugin-package/1` 旧岛屿还在读；`video/` 的宣传片素材不动。

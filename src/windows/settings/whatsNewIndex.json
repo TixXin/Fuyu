@@ -314,6 +314,18 @@
       }
     },
     {
+      "page": "messagesIm",
+      "since": "next",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island"
+      }
+    },
+    {
       "page": "generalApi",
       "since": "next",
       "zh-CN": {

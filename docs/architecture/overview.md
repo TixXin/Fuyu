@@ -30,6 +30,7 @@
 │           local_api（127.0.0.1 HTTP，内置插件 local-api）                            │
 │           mail · qq_notifications · wechat_reminders · im_sources（其他聊天软件）    │
 │           toast_notifications（系统通知的共享轮询）· translation · settings_window  │
+│           app_notices（内置插件：勾选应用的 Windows 通知弹到岛上）                   │
 │           tray_menu · onboarding_window · device_use · system_levels · device_events │
 │           system · rename_migration · taskbar_host（把窗口挂到 Win11 任务栏上）      │
 │           taskbar_lyrics（任务栏歌词条窗口的创建、显示和隐藏）                       │

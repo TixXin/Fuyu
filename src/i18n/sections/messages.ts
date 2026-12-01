@@ -68,6 +68,25 @@ export type MessageFeedText = {
   hidden: (name: string) => string;
 };
 
+export type AppNoticesText = {
+  title: string;
+  enable: string;
+  hint: string;
+  hintMac: string;
+  open: string;
+  apps: string;
+  appsHint: string;
+  empty: string;
+  notSeen: string;
+  coveredBy: (source: string) => string;
+  limit: (count: number) => string;
+  waiting: string;
+  permissionRequired: string;
+  permissionDenied: string;
+  grant: string;
+  openSettings: string;
+};
+
 export type MessagesText = {
   title: string;
   sources: string;
@@ -122,6 +141,7 @@ export type MessagesText = {
     clearAllHint: string;
   };
   feed: MessageFeedText;
+  appNotices: AppNoticesText;
 };
 
 const zhJoin = (prefix: string, name: string, suffix = "") => {
@@ -196,6 +216,24 @@ export const zhCN: MessagesText = {
     showAll: "全部消息",
     clearAll: "清除提醒",
     clearAllHint: "清除岛上的所有提醒，不打开应用；这里列出的邮件会在邮箱里标为已读，微信、QQ 等聊天应用里的消息不变",
+  },
+  appNotices: {
+    title: "其他应用的通知",
+    enable: "在岛上显示",
+    hint: "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存",
+    hintMac: "macOS 没有让别的应用读取通知的系统接口，暂不支持",
+    open: "打开",
+    apps: "要上岛的应用",
+    appsHint: "列出最近发过通知的应用，勾选后它们的新通知会弹到岛上",
+    empty: "还没读到其他应用的通知。让想要的应用发一条通知，它就会出现在这里",
+    notSeen: "这次启动后还没发过通知",
+    coveredBy: (source) => `已由「${source}」来源提醒，这里不重复弹`,
+    limit: (count) => `最多勾选 ${count} 个应用`,
+    waiting: "正在读取通知…",
+    permissionRequired: "需要允许浮屿读取 Windows 通知",
+    permissionDenied: "Windows 没有允许浮屿读取通知，请在系统设置里打开",
+    grant: "授权",
+    openSettings: "去设置",
   },
   feed: {
     noSubject: "（无主题）",
@@ -344,6 +382,24 @@ export const en: MessagesText = {
     showAll: "All messages",
     clearAll: "Clear reminders",
     clearAllHint: "Clears every reminder on the island without opening an app; the mails listed here are marked read in the mailbox, chat apps are left as they are",
+  },
+  appNotices: {
+    title: "Other apps' notifications",
+    enable: "Show on the island",
+    hint: "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved",
+    hintMac: "macOS has no system interface for reading other apps' notifications, so this isn't supported yet",
+    open: "Open",
+    apps: "Apps to show",
+    appsHint: "Apps that sent notifications recently; tick one to show its new notifications on the island",
+    empty: "No notifications from other apps yet. Let the app you want send one and it shows up here",
+    notSeen: "No notification since Fuyu started",
+    coveredBy: (source) => `Already shown by the ${source} source, so not repeated here`,
+    limit: (count) => `Tick up to ${count} apps`,
+    waiting: "Reading notifications…",
+    permissionRequired: "Fuyu needs permission to read Windows notifications",
+    permissionDenied: "Windows hasn't allowed Fuyu to read notifications; turn it on in system settings",
+    grant: "Allow",
+    openSettings: "Open settings",
   },
   feed: {
     noSubject: "(No subject)",

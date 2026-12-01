@@ -4391,6 +4391,20 @@
       }
     },
     {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示",
+        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island",
+        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
+      },
+      "since": "next"
+    },
+    {
       "page": "messages",
       "zh-CN": {
         "group": "新消息提示",

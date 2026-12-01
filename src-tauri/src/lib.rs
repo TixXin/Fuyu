@@ -2,6 +2,7 @@ mod agent_approval;
 #[cfg(target_os = "macos")]
 mod app_identity;
 mod agent_status;
+mod app_notices;
 mod bluetooth_access;
 mod calendar;
 mod caps_lock;
@@ -285,6 +286,7 @@ pub fn run() {
             if let Err(error) = im_sources::init(app.handle()) {
                 eprintln!("failed to initialize IM sources: {error}");
             }
+            app_notices::init(app.handle());
             if let Err(error) = notification_diagnostics::start(app.handle()) {
                 eprintln!("failed to initialize notification diagnostics: {error}");
             }
@@ -307,6 +309,7 @@ pub fn run() {
             wechat_reminders;
             qq_notifications;
             im_sources;
+            app_notices;
             island;
             todos;
             system;

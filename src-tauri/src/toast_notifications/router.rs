@@ -153,6 +153,13 @@ impl Dispatcher {
         self.sources.iter().any(|entry| entry.enabled)
     }
 
+    pub(crate) fn claimed_by(&self, app: &ToastApp, except: &str) -> Option<&'static str> {
+        self.sources
+            .iter()
+            .find(|entry| entry.enabled && entry.source != except && matches_any(&entry.matchers, app))
+            .map(|entry| entry.source)
+    }
+
     pub(crate) fn active_matchers(&self) -> Vec<ToastMatcher> {
         let mut matchers = Vec::new();
         for entry in &self.sources {

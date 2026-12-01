@@ -79,6 +79,14 @@ mockIPC((command, payload) => {
   }
   switch (command) {
     case "get_builtin_plugins": return mockBuiltinPlugins();
+    case "get_app_notices_state": return {
+      status: "listening",
+      error: null,
+      apps: [
+        { id: "com.squirrel.Teams.Teams", name: "Microsoft Teams", coveredBy: null },
+        { id: "com.squirrel.Feishu.Feishu", name: "飞书", coveredBy: "feishu" },
+      ],
+    };
     case "set_builtin_plugin_enabled": {
       const list = mockBuiltinPlugins();
       builtins = list.map((plugin) => (plugin.id === String(args.id) ? { ...plugin, enabled: Boolean(args.enabled) } : plugin));

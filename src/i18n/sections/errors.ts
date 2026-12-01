@@ -373,6 +373,12 @@ export type ErrorCode =
   | "toast.unavailable"
   | "toast.checkAccess"
   | "toast.read"
+  | "toast.requestAccessStart"
+  | "toast.requestAccess"
+  | "toast.accessFailed"
+  | "toast.openSettings"
+  | "appNotices.unknownApp"
+  | "appNotices.open"
   | "qq.notReady"
   | "qq.unavailable"
   | "qq.requestAccessStart"
@@ -803,6 +809,12 @@ export const zhCN: ErrorsText = {
     "toast.unavailable": "Windows 通知监听不可用。",
     "toast.checkAccess": "无法检查通知权限。",
     "toast.read": "无法读取 Windows 通知。",
+    "toast.requestAccessStart": "无法发起通知授权。",
+    "toast.requestAccess": "无法请求 Windows 通知权限。",
+    "toast.accessFailed": "Windows 通知授权失败。",
+    "toast.openSettings": "无法打开 Windows 通知设置。",
+    "appNotices.unknownApp": "这个应用不在发过通知的应用里。",
+    "appNotices.open": "无法打开这个应用。",
     "qq.notReady": "QQ 通知服务尚未就绪。",
     "qq.unavailable": "QQ 通知状态不可用。",
     "qq.requestAccessStart": "无法发起通知授权。",
@@ -1230,6 +1242,12 @@ export const en: ErrorsText = {
     "toast.unavailable": "Windows notification listener is unavailable.",
     "toast.checkAccess": "Could not check notification permission.",
     "toast.read": "Could not read Windows notifications.",
+    "toast.requestAccessStart": "Could not start the notification permission request.",
+    "toast.requestAccess": "Could not request Windows notification permission.",
+    "toast.accessFailed": "Windows notification authorization failed.",
+    "toast.openSettings": "Could not open Windows notification settings.",
+    "appNotices.unknownApp": "This app is not among the apps that sent notifications.",
+    "appNotices.open": "Could not open the app.",
     "qq.notReady": "The QQ notification service is not ready yet.",
     "qq.unavailable": "The QQ notification state is unavailable.",
     "qq.requestAccessStart": "Could not start the notification permission request.",

@@ -23,6 +23,7 @@ export type BuiltinPluginName =
   | "local-api"
   | "center-pattern"
   | "messages"
+  | "app-notices"
   | "device-events"
   | "system-levels"
   | "caps-lock"
@@ -120,6 +121,7 @@ export const zhCN: SettingsPluginHostText = {
     "local-api": "设置在 扩展 → 本机接口；转给待办、AI Agent、剪贴板的请求，那个插件关着时回 503",
     "center-pattern": "收起条中心的眼睛动画与随 Agent 状态变表情的宠物",
     messages: "QQ、微信提醒与多邮箱收信",
+    "app-notices": "勾选的其他应用发 Windows 通知时在岛上弹横幅，默认关",
     "device-events": "耳机连接断开、蓝牙低电量与插拔电源时在小岛提示",
     "system-levels": "调节音量或亮度时在收起的小岛或刘海两侧提示",
     "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
@@ -147,6 +149,7 @@ export const zhCN: SettingsPluginHostText = {
     "local-api": "本机接口",
     "center-pattern": "中心图案",
     messages: "消息",
+    "app-notices": "其他应用的通知",
     "device-events": "设备提示",
     "system-levels": "音量和亮度提示",
     "caps-lock": "大写锁定提示",
@@ -249,6 +252,7 @@ export const en: SettingsPluginHostText = {
     "local-api": "Settings under Extensions → Local API; answers 503 when target plugin is off",
     "center-pattern": "Center eye animation and pets that react to AI Agent states",
     messages: "QQ, WeChat and mail alerts",
+    "app-notices": "Shows Windows notifications from apps you tick on the island; off by default",
     "device-events": "Headphone, low battery and power alerts on the collapsed island",
     "system-levels": "Volume and brightness popups on the collapsed island or notch",
     "caps-lock": "Shows Caps Lock on or off on the island, with a badge while on",
@@ -276,6 +280,7 @@ export const en: SettingsPluginHostText = {
     "local-api": "Local API",
     "center-pattern": "Center pattern",
     messages: "Messages",
+    "app-notices": "Other apps' notifications",
     "device-events": "Device alerts",
     "system-levels": "Volume and brightness",
     "caps-lock": "Caps Lock",
