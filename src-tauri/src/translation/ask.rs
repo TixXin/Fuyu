@@ -45,7 +45,7 @@ pub struct Readiness {
     pub(super) local: bool,
 }
 
-const NOT_SET_UP: [&str; 3] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty"];
+const NOT_SET_UP: [&str; 4] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty", "translation.noModel"];
 
 #[tauri::command]
 pub fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
