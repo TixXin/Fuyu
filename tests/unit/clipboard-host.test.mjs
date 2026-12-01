@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { clipboardV1 } from "@fuyu/plugin-services";
+import { RUST_METHODS, clipboardV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { MAX_LIMIT, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../src/features/clipboard/host/index.mjs";
 import { clearClipboardActionsForTest, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../src/features/clipboard/host/actions.mjs";
@@ -21,6 +21,7 @@ after(async () => {
 });
 
 function fakeRust(methods) {
+  assert.deepEqual(Object.keys(methods).filter((method) => !RUST_METHODS.includes(method)), [], "the fake answers only methods Rust registers");
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const seen = [];
@@ -115,8 +116,8 @@ test("the window's answer and the host's answer turn into the same shape", () =>
 test("clipboard/v1 supports copyText and pasteText, and plugins can register clipboard actions that clean up on stop", async () => {
   const { host, rust, clipboard } = await open({
     "clipboard.history": () => ({ items: [NOTE] }),
-    "clipboard.copyText": () => ({}),
-    "clipboard.pasteText": () => ({}),
+    "clipboard.copyText": () => ({ ok: true }),
+    "clipboard.pasteText": () => ({ ok: true }),
   });
   assert.deepEqual(await clipboard.copyText({ text: "copied" }), { ok: true });
   assert.deepEqual(await clipboard.pasteText({ text: "pasted", enter: true }), { ok: true });

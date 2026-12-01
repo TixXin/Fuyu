@@ -674,6 +674,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
 
     let _ = CLIPBOARD_HISTORY.set(service);
     background::register(app);
+    host::init(app);
     if let Some(svc) = CLIPBOARD_HISTORY.get() {
         let _ = std::thread::Builder::new().name("clipboard-history-load".into()).spawn(move || {
             let stored_enabled = svc.ensure_loaded();
