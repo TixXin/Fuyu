@@ -58,13 +58,14 @@ export type AgentText = {
     remoteOnly: (host: string) => string;
     thisComputer: string;
     noProject: string;
+    noneWaiting: string;
     arrange: {
       label: string;
       view: string;
       sort: string;
       group: string;
       sortOptions: { status: string; recent: string; firstSeen: string };
-      groupOptions: { computer: string; project: string; none: string };
+      groupOptions: { computer: string; project: string; status: string; none: string };
     };
     views: {
       filterAll: string;
@@ -73,6 +74,7 @@ export type AgentText = {
       filterDone: string;
       filterEmpty: string;
       activeSection: (count: number) => string;
+      statusSections: { need: (count: number) => string; run: (count: number) => string; review: (count: number) => string };
       recentDone: (count: number) => string;
       expand: string;
       collapse: string;
@@ -309,13 +311,14 @@ export const zhCN: AgentText = {
     remoteOnly: (host) => `没找到连着 ${host} 的终端或编辑器窗口`,
     thisComputer: "本机",
     noProject: "未知项目",
+    noneWaiting: "没有等你的 Agent 会话",
     arrange: {
       label: "排列与布局",
       view: "布局",
       sort: "排序",
       group: "分组",
       sortOptions: { status: "状态优先", recent: "最近活动", firstSeen: "首次出现" },
-      groupOptions: { computer: "按电脑", project: "按项目", none: "不分组" },
+      groupOptions: { computer: "按电脑", project: "按项目", status: "按状态", none: "不分组" },
     },
     views: {
       filterAll: "全部",
@@ -324,6 +327,7 @@ export const zhCN: AgentText = {
       filterDone: "已完成",
       filterEmpty: "当前筛选下没有会话",
       activeSection: (count) => `进行中 · ${count}`,
+      statusSections: { need: (count) => `等你 · ${count}`, run: (count) => `运行中 · ${count}`, review: (count) => `待审阅 · ${count}` },
       recentDone: (count) => `最近完成 · ${count}`,
       expand: "展开",
       collapse: "收起",
@@ -566,13 +570,14 @@ export const en: AgentText = {
     remoteOnly: (host) => `No terminal or editor window connected to ${host}`,
     thisComputer: "This computer",
     noProject: "No project",
+    noneWaiting: "No agent session is waiting on you",
     arrange: {
       label: "Layout and arrange",
       view: "Layout",
       sort: "Sort",
       group: "Group",
       sortOptions: { status: "Status", recent: "Recent", firstSeen: "First seen" },
-      groupOptions: { computer: "Computer", project: "Project", none: "None" },
+      groupOptions: { computer: "Computer", project: "Project", status: "Status", none: "None" },
     },
     views: {
       filterAll: "All",
@@ -581,6 +586,7 @@ export const en: AgentText = {
       filterDone: "Done",
       filterEmpty: "No sessions in this filter",
       activeSection: (count) => `Active · ${count}`,
+      statusSections: { need: (count) => `Waiting on you · ${count}`, run: (count) => `Running · ${count}`, review: (count) => `To review · ${count}` },
       recentDone: (count) => `Completed · ${count}`,
       expand: "Show",
       collapse: "Hide",

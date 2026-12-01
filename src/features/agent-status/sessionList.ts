@@ -1,6 +1,7 @@
 import type { AgentSessionSummary, SessionProvider } from "./api";
 import { sessionLight, type SessionLight } from "./sessionLight.ts";
 import { sessionKey } from "./unseen.ts";
+import { statusRank } from "./statusGroups.ts";
 import type { AgentSessionGroup, AgentSessionSort } from "./agentSettings";
 import { sessionProject } from "../../lib/agent-sessions/project.ts";
 
@@ -95,15 +96,16 @@ function firstSeen(session: AgentSessionSummary) {
   return seen;
 }
 
-export function arrangeSessions(sessions: AgentSessionSummary[], sort: AgentSessionSort, group: AgentSessionGroup) {
-  const rank = (session: AgentSessionSummary) => (sort === "status" ? LIGHT_ORDER[sessionLight(session)] : 0);
+export function arrangeSessions(sessions: AgentSessionSummary[], sort: AgentSessionSort, group: AgentSessionGroup, unseen: ReadonlySet<string> = new Set()) {
+  const byLight = (session: AgentSessionSummary) => (sort === "status" ? LIGHT_ORDER[sessionLight(session)] : 0);
+  const rank = group === "status" ? (session: AgentSessionSummary) => statusRank(session, unseen.has(sessionKey(session))) * 10 + byLight(session) : byLight;
   const time = sort === "firstSeen" ? firstSeen : (session: AgentSessionSummary) => session.updatedAt;
   const sorted = [...sessions].sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
   const groups = new Map<string, { key: string; host: string | null; project: string | null; sessions: AgentSessionSummary[] }>();
   const local = JSON.stringify([null, null]);
   if (group === "computer") groups.set(local, { key: local, host: null, project: null, sessions: [] });
   for (const session of sorted) {
-    const host = group === "none" ? null : session.remoteHost ?? null;
+    const host = group === "none" || group === "status" ? null : session.remoteHost ?? null;
     const project = group === "project" ? sessionProject(session.cwd) : null;
     const key = JSON.stringify([host, project]);
     const found = groups.get(key) ?? { key, host, project, sessions: [] };

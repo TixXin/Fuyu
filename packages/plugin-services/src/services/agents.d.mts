@@ -24,6 +24,6 @@ export type AgentsMethods = {
   remoteHosts(): AgentRemoteHosts;
 };
 
-export type AgentsEvents = { changed: { count: number } };
+export type AgentsEvents = { changed: { count: number }; nextWaiting: Record<string, never> };
 
 export const agentsV1: ServiceDefinition<AgentsMethods, AgentsEvents, {}>;

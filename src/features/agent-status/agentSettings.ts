@@ -4,7 +4,7 @@ import type { LegacyIslandSettings } from "../../lib/settings/types";
 export type AgentHostDisplay = "both" | "icon" | "name" | "off";
 export type AgentSessionView = "focused" | "split" | "bento" | "projects" | "minimal";
 export type AgentSessionSort = "status" | "recent" | "firstSeen";
-export type AgentSessionGroup = "computer" | "project" | "none";
+export type AgentSessionGroup = "computer" | "project" | "status" | "none";
 export type AgentArchiveMotion = "slide" | "dissolve";
 export type AgentCardEffects = "off" | "sparkle" | "gradient" | "orbit";
 export type AgentAlertStarted = "everyTurn" | "newSession" | "off" | "hidden";
@@ -25,7 +25,7 @@ export type AgentEmptyStyle = "sleep" | "standby" | "recent" | "quota" | "tide" 
 export const AGENT_HOST_DISPLAYS: readonly AgentHostDisplay[] = ["both", "icon", "name", "off"];
 export const AGENT_SESSION_VIEWS: readonly AgentSessionView[] = ["focused", "split", "bento", "projects", "minimal"];
 export const AGENT_SESSION_SORTS: readonly AgentSessionSort[] = ["status", "recent", "firstSeen"];
-export const AGENT_SESSION_GROUPS: readonly AgentSessionGroup[] = ["computer", "project", "none"];
+export const AGENT_SESSION_GROUPS: readonly AgentSessionGroup[] = ["computer", "project", "status", "none"];
 export const AGENT_ARCHIVE_MOTIONS: readonly AgentArchiveMotion[] = ["slide", "dissolve"];
 export const AGENT_CARD_EFFECTS: readonly AgentCardEffects[] = ["off", "sparkle", "gradient", "orbit"];
 export const AGENT_ALERT_STARTED: readonly AgentAlertStarted[] = ["everyTurn", "newSession", "off", "hidden"];

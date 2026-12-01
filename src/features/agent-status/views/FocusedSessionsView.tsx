@@ -10,12 +10,22 @@ import {
   SessionProviderMark,
   SessionStatusSlot,
 } from "./SessionItemBits";
+import { statusGroupOf, type StatusGroup } from "../statusGroups";
 import type { SessionViewItem, SessionViewProps } from "./types";
 
 type FocusedFilter = "all" | "need" | "run" | "done";
+type StatusSection = Exclude<StatusGroup, "done">;
+
+const STATUS_SECTIONS: readonly StatusSection[] = ["need", "run", "review"];
+
+function statusSectionOf(item: SessionViewItem): StatusSection | null {
+  const group = statusGroupOf(item.session, item.unseen);
+  return group === "done" ? null : group;
+}
 
 export function FocusedSessionsView({
   items,
+  byStatus = false,
   hostDisplay,
   showModel,
   showActivity,
@@ -45,13 +55,19 @@ export function FocusedSessionsView({
     return true;
   });
 
+  const sectioned = byStatus && filter === "all";
   const activeItems: SessionViewItem[] = [];
   const doneItems: SessionViewItem[] = [];
+  const statusItems: Record<StatusSection, SessionViewItem[]> = { need: [], run: [], review: [] };
   let currentBucket: SessionViewItem[] = activeItems;
   for (const item of filtered) {
-    if (item.depth === 0) currentBucket = item.active ? activeItems : doneItems;
+    if (item.depth === 0) {
+      const section = sectioned ? statusSectionOf(item) : null;
+      currentBucket = section ? statusItems[section] : item.active ? activeItems : doneItems;
+    }
     currentBucket.push(item);
   }
+  const roots = (bucket: SessionViewItem[]) => bucket.filter((item) => item.depth === 0).length;
 
   const renderActive = (item: SessionViewItem) => {
     const button = (
@@ -176,6 +192,12 @@ export function FocusedSessionsView({
         ) : (
           <>
             {activeItems.map(renderActive)}
+            {STATUS_SECTIONS.filter((section) => statusItems[section].length > 0).map((section) => [
+              <li key={`section:${section}`} className="agent-focused__section" data-session-key={`section:${section}`}>
+                <span>{viewText.statusSections[section](roots(statusItems[section]))}</span>
+              </li>,
+              ...statusItems[section].map(renderActive),
+            ])}
             {doneItems.length > 0 && (
               <li className="agent-focused__section" data-session-key="section:done">
                 <span>{viewText.recentDone(doneItems.length)}</span>
