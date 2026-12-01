@@ -57,7 +57,7 @@ windowServices.provide(todosV1, {
 
 const searched: unknown[] = [];
 windowServices.provide(searchV1, {
-  open: async (params) => { searched.push(params); return { opened: true }; },
+  open: async (params) => { searched.push(params); return { opened: true as const }; },
   sources: async () => ({ sources: [] }),
   catalog: async () => ({ sources: [], items: [] }),
   query: async ({ seq }) => ({ seq, items: [], pending: [] }),
@@ -65,11 +65,11 @@ windowServices.provide(searchV1, {
 }, { owner: "search" });
 
 const askedOpen: unknown[] = [];
-windowServices.provide(askV1, { open: async (params) => { askedOpen.push(params); return { opened: true }; } }, { owner: "ask" });
+windowServices.provide(askV1, { open: async (params) => { askedOpen.push(params); return { opened: true as const }; } }, { owner: "ask" });
 
 const pluginRuns: unknown[] = [];
 windowServices.provide(textActionsV1, {
-  open: async () => ({ opened: true }),
+  open: async () => ({ opened: true as const }),
   actions: async ({ locale }) => ({
     actions: [
       { id: "shout", label: locale === "en" ? "Shout" : "喊出来", note: "全部大写", icon: "wand" },
