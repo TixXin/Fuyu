@@ -24,7 +24,7 @@ export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | 
 
 export type AgentApprovalClosed = { id: number; reason: AgentApprovalCloseReason };
 
-export type AgentApprovalDecision = "allow" | "deny" | "allowAlways" | "terminal" | "answer";
+export type AgentApprovalDecision = "allow" | "deny" | "allowAlways" | "acceptEdits" | "terminal" | "answer";
 
 export type AgentQuestionAnswers = Record<string, string>;
 

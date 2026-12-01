@@ -102,3 +102,18 @@ test("apply_patch text is read from any field Codex might put it in", async () =
   const single = editPreview({ input: "*** Begin Patch\n*** Update File: x.rs\n-a\n+b\n*** End Patch\n" });
   assert.deepEqual(single.lines, [{ sign: "-", text: "a" }, { sign: "+", text: "b" }]);
 });
+
+test("only a Claude Code ExitPlanMode permission request becomes a plan card", async () => {
+  const { isPlanRequest, planFeedback, planText, PLAN_REJECTED_MESSAGE } = await import("../../src/features/agent-status/approvals/plan.ts");
+  const base = { agent: "claudeCode", kind: "permission", toolName: "ExitPlanMode" };
+  assert.equal(isPlanRequest(base), true);
+  assert.equal(isPlanRequest({ ...base, agent: "codex" }), false);
+  assert.equal(isPlanRequest({ ...base, kind: "question" }), false);
+  assert.equal(isPlanRequest({ ...base, toolName: "Bash" }), false);
+  assert.equal(isPlanRequest({ ...base, ask: { id: "a" } }), false);
+  assert.equal(planText({ plan: "  # 计划\n1. 改岛\n" }), "# 计划\n1. 改岛");
+  assert.equal(planText({}), "");
+  assert.equal(planText(null), "");
+  assert.equal(planFeedback("  先别动数据库 "), "先别动数据库");
+  assert.equal(planFeedback("   "), PLAN_REJECTED_MESSAGE);
+});

@@ -57,3 +57,20 @@
 
 - Codex 0.169.0 的 `PermissionRequest` 在挂起等待期间仍然挡住终端审批框（与 Claude Code 2.1.319 起同时显示审批框不同），不存在「终端先点了但连接不断」的情况，不需要额外装类似 `/claude/activity` 的消卡钩子。
 - 浮屿当前的 `hookSpecificOutput.decision`（`allow` / `deny` + `message` / 空 `{}` 交回终端）和连接断开撤卡逻辑对 Codex 全部原样生效，无需改代码。
+
+### 2026-12-01 · Claude Code 2.1.333 · macOS · 计划模式（B100.1）
+
+**做法**：在临时目录里用 `--settings` 只给 `PermissionRequest` 挂一个 `matcher: "ExitPlanMode"` 的命令钩子（设 `FUYU_AGENT_STATUS=off` 让浮屿自己的钩子不动），用 `expect` 在伪终端里跑 `claude --permission-mode plan --model haiku`，让它出一个两步计划并调 `ExitPlanMode`。钩子把收到的 JSON 存下来再回结果。测试目录、计划文件和会话记录用完即删。
+
+| 测试 | 结果 |
+|---|---|
+| 交互模式下钩子会不会触发 | **会**：`hook_event_name: "PermissionRequest"`、`tool_name: "ExitPlanMode"`、`permission_mode: "plan"` |
+| `tool_input` 的字段 | `{ plan, planFilePath }`：`plan` 是 Claude Code 注入的完整 Markdown 计划，`planFilePath` 是 `~/.claude/plans/` 下的文件 |
+| `permission_suggestions` | 这次的输入里**没有**这个字段，所以「批准并自动编辑」不能靠建议规则，要自己构造 `setMode` |
+| `claude -p` 无头模式 | 钩子**没触发**，计划只写进了文件；岛上的计划卡只对交互会话有意义 |
+| 回 `allow` + `updatedInput`（原样带回 `tool_input`）+ `updatedPermissions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }]` | **生效**：不出终端的计划确认框，底栏变成 `accept edits on`，随后直接写了 `hello.txt`，没有再问 |
+
+**结论**：
+
+- 文档写明 `ExitPlanMode` 只回 `allow` 不够，必须带 `updatedInput`，所以审批端点对 Claude Code 的 `ExitPlanMode` 单独走 `plan_response`，批准时原样带回 `tool_input`。
+- 「批准并自动编辑」用 `setMode` 切到 `acceptEdits` 实测可用。只回 `allow` 之后是什么模式、`deny` 的 `message` 会不会让 Claude 接着改计划，这次没测到（第一次探测在结果出来前就停了），文档只说 `message` 会告诉 Claude 为什么被拒。

@@ -6,6 +6,8 @@ import type { AgentNoticeNotch, AgentNoticeStack as NoticeStackMode } from "../a
 import type { AgentNoticeOptions } from "../notice/noticeOptions";
 import { AgentApprovalCard } from "./AgentApprovalCard";
 import { AgentQuestionCard } from "./AgentQuestionCard";
+import { AgentPlanCard } from "./AgentPlanCard";
+import { isPlanRequest } from "./plan";
 import { AgentAskCard } from "../asks/AgentAskCard";
 import { askProvider } from "../asks/askModel";
 import type { AgentApprovals } from "./useAgentApprovals";
@@ -37,6 +39,8 @@ export function AgentApprovalNotice({
           <AgentAskCard approvals={approvals} ask={request.ask} options={notice} statusInBand={statusInBand} />
         ) : request.kind === "question" ? (
           <AgentQuestionCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
+        ) : isPlanRequest(request) ? (
+          <AgentPlanCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
         ) : (
           <AgentApprovalCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
         )}

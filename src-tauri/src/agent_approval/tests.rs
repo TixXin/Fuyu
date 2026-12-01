@@ -707,3 +707,53 @@ fn no_answer_from_the_island_never_lets_a_tool_run() {
     }
     assert_eq!(question_response(None, &json!({ "questions": [] })), "{}");
 }
+
+#[test]
+fn plan_approval_can_switch_the_session_to_accept_edits_or_send_feedback_back() {
+    let accept: Value = serde_json::from_str(&hook_response(Some(Decision::AcceptEdits), None, None)).unwrap();
+    assert_eq!(accept["hookSpecificOutput"]["decision"]["behavior"], "allow");
+    assert_eq!(
+        accept["hookSpecificOutput"]["decision"]["updatedPermissions"],
+        json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }])
+    );
+    let feedback: Value = serde_json::from_str(&hook_response(Some(Decision::Deny), Some("  先别动数据库  "), None)).unwrap();
+    assert_eq!(feedback["hookSpecificOutput"]["decision"], json!({ "behavior": "deny", "message": "先别动数据库" }));
+    assert_eq!(serde_json::from_value::<Decision>(json!("acceptEdits")).unwrap(), Decision::AcceptEdits);
+
+    use super::decision::plan_response;
+    let input = json!({ "plan": "# 计划\n1. 改岛", "planFilePath": "/tmp/plan.md" });
+    for decision in [Decision::Allow, Decision::AcceptEdits] {
+        let reply: Value = serde_json::from_str(&plan_response(Some(decision), None, &input)).unwrap();
+        assert_eq!(reply["hookSpecificOutput"]["decision"]["behavior"], "allow");
+        assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedInput"], input);
+    }
+    let rejected: Value = serde_json::from_str(&plan_response(Some(Decision::Deny), Some("先别动数据库"), &input)).unwrap();
+    assert_eq!(rejected["hookSpecificOutput"]["decision"], json!({ "behavior": "deny", "message": "先别动数据库" }));
+    assert_eq!(plan_response(None, None, &input), "{}");
+    assert_eq!(plan_response(Some(Decision::Terminal), None, &input), "{}");
+}
+
+#[test]
+fn an_approved_plan_goes_back_with_its_injected_input() {
+    let server = TestServer::start(Duration::from_secs(5));
+    let port = server.port;
+    let plan = json!({ "plan": "# 计划\n1. 改岛", "planFilePath": "/tmp/plan.md" });
+    let body = json!({
+        "session_id": "s1", "cwd": "/repo", "hook_event_name": "PermissionRequest",
+        "tool_name": "ExitPlanMode", "tool_input": plan,
+    })
+    .to_string();
+    let request = raw_request(port, "/claude/permission-request", TOKEN, "", &body);
+    let waiting = thread::spawn(move || send(port, &request));
+    let started = Instant::now();
+    while server.shared.pending().is_empty() && started.elapsed() < Duration::from_secs(3) {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let id = server.shared.pending()[0].id;
+    server.shared.decide(id, out(Decision::AcceptEdits, None)).unwrap();
+    let (status, reply) = waiting.join().unwrap();
+    assert_eq!(status, 200);
+    let reply: Value = serde_json::from_str(&reply).unwrap();
+    assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedInput"], plan);
+    assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedPermissions"][0]["mode"], "acceptEdits");
+}

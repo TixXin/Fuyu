@@ -18,7 +18,7 @@ const DEFAULT_CARD_HEIGHT = 148;
 export type AgentApprovals = {
   current: AgentApprovalRequest | null;
   queued: number;
-  decide: (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers) => void;
+  decide: (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers, message?: string) => void;
   cardHeight: number;
   measure: (height: number) => void;
   sample?: AgentSessionSummary;
@@ -162,7 +162,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
   }, [isOpenOnAgents]);
 
   const decide = useCallback(
-    (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers) => {
+    (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers, message?: string) => {
       if (!current) return;
       const { ask } = current;
       if (ask) {
@@ -171,7 +171,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
         return;
       }
       drop(current.id);
-      void decideAgentApproval(current.id, decision, undefined, answers).catch(report);
+      void decideAgentApproval(current.id, decision, message, answers).catch(report);
     },
     [current, drop],
   );

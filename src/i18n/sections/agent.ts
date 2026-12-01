@@ -190,6 +190,18 @@ export type AgentText = {
     files: (name: string, count: number) => string;
     diffStat: (added: number, removed: number) => string;
     diffMore: (count: number) => string;
+    plan: {
+      headline: string;
+      label: string;
+      approve: string;
+      acceptEdits: string;
+      acceptEditsHint: string;
+      reject: string;
+      rejectHint: string;
+      feedback: string;
+      send: string;
+      cancel: string;
+    };
   };
   question: {
     label: string;
@@ -418,6 +430,18 @@ export const zhCN: AgentText = {
     files: (name, count) => `${name} 等 ${count} 个文件`,
     diffStat: (added, removed) => `新增 ${added} 行，删除 ${removed} 行`,
     diffMore: (count) => `还有 ${count} 行，复制可拿到全部`,
+    plan: {
+      headline: "计划等你审阅",
+      label: "审阅计划",
+      approve: "批准",
+      acceptEdits: "批准并自动编辑",
+      acceptEditsHint: "批准计划，之后改文件不再逐个确认",
+      reject: "退回",
+      rejectHint: "写几句反馈，让它接着改计划",
+      feedback: "想让它怎么改？",
+      send: "发送反馈",
+      cancel: "取消",
+    },
   },
   question: {
     label: "在问你",
@@ -650,6 +674,18 @@ export const en: AgentText = {
     files: (name, count) => `${name} and ${count - 1} more`,
     diffStat: (added, removed) => `${added} added, ${removed} removed`,
     diffMore: (count) => `${count} more lines — copy to get them all`,
+    plan: {
+      headline: "Plan ready for review",
+      label: "Review the plan",
+      approve: "Approve",
+      acceptEdits: "Auto-accept edits",
+      acceptEditsHint: "Approve the plan and stop asking before each file edit",
+      reject: "Revise",
+      rejectHint: "Send feedback and let it keep planning",
+      feedback: "What should change?",
+      send: "Send feedback",
+      cancel: "Cancel",
+    },
   },
   question: {
     label: "Asks you",

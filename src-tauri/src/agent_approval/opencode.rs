@@ -223,7 +223,7 @@ pub(super) fn plugin_input(body: &[u8]) -> Result<HookInput, &'static str> {
 
 pub(super) fn plugin_response(decision: Option<Decision>, message: Option<&str>) -> String {
     match decision {
-        Some(Decision::Allow) => json!({ "reply": "once" }).to_string(),
+        Some(Decision::Allow | Decision::AcceptEdits) => json!({ "reply": "once" }).to_string(),
         Some(Decision::AllowAlways) => json!({ "reply": "always" }).to_string(),
         Some(Decision::Deny) => json!({
             "reply": "reject",
@@ -236,7 +236,7 @@ pub(super) fn plugin_response(decision: Option<Decision>, message: Option<&str>)
 
 pub(crate) fn reply(endpoint: &Endpoint, session_id: &str, request_id: &str, decision: Decision, message: Option<&str>) -> Result<(), String> {
     let body = match decision {
-        Decision::Allow | Decision::AllowAlways => json!({ "decision": "once" }),
+        Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits => json!({ "decision": "once" }),
         Decision::Deny => json!({
             "decision": "reject",
             "message": message.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(DEFAULT_DENY_MESSAGE),

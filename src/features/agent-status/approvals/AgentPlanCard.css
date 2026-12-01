@@ -1,0 +1,54 @@
+.agent-plan .agent-notice-message__text {
+  color: rgba(var(--agent-ink), 0.82);
+}
+
+.agent-plan--expanded .agent-notice-message__text,
+.agent-notice.agent-plan--expanded:hover .agent-notice-message__text,
+.agent-notice.agent-plan--expanded:focus-within .agent-notice-message__text {
+  max-height: calc(var(--notice-lines, 22) * 1.5em);
+}
+
+.agent-plan__toggle {
+  margin-top: 4px;
+  padding: 0;
+  color: rgba(var(--agent-ink), 0.6);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.agent-plan__toggle:hover {
+  color: rgba(var(--agent-ink), 0.9);
+}
+
+.agent-plan__toggle:focus-visible {
+  outline: 1px solid rgba(var(--agent-ink), 0.4);
+  border-radius: var(--radius-sm);
+}
+
+.agent-plan__feedback {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 9px;
+  resize: none;
+  color: rgba(var(--agent-ink), 0.92);
+  background: rgba(var(--agent-ink), 0.07);
+  border: 1px solid rgba(var(--agent-ink), 0.12);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.agent-plan__feedback::placeholder {
+  color: rgba(var(--agent-ink), 0.45);
+}
+
+.agent-plan__feedback:focus {
+  border-color: rgba(var(--agent-ink), 0.35);
+  outline: none;
+}
