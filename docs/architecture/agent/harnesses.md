@@ -85,7 +85,7 @@ Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成�
 
 - **Rust**：`src-tauri/src/agent_status/harness.rs` 的 `HARNESSES`。每家在自己的模块里声明一个 `HARNESS`（`codex.rs`、`claude_code.rs`、`workbuddy.rs`、`antigravity.rs`、`dsh.rs`、`opencode.rs` 等），字段是这家有的能力：`hooks`（`Hooks { install, check, uninstall }`：怎么装、怎么判断装没装、怎么无损移除浮屿受管项；本机没有这家时 `check` 返回 `absent`，`uninstall` 只清浮屿受管条目/标记块/独占插件文件而不新建空配置或改动用户的其他钩子，B73.1）、`status_light`（状态灯的标记文件，快照 `agent-status.json` 里有这一家的键）、`sessions`（不走 JSONL 扫描的会话读取，本机和远程镜像两条路都会调，`ScanRoots::local_app_dir` 为空表示在读镜像）、`remote`（SSH 远程要拉的会话文件，同时决定 `mirror_path` 白名单和 `external.rs` 收的 `agent` 字段；`checkpoint_dirs` 里的 `.json` 整份拉取，不超过 512 KB）。安装/修复、移除钩子（`uninstall_agent_status_hooks`）、Windows 卸载前清理（`cleanup_for_app_uninstall`）与重装恢复（`restore_hooks_after_reinstall`，读 `uninstalled-hooks.json`）、改名后的重装、钩子状态、快照、清除状态都遍历这份列表；命令钩子包裹脚本存在性守卫、外部 JS 插件先校验家目录存在，脚本被手动删除后静默退出 0 且不重建 `~/.fuyu`（B73）。回复标记的提示词文件在 `reply_marker.rs` 的 `PROMPT_FILES`，每家的 `prompt_files` 写在自己的模块里，测试保证它和 `HARNESSES` 一致。
 - **前端**：`src/features/agent-status/agents.ts` 的 `AGENTS` 表写每家的名称和能力，`SessionProvider`、`AgentProvider`（有状态灯的）、`RemoteProvider` 从表里推出来；图标在 `AgentProviderIcon.tsx`。设置里「显示哪些 Agent」按 `AGENT_PROVIDER_LABELS` 生成，隐藏的存在 `agentHiddenProviders`，新加一家不用加设置字段。
-- **仍按家写的**：审批的 `Agent` 枚举（`agent_approval/decision.rs`，现在有六家；加一家要加一个枚举值、`path` 的一个分支、答复格式和 `AGENTS` 一项；opencode 2.x 的审批不走钩子，由 `agent_approval/opencode.rs` 轮询后台服务、经 `external.rs` 进队列；1.x 由插件 `hooks/fuyu-opencode-plugin.js` POST 到 `/opencode/permission`；提问另有 `question_path`：Claude Code 的 `/claude/ask-user-question`，opencode 和 MiMo 插件的 `/opencode/question`、`/mimo/question`，B100.7）、Claude Code 和 Codex 的 JSONL 会话扫描（`session_scan.rs`）、`hooks/` 里的钩子脚本（running、status、approval 认五家）、远程钩子（`remote_setup.rs`，只有 Claude Code 和 Antigravity）、cc-connect 的配置（`cc_connect/config_file.rs`）、推送接管命令（`push/pushText.ts`）、用量环。
+- **仍按家写的**：审批的 `Agent` 枚举（`agent_approval/decision.rs`，现在有六家；加一家要加一个枚举值、`path` 的一个分支、答复格式和 `AGENTS` 一项；opencode 2.x 的审批不走钩子，由 `agent_approval/opencode.rs` 轮询后台服务、经 `external.rs` 进队列；1.x 由插件 `hooks/fuyu-opencode-plugin.js` POST 到 `/opencode/permission`；提问另有 `question_path`：Claude Code 的 `/claude/ask-user-question`，opencode 和 MiMo 插件的 `/opencode/question`、`/mimo/question`，ZCode 的 `/zcode/ask-user-question`，B100.7）、Claude Code 和 Codex 的 JSONL 会话扫描（`session_scan.rs`）、`hooks/` 里的钩子脚本（running、status、approval 认五家）、远程钩子（`remote_setup.rs`，只有 Claude Code 和 Antigravity）、cc-connect 的配置（`cc_connect/config_file.rs`）、推送接管命令（`push/pushText.ts`）、用量环。
 - **不按家写的提问**：MCP 工具 `ask_user`（C190.4，2026-12-01 起）让任何支持 MCP 的代理在岛上向用户提问并等答案，不用装钩子，也不进审批的 `Agent` 枚举：`fuyu mcp` 转成本机接口的 `POST /v1/ask`，岛上排在审批队列后面，用审批卡同一套外观。图标按 MCP 客户端名猜（`asks/askModel.ts` 的 `askProvider`，认不出的用通用机器人图标）。见 [local-api.md](../../features/local-api.md)「向用户提问」。
 
 接一家新代理：写它自己的模块并声明 `HARNESS`，在 `HARNESSES` 里加一行，前端 `AGENTS` 加一行、`AgentProviderIcon.tsx` 加图标。之后给它补哪项能力，就在它的 `HARNESS` 里填哪个字段，不用改中心文件。
@@ -204,11 +204,12 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 | 层 | ZCode |
 |---|---|
 | 配置 | `~/.zcode/cli/config.json`；`~/.zcode` 在才装；装时把 `hooks.enabled` 设成 true（用户关掉后钩子状态显示要修复），别的字段不动；改了钩子要新开 ZCode 会话才生效 |
-| 钩子 | UserPromptSubmit、PreToolUse 亮灯，Stop 记完成，PermissionRequest 存进 `agent-notifications` 并走岛上审批 |
+| 钩子 | UserPromptSubmit、PreToolUse 亮灯，Stop 记完成，PermissionRequest 存进 `agent-notifications` 并走岛上审批，PreToolUse（matcher `AskUserQuestion`）走岛上回答提问（B100.7） |
 | 会话 | `~/.zcode/cli/db/db.sqlite`（`ZCODE_SESSION_DB_PATH` 优先，只认绝对路径），只读；标题、目录、模型、最近提问和回复、当前工具、待办、上下文 token 都有 |
 | 状态灯 | ✓ `agent-zcode-running.flag` |
-| 等你 | PermissionRequest |
+| 等你 | PermissionRequest；岛上等你回答提问时由岛写等你文件（B100.7） |
 | 岛上审批 | ✓ `/zcode/permission-request`，回 Claude Code 的 `hookSpecificOutput.decision.behavior` |
+| 岛上回答提问 | ◐ `/zcode/ask-user-question`（B100.7，2026-12-01）：请求和回包同 Claude Code 的 `/claude/ask-user-question`，答了回 `permissionDecision: allow` 加 `updatedInput.answers`（问题 → 答案）。ZCode 源码（a4b4445，`apps/zcode-cli/packages/core/src/`）里 `AskUserQuestion` 走 `requiresUserInteraction`，PreToolUse 回 allow 时 `tool/executor/hook-flow.ts` 的 `applyPreToolPermissionDecision` 跳过它自己的提问框，`call-runner.ts` 用 `updatedInput` 执行，`tool/handlers/ask-user-question.ts` 读 `answers`。「去终端」、超时、审批关着回 `{}`，交给 ZCode 自己的提问框。这时 ZCode 没有等你事件，岛自己写 `agent-notifications/zcode-approval-<id>.json`（`notification_type: ask_user_question`）。只装了审批没装这条的旧配置，钩子状态显示要修复。按源码写，未实测（#179） |
 | 回复标记 | `~/.zcode/AGENTS.md` |
 | 点会话跳过去 | ◐ 通用的终端窗口匹配；桌面版的进程名没核实 |
 | 判断会话已退出 | ✗ |

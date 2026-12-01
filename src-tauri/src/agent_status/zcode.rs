@@ -64,6 +64,9 @@ pub(super) fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
         "PermissionRequest",
         command_hook_entry(agent_status_command(&approval_script, PROVIDER, "permission"), APPROVAL_HOOK_TIMEOUT_SECONDS),
     ));
+    let mut question = command_hook_entry(agent_status_command(&approval_script, PROVIDER, "question"), APPROVAL_HOOK_TIMEOUT_SECONDS);
+    question["matcher"] = json!("AskUserQuestion");
+    entries.push(("PreToolUse", question));
     entries
 }
 

@@ -12,7 +12,11 @@ case "$agent" in
   codex) route=codex/permission-request ;;
   workbuddy) route=workbuddy/permission-request ;;
   qoder) route=qoder/permission-request ;;
-  zcode) route=zcode/permission-request ;;
+  zcode)
+    case "$2" in
+      question) route=zcode/ask-user-question ;;
+      *) route=zcode/permission-request ;;
+    esac ;;
   codebuddy) route=codebuddy/permission-request ;;
   qwen) route=qwen/permission-request ;;
   copilot) route=copilot/permission-request ;;

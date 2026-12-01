@@ -351,7 +351,7 @@ TRAE IDE's international and Chinese editions are two agents with the same icon,
 
 ## ZCode
 
-Zhipu's ZCode (desktop app and `zcode` CLI) is listed with its own icon (task B53, issue #529). **安装/修复** writes Fuyu's hooks into ZCode's config and turns its hooks on; open a new session afterwards. Turning hooks off in ZCode's settings shows the hooks as needing repair. Requests can be approved on the island. Not yet run with the island (#179). Details: [harnesses.md → ZCode](../architecture/agent/harnesses.md#zcodeb53).
+Zhipu's ZCode (desktop app and `zcode` CLI) is listed with its own icon (task B53, issue #529). **安装/修复** writes Fuyu's hooks into ZCode's config and turns its hooks on; open a new session afterwards. Turning hooks off in ZCode's settings shows the hooks as needing repair. Requests can be approved on the island. Since 2026-12-01 (B100.7), questions ZCode asks with its `AskUserQuestion` tool show on the island's question card too, and the session shows as waiting on you meanwhile; your answer goes straight back to ZCode, and **去终端** leaves the question to ZCode's own prompt. Run **安装/修复** once and open a new ZCode session to get this; until then the hooks show as needing repair. Not yet run with the island (#179). Details: [harnesses.md → ZCode](../architecture/agent/harnesses.md#zcodeb53).
 
 ## Kimi Code
 

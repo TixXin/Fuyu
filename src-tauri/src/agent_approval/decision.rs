@@ -94,6 +94,7 @@ impl Agent {
             Self::ClaudeCode => Some(QUESTION_PATH),
             Self::Opencode => Some("/opencode/question"),
             Self::Mimo => Some("/mimo/question"),
+            Self::Zcode => Some("/zcode/ask-user-question"),
             _ => None,
         }
     }
@@ -121,6 +122,10 @@ impl Agent {
 
     pub(super) fn lacks_waiting_event(self) -> bool {
         matches!(self, Self::Dsh | Self::Trae | Self::TraeCn | Self::Droid | Self::Cursor)
+    }
+
+    pub(super) fn lacks_waiting_while(self, kind: Kind) -> bool {
+        self.lacks_waiting_event() || (kind == Kind::Question && self == Self::Zcode)
     }
 }
 

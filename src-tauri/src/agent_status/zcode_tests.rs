@@ -150,6 +150,15 @@ fn installs_hooks_into_the_cli_config() {
     let permission = commands("PermissionRequest");
     assert!(permission.iter().any(|command| command.contains("zcode notification")));
     assert!(permission.iter().any(|command| command.contains("fuyu-agent-approval") && command.contains("zcode permission")));
+    let questions: Vec<&Value> = events["PreToolUse"].as_array().unwrap().iter().filter(|entry| entry["matcher"] == "AskUserQuestion").collect();
+    assert_eq!(questions.len(), 1);
+    let question = questions[0]["hooks"][0]["command"].as_str().unwrap();
+    assert!(question.contains("fuyu-agent-approval") && question.contains("zcode question"));
+
+    let mut before_questions = config.clone();
+    before_questions["hooks"]["events"]["PreToolUse"].as_array_mut().unwrap().retain(|entry| entry["matcher"] != "AskUserQuestion");
+    fs::write(config_path(&home), before_questions.to_string()).unwrap();
+    assert_eq!(hooks_state(&env), HookInstallState::Outdated);
 
     let mut disabled = config.clone();
     disabled["hooks"]["enabled"] = json!(false);

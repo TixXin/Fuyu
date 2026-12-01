@@ -16,6 +16,7 @@ $routes = @{
 }
 $agent = if ($args.Count -gt 0) { [string]$args[0] } else { 'codex' }
 $route = $routes[$agent]
+if ($agent -eq 'zcode' -and $args.Count -gt 1 -and [string]$args[1] -eq 'question') { $route = 'zcode/ask-user-question' }
 if ($agent -eq 'claudeCode') {
     if ($env:CURSOR_VERSION) { exit 0 }
     $mode = if ($args.Count -gt 1) { [string]$args[1] } else { '' }

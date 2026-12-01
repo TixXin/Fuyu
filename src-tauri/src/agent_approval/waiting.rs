@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use serde_json::json;
 
-use super::queue::ApprovalRequest;
+use super::{decision::Kind, queue::ApprovalRequest};
 
 const DIR: &str = "agent-notifications";
 const MARK: &str = "-approval-";
@@ -12,14 +12,17 @@ fn file_name(agent: &str, id: u64) -> String {
 }
 
 pub(super) fn note(app_dir: &Path, request: &ApprovalRequest) {
-    if !request.agent.lacks_waiting_event() || request.remote_host.is_some() {
+    if !request.agent.lacks_waiting_while(request.kind) || request.remote_host.is_some() {
         return;
     }
     let dir = app_dir.join(DIR);
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
-    let body = json!({ "hook_event_name": "PermissionRequest", "session_id": request.session_id });
+    let body = match request.kind {
+        Kind::Question => json!({ "hook_event_name": "Notification", "notification_type": "ask_user_question", "session_id": request.session_id }),
+        Kind::Permission => json!({ "hook_event_name": "PermissionRequest", "session_id": request.session_id }),
+    };
     let _ = crate::fs_write::replace_file(&dir.join(file_name(request.agent.id(), request.id)), body.to_string().as_bytes());
 }
 
