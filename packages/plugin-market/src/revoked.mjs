@@ -26,7 +26,14 @@ export function validateRevoked(doc) {
   const actions = doc.actions === undefined ? [] : doc.actions;
   if (report.check(Array.isArray(actions), "actions", "must be a list")) checkEntries(report, actions, "actions");
   const all = [...entries, ...(Array.isArray(actions) ? actions : [])];
-  checkUnique(report, all, (entry) => entry?.id, "entries", "id");
+  const seen = new Set();
+  all.forEach((entry, i) => {
+    const id = entry?.id;
+    if (id === undefined) return;
+    const path = i < entries.length ? `entries[${i}]` : `actions[${i - entries.length}]`;
+    if (seen.has(id)) report.add(path, `duplicate id ${JSON.stringify(id)}`);
+    seen.add(id);
+  });
   if (report.check(Array.isArray(doc.withdrawn), "withdrawn", "must be a list")) {
     const ids = new Set(all.map((entry) => entry?.id));
     doc.withdrawn.forEach((item, i) => {

@@ -169,7 +169,7 @@ export declare function renderValue<T extends Json>(value: T, values: TemplateVa
 export declare function urlTarget(text: unknown, schemes?: readonly string[]): UrlTarget;
 
 export type ReviewTier = "green" | "yellow" | "red";
-export type ReviewReasonCode = "invalid" | "not-canonical" | "id-mismatch" | "not-newer" | "run" | "medium" | "first" | "new-domains" | "new-plugins" | "new-ai";
+export type ReviewReasonCode = "invalid" | "not-canonical" | "id-mismatch" | "not-newer" | "previous-unreadable" | "run" | "high" | "medium" | "first" | "new-domains" | "new-plugins" | "new-secrets" | "new-ai";
 export type ReviewReason = { readonly code: ReviewReasonCode; readonly tier: Exclude<ReviewTier, "green">; readonly "zh-CN": string; readonly en: string };
 export type ActionReview = {
   readonly tier: ReviewTier;

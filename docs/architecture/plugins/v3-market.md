@@ -207,7 +207,7 @@
 - 文件内容（步骤）不进索引。详情页和安装时按 `url` 下载（走和插件一样的源和镜像），先比 SHA-256，再用 `checkActionText(text, { kind: "market" })` 校验，`id`、`version`、`risk` 要和索引一致。
 - 选版本用 `selectActionVersions`：就是 `selectVersions`，没写 `platforms` 当成两个系统都行，撤销看 `revoked.v3.json` 的 `actions`。
 - 格式由 `validateIndex` 校验（`packages/plugin-market/src/actionIndex.mjs`）。
-- 市场 CI 的审核分档用同一个包里的 `reviewActionText(text, { previousText, expectedId })`：返回 `tier`（`green` / `yellow` / `red`）和每条理由（`code` 加中英文）。红：校验不过（`invalid`，包括域名不写死）、不是两格缩进的 JSON（`not-canonical`）、`id` 和文件位置对不上（`id-mismatch`，位置由 `actionIdOfPath` 算）、版本号不比上一版新（`not-newer`）、带 `run` 步骤（`run`，第一版市场不收）。黄：有中风险步骤（`medium`）、第一次上架（`first`）、比上一版多了域名、插件或 AI（`new-domains`、`new-plugins`、`new-ai`）。都没有是绿。
+- 市场 CI 的审核分档用同一个包里的 `reviewActionText(text, { previousText, expectedId })`：返回 `tier`（`green` / `yellow` / `red`）和每条理由（`code` 加中英文）。红：校验不过（`invalid`，包括域名不写死）、不是两格缩进的 JSON（`not-canonical`）、`id` 和文件位置对不上（`id-mismatch`，位置由 `actionIdOfPath` 算）、版本号不比上一版新（`not-newer`）、带 `run` 步骤（`run`，第一版市场不收；以后有别的高风险步骤记成 `high`）、给了 `previousText` 却读不出或校验不过（`previous-unreadable`，这时不当成第一次上架）。黄：有中风险步骤（`medium`）、第一次上架（`first`，即没给 `previousText`）、比上一版多了域名、插件、密钥或 AI（`new-domains`、`new-plugins`、`new-secrets`、`new-ai`）。都没有是绿。
 
 宿主怎么用（`src/features/updater/host/marketActions.mjs`）：
 

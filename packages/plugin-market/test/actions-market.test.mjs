@@ -55,7 +55,7 @@ test("the revocation list may name actions, and ids are unique across plugins an
   assert.deepEqual(validateRevoked({ ...header, entries: [], actions: [revokedEntry()], withdrawn: [] }), []);
   assert.deepEqual(validateRevoked({ ...header, entries: [], withdrawn: [] }), []);
   assert.deepEqual(validateRevoked({ ...header, entries: [], actions: [revokedEntry({ level: "off" })], withdrawn: [] }).map((p) => p.path), ["actions[0].level"]);
-  assert.deepEqual(validateRevoked({ ...header, entries: [revokedEntry({ name: "@someone/weather" })], actions: [revokedEntry()], withdrawn: [] }).map((p) => p.path), ["entries[1]"]);
+  assert.deepEqual(validateRevoked({ ...header, entries: [revokedEntry({ name: "@someone/weather" })], actions: [revokedEntry()], withdrawn: [] }).map((p) => p.path), ["actions[0]"]);
   assert.deepEqual(validateRevoked({ ...header, entries: [], actions: [revokedEntry()], withdrawn: [{ id: "a1", reason }] }), []);
 });
 
@@ -136,6 +136,26 @@ test("review: first listings, medium steps and new domains, plugins or AI are ye
   assert.equal(review.tier, "yellow");
   assert.deepEqual(review.reasons.map((item) => item.code), ["medium", "new-domains", "new-plugins", "new-ai"]);
   assert.match(review.reasons[1]["zh-CN"], /api\.example\.com/);
+});
+
+test("review: a secret the last version did not use is yellow", () => {
+  const step = (headers) => ({ type: "http", method: "GET", url: "https://api.github.com/search?q={{input|url}}", headers });
+  const before = lowRisk({ steps: [step({ Accept: "application/json" }), { type: "show", text: "{{prev}}" }] });
+  const after = lowRisk({ version: "1.1.0", steps: [step({ Authorization: "token {{secret.github}}" }), { type: "show", text: "{{prev}}" }] });
+  const review = reviewActionText(text(after), { previousText: text(before) });
+  assert.deepEqual(review.reasons.map((item) => item.code), ["medium", "new-secrets"]);
+  assert.match(review.reasons[1].en, /github/);
+});
+
+test("review: a listed version that cannot be read is red, not a first listing", () => {
+  const review = reviewActionText(text(lowRisk({ version: "1.1.0" })), { previousText: "{ not json" });
+  assert.equal(review.tier, "red");
+  assert.deepEqual(review.reasons.map((item) => item.code), ["previous-unreadable"]);
+});
+
+test("review: a run step is named as such, and the reason does not depend on the risk level alone", () => {
+  const review = reviewActionText(text(lowRisk({ steps: [{ type: "run", program: "git", args: ["pull"] }], accepts: { input: "none" }, surfaces: ["island"] })));
+  assert.deepEqual(review.reasons.filter((item) => item.tier === "red").map((item) => item.code), ["run"]);
 });
 
 test("review: not canonical, a wrong id or an old version number is red", () => {
