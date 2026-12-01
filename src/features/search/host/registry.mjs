@@ -1,0 +1,216 @@
+import { LIMITS, catalogItemOf, kindOf, queryItemOf, runResultOf, searchError, sourceOf } from "./spec.mjs";
+
+export const CATALOG_WAIT_MS = 1500;
+export const FIRST_WAIT_MS = 250;
+export const RUN_TIMEOUT_MS = 10_000;
+export const REMEMBERED_RESULTS = 500;
+
+const TIMEOUT = Symbol("timeout");
+const LOCALES = new Set(["zh-CN", "en"]);
+
+const keyOf = (source, id) => `${source}\u0000${id}`;
+const localeOf = (value) => (LOCALES.has(value) ? value : "zh-CN");
+const messageOf = (error) => String(error?.message ?? error).slice(0, 200);
+
+export function createSearchRegistry({ schedule, onChange = () => {}, onResults = () => {}, now = Date.now } = {}) {
+  if (typeof schedule !== "function") throw new TypeError("createSearchRegistry needs schedule(callback, ms)");
+  const entries = new Map();
+  const remembered = new Map();
+  let current = null;
+
+  const wait = (promise, ms) =>
+    new Promise((resolve, reject) => {
+      const cancel = schedule(() => resolve(TIMEOUT), ms);
+      promise.then(
+        (value) => {
+          cancel();
+          resolve(value);
+        },
+        (error) => {
+          cancel();
+          reject(error);
+        },
+      );
+    });
+
+  const relabel = () => {
+    const claimed = new Set();
+    for (const entry of entries.values()) {
+      const keyword = entry.source.keyword;
+      entry.keywordTaken = keyword !== null && claimed.has(keyword);
+      if (keyword !== null) claimed.add(keyword);
+    }
+  };
+
+  const info = (entry) => ({
+    id: entry.source.id,
+    label: entry.source.label,
+    icon: entry.source.icon,
+    keyword: entry.keywordTaken ? null : entry.source.keyword,
+    keywordTaken: entry.keywordTaken,
+    order: entry.source.order,
+    kind: kindOf(entry.source),
+    lastError: entry.lastError,
+    lastMs: entry.lastMs,
+  });
+
+  const sources = () => [...entries.values()].map(info).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+
+  const remember = (entry, raw, item) => {
+    const key = keyOf(entry.source.id, item.id);
+    remembered.delete(key);
+    remembered.set(key, { entry, raw });
+    while (remembered.size > REMEMBERED_RESULTS) remembered.delete(remembered.keys().next().value);
+  };
+
+  const track = (entry, started, error) => {
+    entry.lastMs = now() - started;
+    entry.lastError = error;
+  };
+
+  function register(spec) {
+    const source = sourceOf(spec);
+    if (entries.has(source.id)) throw searchError("conflict", `the search source ${source.id} is already registered`);
+    const entry = { source, keywordTaken: false, cache: null, loading: null, lastError: null, lastMs: null };
+    entries.set(source.id, entry);
+    relabel();
+    onChange();
+    return () => {
+      if (entries.get(source.id) !== entry) return;
+      entries.delete(source.id);
+      for (const [key, value] of remembered) if (value.entry === entry) remembered.delete(key);
+      relabel();
+      onChange();
+    };
+  }
+
+  function changed(id) {
+    const entry = entries.get(id);
+    if (!entry || !entry.source.items) return false;
+    if (entry.cache) entry.cache.stale = true;
+    onChange();
+    return true;
+  }
+
+  function load(entry, locale) {
+    const cache = entry.cache;
+    if (cache && !cache.stale && cache.locale === locale && now() - cache.at < entry.source.cacheMs) return Promise.resolve(cache);
+    if (entry.loading?.locale === locale) return entry.loading.promise;
+    const started = now();
+    const promise = Promise.resolve()
+      .then(() => entry.source.items({ locale }))
+      .then(
+        (raw) => {
+          const items = [];
+          const byId = new Map();
+          for (const value of Array.isArray(raw) ? raw.slice(0, LIMITS.catalogItems) : []) {
+            const item = catalogItemOf(entry.source.id, value);
+            if (!item || byId.has(item.id)) continue;
+            items.push(item);
+            byId.set(item.id, value);
+          }
+          track(entry, started, null);
+          if (entries.get(entry.source.id) === entry) entry.cache = { items, byId, locale, at: now(), stale: false };
+          return entry.cache;
+        },
+        (error) => {
+          track(entry, started, messageOf(error));
+          return entry.cache;
+        },
+      )
+      .finally(() => {
+        if (entry.loading?.promise === promise) entry.loading = null;
+      });
+    entry.loading = { locale, promise };
+    return promise;
+  }
+
+  async function catalog(params = {}) {
+    const locale = localeOf(params?.locale);
+    const loaded = await Promise.all(
+      [...entries.values()].filter((entry) => entry.source.items).map((entry) => wait(load(entry, locale), CATALOG_WAIT_MS).catch(() => null)),
+    );
+    const items = loaded.flatMap((cache) => (cache && cache !== TIMEOUT ? cache.items : []));
+    return { sources: sources(), items };
+  }
+
+  function ask(entry, text, locale, signal) {
+    const started = now();
+    const task = Promise.resolve().then(() => entry.source.search({ text, locale }, { signal, limit: LIMITS.queryItems }));
+    return wait(task, entry.source.timeoutMs).then(
+      (raw) => {
+        if (raw === TIMEOUT) {
+          track(entry, started, "timeout");
+          return [];
+        }
+        track(entry, started, null);
+        if (signal.aborted) return [];
+        const items = [];
+        const seen = new Set();
+        for (const value of Array.isArray(raw) ? raw.slice(0, LIMITS.queryItems) : []) {
+          const item = queryItemOf(entry.source.id, value);
+          if (!item || seen.has(item.id)) continue;
+          seen.add(item.id);
+          items.push(item);
+          remember(entry, value, item);
+        }
+        return items;
+      },
+      (error) => {
+        track(entry, started, messageOf(error));
+        return [];
+      },
+    );
+  }
+
+  async function query({ seq, text, source, locale }) {
+    current?.controller.abort();
+    const controller = new AbortController();
+    current = { seq, controller };
+    const wanted = [...entries.values()].filter(
+      (entry) => entry.source.search && (source === null || entry.source.id === source) && text.length >= entry.source.minLength,
+    );
+    if (text === "" || wanted.length === 0) return { seq, items: [], pending: [] };
+    const answered = new Map();
+    const pending = new Set(wanted.map((entry) => entry.source.id));
+    let early = true;
+    const tasks = wanted.map((entry) =>
+      ask(entry, text, localeOf(locale), controller.signal).then((items) => {
+        const id = entry.source.id;
+        pending.delete(id);
+        if (early) answered.set(id, items);
+        else if (!controller.signal.aborted && current?.seq === seq) onResults({ seq, source: id, items });
+      }),
+    );
+    await wait(Promise.all(tasks), FIRST_WAIT_MS);
+    early = false;
+    return { seq, items: [...answered.values()].flat(), pending: [...pending] };
+  }
+
+  async function run({ source, id, text, locale }) {
+    const entry = entries.get(source);
+    if (!entry) throw searchError("not-found", `no search source ${source}`);
+    const key = keyOf(source, id);
+    const raw = entry.cache?.byId.get(id) ?? (remembered.get(key)?.entry === entry ? remembered.get(key).raw : undefined);
+    if (raw === undefined) throw searchError("not-found", `${source} gave no result ${id} lately`);
+    if (!entry.source.run) {
+      if (typeof raw?.copy === "string" && raw.copy !== "") return runResultOf({ copy: raw.copy });
+      throw searchError("not-found", `${source} cannot run ${id}`);
+    }
+    let value;
+    try {
+      value = await wait(Promise.resolve().then(() => entry.source.run(raw, { locale: localeOf(locale), text })), RUN_TIMEOUT_MS);
+    } catch (error) {
+      throw searchError("failed", messageOf(error));
+    }
+    if (value === TIMEOUT) throw searchError("timeout", `${source} did not finish running ${id} within ${RUN_TIMEOUT_MS} ms`);
+    return runResultOf(value);
+  }
+
+  function cancel() {
+    current?.controller.abort();
+    current = null;
+  }
+
+  return Object.freeze({ register, changed, sources, catalog, query, run, cancel });
+}

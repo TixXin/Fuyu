@@ -22,6 +22,7 @@ const KNOWN_INJECT = Object.freeze([
   "clipboard.actions",
   "screenshot.actions",
   "messages.sources",
+  "search.sources",
 ]);
 const KNOWN_INJECT_SET = new Set(KNOWN_INJECT);
 

@@ -96,6 +96,7 @@ export function headerDotPages<Item extends PageSwitch & Orderable & { id: strin
 }
 
 const pageItem = (page: IslandPage) => pageSlot.items().find((item) => item.id === page);
+const switchable = () => pageSlot.items().filter((item) => item.onDemand !== true);
 
 export function isPageEnabled(page: IslandPage, features: IslandFeatures): boolean {
   const item = pageItem(page);
@@ -110,14 +111,14 @@ export function resolveIslandPage(page: IslandPage, features: IslandFeatures): I
   if (isPageEnabled(page, features) && isTopDocked(page, features)) return page;
   const fallback = pageItem(page)?.fallback?.(features);
   if (fallback && isTopDocked(fallback, features)) return fallback;
-  const topCandidate = pageSlot.items().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features) && isTopDocked(candidate, features));
+  const topCandidate = switchable().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features) && isTopDocked(candidate, features));
   if (topCandidate) return topCandidate;
   if (isPageEnabled(page, features)) return page;
-  return pageSlot.items().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features)) ?? null;
+  return switchable().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features)) ?? null;
 }
 
 export function pageShortcutOrder(features: IslandFeatures): IslandPage[] {
-  return orderIslandPages(byShortcut(pageSlot.items()), features.pageLayout)
+  return orderIslandPages(byShortcut(switchable()), features.pageLayout)
     .map((item) => item.id as IslandPage)
     .filter((page) => isPageEnabled(page, features) && isTopDocked(page, features));
 }

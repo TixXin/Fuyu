@@ -14,6 +14,7 @@ import { zhCN as clipboardPrivacy } from "../sections/clipboardPrivacy.ts";
 import { zhCN as common } from "../sections/common.ts";
 import { zhCN as errors } from "../sections/errors.ts";
 import { zhCN as fileShelf } from "../sections/fileShelf.ts";
+import { zhCN as search } from "../sections/search.ts";
 import { zhCN as island } from "../sections/island.ts";
 import { zhCN as islandWidgets } from "../sections/islandWidgets.ts";
 import { zhCN as mail } from "../sections/mail.ts";
@@ -71,6 +72,7 @@ export const coreZhCN: Translations = {
   clipboardList,
   clipboardPrivacy,
   fileShelf,
+  search,
   screenshot,
   timer,
   settings: coreSettings,

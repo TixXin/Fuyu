@@ -1,5 +1,6 @@
 import { clipboardV1 } from "@fuyu/plugin-services";
 import { createClipboardActionRegistry } from "./actions.mjs";
+import { clipboardSearchSource } from "./searchSource.mjs";
 
 export const name = "clipboard";
 
@@ -95,13 +96,18 @@ export function apply(ctx) {
     }),
   );
 
+  const history = async (limit) =>
+    serviceTexts(
+      await ctx.rust.call("clipboard.history", { limit: limit ?? null }).catch((error) => {
+        throw fromRust(error);
+      }),
+    );
+  ctx.inject(["search.sources"], (inner) => {
+    inner.searchSources.register(clipboardSearchSource(history));
+  });
+
   ctx.services.provide(clipboardV1, {
-    history: async (params) =>
-      serviceTexts(
-        await ctx.rust.call("clipboard.history", { limit: limitOf(params) ?? null }).catch((error) => {
-          throw fromRust(error);
-        }),
-      ),
+    history: async (params) => history(limitOf(params)),
     copyText: async (params) => {
       const { text } = copyParamsOf(params);
       await ctx.rust.call("clipboard.copyText", { text }).catch((error) => {

@@ -1,0 +1,57 @@
+import { commandsV1, searchV1 } from "@fuyu/plugin-services";
+import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
+import { createSearchRegistry } from "./registry.mjs";
+import { queryParamsOf, runParamsOf } from "./spec.mjs";
+
+export const name = "search";
+export const inject = { commands: null };
+
+export const OPEN_COMMAND = "open";
+export const OPEN_KEYBINDING = "Alt+Space";
+const OPEN_TITLE = Object.freeze({ "zh-CN": "统一搜索", en: "Search everything" });
+
+export function apply(ctx) {
+  let provider = null;
+  const registry = createSearchRegistry({
+    schedule: (callback, ms) => ctx.setTimeout(callback, ms),
+    onChange: () => provider?.emit("changed", {}),
+    onResults: (payload) => provider?.emit("results", payload),
+  });
+
+  const stopAccessor = ctx.reflect.accessor("searchSources", {
+    get() {
+      const caller = this;
+      return Object.freeze({
+        register: (spec) => {
+          const off = registry.register(spec);
+          caller.effect(() => off, `searchSources.register(${spec?.id ?? ""})`);
+          return off;
+        },
+        changed: (id) => registry.changed(id),
+      });
+    },
+  });
+  ctx.effect(() => stopAccessor, "searchSources.accessor");
+  ctx.provide(
+    "search.sources",
+    Object.freeze({
+      register: (spec) => registry.register(spec),
+      changed: (id) => registry.changed(id),
+      sources: () => registry.sources(),
+    }),
+  );
+
+  provider = ctx.services.provide(searchV1, {
+    sources: () => ({ sources: registry.sources() }),
+    catalog: (params) => registry.catalog(params),
+    query: (params) => registry.query(queryParamsOf(params)),
+    run: (params) => registry.run(runParamsOf(params)),
+  });
+  ctx.effect(() => () => registry.cancel(), "search.cancel");
+
+  const commands = ctx.services.get(commandsV1);
+  ctx.effect(() => registry.register(commandSource(commands)), "search.commands");
+  commands.on("changed", () => registry.changed(COMMANDS_SOURCE));
+
+  ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", {}), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
+}

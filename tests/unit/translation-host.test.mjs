@@ -67,10 +67,17 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const hooks = (host, prefix) =>
-  Object.entries(host.ctx.events._hooks)
+const ownerOf = (ctx) => {
+  let fiber = ctx?.fiber;
+  while (fiber && !fiber.entry) fiber = fiber.parent?.fiber;
+  return fiber?.entry?.options?.id ?? null;
+};
+const strayHooks = (host, prefix) => {
+  const running = new Set(host.status().filter((plugin) => plugin.state === "running").map((plugin) => plugin.id));
+  return Object.entries(host.ctx.events._hooks)
     .filter(([name]) => name.startsWith(prefix))
-    .reduce((total, [, list]) => total + list.length, 0);
+    .reduce((total, [, list]) => total + list.filter((hook) => !running.has(ownerOf(hook.ctx))).length, 0);
+};
 const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
 
 test("the translation plugin provides translator/v1 and hands the engine choice to Rust", async () => {
@@ -217,7 +224,7 @@ test("turning the translation plugin off fails its waiting calls, cancels them i
   assert.ok(await until(() => host.status().find((plugin) => plugin.id === "translation")?.state !== "running"));
   assert.ok(!host.services().some((service) => service.name === "translator/v1"));
   await assert.rejects(translator.translate({ text: "again", direction: "auto" }), { code: "not-ready" });
-  assert.equal(hooks(host, "service:"), 0);
+  assert.equal(strayHooks(host, "service:"), 0);
   assert.equal(host.rustListeners().translation, undefined);
   assert.equal(liveTimers(host), 0);
 });

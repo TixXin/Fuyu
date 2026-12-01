@@ -1,5 +1,6 @@
 import { todosV1 } from "@fuyu/plugin-services";
 import { registerTodoScreenshotActions } from "./screenshotActions.mjs";
+import { todoSearchSource } from "./searchSource.mjs";
 
 export const name = "todos";
 export const inject = { "screenshot.actions": { required: false } };
@@ -54,6 +55,9 @@ export function apply(ctx) {
     remove: (params) => call("remove", params),
     note: (params) => call("note", params),
     setNote: (params) => call("setNote", params),
+  });
+  ctx.inject(["search.sources"], (inner) => {
+    inner.searchSources.register(todoSearchSource(call));
   });
   const actions = ctx.screenshotActions;
   if (actions && typeof actions.register === "function") registerTodoScreenshotActions(actions, call);

@@ -166,7 +166,25 @@ pub(super) fn apply_registered(
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open")];
+
+#[cfg(any(windows, target_os = "macos"))]
+fn focus_island() {
+    use tauri::Manager;
+    let Some(app) = super::APP.get() else {
+        return;
+    };
+    if let Some(window) = app.get_webview_window(crate::island::WINDOW_LABEL) {
+        let _ = window.show();
+        crate::island::focus::focus_island_for_shortcut(&window);
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 fn fire(plugin_id: String, command: String) {
+    if FOCUSES_ISLAND.contains(&(plugin_id.as_str(), command.as_str())) {
+        focus_island();
+    }
     let _ = thread::Builder::new().name("plugin-v3-hotkey".into()).spawn(move || {
         super::notify_hotkey(&plugin_id, &command);
     });

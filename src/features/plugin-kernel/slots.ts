@@ -39,6 +39,7 @@ export interface IslandPageMeta<Features = unknown, Page extends string = string
   icon?: SlotIcon;
   shortcutOrder?: number;
   headerDot?: boolean;
+  onDemand?: boolean;
   enabled?: (features: Features) => boolean;
   fallback?: (features: Features) => Page | null;
   fold?: IslandPageFold<Features, Page>;

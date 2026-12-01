@@ -1,6 +1,6 @@
-# 统一搜索与「搜索来源」接缝（方案）
+# 统一搜索与「搜索来源」接缝
 
-> 日期：2026-11-30。任务 C191.5（#1339），对应 [路线图](../roadmap-plan.md) 阶段 3.5。和「动作」格式（[actions.md](actions.md)）第四节 `keyword`、第六节 `search` 入口对齐。
+> 日期：2026-11-30，同日按此实现。任务 C191.5（#1339），对应 [路线图](../roadmap-plan.md) 阶段 3.5。和「动作」格式（[actions.md](actions.md)）第四节 `keyword`、第六节 `search` 入口对齐。
 
 ## 一、要做什么
 
@@ -17,7 +17,7 @@
 | 接缝 | 宿主注入名 `search.sources`，访问器 `ctx.searchSources` |
 | 服务 | `search/v1`（窗口用）：方法 `sources()`、`catalog()`、`query()`、`run()`；事件 `changed`、`results`、`open` |
 | 命令 | `search` 插件的 `open`（全局快捷键，默认 `Alt+Space`，见第八节） |
-| 岛上页面 | id `search` |
+| 岛上页面 | id `search`，`onDemand: true`（`IslandPageMeta` 新字段：不进页头、Alt+数字、页面循环和关页面后的回退，只被命令打开） |
 | localStorage | `fuyu-search-usage`（岛窗口，选过的结果和次数，见第六节） |
 
 ## 三、两种来源
@@ -26,7 +26,7 @@
 |---|---|---|
 | 适合 | 条目有限、能一次列全：应用、命令、待办、剪贴板最近 50 条、动作 | 条目太多或要现算：文件、计算、网络结果 |
 | 谁来匹配 | 窗口在本地匹配（含拼音），宿主不加载拼音词典 | 来源自己按输入找，宿主不再过滤 |
-| 什么时候调 | 搜索页打开时取一次（宿主缓存，来源报 `changed` 或 60 秒后作废） | 每次输入变化（窗口防抖 80 ms） |
+| 什么时候调 | 搜索页打开时取一次（宿主缓存，来源报 `changed` 或过了 `cacheMs` 后作废，默认 60 秒） | 每次输入变化（窗口防抖 80 ms） |
 | 拼音 | 窗口用 `src/lib/pinyin`（`pinyin-pro`，岛上已有懒加载） | 来源自己决定（文件名交给 Everything / Spotlight） |
 
 为什么把拼音放窗口：`pinyin-pro` 进宿主要多约 10 MB 常驻堆；目录型条目一共几百条，窗口本地匹配一次不到 1 ms，也省掉每个键往返一次宿主。
@@ -36,9 +36,7 @@
 ## 四、注册
 
 ```js
-// 宿主代码；package.json 的 fuyu.inject 里写 "search.sources"（要兼容旧版本写 optional）
-export const inject = { "search.sources": { required: false } };
-
+// 宿主代码；package.json 的 fuyu.inject.optional 里写 "search.sources"，导出的 inject 里不写
 export function apply(ctx) {
   ctx.inject(["search.sources"], (inner) => {
     inner.searchSources.register({
@@ -54,6 +52,8 @@ export function apply(ctx) {
 
 `ctx.inject([...], fn)` 让来源在 `search` 插件就绪时注册、被关掉时撤销，插件自己照常启动（`search` 被关掉、或旧版浮屿没有这个接缝时，插件的其余功能不受影响）。
 
+**不要**在导出的 `inject` 里写 `"search.sources": { required: false }`：宿主用的 Cordis 对「可选注入一个还没人声明过的服务」会让整个插件一直停在等待，统一搜索被关掉或旧版浮屿上插件就起不来（实测见 `tests/unit/search-host.test.mjs` 的官方插件那条）。TypeScript 插件的 `Context` 类型没有 `inject`，官方插件用一个小函数包一下（`plugins/v3/official/launcher/src/searchSource.ts` 的 `withSearchSources`）。
+
 ### 来源（`register(spec)` 的参数）
 
 | 字段 | 必填 | 说明 |
@@ -67,6 +67,7 @@ export function apply(ctx) {
 | `search(query, options)` | 二选一 | 查询型：`query` 是 `{ text, locale }`，`options` 是 `{ signal, limit }`；返回条目数组，最多 20 条 |
 | `minLength` | 否 | 查询型：输入至少几个字才问它，默认 1 |
 | `timeoutMs` | 否 | 查询型：等多久，默认 800 ms，最多 3000 ms |
+| `cacheMs` | 否 | 目录型：宿主把 `items()` 的结果留多久，0–60000 ms，默认 60000；每次打开都要新数据的（剪贴板、待办）写 0 |
 | `run(item, context)` | 否 | 回车或点击时调，`item` 是来源自己返回的那个对象，`context` 是 `{ locale, text }`（`text` 是触发词后面的输入或整段输入）。返回值见下面「执行」。不写时，条目带 `copy` 就复制它，否则不可执行 |
 
 `register` 返回撤销函数；插件停用时自动撤销。目录变了调 `ctx.searchSources.changed(id)`，下一次取目录时重新调 `items()`（窗口开着搜索页时会立刻重取）。
@@ -122,7 +123,10 @@ sequenceDiagram
 |---|---|
 | `keepOpen: true` | 执行后岛不收起（默认收起） |
 | `message` | 在搜索页底部显示一句话（最多 120 字），比如「已复制」；带 `message` 时也不收起 |
-| `page` | 只对内置来源有效：执行后打开岛上这个页面（待办的「打开待办页」） |
+| `page` | 执行后打开岛上这个页面（待办的「打开待办页」）。宿主原样转给岛，岛只认内置页面 id（`todo`、`calendar`、`music`、`clipboard`、`shelf`、`screenshots`、`timer`、`qq`、`agents`、`translation`），别的忽略 |
+| `copy` | 执行后岛把这段文字放进剪贴板（最多 10 万字）；只给 `copy` 时岛收起，同时给 `keepOpen` 时显示「已复制」 |
+
+宿主侧的 `clipboard/v1.copyText` 现在没有 Rust 实现，所以复制交给岛（`navigator.clipboard.writeText`），来源只返回 `copy`。
 
 ## 六、排序和去重（在窗口里）
 
@@ -150,11 +154,11 @@ sequenceDiagram
 | 来源 id | 在哪 | 类型 | 回车 |
 |---|---|---|---|
 | `commands` | `search` 插件，读 `commands/v1.list()` | 目录 | `commands/v1.run`；不列 `search` 自己的命令 |
-| `clipboard` | 内置 `clipboard` 插件 | 目录（最近 50 条文字，标题取第一行） | 粘贴到之前的窗口（`clipboard.pasteText`） |
-| `todos` | 内置 `todos` 插件 | 目录（今天和以后没做完的） | 打开岛上的待办页 |
+| `clipboard` | 内置 `clipboard` 插件 | 目录（最近 50 条文字，标题取第一行，`cacheMs: 0`；打码的和超过 4000 字被截断的不收） | 复制这条（`copy`）；粘贴到之前的窗口留给第二动作 |
+| `todos` | 内置 `todos` 插件 | 目录（今天没做完的和计划里的，`cacheMs: 0`） | 打开岛上的待办页 |
 | `@fuyu/launcher` | 启动台 1.2.0 | 目录（扫到的应用，`dedupe` 是路径） | 打开应用并记进它自己的「最近」 |
 | `@fuyu/file-search` | 文件搜索 1.2.0 | 查询（Windows 走 Everything，Mac 走 Spotlight；至少 2 个字，最多 6 条，超时 1500 ms），触发词 `f` | 打开文件 |
-| `@fuyu/calculator` | 计算器 1.x 新版 | 查询（算式、单位和汇率换算；不像算式时立刻返回空），不设触发词，输入算式就出结果 | 复制结果 |
+| `@fuyu/calculator` | 计算器 1.2.0 | 查询（算式、单位和汇率换算；纯数字、不含运算符的文字立刻返回空；超时 200 ms），不设触发词，输入算式就出结果 | 复制结果（`copy`，不写 `run`） |
 
 插件清单里声明的 `fuyu.commands` 不用插件改，`commands` 来源直接列出来；运行中注册、清单里没写的命令也列。
 
@@ -176,9 +180,9 @@ sequenceDiagram
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `sources()` | 无 | `{ sources: [{ id, label, icon, keyword, keywordTaken, order, kind: "catalog" \| "query" \| "both", lastError, lastMs }] }` |
-| `catalog()` | 无 | `{ sources, items: [{ source, id, title, subtitle?, icon?, keywords?, keyword?, dedupe? }] }` |
-| `query({ seq, text, source? })` | `seq` 递增整数；`text` 最多 500 字；`source` 只问这一个 | `{ seq, items: [{ source, id, title, subtitle?, icon?, score, dedupe? }], pending: [来源 id] }` |
-| `run({ source, id, text? })` | | `{ keepOpen, message, page }` |
+| `catalog({ locale? })` | `locale` 是 `zh-CN` / `en`，转给 `items()` | `{ sources, items: [{ source, id, title, subtitle?, icon?, keywords?, keyword?, dedupe? }] }` |
+| `query({ seq, text, source?, locale? })` | `seq` 递增整数；`text` 最多 500 字；`source` 只问这一个 | `{ seq, items: [{ source, id, title, subtitle?, icon?, score, dedupe? }], pending: [来源 id] }` |
+| `run({ source, id, text?, locale? })` | | `{ keepOpen, message, page, copy }` |
 
 | 事件 | 载荷 |
 |---|---|
@@ -186,7 +190,7 @@ sequenceDiagram
 | `results` | `{ seq, source, items }`：晚到的查询结果 |
 | `open` | `{}`：快捷键要岛打开搜索页（岛已经开着搜索页时收起） |
 
-错误码：`bad-params`、`not-found`、`timeout`、`failed`。
+错误码：`bad-params`、`conflict`（注册时 id 已被占用）、`not-found`、`timeout`、`failed`。
 
 ## 十一、和动作对齐（E84.8）
 

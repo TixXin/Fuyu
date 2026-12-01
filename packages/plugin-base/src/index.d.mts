@@ -75,6 +75,50 @@ export interface HttpResponseLike {
 
 export type HttpFetch = (input: any, init?: Record<string, any>) => Promise<HttpResponseLike>;
 
+export type SearchSourceIcon =
+  | "app-window" | "file" | "folder" | "terminal" | "calculator" | "clipboard" | "list-todo" | "notebook"
+  | "globe" | "search" | "zap" | "star" | "settings" | "music" | "calendar" | "wand"
+  | `emoji:${string}` | `text:${string}`;
+
+export interface SearchSourceItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon?: SearchSourceIcon;
+  keywords?: string[];
+  keyword?: string;
+  score?: number;
+  dedupe?: string;
+  copy?: string;
+  [field: string]: unknown;
+}
+
+export interface SearchSourceRunResult {
+  message?: string;
+  keepOpen?: boolean;
+  page?: string;
+  copy?: string;
+}
+
+export interface SearchSourceSpec<Item extends SearchSourceItem = SearchSourceItem> {
+  id: string;
+  label: { "zh-CN": string; en: string };
+  icon?: SearchSourceIcon;
+  keyword?: string;
+  order?: number;
+  items?(context: { locale: "zh-CN" | "en" }): Item[] | Promise<Item[]>;
+  search?(query: { text: string; locale: "zh-CN" | "en" }, options: { signal: { readonly aborted: boolean; addEventListener(type: "abort", listener: () => void): void }; limit: number }): Item[] | Promise<Item[]>;
+  minLength?: number;
+  timeoutMs?: number;
+  cacheMs?: number;
+  run?(item: Item, context: { locale: "zh-CN" | "en"; text: string }): SearchSourceRunResult | void | Promise<SearchSourceRunResult | void>;
+}
+
+export interface SearchSourcesApi {
+  register<Item extends SearchSourceItem>(spec: SearchSourceSpec<Item>): () => void;
+  changed(id: string): boolean;
+}
+
 declare module "cordis" {
   interface Context extends AppContext {
     dataDir: string;
@@ -123,6 +167,21 @@ declare module "cordis" {
      * service list its name in `inject`, so they start only once it is there. See docs/architecture/plugins/v3-services.md.
      */
     services: ServicesApi;
+    /**
+     * Runs `callback` with a child context once every name in `deps` is there, and undoes it when one goes away;
+     * the plugin itself starts without them. Use it for seams that may be missing, such as `search.sources` when
+     * unified search is switched off or the app is older: an optional entry in the exported `inject` for a seam
+     * nobody provides keeps the whole plugin waiting.
+     */
+    inject(deps: string[], callback: (ctx: Context) => void): unknown;
+    /**
+     * Unified search sources (`search.sources`, Fuyu with unified search). Register inside
+     * `ctx.inject(["search.sources"], (inner) => inner.searchSources.register(spec))`. A source with `items`
+     * hands over a list the island matches as the user types (pinyin and initials included); one with `search`
+     * is asked on every input and answers within `timeoutMs`. Enter calls `run`, or copies the item's `copy`
+     * when there is no `run`. Call `changed(id)` when a list changes. See docs/architecture/plugins/search.md.
+     */
+    searchSources: SearchSourcesApi;
     /**
      * Calls into the app's Rust side and hears its events (host only, built-in plugins only: for any other plugin
      * `call` and `on` fail with `forbidden`, and it uses services instead). Calls fail with `peer-gone` when Rust is

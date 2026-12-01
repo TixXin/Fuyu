@@ -14,6 +14,7 @@ import { en as clipboardPrivacy } from "../sections/clipboardPrivacy.ts";
 import { en as common } from "../sections/common.ts";
 import { en as errors } from "../sections/errors.ts";
 import { en as fileShelf } from "../sections/fileShelf.ts";
+import { en as search } from "../sections/search.ts";
 import { en as island } from "../sections/island.ts";
 import { en as islandWidgets } from "../sections/islandWidgets.ts";
 import { en as mail } from "../sections/mail.ts";
@@ -71,6 +72,7 @@ export const coreEn: Translations = {
   clipboardList,
   clipboardPrivacy,
   fileShelf,
+  search,
   screenshot,
   timer,
   settings: coreSettings,
