@@ -81,12 +81,14 @@
 
 **目标**：让任何程序（CI、下载、编译、脚本、AI 代理）都能把「正在进行的事」放到岛上，并接收用户在岛上的操作。抢先把浮屿的接口做成事实标准。
 
+**任务**：总任务 C190（#1323），子任务见下表「项」列；契约（2.5）由各子任务在同一提交里写，不单独成任务。
+
 | 项 | 内容 | 依据 |
 |---|---|---|
-| 2.1 实时活动接口 v2 | 本机接口新增 `PUT /v1/activities/{id}`（标题、正文、进度 0–1、状态、图标、最多 3 个按钮）、`DELETE`、按钮回调（SSE 订阅或回调 URL）；收起条显示进度。旧 `/v1/notify` 保留不变 | Notchwork `/v1/activity`、ActivityKit、Windows `Shell.Tasks`；现在 `/v1/notify` 只能一次性弹出 |
-| 2.2 命令行与插件 API | `fuyu activity start / update / end` 小命令（随安装包）；插件 `ctx.activities`；文档给 GitHub Actions、`aria2`、`cargo` 三个示例 | WinLand `winisland://notify` |
-| 2.3 浮屿 MCP 服务 | 本机 MCP（stdio + HTTP）：`notify`、`activity`、`add_todo`、`append_note`、`ask_user`（岛上弹确认 / 选项，等用户答完返回）、只读剪贴板（默认关）；插件可注册自己的 MCP 工具。设置里一键写入 Claude Code、Codex、Cursor 的 MCP 配置（复用钩子安装器，卸载只删自己的） | Raycast 2.13、uTools、ZTools 2.3 |
-| 2.4 任意应用通知上岛 | C57：Windows 用现有 `toast_notifications` 监听，用户勾选应用；Mac 评估 boring.notch 的辅助功能读横幅做法 | boring.notch、NotchNook |
+| 2.1 实时活动接口 v2（C190.1） | 本机接口新增 `PUT /v1/activities/{id}`（标题、正文、进度 0–1、状态、图标、最多 3 个按钮）、`DELETE`、按钮回调（SSE 订阅或回调 URL）；收起条显示进度。旧 `/v1/notify` 保留不变 | Notchwork `/v1/activity`、ActivityKit、Windows `Shell.Tasks`；现在 `/v1/notify` 只能一次性弹出 |
+| 2.2 命令行与插件 API（C190.2） | `fuyu activity start / update / end` 小命令（随安装包）；插件 `ctx.activities`；文档给 GitHub Actions、`aria2`、`cargo` 三个示例 | WinLand `winisland://notify` |
+| 2.3 浮屿 MCP 服务（C190.3；`ask_user` 拆到 C190.4） | 本机 MCP（stdio + HTTP）：`notify`、`activity`、`add_todo`、`append_note`、`ask_user`（岛上弹确认 / 选项，等用户答完返回）、只读剪贴板（默认关）；插件可注册自己的 MCP 工具。设置里一键写入 Claude Code、Codex、Cursor 的 MCP 配置（复用钩子安装器，卸载只删自己的） | Raycast 2.13、uTools、ZTools 2.3 |
+| 2.4 任意应用通知上岛（C57） | C57：Windows 用现有 `toast_notifications` 监听，用户勾选应用；Mac 评估 boring.notch 的辅助功能读横幅做法 | boring.notch、NotchNook |
 | 2.5 契约 | 新接口、MCP 工具名、事件名写进 [contracts.md](contracts.md)；`local-api.md` 加章节 | AGENTS.md「对外契约」 |
 
 **完成标准**：用 `curl` 和 MCP 各跑通一个「带进度 + 按钮」的活动；Claude Code 通过 MCP 让用户在岛上二选一并拿到结果；C57 在 Windows 上默认关、可勾选。
