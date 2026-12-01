@@ -12,6 +12,7 @@ export const name = "actions";
 export const inject = { commands: null, settings: null, http: null };
 
 const IMPORT_SOURCES = ["file", "link"];
+const SAVE_SOURCES = [...IMPORT_SOURCES, "market"];
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -79,7 +80,7 @@ export function apply(ctx) {
   };
   const addClip = (record) => {
     dropClip(record.doc.id);
-    if (!clip || !record.available || record.disabled) return;
+    if (!clip || !record.available || record.disabled || record.revoked) return;
     const spec = clipboardSpecOf(record.doc, record.summary, fromClipboard);
     if (spec) clip.offs.set(record.doc.id, clip.api.register(spec));
   };
@@ -101,15 +102,17 @@ export function apply(ctx) {
     unregister(record.doc.id);
     records.set(record.doc.id, record);
     addClip(record);
-    if (record.command && record.available && !record.disabled) {
+    if (record.command && record.available && !record.disabled && !record.revoked) {
       const id = record.doc.id;
       commandOffs.set(id, ctx.commands.register(record.command, (args) => void fromHotkey(id, args), { title: commandTitleOf(record.doc), keybinding: record.doc.keybinding }));
     }
   };
   let disabled = {};
   let imported = {};
+  let revoked = {};
   const importedOf = (id) => (IMPORT_SOURCES.includes(imported[id]?.from) ? imported[id].from : null);
-  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, imported: importedOf(doc.id), command: commandIdOf(doc, summary), missing: null });
+  const revokedOf = (doc) => (revoked[doc.id] && revoked[doc.id].version === doc.version ? { version: doc.version, reason: revoked[doc.id].reason } : null);
+  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, imported: importedOf(doc.id), revoked: revokedOf(doc), command: commandIdOf(doc, summary), missing: null });
 
   const refreshMissing = async (ids = [...records.keys()]) => {
     for (const id of ids) {
@@ -129,6 +132,15 @@ export function apply(ctx) {
     });
   };
 
+  const fromMarket = async (id) => {
+    delete imported[id];
+    delete revoked[id];
+    await state.update((next) => {
+      if (next.imported) delete next.imported[id];
+      if (next.revoked) delete next.revoked[id];
+    });
+  };
+
   const changed = (ids) => void provider?.emit("changed", { ids });
 
   const loaded = (async () => {
@@ -140,6 +152,7 @@ export function apply(ctx) {
     const saved = await state.read().catch(() => null);
     disabled = { ...(saved?.disabled ?? {}) };
     imported = { ...(saved?.imported ?? {}) };
+    revoked = { ...(saved?.revoked ?? {}) };
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
@@ -174,9 +187,10 @@ export function apply(ctx) {
     save: async (params) => {
       await loaded;
       if (!isObject(params) || !isObject(params.doc)) throw actionError("bad-params", "actions/v1.save needs { doc }");
-      if (params.from !== undefined && !IMPORT_SOURCES.includes(params.from)) throw actionError("bad-params", `actions/v1.save takes from: ${IMPORT_SOURCES.join(" or ")}`);
+      if (params.from !== undefined && !SAVE_SOURCES.includes(params.from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
       const saved = await store.save(params.doc);
-      if (params.from !== undefined) await markImported(saved.doc.id, params.from);
+      if (params.from === "market") await fromMarket(saved.doc.id);
+      else if (params.from !== undefined) await markImported(saved.doc.id, params.from);
       const record = recordOf(saved);
       register(record);
       await refreshMissing([record.doc.id]).catch(() => undefined);
@@ -192,6 +206,7 @@ export function apply(ctx) {
       records.delete(id);
       delete disabled[id];
       delete imported[id];
+      delete revoked[id];
       if (record) await secrets.clear(id, record.summary.secrets);
       await state.forget(id).catch(() => undefined);
       await refreshMissing([]).catch(() => undefined);
@@ -205,6 +220,7 @@ export function apply(ctx) {
     setEnabled: async (params) => {
       const record = await known(params, "setEnabled");
       if (typeof params.enabled !== "boolean") throw actionError("bad-params", "actions/v1.setEnabled needs { id, enabled }");
+      if (params.enabled && record.revoked) throw actionError("revoked", `the market has revoked ${record.doc.id} ${record.revoked.version}`, { reason: record.revoked.reason });
       const id = record.doc.id;
       if (params.enabled) delete disabled[id];
       else disabled[id] = true;
@@ -214,6 +230,22 @@ export function apply(ctx) {
         else next.disabled[id] = true;
       });
       register({ ...record, disabled: !params.enabled });
+      changed([id]);
+      return entryOf(records.get(id));
+    },
+    setRevoked: async (params) => {
+      const record = await known(params, "setRevoked");
+      const mark = params.revoked;
+      if (mark !== null && !(isObject(mark) && typeof mark.version === "string" && isObject(mark.reason))) throw actionError("bad-params", "actions/v1.setRevoked needs { id, revoked: { version, reason } | null }");
+      const id = record.doc.id;
+      if (mark) revoked[id] = { version: mark.version, reason: mark.reason };
+      else delete revoked[id];
+      await state.update((next) => {
+        next.revoked = { ...(next.revoked ?? {}) };
+        if (mark) next.revoked[id] = revoked[id];
+        else delete next.revoked[id];
+      });
+      register({ ...record, revoked: revokedOf(record.doc) });
       changed([id]);
       return entryOf(records.get(id));
     },

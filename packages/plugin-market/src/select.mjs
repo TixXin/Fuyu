@@ -1,6 +1,6 @@
 import { compareVersions, isPrerelease, satisfies } from "./semver.mjs";
-import { revocationOf } from "./revoked.mjs";
-import { timeOf } from "./fields.mjs";
+import { actionRevocationOf, revocationOf } from "./revoked.mjs";
+import { PLATFORMS, timeOf } from "./fields.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const COOLDOWN_DAYS = 3;
@@ -12,12 +12,12 @@ export function cooledDown(entry, now, cooldownDays = COOLDOWN_DAYS) {
   return toTime(now) - timeOf(entry.publishedAt) >= cooldownDays * DAY;
 }
 
-export function selectVersions(plugin, { fuyuVersion, platform, now, installed = null, revocations = null, prerelease = false, cooldownDays = COOLDOWN_DAYS }) {
+export function selectVersions(plugin, { fuyuVersion, platform, now, installed = null, revocations = null, prerelease = false, cooldownDays = COOLDOWN_DAYS, revocationFor = revocationOf }) {
   const at = toTime(now);
   const candidates = [];
   const skipped = [];
   for (const entry of plugin?.versions ?? []) {
-    const revocation = revocationOf(revocations, plugin.name, entry.version);
+    const revocation = revocationFor(revocations, plugin.name, entry.version);
     let reason = null;
     if (!entry.platforms?.includes(platform)) reason = "platform";
     else if (!satisfies(fuyuVersion, entry.engines?.fuyu, { includePrerelease: true })) reason = "engines";
@@ -39,4 +39,9 @@ export function selectVersions(plugin, { fuyuVersion, platform, now, installed =
     install: install && { entry: install.entry, fresh: !install.cooled },
     skipped,
   };
+}
+
+export function selectActionVersions(action, options) {
+  const versions = (action?.versions ?? []).map((entry) => ({ ...entry, platforms: entry.platforms ?? PLATFORMS }));
+  return selectVersions({ name: action?.id, versions }, { ...options, revocationFor: actionRevocationOf });
 }

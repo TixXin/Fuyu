@@ -44,8 +44,9 @@ export function entryOf(record) {
     doc: record.doc,
     summary: record.summary,
     available: record.available,
-    enabled: !record.disabled,
+    enabled: !record.disabled && !record.revoked,
     imported: record.imported ?? null,
+    revoked: record.revoked ?? null,
     missingSecrets: record.missing ?? [],
     command: record.command,
   };

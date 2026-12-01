@@ -236,7 +236,7 @@ test("an imported action is marked as not reviewed on this computer only, an imp
   assert.equal(JSON.parse(readFileSync(join(actionsDir, "local~lookup01.fuyu-action.json"), "utf8")).imported, undefined, "the mark never goes into the action file, which syncs");
 
   assert.equal((await actions.save({ doc: { ...LOOKUP, title: "Edited here" } })).imported, "link", "editing it afterwards keeps the mark");
-  await assert.rejects(actions.save({ doc: SHOUT, from: "market" }), (error) => error.code === "bad-params");
+  await assert.rejects(actions.save({ doc: SHOUT, from: "elsewhere" }), (error) => error.code === "bad-params");
   assert.equal((await actions.save({ doc: SHOUT, from: "file" })).imported, "file");
 
   await actions.remove({ id: LOOKUP.id });

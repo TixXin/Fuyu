@@ -167,3 +167,19 @@ export declare function templateRefs(text: unknown): TemplateRef[];
 export declare function renderTemplate(text: string, values: TemplateValues): string;
 export declare function renderValue<T extends Json>(value: T, values: TemplateValues): T;
 export declare function urlTarget(text: unknown, schemes?: readonly string[]): UrlTarget;
+
+export type ReviewTier = "green" | "yellow" | "red";
+export type ReviewReasonCode = "invalid" | "not-canonical" | "id-mismatch" | "not-newer" | "run" | "medium" | "first" | "new-domains" | "new-plugins" | "new-ai";
+export type ReviewReason = { readonly code: ReviewReasonCode; readonly tier: Exclude<ReviewTier, "green">; readonly "zh-CN": string; readonly en: string };
+export type ActionReview = {
+  readonly tier: ReviewTier;
+  readonly reasons: readonly ReviewReason[];
+  readonly check: ActionCheck;
+  readonly summary: ActionSummary | null;
+  readonly doc: ActionDocument | null;
+};
+export declare const REVIEW_TIERS: readonly ReviewTier[];
+export declare function canonicalActionText(doc: unknown): string;
+export declare function actionIdOfPath(path: unknown): string | null;
+export declare function actionPathOf(github: string, id: string): string;
+export declare function reviewActionText(text: string, options?: { previousText?: string | null; expectedId?: string | null }): ActionReview;

@@ -72,7 +72,36 @@ export type BundleEntry = {
   readonly onboarding?: boolean;
 };
 
-export type IndexV3 = Header & { readonly revokedSerial?: number; readonly plugins: readonly PluginEntry[]; readonly bundles?: readonly BundleEntry[] };
+export type ActionVersionEntry = {
+  readonly version: string;
+  readonly url: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly engines: { readonly fuyu: string };
+  readonly risk: "none" | "low" | "medium" | "high";
+  readonly title: Localized;
+  readonly description: Localized;
+  readonly icon?: string;
+  readonly keywords?: readonly string[];
+  readonly platforms?: readonly Platform[];
+  readonly publishedAt: Time;
+  readonly reviewedAt: Time;
+  readonly urgent?: { readonly reason: Localized };
+};
+
+export type ActionIndexEntry = {
+  readonly id: string;
+  readonly publisher: Publisher;
+  readonly firstPublishedAt?: Time;
+  readonly versions: readonly ActionVersionEntry[];
+};
+
+export type IndexV3 = Header & {
+  readonly revokedSerial?: number;
+  readonly plugins: readonly PluginEntry[];
+  readonly bundles?: readonly BundleEntry[];
+  readonly actions?: readonly ActionIndexEntry[];
+};
 
 export type RevocationLevel = "warn" | "disable";
 export type RevocationEntry = {
@@ -83,8 +112,13 @@ export type RevocationEntry = {
   readonly reason: Localized;
 };
 export type Withdrawal = { readonly id: string; readonly reason: Localized };
-export type RevokedV3 = Header & { readonly entries: readonly RevocationEntry[]; readonly withdrawn: readonly Withdrawal[] };
-export type RevocationState = { readonly serial: number; readonly entries: readonly RevocationEntry[]; readonly withdrawn: readonly Withdrawal[] };
+export type RevokedV3 = Header & { readonly entries: readonly RevocationEntry[]; readonly actions?: readonly RevocationEntry[]; readonly withdrawn: readonly Withdrawal[] };
+export type RevocationState = {
+  readonly serial: number;
+  readonly entries: readonly RevocationEntry[];
+  readonly actions?: readonly RevocationEntry[];
+  readonly withdrawn: readonly Withdrawal[];
+};
 
 export type MarketOptions = { readonly officialScope?: string; readonly officialRepository?: string };
 
@@ -145,10 +179,15 @@ export type MergeResult =
   | { readonly ok: true; readonly state: RevocationState; readonly added: readonly string[]; readonly withdrawn: readonly string[] }
   | { readonly ok: false; readonly reason: "older-serial"; readonly state: RevocationState };
 export declare function mergeRevoked(saved: RevocationState | null, incoming: RevokedV3): MergeResult;
-export declare function activeRevocations(state: RevocationState | null): RevocationEntry[];
+export declare function activeRevocations(state: RevocationState | null, list?: "entries" | "actions"): RevocationEntry[];
 export declare function revocationOf(
   state: RevocationState | null,
   name: string,
+  version: string,
+): { level: RevocationLevel; entries: RevocationEntry[] } | null;
+export declare function actionRevocationOf(
+  state: RevocationState | null,
+  id: string,
   version: string,
 ): { level: RevocationLevel; entries: RevocationEntry[] } | null;
 
@@ -191,4 +230,22 @@ export declare function selectVersions(
     cooldownDays?: number;
   },
 ): Selection;
+export type ActionSelection = {
+  readonly manual: { readonly entry: ActionVersionEntry; readonly cooled: boolean; readonly warned: boolean } | null;
+  readonly autoUpdate: { readonly entry: ActionVersionEntry; readonly urgent: boolean } | null;
+  readonly install: { readonly entry: ActionVersionEntry; readonly fresh: boolean } | null;
+  readonly skipped: Selection["skipped"];
+};
+export declare function selectActionVersions(
+  action: ActionIndexEntry,
+  options: {
+    fuyuVersion: string;
+    platform: Platform;
+    now?: Now;
+    installed?: string | null;
+    revocations?: RevocationState | null;
+    prerelease?: boolean;
+    cooldownDays?: number;
+  },
+): ActionSelection;
 export * from "./actions/index.mjs";

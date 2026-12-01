@@ -30,6 +30,8 @@ export type ActionEntry = {
   enabled: boolean;
   /** How it came here when it was imported rather than made here or installed from the market: shown as not reviewed. Kept on this computer only. */
   imported: ActionImportSource | null;
+  /** Set by the market when this version is on its revocation list: the action is off and cannot be turned on. Kept on this computer only. */
+  revoked: ActionRevokedMark | null;
   /** Secret names the steps use that have no value yet. */
   missingSecrets: string[];
   /** The `actions` plugin command that runs it from a shortcut, or `null` when it has no `keybinding` and no `hotkey` surface. */
@@ -37,6 +39,7 @@ export type ActionEntry = {
 };
 
 export type ActionImportSource = "file" | "link";
+export type ActionRevokedMark = { version: string; reason: ActionLocalized };
 
 export type ActionBroken = { file: string; id: string | null; errors: { path: string; message: string }[] };
 
@@ -108,10 +111,11 @@ export type ActionsMethods = {
   list(): { actions: ActionEntry[]; broken: ActionBroken[] };
   get(params: { id: string }): ActionEntry;
   /** Checks the document with `checkAction` first; a document that fails is refused with code `invalid` and `data.errors`. `from` marks an import from a file or a share link: the entry is then `imported` and earlier confirmations of that id are forgotten. */
-  save(params: { doc: Record<string, unknown>; from?: ActionImportSource }): ActionEntry;
+  save(params: { doc: Record<string, unknown>; from?: ActionImportSource | "market" }): ActionEntry;
   /** Also forgets the action's secrets, confirmations and remembered parameters. */
   remove(params: { id: string }): { removed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): ActionEntry;
+  setRevoked(params: { id: string; revoked: ActionRevokedMark | null }): ActionEntry;
   run(params: ActionRunParams): ActionRunResult;
   cancel(params: { runId: string }): { canceled: boolean };
   secrets(params: { id: string }): { names: string[]; missing: string[] };

@@ -108,8 +108,8 @@ export function createMarketWorld(prefix, { indexUrl = INDEX_URL, revokedUrl = R
     routes.set(indexUrl, () => textRes(signed.text));
     routes.set(`${indexUrl}.sig`, () => textRes(signed.sigText));
   };
-  const putRevoked = (serial, entries, { generatedAt = clock.now - DAY, expires = clock.now + 30 * DAY, signer = revokeKey } = {}) => {
-    const signed = signDoc({ format: 3, serial, generatedAt: iso(generatedAt), expires: iso(expires), entries, withdrawn: [] }, signer.privateKey);
+  const putRevoked = (serial, entries, { generatedAt = clock.now - DAY, expires = clock.now + 30 * DAY, signer = revokeKey, actions, withdrawn = [] } = {}) => {
+    const signed = signDoc({ format: 3, serial, generatedAt: iso(generatedAt), expires: iso(expires), entries, ...(actions ? { actions } : {}), withdrawn }, signer.privateKey);
     routes.set(revokedUrl, () => textRes(signed.text));
     routes.set(`${revokedUrl}.sig`, () => textRes(signed.sigText));
   };

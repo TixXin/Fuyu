@@ -14,6 +14,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     const record = records.get(id);
     if (!record) throw actionError("not-found", `there is no action ${id}`);
     if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
+    if (record.revoked) throw actionError("revoked", `the market has revoked ${id} ${record.revoked.version}`, { reason: record.revoked.reason });
     if (record.disabled && options.surface !== "settings") throw actionError("unavailable", `the action ${id} is turned off`);
     if (options.runId !== undefined && (typeof options.runId !== "string" || !RUN_ID.test(options.runId))) throw actionError("bad-params", "runId must be 1-64 letters, digits, - or _");
     const runId = options.runId ?? randomUUID();
@@ -109,6 +110,7 @@ export function createStateCache(store) {
       delete next.params[id];
       if (next.disabled) delete next.disabled[id];
       if (next.imported) delete next.imported[id];
+      if (next.revoked) delete next.revoked[id];
     });
   return { read, update, forget };
 }

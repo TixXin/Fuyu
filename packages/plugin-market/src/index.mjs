@@ -14,7 +14,7 @@ export {
 } from "./author.mjs";
 export { DEFAULT_MARKET, DOC_NAME, FORMAT, MAX_DOCS, MAX_KEYWORDS, MAX_SCREENSHOTS, PLATFORMS, parseName, validateIndex } from "./index-format.mjs";
 export { MAX_BUNDLE_PLUGINS, MIN_BUNDLE_PLUGINS } from "./bundles.mjs";
-export { LEVELS, activeRevocations, emptyRevocations, mergeRevoked, revocationOf, validateRevoked } from "./revoked.mjs";
+export { LEVELS, actionRevocationOf, activeRevocations, emptyRevocations, mergeRevoked, revocationOf, validateRevoked } from "./revoked.mjs";
 export {
   INDEX_LIFETIME_DAYS,
   REVOKED_LIFETIME_DAYS,
@@ -24,5 +24,5 @@ export {
   revocationsBehind,
   trustOverlaps,
 } from "./documents.mjs";
-export { COOLDOWN_DAYS, cooledDown, selectVersions } from "./select.mjs";
+export { COOLDOWN_DAYS, cooledDown, selectActionVersions, selectVersions } from "./select.mjs";
 export * from "./actions/index.mjs";
