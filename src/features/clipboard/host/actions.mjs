@@ -1,6 +1,8 @@
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const VALID_GROUPS = new Set(["paste", "entry", "record"]);
+const SURFACES = new Set(["clipboard", "selection"]);
+const DEFAULT_SURFACES = Object.freeze(["clipboard"]);
 
 function actionError(code, message) {
   return Object.assign(new Error(message), { code });
@@ -22,6 +24,9 @@ function validateAction(spec) {
   if (spec.match !== undefined && typeof spec.match !== "function") {
     throw actionError("bad-params", `clipboard action ${spec.id} match must be a function when given`);
   }
+  if (spec.surfaces !== undefined && (!Array.isArray(spec.surfaces) || spec.surfaces.length === 0 || !spec.surfaces.every((surface) => SURFACES.has(surface)))) {
+    throw actionError("bad-params", `clipboard action ${spec.id} surfaces must list "clipboard" and/or "selection"`);
+  }
   const group = VALID_GROUPS.has(spec.group) ? spec.group : "entry";
   const keywords = Array.isArray(spec.keywords)
     ? spec.keywords.filter((word) => typeof word === "string" && word.trim() !== "")
@@ -34,6 +39,7 @@ function validateAction(spec) {
     group,
     keywords: Object.freeze(keywords),
     order: typeof spec.order === "number" && Number.isFinite(spec.order) ? spec.order : 100,
+    surfaces: spec.surfaces === undefined ? DEFAULT_SURFACES : Object.freeze([...new Set(spec.surfaces)]),
     match: spec.match,
     run: spec.run,
   });
@@ -85,10 +91,11 @@ export function createClipboardActionRegistry({ onChange } = {}) {
       };
     },
     list,
-    forItem(item) {
+    forItem(item, surface = "clipboard") {
       if (!item) return [];
       const matched = [];
       for (const spec of list()) {
+        if (!spec.surfaces.includes(surface)) continue;
         try {
           if (!spec.match || spec.match(item) === true) matched.push(spec);
         } catch {}
@@ -125,8 +132,8 @@ export function getClipboardActions() {
   return defaultRegistry.list();
 }
 
-export function getClipboardActionsForItem(item) {
-  return defaultRegistry.forItem(item);
+export function getClipboardActionsForItem(item, surface) {
+  return defaultRegistry.forItem(item, surface);
 }
 
 export function subscribeClipboardActions(listener) {

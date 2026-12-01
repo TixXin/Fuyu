@@ -10,7 +10,7 @@ mod provider;
 mod request;
 pub(crate) mod rewrite;
 mod stream;
-mod selection;
+pub(crate) mod selection;
 #[cfg(test)]
 mod tests;
 

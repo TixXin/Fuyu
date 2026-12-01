@@ -52,6 +52,8 @@ export type SearchRunResult = {
 };
 
 export type SearchMethods = {
+  /** Opens search on the island with `query` in the box; at most 500 characters. */
+  open(params?: { query?: string }): { opened: true };
   sources(): { sources: SearchSourceInfo[] };
   catalog(params?: { locale?: SearchLocale }): { sources: SearchSourceInfo[]; items: SearchCatalogItem[] };
   query(params: { seq: number; text: string; source?: string; locale?: SearchLocale }): { seq: number; items: SearchQueryItem[]; pending: string[] };
@@ -61,7 +63,7 @@ export type SearchMethods = {
 export type SearchEvents = {
   changed: {};
   results: { seq: number; source: string; items: SearchQueryItem[] };
-  open: {};
+  open: { query: string };
 };
 
 export type SearchErrorCode = "bad-params" | "not-found" | "timeout" | "failed";

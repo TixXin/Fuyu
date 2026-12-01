@@ -2,6 +2,7 @@ import { createRunnerStore } from "../../plugin-kernel/runnerStore";
 
 export type SearchIsland = {
   openedAt: number;
+  query: string;
   collapse: () => void;
   openPage: (page: string) => void;
 };

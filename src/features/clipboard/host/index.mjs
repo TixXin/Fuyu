@@ -80,7 +80,7 @@ export function apply(ctx) {
           return off;
         },
         list: () => actions.list(),
-        forItem: (item) => actions.forItem(item),
+        forItem: (item, surface) => actions.forItem(item, surface),
         run: (id, context) => actions.run(id, context),
       });
     },
@@ -91,7 +91,7 @@ export function apply(ctx) {
     Object.freeze({
       register: (spec) => actions.register(spec),
       list: () => actions.list(),
-      forItem: (item) => actions.forItem(item),
+      forItem: (item, surface) => actions.forItem(item, surface),
       run: (id, context) => actions.run(id, context),
     }),
   );

@@ -26,12 +26,38 @@ export type AiAskText = {
   heardNothing: string;
 };
 
+export type AiActionsText = {
+  title: string;
+  selected: string;
+  nothingSelected: string;
+  actionsLabel: string;
+  translate: string;
+  explain: string;
+  summarize: string;
+  rewrite: string;
+  todo: string;
+  search: string;
+  ask: string;
+  result: string;
+  working: string;
+  copy: string;
+  copied: string;
+  savedTodo: string;
+  todosOff: string;
+  done: string;
+  pluginFailed: string;
+  translationOff: string;
+  setupHint: string;
+  hint: string;
+};
+
 export type AiText = {
   local: string;
   cloud: string;
   localHint: string;
   cloudHint: string;
   ask: AiAskText;
+  actions: AiActionsText;
 };
 
 export const zhCN: AiText = {
@@ -66,6 +92,30 @@ export const zhCN: AiText = {
     transcribing: "正在识别…",
     heardNothing: "没听清，再说一次",
   },
+  actions: {
+    title: "划词",
+    selected: "选中的文字",
+    nothingSelected: "没取到选中的文字：先在别的应用里选中一段，再按快捷键",
+    actionsLabel: "对选中的文字",
+    translate: "翻译",
+    explain: "解释",
+    summarize: "总结",
+    rewrite: "改写",
+    todo: "存为待办",
+    search: "搜索",
+    ask: "问 AI",
+    result: "结果",
+    working: "正在处理…",
+    copy: "复制",
+    copied: "已复制",
+    savedTodo: "已存为待办",
+    todosOff: "待办插件关着，存不了",
+    done: "已完成",
+    pluginFailed: "这个动作没做成",
+    translationOff: "快捷翻译插件关着，这个动作要用它的模型",
+    setupHint: "在翻译设置里配好模型后，可以解释、总结、改写",
+    hint: "数字键选动作，Esc 收起",
+  },
 };
 
 export const en: AiText = {
@@ -99,5 +149,29 @@ export const en: AiText = {
     listening: "Listening, tap when done",
     transcribing: "Recognizing…",
     heardNothing: "Didn't catch that, try again",
+  },
+  actions: {
+    title: "Selection",
+    selected: "Selected text",
+    nothingSelected: "No text was selected: select some in another app, then press the shortcut",
+    actionsLabel: "Do with the selection",
+    translate: "Translate",
+    explain: "Explain",
+    summarize: "Summarize",
+    rewrite: "Rewrite",
+    todo: "Save as to-do",
+    search: "Search",
+    ask: "Ask AI",
+    result: "Result",
+    working: "Working…",
+    copy: "Copy",
+    copied: "Copied",
+    savedTodo: "Saved as a to-do",
+    todosOff: "The To-dos plugin is off, so this can't be saved",
+    done: "Done",
+    pluginFailed: "That action didn't work",
+    translationOff: "This action uses the Quick translation plugin's model, which is off",
+    setupHint: "Set up a model in Translation settings to explain, summarize and rewrite",
+    hint: "Number keys pick an action, Esc collapses",
   },
 };

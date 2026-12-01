@@ -160,3 +160,11 @@ export function runParamsOf(params) {
   const input = typeof params.text === "string" ? params.text.trim().slice(0, LIMITS.textLength) : "";
   return { source: params.source, id: params.id, text: input, locale: params.locale };
 }
+
+export function openParamsOf(params) {
+  if (params === undefined || params === null) return { query: "" };
+  if (!isObject(params)) throw searchError("bad-params", "search/v1 open takes { query? }");
+  const { query } = params;
+  if (query !== undefined && query !== null && typeof query !== "string") throw searchError("bad-params", "search/v1 open: query must be a string");
+  return { query: typeof query === "string" ? query.replace(/\s+/g, " ").trim().slice(0, LIMITS.textLength) : "" };
+}

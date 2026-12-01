@@ -32,6 +32,7 @@ const CATALOG = [
 const queries: Array<{ text: string; source: string | null }> = [];
 const runs: string[] = [];
 const provider = windowServices.provide(searchV1, {
+  open: async () => ({ opened: true }),
   sources: async () => ({ sources: SOURCES }),
   catalog: async () => ({ sources: SOURCES, items: CATALOG }),
   query: async ({ seq, text, source: scoped }) => {
@@ -64,7 +65,7 @@ function Page({ frame }: { frame: string }) {
   if (frame === "dark") reopen = () => setOpenedAt((value) => value + 1);
   return (
     <div style={{ height: "100%" }}>
-      <SearchPanel visible openedAt={openedAt} collapse={() => collapsed.push(frame)} openPage={(page) => opened.push(page)} />
+      <SearchPanel visible openedAt={openedAt} query="" collapse={() => collapsed.push(frame)} openPage={(page) => opened.push(page)} />
     </div>
   );
 }

@@ -3258,14 +3258,28 @@
     {
       "page": "translation",
       "zh-CN": {
-        "group": "AI 问答",
+        "group": "快问与划词",
         "title": "岛上快问",
         "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
       },
       "en": {
-        "group": "AI answers",
+        "group": "Quick ask and selection",
         "title": "Quick ask on the island",
         "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "划词动作条",
+        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Selection actions",
+        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
       },
       "since": "next"
     },

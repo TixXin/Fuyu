@@ -15,6 +15,7 @@ import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
+import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
 import { translatorV1 } from "./services/translator.mjs";
@@ -38,6 +39,7 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  textActionsV1,
   timersV1,
   todosV1,
   translatorV1,
@@ -61,6 +63,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  textActionsV1.name,
   timersV1.name,
   todosV1.name,
   translatorV1.name,

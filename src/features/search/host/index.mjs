@@ -1,7 +1,7 @@
 import { commandsV1, searchV1 } from "@fuyu/plugin-services";
 import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
 import { createSearchRegistry } from "./registry.mjs";
-import { queryParamsOf, runParamsOf } from "./spec.mjs";
+import { openParamsOf, queryParamsOf, runParamsOf } from "./spec.mjs";
 
 export const name = "search";
 export const inject = { commands: null };
@@ -42,6 +42,10 @@ export function apply(ctx) {
   );
 
   provider = ctx.services.provide(searchV1, {
+    open: (params) => {
+      provider?.emit("open", openParamsOf(params));
+      return { opened: true };
+    },
     sources: () => ({ sources: registry.sources() }),
     catalog: (params) => registry.catalog(params),
     query: (params) => registry.query(queryParamsOf(params)),
@@ -53,5 +57,5 @@ export function apply(ctx) {
   ctx.effect(() => registry.register(commandSource(commands)), "search.commands");
   commands.on("changed", () => registry.changed(COMMANDS_SOURCE));
 
-  ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", {}), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
+  ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", { query: "" }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
 }

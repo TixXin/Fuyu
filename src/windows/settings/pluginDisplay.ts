@@ -8,7 +8,7 @@ export const BUILTIN_PAGES: Record<BuiltinPluginName, SettingsCategory> = {
   agents: "agents", "session-ring": "agentRings", "claude-usage": "agentRings", "cc-connect": "agentPush",
   "ssh-tunnel": "agentRemote", "local-api": "generalApi", "center-pattern": "islandLayout",
   "device-events": "behaviorAlerts", "system-levels": "behaviorAlerts", "caps-lock": "behaviorAlerts", "device-use": "behaviorAlerts",
-  search: "shortcuts", ask: "translation", "theme-market": "theme", updater: "about",
+  search: "shortcuts", ask: "translation", "text-actions": "translation", "theme-market": "theme", updater: "about",
 };
 
 export function milliseconds(ms: number) {

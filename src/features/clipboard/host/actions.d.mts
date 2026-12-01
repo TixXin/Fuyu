@@ -40,9 +40,12 @@ export type ClipboardActionLabel =
   | { zh: string; en: string }
   | ((locale: "zh" | "en") => string);
 
+export type ClipboardActionSurface = "clipboard" | "selection";
+
 export type ClipboardActionContext = {
   item: ClipboardActionItem;
   locale: "zh" | "en";
+  surface?: ClipboardActionSurface;
   copyText?: (text: string) => void | Promise<void>;
   pasteText?: (text: string, enter?: boolean) => void | Promise<void>;
 };
@@ -55,14 +58,15 @@ export type ClipboardActionSpec = {
   group?: "paste" | "entry" | "record";
   keywords?: readonly string[];
   order?: number;
+  surfaces?: readonly ClipboardActionSurface[];
   match?: (item: ClipboardActionItem) => boolean;
-  run: (context: ClipboardActionContext) => void | Promise<void>;
+  run: (context: ClipboardActionContext) => unknown;
 };
 
 export type ClipboardActionRegistry = {
   register(spec: ClipboardActionSpec): () => void;
   list(): ClipboardActionSpec[];
-  forItem(item: ClipboardActionItem | undefined): ClipboardActionSpec[];
+  forItem(item: ClipboardActionItem | undefined, surface?: ClipboardActionSurface): ClipboardActionSpec[];
   subscribe(listener: () => void): () => void;
   run(id: string, context: ClipboardActionContext): Promise<unknown>;
   clear(): void;
@@ -79,6 +83,7 @@ export function registerClipboardAction(spec: ClipboardActionSpec): () => void;
 export function getClipboardActions(): ClipboardActionSpec[];
 export function getClipboardActionsForItem(
   item: ClipboardActionItem | undefined,
+  surface?: ClipboardActionSurface,
 ): ClipboardActionSpec[];
 export function subscribeClipboardActions(listener: () => void): () => void;
 export function runClipboardAction(

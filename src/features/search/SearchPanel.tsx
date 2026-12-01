@@ -10,11 +10,12 @@ import "./SearchPanel.css";
 type SearchPanelProps = {
   visible: boolean;
   openedAt: number;
+  query: string;
   collapse: () => void;
   openPage: (page: string) => void;
 };
 
-export function SearchPanel({ visible, openedAt, collapse, openPage }: SearchPanelProps) {
+export function SearchPanel({ visible, openedAt, query, collapse, openPage }: SearchPanelProps) {
   const t = useTranslation().search;
   const { locale } = useLocale();
   const [text, setText] = useState("");
@@ -26,6 +27,12 @@ export function SearchPanel({ visible, openedAt, collapse, openPage }: SearchPan
   }, []);
   const { run, usage, message, setMessage } = useSearchRun({ locale, collapse, openPage, reset });
   const { input, sources, results, pending, unavailable } = useSearchResults({ active: visible, openedAt, text, locale, usage });
+
+  useEffect(() => {
+    if (!visible || !query) return;
+    setText(query);
+    setSelected(0);
+  }, [visible, openedAt, query]);
 
   useEffect(() => {
     if (!visible) return;

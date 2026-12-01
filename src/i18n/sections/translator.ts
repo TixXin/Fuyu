@@ -31,6 +31,8 @@ export type TranslatorText = {
   aiTitle: string;
   quickAsk: string;
   quickAskHint: (shortcut: string) => string;
+  textActions: string;
+  textActionsHint: (shortcut: string) => string;
   secret: string;
   replaceSecret: string;
   enterSecret: string;
@@ -116,9 +118,11 @@ export const zhCN: TranslatorText = {
   localNone: "没找到在运行的 Ollama 或 LM Studio",
   localFound: (count) => `找到 ${count} 个模型，选一个填入`,
   localPick: "选择模型",
-  aiTitle: "AI 问答",
+  aiTitle: "快问与划词",
   quickAsk: "岛上快问",
   quickAskHint: (shortcut) => `按 ${shortcut} 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改`,
+  textActions: "划词动作条",
+  textActionsHint: (shortcut) => `在任意应用里选中文字后按 ${shortcut}，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改`,
   secret: "API 密钥",
   replaceSecret: "输入新密钥以替换",
   enterSecret: "输入 API 密钥",
@@ -204,9 +208,11 @@ export const en: TranslatorText = {
   localNone: "No running Ollama or LM Studio found",
   localFound: (count) => `Found ${count} ${count === 1 ? "model" : "models"}; pick one to fill in`,
   localPick: "Pick a model",
-  aiTitle: "AI answers",
+  aiTitle: "Quick ask and selection",
   quickAsk: "Quick ask on the island",
   quickAskHint: (shortcut) => `Press ${shortcut} to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page`,
+  textActions: "Selection actions",
+  textActionsHint: (shortcut) => `Select text in any app and press ${shortcut} for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page`,
   secret: "API key",
   replaceSecret: "Enter a new key to replace it",
   enterSecret: "Enter your API key",

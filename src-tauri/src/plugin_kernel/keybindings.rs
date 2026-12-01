@@ -181,12 +181,24 @@ fn focus_island() {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+const CAPTURES_SELECTION: &[(&str, &str)] = &[("text-actions", "open")];
+
+#[cfg(any(windows, target_os = "macos"))]
 fn fire(plugin_id: String, command: String) {
-    if FOCUSES_ISLAND.contains(&(plugin_id.as_str(), command.as_str())) {
+    let target = (plugin_id.as_str(), command.as_str());
+    if CAPTURES_SELECTION.contains(&target) {
+        let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
+            let text = crate::translation::selection::capture_selection_text().unwrap_or_default();
+            focus_island();
+            super::notify_hotkey(&plugin_id, &command, Some(serde_json::json!({ "text": text })));
+        });
+        return;
+    }
+    if FOCUSES_ISLAND.contains(&target) {
         focus_island();
     }
     let _ = thread::Builder::new().name("plugin-v3-hotkey".into()).spawn(move || {
-        super::notify_hotkey(&plugin_id, &command);
+        super::notify_hotkey(&plugin_id, &command, None);
     });
 }
 

@@ -32,6 +32,7 @@ src/
 │   ├── clipboard/           # 剪贴板历史、快捷键
 │   ├── search/              # 统一搜索（内置插件 search）：host/ 是 search.sources 接缝和 search/v1 服务（来源登记、超时、取消），岛上的搜索页在 SearchPanel.tsx，拼音匹配和排序在 match.ts；来源写在各自插件里（剪贴板、待办的 host/searchSource.mjs）
 │   ├── ask/                 # 岛上快问（内置插件 ask，默认关）：host/ 是命令 open 和 ask/v1 服务，岛上的快问页在 AskPanel.tsx，拼对话和裁剪在 conversation.ts，问答走翻译插件的 ai/v1；语音提问用 voice_input_toggle 的 purpose "ask"；本地 / 云端标识在 components/ai-source/
+│   ├── text-actions/        # 划词动作条（内置插件 text-actions，默认关）：host/ 是命令 open 和 text-actions/v1 服务（列出、执行 surfaces 含 selection 的剪贴板动作），岛上的「划词」页在 TextActionsPanel.tsx，动作和提示词在 actions.ts；选中文字由 Rust 的 plugin_kernel/keybindings.rs 先取好再随命令交来
 │   ├── file-shelf/          # 文件中转：拖到岛上的文件（只存路径）、拖出、复制、打开
 │   ├── screenshot/          # 截图（C41）：选区的纯计算（selection.ts，物理像素和 CSS 像素的换算）、放大镜、api.ts
 │   ├── center-pattern/      # 第 3 版内置插件 center-pattern（中心图案）：SVG 动画（眼睛跟随光标）、Codex Pets 宠物 sprite、宠物随 Agent 状态的 mood（经 agents/v1 读），配置在 plugins.yml，设置在 外观 的「中心图案」分组

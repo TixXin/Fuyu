@@ -30,6 +30,7 @@ export type BuiltinPluginName =
   | "device-use"
   | "search"
   | "ask"
+  | "text-actions"
   | "theme-market"
   | "updater";
 
@@ -128,6 +129,7 @@ export const zhCN: SettingsPluginHostText = {
     "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
     search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
     ask: "一个快捷键在岛上问 AI，用翻译设置里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
+    "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
     updater: "后台检查版本更新与应用内安装",
   },
@@ -156,6 +158,7 @@ export const zhCN: SettingsPluginHostText = {
     "device-use": "摄像头和麦克风提示",
     search: "统一搜索",
     ask: "岛上快问",
+    "text-actions": "划词动作条",
     "theme-market": "主题市场",
     updater: "自动更新",
   },
@@ -259,6 +262,7 @@ export const en: SettingsPluginHostText = {
     "device-use": "Camera and microphone indicator on the collapsed bar",
     search: "One shortcut opens a search box on the island for apps, files, plugin commands, clipboard and to-dos; provides search/v1",
     ask: "One shortcut asks AI on the island with the model from Translation settings, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
+    "text-actions": "Select text and press a shortcut for translate, explain, summarize, rewrite, save as to-do, search and actions from plugins on the island; off by default, provides text-actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
     updater: "Background update checks and in-app installation",
   },
@@ -287,6 +291,7 @@ export const en: SettingsPluginHostText = {
     "device-use": "Camera and mic in use",
     search: "Search everything",
     ask: "Quick ask",
+    "text-actions": "Selection actions",
     "theme-market": "Theme market",
     updater: "Updates",
   },

@@ -15,7 +15,7 @@
 |---|---|
 | 内置插件 | id `search`，代码 `src/features/search/`，没有 Rust 后台（`background: []`） |
 | 接缝 | 宿主注入名 `search.sources`，访问器 `ctx.searchSources` |
-| 服务 | `search/v1`（窗口用）：方法 `sources()`、`catalog()`、`query()`、`run()`；事件 `changed`、`results`、`open` |
+| 服务 | `search/v1`（窗口用）：方法 `open()`、`sources()`、`catalog()`、`query()`、`run()`；事件 `changed`、`results`、`open` |
 | 命令 | `search` 插件的 `open`（全局快捷键，默认 `Alt+Space`，见第八节） |
 | 岛上页面 | id `search`，`onDemand: true`（`IslandPageMeta` 新字段：不进页头、Alt+数字、页面循环和关页面后的回退，只被命令打开） |
 | localStorage | `fuyu-search-usage`（岛窗口，选过的结果和次数，见第六节） |
@@ -179,6 +179,7 @@ sequenceDiagram
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
+| `open({ query? })` | `query` 合成一行、最多 500 字（C191.3，划词动作条的「搜索」用） | `{ opened: true }`，岛打开搜索页并把 `query` 填进搜索框 |
 | `sources()` | 无 | `{ sources: [{ id, label, icon, keyword, keywordTaken, order, kind: "catalog" \| "query" \| "both", lastError, lastMs }] }` |
 | `catalog({ locale? })` | `locale` 是 `zh-CN` / `en`，转给 `items()` | `{ sources, items: [{ source, id, title, subtitle?, icon?, keywords?, keyword?, dedupe? }] }` |
 | `query({ seq, text, source?, locale? })` | `seq` 递增整数；`text` 最多 500 字；`source` 只问这一个 | `{ seq, items: [{ source, id, title, subtitle?, icon?, score, dedupe? }], pending: [来源 id] }` |
@@ -188,7 +189,7 @@ sequenceDiagram
 |---|---|
 | `changed` | `{}`：来源增减或目录作废 |
 | `results` | `{ seq, source, items }`：晚到的查询结果 |
-| `open` | `{}`：快捷键要岛打开搜索页（岛已经开着搜索页时收起） |
+| `open` | `{ query }`：要岛打开搜索页；快捷键触发时 `query` 是空字符串，岛已经开着搜索页时收起；带文字时填进搜索框 |
 
 错误码：`bad-params`、`conflict`（注册时 id 已被占用）、`not-found`、`timeout`、`failed`。
 

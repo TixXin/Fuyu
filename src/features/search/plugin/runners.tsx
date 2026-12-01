@@ -15,19 +15,20 @@ const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 const search = windowServices.get(searchV1);
 
 function SearchRunner({ openIslandPage, collapseIsland }: RunnerProps) {
-  const [openedAt, setOpenedAt] = useState(0);
+  const [opened, setOpened] = useState({ at: 0, query: "" });
   useEffect(() => {
-    const off = search.on("open", () => {
-      if (isSearchShown()) {
+    const off = search.on("open", (event) => {
+      const query = typeof event?.query === "string" ? event.query : "";
+      if (isSearchShown() && !query) {
         collapseIsland();
         return;
       }
-      setOpenedAt(Date.now());
+      setOpened({ at: Date.now(), query });
       openIslandPage(SEARCH_PAGE);
     });
     return () => void off();
   }, [collapseIsland, openIslandPage]);
-  searchIsland.useProvide(useMemo(() => ({ openedAt, collapse: collapseIsland, openPage: openIslandPage }), [collapseIsland, openIslandPage, openedAt]));
+  searchIsland.useProvide(useMemo(() => ({ openedAt: opened.at, query: opened.query, collapse: collapseIsland, openPage: openIslandPage }), [collapseIsland, openIslandPage, opened]));
   return null;
 }
 

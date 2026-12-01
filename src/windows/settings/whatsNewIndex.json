@@ -269,12 +269,24 @@
       "page": "translation",
       "since": "next",
       "zh-CN": {
-        "group": "AI 问答",
+        "group": "快问与划词",
         "title": "岛上快问"
       },
       "en": {
-        "group": "AI answers",
+        "group": "Quick ask and selection",
         "title": "Quick ask on the island"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "快问与划词",
+        "title": "划词动作条"
+      },
+      "en": {
+        "group": "Quick ask and selection",
+        "title": "Selection actions"
       }
     },
     {
