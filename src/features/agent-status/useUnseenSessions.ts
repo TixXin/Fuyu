@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { agentSessionsInFront, type AgentSessionSummary } from "./api";
+import { clearlyInFront, frontQuery } from "./frontSessions";
 import { isUnseen, loadSeenTurns, markSeen, saveSeen, sessionKey, type SeenTurns } from "./unseen";
 
 const IN_FRONT_CHECK_MS = 2000;
@@ -12,6 +13,10 @@ export type UnseenSessions = {
 
 export function useUnseenSessions(sessions: AgentSessionSummary[], enabled: boolean): UnseenSessions {
   const [turns, setTurns] = useState<SeenTurns>(loadSeenTurns);
+  const sessionsRef = useRef(sessions);
+  useLayoutEffect(() => {
+    sessionsRef.current = sessions;
+  });
   useEffect(() => saveSeen(turns.seen), [turns.seen]);
   const unseen = useMemo(
     () => (enabled ? sessions.filter((session) => isUnseen(session, turns)) : []),
@@ -23,7 +28,7 @@ export function useUnseenSessions(sessions: AgentSessionSummary[], enabled: bool
     let cancelled = false;
     const check = async () => {
       try {
-        const inFront = new Set(await agentSessionsInFront(unseen));
+        const inFront = new Set(clearlyInFront(await agentSessionsInFront(frontQuery(unseen, sessionsRef.current)), unseen));
         const seen = unseen.filter((session) => inFront.has(session.sessionId));
         if (!cancelled && seen.length > 0) setTurns((current) => markSeen(current, seen));
       } catch (error) {

@@ -100,6 +100,11 @@ try {
   await act(async () => setSessions([session("a", "completed"), session("b", "waiting")]));
   await wait(50);
   check(island.mode === "collapsed", "会话窗口已在前台时不弹");
+  inFront = ["a", "b"];
+  await act(async () => setSessions([session("a", "completed"), session("b", "completed")]));
+  await until(() => island.mode === "expanded" && latestAlert()?.key === "claudeCode:b");
+  check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:b", "前台的终端里不止一个会话时，分不清在看哪个，照常弹出");
+  await until(() => island.mode === "collapsed");
   inFront = [];
 
   await act(async () => setSessions([session("a", "running"), session("b", "running")]));
