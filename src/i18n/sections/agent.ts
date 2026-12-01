@@ -42,6 +42,18 @@ export type AgentText = {
     backgroundTasks: (count: number) => string;
     contextTokens: (size: string) => string;
     contextUsed: (percent: number, size: string) => string;
+    git: {
+      group: (branch: string) => string;
+      unpushed: (count: number) => string;
+      unpushedTitle: (count: number, branch: string) => string;
+      openPr: string;
+      openPrTitle: (branch: string) => string;
+      pushFirst: (command: string) => string;
+      viewCi: string;
+      viewCiTitle: (number: number, status: string) => string;
+      draft: string;
+      checks: Record<"none" | "pending" | "passing" | "failing", string>;
+    };
     remove: (title: string) => string;
     remoteOnly: (host: string) => string;
     thisComputer: string;
@@ -281,6 +293,18 @@ export const zhCN: AgentText = {
     backgroundTasks: (count) => `${count} 个后台任务`,
     contextTokens: (size) => `${size} tokens`,
     contextUsed: (percent, size) => `上下文已用 ${percent}%（${size} tokens）`,
+    git: {
+      group: (branch) => `分支 ${branch} 的提交和 PR`,
+      unpushed: (count) => `${count} 个提交没推`,
+      unpushedTitle: (count, branch) => `分支 ${branch} 上有 ${count} 个提交还没推到远程`,
+      openPr: "开 PR",
+      openPrTitle: (branch) => `在浏览器里为 ${branch} 开 PR，由你自己填写`,
+      pushFirst: (command) => `分支还有提交没推，推送命令已复制：${command}`,
+      viewCi: "看 CI",
+      viewCiTitle: (number, status) => `打开 PR #${number} 的 CI 页面（${status}）`,
+      draft: "草稿",
+      checks: { none: "无检查", pending: "进行中", passing: "通过", failing: "失败" },
+    },
     remove: (title) => `归档「${title}」`,
     remoteOnly: (host) => `没找到连着 ${host} 的终端或编辑器窗口`,
     thisComputer: "本机",
@@ -526,6 +550,18 @@ export const en: AgentText = {
     backgroundTasks: (count) => (count === 1 ? "1 background task" : `${count} background tasks`),
     contextTokens: (size) => `${size} tokens`,
     contextUsed: (percent, size) => `Context ${percent}% used (${size} tokens)`,
+    git: {
+      group: (branch) => `Commits and PR for branch ${branch}`,
+      unpushed: (count) => (count === 1 ? "1 commit not pushed" : `${count} commits not pushed`),
+      unpushedTitle: (count, branch) => (count === 1 ? `1 commit on ${branch} is not pushed yet` : `${count} commits on ${branch} are not pushed yet`),
+      openPr: "Open PR",
+      openPrTitle: (branch) => `Open a PR for ${branch} in the browser and fill it in yourself`,
+      pushFirst: (command) => `The branch has unpushed commits. Push command copied: ${command}`,
+      viewCi: "View CI",
+      viewCiTitle: (number, status) => `Open the CI page of PR #${number} (${status})`,
+      draft: "Draft",
+      checks: { none: "No checks", pending: "Running", passing: "Passed", failing: "Failed" },
+    },
     remove: (title) => `Archive "${title}"`,
     remoteOnly: (host) => `No terminal or editor window connected to ${host}`,
     thisComputer: "This computer",

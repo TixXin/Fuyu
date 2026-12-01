@@ -12,6 +12,7 @@ import { checkUsageViewAndEmpty } from "./agent-sessions-empty";
 import { checkSubagentCards, checkSubagents } from "./agent-sessions-subagents";
 import { checkChildSessions } from "./agent-sessions-children";
 import { checkContextMeter } from "./agent-sessions-context";
+import { checkGitActions, gitIpc } from "./agent-sessions-git";
 import { checkExpandByDefault } from "./agent-sessions-expand";
 import { checkAgeColumns, renderAgeColumns } from "./agent-sessions-age";
 import { until } from "./pollUntil";
@@ -26,6 +27,8 @@ const params = new URLSearchParams(location.search);
 const now = Date.now();
 const focusCalls: Array<Record<string, unknown>> = [];
 mockIPC((command, payload) => {
+  const git = gitIpc(command, payload);
+  if (git !== undefined) return git;
   if (command === "focus_agent_window") {
     const args = (payload ?? {}) as Record<string, unknown>;
     focusCalls.push(args);
@@ -209,6 +212,7 @@ async function runChecks() {
     await checkAgeColumns({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
     await checkSubagentCards({ root, sessions, check });
     await checkContextMeter({ root, sessions, check });
+    await checkGitActions({ root, sessions, check });
     await checkNarrow({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
 
     sizeFor(3);

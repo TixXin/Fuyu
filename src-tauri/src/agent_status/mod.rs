@@ -33,6 +33,7 @@ mod remote_sessions;
 mod remote_setup;
 mod focus;
 mod focus_log;
+pub(crate) mod git_state;
 mod session_host;
 mod session_memory;
 mod session_mode;
@@ -739,6 +740,8 @@ macro_rules! tauri_commands {
             crate::agent_status::get_agent_usage,
             crate::agent_status::get_codex_usage,
             crate::agent_status::get_agent_cost,
+            crate::agent_status::git_state::get_agent_session_git_state,
+            crate::agent_status::git_state::open_agent_session_pr,
             crate::agent_status::reply_marker::get_reply_marker_state,
             crate::agent_status::reply_marker::set_reply_marker,
             crate::agent_status::sound_packs::list_sound_packs,
