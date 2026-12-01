@@ -84,3 +84,57 @@
   margin: 0;
   accent-color: var(--fuyu-plugin-accent);
 }
+
+.fuyu-fs-set__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fuyu-fs-set__input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+
+.fuyu-fs-set__input::placeholder {
+  font-family: var(--fuyu-plugin-font);
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-fs-set__input:focus-visible,
+.fuyu-fs-set__button:focus-visible {
+  outline: 2px solid var(--fuyu-plugin-accent);
+  outline-offset: 1px;
+}
+
+.fuyu-fs-set__field .fuyu-fs-set__hint {
+  overflow-wrap: anywhere;
+}
+
+.fuyu-fs-set__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fuyu-fs-set__button {
+  padding: 4px 10px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}

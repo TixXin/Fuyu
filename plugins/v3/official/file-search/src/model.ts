@@ -29,6 +29,47 @@ export interface FileSearchSettings {
   rememberQuery: boolean;
   autoCollapse: boolean;
   macScope: MacScope;
+  everythingPath: string;
+  esPath: string;
+}
+
+export interface ToolPath {
+  path: string | null;
+  custom: boolean;
+  customMissing: boolean;
+}
+
+export interface ToolPaths {
+  everything: ToolPath;
+  es: ToolPath;
+}
+
+export type InstallPhase = "idle" | "checking" | "everything" | "es" | "starting" | "done" | "failed" | "no-winget";
+
+export type InstallFailure =
+  | "cancelled"
+  | "installer"
+  | "admin"
+  | "network"
+  | "download"
+  | "hash"
+  | "not-found"
+  | "source"
+  | "policy"
+  | "busy"
+  | "reboot"
+  | "old-winget"
+  | "timeout"
+  | "unknown";
+
+export interface InstallState {
+  phase: InstallPhase;
+  step: number;
+  total: number;
+  failure: InstallFailure | null;
+  code: number | null;
+  detail: string;
+  at: number;
 }
 
 export interface FileSearchState {
@@ -38,6 +79,8 @@ export interface FileSearchState {
   lastQuery: string;
   homeDir: string;
   at: number;
+  paths?: ToolPaths | null;
+  install?: InstallState;
 }
 
 export const METHODS = {
@@ -50,6 +93,7 @@ export const METHODS = {
   reveal: "reveal",
   startEverything: "startEverything",
   openDownload: "openDownload",
+  install: "install",
 } as const;
 
 export const TOPICS = { state: "state" } as const;
@@ -58,6 +102,7 @@ export const RESULT_LIMIT = 50;
 export const LIMIT_OPTIONS = [20, 50, 100] as const;
 export const MAC_SCOPES: readonly MacScope[] = ["home", "common", "all"];
 export const MAX_QUERY_LENGTH = 200;
+export const MAX_PATH_LENGTH = 1024;
 export const WINGET_EVERYTHING = "winget install voidtools.Everything";
 export const WINGET_ES = "winget install voidtools.Everything.Cli";
 
@@ -67,7 +112,22 @@ export const DEFAULT_SETTINGS: FileSearchSettings = {
   rememberQuery: true,
   autoCollapse: true,
   macScope: "home",
+  everythingPath: "",
+  esPath: "",
 };
+
+export const IDLE_INSTALL: InstallState = { phase: "idle", step: 0, total: 0, failure: null, code: null, detail: "", at: 0 };
+
+export function hexCode(code: number): string {
+  return `0x${(code >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
+}
+
+export function normalizePath(value: unknown, fallback = ""): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.replace(/[\r\n\t\u0000]+/g, "").trim();
+  const unquoted = /^".*"$/.test(trimmed) ? trimmed.slice(1, -1).trim() : trimmed;
+  return unquoted.slice(0, MAX_PATH_LENGTH);
+}
 
 export function normalizeSettings(raw: unknown, base: FileSearchSettings = DEFAULT_SETTINGS): FileSearchSettings {
   const src = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -78,6 +138,8 @@ export function normalizeSettings(raw: unknown, base: FileSearchSettings = DEFAU
     rememberQuery: typeof src.rememberQuery === "boolean" ? src.rememberQuery : base.rememberQuery,
     autoCollapse: typeof src.autoCollapse === "boolean" ? src.autoCollapse : base.autoCollapse,
     macScope: MAC_SCOPES.includes(src.macScope as MacScope) ? (src.macScope as MacScope) : base.macScope,
+    everythingPath: normalizePath(src.everythingPath, base.everythingPath),
+    esPath: normalizePath(src.esPath, base.esPath),
   };
 }
 

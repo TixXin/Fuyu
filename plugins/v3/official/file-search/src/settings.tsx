@@ -1,6 +1,16 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
-import { LIMIT_OPTIONS, type FileSearchSettings, type MacScope } from "./model.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import { InstallPanel, isInstalling } from "./install.tsx";
+import {
+  IDLE_INSTALL,
+  LIMIT_OPTIONS,
+  METHODS,
+  normalizePath,
+  type FileSearchSettings,
+  type FileSearchState,
+  type MacScope,
+  type ToolPath,
+} from "./model.ts";
 import { text } from "./text.ts";
 import { useFileSearchState } from "./useFileSearch.ts";
 import "./settings.css";
@@ -59,6 +69,86 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
   );
 }
 
+function pathStatus(info: ToolPath | undefined, notFound: string): { message: string; warn: boolean } | null {
+  if (!info) return null;
+  if (info.customMissing) return { message: info.path ? text.pathMissingFallback(info.path) : text.pathMissing, warn: true };
+  if (info.path) return { message: text.pathUsing(info.path), warn: false };
+  return { message: notFound, warn: true };
+}
+
+function PathField({
+  label,
+  value,
+  info,
+  notFound,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  info: ToolPath | undefined;
+  notFound: string;
+  onCommit: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (normalizePath(draft) !== value) onCommit(draft);
+  };
+  const status = pathStatus(info, notFound);
+  return (
+    <label className="fuyu-fs-set__field">
+      <span className="fuyu-fs-set__label">{label}</span>
+      <input
+        className="fuyu-fs-set__input"
+        value={draft}
+        placeholder={text.pathPlaceholder}
+        spellCheck={false}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+      />
+      {status && <span className={status.warn ? "fuyu-fs-set__hint is-warn" : "fuyu-fs-set__hint"}>{status.message}</span>}
+    </label>
+  );
+}
+
+function ToolsGroup({ state, patch, invoke }: { state: FileSearchState; patch: Patch; invoke: (method: string) => void }) {
+  const { settings, paths } = state;
+  const install = state.install ?? IDLE_INSTALL;
+  const missing = !paths?.everything.path || !paths?.es.path;
+  const showInstall = missing || isInstalling(install) || install.phase === "failed" || install.phase === "no-winget";
+  return (
+    <Group title={text.settingsTools} hint={text.settingsToolsHint}>
+      <PathField
+        label={text.everythingPath}
+        value={settings.everythingPath}
+        info={paths?.everything}
+        notFound={text.everythingNotFound}
+        onCommit={(everythingPath) => patch({ everythingPath })}
+      />
+      <PathField
+        label={text.esPath}
+        value={settings.esPath}
+        info={paths?.es}
+        notFound={text.esNotFound}
+        onCommit={(esPath) => patch({ esPath })}
+      />
+      {showInstall && (
+        <>
+          <InstallPanel install={install} esOnly={Boolean(paths?.everything.path)} onInstall={() => invoke(METHODS.install)} />
+          <div className="fuyu-fs-set__actions">
+            <button type="button" className="fuyu-fs-set__button" onClick={() => invoke(METHODS.openDownload)}>
+              {text.download}
+            </button>
+          </div>
+        </>
+      )}
+    </Group>
+  );
+}
+
 const SCOPES: readonly (readonly [MacScope, string])[] = [
   ["home", text.scopeHome],
   ["common", text.scopeCommon],
@@ -67,7 +157,7 @@ const SCOPES: readonly (readonly [MacScope, string])[] = [
 
 export default function apply(ctx: Context) {
   function FileSearchSection() {
-    const { state, error, setSettings } = useFileSearchState(ctx);
+    const { state, error, setSettings, invoke } = useFileSearchState(ctx);
     const { settings, backend } = state;
     const engineHint =
       backend === "everything" ? text.settingsEngineHintWin : backend === "spotlight" ? text.settingsEngineHintMac : undefined;
@@ -89,6 +179,7 @@ export default function apply(ctx: Context) {
             onChange={(resultLimit) => setSettings({ resultLimit })}
           />
         </Group>
+        {backend === "everything" && <ToolsGroup state={state} patch={setSettings} invoke={invoke} />}
         <Group title={text.settingsBehavior}>
           <Flag name="showRecent" label={text.settingsShowRecent} settings={settings} patch={setSettings} />
           <Flag name="rememberQuery" label={text.settingsRememberQuery} settings={settings} patch={setSettings} />

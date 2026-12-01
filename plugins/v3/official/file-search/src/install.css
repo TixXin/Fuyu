@@ -1,0 +1,67 @@
+.fuyu-fs-install {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-family: var(--fuyu-plugin-font);
+}
+
+.fuyu-fs-install__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fuyu-fs-install__button {
+  max-width: 100%;
+  padding: 4px 12px;
+  border: 1px solid var(--fuyu-plugin-accent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.fuyu-fs-install__button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.fuyu-fs-install__button:focus-visible {
+  outline: 2px solid var(--fuyu-plugin-accent);
+  outline-offset: 1px;
+}
+
+.fuyu-fs-install__failure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fuyu-fs-install p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.fuyu-fs-install .fuyu-fs-install__status {
+  color: var(--fuyu-plugin-text-secondary);
+}
+
+.fuyu-fs-install .fuyu-fs-install__warn {
+  color: var(--fuyu-plugin-warning);
+}
+
+.fuyu-fs-install .fuyu-fs-install__muted {
+  font-size: 11.5px;
+  color: var(--fuyu-plugin-text-muted);
+}

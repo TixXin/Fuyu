@@ -1,9 +1,12 @@
-import { useState } from "react";
-import { WINGET_ES, WINGET_EVERYTHING, type SearchResult } from "./model.ts";
+import { useEffect, useRef, useState } from "react";
+import { InstallPanel } from "./install.tsx";
+import { WINGET_ES, WINGET_EVERYTHING, type InstallState, type SearchResult } from "./model.ts";
 import { text } from "./text.ts";
 
 interface NoticeProps {
   result: SearchResult;
+  install: InstallState;
+  onInstall: () => void;
   onStart: () => Promise<boolean>;
   onDownload: () => void;
   onRetry: () => void;
@@ -31,16 +34,34 @@ function CommandLine({ command }: { command: string }) {
   );
 }
 
-export function Notice({ result, onStart, onDownload, onRetry }: NoticeProps) {
+function ManualCommands({ install, commands }: { install: InstallState; commands: readonly string[] }) {
+  if (install.phase !== "failed") return null;
+  return (
+    <>
+      <p>{text.installManual}</p>
+      {commands.map((command) => (
+        <CommandLine key={command} command={command} />
+      ))}
+    </>
+  );
+}
+
+export function Notice({ result, install, onInstall, onStart, onDownload, onRetry }: NoticeProps) {
   const [starting, setStarting] = useState(false);
+  const seenInstall = useRef(install.at);
+
+  useEffect(() => {
+    if (install.phase !== "done" || install.at === seenInstall.current) return;
+    seenInstall.current = install.at;
+    onRetry();
+  }, [install.phase, install.at, onRetry]);
 
   if (result.status === "no-everything") {
     return (
       <div className="fuyu-file-search__notice">
         <p className="fuyu-file-search__notice-title">{text.noEverything}</p>
-        <p>{text.noEverythingHint}</p>
-        <CommandLine command={WINGET_EVERYTHING} />
-        <CommandLine command={WINGET_ES} />
+        <InstallPanel install={install} esOnly={false} onInstall={onInstall} />
+        <ManualCommands install={install} commands={[WINGET_EVERYTHING, WINGET_ES]} />
         <p className="fuyu-file-search__muted">{text.lite}</p>
         <div className="fuyu-file-search__actions">
           <button type="button" className="fuyu-file-search__button" onClick={onDownload}>
@@ -58,8 +79,8 @@ export function Notice({ result, onStart, onDownload, onRetry }: NoticeProps) {
     return (
       <div className="fuyu-file-search__notice">
         <p className="fuyu-file-search__notice-title">{text.noEs}</p>
-        <p>{text.noEsHint}</p>
-        <CommandLine command={WINGET_ES} />
+        <InstallPanel install={install} esOnly onInstall={onInstall} />
+        <ManualCommands install={install} commands={[WINGET_ES]} />
         <div className="fuyu-file-search__actions">
           <button type="button" className="fuyu-file-search__button" onClick={onDownload}>
             {text.download}

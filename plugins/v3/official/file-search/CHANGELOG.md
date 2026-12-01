@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.3.0
+
+Windows 上可以一键安装 Everything，也可以自己填它的路径。
+
+- 没装 Everything 或 `es.exe` 时，搜索页和设置页里有「一键安装」：用 winget 依次安装，一步步显示进度，装好后自动启动 Everything 并重新搜索。Everything 装进 Program Files 时会弹出一次管理员授权。装不上时写明原因并给出终端命令；电脑上没有 winget 时提示去官网下载。
+- 设置里新增「Everything 路径」「es.exe 路径」，可以填 exe 文件或它所在的文件夹，装在别的盘或用便携版也能搜；留空照旧自动找，填错了设置页会提示。统一搜索里的文件也用这两项。
+- winget 没能建好 `es.exe` 的链接时，也会到 winget 的安装目录里找它。
+
+Everything can now be installed in one click on Windows, and you can point to it yourself.
+
+- When Everything or `es.exe` is missing, the search page and the settings offer "Install for me": winget installs them one after the other, each step is shown, and Everything is started and the search run again when done. Installing Everything into Program Files asks once for administrator approval. If installing fails you see why and the terminal commands; on a PC without winget you are sent to the download page.
+- New "Everything path" and "es.exe path" settings take the .exe file or its folder, so an install on another drive or the portable version works too; leave them blank to find them automatically, and a wrong path is flagged in the settings. Files in the unified search use them as well.
+- `es.exe` is also found in winget's install folder when winget could not link it.
+
 ## 1.2.0
 
 文件进了浮屿的统一搜索。
