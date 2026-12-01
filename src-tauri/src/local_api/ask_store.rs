@@ -217,6 +217,7 @@ impl Store {
         self.outcomes.remove(&id)
     }
 
+    #[cfg(test)]
     pub fn is_waiting(&self, id: u64) -> bool {
         self.asks.iter().any(|(ask, _)| ask.id == id)
     }

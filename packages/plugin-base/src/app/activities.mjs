@@ -88,7 +88,7 @@ export class PluginActivities {
     rpc.handle(ACTIVITY_PRESSED, (params) => this.deliver(params));
   }
 
-  watch(caller, plugin) {
+  clearOnStop(caller, plugin) {
     if (!caller.fiber || this.watched.has(caller.fiber)) return;
     this.watched.add(caller.fiber);
     caller.effect(() => () => void this.ask("clear", plugin, {}).catch(() => {}), "activities");
@@ -97,7 +97,7 @@ export class PluginActivities {
   async call(caller, method, params, label) {
     const plugin = pluginId(caller);
     if (typeof plugin !== "string" || plugin === "") throw serviceError("bad-params", `activities.${label} needs the id of the calling plugin`);
-    this.watch(caller, plugin);
+    this.clearOnStop(caller, plugin);
     return this.ask(method, plugin, params, label);
   }
 
@@ -114,7 +114,7 @@ export class PluginActivities {
   onPress(caller, listener) {
     if (typeof listener !== "function") throw new TypeError("ctx.activities.onPress needs a listener function");
     const plugin = pluginId(caller);
-    this.watch(caller, plugin);
+    this.clearOnStop(caller, plugin);
     const run = this.usage ? this.usage.wrap(plugin, listener) : listener;
     return caller.effect(() => {
       const hook = { caller, run };
