@@ -473,11 +473,11 @@ pub(super) fn parse_quota_summary(text: &str) -> Option<QuotaWindows> {
 pub(super) fn parse_user_plan(text: &str) -> Option<String> {
     let root = serde_json::from_str::<Value>(text).ok()?;
     let status = &root["userStatus"];
-    status["planStatus"]["planInfo"]["planName"]
-        .as_str()
-        .or_else(|| status["userTier"]["name"].as_str())
-        .map(str::trim)
-        .filter(|plan| !plan.is_empty())
+    fn non_blank(value: &Value) -> Option<&str> {
+        value.as_str().map(str::trim).filter(|plan| !plan.is_empty())
+    }
+    non_blank(&status["userTier"]["name"])
+        .or_else(|| non_blank(&status["planStatus"]["planInfo"]["planName"]))
         .map(str::to_string)
 }
 
