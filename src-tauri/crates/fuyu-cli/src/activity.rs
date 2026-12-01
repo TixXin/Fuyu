@@ -90,7 +90,7 @@ pub fn wait(client: &Client, id: &str, limit: Option<Duration>) -> Result<Outcom
     loop {
         let left = match limit {
             Some(limit) => match limit.checked_sub(started.elapsed()) {
-                Some(left) if !left.is_zero() => left.as_secs().max(1),
+                Some(left) if !left.is_zero() => left.as_secs() + u64::from(left.subsec_nanos() > 0),
                 _ => return Ok(Outcome::TimedOut(String::new())),
             },
             None => MAX_WAIT_SECS,
