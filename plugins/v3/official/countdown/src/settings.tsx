@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { Segmented } from "./itemForm.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { AHEAD_DAYS, METHODS, type CountdownSettings } from "./model.ts";
 import { ItemList } from "./settingsItems.tsx";
 import { text } from "./text.ts";
@@ -58,15 +59,19 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
   );
 }
 
-const ROWS = [
-  [0, text.rowsNone],
-  [3, "3"],
-  [5, "5"],
-  [10, "10"],
-] as const;
+const rows = () =>
+  [
+    [0, text.rowsNone],
+    [3, "3"],
+    [5, "5"],
+    [10, "10"],
+  ] as const;
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function CountdownSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, setError, invoke } = useCountdown(ctx);
     const at = useToday();
     const { settings } = state;
@@ -78,7 +83,7 @@ export default function apply(ctx: Context) {
         </Group>
         <Group title={text.displayTitle}>
           <Choice name="order" label={text.order} options={[["date", text.orderDate], ["manual", text.orderManual]]} settings={settings} patch={patch} />
-          <Choice name="pageRows" label={text.pageRows} options={ROWS} settings={settings} patch={patch} />
+          <Choice name="pageRows" label={text.pageRows} options={rows()} settings={settings} patch={patch} />
           <Choice
             name="pastMode"
             label={text.pastMode}

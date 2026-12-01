@@ -165,7 +165,7 @@ async function until(check, ms = 3000) {
 
 test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startHost", async () => {
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.equal(packed.manifest.version, "1.2.0");
+  assert.equal(packed.manifest.version, "1.2.1");
   assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });

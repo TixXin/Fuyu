@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   isZh: false,
@@ -104,10 +104,17 @@ const zhCN: typeof en = {
   barTime: "只有时间",
 };
 
-const isZh = currentLocale() === "zh-CN";
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
 
-export const text = isZh ? zhCN : en;
+const pickLang = () => (currentLocale() === "zh-CN" ? ("zh" as const) : ("en" as const));
 
-export const lang = isZh ? ("zh" as const) : ("en" as const);
+export let text = pick();
+
+export let lang = pickLang();
+
+onLocaleChange(() => {
+  text = pick();
+  lang = pickLang();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };

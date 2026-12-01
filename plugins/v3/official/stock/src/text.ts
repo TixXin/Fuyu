@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   title: "Stocks",
@@ -170,7 +170,13 @@ const zhCN: typeof en = {
   barPrice: "同时显示现价",
 };
 
-export const text = currentLocale() === "zh-CN" ? zhCN : en;
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 

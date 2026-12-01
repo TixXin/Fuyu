@@ -1,5 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { INTERVAL_OPTIONS, LAYOUT_OPTIONS, type Layout, type MonitorConfig } from "./protocol.ts";
 import { TEXT, formatBytes, formatUptime } from "./text.ts";
 import { useSystemMonitor } from "./useSystemMonitor.ts";
@@ -23,7 +24,10 @@ function draftOf(config: MonitorConfig): Draft {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function SystemMonitorSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, locale, error, updateConfig, refresh } = useSystemMonitor(ctx, false);
     const copy = TEXT[locale];
     const { config, features, sample } = state;

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.1
+
+- 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
+
+- The interface language now follows Fuyu's Settings → General → Interface language instead of the system language, and open pages switch as soon as you change it. Fuyu versions before 0.3.14 keep using the system language.
+
 ## 1.0.0
 
 首个版本。截图卡片和截图历史上多一个「上传图床」：把截图传到你自己的 S3 兼容存储（Cloudflare R2、Amazon S3、阿里云 OSS、腾讯云 COS 或本机的 MinIO），并复制链接或 Markdown。密钥存在系统凭据里。

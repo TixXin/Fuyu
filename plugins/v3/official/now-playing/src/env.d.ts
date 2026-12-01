@@ -12,5 +12,6 @@ declare module "node:path" {
 declare module "cordis" {
   interface Context {
     readonly dataDir: string;
+    effect(execute: () => () => void, label?: string): () => Promise<void>;
   }
 }

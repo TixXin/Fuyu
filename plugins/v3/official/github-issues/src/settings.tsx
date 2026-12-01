@@ -1,5 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, MINUTE_OPTIONS, PER_REPO_OPTIONS, normalizeLabels, type IssuesSettings, type SortKey } from "./model.ts";
 import { RepoList } from "./settingsRepos.tsx";
 import { text } from "./text.ts";
@@ -103,14 +104,17 @@ function MinutesField({ value, patch }: { value: number; patch: Patch }) {
   );
 }
 
-const SORTS: readonly (readonly [SortKey, string])[] = [
+const sorts = (): readonly (readonly [SortKey, string])[] => [
   ["updated", text.sortUpdated],
   ["created", text.sortCreated],
   ["comments", text.sortComments],
 ];
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function IssuesSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke, addRepo } = useIssues(ctx);
     const { settings } = state;
     const patch: Patch = (next) => invoke(METHODS.setSettings, next);
@@ -126,7 +130,7 @@ export default function apply(ctx: Context) {
             options={PER_REPO_OPTIONS.map((n) => [n, String(n)] as const)}
             onChange={(perRepo) => patch({ perRepo })}
           />
-          <Segmented label={text.sort} value={settings.sort} options={SORTS} onChange={(sort) => patch({ sort })} />
+          <Segmented label={text.sort} value={settings.sort} options={sorts()} onChange={(sort) => patch({ sort })} />
           <LabelsField value={settings.labels} patch={patch} />
           <Flag name="includePulls" label={text.includePulls} settings={settings} patch={patch} />
         </Group>

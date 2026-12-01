@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { InstallPanel, isInstalling } from "./install.tsx";
 import {
   IDLE_INSTALL,
@@ -11,6 +11,7 @@ import {
   type MacScope,
   type ToolPath,
 } from "./model.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { text } from "./text.ts";
 import { useFileSearchState } from "./useFileSearch.ts";
 import "./settings.css";
@@ -149,14 +150,17 @@ function ToolsGroup({ state, patch, invoke }: { state: FileSearchState; patch: P
   );
 }
 
-const SCOPES: readonly (readonly [MacScope, string])[] = [
+const scopes = (): readonly (readonly [MacScope, string])[] => [
   ["home", text.scopeHome],
   ["common", text.scopeCommon],
   ["all", text.scopeAll],
 ];
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function FileSearchSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, setSettings, invoke } = useFileSearchState(ctx);
     const { settings, backend } = state;
     const engineHint =
@@ -168,7 +172,7 @@ export default function apply(ctx: Context) {
             <Segmented
               label={text.settingsScope}
               value={settings.macScope}
-              options={SCOPES}
+              options={scopes()}
               onChange={(macScope) => setSettings({ macScope })}
             />
           )}

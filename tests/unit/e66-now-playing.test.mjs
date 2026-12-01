@@ -162,7 +162,7 @@ async function startWithPlugin(name, { config, emits }) {
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, `${name}-built`), packDir: join(scratch, `${name}-packed`) });
-  assert.equal(packed.manifest.version, "1.3.0");
+  assert.equal(packed.manifest.version, "1.3.1");
   assert.equal(packed.manifest.fuyu.displayName.en, "Track change notice");
 
   const hostDir = join(scratch, name);

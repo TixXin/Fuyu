@@ -95,7 +95,7 @@ test("todo-digest host: command writes without messages, rewrites replace, setti
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.equal(packed.manifest.version, "1.1.0");
+  assert.equal(packed.manifest.version, "1.1.1");
   assert.deepEqual(packed.manifest.fuyu.inject, { required: ["todos/v1"], optional: ["messages/v1"] });
   assert.deepEqual(packed.manifest.fuyu.displayName, { "zh-CN": "待办摘要", en: "To-do digest" });
   assert.deepEqual(packed.manifest.fuyu.slots, ["settings.section/v1"]);

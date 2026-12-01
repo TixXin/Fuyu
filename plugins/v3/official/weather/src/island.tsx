@@ -1,4 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
+import { useSyncExternalStore } from "react";
 import { conditionKind, conditionLabel } from "./conditions.ts";
 import {
   aqiInfo,
@@ -15,7 +16,7 @@ import {
   weekdayOf,
 } from "./format.ts";
 import { ChevronIcon, ConditionIcon, RefreshIcon, SettingsIcon, SunriseIcon, SunsetIcon, WeatherIcon } from "./icons.tsx";
-import { currentLocale } from "./locale.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { PAGE_TITLE, problemText, textFor } from "./text.ts";
 import { formatTemp, type WeatherForecast, type WeatherState } from "./types.ts";
 import { useWeather } from "./useWeather.ts";
@@ -51,10 +52,12 @@ function heroStats(forecast: WeatherForecast, state: WeatherState, copy: ReturnT
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
   const openPage = islandOpener(ctx);
 
   function WeatherPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, refresh, selectCity, restoreSample } = useWeather(ctx);
     const locale = currentLocale();
     const copy = textFor(locale);
@@ -280,6 +283,7 @@ export default function apply(ctx: Context) {
   }
 
   function WeatherCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useWeather(ctx);
     const { config } = state;
     const place = state.primaryPlace ?? state.place;
@@ -308,6 +312,7 @@ export default function apply(ctx: Context) {
   }
 
   function WeatherWidgetSlot({ width, height }: { width: number; height: number }) {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useWeather(ctx);
     return (
       <WeatherWidget

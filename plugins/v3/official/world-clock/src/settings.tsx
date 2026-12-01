@@ -1,5 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, type WorldClockSettings } from "./model.ts";
 import { CityList } from "./settingsCities.tsx";
 import { text } from "./text.ts";
@@ -10,7 +11,7 @@ type Patch = (patch: Partial<WorldClockSettings>) => void;
 type ChoiceKey = "timeFormat" | "dateMode" | "diffMode" | "barStyle";
 type FlagKey = "showPage" | "showSeconds" | "showDayNight" | "showTimeZone" | "showLocal" | "showInBar";
 
-const OPTIONS: Record<ChoiceKey, [string, string][]> = {
+const options = (): Record<ChoiceKey, [string, string][]> => ({
   timeFormat: [
     ["system", text.formatSystem],
     ["24", text.format24],
@@ -31,7 +32,7 @@ const OPTIONS: Record<ChoiceKey, [string, string][]> = {
     ["code", text.barCode],
     ["time", text.barTime],
   ],
-};
+});
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -48,7 +49,7 @@ function Choice({ name, label, settings, patch, disabled }: { name: ChoiceKey; l
     <div className="fuyu-world-clock-set__row">
       <span className="fuyu-world-clock-set__label">{label}</span>
       <div className="fuyu-world-clock-set__seg" role="radiogroup" aria-label={label}>
-        {OPTIONS[name].map(([value, caption]) => (
+        {options()[name].map(([value, caption]) => (
           <button
             key={value}
             type="button"
@@ -76,7 +77,10 @@ function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; 
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function WorldClockSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = useWorldClock(ctx);
     const { settings } = state;
     const patch: Patch = (next) => invoke(METHODS.setSettings, next);

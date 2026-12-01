@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, remindersV1 } from "@fuyu/plugin-services";
-import { currentLocale } from "./locale.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   MAX_ALARMS,
   METHODS,
@@ -70,11 +70,12 @@ function readStored(file: string, zh: boolean): Stored {
 const sortAlarms = (alarms: AlarmItem[]) => alarms.sort((a, b) => a.time.localeCompare(b.time));
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
   const reminders = ctx.services.get(remindersV1);
   const stateFile = join(ctx.dataDir, "alarms.json");
-  const zh = currentLocale() === "zh-CN";
-  const stored = readStored(stateFile, zh);
+  const zh = () => currentLocale() === "zh-CN";
+  const stored = readStored(stateFile, zh());
 
   let ringing: RingingAlarm | null = null;
   let lastChimeAt = 0;
@@ -107,7 +108,7 @@ export function apply(ctx: Context) {
   }
 
   function titleOf(entry: { label: string; time: string }) {
-    return entry.label || (zh ? `闹钟 ${entry.time}` : `Alarm ${entry.time}`);
+    return entry.label || (zh() ? `闹钟 ${entry.time}` : `Alarm ${entry.time}`);
   }
 
   async function announce(id: string, title: string, body: string, at: number) {
@@ -122,7 +123,7 @@ export function apply(ctx: Context) {
     lastChimeAt = at;
     publish(at);
     ring(ringing);
-    void announce(entry.id, titleOf(entry), zh ? `时间到了（${entry.time}）` : `It is ${entry.time}`, at);
+    void announce(entry.id, titleOf(entry), zh() ? `时间到了（${entry.time}）` : `It is ${entry.time}`, at);
   }
 
   function afterOnce(alarm: AlarmItem) {
@@ -144,8 +145,8 @@ export function apply(ctx: Context) {
     }
     save();
     publish();
-    const list = missed.map((entry) => `${entry.alarm.time}${entry.alarm.label ? ` ${entry.alarm.label}` : ""}`).join(zh ? "、" : ", ");
-    const title = zh ? "错过的闹钟" : missed.length > 1 ? "Missed alarms" : "Missed alarm";
+    const list = missed.map((entry) => `${entry.alarm.time}${entry.alarm.label ? ` ${entry.alarm.label}` : ""}`).join(zh() ? "、" : ", ");
+    const title = zh() ? "错过的闹钟" : missed.length > 1 ? "Missed alarms" : "Missed alarm";
     void announce("missed", title, list, to);
   }
 
@@ -161,7 +162,7 @@ export function apply(ctx: Context) {
       stored.snoozed = null;
       save();
       if (stored.settings.catchUp) {
-        void announce("missed", zh ? "错过的闹钟" : "Missed alarm", `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at);
+        void announce("missed", zh() ? "错过的闹钟" : "Missed alarm", `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at);
       }
     }
   }
@@ -290,7 +291,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.restoreSample, () =>
     mutate(() => {
-      stored.alarms = sampleAlarms(zh, stored.settings.defaultTone);
+      stored.alarms = sampleAlarms(zh(), stored.settings.defaultTone);
       stored.sample = true;
     }),
   );

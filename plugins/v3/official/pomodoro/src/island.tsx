@@ -1,7 +1,8 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { playChime } from "./chime.ts";
 import { CheckIcon, ChevronIcon, PomodoroIcon } from "./icons.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, TOPICS, formatMs, isPaused, isTicking, phaseMinutes, remainingMs, type OpenTodoItem, type PomodoroSnapshot } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useNow, usePomodoro } from "./usePomodoro.ts";
@@ -52,7 +53,10 @@ function TodoPicker({ todos, chosen, onChoose, defaultOpen }: { todos: OpenTodoI
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function PomodoroPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = usePomodoro(ctx);
     const [chosenId, setChosenId] = useState<string | null>(null);
     const { settings } = state;
@@ -113,6 +117,7 @@ export default function apply(ctx: Context) {
   }
 
   function PomodoroCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = usePomodoro(ctx);
     const now = useNow(Boolean(state.timer && state.timer.runningSince !== null), state.at);
     const running = isTicking(state.timer, now);

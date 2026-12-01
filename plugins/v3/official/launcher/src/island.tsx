@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { islandApi } from "./island-api.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { filterApps, recentApps, sameNameNames, type RankedApp } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useLauncher } from "./useLauncher.ts";
@@ -52,7 +53,10 @@ interface LauncherPageProps {
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function LauncherPage(props?: LauncherPageProps) {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, launch } = useLauncher(ctx);
     const { settings } = state;
     const [query, setQuery] = useState("");

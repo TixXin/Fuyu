@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 import type { InstallFailure } from "./model.ts";
 
 const en = {
@@ -185,6 +185,12 @@ const zh: Text = {
   },
 };
 
-export const text: Text = currentLocale() === "zh-CN" ? zh : en;
+const pick = (): Text => (currentLocale() === "zh-CN" ? zh : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zh.title, en: en.title };

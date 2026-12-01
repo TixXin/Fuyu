@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronIcon, CommentIcon, IssuesIcon, RefreshIcon, SettingsIcon } from "./icons.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   FILTER_THRESHOLD,
   METHODS,
@@ -100,9 +101,11 @@ function Group({ group, settings, keyword, at }: { group: RepoGroup; settings: I
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
 
   function IssuesPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, ready, error, invoke } = useIssues(ctx);
     const [filter, setFilter] = useState("");
     const opened = useRef(false);
@@ -204,6 +207,7 @@ export default function apply(ctx: Context) {
   }
 
   function IssuesCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useIssues(ctx);
     if (!state.settings.showInBar || state.settings.repos.length === 0) return null;
     const loaded = state.groups.some((group) => group.loaded);

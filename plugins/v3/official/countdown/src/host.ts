@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
-import { currentLocale } from "./locale.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   MAX_ITEMS,
   METHODS,
@@ -51,6 +51,7 @@ function notice(due: DueReminder): { title: string; body: string } {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
   const stateFile = join(ctx.dataDir, "countdown.json");
   let stored = readStored(stateFile);

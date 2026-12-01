@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 import type { AlarmTone } from "./model.ts";
 
 const en = {
@@ -141,8 +141,12 @@ const zhCN: typeof en = {
   barHint: "想完全不显示，在浮屿的收起条设置里隐藏它。",
 };
 
-const isZh = currentLocale() === "zh-CN";
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
 
-export const text = isZh ? zhCN : en;
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };

@@ -1,6 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { currentLocale } from "./locale.ts";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { DEFAULT_CONFIG, DURATIONS, METHODS, TOPICS, appLabel, type NoticeConfig, type NoticeState } from "./model.ts";
 import { TEXT } from "./text.ts";
 import "./styles.css";
@@ -57,8 +57,11 @@ function Flag({ name, label, config, patch, disabled }: { name: FlagKey; label: 
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function TrackNoticeSection() {
-    const copy = TEXT[currentLocale()];
+    const locale = useSyncExternalStore(onLocaleChange, currentLocale);
+    const copy = TEXT[locale];
     const [state, setState] = useState<NoticeState>(INITIAL);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -142,7 +145,7 @@ export default function apply(ctx: Context) {
               {config.seenApps.map((app) => (
                 <label key={app} className="fuyu-track-notice__check" title={app}>
                   <input type="checkbox" checked={config.apps.includes(app)} disabled={off} onChange={(event) => toggleApp(app, event.target.checked)} />
-                  <span>{appLabel(app, currentLocale())}</span>
+                  <span>{appLabel(app, locale)}</span>
                 </label>
               ))}
               {config.seenApps.length > 0 && config.apps.length === 0 && <p className="fuyu-track-notice__hint">{copy.appsNoneTicked}</p>}

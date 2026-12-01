@@ -1,11 +1,10 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { DIGIT_CHOICES, RATE_HOUR_CHOICES, TABS, type Tab } from "./model.ts";
 import { text } from "./text.ts";
 import { usePrefs } from "./usePrefs.ts";
 import "./settings.css";
-
-const S = text.set;
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -45,7 +44,11 @@ function RateField({ value, onChange }: { value: number; onChange: (value: numbe
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
   function CalculatorSection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
+    const S = text.set;
     const { prefs, setSettings } = usePrefs(ctx);
     const { settings } = prefs;
     const toggle = (tab: Tab, shown: boolean) => {

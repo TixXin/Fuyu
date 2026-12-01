@@ -99,15 +99,17 @@ export function Segmented<T extends string | number>({
   );
 }
 
-const KINDS = [
-  ["countdown", text.kindCountdown],
-  ["anniversary", text.kindAnniversary],
-] as const;
+const kinds = () =>
+  [
+    ["countdown", text.kindCountdown],
+    ["anniversary", text.kindAnniversary],
+  ] as const;
 
-const CALENDARS = [
-  ["solar", text.calendarSolar],
-  ["lunar", text.calendarLunar],
-] as const;
+const calendars = () =>
+  [
+    ["solar", text.calendarSolar],
+    ["lunar", text.calendarLunar],
+  ] as const;
 
 function BackgroundPicker({ item, invoke, onError }: { item: CountdownItem; invoke: Invoke; onError: (message: string) => void }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -229,7 +231,7 @@ export function ItemForm({
             if (e.key === "Escape") onDone?.();
           }}
         />
-        <Segmented label={text.calendar} value={draft.calendar} options={CALENDARS} onChange={switchCalendar} disabled={disabled} />
+        <Segmented label={text.calendar} value={draft.calendar} options={calendars()} onChange={switchCalendar} disabled={disabled} />
         {draft.calendar === "solar" && (
           <input
             type="date"
@@ -291,7 +293,7 @@ export function ItemForm({
         </div>
       )}
       <div className="fuyu-countdown-set__line">
-        <Segmented label={text.kind} value={draft.kind} options={KINDS} onChange={(kind) => patch({ kind })} disabled={disabled} />
+        <Segmented label={text.kind} value={draft.kind} options={kinds()} onChange={(kind) => patch({ kind })} disabled={disabled} />
         <label className="fuyu-countdown-set__check">
           <input type="checkbox" checked={draft.repeat} disabled={disabled} onChange={(e) => patch({ repeat: e.target.checked })} />
           <span>{text.repeat}</span>

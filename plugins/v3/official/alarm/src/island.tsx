@@ -1,8 +1,9 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { playAlarmTone, ringLevel } from "./chime.ts";
 import { clockOf, displayFor, type Display } from "./display.ts";
 import { AlarmEditor, DraftOptions, TimeAndLabel } from "./editor.tsx";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, TOPICS, nextScheduledAlarm, type AlarmDraft, type AlarmItem, type AlarmSnapshot, type RingPayload } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useAlarm } from "./useAlarm.ts";
@@ -121,6 +122,7 @@ function AlarmRow({ alarm, view, invoke, onEdit }: { alarm: AlarmItem; view: Dis
 }
 
 export default function apply(ctx: Context) {
+  bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
 
   function AlarmRunner() {
@@ -136,6 +138,7 @@ export default function apply(ctx: Context) {
   }
 
   function AlarmPage() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invoke } = useAlarm(ctx);
     const view = displayFor(state.settings);
     const [draft, setDraft] = useState<AlarmDraft>({ time: "08:30", label: "", days: DEFAULT_DAYS, tone: state.settings.defaultTone });
@@ -269,6 +272,7 @@ export default function apply(ctx: Context) {
   }
 
   function AlarmCollapsed() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useAlarm(ctx);
     const view = displayFor(state.settings);
     if (state.ringing) {

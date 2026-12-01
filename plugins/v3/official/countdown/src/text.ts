@@ -1,4 +1,4 @@
-import { currentLocale } from "./locale.ts";
+import { currentLocale, onLocaleChange } from "./locale.ts";
 
 const en = {
   isZh: false,
@@ -160,8 +160,12 @@ const zhCN: typeof en = {
   remindAheadBody: (date: string) => `日期：${date}`,
 };
 
-const isZh = currentLocale() === "zh-CN";
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
 
-export const text = isZh ? zhCN : en;
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
