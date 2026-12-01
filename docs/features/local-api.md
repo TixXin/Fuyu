@@ -170,7 +170,9 @@ Invoke-RestMethod "$api/notify" -Method Post -Headers $headers -ContentType "app
 
 **结束**：`DELETE /v1/activities/{id}`；或者 `PUT` 成 `success` / `failed`，岛上显示 10 秒后自动清掉。1 小时没有更新的活动也会清掉。
 
-**限额**：岛上同时最多 16 项（再新建回 429，更新已有的不受限）；每个来源每分钟最多 300 次更新；同时挂着的 `wait` 最多 32 个。活动只存在内存里，接口关掉、关掉「允许实时活动」或岛重启后就没了。
+**限额**：经本机接口来的活动同时最多 16 项（所有来源合计，再新建回 429，更新已有的不受限）；每个来源每分钟最多 300 次更新；同时挂着的 `wait` 最多 32 个。活动只存在内存里，接口关掉、关掉「允许实时活动」或岛重启后就没了。
+
+**和插件的活动**：插件经 `ctx.activities` 放的活动（见 [服务、接缝与插槽参考](../plugins/services-and-slots.md)「七」）和这里的显示在同一处，但分开记：`/v1/activities` 列不出、改不了、等不到插件的活动，插件用同一个 `id` 也碰不到脚本的；限额也分开算（每个插件 8 项）。关掉接口或「允许实时活动」只清本机接口来的，插件的跟着插件停用走。
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \

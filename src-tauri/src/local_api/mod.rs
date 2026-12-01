@@ -1,4 +1,4 @@
-mod activities;
+pub(crate) mod activities;
 mod activity_parse;
 mod activity_store;
 mod ask;
@@ -174,8 +174,8 @@ pub fn get_local_api_activities() -> serde_json::Value {
 }
 
 #[tauri::command]
-pub fn press_local_api_activity(id: String, button: String) -> Result<(), String> {
-    activities::press(&id, &button)
+pub fn press_local_api_activity(sender: String, id: String, button: String) -> Result<(), String> {
+    activities::press(&sender, &id, &button)
 }
 
 #[tauri::command]

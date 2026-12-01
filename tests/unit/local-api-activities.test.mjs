@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lineActivity, needsAnswer, noticeActivity, normalizeActivities, percentText } from "../../src/features/local-api/activities/activityModel.ts";
+import { lineActivity, needsAnswer, noticeActivity, normalizeActivities, percentText, pressKey } from "../../src/features/local-api/activities/activityModel.ts";
 
 const raw = (id, extra = {}) => ({ id, source: "ci", sender: "local-api/ci", name: "CI", title: `Job ${id}`, body: null, progress: null, state: "running", icon: null, buttons: [], updatedAt: 1, ...extra });
 
@@ -50,4 +50,15 @@ test("percentText rounds and leaves unknown progress empty", () => {
   assert.equal(percentText(0.426), "43%");
   assert.equal(percentText(1), "100%");
   assert.equal(percentText(null), null);
+});
+
+test("pressKey keeps apart a plugin's activity and a script's with the same id", () => {
+  const [script, plugin] = normalizeActivities({
+    activities: [
+      { id: "build", source: "ci", sender: "local-api/ci", title: "CI", updatedAt: 5 },
+      { id: "build", source: "github", sender: "github", title: "Run", updatedAt: 5 },
+    ],
+  });
+  assert.notEqual(pressKey(script), pressKey(plugin));
+  assert.notEqual(pressKey(script), pressKey({ ...script, updatedAt: 6 }));
 });

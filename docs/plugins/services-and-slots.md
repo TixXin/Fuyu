@@ -11,7 +11,7 @@
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表 |
-| `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`），不发请求 |
+| `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
@@ -308,3 +308,42 @@ export function apply(ctx) {
 - `ctx.locale.onChange(fn)`：监听设置切换语言；返回取消订阅函数，插件停用时也会自动解除。
 - `ctx.locale.pick(map)`：按当前语言从 `{ "zh-CN": "…", en: "…" }` 中选文案，缺哪种回退另一种，传入字符串时原样返回（去除首尾空白）。
 - 该接口为正式接口（非实验接口）。要兼容旧版本浮屿时，窗口代码可写 `ctx.locale?.current`，宿主代码把 `"locale"` 放进 `fuyu.inject.optional` 并写 `locale: { required: false }`。
+
+---
+
+## 七、在岛上显示进行中的事（`ctx.activities`）
+
+插件在做一件要等一会儿的事（同步、上传、盯着一次构建）时，可以把它当成一条实时活动放到岛上：收起条上一行标题和进度，鼠标移上去看详情，最多 3 个按钮。和本机接口的 `/v1/activities`、`fuyu activity` 命令是同一套活动（见 [本机接口](../features/local-api.md)「实时活动」），按插件分开：id 是插件自己的（别的插件、脚本用同一个 id 也碰不到你的），按钮也只有你自己听得到。2026-12-01 起（C190.2）。
+
+```ts
+// 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "activities"
+export const inject = ["activities"];
+export function apply(ctx) {
+  ctx.activities.onPress(({ id, button }) => {
+    if (id === "sync" && button === "cancel") controller.abort();
+  });
+
+  async function sync(files) {
+    await ctx.activities.start("sync", { title: "同步笔记", icon: "sync", progress: 0, buttons: [{ id: "cancel", label: "取消" }] });
+    try {
+      for (const [index, file] of files.entries()) {
+        await upload(file);
+        await ctx.activities.update("sync", { progress: (index + 1) / files.length, body: file.name });
+      }
+      await ctx.activities.end("sync", { title: "笔记已同步" });
+    } catch (error) {
+      await ctx.activities.end("sync", { state: "failed", title: "同步失败", body: String(error.message ?? error) });
+    }
+  }
+}
+```
+
+- `start(id, fields)`：放上岛，要 `title`；这个 id 已经在岛上时就是更新它，返回 `{ activity, created }`。`name`（显示的来源名）不写时用插件的显示名。
+- `update(id, fields)`：只改给了的字段。字段：`title`（1–120 字）、`body`（最多 500 字，`null` 或 `""` 清掉）、`name`（最多 40 字）、`progress`（0–1，不知道时 `null`）、`state`（`running`、`waiting`、`success`、`failed`；`waiting` 排在最前并弹提示）、`icon`（`download`、`upload`、`build`、`test`、`deploy`、`sync`、`terminal`、`bell`）、`buttons`（最多 3 个 `{ id, label }`，`id` 是 1–32 个小写字母、数字、`-`、`_`，`label` 1–24 字；`[]` 去掉）。写错的字段回 `bad-params`，错误信息里有字段名。
+- `end(id, fields?)`：标成 `success`（默认，进度到 1）或 `failed`，去掉按钮，10 秒后离开岛。
+- `remove(id)`：马上拿掉；不在岛上的 id 返回 `{ removed: false }`。一小时没更新的活动自己消失。
+- `onPress(listener)`：用户点了本插件活动上的按钮时收到 `{ id, button }`，插件停用时自动解除。点按钮不会改活动本身，要显示「已取消」就自己 `update` 或 `end`。
+- `list()`：本插件现在在岛上的活动。
+- id 是 1–64 个字母、数字、`-`、`_`、`.`。每个插件同时最多 8 条（第 9 条 `start` 回 `limit`），每分钟最多 300 次更新（超了也回 `limit`），所以只在进度真的变了时更新。
+- 浮屿设置里关了「消息」时调用回 `not-ready`。用户在插件通知开关里关了本插件的通知，它的活动也不显示（调用照常成功）。插件停用、浮屿重启插件宿主时，它的活动都从岛上拿掉。
+- 只有宿主代码能用。窗口里的按钮要放活动时，经自己宿主部分的 `ctx.clients.handle` 转过去。老版本的浮屿没有 `ctx.activities`：把 `activities` 写进 `fuyu.inject.optional`，代码里写 `activities: { required: false }`，用前判断 `ctx.activities` 在不在。

@@ -56,7 +56,7 @@ export function useLocalApiActivities(): LocalApiActivities {
   const press = useCallback((activity: LocalApiActivity, button: string) => {
     const key = pressKey(activity);
     setPressed((current) => new Set(current).add(key));
-    void pressLocalApiActivity(activity.id, button).catch(() => setFailed((current) => new Set(current).add(key)));
+    void pressLocalApiActivity(activity.sender, activity.id, button).catch(() => setFailed((current) => new Set(current).add(key)));
   }, []);
 
   return { activities, pressed, failed, press };

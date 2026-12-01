@@ -2,14 +2,24 @@ use serde_json::json;
 use std::time::{Duration, Instant};
 
 use super::activity_parse::{parse, Field};
-use super::activity_store::{Pending, Store, LINGER, MAX_ACTIVITIES, MAX_QUEUED_PRESSES, STALE};
+use super::activity_store::{Origin, Pending, Store, LINGER, MAX_ACTIVITIES, MAX_PLUGIN_ACTIVITIES, MAX_QUEUED_PRESSES, STALE};
 use super::routes::route;
 use super::switches::check_with;
 
-fn put(store: &mut Store, id: &str, body: serde_json::Value, now: Instant) -> Result<super::activity_store::Activity, u16> {
+fn put_as(store: &mut Store, origin: &Origin, id: &str, body: serde_json::Value, now: Instant) -> Result<super::activity_store::Activity, u16> {
     let patch = parse(&body).map_err(|error| error.status)?;
-    store.put(id, patch, now, 1).map(|(activity, _)| activity).map_err(|error| error.status)
+    store.put(origin, id, patch, now, 1).map(|(activity, _)| activity).map_err(|error| error.status)
 }
+
+fn put(store: &mut Store, id: &str, body: serde_json::Value, now: Instant) -> Result<super::activity_store::Activity, u16> {
+    put_as(store, &Origin::LocalApi, id, body, now)
+}
+
+fn plugin(id: &str) -> Origin {
+    Origin::Plugin(id.into())
+}
+
+const LOCAL: Origin = Origin::LocalApi;
 
 #[test]
 fn routes_map_activity_paths() {
@@ -91,7 +101,7 @@ fn the_island_holds_a_limited_number_of_activities() {
     }
     assert_eq!(put(&mut store, "extra", json!({ "source": "ci", "title": "Build" }), now), Err(429));
     assert!(put(&mut store, "a0", json!({ "progress": 0.5 }), now).is_ok());
-    assert_eq!(store.list().len(), MAX_ACTIVITIES);
+    assert_eq!(store.list(None).len(), MAX_ACTIVITIES);
 }
 
 #[test]
@@ -100,21 +110,21 @@ fn presses_queue_until_someone_takes_them() {
     let now = Instant::now();
     let buttons = json!([{ "id": "retry", "label": "Retry" }, { "id": "skip", "label": "Skip" }]);
     put(&mut store, "a", json!({ "source": "ci", "title": "Build", "buttons": buttons }), now).unwrap();
-    assert_eq!(store.take("a"), Some(Pending::Waiting("running".into())));
-    assert!(store.press("a", "nope").is_err());
-    assert!(store.press("missing", "retry").is_err());
-    store.press("a", "retry").unwrap();
-    store.press("a", "skip").unwrap();
-    assert_eq!(store.take("a"), Some(Pending::Pressed("retry".into())));
-    assert_eq!(store.take("a"), Some(Pending::Pressed("skip".into())));
+    assert_eq!(store.take(&LOCAL, "a"), Some(Pending::Waiting("running".into())));
+    assert!(store.press("local-api/ci", "a", "nope").is_err());
+    assert!(store.press("local-api/ci", "missing", "retry").is_err());
+    store.press("local-api/ci", "a", "retry").unwrap();
+    store.press("local-api/ci", "a", "skip").unwrap();
+    assert_eq!(store.take(&LOCAL, "a"), Some(Pending::Pressed("retry".into())));
+    assert_eq!(store.take(&LOCAL, "a"), Some(Pending::Pressed("skip".into())));
     for _ in 0..MAX_QUEUED_PRESSES + 2 {
-        store.press("a", "retry").unwrap();
+        store.press("local-api/ci", "a", "retry").unwrap();
     }
     put(&mut store, "a", json!({ "buttons": [{ "id": "skip", "label": "Skip" }] }), now).unwrap();
-    assert_eq!(store.take("a"), Some(Pending::Waiting("running".into())));
+    assert_eq!(store.take(&LOCAL, "a"), Some(Pending::Waiting("running".into())));
     put(&mut store, "a", json!({ "state": "success" }), now).unwrap();
-    assert_eq!(store.take("a"), Some(Pending::Ended("success".into())));
-    assert_eq!(store.take("missing"), None);
+    assert_eq!(store.take(&LOCAL, "a"), Some(Pending::Ended("success".into())));
+    assert_eq!(store.take(&LOCAL, "missing"), None);
 }
 
 #[test]
@@ -126,10 +136,10 @@ fn finished_activities_leave_soon_and_idle_ones_later() {
     assert_eq!(store.next_deadline(), Some(start + LINGER));
     assert!(!store.expire(start + LINGER - Duration::from_millis(1)));
     assert!(store.expire(start + LINGER));
-    assert_eq!(store.list().len(), 1);
+    assert_eq!(store.list(None).len(), 1);
     assert_eq!(store.next_deadline(), Some(start + STALE));
     assert!(store.expire(start + STALE));
-    assert!(store.list().is_empty());
+    assert!(store.list(None).is_empty());
     assert_eq!(store.next_deadline(), None);
 }
 
@@ -147,4 +157,43 @@ fn one_source_cannot_flood_updates() {
     }
     assert!(limited);
     assert!(put(&mut store, "a", json!({ "progress": 0.5 }), now + Duration::from_secs(61)).is_ok());
+}
+
+#[test]
+fn plugins_and_the_local_api_keep_apart_activities_with_the_same_id() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    let buttons = json!([{ "id": "stop", "label": "Stop" }]);
+    let mine = put(&mut store, "build", json!({ "source": "ci", "title": "CI", "buttons": buttons }), now).unwrap();
+    let theirs = put_as(&mut store, &plugin("github"), "build", json!({ "title": "Run", "buttons": buttons }), now).unwrap();
+    assert_eq!((mine.sender.as_str(), theirs.sender.as_str(), theirs.source.as_str(), theirs.name.as_str()), ("local-api/ci", "github", "github", "github"));
+    assert_eq!(put_as(&mut store, &plugin("github"), "x", json!({ "source": "ci", "title": "Run" }), now), Err(400));
+    assert_eq!(store.list(Some(&LOCAL)).len(), 1);
+    assert_eq!(store.list(Some(&plugin("github"))).len(), 1);
+    assert_eq!(store.press("github", "build", "stop"), Ok(plugin("github")));
+    assert_eq!(store.take(&plugin("github"), "build"), Some(Pending::Waiting("running".into())));
+    assert_eq!(store.press("local-api/ci", "build", "stop"), Ok(LOCAL));
+    assert_eq!(store.take(&LOCAL, "build"), Some(Pending::Pressed("stop".into())));
+    assert!(store.press("weather", "build", "stop").is_err());
+    assert!(store.remove(&plugin("weather"), "build").is_none());
+    assert!(store.clear(|origin| *origin == LOCAL));
+    assert_eq!(store.list(None).len(), 1);
+    assert!(!store.clear(|origin| *origin == plugin("weather")));
+    assert!(store.clear(|origin| matches!(origin, Origin::Plugin(_))));
+    assert!(store.list(None).is_empty());
+}
+
+#[test]
+fn each_plugin_has_its_own_limit() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    for index in 0..MAX_PLUGIN_ACTIVITIES {
+        put_as(&mut store, &plugin("a"), &format!("a{index}"), json!({ "title": "Build" }), now).unwrap();
+    }
+    assert_eq!(put_as(&mut store, &plugin("a"), "extra", json!({ "title": "Build" }), now), Err(429));
+    assert!(put_as(&mut store, &plugin("b"), "extra", json!({ "title": "Build" }), now).is_ok());
+    for index in 0..MAX_ACTIVITIES {
+        put(&mut store, &format!("l{index}"), json!({ "source": "ci", "title": "Build" }), now).unwrap();
+    }
+    assert_eq!(put(&mut store, "extra", json!({ "source": "cd", "title": "Build" }), now), Err(429));
 }

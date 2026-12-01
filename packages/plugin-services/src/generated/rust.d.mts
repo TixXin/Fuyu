@@ -90,6 +90,10 @@ export type RustMethods = {
   "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
   "media.previous": { params: Record<string, never> | null; result: NowPlaying };
   "media.seek": { params: { positionMs: number }; result: NowPlaying };
+  "pluginKernel.activityClear": { params: { plugin: string }; result: JsonValue };
+  "pluginKernel.activityList": { params: { plugin: string }; result: JsonValue };
+  "pluginKernel.activityPut": { params: { plugin: string; id: string; activity: JsonValue }; result: JsonValue };
+  "pluginKernel.activityRemove": { params: { plugin: string; id: string }; result: JsonValue };
   "pluginKernel.secretClear": { params: { plugin: string }; result: PluginSecretNames };
   "pluginKernel.secretGet": { params: { plugin: string; name: string }; result: PluginSecretValue };
   "pluginKernel.secretList": { params: { plugin: string }; result: PluginSecretNames };
@@ -113,4 +117,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.history", "fileShelf.add", "fileShelf.list", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.history", "fileShelf.add", "fileShelf.list", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];

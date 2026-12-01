@@ -5,6 +5,46 @@ export interface PluginSetupState {
   hint?: PluginSetupHint | null;
 }
 
+export type PluginActivityState = "running" | "waiting" | "success" | "failed";
+
+export type PluginActivityIcon = "download" | "upload" | "build" | "test" | "deploy" | "sync" | "terminal" | "bell";
+
+export interface PluginActivityButton {
+  /** 1-32 lowercase letters, digits, `-` or `_`; different within one activity. */
+  id: string;
+  /** 1-24 characters. */
+  label: string;
+}
+
+export interface PluginActivityFields {
+  /** 1-120 characters. Needed by `start`. */
+  title?: string;
+  /** Up to 500 characters, shown on hover and in the notice; `null` or `""` clears it. */
+  body?: string | null;
+  /** Who it comes from, up to 40 characters; `start` fills in the plugin's display name when it is left out. */
+  name?: string | null;
+  /** 0 to 1; `null` when it is not known. */
+  progress?: number | null;
+  /** `waiting` puts it first on the island; `success` and `failed` end it. */
+  state?: PluginActivityState;
+  icon?: PluginActivityIcon | null;
+  /** Up to 3; `[]` or `null` removes them. */
+  buttons?: PluginActivityButton[] | null;
+}
+
+export interface PluginActivity {
+  id: string;
+  source: string;
+  name: string;
+  title: string;
+  body: string | null;
+  progress: number | null;
+  state: PluginActivityState;
+  icon: PluginActivityIcon | null;
+  buttons: PluginActivityButton[];
+  updatedAt: number;
+}
+
 export interface AppContext {
   /**
    * The plugin's own page in Fuyu's settings. `open()` opens the settings window (or brings it to the front) on
@@ -48,5 +88,34 @@ export interface AppContext {
   island: {
     open(page?: string): Promise<void>;
     collapse(): Promise<boolean>;
+  };
+  /**
+   * Live activities: ongoing work this plugin shows on the island (a sync, an upload, a build it watches) with an
+   * optional progress bar and up to 3 buttons. The same activities as Fuyu's local API (`/v1/activities`) and the
+   * `fuyu activity` command, kept apart per plugin: ids are this plugin's own (another plugin, or a script, can use
+   * the same id without touching yours), and only this plugin hears its buttons. Host code only: list `activities`
+   * in `inject`; a window asks its own host part through `ctx.clients.handle`.
+   *
+   * `start(id, fields)` shows it (needs `title`; on an id that is already there it updates it); `update(id, fields)`
+   * changes only the fields given; `end(id, fields?)` marks it `success` (the default, progress goes to 1) or
+   * `failed` and removes its buttons, and it leaves the island 10 seconds later; `remove(id)` takes it off at once
+   * and resolves `{ removed: false }` for an id that is not there. An activity not updated for an hour goes away.
+   * `id` is 1-64 letters, digits, `-`, `_` or `.`.
+   *
+   * `onPress(listener)` hears `{ id, button }` when the user presses one of this plugin's buttons; it is removed
+   * when the plugin stops. Pressing does not change the activity: update or end it yourself.
+   *
+   * Limits: 8 activities per plugin at once (a 9th `start` fails with `limit`), 300 updates a minute (also
+   * `limit`), so update on real changes, not on every byte. Calls fail with `not-ready` while Messages are switched
+   * off in Fuyu, and with `bad-params` naming the field that is wrong. When the user mutes this plugin's notices,
+   * its activities are not shown either. Everything is taken off the island when the plugin stops.
+   */
+  activities: {
+    start(id: string, fields: PluginActivityFields & { title: string }): Promise<{ activity: PluginActivity; created: boolean }>;
+    update(id: string, fields: PluginActivityFields): Promise<{ activity: PluginActivity; created: boolean }>;
+    end(id: string, fields?: Omit<PluginActivityFields, "state" | "buttons"> & { state?: "success" | "failed" }): Promise<{ activity: PluginActivity; created: boolean }>;
+    remove(id: string): Promise<{ removed: boolean; state?: PluginActivityState }>;
+    list(): Promise<{ activities: PluginActivity[] }>;
+    onPress(listener: (event: { id: string; button: string }) => void): () => void;
   };
 }

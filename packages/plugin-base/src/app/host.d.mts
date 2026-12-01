@@ -28,12 +28,19 @@ export interface IslandControlHub {
   noticeTimeoutMs: number;
 }
 
+export interface PluginActivitiesHub {
+  attach(rpc: { call(method: string, params: unknown): Promise<unknown>; handle(method: string, handler: (params: unknown) => unknown): void }): void;
+  deliver(params: unknown): boolean;
+}
+
 export interface AppHost {
   settingsOpener: SettingsOpener;
   islandControl: IslandControlHub;
+  pluginActivities: PluginActivitiesHub;
 }
 
 export declare const APP_HOST_EXTENSIONS: readonly HostExtension[];
+export const ACTIVITY_PRESSED: "activityPressed";
 export const SETTINGS_OPEN_EVENT: "settings.open";
 export const SETTINGS_OPENER_WINDOW: "island";
 export const SETUP_HINT_MAX: number;

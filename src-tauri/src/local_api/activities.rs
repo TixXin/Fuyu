@@ -11,9 +11,8 @@ use tauri::Emitter;
 
 use super::{
     activity_parse,
-    activity_store::{Pending, Store},
+    activity_store::{Origin, Pending, Store},
     routes::ApiError,
-    server::LOCAL_API_OWNER,
 };
 use crate::island;
 
@@ -50,9 +49,9 @@ fn not_found() -> ApiError {
 
 pub(super) fn handle(method: &str, params: &Value) -> Result<Value, ApiError> {
     match method {
-        "activities.list" => Ok(json!({ "activities": store().list() })),
-        "activities.put" => put(&id_param(params), params.get("activity").unwrap_or(&Value::Null)),
-        "activities.remove" => remove(&id_param(params)),
+        "activities.list" => Ok(json!({ "activities": store().list(Some(&Origin::LocalApi)) })),
+        "activities.put" => put(&Origin::LocalApi, &id_param(params), params.get("activity").unwrap_or(&Value::Null)),
+        "activities.remove" => remove(&Origin::LocalApi, &id_param(params)),
         "activities.wait" => {
             let seconds = params.get("timeout").and_then(Value::as_u64).unwrap_or(0);
             let seconds = if seconds == 0 { DEFAULT_WAIT_SECS } else { seconds.min(MAX_WAIT_SECS) };
@@ -62,17 +61,51 @@ pub(super) fn handle(method: &str, params: &Value) -> Result<Value, ApiError> {
     }
 }
 
-fn put(id: &str, params: &Value) -> Result<Value, ApiError> {
+fn put(origin: &Origin, id: &str, params: &Value) -> Result<Value, ApiError> {
     let patch = activity_parse::parse(params)?;
-    let (activity, created) = store().put(id, patch, Instant::now(), now_ms())?;
+    let (activity, created) = store().put(origin, id, patch, Instant::now(), now_ms())?;
     changed();
     Ok(json!({ "activity": activity, "created": created }))
 }
 
-fn remove(id: &str) -> Result<Value, ApiError> {
-    let removed = store().remove(id).ok_or_else(not_found)?;
+fn remove(origin: &Origin, id: &str) -> Result<Value, ApiError> {
+    let removed = store().remove(origin, id).ok_or_else(not_found)?;
     changed();
     Ok(json!({ "removed": true, "state": removed.state }))
+}
+
+fn plugin_failure(error: ApiError) -> (&'static str, String) {
+    let code = match error.status {
+        400 => "bad-params",
+        404 => "not-found",
+        429 => "limit",
+        503 => "not-ready",
+        _ => "failed",
+    };
+    (code, error.message)
+}
+
+pub(crate) fn plugin_put(plugin: &str, id: &str, params: &Value) -> Result<Value, (&'static str, String)> {
+    put(&Origin::Plugin(plugin.to_string()), id, params).map_err(plugin_failure)
+}
+
+pub(crate) fn plugin_remove(plugin: &str, id: &str) -> Result<Value, (&'static str, String)> {
+    remove(&Origin::Plugin(plugin.to_string()), id).map_err(plugin_failure)
+}
+
+pub(crate) fn plugin_list(plugin: &str) -> Value {
+    json!({ "activities": store().list(Some(&Origin::Plugin(plugin.to_string()))) })
+}
+
+pub(crate) fn clear_plugin(plugin: Option<&str>) {
+    let removed = store().clear(|origin| match (origin, plugin) {
+        (Origin::Plugin(_), None) => true,
+        (Origin::Plugin(owner), Some(plugin)) => owner == plugin,
+        (Origin::LocalApi, _) => false,
+    });
+    if removed {
+        changed();
+    }
 }
 
 struct WaiterSlot;
@@ -97,7 +130,7 @@ fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
     let _slot = WaiterSlot::take()?;
     let deadline = Instant::now() + timeout;
     let mut store = store();
-    let mut state = match store.take(id) {
+    let mut state = match store.take(&Origin::LocalApi, id) {
         None => return Err(not_found()),
         Some(Pending::Pressed(button)) => return Ok(json!({ "event": "pressed", "button": button })),
         Some(Pending::Ended(state)) => return Ok(json!({ "event": "ended", "state": state })),
@@ -109,7 +142,7 @@ fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
             return Ok(json!({ "event": "timeout", "state": state }));
         }
         store = CHANGED.wait_timeout(store, deadline - now).unwrap_or_else(PoisonError::into_inner).0;
-        match store.take(id) {
+        match store.take(&Origin::LocalApi, id) {
             None => return Ok(json!({ "event": "ended", "state": state })),
             Some(Pending::Pressed(button)) => return Ok(json!({ "event": "pressed", "button": button })),
             Some(Pending::Ended(last)) => return Ok(json!({ "event": "ended", "state": last })),
@@ -118,19 +151,22 @@ fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
     }
 }
 
-pub(super) fn press(id: &str, button: &str) -> Result<(), String> {
-    store().press(id, button)?;
-    CHANGED.notify_all();
+pub(super) fn press(sender: &str, id: &str, button: &str) -> Result<(), String> {
+    let origin = store().press(sender, id, button)?;
+    match origin {
+        Origin::LocalApi => CHANGED.notify_all(),
+        Origin::Plugin(plugin) => crate::plugin_kernel::activities::pressed(&plugin, id, button),
+    }
     Ok(())
 }
 
 pub(super) fn island_list() -> Value {
     let list: Vec<Value> = store()
-        .list()
+        .list(None)
         .into_iter()
         .map(|activity| {
             let mut value = json!(activity);
-            value["sender"] = Value::String(format!("{LOCAL_API_OWNER}/{}", activity.source));
+            value["sender"] = Value::String(activity.sender);
             value
         })
         .collect();
@@ -138,7 +174,7 @@ pub(super) fn island_list() -> Value {
 }
 
 pub(super) fn clear() {
-    store().clear();
+    store().clear(|origin| *origin == Origin::LocalApi);
     changed();
 }
 

@@ -32,8 +32,8 @@ export function getLocalApiActivities() {
   return invoke<unknown>("get_local_api_activities");
 }
 
-export function pressLocalApiActivity(id: string, button: string) {
-  return invoke<void>("press_local_api_activity", { id, button });
+export function pressLocalApiActivity(sender: string, id: string, button: string) {
+  return invoke<void>("press_local_api_activity", { sender, id, button });
 }
 
 export function listenLocalApiActivities(handler: (payload: unknown) => void): Promise<UnlistenFn> {

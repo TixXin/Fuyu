@@ -1,3 +1,4 @@
+pub(crate) mod activities;
 mod bisect;
 pub(crate) mod builtins;
 mod builtins_file;
@@ -365,6 +366,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 
 fn cleanup_host_resources() {
     keybindings::clear();
+    crate::local_api::activities::clear_plugin(None);
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {

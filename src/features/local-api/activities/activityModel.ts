@@ -87,5 +87,5 @@ export function percentText(progress: number | null): string | null {
 }
 
 export function pressKey(item: LocalApiActivity): string {
-  return `${item.id}@${item.updatedAt}`;
+  return `${item.sender}\u0000${item.id}@${item.updatedAt}`;
 }

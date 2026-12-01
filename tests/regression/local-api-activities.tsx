@@ -75,7 +75,7 @@ async function runChecks() {
     check(noticeText().includes("CI") && button("重试") && button("跳过"), `An unfinished activity with buttons raises a notice with them (${noticeText()})`);
 
     await click("重试");
-    check(JSON.stringify(last("press_local_api_activity")?.payload) === JSON.stringify({ id: "main", button: "retry" }), "Pressing a button sends the activity and button id to the native side");
+    check(JSON.stringify(last("press_local_api_activity")?.payload) === JSON.stringify({ sender: "local-api/ci", id: "main", button: "retry" }), "Pressing a button sends the sender, activity and button id to the native side");
     check(noticeText().includes("已发送") && !button("重试"), "…and the buttons turn into “Sent”");
 
     await send([item("main", { progress: 0.8, buttons: RETRY, updatedAt: 6 })]);
