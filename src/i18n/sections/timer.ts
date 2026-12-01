@@ -97,7 +97,7 @@ export type TimerSettingsText = {
   shortcutOff: string;
   setShortcut: string;
   turnOffShortcut: string;
-  shortcutProblem: Record<"invalid" | "taken", string>;
+  shortcutInvalid: string;
   shortcutInvalidMac: string;
 };
 
@@ -247,7 +247,7 @@ export const zhCN: TimerText = {
     shortcutOff: "未设置",
     setShortcut: "设置快捷键",
     turnOffShortcut: "关闭快捷键",
-    shortcutProblem: { invalid: "这个快捷键用不了，换一个带修饰键的组合。", taken: "这个快捷键被别的程序占用了，换一个。" },
+    shortcutInvalid: "这个快捷键用不了，换一个带修饰键的组合。",
     shortcutInvalidMac: "这个快捷键在 Mac 上用不了，换一个带 Control、Option 或 Command 的组合。",
   },
 };
@@ -374,7 +374,7 @@ export const en: TimerText = {
     shortcutOff: "Not set",
     setShortcut: "Set shortcut",
     turnOffShortcut: "Turn off the shortcut",
-    shortcutProblem: { invalid: "This shortcut cannot be used; pick one with a modifier key.", taken: "Another app is using this shortcut; pick another." },
+    shortcutInvalid: "This shortcut cannot be used; pick one with a modifier key.",
     shortcutInvalidMac: "This shortcut cannot be used on a Mac; pick one with Control, Option or Command.",
   },
 };

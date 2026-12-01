@@ -58,7 +58,8 @@ fn register(slot: Slot, binding: &ShortcutBinding) -> Result<HotKey, UserError> 
         let detail = match error {
             hotkeys::HotkeyError::Manager(detail) | hotkeys::HotkeyError::Register(detail) => detail,
         };
-        taken(binding).detail(detail)
+        eprintln!("Could not register the translation shortcut {}: {detail}", binding.label);
+        taken(binding)
     })?;
     Ok(hotkey)
 }

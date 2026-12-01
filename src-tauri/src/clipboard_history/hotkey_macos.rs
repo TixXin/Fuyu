@@ -8,6 +8,8 @@ use super::{default_shortcut_binding, mac_label, parse_shortcut_binding, service
 
 pub(super) const HOTKEY_EVENT: &str = "clipboard-history-shortcut";
 const HOTKEY_STATUS_EVENT: &str = "clipboard-history-shortcut-status";
+const TAKEN: &str = "taken";
+const INVALID: &str = "invalid";
 
 static ERROR: Mutex<Option<String>> = Mutex::new(None);
 static CURRENT: Mutex<Option<HotKey>> = Mutex::new(None);
@@ -53,7 +55,7 @@ fn refresh() {
         return;
     };
     let Some(hotkey) = to_hotkey(&binding) else {
-        report_hotkey_error(Some(format!("快捷键 {} 在 macOS 上不能用作全局快捷键", mac_label(&binding.label))));
+        report_hotkey_error(Some(INVALID.to_string()));
         return;
     };
     match hotkeys::register(hotkey, on_shortcut) {
@@ -61,8 +63,10 @@ fn refresh() {
             *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(hotkey);
             report_hotkey_error(None);
         }
-        Err(HotkeyError::Manager(error)) => report_hotkey_error(Some(format!("无法注册全局快捷键：{error}"))),
-        Err(HotkeyError::Register(error)) => report_hotkey_error(Some(format!("快捷键 {} 已被占用或无法注册：{error}", mac_label(&binding.label)))),
+        Err(HotkeyError::Manager(error) | HotkeyError::Register(error)) => {
+            eprintln!("Could not register the clipboard shortcut {}: {error}", mac_label(&binding.label));
+            report_hotkey_error(Some(TAKEN.to_string()));
+        }
     }
 }
 

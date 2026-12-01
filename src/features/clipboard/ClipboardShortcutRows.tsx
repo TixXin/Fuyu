@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
+import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { useTranslation } from "../../i18n";
 import { ShortcutResetButton } from "../../components/controls/ShortcutResetButton";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
@@ -54,7 +55,8 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
     if (!owner) onClipboardSettingsChange({ ...clipboardSettings, shortcut: next });
   };
 
-  const error = clipboardSettings.shortcutEnabled ? conflict || registerError : "";
+  const invalid = registerError === "invalid" ? (isMacOS ? t.settings.shortcuts.shortcutInvalidMac : t.settings.shortcuts.shortcutInvalid) : null;
+  const problem = !clipboardSettings.shortcutEnabled ? {} : conflict ? { message: conflict } : invalid ? { message: invalid } : registerError ? { taken: shortcut } : {};
 
   const winV = !isMacOS && clipboardSettings.winV;
   const neither = !clipboardSettings.shortcutEnabled && !winV;
@@ -100,7 +102,7 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
             </button>
           </div>
         </div>
-        {error && <p className="shortcut-control__error" role="alert">{error}</p>}
+        <ShortcutProblemLine {...problem} />
         {neither && <p className="shortcut-control__note" role="status">{t.settings.clipboard.noShortcut}</p>}
       </div>
     </>

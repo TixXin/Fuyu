@@ -25,7 +25,7 @@ export type SettingsScreenshotText = {
   shortcutInvalidMac: string;
   setShortcut: string;
   turnOffShortcut: (action: string) => string;
-  shortcutProblem: Record<"invalid" | "duplicate" | "taken", string>;
+  shortcutProblem: Record<"invalid" | "duplicate", string>;
   printScreen: string;
   printScreenHint: string;
   afterTitle: string;
@@ -117,7 +117,6 @@ export const zhCN: SettingsScreenshotText = {
   shortcutProblem: {
     invalid: "这个组合键用不了：要带 Ctrl、Alt、Shift 或 Win，再加一个字母、数字或功能键。",
     duplicate: "和上面另一项用了同一个组合键，这一项没有生效。",
-    taken: "这个组合键被别的程序占用了，换一个。",
   },
   printScreen: "按 PrintScreen 截图",
   printScreenHint: "单独按 PrintScreen 时打开浮屿的截图，不再交给系统截图工具。Alt+PrintScreen 等组合键不受影响。",
@@ -210,7 +209,6 @@ export const en: SettingsScreenshotText = {
   shortcutProblem: {
     invalid: "These keys can't be used: add Ctrl, Alt, Shift or Win to a letter, digit or function key.",
     duplicate: "Another row above uses the same keys, so this one is not active.",
-    taken: "Another app already uses these keys. Pick different ones.",
   },
   printScreen: "Screenshot with PrintScreen",
   printScreenHint: "PrintScreen on its own opens Fuyu's screenshot instead of the Windows snipping tool. Alt+PrintScreen and other combinations are left alone.",

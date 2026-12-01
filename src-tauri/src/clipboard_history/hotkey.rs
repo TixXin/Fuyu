@@ -9,6 +9,8 @@ pub(super) const HOTKEY_EVENT: &str = "clipboard-history-shortcut";
 
 const HOTKEY_STATUS_EVENT: &str = "clipboard-history-shortcut-status";
 
+const TAKEN: &str = "taken";
+
 pub(super) const HOTKEY_ID: i32 = 0x4643;
 
 pub(super) const HOTKEY_REFRESH_MESSAGE: u32 = WM_APP + 0x51;
@@ -91,10 +93,8 @@ pub(super) fn refresh_registered_hotkey(hwnd: HWND) {
         }
         Err(error) => {
             set_hotkey_registered(false);
-            report_hotkey_error(Some(format!(
-                "快捷键 {} 已被占用或无法注册：{error}",
-                binding.label
-            )));
+            eprintln!("Could not register the clipboard shortcut {}: {error}", binding.label);
+            report_hotkey_error(Some(TAKEN.to_string()));
         }
     }
 }

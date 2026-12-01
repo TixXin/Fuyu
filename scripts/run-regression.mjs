@@ -75,6 +75,7 @@ export const PAGES = [
   "settings-search.html",
   "page-switch.html",
   "settings-feature-off.html",
+  "shortcut-taken.html",
   "sync-settings.html",
   "plugin-settings-open.html",
   "agent-remote.html",
