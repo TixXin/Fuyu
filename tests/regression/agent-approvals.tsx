@@ -4,7 +4,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AgentSessionSummary } from "../../src/features/agent-status/api";
 import type { AgentApprovalRequest } from "../../src/features/agent-status/approvals/api";
-import { useAgentApprovals, type AgentApprovals } from "../../src/features/agent-status/approvals/useAgentApprovals";
+import { HAND_BACK_GRACE_MS, useAgentApprovals, type AgentApprovals } from "../../src/features/agent-status/approvals/useAgentApprovals";
 import { AgentSessionsPanel } from "../../src/features/agent-status/AgentSessionsPanel";
 import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../src/features/agent-status/notice/noticeOptions";
 import { until } from "./pollUntil";
@@ -180,6 +180,11 @@ try {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), "先别动数据库");
     box()!.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  const planLimit = () => getComputedStyle(document.querySelector("#fixture .agent-plan .agent-notice-message__text")!).maxHeight;
+  await act(async () => box()!.focus());
+  const focusedLimit = planLimit();
+  await act(async () => box()!.blur());
+  check(focusedLimit === planLimit(), "反馈框失焦时计划卡不变矮，按下「发送反馈」时按钮不会挪走");
   await click(button("发送反馈"));
   await until(() => last(decisions) === "m2:deny" && current() === null);
   check(last(decisions) === "m2:deny" && sentMessage === "先别动数据库", "发送反馈时拒绝并把反馈原样带回去");
@@ -241,7 +246,14 @@ try {
   await until(() => island.page === "todo" && current() === "w1");
   check(island.page === "todo" && current() === "w1", "你切走以后不再把你拉回来");
   await act(async () => setEnabled(false));
-  await until(() => last(decisions) === "w1:terminal" && current() === null);
+  await wait(500);
+  await act(async () => setEnabled(true));
+  await wait(HAND_BACK_GRACE_MS);
+  check(current() === "w1" && last(decisions) !== "w1:terminal", "勿扰只闪一下时，卡片留着不交回终端");
+  await act(async () => setEnabled(false));
+  await wait(500);
+  check(current() === "w1", "转入勿扰后先等一会儿再交回");
+  await until(() => last(decisions) === "w1:terminal" && current() === null, HAND_BACK_GRACE_MS + 1000);
   check(last(decisions) === "w1:terminal" && current() === null, "转入勿扰时，还在等的请求交回终端");
 
   await act(async () => setEnabled(true));

@@ -21,6 +21,15 @@ test("a budget alerts once when Claude Code and Codex together pass it, not on e
   assert.deepEqual(periods(takeBudgetAlerts(state, cost(totals(41, 101), totals(0, 0), 11 * DAY), { day: 40, week: 100 })), ["day:41/40"], "raising the budget arms it again");
 });
 
+test("a budget passed while the island cannot pop up waits and alerts once it can", () => {
+  const state = emptyQuotaState();
+  const budgets = { day: 20, week: 0 };
+  assert.deepEqual(takeBudgetAlerts(state, cost(totals(25, 25)), budgets, false), []);
+  assert.deepEqual(takeBudgetAlerts(state, cost(totals(26, 26)), budgets, false), []);
+  assert.deepEqual(periods(takeBudgetAlerts(state, cost(totals(26, 26)), budgets, true)), ["day:26/20"]);
+  assert.deepEqual(takeBudgetAlerts(state, cost(totals(27, 27)), budgets, true), []);
+});
+
 test("budgets are off at zero and without a cost reading", () => {
   const state = emptyQuotaState();
   assert.deepEqual(takeBudgetAlerts(state, cost(totals(500, 900)), { day: 0, week: 0 }), []);

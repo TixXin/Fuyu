@@ -164,6 +164,18 @@ try {
     }
     check(text(behindTab?.querySelector(".settings-row__title")) === "水母画风" && behindTab?.checkVisibility(), "…and opening it switches to that item's tab and marks the row");
     await type("");
+    await openPage("pluginsV3");
+    await type("每日预算");
+    await act(async () => { document.querySelector<HTMLButtonElement>(".settings-sidebar__hit[data-page='agentRings']")!.click(); });
+    let budget: HTMLElement | null = null;
+    for (let spent = 0; !budget && spent < 2500; spent += 50) {
+      await wait(50);
+      budget = document.querySelector<HTMLElement>(".editor-panel .settings-row--found");
+    }
+    check(current() === "agentRings" && text(budget?.querySelector(".settings-row__title")) === "每日预算", "Clicking a hit from another page opens its page and marks the row");
+    const shifted = [document.scrollingElement, ...document.querySelectorAll(".settings-layout, .settings-layout *")].filter((element) => element && element.scrollTop > 0 && !element.matches(".editor-panel"));
+    check(shifted.length === 0, "…scrolling only the page, not the window around it");
+    await type("");
     await openPage("themeStyle");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent === "液态玻璃")!.click(); });
     await type("扫光");

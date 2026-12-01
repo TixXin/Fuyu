@@ -2,6 +2,11 @@
   color: rgba(var(--agent-ink), 0.82);
 }
 
+.agent-notice.agent-plan:hover .agent-notice-message__text,
+.agent-notice.agent-plan:focus-within .agent-notice-message__text {
+  max-height: calc(var(--notice-lines, 6) * 1.5em);
+}
+
 .agent-plan--expanded .agent-notice-message__text,
 .agent-notice.agent-plan--expanded:hover .agent-notice-message__text,
 .agent-notice.agent-plan--expanded:focus-within .agent-notice-message__text {

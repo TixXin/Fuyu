@@ -37,7 +37,11 @@ export function useFoundRow(found: FoundRow | null, category: SettingsCategory, 
       row.classList.remove(FOUND_CLASS);
       void row.offsetWidth;
       row.classList.add(FOUND_CLASS);
-      row.scrollIntoView({ block: "center" });
+      const box = panel.current;
+      if (box) {
+        const offset = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        box.scrollTo({ top: box.scrollTop + offset - (box.clientHeight - row.offsetHeight) / 2 });
+      }
       timer = window.setTimeout(() => row.classList.remove(FOUND_CLASS), MARK_MS);
     };
     look();

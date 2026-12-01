@@ -33,6 +33,7 @@ type AgentApprovalOptions = {
 };
 
 const TYPING_RETRY_MS = 1000;
+export const HAND_BACK_GRACE_MS = 3000;
 
 function isTyping() {
   const element = document.activeElement;
@@ -130,8 +131,11 @@ export function useAgentApprovals({ enabled, whenInFront = false, isOpenOnAgents
 
   useEffect(() => {
     if (enabled || queue.length === 0) return;
-    queue.forEach((request) => void decideAgentApproval(request.id, "terminal").catch(report));
-    setQueue([]);
+    const timer = window.setTimeout(() => {
+      queue.forEach((request) => void decideAgentApproval(request.id, "terminal").catch(report));
+      setQueue([]);
+    }, HAND_BACK_GRACE_MS);
+    return () => window.clearTimeout(timer);
   }, [enabled, queue]);
 
   const pending = useMemo(() => [...queue, ...asks.map(askRequest)], [queue, asks]);
