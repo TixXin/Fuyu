@@ -4770,6 +4770,48 @@
     {
       "page": "agentRings",
       "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "现在的花费",
+        "description": "这些模型没有价格，没算进去：gpt-9-preview"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Spent so far",
+        "description": "No price for these models, so they are left out: gpt-9-preview"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每日预算",
+        "description": "今天的花费超过时在岛上提醒一次；0 为关"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Daily budget",
+        "description": "Alert once on the island when today's spend goes over; 0 turns it off"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每周预算",
+        "description": "从周一零点算起，超过时提醒一次；0 为关"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Weekly budget",
+        "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
         "group": "显示口径与直连查询",
         "title": "Claude Code：直接向 Anthropic 查询",
         "description": "打开后读取本机 Claude Code 保存的登录令牌（~/.claude/.credentials.json，只读，不刷新、不改写，也不会发给 Anthropic 以外的地方），按下面的间隔经代理请求 api.anthropic.com 的用量接口。这个接口没有公开文档，可能随时失效，失效时退回 claude-hud 的快照。Agent 页顶部的用量也会用这份数据。Mac 上 Claude Code 把令牌存在钥匙串里，打开后系统会弹一次授权，选「始终允许」；拒绝后这次运行不再问，关掉再打开这个开关可以重试。"

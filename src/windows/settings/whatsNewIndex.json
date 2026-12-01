@@ -326,6 +326,42 @@
       }
     },
     {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "现在的花费"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Spent so far"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每日预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Daily budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每周预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Weekly budget"
+      }
+    },
+    {
       "page": "generalApi",
       "since": "next",
       "zh-CN": {
