@@ -1,6 +1,6 @@
 # 桌面聊天软件消息上岛与开源方案调研
 
-> 日期：2026-11-17。问题：消息页接入 Telegram、Discord、WhatsApp、TIM、飞书、钉钉、企业微信（#642 / C102），开源社区在 Windows 与 macOS 上如何实现通知捕获、未读读取与窗口唤起，各目标客户端有哪些真实差异，浮屿应采用什么架构落地。范围：GitHub 仓库与源码检索（`eythaann/Seelen-UI`、`amnweb/yasb`、`RavelloH/WinToastRelay`、`sadeeshasathsara/dynamic-island-on-windows`、`GEORGEWWWU/NetSpeed-Dynamic`、`warpirate/pillar-dynamic-island-for-windows`、`marcimastro98/Xenon`、`xiaogdgenuine/Doll`、`djbclark/site-djbclark`、`telegramdesktop/tdesktop`、`Homebrew/homebrew-cask`），腾讯 TIM 官网版本接口与本机 macOS `lsappinfo` 实测。相关任务：[C102](/docs/tasks/0-archive/C/C102.md)、[C116](/docs/tasks/C/C116.md)（#843）、[C57](/docs/tasks/C/C57.md)
+> 日期：2026-11-17。问题：消息页接入 Telegram、Discord、WhatsApp、TIM、飞书、钉钉、企业微信（#642 / C102），开源社区在 Windows 与 macOS 上如何实现通知捕获、未读读取与窗口唤起，各目标客户端有哪些真实差异，浮屿应采用什么架构落地。范围：GitHub 仓库与源码检索（`eythaann/Seelen-UI`、`amnweb/yasb`、`RavelloH/WinToastRelay`、`sadeeshasathsara/dynamic-island-on-windows`、`GEORGEWWWU/NetSpeed-Dynamic`、`warpirate/pillar-dynamic-island-for-windows`、`marcimastro98/Xenon`、`xiaogdgenuine/Doll`、`djbclark/site-djbclark`、`telegramdesktop/tdesktop`、`Homebrew/homebrew-cask`），腾讯 TIM 官网版本接口与本机 macOS `lsappinfo` 实测。相关任务：[C102](/docs/tasks/0-archive/C/C102.md)、[C116](/docs/tasks/C/C116.md)（#843）、[C57](/docs/tasks/0-archive/C/C57.md)
 
 ## 结论
 
@@ -148,7 +148,7 @@ flowchart TD
 ### 分三步落地（每步可独立编译验证与提交）
 
 1. **第 1 步：抽离双端共享监听底座（重构步，零行为变化）**
-   - Windows：新建共享系统通知读取与 `Id → AppInfo` 缓存模块，把 QQ 迁到该模块上，预留按规则分发给多来源及未来 [C57](/docs/tasks/C/C57.md)「列出最近发过通知的应用」的只读接口；同时把 `HSHELL_FLASH` 按可执行文件名订阅的能力做成多来源可复用。
+   - Windows：新建共享系统通知读取与 `Id → AppInfo` 缓存模块，把 QQ 迁到该模块上，预留按规则分发给多来源及未来 [C57](/docs/tasks/0-archive/C/C57.md)「列出最近发过通知的应用」的只读接口；同时把 `HSHELL_FLASH` 按可执行文件名订阅的能力做成多来源可复用。
    - macOS：扩展 [dock_badges.rs](/src-tauri/src/macos/dock_badges.rs) 支持一次遍历 Dock 树查询一组 `(source_id, &[bundle_id])` 并统一跟踪前台应用切入；全部来源关闭时线程退出。
    - 验证：现有 QQ、微信单元测试与回归页 100% 不变。
 
