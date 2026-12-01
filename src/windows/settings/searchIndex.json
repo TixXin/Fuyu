@@ -5329,6 +5329,20 @@
       }
     },
     {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动",
+        "description": "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities",
+        "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
+      },
+      "since": "next"
+    },
+    {
       "page": "about",
       "zh-CN": {
         "group": "重置与退出",

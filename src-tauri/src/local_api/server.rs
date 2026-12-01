@@ -10,7 +10,7 @@ use tiny_http::{Header, Request, Response, Server};
 use crate::agent_status;
 
 use super::{
-    bridge, notify,
+    activities, bridge, notify,
     routes::{self, ApiCall, ApiError, RequestHeaders, API_VERSION, MAX_BODY_BYTES},
 };
 
@@ -108,6 +108,7 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
             "apiVersion": API_VERSION,
             "allowWrite": config.allow_write,
             "allowNotify": config.allow_notify,
+            "allowActivities": config.allow_activities,
         }));
     }
     if call.method == notify::METHOD {
@@ -116,6 +117,12 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
         }
         let params = notify::prepare(LOCAL_API_OWNER, &call.params)?;
         return bridge::dispatch(app, ApiCall { method: notify::METHOD, params, writes: false });
+    }
+    if call.method.starts_with(activities::PREFIX) {
+        if !config.allow_activities {
+            return Err(ApiError::new(403, "Activities from the local API are turned off in Fuyu settings."));
+        }
+        return activities::handle(call.method, &call.params);
     }
     let to_api_error = |(status, message): (u16, String)| ApiError::new(status, message);
     match call.method {

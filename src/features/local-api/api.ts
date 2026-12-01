@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 const DOCS_URL = "https://github.com/TixXin/fuyu/blob/main/docs/features/local-api.md";
@@ -23,4 +24,18 @@ export function copyLocalApiToken() {
 
 export function openLocalApiDocs() {
   return openUrl(DOCS_URL);
+}
+
+export const LOCAL_API_ACTIVITIES_EVENT = "local-api-activities";
+
+export function getLocalApiActivities() {
+  return invoke<unknown>("get_local_api_activities");
+}
+
+export function pressLocalApiActivity(id: string, button: string) {
+  return invoke<void>("press_local_api_activity", { id, button });
+}
+
+export function listenLocalApiActivities(handler: (payload: unknown) => void): Promise<UnlistenFn> {
+  return listen<unknown>(LOCAL_API_ACTIVITIES_EVENT, (event) => handler(event.payload));
 }

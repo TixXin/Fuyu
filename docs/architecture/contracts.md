@@ -140,6 +140,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `agent-focus-window-only`（载荷 `{ provider, sessionId, app, name }`：点会话只把宿主窗口调到前台、没能切到具体会话或标签页，Agent 页在该行提示手动选会话，A12） | `agent_status/mod.rs` | `main` |
 | `agent-focus-not-found`（载荷 `{ provider, sessionId, reason }`，`reason` 为 `notRunning` / `hidden`：点会话没找到窗口时说明原因，Agent 页在该行显示「没有打开」或「收在托盘里」，目前只有 WorkBuddy 发，A16） | `agent_status/mod.rs` | `main` |
 | `local-api-request`（载荷 `{ id, method, params }`，前端用 `answer_local_api_request` 回复） | `local_api/bridge.rs` | `main` |
+| `local-api-activities`（载荷 `{ activities: [{ id, source, sender, name, title, body, progress, state, icon, buttons, updatedAt }] }`，`sender` 是 `local-api/<source>`：本机接口的实时活动变了就发整份，C190.1） | `local_api/activities.rs` | `main` |
 | `todos-changed`（载荷 `{ revision, data, fields, reason }`：插件或本地接口改了 `todos.json`，主窗口只采纳 `fields` 列出的字段） | `todos/service.rs` | `main` |
 | `file-shelf-changed`（无载荷：插件改了文件中转列表，主窗口重新读取；2026-11-15 起宿主的 `fileShelf.add` 也发，E36.3.32） | `file_shelf/host.rs`（第 2 版插件那一处 `file_shelf/plugin_view.rs` 已随 E36.6.5 删除） | `main` |
 | `settings-window-reopened`（无载荷：设置窗口关掉后是隐藏的，再打开时 Rust 先发这个再显示，前端重新读设置、按 `fuyu-settings-focus` 跳页；D82） | `settings_window/mod.rs` | `settings` |
@@ -359,6 +360,11 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
   - `local-api.json` 多一个 `allowNotify`（布尔，旧文件里没有时读成 `false`，下次写文件时补上），`GET /v1/health` 的 `data` 多一个 `allowNotify`。旧脚本不读这两个字段，不受影响。
   - `local-api-request` 多一个方法 `notify`，参数 `{ source: "local-api/<source>", name, title, body, durationMs }`，岛回 `{ shown, receivedAt }`。
   - 来源的静音和「弹过消息的来源」复用 `fuyu-plugin-notice-mutes`、`fuyu-plugin-notice-senders`（格式不变，都是 id 的数组），本机接口的来源记成 `local-api/<source>`，和插件 id 不会重（插件 id 里没有 `/`）。
+- 本机接口实时活动（C190.1，2026-12-01 起，issue #1324）：
+  - 新路由 `GET /v1/activities`、`PUT /v1/activities/{id}`、`DELETE /v1/activities/{id}`、`GET /v1/activities/{id}/wait?timeout=<秒>`；字段（`source`、`title`、`body`、`name`、`progress`、`state` 取 `running` / `waiting` / `success` / `failed`、`icon` 取内置图标名、`buttons` 最多 3 个 `{ id, label }`）、返回格式、限额和 409 / 429 的含义见 [local-api.md](../features/local-api.md)「实时活动」。认不得的字段回 400。消息（内置插件 `messages`）关着时回 503「Messages are switched off in Fuyu.」。
+  - 新设置键 `plugins-v3/plugins.yml` 里 `local-api` 的 `config.allowActivities`（布尔，没有就是 `false`），关着时这几条路由回 403「Activities from the local API are turned off in Fuyu settings.」；`local-api.json` 多一个 `allowActivities`，`GET /v1/health` 的 `data` 多一个 `allowActivities`。
+  - 新 Tauri 命令 `get_local_api_activities`（无参数，返回同 `local-api-activities` 事件的载荷）、`press_local_api_activity`（`id`、`button`：岛上点了按钮，交给正在 `wait` 的请求，没人等时排队）；新事件 `local-api-activities`。
+  - 岛上的拥有者是 `local-api`：runner `local-api.activities`、收起条行和提示条都叫 `local-api.activity`；来源静音沿用 `fuyu-plugin-notice-mutes` / `fuyu-plugin-notice-senders`，id 是 `local-api/<source>`。
 - 内置插件迁移，消息（E36.3.44，2026-11-16 起）：
   - 内置插件 `messages` 管邮箱、QQ、微信三个来源，默认开着；它是新开关，没有旧值要迁。三个来源的开关是它的配置：`plugins.yml` 里 `- id: messages` 的 `config` 下 `qq`、`wechat`、`mail`（布尔），经 `set_builtin_plugin_config` 写。
   - 旧开关迁过来：配置里还没有某个来源时，主窗口在 `messages/plugin/sourceSwitches.ts`（`qq`、`wechat`、`mail` 三源统一，2026-11-17 E36.3.50 收口）用旧值写进去一次（`fuyu-qq-notifications-enabled`、`fuyu-wechat-reminders-enabled` 不是 `"false"` 就是开，`fuyu-settings` 的 `mailEnabled`）；新装的用户旧位置也没有值，写进默认值（三个都开），Rust 因此不会一直等着不开监听。之后以 `plugins.yml` 配置为准，运行时不再往旧位置回写镜像；设置的导出、恢复与 `settings.json` 同步由 `settings-backup` 的开关桥接一并带上并恢复这三个来源。

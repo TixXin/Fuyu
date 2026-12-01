@@ -15,6 +15,7 @@
      - **配置文件** 一行显示 `local-api.json` 的位置，能在文件夹里打开。
    - **权限**：需要添加、修改或删除时，打开 **允许修改待办、笔记和 Agent 状态**，关闭时只能读取，写请求返回 403。下面列出现在开放的三样（待办和每日笔记、AI Agent 状态灯、剪贴板历史）各自能不能用：对应的功能关着时写明请求会回 503，并给一个去那一页的链接；剪贴板历史另有自己的开关，这一行只指路，不显示那个开关现在的状态。
      - **允许弹消息**（2026-11-19 起，C142）：和「允许修改」分开的一个开关，默认关；关着时 `POST /v1/notify` 回 403。下面的列表多一行「弹消息」。
+     - **允许实时活动**（2026-12-01 起，C190.1）：又一个单独的开关，默认关；关着时 `/v1/activities` 下的路由回 403，关掉时岛上已有的活动一并清掉。下面的列表多一行「实时活动」。
    - **消息来源**：有来源弹过消息后才出现，一个来源一行开关。关掉的来源照常回 200，只是不弹出（`shown` 是 `false`）。
    - **试一下**：一段能直接复制的示例，调 `/v1/health`（打开「允许弹消息」后换成弹一条消息），令牌从配置文件里读（Windows 给 PowerShell，Mac 给 `sed` 加 `curl`）；右上角的链接打开这份文档。接口没在运行时不显示这一组。
 
@@ -25,10 +26,10 @@
 脚本也可以直接读取配置文件来获取端口和令牌，路径为 `%APPDATA%\com.tixxin.fuyu\local-api.json`：
 
 ```json
-{ "enabled": true, "allowWrite": true, "allowNotify": false, "port": 39271, "token": "64 位十六进制" }
+{ "enabled": true, "allowWrite": true, "allowNotify": false, "allowActivities": false, "port": 39271, "token": "64 位十六进制" }
 ```
 
-`enabled`、`allowWrite` 和 `allowNotify`（2026-11-19 起，旧文件里没有时当作 `false`）由插件的开关和设置写入，只供脚本参考；直接改这个文件不会让接口开启或关闭。
+`enabled`、`allowWrite`、`allowNotify`（2026-11-19 起）和 `allowActivities`（2026-12-01 起；旧文件里没有时都当作 `false`）由插件的开关和设置写入，只供脚本参考；直接改这个文件不会让接口开启或关闭。
 
 ## 安全
 
@@ -37,7 +38,7 @@
 - 带 `Origin` 头的请求（来自网页）一律拒绝，返回 403。
 - `Host` 必须是 `127.0.0.1:<端口>` 或 `localhost:<端口>`，用来防止 DNS 重绑定攻击。
 - 请求体最大 64 KB。
-- 只开放待办、每日笔记、AI Agent 状态灯和弹消息（弹消息默认关，只收纯文本，见下面「弹消息」）。剪贴板历史默认不开放，要在「设置 → 剪贴板」打开「允许本地接口读取历史」才能读（只读文字记录，打码的密钥只给打码后的样子，C38）。邮件、消息、凭据都不开放。
+- 只开放待办、每日笔记、AI Agent 状态灯、弹消息和实时活动（后两样默认关，只收纯文本和内置图标名，见下面「弹消息」「实时活动」）。剪贴板历史默认不开放，要在「设置 → 剪贴板」打开「允许本地接口读取历史」才能读（只读文字记录，打码的密钥只给打码后的样子，C38）。邮件、消息、凭据都不开放。
 
 ## 接口
 
@@ -45,7 +46,7 @@
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
-| GET | `/v1/health` | — | `{ app, version, apiVersion, allowWrite, allowNotify }` |
+| GET | `/v1/health` | — | `{ app, version, apiVersion, allowWrite, allowNotify, allowActivities }` |
 | GET | `/v1/todos` | — | `{ date, todos, scheduled, activeTodoId }` |
 | POST | `/v1/todos` | `{ "title": "...", "date"?: "YYYY-MM-DD", "project"?: "..." }` | 添加到今天列表的顶部；`date` 晚于今天时加入"以后"列表；`project` 是项目名（2026-11-16 起，多于 20 个字截断） |
 | PATCH | `/v1/todos/{id}` | `{ "title"?: "...", "completed"?: true, "addFocusMinutes"?: 25 }` | 只修改给出的字段；`addFocusMinutes` 是 1–600 的整数，给这条待办加专注分钟数（0.3.11 起），一次最多加从上次记到现在经过的分钟数，不是这个范围的整数回 400 |
@@ -56,10 +57,14 @@
 | PUT | `/v1/agent-status/{source}` | `{ "phase": "running", "name"?: "Aider", "title"?: "...", "taskId"?: "...", "host"?: "dev-box", "agent"?: "claudeCode", "cwd"?: "..." }` | 上报一个 AI Agent 的状态，见下文 |
 | DELETE | `/v1/agent-status/{source}` | — | 移除这个来源 |
 | POST | `/v1/notify` | `{ "source": "ci", "title": "...", "body"?: "...", "name"?: "CI", "durationMs"?: 5000 }` | 在岛上弹一条消息，回 `{ shown, receivedAt }`，见下文「弹消息」。**默认关**，要在 设置 → 本机接口 打开「允许弹消息」，不需要「允许修改」 |
+| GET | `/v1/activities` | — | `{ activities }`：岛上现在的实时活动，最近更新的在前。见下文「实时活动」 |
+| PUT | `/v1/activities/{id}` | `{ "source": "ci", "title": "...", "progress"?: 0.4, "state"?: "running", "buttons"?: [...] , ... }` | 新建或更新一个活动，回 `{ activity, created }`。**默认关**，要打开「允许实时活动」 |
+| DELETE | `/v1/activities/{id}` | — | 结束并移除，回 `{ removed, state }` |
+| GET | `/v1/activities/{id}/wait?timeout=60` | — | 挂着等用户点按钮（最长 300 秒），回 `{ event: "pressed", button }`、`{ event: "ended", state }` 或 `{ event: "timeout", state }` |
 
 待办对象的格式为 `{ id, title, completed, createdAt, project? }`；`project` 是待办所属的项目（2026-11-12 起，issue #44），没有项目时不出现这个字段，接口和插件新建的待办不带项目。标题不能为空，最长 500 个字符。
 
-状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息），`404` 路径或待办不存在，`405` 方法不对，`413` 请求体太大，`429` 弹消息太频繁或来源太多，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
+状态码：`400` 参数错误，`401` 令牌错误，`403` 被拒绝（网页请求、Host 不对、未允许修改、未允许弹消息、未允许实时活动），`404` 路径、待办或活动不存在，`405` 方法不对，`409` 活动属于别的来源，`413` 请求体太大，`429` 弹消息或活动更新太频繁、来源或活动太多、同时等待的请求太多，`503` 这条路由要用的功能关着（见下）或岛屿暂时没有响应，`504` 岛屿没有及时响应。
 
 ### 功能关着时
 
@@ -71,8 +76,9 @@
 | `/v1/agent-status/{source}` | AI Agent `agents` | `AI Agent is switched off in Fuyu.` |
 | `/v1/clipboard` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
 | `/v1/notify` | 消息 `messages` | `Messages are switched off in Fuyu.` |
+| `/v1/activities`、`/v1/activities/{id}`、`/v1/activities/{id}/wait` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 
-先查开关再查「允许修改」和「允许弹消息」，所以关着的功能上写请求也是 503。`/v1/health` 不看这些开关。数据不受影响，打开插件后照常读写。以前（E36.3.38 起）待办关着时接口照旧读写待办，文件中转、音乐关着时旧版插件接口却回 503，现在统一成一条。
+先查开关再查「允许修改」「允许弹消息」和「允许实时活动」，所以关着的功能上写请求也是 503。`/v1/health` 不看这些开关。数据不受影响，打开插件后照常读写。以前（E36.3.38 起）待办关着时接口照旧读写待办，文件中转、音乐关着时旧版插件接口却回 503，现在统一成一条。
 
 ## 开发模式（已删除）
 
@@ -128,6 +134,50 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
 ```powershell
 Invoke-RestMethod "$api/notify" -Method Post -Headers $headers -ContentType "application/json; charset=utf-8" `
   -Body ([Text.Encoding]::UTF8.GetBytes((@{ source = "ci"; name = "CI"; title = "构建通过" } | ConvertTo-Json)))
+```
+
+## 实时活动
+
+`/v1/activities`（2026-12-01 起，C190.1）让脚本把一件**正在进行的事**放到岛上：下载、编译、CI、部署。和「弹消息」不同，活动会一直留着，可以反复更新进度，带最多 3 个按钮，用户点了哪个按钮会传回给脚本。
+
+**开关**：设置 → 本机接口 打开「允许实时活动」（默认关，和「允许修改」「允许弹消息」分开）；消息（内置插件 `messages`）关着时回 503。
+
+**新建或更新**：`PUT /v1/activities/{id}`。`id` 是 1–64 个字母、数字或 `- _ .`，由调用方自己定，同一个 `id` 再 `PUT` 就是更新。
+
+| 字段 | 说明 |
+|---|---|
+| `source` | 来源名，规则和弹消息一样（1–32 个小写字母、数字或 `-`）。新建时必填；更新时可省略，给了就必须和原来的一样，否则回 409 |
+| `title` | 新建时必填，最长 120 个字，不能为空 |
+| `body` | 最长 500 个字，岛上鼠标悬停时显示；`null` 或空字符串清掉 |
+| `name` | 岛上显示的来源名，最长 40 个字；`null` 改回用 `source` |
+| `progress` | 0 到 1 的数；`null` 或不给表示不知道进度 |
+| `state` | `running`（默认）、`waiting`（在等用户）、`success`、`failed` |
+| `icon` | 内置图标名：`download`、`upload`、`build`、`test`、`deploy`、`sync`、`terminal`、`bell`；不收图片地址 |
+| `buttons` | 最多 3 个 `{ "id": "retry", "label": "重试" }`；`id` 是 1–32 个小写字母、数字、`-` 或 `_`，同一个活动里不能重复，`label` 1–24 个字；`[]` 或 `null` 清掉 |
+
+更新时没给的字段保持原样。认不得的字段回 400。回 `{ "activity": {...}, "created": true }`。
+
+**岛上怎么显示**：收起的岛上，最该看的一项（先「在等用户」，再「进行中」，最后刚结束的）占一行，显示图标、标题和百分比（不知道进度时显示状态），下面一条细进度条，有多项时标「还有 N 项」。没结束、带按钮或状态是 `waiting` 的活动会在岛上弹出一条提示，按钮就在上面；点了之后按钮换成「已发送」，直到这项活动下一次更新。被静音的来源（设置 → 本机接口 →「消息来源」，和弹消息共用）照样收下，只是不显示。
+
+**等用户点按钮**：`GET /v1/activities/{id}/wait?timeout=60` 一直挂着，直到：
+
+- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到；
+- 活动结束（状态变成 `success` / `failed`，或被删掉、到时清掉）：回 `{ "event": "ended", "state": "..." }`；
+- 到了 `timeout` 秒（默认 60，最长 300）：回 `{ "event": "timeout", "state": "..." }`，脚本自己决定再等还是放弃。
+
+浮屿不会替用户点任何按钮。
+
+**结束**：`DELETE /v1/activities/{id}`；或者 `PUT` 成 `success` / `failed`，岛上显示 10 秒后自动清掉。1 小时没有更新的活动也会清掉。
+
+**限额**：岛上同时最多 16 项（再新建回 429，更新已有的不受限）；每个来源每分钟最多 300 次更新；同时挂着的 `wait` 最多 32 个。活动只存在内存里，接口关掉、关掉「允许实时活动」或岛重启后就没了。
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"source":"ci","name":"CI","title":"构建 main","icon":"build","progress":0.4,"buttons":[{"id":"cancel","label":"取消"}]}' \
+  http://127.0.0.1:39271/v1/activities/build-42
+curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:39271/v1/activities/build-42/wait?timeout=120"
+curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"state":"success","progress":1,"buttons":[]}' \
+  http://127.0.0.1:39271/v1/activities/build-42
 ```
 
 ## 给 AI 工具用：MCP

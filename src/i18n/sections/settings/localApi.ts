@@ -14,6 +14,8 @@ export type SettingsLocalApiText = {
   allowWriteHint: string;
   allowNotify: string;
   allowNotifyHint: string;
+  allowActivities: string;
+  allowActivitiesHint: string;
   address: string;
   configFile: string;
   token: string;
@@ -33,6 +35,9 @@ export type SettingsLocalApiText = {
   notices: string;
   canNotify: string;
   needsNotify: string;
+  activities: string;
+  canShowActivities: string;
+  needsActivities: string;
   canReadWrite: string;
   canRead: string;
   canReport: string;
@@ -71,6 +76,8 @@ export const zhCN: SettingsLocalApiText = {
   allowWriteHint: "关闭时只能读取，写请求回 403。",
   allowNotify: "允许弹消息",
   allowNotifyHint: "打开后脚本和其他程序能在岛上弹一条消息。和「允许修改」分开，关闭时回 403。",
+  allowActivities: "允许实时活动",
+  allowActivitiesHint: "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。",
   address: "地址",
   configFile: "配置文件",
   token: "访问令牌",
@@ -90,6 +97,9 @@ export const zhCN: SettingsLocalApiText = {
   notices: "弹消息",
   canNotify: "可以弹消息",
   needsNotify: "要先打开「允许弹消息」",
+  activities: "实时活动",
+  canShowActivities: "可以显示活动",
+  needsActivities: "要先打开「允许实时活动」",
   canReadWrite: "可读写",
   canRead: "只读",
   canReport: "可上报",
@@ -128,6 +138,8 @@ export const en: SettingsLocalApiText = {
   allowWriteHint: "When off, it can only read; writes answer 403.",
   allowNotify: "Allow messages",
   allowNotifyHint: "Lets scripts and other programs pop a message on the island. Separate from “Allow changes”; when off, it answers 403.",
+  allowActivities: "Allow live activities",
+  allowActivitiesHint: "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island.",
   address: "Address",
   configFile: "Config file",
   token: "Access token",
@@ -147,6 +159,9 @@ export const en: SettingsLocalApiText = {
   notices: "Messages",
   canNotify: "Can pop messages",
   needsNotify: "Needs “Allow messages”",
+  activities: "Live activities",
+  canShowActivities: "Can show activities",
+  needsActivities: "Needs “Allow live activities”",
   canReadWrite: "Read & write",
   canRead: "Read only",
   canReport: "Can report",

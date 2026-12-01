@@ -99,10 +99,12 @@ export const LINE_PRIORITY = {
   peek: 70,
   screenshotPeek: 69,
   meeting: 60,
+  activityWaiting: 52,
   agentInterjection: 50,
   lyricsFirst: 45,
   agentTitle: 40,
   lyrics: 35,
+  activity: 30,
   todoTitle: 20,
   todoCount: 10,
 } as const;

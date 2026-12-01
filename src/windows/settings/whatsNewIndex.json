@@ -300,6 +300,18 @@
         "group": "Shown on the island",
         "title": "Device batteries on the Fuyu panel"
       }
+    },
+    {
+      "page": "generalApi",
+      "since": "next",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities"
+      }
     }
   ]
 }

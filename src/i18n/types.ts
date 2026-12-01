@@ -27,6 +27,7 @@ import type { SettingsText } from "./sections/settings/index";
 import type { OnboardingText } from "./sections/onboarding";
 import type { ErrorsText } from "./sections/errors";
 import type { VoiceInputText } from "./sections/voiceInput";
+import type { ActivitiesText } from "./sections/activities";
 import type { TrayMenuText } from "./sections/trayMenu";
 import type { SyncText } from "./sections/sync";
 import type { IslandWidgetsText } from "./sections/islandWidgets";
@@ -77,6 +78,7 @@ export type Translations = {
   onboarding: OnboardingText;
   errors: ErrorsText;
   voiceInput: VoiceInputText;
+  activities: ActivitiesText;
   trayMenu: TrayMenuText;
   sync: SyncText;
 };

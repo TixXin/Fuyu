@@ -35,6 +35,7 @@ import { en as todoIsland } from "../sections/todoIsland.ts";
 import { en as translator } from "../sections/translator.ts";
 import { en as trayMenu } from "../sections/trayMenu.ts";
 import { en as voiceInput } from "../sections/voiceInput.ts";
+import { en as activities } from "../sections/activities.ts";
 import { en as wechat } from "../sections/wechat.ts";
 
 const coreSettings = {
@@ -79,6 +80,7 @@ export const coreEn: Translations = {
   onboarding: {} as OnboardingText,
   errors,
   voiceInput,
+  activities,
   trayMenu,
   sync: {} as SyncText,
 };

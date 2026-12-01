@@ -35,6 +35,7 @@ import { zhCN as todoIsland } from "../sections/todoIsland.ts";
 import { zhCN as translator } from "../sections/translator.ts";
 import { zhCN as trayMenu } from "../sections/trayMenu.ts";
 import { zhCN as voiceInput } from "../sections/voiceInput.ts";
+import { zhCN as activities } from "../sections/activities.ts";
 import { zhCN as wechat } from "../sections/wechat.ts";
 
 const coreSettings = {
@@ -79,6 +80,7 @@ export const coreZhCN: Translations = {
   onboarding: {} as OnboardingText,
   errors,
   voiceInput,
+  activities,
   trayMenu,
   sync: {} as SyncText,
 };
