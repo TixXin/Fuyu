@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Blocks, Bot, Check, ChevronRight, Plus, LayoutGrid, Search, Settings2, X, type LucideIcon } from "lucide-react";
 import { LOCALE_CODES, useLocale, useTranslation } from "../../i18n";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
@@ -9,6 +9,7 @@ import { requestMarketView } from "./pluginPageHandoff";
 import { SettingsMarketHits } from "./SettingsMarketHits";
 import { rememberedAboutPage } from "./storage";
 import { useMarketSuggestions } from "./useMarketSuggestions";
+import { useSidebarFold } from "./useSidebarFold";
 import { isTitleHit, MAX_HITS_PER_PAGE, searchSettingsRows, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
 import { BUILTIN_CATEGORIES, categorySlot } from "./slots/categorySlot";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";
@@ -65,11 +66,14 @@ export function SettingsSidebar({
   const [query, setQuery] = useState("");
   const [searchEntries, setSearchEntries] = useState<SettingsSearchEntry[]>(() => cachedSearchEntries ?? EMPTY_SEARCH_ENTRIES);
   const [folded, setFolded] = useState<ReadonlySet<SettingsGroup>>(() => new Set());
+  const [touched, setTouched] = useState(false);
   const toggle = (group: SettingsGroup) => {
     const next = new Set(folded);
     if (!next.delete(group)) next.add(group);
+    setTouched(true);
     setFolded(next);
   };
+  const foldMore = useCallback((names: SettingsGroup[]) => setFolded((now) => new Set([...now, ...names])), []);
   const groupOf = (item: SettingsCategory) => groups.find((group) => group.categories.includes(sidebarItemOf(item)))?.label;
   const itemLabel = (item: SettingsCategory) => (isEntry(item) ? text.entries[item] : text[item]);
   const pageLabel = (page: SettingsCategory) => (entryOf(page) ? text.tabs[page as TabbedCategory] : text[page]);
@@ -83,6 +87,7 @@ export function SettingsSidebar({
     listRef.current?.querySelector(".settings-sidebar__item--active")?.scrollIntoView({ block: "nearest" });
   }, [category, folded]);
   const searching = query.trim() !== "";
+  useSidebarFold(listRef, `${groups.map((row) => row.categories.join()).join("|")}/${[...folded].join()}/${category}`, !searching && !touched, foldMore);
   useEffect(() => {
     if (!onRowOpen || !searching || cachedSearchEntries) return;
     let cancelled = false;

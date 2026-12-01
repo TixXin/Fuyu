@@ -4,6 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { FEATURE_PAGES, entryOf, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../src/windows/settings/storage";
@@ -60,6 +61,7 @@ const offPage = (feature: string) => document.querySelector(`.feature-off[data-f
 try {
   await act(async () => { root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>); });
   await wait(60);
+  await unfoldSettingsSidebar();
 
   const withSwitch: string[] = [];
   for (const item of new Set(Object.values(FEATURE_PAGES).flat().map(sidebarItemOf))) {

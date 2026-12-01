@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAction } from "../../packages/plugin-market/src/actions/index.mjs";
 import { copyAsLocal, defaultStep, groupProblems, insertAt, moveStep, newLocalId, setInput, variablesAt, variableToken, withStepId } from "../../src/features/actions/settings/draft.ts";
-import { SEARCH_SITES, TEMPLATE_KEYS, templateDoc } from "../../src/features/actions/settings/templates.ts";
+import { followSiteTitle, SEARCH_SITES, TEMPLATE_KEYS, templateDoc } from "../../src/features/actions/settings/templates.ts";
 
 const STEP_TYPES = ["transform", "show", "copy", "paste", "openUrl", "todo", "note", "http", "ai", "command", "run"];
 
@@ -112,4 +112,17 @@ test("a copy of a market action becomes a local action that saves and no longer 
   assert.equal(copy.engines, undefined);
   assert.equal(market.id, "@someone/shout");
   assert.equal(checkAction(copy).ok, true);
+});
+
+test("picking another site renames a search action whose name the user has not changed, and leaves a changed name alone", () => {
+  const github = SEARCH_SITES.find((site) => site.key === "GitHub");
+  const pick = (doc, url) => followSiteTitle({ ...doc, steps: [{ ...doc.steps[0], url }] }, 0, "url");
+  assert.equal(pick(templateDoc("search", "zh-CN"), github.url).title, "用 GitHub 搜");
+  assert.equal(pick(templateDoc("search", "en"), github.url).title, "Search with GitHub");
+  assert.equal(pick(pick(templateDoc("search", "zh-CN"), github.url), SEARCH_SITES[3].url).title, "用 百度 搜");
+  assert.equal(pick({ ...templateDoc("search", "zh-CN"), title: "查代码" }, github.url).title, "查代码");
+  assert.deepEqual(pick({ ...templateDoc("search", "en"), title: { "zh-CN": "用 Google 搜", en: "Find it" } }, github.url).title, { "zh-CN": "用 GitHub 搜", en: "Find it" });
+  assert.equal(pick(templateDoc("search", "zh-CN"), "https://example.com/?q={{input|url}}").title, "用 Google 搜");
+  const doc = templateDoc("search", "zh-CN");
+  assert.equal(followSiteTitle(doc, 0, "text"), doc);
 });

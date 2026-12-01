@@ -1,6 +1,7 @@
 import { clipboardV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
+import { copyMessageText } from "../../../lib/api";
 import { addClipboardHistoryText, getClipboardTexts, pasteClipboardText } from "../api";
 import { copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
@@ -14,7 +15,8 @@ windowServices.provide(clipboardV1, {
   history: async (params) => serviceTexts(await getClipboardTexts(limitOf(params)).catch(failed)),
   copyText: async (params) => {
     const { text } = copyParamsOf(params);
-    await addClipboardHistoryText(text).catch(failed);
+    await copyMessageText(text).catch(failed);
+    await addClipboardHistoryText(text).catch(() => undefined);
     return { ok: true as const };
   },
   pasteText: async (params) => {

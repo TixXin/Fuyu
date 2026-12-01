@@ -4,6 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { isSearchIndexLoaded } from "../../src/windows/settings/SettingsSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
@@ -99,6 +100,7 @@ const current = () =>
 
 try {
   await act(async () => { root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>); });
+  await unfoldSettingsSidebar();
   if (collect) {
     const rows: ({ page: string } & SettingsRowText)[] = [];
     for (const category of await allPages()) {

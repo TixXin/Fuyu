@@ -213,6 +213,11 @@
   cursor: default;
 }
 
+.action-prompt__button[data-done="false"] {
+  border-color: color-mix(in srgb, var(--error-text, #ff8a8a) 45%, transparent);
+  color: var(--error-text, #ff8a8a);
+}
+
 .action-card__icon-button {
   flex: none;
   width: 26px;

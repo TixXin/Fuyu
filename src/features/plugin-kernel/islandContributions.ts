@@ -298,6 +298,11 @@ export function measuredLine(lines: readonly IslandLineContribution[]): IslandLi
   return lines.find((line) => line.measure !== undefined) ?? null;
 }
 
+export function noticeMeasure(notices: ReadonlyMap<string, IslandNoticeContribution>): string | null {
+  for (const notice of notices.values()) if (notice.measure) return notice.measure;
+  return null;
+}
+
 export function labelLine(lines: readonly IslandLineContribution[]): IslandLineContribution | null {
   return lines.find((line) => line.label !== undefined && line.drop !== true) ?? null;
 }

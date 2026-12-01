@@ -94,6 +94,21 @@ try {
   check(listed().length === 26, "Unfolding shows the pages again");
   check(!host.querySelector(".settings-sidebar__more"), "With every feature on there is no link to turn more on");
 
+  host.style.height = "560px";
+  await mount("overview");
+  const list = element(".settings-sidebar__list");
+  const shownAt = (page: string) => {
+    const box = element(`.settings-sidebar__item[data-category='${page}']`).getBoundingClientRect();
+    return box.bottom <= list.getBoundingClientRect().bottom;
+  };
+  check(group("features").getAttribute("aria-expanded") === "false" && group("extensions").getAttribute("aria-expanded") === "true"
+    && list.scrollHeight <= list.clientHeight && shownAt("actions") && shownAt("generalApi"),
+    "When the list does not fit, the biggest group folds first so Extensions and Actions show without scrolling");
+  await mount("todos");
+  check(group("features").getAttribute("aria-expanded") === "true" && listed().includes("todos") && listed().includes("calendar"),
+    "The group holding the open page never folds by itself");
+  host.removeAttribute("style");
+
   const off = new Set<SettingsCategory>([...FEATURE_PAGES.music, ...FEATURE_PAGES.agents]);
   await mount("general", off);
   check(!listed().includes("music") && !listed().some((page) => FEATURE_PAGES.agents.includes(page as SettingsCategory)) && listed().includes("todos"),

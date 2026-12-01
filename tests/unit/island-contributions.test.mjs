@@ -9,6 +9,7 @@ import {
   GLOW_PRIORITY,
   LINE_PRIORITY,
   measuredLine,
+  noticeMeasure,
   selectContributed,
   shownLine,
   urgentPopupPage,
@@ -170,4 +171,13 @@ test("an urgent popup claims default expansion until it clears", () => {
   assert.notEqual(waiting.popups, idle.popups);
   const done = aggregateContributions([[{ kind: "popup", page: "agents", open: false, urgent: false }]], true, waiting);
   assert.equal(urgentPopupPage(done.popups), null);
+});
+
+test("a notice that says how wide its text is reaches the bar width, and a new text counts as a change", () => {
+  const short = aggregateContributions([[{ kind: "notice", item: "timer" }, { kind: "notice", item: "actions.run", measure: "git version 2.54.0 (Apple Git-157)" }]], true);
+  assert.equal(noticeMeasure(short.notices), "git version 2.54.0 (Apple Git-157)");
+  assert.equal(noticeMeasure(aggregateContributions([[{ kind: "notice", item: "timer" }]], true).notices), null);
+  const next = aggregateContributions([[{ kind: "notice", item: "timer" }, { kind: "notice", item: "actions.run", measure: "Already up to date." }]], true, short);
+  assert.notEqual(next.notices, short.notices);
+  assert.equal(noticeMeasure(next.notices), "Already up to date.");
 });
