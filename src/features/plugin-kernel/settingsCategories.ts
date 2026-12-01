@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Activity, Bell, Blocks, Bot, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListTodo, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2 } from "lucide-react";
+import { Activity, Bell, Blocks, Bot, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListTodo, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
 import type { PlatformFeature } from "../../lib/platform.ts";
 import { defineSlot, type SettingsCategoryMeta } from "./slots.ts";
 
@@ -65,6 +65,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "pluginsV3", icon: Blocks, group: "extensions" },
   { id: "pluginDiagnostics", icon: Activity, parent: "pluginsV3" },
   { id: "pluginMarket", icon: Store, group: "extensions" },
+  { id: "actions", icon: Workflow, group: "extensions" },
   { id: "generalApi", icon: Cable, group: "extensions" },
   { id: "about", icon: Info, group: null, tabs: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"], aliases: ["updates"] },
   { id: "aboutChangelog", icon: Info, aliases: ["aboutHistory"] },

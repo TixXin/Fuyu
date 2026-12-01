@@ -10,6 +10,7 @@ import type { SettingsResetAppearanceText } from "./resetAppearance";
 import type { SettingsWindowControlsText } from "./windowControls";
 import type { SettingsDevBuildText } from "./devBuild";
 import type { SettingsLocalApiText } from "./localApi";
+import type { SettingsActionsText } from "./actions";
 import type { SettingsPluginHostText } from "./pluginHost";
 import type { SettingsCategoriesText } from "./categories";
 import type { SettingsBehaviorText } from "./behavior";
@@ -60,6 +61,7 @@ import * as resetAppearance from "./resetAppearance.ts";
 import * as windowControls from "./windowControls.ts";
 import * as devBuild from "./devBuild.ts";
 import * as localApi from "./localApi.ts";
+import * as actions from "./actions.ts";
 import * as pluginHost from "./pluginHost.ts";
 import * as categories from "./categories.ts";
 import * as behavior from "./behavior.ts";
@@ -125,6 +127,7 @@ export type SettingsText = {
 
   gameMode: SettingsGameModeText;
   localApi: SettingsLocalApiText;
+  actions: SettingsActionsText;
   deviceUse: SettingsDeviceUseText;
   levelPopup: SettingsLevelPopupText;
   deviceAlerts: SettingsDeviceAlertsText;
@@ -198,6 +201,7 @@ export const zhCN: SettingsText = {
 
   gameMode: gameMode.zhCN,
   localApi: localApi.zhCN,
+  actions: actions.zhCN,
   deviceUse: deviceUse.zhCN,
   levelPopup: levelPopup.zhCN,
   deviceAlerts: deviceAlerts.zhCN,
@@ -271,6 +275,7 @@ export const en: SettingsText = {
 
   gameMode: gameMode.en,
   localApi: localApi.en,
+  actions: actions.en,
   deviceUse: deviceUse.en,
   levelPopup: levelPopup.en,
   deviceAlerts: deviceAlerts.en,

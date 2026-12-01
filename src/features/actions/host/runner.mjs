@@ -9,7 +9,7 @@ function failureOf(error) {
   return { code, message: String(error?.message ?? error), ...(error?.data ? { data: error.data } : {}) };
 }
 
-export async function runSteps({ doc, input = "", params = {}, secrets = {}, steps, signal, deadline, now = new Date(), clock = performance, log = () => undefined, onStep = () => undefined }) {
+export async function runSteps({ doc, input = "", params = {}, secrets = {}, steps, signal, deadline, now = new Date(), clock = performance, log = () => undefined, onStep = () => undefined, trace = null }) {
   const values = { input, params, steps: {}, now: now.toISOString(), today: localDate(now) };
   const run = { values, secrets, shown: [], ai: null, signal, budget: () => Math.max(1, Math.floor(deadline - clock.now())) };
   let output = null;
@@ -23,16 +23,21 @@ export async function runSteps({ doc, input = "", params = {}, secrets = {}, ste
       const executor = steps[step.type];
       if (typeof executor !== "function") throw stepError("bad-input", `unknown step type ${step.type}`);
       const value = await within(() => executor(step, run), Math.min(stepTimeout(step), run.budget()), signal);
+      let text = null;
       if (!NO_OUTPUT.has(step.type)) {
-        const text = asText(value);
+        text = asText(value);
         if (step.id) values.steps[step.id] = text;
         values.prev = text;
         output = text;
       }
-      log({ step: number, type: step.type, ms: Math.round(clock.now() - started), ok: true });
+      const ms = Math.round(clock.now() - started);
+      trace?.push({ step: number, type: step.type, ok: true, output: text, ms });
+      log({ step: number, type: step.type, ms, ok: true });
     } catch (error) {
       const failure = failureOf(error);
-      log({ step: number, type: step.type, ms: Math.round(clock.now() - started), ok: false, code: failure.code });
+      const ms = Math.round(clock.now() - started);
+      trace?.push({ step: number, type: step.type, ok: false, output: null, ms });
+      log({ step: number, type: step.type, ms, ok: false, code: failure.code });
       return { state: failure.code === "canceled" ? "canceled" : "failed", output, shown: run.shown, ai: run.ai, error: { step: number, type: step.type, ...failure } };
     }
   }

@@ -6,6 +6,7 @@ export const actionsV1 = defineService("actions/v1", {
     get: true,
     save: true,
     remove: true,
+    setEnabled: true,
     run: { timeoutMs: 75_000 },
     cancel: true,
     secrets: true,

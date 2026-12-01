@@ -26,6 +26,8 @@ export type ActionEntry = {
   summary: ActionSummaryInfo;
   /** `false` when the action's `platforms` leave out this computer; it is then in no entry point. */
   available: boolean;
+  /** `false` after `setEnabled({ enabled: false })`: it leaves the clipboard and its shortcut, and only the settings page can still run it. Kept on this computer only. */
+  enabled: boolean;
   /** Secret names the steps use that have no value yet. */
   missingSecrets: string[];
   /** The `actions` plugin command that runs it from a shortcut, or `null` when it has no `keybinding` and no `hotkey` surface. */
@@ -55,6 +57,15 @@ export type ActionConfirmInfo = {
   commands: string[];
 };
 
+export type ActionTraceStep = {
+  step: number;
+  type: string;
+  ok: boolean;
+  /** What the step gave the next ones, or `null` for a step without an output. */
+  output: string | null;
+  ms: number;
+};
+
 export type ActionRunResult = {
   runId: string;
   actionId: string;
@@ -72,6 +83,8 @@ export type ActionRunResult = {
   secrets?: string[];
   /** The input, so the island can run the action again after asking (`needs-*` states of text actions). */
   input?: string;
+  /** Each step that ran, when the run asked for `trace` (the settings page's trial run). */
+  trace?: ActionTraceStep[];
 };
 
 export type ActionRunParams = {
@@ -83,6 +96,8 @@ export type ActionRunParams = {
   runId?: string;
   /** The user said yes to the confirmation; `"always"` also ticks "don't ask again" for an action with a `run` step. */
   confirmed?: boolean | "always";
+  /** Also return each step's output in `trace`. */
+  trace?: boolean;
 };
 
 export type ActionsMethods = {
@@ -92,6 +107,7 @@ export type ActionsMethods = {
   save(params: { doc: Record<string, unknown> }): ActionEntry;
   /** Also forgets the action's secrets, confirmations and remembered parameters. */
   remove(params: { id: string }): { removed: boolean };
+  setEnabled(params: { id: string; enabled: boolean }): ActionEntry;
   run(params: ActionRunParams): ActionRunResult;
   cancel(params: { runId: string }): { canceled: boolean };
   secrets(params: { id: string }): { names: string[]; missing: string[] };

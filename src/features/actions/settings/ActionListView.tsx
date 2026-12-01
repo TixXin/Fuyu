@@ -1,0 +1,76 @@
+import { Braces, FileWarning, FilePlus2, Search, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
+import type { ActionEntry } from "@fuyu/plugin-services";
+import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { useErrorText, useTranslation } from "../../../i18n";
+import { ActionRow } from "./ActionRow";
+import { isLocalId } from "./draft.ts";
+import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
+import type { ActionListState } from "./useActionList.ts";
+
+const TEMPLATE_ICONS: Record<TemplateKey, LucideIcon> = { search: Search, format: Braces, ai: Sparkles, command: SquareTerminal, blank: FilePlus2 };
+
+export function ActionListView({
+  list,
+  onCreate,
+  onOpen,
+}: {
+  list: ActionListState;
+  onCreate: (key: TemplateKey) => void;
+  onOpen: (entry: ActionEntry, trial: boolean) => void;
+}) {
+  const t = useTranslation().settings.actions;
+  const errorText = useErrorText();
+  const entries = list.entries ?? [];
+  const mine = entries.filter((entry) => isLocalId(entry.id));
+  const market = entries.filter((entry) => !isLocalId(entry.id));
+  const row = (entry: ActionEntry) => (
+    <ActionRow key={entry.id} entry={entry} command={entry.command ? list.commands.get(entry.command) ?? null : null} onOpen={(trial) => onOpen(entry, trial)} />
+  );
+
+  return (
+    <div className="actions-page" data-actions-view="list">
+      <p className="actions-page__hint">{t.hint}</p>
+      <SettingsGroup title={t.newTitle} plain>
+        <div className="actions-templates" role="list">
+          {TEMPLATE_KEYS.map((key) => {
+            const Icon = TEMPLATE_ICONS[key];
+            return (
+              <button key={key} className="actions-template" type="button" role="listitem" data-template={key} onClick={() => onCreate(key)}>
+                <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                <span className="actions-template__title">{t.templates[key].title}</span>
+                <span className="actions-template__hint">{t.templates[key].hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingsGroup>
+      {list.failure && !list.entries ? (
+        <p className="actions-page__error" role="alert">
+          {t.loadFailed(errorText(list.failure))}
+        </p>
+      ) : null}
+      <SettingsGroup title={t.mineTitle}>
+        {list.entries && mine.length === 0 ? <p className="actions-page__empty">{t.empty}</p> : mine.map(row)}
+      </SettingsGroup>
+      {market.length > 0 ? <SettingsGroup title={t.marketTitle}>{market.map(row)}</SettingsGroup> : null}
+      {list.broken.length > 0 ? (
+        <SettingsGroup title={t.brokenTitle} footer={t.brokenHint}>
+          {list.broken.map((item) => (
+            <div key={item.file} className="actions-broken" data-broken={item.file}>
+              <FileWarning size={16} strokeWidth={1.9} aria-hidden="true" />
+              <div className="actions-broken__text">
+                <span className="actions-broken__file">{item.file}</span>
+                {item.errors.slice(0, 3).map((error, index) => (
+                  <span key={index} className="actions-broken__error">
+                    {error.path ? `${error.path}: ` : ""}
+                    {error.message}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </SettingsGroup>
+      ) : null}
+    </div>
+  );
+}

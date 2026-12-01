@@ -14,6 +14,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     const record = records.get(id);
     if (!record) throw actionError("not-found", `there is no action ${id}`);
     if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
+    if (record.disabled && options.surface !== "settings") throw actionError("unavailable", `the action ${id} is turned off`);
     if (options.runId !== undefined && (typeof options.runId !== "string" || !RUN_ID.test(options.runId))) throw actionError("bad-params", "runId must be 1-64 letters, digits, - or _");
     const runId = options.runId ?? randomUUID();
     if (runs.has(runId)) throw actionError("busy", `the run ${runId} is still going`);
@@ -49,6 +50,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
       });
     }
     const controller = new AbortController();
+    const trace = options.trace === true ? [] : null;
     runs.set(runId, controller);
     const timer = setTimer(() => controller.abort(stepError("timeout", `the action took longer than ${ACTION_TIMEOUT_MS / 1000} s`)), ACTION_TIMEOUT_MS);
     try {
@@ -64,8 +66,9 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
         clock,
         log: (entry) => log({ id, ...entry }),
         onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
+        trace,
       });
-      return finish({ ...base, ...result });
+      return finish({ ...base, ...result, ...(trace ? { trace } : {}) });
     } finally {
       clearTimer(timer);
       runs.delete(runId);
@@ -104,6 +107,7 @@ export function createStateCache(store) {
     update((next) => {
       delete next.confirmed[id];
       delete next.params[id];
+      if (next.disabled) delete next.disabled[id];
     });
   return { read, update, forget };
 }
