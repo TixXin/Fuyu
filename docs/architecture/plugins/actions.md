@@ -280,6 +280,29 @@
 - 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、导出文件和复制链接（E84.5，见第二十节）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
 - 从市场装的动作（id 不是 `local/`）只读；「复制一份来改」去掉 `version`、`engines`，换新的本地 id，标题加「（副本）」，打开成新动作，保存后才写文件。
 
+### 官方样板（E84.7，2026-12-01）
+
+10 个官方样板写在 `src/features/actions/settings/officialActions.ts`，设置「动作」页的「新建动作」下面单列一组「官方样板」，点一个打开一份本地副本（去掉 `version`、`engines`，换 `local/` id，标题、说明保留中英文）。其中 9 个以 `@fuyu/<名字>` 上架市场，文件在市场仓库 `actions/fuyu/`，内容由同一个文件写出（`marketSampleText`，两格缩进、结尾一个换行）：
+
+| 样板 | 市场 id | 风险 | 做法 |
+|---|---|---|---|
+| 用 GitHub 搜、用必应搜 | `@fuyu/github-search`、`@fuyu/bing-search` | 低 | `openUrl`，网址和「常用网站」下拉里的一样 |
+| 时间戳互转 | `@fuyu/timestamp-convert` | 无 | 见下 |
+| JSON 格式化 | `@fuyu/json-format` | 无 | `json-format` → `show` |
+| Base64 编解码、网址编解码 | `@fuyu/base64`、`@fuyu/url-codec` | 无 | 见下 |
+| 总结成待办 | `@fuyu/summarize-to-todo` | 中 | `ai` 总结 → `todo`（第一行作标题，原文进备注） |
+| 翻译后复制 | `@fuyu/translate-and-copy` | 中 | `ai` 翻译（目标语言用翻译设置里的）→ `copy` |
+| 查汇率 | `@fuyu/exchange-rate` | 中 | 参数 `from`、`to`（13 种货币）；`http` 取 Frankfurter 的 `api.frankfurter.dev/v2/rate/<from>/<to>`（欧洲央行每日参考汇率，免密钥），`json-get` 取 `rate`、`date`。格式没有算术，所以只显示「1 USD = x CNY」，不换算金额 |
+| 在 VS Code 打开路径 | 不上架（带 `run`） | 高 | Mac：`/usr/bin/open -a "Visual Studio Code" <路径>`；Windows：`rundll32.exe url.dll,FileProtocolHandler vscode://file/<路径>`（`code` 是 `.cmd`，动作不经 shell 跑不了；直接跑 `Code.exe` 会被 15 秒超时连 VS Code 一起杀掉）。新建时按当前系统选，写上 `platforms` |
+
+**两个方向的样板怎么不靠分支**：格式第 1 版没有分支，所以两个方向都算，用 `transform` 的 `replace` 先按输入长什么样把不该走的那一路换成空字符串（Base64、网址的编解码对空字符串不报错）或占位值（时间戳的两个方向对空字符串会报错，用 `0` 和 `2000-01-01` 占位），最后只留对的那一路：
+
+- 网址：带 `%XX` 的解码，其余编码。
+- Base64：至少 8 个字、能被 4 整除的 Base64 字符、带字母又带数字或 `+/=` 的解码，其余编码（`password`、`12345678` 这种会被编码）。
+- 时间戳：9–13 位整数（可带负号）按秒或毫秒换成本地时间，其余按日期换成秒；最后一步把「输入、两种结果」三行拼起来，用一个带两组括号的正则取 `$1$2`，只有对上的那一组有值。`accepts.match` 只收时间戳和 `YYYY-MM-DD`、`YYYY/M/D` 这类日期。
+
+样板的单元测试在 `tests/unit/actions-official-samples.test.mjs`：每个都过校验器，9 个按 `actions/fuyu/<名字>.fuyu-action.json` 过 `reviewActionText` 不是红档，VS Code 那个是红档（`run`）；纯文本的几个和查汇率（假的 Frankfurter 回复）用执行器跑真实输入。
+
 ## 十一、分享（和阶段 4.2 衔接）
 
 - **文件**：导出成 `.fuyuaction`（内容就是动作文件本身），双击或拖进设置页导入。

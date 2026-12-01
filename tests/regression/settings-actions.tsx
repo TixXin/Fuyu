@@ -157,6 +157,14 @@ try {
   await until(() => narrow.element.querySelector("[data-action-id='local/ghsearch']"), "the narrow list");
   check(overflowing(narrow.element).length === 0, "Narrow window: no button, tag or template overflows");
 
+  const sample = stage("sample");
+  await sample.render();
+  await until(() => sample.element.querySelector("[data-sample='timestamp']"), "the official samples");
+  check(sample.element.querySelectorAll("[data-sample]").length === 10, "New: the ten official samples are offered under the templates");
+  await click(sample.element.querySelector("[data-sample='timestamp']"));
+  await until(() => sample.element.querySelector("[data-actions-view='editor']"), "the sample in the editor");
+  check(sample.element.querySelectorAll("[data-step]").length === 6 && !sample.element.querySelector("[data-summary='invalid']"), "Picking a sample opens a copy with all its steps that passes the check");
+
   const create = stage("create");
   await create.render();
   await until(() => create.element.querySelector("[data-template='search']"), "templates");

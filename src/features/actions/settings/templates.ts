@@ -1,4 +1,5 @@
 import { newLocalId, type DraftDoc, type DraftLocale } from "./draft.ts";
+import { officialSample, SAMPLE_KEYS, type SampleKey, type SamplePlatform } from "./officialActions.ts";
 
 export type TemplateKey = "blank" | "search" | "format" | "ai" | "command";
 export const TEMPLATE_KEYS: readonly TemplateKey[] = ["search", "format", "ai", "command", "blank"];
@@ -33,7 +34,17 @@ const TITLES: Record<TemplateKey, Record<DraftLocale, string>> = {
 
 const DONE: Record<DraftLocale, string> = { "zh-CN": "已复制", en: "Copied" };
 
-export function templateDoc(key: TemplateKey, locale: DraftLocale, id: string = newLocalId()): DraftDoc {
+export const isSampleKey = (key: string): key is SampleKey => (SAMPLE_KEYS as readonly string[]).includes(key);
+
+export function sampleDoc(key: SampleKey, platform: SamplePlatform, id: string = newLocalId()): DraftDoc {
+  const doc = officialSample(key, platform);
+  delete doc.version;
+  delete doc.engines;
+  return { ...doc, id };
+}
+
+export function templateDoc(key: TemplateKey | SampleKey, locale: DraftLocale, id: string = newLocalId(), platform: SamplePlatform = "windows"): DraftDoc {
+  if (isSampleKey(key)) return sampleDoc(key, platform, id);
   const title = TITLES[key][locale];
   switch (key) {
     case "blank":

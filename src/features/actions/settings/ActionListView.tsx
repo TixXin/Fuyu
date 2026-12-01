@@ -1,14 +1,44 @@
 import { useRef } from "react";
-import { Braces, FileUp, FileWarning, FilePlus2, Search, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
+import {
+  Binary,
+  Braces,
+  CalendarClock,
+  CodeXml,
+  Coins,
+  FilePlus2,
+  FileUp,
+  FileWarning,
+  Languages,
+  Link,
+  ListPlus,
+  Search,
+  SearchCode,
+  Sparkles,
+  SquareTerminal,
+  type LucideIcon,
+} from "lucide-react";
 import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionRow } from "./ActionRow";
 import { isLocalId, textOf } from "./draft.ts";
+import { officialSample, SAMPLE_KEYS, type SampleKey } from "./officialActions.ts";
 import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
 import type { ActionListState } from "./useActionList.ts";
 
 const TEMPLATE_ICONS: Record<TemplateKey, LucideIcon> = { search: Search, format: Braces, ai: Sparkles, command: SquareTerminal, blank: FilePlus2 };
+const SAMPLE_ICONS: Record<SampleKey, LucideIcon> = {
+  "github-search": SearchCode,
+  "bing-search": Search,
+  timestamp: CalendarClock,
+  "json-format": Braces,
+  base64: Binary,
+  "url-codec": Link,
+  "summarize-todo": ListPlus,
+  "translate-copy": Languages,
+  vscode: CodeXml,
+  "exchange-rate": Coins,
+};
 
 export function ActionListView({
   list,
@@ -19,7 +49,7 @@ export function ActionListView({
   importFailure,
 }: {
   list: ActionListState;
-  onCreate: (key: TemplateKey) => void;
+  onCreate: (key: TemplateKey | SampleKey) => void;
   onOpen: (entry: ActionEntry, trial: boolean) => void;
   onImportFiles: (files: File[]) => void;
   imported: ActionEntry | null;
@@ -28,6 +58,7 @@ export function ActionListView({
   const t = useTranslation().settings.actions;
   const errorText = useErrorText();
   const { locale } = useLocale();
+  const lang = locale === "en" ? "en" : "zh-CN";
   const fileInput = useRef<HTMLInputElement>(null);
   const entries = list.entries ?? [];
   const mine = entries.filter((entry) => isLocalId(entry.id));
@@ -59,7 +90,7 @@ export function ActionListView({
       </div>
       {imported ? (
         <p className="actions-page__notice" role="status" data-imported={imported.id}>
-          {t.share.imported(textOf(imported.doc.title, locale === "en" ? "en" : "zh-CN") || imported.id)}
+          {t.share.imported(textOf(imported.doc.title, lang) || imported.id)}
         </p>
       ) : null}
       {importFailure ? (
@@ -76,6 +107,22 @@ export function ActionListView({
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
                 <span className="actions-template__title">{t.templates[key].title}</span>
                 <span className="actions-template__hint">{t.templates[key].hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={t.samplesTitle} footer={t.samplesHint} plain>
+        <div className="actions-templates" role="list">
+          {SAMPLE_KEYS.map((key) => {
+            const Icon = SAMPLE_ICONS[key];
+            const doc = officialSample(key);
+            const hint = textOf(doc.description, lang);
+            return (
+              <button key={key} className="actions-template" type="button" role="listitem" data-sample={key} title={hint} onClick={() => onCreate(key)}>
+                <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                <span className="actions-template__title">{textOf(doc.title, lang)}</span>
+                <span className="actions-template__hint actions-template__hint--clamp">{hint}</span>
               </button>
             );
           })}

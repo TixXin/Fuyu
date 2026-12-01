@@ -8,6 +8,8 @@ export type SettingsActionsText = {
   hint: string;
   newTitle: string;
   templates: Record<Template, { title: string; hint: string }>;
+  samplesTitle: string;
+  samplesHint: string;
   mineTitle: string;
   marketTitle: string;
   brokenTitle: string;
@@ -185,6 +187,8 @@ export const zhCN: SettingsActionsText = {
     command: { title: "跑一条命令", hint: "在电脑上运行一个程序，看它的输出" },
     blank: { title: "空白", hint: "从一步开始自己搭" },
   },
+  samplesTitle: "官方样板",
+  samplesHint: "点一个就照着它新建一份自己的，改好再存。除了「在 VS Code 打开路径」，插件市场的「动作」里也能直接装。",
   mineTitle: "我的动作",
   marketTitle: "从市场装的",
   brokenTitle: "读不了的动作文件",
@@ -384,6 +388,8 @@ export const en: SettingsActionsText = {
     command: { title: "Run a command", hint: "Run a program on this computer and see its output" },
     blank: { title: "Blank", hint: "Start from one step" },
   },
+  samplesTitle: "Official samples",
+  samplesHint: "Pick one to start your own copy, then change it and save. All but Open path in VS Code can also be installed from the Actions section of the plugin market.",
   mineTitle: "My actions",
   marketTitle: "From the market",
   brokenTitle: "Action files that could not be read",

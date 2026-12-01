@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from "react";
 import { useLocale, useTranslation } from "../../../i18n";
+import { isMacOS } from "../../../lib/platform";
 import { ActionEditor } from "./ActionEditor";
 import { ActionImportDialog } from "./ActionImportDialog";
 import { ActionListView } from "./ActionListView";
@@ -54,7 +55,7 @@ export function ActionsPage() {
     ) : (
       <ActionListView
         list={list}
-        onCreate={(key) => setView({ kind: "edit", doc: templateDoc(key, lang), isNew: true, trial: false })}
+        onCreate={(key) => setView({ kind: "edit", doc: templateDoc(key, lang, undefined, isMacOS ? "macos" : "windows"), isNew: true, trial: false })}
         onOpen={(entry, trial) => setView({ kind: "edit", doc: toDraft(entry.doc), isNew: false, trial })}
         onImportFiles={imports.offerFiles}
         imported={imports.imported}
