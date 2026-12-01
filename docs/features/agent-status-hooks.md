@@ -167,6 +167,22 @@ Reading Claude's usage picks the newest of this file, the claude-hud snapshot an
 
 The status line counts towards the "hooks out of date" check only until it has been installed once: installing writes `claude-statusline-installed` to the app data folder, and without that file (and with a `statusLine.command` that is not ours) the Claude Code hooks report out of date, so automatic hook updates install it for existing users. After that, another tool taking `statusLine` over is left alone so the two do not fight; it is only hooked up again on Install/Repair. When Claude's usage has expired, a Fix button next to the grey chip on the agent page reinstalls the Claude Code hooks directly. Claude Code only runs the status line in a terminal, and some versions and plans leave `rate_limits` out ([research](/docs/research/claude-code-usage-sources.md)), which is why the API fallback stays.
 
+## Spend Estimate and Budgets (B100.5)
+
+**Settings → AI Agent → Usage → Spend estimate and budget** shows what the Claude Code and Codex use on this computer would cost at API prices, and the usage hover card on the agent page adds "Estimated spend: 5-hour · today · this week" under Claude Code and Codex. It is worked out the way [ccusage](https://github.com/ryoppippi/ccusage) does it:
+
+- Claude Code: every line of `~/.claude/projects/**/*.jsonl` (or each folder in `CLAUDE_CONFIG_DIR`, and `~/.config/claude/projects`) with `message.usage`, counted once per `message.id` + `requestId`. Input, output, 5-minute cache writes, 1-hour cache writes (`cache_creation.ephemeral_1h_input_tokens`) and cache reads each get their own price; a logged `costUSD` is used as is; fast mode multiplies by the model's `fast` factor.
+- Codex: the `token_count` events in `~/.codex/sessions/**` (`.jsonl`, and `.jsonl.zst` once Codex compresses a closed session), using `last_token_usage` or the change in `total_token_usage`, skipping repeats; cached input is priced as a cache read, the model comes from the latest `turn_context`.
+- The 5-hour figure is ccusage's active block: it starts at the hour of the first message after a gap of more than five hours and lasts five hours. Today starts at local midnight, the week on Monday.
+- Prices: a copy of the Claude and GPT entries of LiteLLM's price list ships with the app (`src-tauri/src/agent_status/cost/prices.json`, refreshed with `node scripts/agent-prices.mjs`); once a day the island downloads the current list through the app's proxy setting and keeps it as `agent-prices.json` in the data folder. Models without a price are listed under the figure instead of being counted as free.
+- Files are read once and then only from where the last read stopped, so the 30-second refresh costs milliseconds. The very first read after start goes through a week of logs (about 1 GB on a heavy user's Mac took 12–30 s in a debug build) in the background.
+
+Daily and weekly budgets (whole dollars, 0 = off, both off by default) pop up the usage alert with the quota-low sound once when Claude Code and Codex together go over, again on a new day or week or after the budget is raised.
+
+The same settings page takes an **OpenRouter** API key and a **New API** address and token. The balance (OpenRouter `/api/v1/credits`, or the key's `limit_remaining` when the key cannot read credits; New API `hard_limit_usd` minus `total_usage` from `/v1/dashboard/billing/*`) then shows next to the other credits at the top of the agent page. Keys are kept in the system credential store under `com.tixxin.fuyu.relay-balance` and never sent back to the page.
+
+Checked against ccusage 20.1.2 on 2026-12-01 (macOS): the seven closed days 2026-11-24 to 11-30 matched to the cent for Claude Code ($78.80, $108.78, $119.62, $88.26, $92.90, $22.62, $88.34), the active block started at the same hour, and Codex matched for every day it was used in November (for example $28.09 vs $28.0867 on 11-02, $0.21 vs $0.2059 on 11-22).
+
 ## Reply Status Marker
 
 **Settings → AI Agent → reply status marker** asks each agent to end every reply with one character (`↩` your turn, `⋯` waiting on a background task, `✓` done), so the Agent page can tell what a finished session waits for. The island appends a marked section to the end of each agent's global prompt file, and only where that agent's folder already exists; which file each agent gets, here and on SSH remote computers, is in [harnesses.md → 回复标记写哪个文件](../architecture/agent/harnesses.md#回复标记写哪个文件). TRAE and Cursor get none.

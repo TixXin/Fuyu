@@ -142,6 +142,7 @@ export type AgentText = {
     models: string;
     tightest: string;
     reset: string;
+    cost: (parts: { fiveHour: string; today: string; week: string }) => string;
   };
   empty: {
     ago: (minutes: number) => string;
@@ -200,6 +201,9 @@ export type AgentText = {
     reset: (agent: string, window: string) => string;
     fiveHour: string;
     sevenDay: string;
+    budget: (period: string, spent: string, budget: string) => string;
+    day: string;
+    week: string;
   };
   push: Record<"waiting" | "completed" | "failed", (agent: string) => string> & { takeover: string };
 };
@@ -353,6 +357,7 @@ export const zhCN: AgentText = {
     models: "其他额度",
     tightest: "只看最紧的一项",
     reset: "重置时间",
+    cost: ({ fiveHour, today, week }) => `估算花费：5 小时 ${fiveHour} · 今天 ${today} · 本周 ${week}`,
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "刚刚" : minutes < 60 ? `${minutes} 分钟前` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前` : `${Math.floor(minutes / 1440)} 天前`),
@@ -411,6 +416,9 @@ export const zhCN: AgentText = {
     reset: (agent, window) => `${agent} ${window}额度已刷新`,
     fiveHour: "5 小时",
     sevenDay: "7 天",
+    budget: (period, spent, budget) => `${period}的 AI 花费约 ${spent}，超过预算 ${budget}`,
+    day: "今天",
+    week: "本周",
   },
   push: {
     waiting: (agent) => `${agent} 在等你确认或回答`,
@@ -568,6 +576,7 @@ export const en: AgentText = {
     models: "Other limits",
     tightest: "Only the tightest",
     reset: "Reset time",
+    cost: ({ fiveHour, today, week }) => `Estimated spend: 5-hour ${fiveHour} · today ${today} · this week ${week}`,
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`),
@@ -626,6 +635,9 @@ export const en: AgentText = {
     reset: (agent, window) => `${agent} ${window} usage reset`,
     fiveHour: "5-hour",
     sevenDay: "7-day",
+    budget: (period, spent, budget) => `${period} AI spend is about ${spent}, over the ${budget} budget`,
+    day: "Today's",
+    week: "This week's",
   },
   push: {
     waiting: (agent) => `${agent} is waiting for your approval or answer`,

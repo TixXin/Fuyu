@@ -1,0 +1,12 @@
+.agent-cost__inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-cost__spent {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  text-align: right;
+}

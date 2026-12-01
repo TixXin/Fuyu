@@ -1,10 +1,11 @@
 import { lazy, type ComponentProps, type ReactNode } from "react";
 import type { Translations } from "../../../i18n";
-import { Gauge, RotateCcw } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { defineSlot, type IslandAlertMeta, type IslandCollapsedMeta, type IslandHeaderMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
 import { AgentArrangeButton } from "../AgentArrangeButton";
 import { QuotaAlertPopup } from "../QuotaAlertPopup";
+import { QUOTA_ALERT_ICONS } from "../quotaAlertIcons";
+import { quotaAlertText } from "../quotaAlerts";
 import type { AgentSessionsPanel as AgentSessionsPanelComponent } from "../AgentSessionsPanel";
 import { SessionLightStyleContext } from "../SessionLightMark";
 import type { AgentLightStyle } from "../../../lib/settings/types";
@@ -102,7 +103,7 @@ const alertSlot = defineSlot<object, IslandAlertMeta<object>>("island.alert/v1")
 function QuotaAlertLeading() {
   const quotaAlert = quotaAlertState.use();
   if (!quotaAlert) return null;
-  const Icon = quotaAlert.kind === "low" ? Gauge : RotateCcw;
+  const Icon = QUOTA_ALERT_ICONS[quotaAlert.kind];
   return (
     <span className={`notch-alert__icon agent-quota-alert agent-quota-alert--${quotaAlert.kind}`} aria-hidden="true">
       <Icon className="agent-quota-alert__icon" size={16} strokeWidth={2.2} />
@@ -114,14 +115,10 @@ function QuotaAlertTrailing() {
   const t = useTranslation();
   const quotaAlert = quotaAlertState.use();
   if (!quotaAlert) return null;
-  const text = t.agent.quota;
-  const agent = quotaAlert.agent === "claude" ? "Claude" : "Codex";
-  const span = quotaAlert.window === "fiveHour" ? text.fiveHour : text.sevenDay;
-  const low = quotaAlert.kind === "low";
-  const label = low ? text.low(agent, span, Math.round(quotaAlert.used)) : text.reset(agent, span);
+  const { label, short } = quotaAlertText(quotaAlert, t.agent.quota);
   return (
     <span className={`notch-alert__value agent-quota-alert agent-quota-alert--${quotaAlert.kind}`} role="status" aria-label={label}>
-      <span className="agent-quota-alert__text" aria-hidden="true">{low ? `${Math.round(quotaAlert.used)}%` : span}</span>
+      <span className="agent-quota-alert__text" aria-hidden="true">{short}</span>
     </span>
   );
 }

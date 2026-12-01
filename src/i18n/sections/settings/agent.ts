@@ -122,6 +122,32 @@ export type SettingsAgentText = {
   showModel: string;
   showActivity: string;
   showActivityHint: string;
+  cost: {
+    title: string;
+    hint: string;
+    spentTitle: string;
+    spent: (parts: { today: string; week: string; fiveHour: string }) => string;
+    reading: string;
+    unavailable: string;
+    unpriced: (models: string) => string;
+    prices: (date: string) => string;
+    builtInPrices: string;
+    daily: string;
+    dailyHint: string;
+    weekly: string;
+    weeklyHint: string;
+    unit: string;
+    relayTitle: string;
+    relayHint: string;
+    keyLabel: (name: string) => string;
+    urlLabel: (name: string) => string;
+    saved: string;
+    notSaved: string;
+    savedPlaceholder: string;
+    emptyPlaceholder: string;
+    save: string;
+    clear: string;
+  };
   usagePageTitle: string;
   usagePageHint: string;
   usagePreview: string;
@@ -423,6 +449,32 @@ export const zhCN: SettingsAgentText = {
   showModel: "显示模型和推理强度",
   showActivity: "显示最近提问和正在用的工具",
   showActivityHint: "进行中的会话在回复上方显示你最近一次的提问，运行时显示它正在调用的工具（如 Bash 命令、正在改的文件）。",
+  cost: {
+    title: "花费估算与预算",
+    hint: "按 ccusage 的算法，用 Claude Code、Codex 本机日志里的 token 数乘模型单价估出来的花费（缓存写入、缓存读取分开计价），不是账单；订阅用户可以当作「换算成 API 价格大约多少」。",
+    spentTitle: "现在的花费",
+    spent: ({ today, week, fiveHour }) => `今天约 ${today} · 本周约 ${week} · 当前 5 小时约 ${fiveHour}`,
+    reading: "正在读取…",
+    unavailable: "读不到",
+    unpriced: (models) => `这些模型没有价格，没算进去：${models}`,
+    prices: (date) => `价格表 ${date} 从 LiteLLM 更新。`,
+    builtInPrices: "现在用的是内置价格表，联网后每天自动更新一次。",
+    daily: "每日预算",
+    dailyHint: "今天的花费超过时在岛上提醒一次；0 为关",
+    weekly: "每周预算",
+    weeklyHint: "从周一零点算起，超过时提醒一次；0 为关",
+    unit: "美元",
+    relayTitle: "中转站余额",
+    relayHint: "填了 Key 后，余额显示在 Agent 页顶部的额度里。Key 存在系统凭据管理器（钥匙串）里，不写进设置文件。",
+    keyLabel: (name) => `${name} 的 API Key`,
+    urlLabel: (name) => `${name} 的地址`,
+    saved: "已保存",
+    notSaved: "还没填",
+    savedPlaceholder: "已保存，填新的会替换",
+    emptyPlaceholder: "粘贴 API Key",
+    save: "保存",
+    clear: "清除",
+  },
   usagePageTitle: "Agent 页顶部的额度",
   usagePageHint: "跟着这台电脑上开着的 Agent 走，读得到额度的才列一行。新接入的默认显示，点图标或下面的胶囊隐藏那一家，点列隐藏整列；岛上右键额度行有同样的菜单。Claude Code 读它每次回复时交给状态栏的额度（安装钩子时接上，原来的状态栏照常显示），只用桌面端或隔得久了就让本机的 Claude Code 自己查一次，也读它自己缓存的额度和 claude-hud 的快照，Codex 读会话记录，其余几家和用量环用同一套读取；WorkBuddy 和 DeepSeek Harness 没有百分比，写的是积分和余额，GLM、Kimi 套餐在用量环里填了 Key 才有。",
   usagePreview: "额度预览",
@@ -731,6 +783,32 @@ export const en: SettingsAgentText = {
   showModel: "Show the model and effort",
   showActivity: "Show the latest prompt and the tool in use",
   showActivityHint: "Sessions in progress show your latest prompt above the reply and, while running, the tool they are calling (a Bash command, the file being edited).",
+  cost: {
+    title: "Spend estimate and budget",
+    hint: "Worked out like ccusage: the tokens in this computer's Claude Code and Codex logs times each model's price, with cache writes and reads priced on their own. It is an estimate, not a bill; on a subscription it tells you roughly what the same use would cost at API prices.",
+    spentTitle: "Spent so far",
+    spent: ({ today, week, fiveHour }) => `About ${today} today · ${week} this week · ${fiveHour} in this 5-hour window`,
+    reading: "Reading…",
+    unavailable: "Unavailable",
+    unpriced: (models) => `No price for these models, so they are left out: ${models}`,
+    prices: (date) => `Prices updated from LiteLLM on ${date}.`,
+    builtInPrices: "Using the built-in price table; it updates itself once a day when online.",
+    daily: "Daily budget",
+    dailyHint: "Alert once on the island when today's spend goes over; 0 turns it off",
+    weekly: "Weekly budget",
+    weeklyHint: "Counted from Monday midnight; alert once when it goes over; 0 turns it off",
+    unit: "USD",
+    relayTitle: "Relay balance",
+    relayHint: "Once a key is saved, the balance shows with the usage at the top of the agent page. Keys are kept in the system credential store (Keychain), never in the settings file.",
+    keyLabel: (name) => `${name} API key`,
+    urlLabel: (name) => `${name} address`,
+    saved: "Saved",
+    notSaved: "Not set",
+    savedPlaceholder: "Saved; paste a new one to replace it",
+    emptyPlaceholder: "Paste the API key",
+    save: "Save",
+    clear: "Clear",
+  },
   usagePageTitle: "Usage on the agent page",
   usagePageHint: "Follows the agents turned on for this computer: each one whose usage can be read gets a row. New agents show by default; click an icon or a chip below to hide that agent, or a window chip to hide that column; right-clicking the usage row on the island opens the same menu. Claude Code is read from the limits it hands its status line with every reply (hooked up when you install the hooks; your own status line still shows), with Claude Code itself asked for the usage when you only use the desktop app or after a long gap, plus its own cached reading and the claude-hud snapshot if you use it, Codex from its session logs, and the rest the same way as the usage rings; WorkBuddy and DeepSeek Harness have no percentages, so their credits and balance are shown, and the GLM and Kimi plans need a key set under the usage rings.",
   usagePreview: "Usage preview",

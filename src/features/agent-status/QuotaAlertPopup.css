@@ -11,7 +11,8 @@
   flex: none;
 }
 
-.agent-quota-alert--low .agent-quota-alert__icon {
+.agent-quota-alert--low .agent-quota-alert__icon,
+.agent-quota-alert--budget .agent-quota-alert__icon {
   color: var(--warning-text, #ff9f0a);
 }
 

@@ -274,6 +274,8 @@
   "recording.busy",
   "recording.failed",
   "recording.idle",
+  "relayBalance.provider",
+  "relayBalance.url",
   "remoteHosts.address",
   "remoteHosts.host",
   "remoteHosts.name",

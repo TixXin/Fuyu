@@ -179,6 +179,8 @@ export type ErrorCode =
   | "translation.noKey"
   | "translation.status"
   | "planUsage.key"
+  | "relayBalance.provider"
+  | "relayBalance.url"
   | "editorExtension.unknown"
   | "editorExtension.noCli"
   | "editorExtension.failed"
@@ -615,6 +617,8 @@ export const zhCN: ErrorsText = {
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
     "planUsage.key": "API Key 格式不对。",
+    "relayBalance.provider": "不认识这个中转站。",
+    "relayBalance.url": "填中转站的地址，例如 https://api.example.com。",
     "editorExtension.unknown": "不支持这个编辑器。",
     "editorExtension.noCli": ({ editor }) => `找不到 ${editor} 的命令行，打开 ${editor} 后再试一次。`,
     "editorExtension.failed": "扩展没有装上。",
@@ -1048,6 +1052,8 @@ export const en: ErrorsText = {
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
     "planUsage.key": "That does not look like an API key.",
+    "relayBalance.provider": "That relay is not supported.",
+    "relayBalance.url": "Enter the relay address, for example https://api.example.com.",
     "editorExtension.unknown": "That editor is not supported.",
     "editorExtension.noCli": ({ editor }) => `Could not find ${editor}'s command line. Open ${editor} and try again.`,
     "editorExtension.failed": "Could not install the extension.",

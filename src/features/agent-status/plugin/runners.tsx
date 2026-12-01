@@ -50,9 +50,12 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   const { agentStatus, agentSessions, listedAgentSessions, activeAgentSessionCount, unseenAgentSessions, agentRemoval, agentSession, agentInterjection, agentActivity, agentOthers, agentUsages } =
     useIslandAgents(settings, demoSessions);
   useTideRecorder(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active);
+  const budgetOn = settings.agentStatusEnabled && !demo.active;
+  const budgets = useMemo(() => ({ day: budgetOn ? settings.agentCostBudgetDaily : 0, week: budgetOn ? settings.agentCostBudgetWeekly : 0 }), [budgetOn, settings.agentCostBudgetDaily, settings.agentCostBudgetWeekly]);
   const quotaAlert = useQuotaAlert(agentUsages, settings.agentStatusEnabled ? settings.agentQuotaAlertPercent : 0, {
     quiet,
     canPopUp: !quiet && mode === "collapsed" && !isTucked,
+    budgets,
   });
   const { alertedSession, alertedStack, approvals, agentCardHeight, alertPopup, alertWide } = useIslandAgentAlerts({
     sessions: agentSessions,

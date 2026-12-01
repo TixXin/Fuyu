@@ -32,6 +32,8 @@ export type AgentUsageError = { kind: AgentUsageErrorKind; message: string };
 
 export type HoverProviderId = "workbuddy" | "dsh";
 
+export type RelayProviderId = "openrouter" | "newapi";
+
 export type WorkbuddyCredits = {
   today: number;
   sevenDay: number;
@@ -48,7 +50,7 @@ export type DshWallet = {
 };
 
 export type HoverUsage = {
-  provider: HoverProviderId;
+  provider: HoverProviderId | RelayProviderId;
   updatedAt: number | null;
   source: string | null;
   available: boolean | null;
@@ -56,4 +58,22 @@ export type HoverUsage = {
   wallets: DshWallet[];
   plan?: string | null;
   error: AgentUsageError | null;
+};
+
+export type CostTotals = {
+  fiveHour: number;
+  blockStart: number | null;
+  blockEnd: number | null;
+  today: number;
+  week: number;
+  unpriced: string[];
+};
+
+export type AgentCost = {
+  claude: CostTotals;
+  codex: CostTotals;
+  dayStart: number;
+  weekStart: number;
+  readAt: number;
+  pricesUpdatedAt: number | null;
 };
