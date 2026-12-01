@@ -16,7 +16,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@brands/*": ["../src/assets/brands/*"],
+      "@docs-assets/*": ["../docs/assets/*"]
     }
   },
   "include": ["src"]

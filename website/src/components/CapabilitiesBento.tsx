@@ -11,10 +11,15 @@ import {
   Pin,
   Lock,
 } from "lucide-react";
-import type { Lang } from "../data/siteData";
+import { JellyfishAvatar } from "./JellyfishAvatar";
+import { JELLY_STYLE_LIST, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
+import { sfx } from "../utils/sfx";
 
 interface CapabilitiesBentoProps {
   lang: Lang;
+  liveMood: JellyMood;
+  jellyStyle: JellyStyle;
+  onChangeJellyStyle: (s: JellyStyle) => void;
 }
 
 function handleSpotlight(e: MouseEvent<HTMLDivElement>) {
@@ -23,7 +28,12 @@ function handleSpotlight(e: MouseEvent<HTMLDivElement>) {
   e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
 }
 
-export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
+export function CapabilitiesBento({
+  lang,
+  liveMood,
+  jellyStyle,
+  onChangeJellyStyle,
+}: CapabilitiesBentoProps) {
   const zh = lang === "zh";
 
   return (
@@ -45,21 +55,35 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
         </div>
 
         <div className="bento-grid">
-          <div className="bento-card bento-span-2 glass-panel" onMouseMove={handleSpotlight}>
-            <div className="bento-head">
-              <span className="bento-icon"><Camera size={18} /></span>
-              <span className="mono bento-code">CAPTURE // 09</span>
+          <div className="bento-card bento-span-2 bento-capture-card glass-panel" onMouseMove={handleSpotlight}>
+            <div>
+              <div className="bento-head">
+                <span className="bento-icon"><Camera size={18} /></span>
+                <span className="mono bento-code">CAPTURE // 09</span>
+              </div>
+              <h3>{zh ? "截图、录屏、OCR 与屏幕贴图" : "Screenshot, MP4/GIF Record, OCR & Pin"}</h3>
+              <p>
+                {zh
+                  ? "区域 / 整窗透明阴影 / 长截图 / 延时截图一气呵成。框选后直接标注、离线 OCR 识字、大模型翻译，或一键钉在桌面上对照参考；同步支持流畅 MP4 与 GIF 录屏。"
+                  : "Region, transparent-shadow window, scrolling & delayed captures. Annotate, run OCR, translate on the spot, pin directly to screen, or record crisp MP4 & GIF clips."}
+              </p>
+              <div className="bento-tag-row mono">
+                <span><ScanText size={12} /> {zh ? "本地 OCR" : "Instant OCR"}</span>
+                <span><Pin size={12} /> {zh ? "透明阴影贴图" : "Window Pin"}</span>
+                <span><Video size={12} /> MP4 / GIF</span>
+              </div>
             </div>
-            <h3>{zh ? "截图、录屏、OCR 与屏幕贴图" : "Screenshot, MP4/GIF Record, OCR & Pin"}</h3>
-            <p>
-              {zh
-                ? "区域 / 整窗透明阴影 / 长截图 / 延时截图一气呵成。框选后直接标注、离线 OCR 识字、大模型翻译，或一键钉在桌面上对照参考；同步支持流畅 MP4 与 GIF 录屏。"
-                : "Region, transparent-shadow window, scrolling & delayed captures. Annotate, run OCR, translate on the spot, pin directly to screen, or record crisp MP4 & GIF clips."}
-            </p>
-            <div className="bento-tag-row mono">
-              <span><ScanText size={12} /> {zh ? "本地 OCR" : "Instant OCR"}</span>
-              <span><Pin size={12} /> {zh ? "透明阴影贴图" : "Window Pin"}</span>
-              <span><Video size={12} /> MP4 / GIF</span>
+
+            <div className="bento-micro-pin" aria-hidden="true">
+              <div className="micro-pin-bar mono">
+                <span>PIN · 1280×720</span>
+                <b>OCR 99.4%</b>
+              </div>
+              <div className="micro-pin-body mono">
+                <span className="micro-scan-beam" />
+                <code>SELECT * FROM islands</code>
+                <code>WHERE ram_mb &lt;= 16;</code>
+              </div>
             </div>
           </div>
 
@@ -96,9 +120,13 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
             <h3>{zh ? "离线语音速记与计时" : "Offline Voice Input & Timers"}</h3>
             <p>
               {zh
-                ? "按下快捷键即刻本地离线语音识别，不上传云端；一句话直接存为待办或追加到每日笔记，配合番茄专注与护眼久坐提醒。"
-                : "Hit a hotkey for 100% local speech recognition. Turn fleeting thoughts into todos or daily notes alongside timers & break reminders."}
+                ? "按下快捷键即刻本地离线语音识别，不上传云端；一句话直接存为待办或追加到每日笔记。"
+                : "Hit a hotkey for 100% local speech recognition. Turn thoughts into todos or daily notes instantly."}
             </p>
+            <div className="micro-voice-box mono">
+              <span className="nav-island-eq"><i /><i /><i /><i /><i /></span>
+              <span>{zh ? "“明早十点过一下发版清单” → 已存待办" : '"Review release list at 10am" → Saved'}</span>
+            </div>
           </div>
 
           <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
@@ -109,9 +137,14 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
             <h3>{zh ? "农历月历与会议倒计时" : "Calendar & Meeting Countdown"}</h3>
             <p>
               {zh
-                ? "一眼查看今明日程、农历与法定节假日；会议即将开始时，岛屿自动切换倒计时胶囊并支持一键入会。"
-                : "Today & tomorrow agenda with lunar dates and holidays. Upcoming meetings morph into a live countdown with one-click join."}
+                ? "一眼查看今明日程、农历与法定节假日；会议即将开始时，岛屿自动切换倒计时并一键入会。"
+                : "Today & tomorrow agenda with lunar dates and holidays. Meetings morph into a live countdown pill."}
             </p>
+            <div className="micro-cal-pill mono">
+              <i />
+              <span>T-04:18</span>
+              <b>{zh ? "302 评审会 · 一键入会" : "Review · Join"}</b>
+            </div>
           </div>
 
           <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
@@ -122,11 +155,13 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
             <h3>{zh ? "端到端加密跨设备同步" : "Encrypted Multi-Device Sync"}</h3>
             <p>
               {zh
-                ? "通过 WebDAV 或共享文件夹同步待办、笔记与配置，全程端到端加密。不绑定任何中心化云账号。"
-                : "Sync settings, todos and notes via WebDAV or shared folders with end-to-end encryption — zero cloud lock-in."}
+                ? "通过 WebDAV 或共享文件夹同步待办、笔记与配置，全程端到端加密，不绑定中心化账号。"
+                : "Sync settings, todos and notes via WebDAV or shared folders with end-to-end encryption."}
             </p>
-            <div className="bento-tag-row mono">
-              <span><Lock size={12} /> WebDAV · Local E2EE</span>
+            <div className="micro-sync-flow mono">
+              <span>macOS</span>
+              <b><Lock size={11} /> AES-GCM</b>
+              <span>Win 11</span>
             </div>
           </div>
 
@@ -134,23 +169,31 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
             <div className="bento-theme-left">
               <div className="bento-head">
                 <span className="bento-icon"><Palette size={18} /></span>
-                <span className="mono bento-code">PERSONALIZATION</span>
+                <span className="mono bento-code">PERSONALIZATION · CLICK TO APPLY</span>
               </div>
-              <h3>{zh ? "主题市场 × 六种像素水母 × 物理像素对齐" : "Theme Market × 6 Pixel Jellyfish Styles"}</h3>
+              <h3>{zh ? "主题市场 × 七种水母画风（点击即刻切换全站水母）" : "Theme Market × 7 Live Jellyfish Styles (Click to Apply)"}</h3>
               <p>
                 {zh
-                  ? "从极简玻璃态、深海荧光到像素霓虹，支持自由定制外观预设、收起手感与 6 种像素水母画风（扁平 / 描边 / 单色 / 霓虹 / 大颗粒 / 精细），并按屏幕 DPI 整像素锐利渲染。"
-                  : "Pick curated appearances from the Theme Market, tune spring feel, or switch between vector and 6 crisp pixel-aligned jellyfish styles that sync all the way to the macOS menu bar."}
+                  ? "支持矢量与六种物理像素对齐的像素水母画风，随主题预设与 macOS 菜单栏同步生效。"
+                  : "Vector plus 6 crisp DPI-aligned pixel jellyfish styles that sync with themes and the macOS menu bar."}
               </p>
             </div>
-            <div className="bento-style-chips mono">
-              <span>vector</span>
-              <span>flat · 17×12</span>
-              <span>sticker</span>
-              <span>mono</span>
-              <span>neon</span>
-              <span>chunky · 11×8</span>
-              <span>fine · 33×24</span>
+            <div className="bento-jelly-gallery">
+              {JELLY_STYLE_LIST.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`jelly-gallery-tile ${jellyStyle === st.id ? "active" : ""}`}
+                  onClick={() => {
+                    sfx.click();
+                    onChangeJellyStyle(st.id);
+                  }}
+                >
+                  <JellyfishAvatar mood={liveMood} styleMode={st.id} size={36} trackCursor={false} />
+                  <strong>{zh ? st.labelZh : st.labelEn}</strong>
+                  <span className="mono">{st.grid}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

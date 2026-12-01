@@ -51,6 +51,41 @@
   filter: blur(42px);
 }
 
+.hero-hud-rail {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: rgba(111, 208, 255, 0.36);
+  writing-mode: vertical-rl;
+  pointer-events: none;
+}
+
+.hero-hud-rail i {
+  width: 1px;
+  height: 54px;
+  background: linear-gradient(180deg, transparent, rgba(0, 194, 255, 0.38), transparent);
+}
+
+.hero-hud-left {
+  left: 26px;
+}
+
+.hero-hud-right {
+  right: 26px;
+}
+
+@media (max-width: 1120px) {
+  .hero-hud-rail {
+    display: none;
+  }
+}
+
 .hero-inner {
   position: relative;
   z-index: 2;

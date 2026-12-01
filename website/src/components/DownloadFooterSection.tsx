@@ -1,16 +1,22 @@
 import { useState } from "react";
-import { Download, Monitor, Apple, Terminal, GitBranch, MessageCircle, ArrowUp, Copy, Check } from "lucide-react";
+import { Download, Monitor, Apple, Terminal, GitBranch, MessageCircle, ArrowUp, Copy, Check, Play } from "lucide-react";
 import { JellyfishAvatar } from "./JellyfishAvatar";
-import { RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
+import { COMMUNITY_QRS, RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
 import { sfx } from "../utils/sfx";
 
 interface DownloadFooterSectionProps {
   lang: Lang;
   liveMood: JellyMood;
   jellyStyle: JellyStyle;
+  onOpenCinema: () => void;
 }
 
-export function DownloadFooterSection({ lang, liveMood, jellyStyle }: DownloadFooterSectionProps) {
+export function DownloadFooterSection({
+  lang,
+  liveMood,
+  jellyStyle,
+  onOpenCinema,
+}: DownloadFooterSectionProps) {
   const zh = lang === "zh";
   const [guideOpen, setGuideOpen] = useState(false);
   const [copiedSrc, setCopiedSrc] = useState(false);
@@ -33,15 +39,15 @@ export function DownloadFooterSection({ lang, liveMood, jellyStyle }: DownloadFo
           <div className="section-header">
             <div className="hud-tag">
               <span className="hud-tag-dot" />
-              <span>FIG 05 // DEPLOY TO DESKTOP</span>
+              <span>FIG 05 // DEPLOY & COMMUNITY</span>
             </div>
             <h2 className="section-title">
-              {zh ? "准备好把浮屿挂上你的屏幕顶部了吗？" : "Launch Fuyu on Your Top Edge."}
+              {zh ? "把浮屿挂上你的屏幕顶部" : "Launch Fuyu on Your Top Edge."}
             </h2>
             <p className="section-sub">
               {zh
-                ? "免费开源、支持应用内自动更新。选择你的操作系统，3 分钟完成部署。"
-                : "Free, open-source (AGPL-3.0), with built-in auto-updates. Pick your OS and launch in minutes."}
+                ? "免费开源、支持应用内自动更新。选择你的操作系统，3 分钟完成部署，并欢迎扫码加入用户交流群。"
+                : "Free, open-source (AGPL-3.0), with built-in auto-updates. Pick your OS and join the community."}
             </p>
           </div>
 
@@ -131,6 +137,48 @@ export function DownloadFooterSection({ lang, liveMood, jellyStyle }: DownloadFo
               <span>{copiedSrc ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span>
             </button>
           </div>
+
+          <div className="community-qr-deck glass-panel">
+            <div className="community-qr-info">
+              <span className="mono panel-kicker">COMMUNITY // OPEN SOURCE</span>
+              <h3>{zh ? "加入浮屿交流群，一起完善这座小岛" : "Join the Fuyu Builders Community"}</h3>
+              <p>
+                {zh
+                  ? "反馈问题、晒自定义主题、讨论 v3 插件开发，或先看看三支由真实前端渲染的官方宣传片。"
+                  : "Share themes, build v3 plugins, report issues, or watch our 3 official real-UI promo reels."}
+              </p>
+              <div className="community-cta-row">
+                <button
+                  type="button"
+                  className="btn btn-cyber scaffold-copy"
+                  onClick={() => {
+                    sfx.expand();
+                    onOpenCinema();
+                  }}
+                >
+                  <Play size={14} />
+                  <span>{zh ? "播放 3 支官方实机宣传片" : "Watch 3 Official Reels"}</span>
+                </button>
+                <a href={RELEASE_URLS.discord} target="_blank" rel="noreferrer" className="btn btn-ghost scaffold-copy">
+                  <MessageCircle size={14} /> Discord
+                </a>
+                <a href={RELEASE_URLS.qq} target="_blank" rel="noreferrer" className="btn btn-ghost scaffold-copy">
+                  QQ 610594458
+                </a>
+              </div>
+            </div>
+
+            <div className="community-qr-cards">
+              <div className="qr-card">
+                <img src={COMMUNITY_QRS.wechat} alt={zh ? "微信交流群二维码" : "WeChat Group QR"} />
+                <span className="mono">{zh ? "微信用户交流群" : "WeChat Group"}</span>
+              </div>
+              <div className="qr-card">
+                <img src={COMMUNITY_QRS.qq} alt={zh ? "QQ 交流群二维码" : "QQ Group QR"} />
+                <span className="mono">{zh ? "QQ 群 · 610594458" : "QQ · 610594458"}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -152,7 +200,6 @@ export function DownloadFooterSection({ lang, liveMood, jellyStyle }: DownloadFo
             <a href={RELEASE_URLS.plugins} target="_blank" rel="noreferrer">{zh ? "插件市场" : "Plugin Market"}</a>
             <a href={RELEASE_URLS.cordis} target="_blank" rel="noreferrer">tauri-cordis</a>
             <a href={RELEASE_URLS.discord} target="_blank" rel="noreferrer"><MessageCircle size={14} /> Discord</a>
-            <a href={RELEASE_URLS.qq} target="_blank" rel="noreferrer">{zh ? "QQ 群 610594458" : "QQ 610594458"}</a>
             <a href={RELEASE_URLS.issues} target="_blank" rel="noreferrer">{zh ? "反馈问题" : "Issues"}</a>
           </div>
 

@@ -7,6 +7,7 @@ import { AgentMatrixSection } from "./components/AgentMatrixSection";
 import { CapabilitiesBento } from "./components/CapabilitiesBento";
 import { PluginEcosystemSection } from "./components/PluginEcosystemSection";
 import { DownloadFooterSection } from "./components/DownloadFooterSection";
+import { PromoCinemaModal } from "./components/PromoCinemaModal";
 import type { JellyMood, JellyStyle, Lang } from "./data/siteData";
 import { setSfxEnabled } from "./utils/sfx";
 import "./components/Sections.css";
@@ -17,8 +18,9 @@ export function App() {
   const [ecoMotion, setEcoMotion] = useState(false);
   const [liveMood, setLiveMood] = useState<JellyMood>("waiting");
   const [jellyStyle, setJellyStyle] = useState<JellyStyle>("vector");
-  const [liveStatusText, setLiveStatusText] = useState("Claude Code · 等待审批");
+  const [liveStatusText, setLiveStatusText] = useState("♪ 我把今天放在一座岛上");
   const [musicPlaying, setMusicPlaying] = useState(true);
+  const [cinemaOpen, setCinemaOpen] = useState(false);
 
   useEffect(() => {
     const hash = window.location.hash.replace("#", "");
@@ -69,6 +71,7 @@ export function App() {
         liveStatusText={liveStatusText}
         musicPlaying={musicPlaying}
         onJumpSandbox={handleJumpSandbox}
+        onOpenCinema={() => setCinemaOpen(true)}
       />
 
       <main>
@@ -78,6 +81,7 @@ export function App() {
           jellyStyle={jellyStyle}
           onPokeJelly={handlePokeJelly}
           onJumpSandbox={handleJumpSandbox}
+          onOpenCinema={() => setCinemaOpen(true)}
         />
 
         <div className="divider-beam" />
@@ -96,12 +100,18 @@ export function App() {
         <AgentMatrixSection
           lang={lang}
           jellyStyle={jellyStyle}
+          onChangeJellyStyle={setJellyStyle}
           onSyncMood={setLiveMood}
         />
 
         <div className="divider-beam" />
 
-        <CapabilitiesBento lang={lang} />
+        <CapabilitiesBento
+          lang={lang}
+          liveMood={liveMood}
+          jellyStyle={jellyStyle}
+          onChangeJellyStyle={setJellyStyle}
+        />
 
         <div className="divider-beam" />
 
@@ -113,8 +123,15 @@ export function App() {
           lang={lang}
           liveMood={liveMood}
           jellyStyle={jellyStyle}
+          onOpenCinema={() => setCinemaOpen(true)}
         />
       </main>
+
+      <PromoCinemaModal
+        open={cinemaOpen}
+        lang={lang}
+        onClose={() => setCinemaOpen(false)}
+      />
     </div>
   );
 }

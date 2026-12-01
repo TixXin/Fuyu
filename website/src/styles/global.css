@@ -208,14 +208,15 @@ button {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #00c2ff 0%, #2d5bff 55%, #5b4bff 100%);
+  background: linear-gradient(135deg, #00d2ff 0%, #0095ff 52%, #1e5eff 100%);
   color: #ffffff;
-  box-shadow: 0 10px 30px rgba(0, 194, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  border-color: rgba(178, 240, 255, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 194, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
 .btn-primary:hover {
-  box-shadow: 0 14px 40px rgba(0, 194, 255, 0.46), 0 0 28px rgba(45, 91, 255, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow: 0 14px 42px rgba(0, 194, 255, 0.5), 0 0 30px rgba(0, 255, 200, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .btn-cyber {

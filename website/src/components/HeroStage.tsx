@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, Download, GitBranch, Terminal, ShieldCheck, Cpu, Layers, Zap } from "lucide-react";
+import { ArrowDown, Download, Play, Terminal, ShieldCheck, Cpu, Layers, Zap } from "lucide-react";
 import { JellyfishAvatar } from "./JellyfishAvatar";
 import { RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
 import { sfx } from "../utils/sfx";
@@ -11,6 +11,7 @@ interface HeroStageProps {
   jellyStyle: JellyStyle;
   onPokeJelly: () => void;
   onJumpSandbox: () => void;
+  onOpenCinema: () => void;
 }
 
 const CYCLE_ZH = [
@@ -33,6 +34,7 @@ export function HeroStage({
   jellyStyle,
   onPokeJelly,
   onJumpSandbox,
+  onOpenCinema,
 }: HeroStageProps) {
   const zh = lang === "zh";
   const phrases = zh ? CYCLE_ZH : CYCLE_EN;
@@ -70,10 +72,21 @@ export function HeroStage({
         <div className="hero-beam" />
       </div>
 
+      <div className="hero-hud-rail hero-hud-left mono" aria-hidden="true">
+        <span>ALT // TOP-EDGE</span>
+        <i />
+        <span>MEM // 16.2 MB</span>
+      </div>
+      <div className="hero-hud-rail hero-hud-right mono" aria-hidden="true">
+        <span>TAURI 2 // RUST</span>
+        <i />
+        <span>CORDIS // V3</span>
+      </div>
+
       <div className="container hero-inner">
         <div className="hud-tag">
           <span className="hud-tag-dot" />
-          <span>{zh ? "WINDOWS 10/11 · MACOS 15+ · TAURI 2 & RUST" : "WINDOWS 10/11 · MACOS 15+ · TAURI 2 & RUST"}</span>
+          <span>WINDOWS 10/11 · MACOS 15+ · OPEN SOURCE</span>
         </div>
 
         <div className="hero-emblem-row">
@@ -84,11 +97,11 @@ export function HeroStage({
               sfx.approve();
               onPokeJelly();
             }}
-            title={zh ? "戳一下浮屿水母" : "Poke the Fuyu Jellyfish"}
+            title={zh ? "戳一下浮屿水母切换状态" : "Poke the Fuyu Jellyfish"}
           >
             <span className="hero-jelly-halo" />
             <JellyfishAvatar mood={liveMood} styleMode={jellyStyle} size={68} interactive />
-            <span className="hero-jelly-hint mono">{zh ? "CLICK ME" : "POKE ME"}</span>
+            <span className="hero-jelly-hint mono">{zh ? "POKE // 切换状态" : "POKE // CYCLE"}</span>
           </button>
         </div>
 
@@ -114,9 +127,7 @@ export function HeroStage({
 
         <div className="hero-ticker mono" aria-live="polite">
           <span className="hero-ticker-prefix">SYS.STREAM //</span>
-          <span key={phraseIdx} className="hero-ticker-text">
-            {phrases[phraseIdx]}
-          </span>
+          <span className="hero-ticker-text">{phrases[phraseIdx]}</span>
         </div>
 
         <div className="hero-cta-row">
@@ -128,41 +139,31 @@ export function HeroStage({
               onJumpSandbox();
             }}
           >
-            <span>{zh ? "立即在线体验浮屿" : "Try Live Island Sandbox"}</span>
+            <span>{zh ? "立即在线体验真实岛屿" : "Try Authentic Island Live"}</span>
             <ArrowDown size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-cyber"
+            onClick={() => {
+              sfx.expand();
+              onOpenCinema();
+            }}
+          >
+            <Play size={14} />
+            <span>{zh ? "观看 43s 实机宣传片" : "Watch 43s Official Reel"}</span>
           </button>
 
           <a
             href={RELEASE_URLS.windows}
             target="_blank"
             rel="noreferrer"
-            className="btn btn-cyber"
-            onClick={() => sfx.click()}
-          >
-            <Download size={15} />
-            <span>{zh ? "Windows 下载" : "Windows x64"}</span>
-          </a>
-
-          <a
-            href={RELEASE_URLS.macos}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-cyber"
-            onClick={() => sfx.click()}
-          >
-            <Download size={15} />
-            <span>{zh ? "macOS 下载" : "macOS Silicon"}</span>
-          </a>
-
-          <a
-            href={RELEASE_URLS.github}
-            target="_blank"
-            rel="noreferrer"
             className="btn btn-ghost"
             onClick={() => sfx.click()}
           >
-            <GitBranch size={15} />
-            <span>GitHub</span>
+            <Download size={15} />
+            <span>{zh ? "Windows / Mac 下载" : "Download App"}</span>
           </a>
         </div>
 

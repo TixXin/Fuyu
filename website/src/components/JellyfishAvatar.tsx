@@ -11,20 +11,119 @@ interface JellyfishAvatarProps {
   onPoke?: () => void;
 }
 
-const PIXEL_ROWS = [
+const GRID_M = [
   ".....#######.....",
-  "...###########...",
-  "..##HH#########..",
-  ".##H############.",
-  ".################",
-  "####EE#####EE####",
-  "####EE#####EE####",
+  "...##HH#######...",
+  "..##H##########..",
+  ".###############.",
+  ".###############.",
+  "####E#######E####",
+  "####E#######E####",
   "##CC#########CC##",
   ".###############.",
-  "..###..###..###..",
-  "..###..###..###..",
-  "...#....#....#...",
+  ".LLL.LLL.LLL.LLL.",
+  ".LLL.LLL.LLL.LLL.",
+  "..L...L...L...L..",
 ];
+
+const GRID_S = [
+  "..#######..",
+  ".##H######.",
+  "###E###E###",
+  "###E###E###",
+  "#C#######C#",
+  ".#########.",
+  "..L.L.L.L..",
+  "..L.L.L.L..",
+];
+
+function renderPixelGrid(styleMode: Exclude<JellyStyle, "vector">, fill: string, size: number, height: number) {
+  const rows = styleMode === "chunky" ? GRID_S : GRID_M;
+  const gw = rows[0].length;
+  const gh = rows.length;
+  const pad = styleMode === "sticker" || styleMode === "neon" ? 1 : 0;
+  const isSolid = (x: number, y: number) => {
+    if (y < 0 || y >= gh || x < 0 || x >= gw) return false;
+    return rows[y][x] !== ".";
+  };
+
+  const rects: Array<{ key: string; x: number; y: number; color: string; opacity: number }> = [];
+
+  if (styleMode === "sticker" || styleMode === "neon") {
+    for (let y = -1; y <= gh; y += 1) {
+      for (let x = -1; x <= gw; x += 1) {
+        if (isSolid(x, y)) continue;
+        const near = isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1);
+        if (!near) continue;
+        rects.push({
+          key: `o-${x}-${y}`,
+          x: x + pad,
+          y: y + pad,
+          color: styleMode === "neon" ? fill : "#07101c",
+          opacity: styleMode === "neon" ? 0.34 : 0.92,
+        });
+      }
+    }
+  }
+
+  for (let y = 0; y < gh; y += 1) {
+    for (let x = 0; x < gw; x += 1) {
+      const ch = rows[y][x];
+      if (ch === ".") continue;
+      const onEdge = !isSolid(x - 1, y) || !isSolid(x + 1, y) || !isSolid(x, y - 1) || !isSolid(x, y + 1);
+
+      if (styleMode === "neon") {
+        if (ch === "E") {
+          rects.push({ key: `p-${x}-${y}`, x: x + pad, y: y + pad, color: fill, opacity: 1 });
+        } else if (onEdge) {
+          rects.push({ key: `p-${x}-${y}`, x: x + pad, y: y + pad, color: fill, opacity: 0.96 });
+        } else {
+          rects.push({ key: `p-${x}-${y}`, x: x + pad, y: y + pad, color: fill, opacity: 0.22 });
+        }
+        continue;
+      }
+
+      if (styleMode === "mono") {
+        if (ch === "E") continue;
+        rects.push({ key: `p-${x}-${y}`, x: x + pad, y: y + pad, color: fill, opacity: ch === "L" ? 0.86 : 1 });
+        continue;
+      }
+
+      let color = fill;
+      let opacity = 1;
+      if (ch === "H") {
+        color = "#FFFFFF";
+        opacity = 0.65;
+      } else if (ch === "E") {
+        color = "#12151f";
+      } else if (ch === "C") {
+        color = "#FF8FA0";
+        opacity = 0.85;
+      } else if (ch === "L") {
+        opacity = styleMode === "fine" ? 0.78 : 0.84;
+      } else if (styleMode === "fine" && (x + y) % 2 === 0 && y >= gh - 4) {
+        opacity = 0.86;
+      }
+      rects.push({ key: `p-${x}-${y}`, x: x + pad, y: y + pad, color, opacity });
+    }
+  }
+
+  return (
+    <svg
+      viewBox={`0 0 ${gw + pad * 2} ${gh + pad * 2}`}
+      width={size}
+      height={height}
+      shapeRendering="crispEdges"
+      className="jf-svg"
+    >
+      <g className="jf-body">
+        {rects.map((r) => (
+          <rect key={r.key} x={r.x} y={r.y} width="1" height="1" fill={r.color} opacity={r.opacity} />
+        ))}
+      </g>
+    </svg>
+  );
+}
 
 export function JellyfishAvatar({
   mood = "idle",
@@ -39,7 +138,7 @@ export function JellyfishAvatar({
   const [poked, setPoked] = useState(false);
 
   useEffect(() => {
-    if (!trackCursor) return;
+    if (!trackCursor || styleMode !== "vector") return;
     const handleMove = (e: MouseEvent) => {
       const el = hostRef.current;
       if (!el) return;
@@ -61,7 +160,7 @@ export function JellyfishAvatar({
     };
     window.addEventListener("mousemove", handleMove, { passive: true });
     return () => window.removeEventListener("mousemove", handleMove);
-  }, [trackCursor]);
+  }, [trackCursor, styleMode]);
 
   const effectiveMood: JellyMood = poked ? "completed" : mood;
   const fill = JELLY_MOOD_META[effectiveMood].color;
@@ -84,42 +183,8 @@ export function JellyfishAvatar({
       tabIndex={interactive ? 0 : undefined}
       aria-label={interactive ? "Fuyu Jellyfish" : undefined}
     >
-      {styleMode === "pixel" ? (
-        <svg
-          viewBox="0 0 17 12"
-          width={size}
-          height={height}
-          shapeRendering="crispEdges"
-          className="jf-svg"
-        >
-          {PIXEL_ROWS.map((row, y) =>
-            row.split("").map((ch, x) => {
-              if (ch === ".") return null;
-              let color = fill;
-              let opacity = 1;
-              if (ch === "H") {
-                color = "#FFFFFF";
-                opacity = 0.62;
-              } else if (ch === "E") {
-                color = "#131722";
-              } else if (ch === "C") {
-                color = "#FF8FA0";
-                opacity = 0.85;
-              }
-              return (
-                <rect
-                  key={`${x}-${y}`}
-                  x={x}
-                  y={y}
-                  width="1"
-                  height="1"
-                  fill={color}
-                  opacity={opacity}
-                />
-              );
-            }),
-          )}
-        </svg>
+      {styleMode !== "vector" ? (
+        renderPixelGrid(styleMode, fill, size, height)
       ) : (
         <svg viewBox="0 0 64 48" width={size} height={height} className="jf-svg">
           <defs>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Blocks, Copy, Check, ArrowUpRight, Layers, ShieldCheck, Cpu } from "lucide-react";
+import { Blocks, Copy, Check, ArrowUpRight, Layers, ShieldCheck, Cpu, Sparkles } from "lucide-react";
 import { OFFICIAL_PLUGINS, RELEASE_URLS, type Lang } from "../data/siteData";
 import { sfx } from "../utils/sfx";
 
@@ -11,8 +11,10 @@ export function PluginEcosystemSection({ lang }: PluginEcosystemSectionProps) {
   const zh = lang === "zh";
   const [cat, setCat] = useState<"all" | "productivity" | "system" | "dev" | "media">("all");
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [selectedId, setSelectedId] = useState(OFFICIAL_PLUGINS[0].id);
 
   const visible = cat === "all" ? OFFICIAL_PLUGINS : OFFICIAL_PLUGINS.filter((p) => p.category === cat);
+  const selectedPlugin = OFFICIAL_PLUGINS.find((p) => p.id === selectedId) ?? OFFICIAL_PLUGINS[0];
 
   const copyScaffold = () => {
     sfx.approve();
@@ -92,6 +94,18 @@ export function PluginEcosystemSection({ lang }: PluginEcosystemSectionProps) {
           </div>
         </div>
 
+        <div className="plugin-live-preview">
+          <div className="plp-label mono">
+            <Sparkles size={13} /> {zh ? "点击下方任意插件预览上岛效果" : "CLICK ANY PLUGIN TO PREVIEW ITS ISLAND SLOT"}
+          </div>
+          <div className="plp-capsule">
+            <span className="plp-slot mono">{selectedPlugin.slot}</span>
+            <strong>{zh ? selectedPlugin.nameZh : selectedPlugin.nameEn}</strong>
+            <span className="plp-sep">·</span>
+            <span className="plp-output mono">{zh ? selectedPlugin.previewZh : selectedPlugin.previewEn}</span>
+          </div>
+        </div>
+
         <div className="plugin-filter-bar">
           <div className="plugin-count mono">
             <ShieldCheck size={14} />
@@ -120,14 +134,22 @@ export function PluginEcosystemSection({ lang }: PluginEcosystemSectionProps) {
 
         <div className="plugin-grid">
           {visible.map((p) => (
-            <div key={p.id} className="plugin-card glass-panel">
+            <button
+              key={p.id}
+              type="button"
+              className={`plugin-card glass-panel ${selectedId === p.id ? "selected" : ""}`}
+              onClick={() => {
+                sfx.click();
+                setSelectedId(p.id);
+              }}
+            >
               <div className="plugin-card-top">
                 <strong>{zh ? p.nameZh : p.nameEn}</strong>
                 <span className="plugin-slot mono">{p.slot}</span>
               </div>
               <p>{zh ? p.descZh : p.descEn}</p>
               <div className="plugin-id mono">@fuyu/{p.id}</div>
-            </div>
+            </button>
           ))}
         </div>
       </div>
