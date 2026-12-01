@@ -21,6 +21,7 @@ import type { ClipboardListText } from "./sections/clipboardList";
 import type { ClipboardPrivacyText } from "./sections/clipboardPrivacy";
 import type { FileShelfText } from "./sections/fileShelf";
 import type { SearchText } from "./sections/search";
+import type { AiText } from "./sections/ai";
 import type { ScreenshotText } from "./sections/screenshot";
 import type { TimerText } from "./sections/timer";
 import type { SettingsText } from "./sections/settings/index";
@@ -70,6 +71,7 @@ export type Translations = {
 
   fileShelf: FileShelfText;
   search: SearchText;
+  ai: AiText;
 
   screenshot: ScreenshotText;
   timer: TimerText;

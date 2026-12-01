@@ -10,6 +10,7 @@ import { useFlash } from "../../components/settings/useFlash";
 import { useErrorText, useTranslation } from "../../i18n";
 import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
 import { LocalModelDetect } from "./LocalModelDetect";
+import { QuickAskRow } from "./QuickAskRow";
 import { isLoopbackCustomBaseUrl } from "./providers";
 import type { TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
@@ -139,6 +140,9 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
             onTest={hasStoredSecret || optionalLocalSecret || Boolean(secretDraft.trim()) ? () => void testSecret() : undefined}
           />
         )}
+      </SettingsGroup>
+      <SettingsGroup title={t.translator.aiTitle}>
+        <QuickAskRow />
       </SettingsGroup>
     </>
   );

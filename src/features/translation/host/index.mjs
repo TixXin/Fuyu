@@ -96,6 +96,12 @@ export function apply(ctx) {
       const result = await call("ask", { messages, system: params.system ?? null, ...engine }, { onProgress, timeoutMs: aiV1.methods.ask.timeoutMs });
       return { text: result?.text, engine: result?.engine, local: result?.local === true };
     },
+    status: async (params) => {
+      const engine = engineOf("status", params ?? {});
+      if (engine.provider && registry.get(engine.provider)) return { engine: engine.provider, ready: false, local: false };
+      const result = await call("askStatus", { ...engine });
+      return { engine: result?.engine, ready: result?.ready === true, local: result?.local === true };
+    },
   });
 
   const unsub = registry.subscribe(() => provider.emit("changed", {}));

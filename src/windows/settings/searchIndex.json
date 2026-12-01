@@ -3256,6 +3256,20 @@
       }
     },
     {
+      "page": "translation",
+      "zh-CN": {
+        "group": "AI 问答",
+        "title": "岛上快问",
+        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "AI answers",
+        "title": "Quick ask on the island",
+        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
+      },
+      "since": "next"
+    },
+    {
       "page": "clipboard",
       "zh-CN": {
         "group": "打开方式",

@@ -1,6 +1,7 @@
 export * from "./define.mjs";
 export * from "./services/agents.mjs";
 export * from "./services/ai.mjs";
+export * from "./services/ask.mjs";
 export * from "./services/calendar.mjs";
 export * from "./services/clipboard.mjs";
 export * from "./services/commands.mjs";
@@ -22,6 +23,7 @@ export * from "./generated/rust.mjs";
 export declare const SERVICES: readonly [
   "agents/v1",
   "ai/v1",
+  "ask/v1",
   "calendar/v1",
   "clipboard/v1",
   "commands/v1",

@@ -13,8 +13,17 @@ export type AiAnswer = {
   local: boolean;
 };
 
+export type AiStatus = {
+  engine: TranslationEngine;
+  /** A key or address is set, so `ask` can reach the engine; nothing is sent to check it. */
+  ready: boolean;
+  /** The engine runs on this computer, so questions and pictures stay here. */
+  local: boolean;
+};
+
 export type AiMethods = {
   ask(params: { messages: AiMessage[]; system?: string; engine?: EngineChoice }): AiAnswer;
+  status(params: { engine?: EngineChoice }): AiStatus;
 };
 
 export type AiProgress = {

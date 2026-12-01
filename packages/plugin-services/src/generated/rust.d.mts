@@ -64,6 +64,8 @@ export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 
 export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, };
 
+export type Readiness = { engine: string, ready: boolean, local: boolean, };
+
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
 
 export type Translated = { text: string, engine: string, };
@@ -105,9 +107,10 @@ export type RustMethods = {
   "todos.setNote": { params: { note?: JsonValue | null; append?: JsonValue | null }; result: JsonValue };
   "todos.update": { params: { id?: JsonValue | null; title?: JsonValue | null; completed?: JsonValue | null; addFocusMinutes?: JsonValue | null }; result: JsonValue };
   "translator.ask": { params: { messages: Array<AskMessage>; system?: string | null; provider?: string | null; model?: string | null }; result: Answer };
+  "translator.askStatus": { params: { provider?: string | null; model?: string | null }; result: Readiness };
   "translator.engines": { params: Record<string, never> | null; result: TranslatorEngines };
   "translator.rewrite": { params: { text: string; task: string; prompt?: string | null; provider?: string | null; model?: string | null }; result: Translated };
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.history", "fileShelf.add", "fileShelf.list", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.history", "fileShelf.add", "fileShelf.list", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];

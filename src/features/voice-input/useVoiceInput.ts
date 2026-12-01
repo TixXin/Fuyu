@@ -33,6 +33,7 @@ export function useVoiceInput() {
   }, []);
 
   const apply = useCallback((state: VoiceInputState) => {
+    if (state.purpose !== undefined) return;
     window.clearTimeout(timer.current);
     if (state.phase === "recording") setView({ kind: "recording", startedAtMs: state.startedAtMs });
     else if (state.phase === "transcribing") setView({ kind: "transcribing" });

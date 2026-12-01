@@ -1,7 +1,7 @@
 import { aiV1, translatorV1, type EngineChoice, type TranslationEngine } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
-import { askAi, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
+import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../providers";
 import { loadSettings } from "../storage";
 import { fromRust } from "../host/index.mjs";
@@ -87,6 +87,14 @@ windowServices.provide(aiV1, {
     const turns = messages.map((message) => ({ role: message.role, text: message.text ?? "", images: message.images }));
     const onChunk = (piece: string) => caller.progress({ piece });
     return askAi(turns, service, { system, onChunk }).catch(failed);
+  },
+  status: async ({ engine }) => {
+    const chosen = chosenEngine(engine);
+    if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false };
+    if (!isBuiltinTranslationProvider(chosen.id)) {
+      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+    }
+    return getAiStatus(builtinService(chosen.id, chosen.model)).catch(failed);
   },
 }, { owner: OWNER });
 

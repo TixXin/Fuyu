@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 
-use super::provider::is_loopback_url;
-use super::request::{request, target, Pieces, Wait};
+use super::provider::{find_provider, is_loopback_url, Provider};
+use super::request::{request, target, target_with, Pieces, Wait};
+use super::read_secret;
 use crate::user_error::UserError;
 
 const MAX_MESSAGES: usize = 40;
@@ -33,6 +34,44 @@ pub struct Answer {
     pub(super) text: String,
     pub(super) engine: &'static str,
     pub(super) local: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Readiness {
+    pub(super) engine: &'static str,
+    pub(super) ready: bool,
+    pub(super) local: bool,
+}
+
+const NOT_SET_UP: [&str; 3] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty"];
+
+#[tauri::command]
+pub fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
+    readiness(provider.as_deref(), base_url.as_deref(), model.as_deref())
+}
+
+#[host_service("translator.askStatus")]
+async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
+    readiness(provider.as_deref(), None, model.as_deref())
+}
+
+fn readiness(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Readiness, UserError> {
+    readiness_with(provider, base_url, model, read_secret)
+}
+
+pub(super) fn readiness_with(
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+) -> Result<Readiness, UserError> {
+    match target_with(provider, base_url, model, read) {
+        Ok(target) => Ok(Readiness { engine: target.provider.id, ready: true, local: is_loopback_url(&target.endpoint) }),
+        Err(error) if NOT_SET_UP.contains(&error.code()) => Ok(Readiness { engine: find_provider(provider)?.id, ready: false, local: false }),
+        Err(error) => Err(error),
+    }
 }
 
 #[tauri::command]

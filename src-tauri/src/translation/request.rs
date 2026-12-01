@@ -39,11 +39,20 @@ pub(super) struct Target {
 }
 
 pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Target, UserError> {
+    target_with(provider, base_url, model, read_secret)
+}
+
+pub(super) fn target_with(
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+) -> Result<Target, UserError> {
     let provider = find_provider(provider)?;
     let base_url = address::stored_or(provider, base_url, address::read)?;
     let endpoint = completions_url(provider, base_url.as_deref())?;
     let model = resolve_model(provider, model)?;
-    let secret = resolve_secret(provider, &endpoint, read_secret)?;
+    let secret = resolve_secret(provider, &endpoint, read)?;
     Ok(Target { provider, endpoint, model, secret })
 }
 

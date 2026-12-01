@@ -28,6 +28,9 @@ export type TranslatorText = {
   localNone: string;
   localFound: (count: number) => string;
   localPick: string;
+  aiTitle: string;
+  quickAsk: string;
+  quickAskHint: (shortcut: string) => string;
   secret: string;
   replaceSecret: string;
   enterSecret: string;
@@ -113,6 +116,9 @@ export const zhCN: TranslatorText = {
   localNone: "没找到在运行的 Ollama 或 LM Studio",
   localFound: (count) => `找到 ${count} 个模型，选一个填入`,
   localPick: "选择模型",
+  aiTitle: "AI 问答",
+  quickAsk: "岛上快问",
+  quickAskHint: (shortcut) => `按 ${shortcut} 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改`,
   secret: "API 密钥",
   replaceSecret: "输入新密钥以替换",
   enterSecret: "输入 API 密钥",
@@ -198,6 +204,9 @@ export const en: TranslatorText = {
   localNone: "No running Ollama or LM Studio found",
   localFound: (count) => `Found ${count} ${count === 1 ? "model" : "models"}; pick one to fill in`,
   localPick: "Pick a model",
+  aiTitle: "AI answers",
+  quickAsk: "Quick ask on the island",
+  quickAskHint: (shortcut) => `Press ${shortcut} to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page`,
   secret: "API key",
   replaceSecret: "Enter a new key to replace it",
   enterSecret: "Enter your API key",

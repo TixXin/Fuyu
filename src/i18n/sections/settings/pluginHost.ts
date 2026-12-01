@@ -28,6 +28,7 @@ export type BuiltinPluginName =
   | "caps-lock"
   | "device-use"
   | "search"
+  | "ask"
   | "theme-market"
   | "updater";
 
@@ -124,6 +125,7 @@ export const zhCN: SettingsPluginHostText = {
     "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
     "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
     search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
+    ask: "一个快捷键在岛上问 AI，用翻译设置里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
     updater: "后台检查版本更新与应用内安装",
   },
@@ -150,6 +152,7 @@ export const zhCN: SettingsPluginHostText = {
     "caps-lock": "大写锁定提示",
     "device-use": "摄像头和麦克风提示",
     search: "统一搜索",
+    ask: "岛上快问",
     "theme-market": "主题市场",
     updater: "自动更新",
   },
@@ -251,6 +254,7 @@ export const en: SettingsPluginHostText = {
     "caps-lock": "Shows Caps Lock on or off on the island, with a badge while on",
     "device-use": "Camera and microphone indicator on the collapsed bar",
     search: "One shortcut opens a search box on the island for apps, files, plugin commands, clipboard and to-dos; provides search/v1",
+    ask: "One shortcut asks AI on the island with the model from Translation settings, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
     updater: "Background update checks and in-app installation",
   },
@@ -277,6 +281,7 @@ export const en: SettingsPluginHostText = {
     "caps-lock": "Caps Lock",
     "device-use": "Camera and mic in use",
     search: "Search everything",
+    ask: "Quick ask",
     "theme-market": "Theme market",
     updater: "Updates",
   },

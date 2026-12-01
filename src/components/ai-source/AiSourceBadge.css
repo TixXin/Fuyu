@@ -1,0 +1,20 @@
+.ai-source-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0.78;
+}
+
+.ai-source-badge--local {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: color-mix(in srgb, var(--color-accent) 70%, currentColor);
+  opacity: 1;
+}

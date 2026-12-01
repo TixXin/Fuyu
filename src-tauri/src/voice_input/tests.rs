@@ -5,7 +5,7 @@ use sha2::Digest;
 use super::engine::tidy;
 use super::model;
 use super::packs::{file_name, Pack, PackFile, MODEL, MODEL_FILE, RUNTIME, TOKENS_FILE};
-use super::session::{long_enough, sample_limit, VoiceInputState, MAX_SECONDS};
+use super::session::{long_enough, published, sample_limit, Purpose, VoiceInputState, MAX_SECONDS};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fuyu-voice-input-{name}-{}", std::process::id()));
@@ -148,6 +148,20 @@ fn states_are_tagged_by_phase() {
     assert_eq!(recording, serde_json::json!({ "phase": "recording", "startedAtMs": 5, "limitSeconds": 120 }));
     let result = serde_json::to_value(VoiceInputState::Result { text: "hi".to_string() }).unwrap();
     assert_eq!(result, serde_json::json!({ "phase": "result", "text": "hi" }));
+}
+
+#[test]
+fn a_recording_started_for_quick_ask_says_so_until_it_ends() {
+    let plain = serde_json::to_value(published(VoiceInputState::Result { text: "hi".to_string() }, None)).unwrap();
+    assert_eq!(plain, serde_json::json!({ "phase": "result", "text": "hi" }));
+    let asked = serde_json::to_value(published(VoiceInputState::Result { text: "hi".to_string() }, Some(Purpose::Ask))).unwrap();
+    assert_eq!(asked, serde_json::json!({ "phase": "result", "text": "hi", "purpose": "ask" }));
+    let transcribing = serde_json::to_value(published(VoiceInputState::Transcribing, Some(Purpose::Ask))).unwrap();
+    assert_eq!(transcribing, serde_json::json!({ "phase": "transcribing", "purpose": "ask" }));
+    let idle = serde_json::to_value(published(VoiceInputState::Idle, Some(Purpose::Ask))).unwrap();
+    assert_eq!(idle, serde_json::json!({ "phase": "idle" }));
+    assert_eq!(serde_json::from_value::<Purpose>(serde_json::json!("ask")).unwrap(), Purpose::Ask);
+    assert!(serde_json::from_value::<Purpose>(serde_json::json!("paste")).is_err());
 }
 
 #[test]

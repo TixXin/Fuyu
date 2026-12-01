@@ -166,7 +166,7 @@ pub(super) fn apply_registered(
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open")];
+const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open"), ("ask", "open")];
 
 #[cfg(any(windows, target_os = "macos"))]
 fn focus_island() {

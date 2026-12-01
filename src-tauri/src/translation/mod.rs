@@ -381,6 +381,7 @@ macro_rules! tauri_commands {
             crate::translation::translate_text,
             crate::translation::rewrite::rewrite_text,
             crate::translation::ask::ask_ai,
+            crate::translation::ask::ai_status,
             crate::translation::local_models::detect_local_models,
             crate::translation::set_translation_shortcut,
             crate::translation::set_translation_selection_shortcut,

@@ -101,6 +101,7 @@ export const PAGES = [
   "todo-island.html",
   "todo-date-picker.html",
   "search-panel.html",
+  "ask-panel.html",
 ];
 
 const PAGE_TIMEOUT_MS = 120_000;

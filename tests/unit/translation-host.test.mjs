@@ -148,6 +148,29 @@ test("ask sends the whole conversation to Rust and streams the answer back", asy
   ]);
 });
 
+test("status says whether the chosen engine is set up and local, and plugin engines cannot answer", async () => {
+  const { rust, ai, host } = await open({
+    "translator.askStatus": (params) => (params.provider === "custom" ? { engine: "custom", ready: true, local: true } : { engine: "deepseek", ready: false, local: "no" }),
+  });
+  assert.deepEqual(await ai.status({}), { engine: "deepseek", ready: false, local: false });
+  assert.deepEqual(await ai.status({ engine: { engine: "custom", model: "qwen3" } }), { engine: "custom", ready: true, local: true });
+  await assert.rejects(ai.status({ engine: { engine: "custom", secret: "x" } }), { code: "bad-params" });
+  assert.deepEqual(rust.asked("translator.askStatus"), [{}, { provider: "custom", model: "qwen3" }]);
+  await host.ctx.plugin({
+    name: "deepl",
+    apply: (ctx) => {
+      ctx.inject(["translator.engines"], (inner) => inner.translatorEngines.register({ engine: "deepl", translate: ({ text }) => ({ text, engine: "deepl" }) }));
+    },
+  });
+  let status = null;
+  for (let tries = 0; tries < 100 && status?.engine !== "deepl"; tries += 1) {
+    status = await ai.status({ engine: { engine: "deepl" } });
+    if (status.engine !== "deepl") await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(status, { engine: "deepl", ready: false, local: false });
+  assert.equal(rust.asked("translator.askStatus").length, 2);
+});
+
 test("Rust's error codes become translator/v1 codes and keep the original in data", async () => {
   const failures = {
     "no key": ["translation.noKey", { args: { service: "DeepSeek" } }],

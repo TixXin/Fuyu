@@ -33,6 +33,7 @@ export const RUST_METHODS = Object.freeze([
   "todos.setNote",
   "todos.update",
   "translator.ask",
+  "translator.askStatus",
   "translator.engines",
   "translator.rewrite",
   "translator.translate",

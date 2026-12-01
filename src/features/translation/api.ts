@@ -102,6 +102,16 @@ export function askAi(messages: AskMessage[], service: TranslationService, optio
   return invoke<Answer>("ask_ai", { messages: turns, system: options.system ?? null, ...service, onChunk });
 }
 
+export type AiReadiness = {
+  engine: string;
+  ready: boolean;
+  local: boolean;
+};
+
+export function getAiStatus(service: TranslationService) {
+  return invoke<AiReadiness>("ai_status", { ...service });
+}
+
 export type LocalServer = {
   server: "ollama" | "lmstudio";
   baseUrl: string;

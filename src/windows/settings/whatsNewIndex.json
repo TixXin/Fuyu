@@ -266,6 +266,18 @@
       }
     },
     {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "AI 问答",
+        "title": "岛上快问"
+      },
+      "en": {
+        "group": "AI answers",
+        "title": "Quick ask on the island"
+      }
+    },
+    {
       "page": "screenshot",
       "since": "0.3.14-beta.3",
       "zh-CN": {

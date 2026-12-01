@@ -6,12 +6,13 @@ export const VOICE_INPUT_STATE_EVENT = "voice-input-state";
 export const VOICE_INPUT_SHORTCUT_EVENT = "voice-input-shortcut-status";
 export const VOICE_INPUT_MODEL_PROGRESS_EVENT = "voice-input-model-progress";
 
-export type VoiceInputState =
+export type VoiceInputState = (
   | { phase: "idle" }
   | { phase: "recording"; startedAtMs: number; limitSeconds: number }
   | { phase: "transcribing" }
   | { phase: "result"; text: string }
-  | { phase: "failed"; error: NativeError };
+  | { phase: "failed"; error: NativeError }
+) & { purpose?: "ask" };
 
 export type VoiceShortcutProblem = "invalid" | "taken";
 

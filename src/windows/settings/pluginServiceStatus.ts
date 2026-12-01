@@ -21,6 +21,7 @@ export const BUILTIN_PROVIDES: Readonly<Partial<Record<BuiltinPluginName, readon
   "cc-connect": ["cc-connect/v1"],
   messages: ["messages/v1", "island-notices/v1"],
   search: ["search/v1"],
+  ask: ["ask/v1"],
 });
 
 const INACTIVE_STATES = new Set<PluginHostState>(["disabled", "failed", "auto-disabled", "safe-mode", "stopped", "unloading"]);

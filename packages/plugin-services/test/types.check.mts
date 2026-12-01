@@ -1,4 +1,4 @@
-import { RUST_METHODS, aiV1, calendarV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
+import { RUST_METHODS, aiV1, askV1, calendarV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
 
 declare const timers: ServiceClient<typeof timersV1>;
 const listed: Promise<{ timers: Timer[]; at: number }> = timers.list();
@@ -44,6 +44,12 @@ declare const ai: ServiceClient<typeof aiV1>;
 void ai.ask({ messages: [{ role: "user", text: "hi", images: ["data:image/png;base64,AA=="] }] }, { onProgress: (chunk) => chunk.piece.length }).then((answer) => [answer.text, answer.local]);
 // @ts-expect-error only user and assistant turns
 void ai.ask({ messages: [{ role: "system", text: "hi" }] });
+void ai.status({}).then((status) => [status.ready, status.local, status.engine]);
+declare const quickAsk: ServiceClient<typeof askV1>;
+void quickAsk.open({ text: "why" }).then((result) => result.opened);
+void quickAsk.on("open", (event) => event.text.length);
+// @ts-expect-error the question is text
+void quickAsk.open({ text: 1 });
 // @ts-expect-error translate does not stream
 void translator.translate({ text: "hi", direction: "auto" }, { onProgress: (chunk: string) => chunk });
 
