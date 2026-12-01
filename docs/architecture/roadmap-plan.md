@@ -2,7 +2,7 @@
 
 > 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
 >
-> 状态：**草案，等用户定「等你定的事」五项**。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
+> 状态：**草案，等用户定「等你定的事」五项**。阶段 1 不受这五项影响，已先建任务 B100（2026-11-30）。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
 
 ## 一、现状一句话
 
@@ -65,17 +65,32 @@
 
 **目标**：Claude Code 和 Codex 的所有「等你」都能在岛上处理完，不用切回终端。这是浮屿对 Mac 独占的 Vibe Island 一类产品、对 NotchNook Windows 版最硬的差异。
 
-| 项 | 内容 | 竞品参照 | 价值 / 难度 |
-|---|---|---|---|
-| 1.1 计划审阅卡 | `ExitPlanMode` 时岛上渲染完整 Markdown 计划（可展开到侧边翼看长文），按钮：批准 / 批准并自动接受编辑 / 写反馈退回。现在只把计划文本推到手机（`push_detail.rs`） | Vibe Island、Nimbalyst | 高 / 中 |
-| 1.2 审批卡看全 | 命令不截断（可展开、可复制）；Edit / Write 显示文件名和 ±行数，展开看 diff 摘要；永不超时自动允许 | Vibe Island、Crest、CodeIsland | 高 / 中 |
-| 1.3 按状态分组 | Agent 页加「等你 / 运行中 / 待审阅（刚完成未看）/ 完成」分组视图；全局快捷键「跳到下一个等你的会话」；前台正在看的会话不再弹提醒 | Claude Agent View、cmux | 高 / 低 |
-| 1.4 上下文与进度 | 卡片上显示上下文占用、子代理和待办进度（补全现有 `AgentSubagents`） | claude-hud | 中 / 低 |
-| 1.5 花费与预算 | 按 5 小时窗口估算花费（ccusage 算法）；日 / 周预算告警；New API、OpenRouter 中转站余额作为额度来源 | ccusage、Atoll | 中 / 低～中 |
-| 1.6 跑完之后 | 会话完成时识别「有未推提交 / 有 PR」，提示「开 PR」「看 CI」（调 `gh`，没有就不显示） | Conductor、Claude 桌面版 | 中 / 中 |
-| 1.7 更多家能作答 | 按 [agent-harnesses.md](../research/agent-harnesses.md) 逐家把「只能看」升级到「能批 / 能答」，按用户量排序 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
+**任务**：总任务 B100（#1321），子任务 B100.1–B100.7 对应下表 1.1–1.7。每项的现状、做法和验收写在任务文件里，这里只列要点。
 
-**完成标准**：Claude Code、Codex 两家在 Windows 和 Mac 上走通「计划 → 审批 → 提问 → 完成 → 开 PR」全流程，不碰终端；回归页覆盖新卡片；出一条宣传短片（D33）。
+| 项 | 任务 | 现状（2026-11-30） | 要做 | 竞品参照 | 价值 / 难度 |
+|---|---|---|---|---|---|
+| 1.1 计划审阅卡 | B100.1 | `ExitPlanMode` 会让会话亮「等你」（`sessions.rs`），但计划正文只推到手机（`push_detail.rs`），岛上审批卡不处理计划 | `PermissionRequest` 钩子拦住并挂起；岛上渲染 Markdown 计划，长文展开到侧边翼；按钮：批准 / 批准并自动接受编辑 / 写反馈退回；和审批卡共用排队与快捷键。Codex 先查计划模式能不能挂起 | Vibe Island、Nimbalyst | 高 / 中 |
+| 1.2 审批卡看全 | B100.2 | 命令完整，其他输入截到 600 字；Edit / Write 只显示路径；钩子超时 150 秒 | **先核查超时、断开、岛退出时绝不自动允许并补测试**；命令可展开、可复制；Edit / Write / `apply_patch` 显示文件名和 ±行数，展开看 diff 摘要 | Vibe Island、Crest、CodeIsland | 高 / 中 |
+| 1.3 按状态分组 | B100.3（依赖 A21） | 「刚完成没看」（`unseen.ts`）和灯色（`sessionLight.ts`）都有；没有全局跳转；完成提示在前台已不弹（B98） | 「等你 / 运行中 / 待审阅 / 完成」分组；全局快捷键跳到下一个等你的会话（复用 `focus.rs`）；前台会话不弹提醒，和 B98 规则统一 | Claude Agent View、cmux | 高 / 低 |
+| 1.4 上下文与进度 | B100.4 | 待办进度（`todo_list.rs`）和子代理（`AgentSubagents`）已有；statusline 只读额度，没读上下文 | Claude Code 从 statusline 或 JSONL usage 取上下文占用，Codex 从 rollout token 事件取；卡片加细进度条 | claude-hud | 中 / 低 |
+| 1.5 花费与预算 | B100.5 | 用量环只有额度百分比，没有花费 | ccusage 算法估 5 小时窗口和当天花费（内置可更新的价格表）；日 / 周预算告警复用 `quotaAlerts.ts`；New API、OpenRouter 余额作为额度来源，密钥存凭据库 | ccusage、Atoll | 中 / 低～中 |
+| 1.6 跑完之后 | B100.6 | `agent_status` 里没有 git / gh 检测 | 会话完成时查没推的提交、PR、CI；卡片出「开 PR」「看 CI」，没装 `gh`、非仓库、SSH 会话都不显示；「开 PR」默认只打开网页；查询要节流 | Conductor、Claude 桌面版 | 中 / 中 |
+| 1.7 更多家能作答 | B100.7 | 能在岛上作答的基本只有 Claude Code | 按 [agent-harnesses.md](../research/agent-harnesses.md) 逐家升级，先列各家现状表再按用户量排；Antigravity `PreToolUse` 能回 allow / deny / ask；TRAE 手动确认模式下只能可靠拒绝 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
+
+**建议顺序**：
+
+| 周 | 做什么 | 理由 |
+|---|---|---|
+| 第 1 周 | B100.3、B100.2 | 难度低、马上见效；超时自动允许是安全问题，最先核查 |
+| 第 2 周 | B100.1、B100.4 | 计划卡是这期主角 |
+| 第 3 周 | B100.6、B100.5 | 互不相干，可以两个会话并行 |
+| 第 4 周 | B100.7；回归页；两台机器全流程；D33 短片 | 收口 |
+
+阶段 2 的 MCP `ask_user` 卡片和 1.1、1.2 的卡片应共用一套组件，可以从第 3 周开始一起设计。
+
+**贯穿各项要注意**：岛窗口只加载核心文案，新卡片文案放核心文案里；新的钩子返回格式、localStorage 键、Tauri 命令写进 [contracts.md](contracts.md)；每张新卡片都要有回归页和 mock；新卡片单独成文件，不往快到 400 行的文件里加。
+
+**完成标准**：Claude Code、Codex 两家在 Windows 和 Mac 上走通「计划 → 审批 → 提问 → 完成 → 开 PR」全流程，不碰终端（Codex 计划确认做不了的在 B100.1 写明）；任何情况下审批超时都不会自动允许，有测试守着；回归页覆盖新卡片；出一条宣传短片（D33）。
 
 ### 阶段 2：开放接口（4 周）
 
