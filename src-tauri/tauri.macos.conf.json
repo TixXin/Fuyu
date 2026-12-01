@@ -14,10 +14,22 @@
         "mimeType": "application/vnd.fuyu.plugin+zip"
       },
       {
-        "ext": ["json"],
-        "contentTypes": ["public.json"],
+        "ext": ["fuyuaction"],
         "name": "Fuyu Action",
         "description": "Fuyu Action",
+        "role": "Viewer",
+        "rank": "Owner",
+        "mimeType": "application/vnd.fuyu.action+json",
+        "exportedType": {
+          "identifier": "com.tixxin.fuyu.action",
+          "conformsTo": ["public.json"]
+        }
+      },
+      {
+        "ext": ["json"],
+        "contentTypes": ["public.json"],
+        "name": "Fuyu Action (JSON)",
+        "description": "Fuyu Action (JSON)",
         "role": "Viewer",
         "rank": "Alternate"
       }

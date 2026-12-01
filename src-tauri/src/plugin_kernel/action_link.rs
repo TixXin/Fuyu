@@ -20,8 +20,8 @@ pub(crate) const MAX_IMPORT_LINK_LENGTH: usize = 8 * 1024;
 pub(crate) const MAX_ACTION_BYTES: usize = 64 * 1024;
 const MAX_INSTALL_LINK_LENGTH: usize = 512;
 const MAX_EXPORT_NAME_CHARS: usize = 120;
-const ACTION_MARKER: &str = ".fuyu-action";
-const ACTION_SUFFIX: &str = ".fuyu-action.json";
+const LEGACY_MARKER: &str = ".fuyu-action";
+const ACTION_SUFFIX: &str = ".fuyuaction";
 const SETTINGS_SECTION: &str = "actions";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 
@@ -61,7 +61,7 @@ pub(crate) fn init() {
         };
         let command = format!("\"{}\" \"%1\"", exe.display());
         if let Err(error) = crate::win32::url_protocol::register_open_with(".json", "Fuyu.ActionFile", "Fuyu Action", &command) {
-            eprintln!("could not offer Fuyu for .fuyu-action.json files: {error}");
+            eprintln!("could not offer Fuyu for older .fuyu-action.json files: {error}");
         }
     }
 }
@@ -124,7 +124,7 @@ pub(crate) fn decode_action_data(value: &str) -> Option<String> {
 
 pub(crate) fn is_action_file_name(name: &str) -> bool {
     let lower = name.to_lowercase();
-    lower.ends_with(".json") && lower.contains(ACTION_MARKER)
+    lower.ends_with(ACTION_SUFFIX) || (lower.ends_with(".json") && lower.contains(LEGACY_MARKER))
 }
 
 fn action_file(path: &Path) -> Option<PathBuf> {
@@ -230,7 +230,7 @@ pub(super) fn read_action_file(path: &Path) -> Result<ActionRequest, UserError> 
     if bytes.len() > MAX_ACTION_BYTES {
         return Err(UserError::new("actionFile.tooLarge", format!("{} is larger than 64 KB.", path.display())).arg("path", path.display().to_string()));
     }
-    let file_name = path.file_name().map_or_else(|| "action.fuyu-action.json".to_string(), |name| name.to_string_lossy().into_owned());
+    let file_name = path.file_name().map_or_else(|| "action.fuyuaction".to_string(), |name| name.to_string_lossy().into_owned());
     let text = String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string();
     Ok(ActionRequest::File { file_name, text })
 }
@@ -273,7 +273,7 @@ pub(crate) async fn take_pending_action_import() -> Result<Option<ActionRequest>
 #[tauri::command]
 pub(crate) fn save_action_file(file_name: String, content: String) -> Result<String, UserError> {
     if !is_export_name(&file_name) {
-        return Err(UserError::new("actionFile.badName", "Not a .fuyu-action.json file name."));
+        return Err(UserError::new("actionFile.badName", "Not a .fuyuaction file name."));
     }
     if !is_export_content(&content) {
         return Err(UserError::new("actionFile.badContent", "Not an action file."));

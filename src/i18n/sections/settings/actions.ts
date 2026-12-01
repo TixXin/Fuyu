@@ -208,7 +208,7 @@ export const zhCN: SettingsActionsText = {
   view: "查看",
   share: {
     importFile: "导入文件",
-    importHint: "别人发来的 .fuyu-action.json 可以拖到这一页，或点「导入文件」；fuyu://action 分享链接点开就会来到这里。",
+    importHint: "别人发来的 .fuyuaction 文件双击就能导入，也可以拖到这一页或点「导入文件」；fuyu://action 分享链接点开也会来到这里。",
     dropHere: "松开就导入这个动作",
     importedTitle: "导入的",
     imported: (title) => `已导入「${title}」。第一次运行时还会再问你一次。`,
@@ -407,7 +407,7 @@ export const en: SettingsActionsText = {
   view: "View",
   share: {
     importFile: "Import file",
-    importHint: "Drop a .fuyu-action.json someone sent you on this page, or use Import file. Opening a fuyu://action share link also brings you here.",
+    importHint: "Double-click a .fuyuaction file someone sent you, drop it on this page, or use Import file. Opening a fuyu://action share link also brings you here.",
     dropHere: "Drop to import this action",
     importedTitle: "Imported",
     imported: (title) => `Imported “${title}”. It still asks you the first time it runs.`,

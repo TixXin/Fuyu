@@ -49,7 +49,7 @@ export function ActionListView({
         <input
           ref={fileInput}
           type="file"
-          accept=".json,application/json"
+          accept=".fuyuaction,.json,application/json"
           hidden
           onChange={(event) => {
             onImportFiles([...(event.target.files ?? [])]);

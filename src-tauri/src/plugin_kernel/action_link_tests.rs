@@ -146,22 +146,29 @@ fn import_links_stop_at_8_kb_and_64_kb_unpacked() {
 #[test]
 fn finds_action_files_in_args_and_opened_urls() {
     let temp = TempDir::new("args");
-    let file = temp.0.join("用 GitHub 搜.fuyu-action.json");
+    let file = temp.0.join("用 GitHub 搜.fuyuaction");
+    let legacy = temp.0.join("用 GitHub 搜.fuyu-action.json");
     let copy = temp.0.join("search.Fuyu-Action (2).JSON");
     let plain = temp.0.join("package.json");
-    let folder = temp.0.join("folder.fuyu-action.json");
+    let folder = temp.0.join("folder.fuyuaction");
     fs::write(&file, DOC).unwrap();
+    fs::write(&legacy, DOC).unwrap();
     fs::write(&copy, DOC).unwrap();
     fs::write(&plain, "{}").unwrap();
     fs::create_dir_all(&folder).unwrap();
 
+    assert!(is_action_file_name("a.fuyuaction"));
+    assert!(is_action_file_name("a (1).FuyuAction"));
     assert!(is_action_file_name("a.fuyu-action.json"));
     assert!(is_action_file_name("a.fuyu-action (1).json"));
+    assert!(!is_action_file_name("a.fuyuaction.exe"));
     assert!(!is_action_file_name("a.fuyu-action.json.exe"));
     assert!(!is_action_file_name("a.json"));
-    assert_eq!(find_in_args(["package.json", "用 GitHub 搜.fuyu-action.json"], Some(&temp.0)), Some(ActionOpen::File(file.clone())));
+    assert!(!is_action_file_name("a.fuyu"));
+    assert_eq!(find_in_args(["package.json", "用 GitHub 搜.fuyuaction"], Some(&temp.0)), Some(ActionOpen::File(file.clone())));
+    assert_eq!(find_in_args(["用 GitHub 搜.fuyu-action.json"], Some(&temp.0)), Some(ActionOpen::File(legacy.clone())));
     assert_eq!(find_in_args([copy.as_os_str()], None), Some(ActionOpen::File(copy.clone())));
-    assert_eq!(find_in_args(["folder.fuyu-action.json", "missing.fuyu-action.json", "package.json"], Some(&temp.0)), None);
+    assert_eq!(find_in_args(["folder.fuyuaction", "missing.fuyuaction", "package.json"], Some(&temp.0)), None);
 
     let file_url = tauri::Url::from_file_path(&file).unwrap();
     let plain_url = tauri::Url::from_file_path(&plain).unwrap();
@@ -182,8 +189,8 @@ fn finds_action_files_in_args_and_opened_urls() {
 #[test]
 fn turns_pending_opens_into_requests() {
     let temp = TempDir::new("read");
-    let file = temp.0.join("a.fuyu-action.json");
-    let big = temp.0.join("big.fuyu-action.json");
+    let file = temp.0.join("a.fuyuaction");
+    let big = temp.0.join("big.fuyuaction");
     fs::write(&file, format!("\u{feff}{DOC}")).unwrap();
     fs::write(&big, vec![b' '; MAX_ACTION_BYTES + 1]).unwrap();
 
@@ -191,35 +198,36 @@ fn turns_pending_opens_into_requests() {
     store_pending(ActionOpen::File(file.clone()));
     let request = request_of(take_pending().unwrap()).unwrap();
     assert_eq!(take_pending(), None);
-    assert_eq!(request, ActionRequest::File { file_name: "a.fuyu-action.json".into(), text: DOC.into() });
+    assert_eq!(request, ActionRequest::File { file_name: "a.fuyuaction".into(), text: DOC.into() });
     assert_eq!(
         serde_json::to_value(&request).unwrap(),
-        serde_json::json!({ "kind": "file", "fileName": "a.fuyu-action.json", "text": DOC })
+        serde_json::json!({ "kind": "file", "fileName": "a.fuyuaction", "text": DOC })
     );
     assert_eq!(serde_json::to_value(request_of(ActionOpen::Install("@a/b".into())).unwrap()).unwrap(), serde_json::json!({ "kind": "install", "id": "@a/b" }));
     assert_eq!(serde_json::to_value(request_of(ActionOpen::Link("{}".into())).unwrap()).unwrap(), serde_json::json!({ "kind": "link", "text": "{}" }));
     assert_eq!(request_of(ActionOpen::File(big)).unwrap_err().code(), "actionFile.tooLarge");
-    assert_eq!(request_of(ActionOpen::File(temp.0.join("gone.fuyu-action.json"))).unwrap_err().code(), "file.read");
+    assert_eq!(request_of(ActionOpen::File(temp.0.join("gone.fuyuaction"))).unwrap_err().code(), "file.read");
 }
 
 #[test]
 fn checks_export_names_and_contents() {
-    for name in ["用 GitHub 搜.fuyu-action.json", "summarize-to-todo.fuyu-action.json", "a.fuyu-action.json"] {
+    for name in ["用 GitHub 搜.fuyuaction", "summarize-to-todo.fuyuaction", "a.fuyuaction"] {
         assert!(is_export_name(name), "{name}");
     }
     for name in [
-        ".fuyu-action.json",
+        ".fuyuaction",
         "a.json",
-        "a.fuyu-action.json.exe",
-        "../a.fuyu-action.json",
-        r"..\a.fuyu-action.json",
-        "a/b.fuyu-action.json",
-        "a:b.fuyu-action.json",
-        ".hidden.fuyu-action.json",
-        "a..b.fuyu-action.json",
-        "trailing .fuyu-action.json",
-        "a\nb.fuyu-action.json",
-        &format!("{}.fuyu-action.json", "长".repeat(110)),
+        "a.fuyu-action.json",
+        "a.fuyuaction.exe",
+        "../a.fuyuaction",
+        r"..\a.fuyuaction",
+        "a/b.fuyuaction",
+        "a:b.fuyuaction",
+        ".hidden.fuyuaction",
+        "a..b.fuyuaction",
+        "trailing .fuyuaction",
+        "a\nb.fuyuaction",
+        &format!("{}.fuyuaction", "长".repeat(110)),
     ] {
         assert!(!is_export_name(name), "{name}");
     }

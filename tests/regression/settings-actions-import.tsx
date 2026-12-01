@@ -153,10 +153,10 @@ try {
   check(document.activeElement === linkDialog.querySelector("[data-action='cancel']"), "Cancel has the focus, so Enter does not import by accident");
 
   const accept = stage("accept");
-  pending = { kind: "file", fileName: "friend.fuyu-action.json", text: JSON.stringify(lookup("local/friend02", "Friend's other lookup")) };
+  pending = { kind: "file", fileName: "friend.fuyuaction", text: JSON.stringify(lookup("local/friend02", "Friend's other lookup")) };
   await accept.render();
   await until(() => accept.element.querySelector("[data-action='import']"), "the import button");
-  check(dialog(accept.element)?.textContent?.includes("friend.fuyu-action.json"), "File: the dialog names the file");
+  check(dialog(accept.element)?.textContent?.includes("friend.fuyuaction"), "File: the dialog names the file");
   await click(accept.element.querySelector("[data-action='import']"));
   await until(() => !dialog(accept.element) && accept.element.querySelector("[data-action-id='local/friend02'] [data-unreviewed]"), "the imported row");
   check(saves[saves.length - 1]?.doc.id === "local/friend02" && saves[saves.length - 1]?.from === "file", "Import saves the action with where it came from");
@@ -181,7 +181,7 @@ try {
   check(!drop.element.querySelector("[data-action='import']") && drop.element.querySelector(".actions-dropzone")?.getAttribute("data-dragging") === "false", "and cannot be imported");
 
   const narrow = stage("narrow", true);
-  pending = { kind: "file", fileName: "a-file-with-a-rather-long-name-for-a-narrow-window.fuyu-action.json", text: JSON.stringify(lookup("local/friend03", "A lookup with a long title that has to wrap")) };
+  pending = { kind: "file", fileName: "a-file-with-a-rather-long-name-for-a-narrow-window.fuyuaction", text: JSON.stringify(lookup("local/friend03", "A lookup with a long title that has to wrap")) };
   await narrow.render();
   await until(() => dialog(narrow.element), "the narrow dialog");
   check(overflowing(narrow.element).length === 0, "Narrow window: the dialog's title, source and buttons stay inside");
@@ -192,7 +192,7 @@ try {
   await click(share.element.querySelector("[data-action-id='local/ghsearch'] [data-action='export']"));
   await until(() => invoked.some((call) => call.command === "save_action_file"), "the export");
   const saved = invoked.find((call) => call.command === "save_action_file")!.args;
-  check(String(saved.fileName).endsWith(".fuyu-action.json") && JSON.parse(String(saved.content)).id === "local/ghsearch", "Export file writes the action as .fuyu-action.json");
+  check(String(saved.fileName).endsWith(".fuyuaction") && JSON.parse(String(saved.content)).id === "local/ghsearch", "Export file writes the action as .fuyuaction");
   await click(share.element.querySelector("[data-action-id='local/ghsearch'] [data-action='link']"));
   await until(() => copied.length === 1, "the copied link");
   check(copied[0].startsWith(SHARE_LINK_PREFIX), "Copy link puts a fuyu://action/import link on the clipboard");

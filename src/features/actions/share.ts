@@ -1,7 +1,7 @@
 export const SHARE_LINK_LIMIT = 8 * 1024;
 export const SHARE_LINK_PREFIX = "fuyu://action/import?d=";
 const NAME_LIMIT = 60;
-const SUFFIX = ".fuyu-action.json";
+const SUFFIX = ".fuyuaction";
 
 export function actionFileText(doc: unknown) {
   return `${JSON.stringify(doc, null, 2)}\n`;

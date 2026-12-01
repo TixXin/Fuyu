@@ -15,7 +15,7 @@ export type ImportOffer =
 
 export const isActionFileName = (name: string) => {
   const lower = name.toLowerCase();
-  return lower.endsWith(".json") && lower.includes(".fuyu-action");
+  return lower.endsWith(".fuyuaction") || (lower.endsWith(".json") && lower.includes(".fuyu-action"));
 };
 
 export function importOfferOf(request: ActionRequest, entries: readonly ActionEntry[]): ImportOffer {

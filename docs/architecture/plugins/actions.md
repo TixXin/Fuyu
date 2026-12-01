@@ -31,7 +31,7 @@
 
 ## 三、核心决定
 
-1. **动作是一个 JSON 文件**，后缀 `.fuyu-action.json`。跟插件清单、主题文件一样用 JSON；用户在设置里的编辑器里点出来，不用手写。
+1. **动作是一个 JSON 文件**，后缀 `.fuyu-action.json`（导出给别人的文件改用单段后缀 `.fuyuaction`，内容不变，见第二十节）。跟插件清单、主题文件一样用 JSON；用户在设置里的编辑器里点出来，不用手写。
 2. **步骤类型是固定的一张表**（见第五节），没有能执行任意代码的步骤。拼接数据只靠 `{{变量}}` 模板，没有表达式语言。
 3. **由一个内置插件 `actions` 执行**，跑在宿主（Node）里。每种步骤都转发给已有的服务（`commands/v1`、`translator/v1`、`todos/v1`、`clipboard/v1`、`ctx.http`），不另造能力。
 4. **作者不写权限，校验器从步骤推出来。** 插件的代码没法完全静态分析，所以要作者自己声明 `network`；动作的内容是完全已知的，推出来的结果不会和实际行为对不上。为此规定：网址的协议和域名必须写死，模板只能出现在路径和查询参数里。
@@ -274,7 +274,7 @@
 
 ## 十一、分享（和阶段 4.2 衔接）
 
-- **文件**：导出就是 `.fuyu-action.json` 本身，双击或拖进设置页导入。
+- **文件**：导出成 `.fuyuaction`（内容就是动作文件本身），双击或拖进设置页导入。
 - **市场链接**：`fuyu://action/install/@<用户>/<名字>`，复用 `market_link.rs` 的解析和「唤起岛 → 打开确认框」流程。
 - **本地分享链接**：`fuyu://action/import?d=<base64url(gzip(JSON))>`，长度上限从 512 提到 8 KB，只给动作用。
 - 不是从市场来的动作，导入确认上写明「这个动作没有经过浮屿市场的审核」，样式同手动安装 `.fuyu`（[清单和安装包](../../plugins/package.md#三种装法)），之后标「未经审核」。
@@ -290,7 +290,7 @@
 
 ## 十三、对外契约（实现时写进 [contracts.md](../contracts.md)）
 
-- 动作文件格式 `format: 1` 和后缀 `.fuyu-action.json`
+- 动作文件格式 `format: 1` 和后缀 `.fuyu-action.json`；导出文件的后缀 `.fuyuaction`
 - `fuyu://action/install/…`、`fuyu://action/import?d=…` 两种链接
 - `index.v3.json` 的 `actions` 字段、`revoked.v3.json` 的 `actions` 字段
 - 内置插件 id `actions`、它的数据目录 `actions/`
@@ -474,14 +474,20 @@
 ### 进来的三条路
 
 - **链接**：`fuyu://action/install/@<用户>/<名字>` 复用 `market_link` 的名字规则；`fuyu://action/import?d=…` 由 Rust 解码（base64url → gunzip，解压最多读 64 KB + 1 字节，防压缩炸弹），只把 JSON 对象原文交给页面。格式校验仍由页面用 `checkActionText` 做，和保存时同一条路。
-- **文件**：名字以 `.json` 结尾、含 `.fuyu-action` 的都认，浏览器重名下载出来的 `x.fuyu-action (1).json` 也认。
+- **文件**：名字以 `.fuyuaction` 结尾的都认，`x (1).fuyuaction` 这样的重名下载也认；最初导出的 `.fuyu-action.json` 也还认（以 `.json` 结尾、含 `.fuyu-action`）。
 - **拖进来、点「导入文件」**：设置「动作」页整页都能放，读文件前 64 KB + 1 字节，超了由校验器报「大于 64 KB」。
 
 三条路都汇到同一个确认框。Rust 只存最近一个请求；设置窗口没开时先唤起岛、把焦点请求设成 `actions`、开设置窗口，页面加载时自己来取，开着时再靠事件 `action-import-requested` 提醒它取。
 
-### 为什么不能「双击就进浮屿」
+### 双击就进浮屿：`.fuyuaction`
 
-`.fuyu-action.json` 的最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON。所以浮屿只把自己登记成 `.json` 的「打开方式」候选（Windows 的 `OpenWithProgids`，Mac 的 `LSHandlerRank: Alternate`），不改默认程序。用户的 `.json` 没有默认程序时，双击会弹「选择打开方式」，浮屿在列表里；有默认程序（VS Code、记事本）时用右键「打开方式」或拖进设置页。要真正双击就进浮屿，只能另加一个单段后缀（比如 `.fuyuaction`），那是改文件格式，等用户定。
+最初导出的是 `.fuyu-action.json`，最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON，只能把浮屿登记成 `.json` 的「打开方式」候选，双击打不进浮屿。用户因此定了单段后缀 `.fuyuaction`（2026-12-01）：
+
+- 导出只写 `.fuyuaction`，内容和以前一样是两格缩进的动作 JSON。插件数据目录里存动作用的文件名、市场仓库里的路径不变，仍是 `.fuyu-action.json`。
+- 关联写在 `tauri.conf.json` 的 `bundle.fileAssociations`：Windows 安装包注册 `.fuyuaction`（卸载时删）；Mac 的 `Info.plist` 导出 UTI `com.tixxin.fuyu.action`，遵从 `public.json`（访达的快速查看按 JSON 显示），浮屿是它的 `Owner`。`tauri.macos.conf.json` 的 `fileAssociations` 会整个替换基础配置的数组，所以 `.fuyu`、`.fuyuaction` 两条在那里各写一遍。MSIX 清单的 `fuyuaction` 关联同时列 `.fuyuaction` 和 `.json`。
+- 双击时浮屿没在运行：文件路径是启动参数（Mac 是 `RunEvent::Opened`），岛起来 1.5 秒后打开设置页；已经在运行：Windows 经单实例插件把参数转给正在运行的浮屿，Mac 由系统发 `Opened` 给它。两种都汇到同一个确认框。
+- 旧文件照样能导入：「打开方式」候选（Windows 的 `OpenWithProgids`，Mac 的 `public.json` `Alternate`）和拖进设置页都还在，文件名规则两种都认。
+- 开发 lane（`pnpm tauri dev`）不写注册表，也没有安装包，在开发版里双击不会进来，只能拖。
 
 ### 导入确认和「未经审核」
 
@@ -492,5 +498,5 @@
 
 ### 导出
 
-- 「导出文件」把动作写成两格缩进的 JSON 存进下载文件夹，文件名取标题（去掉 `\ / : * ? " < > |` 和控制字符，最多 60 个字），标题不能用时取 id 的最后一段，然后在文件管理器里选中它。
+- 「导出文件」把动作写成两格缩进的 JSON，以 `.fuyuaction` 存进下载文件夹，文件名取标题（去掉 `\ / : * ? " < > |` 和控制字符，最多 60 个字），标题不能用时取 id 的最后一段，然后在文件管理器里选中它。
 - 「复制链接」把紧凑 JSON 经浏览器的 `CompressionStream("gzip")` 压缩、base64url 编码，超过 8 KB 不给链接，提示改用文件。

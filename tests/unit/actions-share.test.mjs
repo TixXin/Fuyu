@@ -32,15 +32,15 @@ test("an action too big for an 8 KB link gets no link instead of one the app wou
   assert.ok(fits && fits.length <= SHARE_LINK_LIMIT, "text that packs well still fits");
 });
 
-test("exported files are named after the title and keep to names the app accepts and Windows can store", () => {
-  const accepted = (name) => name.endsWith(".fuyu-action.json") && !/[\\/:*?"<>|\u0000-\u001f]/.test(name) && !name.startsWith(".") && !name.includes("..") && [...name].length <= 120;
+test("exported files are .fuyuaction named after the title, and keep to names the app accepts and Windows can store", () => {
+  const accepted = (name) => name.endsWith(".fuyuaction") && !/[\\/:*?"<>|\u0000-\u001f]/.test(name) && !name.startsWith(".") && !name.includes("..") && [...name].length <= 120;
   const cases = [
-    ["用 GitHub 搜", "用 GitHub 搜.fuyu-action.json"],
-    ['a/b:c*?"<>|d', "a b c d.fuyu-action.json"],
-    ["..hidden..", "hidden.fuyu-action.json"],
-    ["   ", "k3m9x2qa.fuyu-action.json"],
-    ["...", "k3m9x2qa.fuyu-action.json"],
-    ["line\nbreak", "line break.fuyu-action.json"],
+    ["用 GitHub 搜", "用 GitHub 搜.fuyuaction"],
+    ['a/b:c*?"<>|d', "a b c d.fuyuaction"],
+    ["..hidden..", "hidden.fuyuaction"],
+    ["   ", "k3m9x2qa.fuyuaction"],
+    ["...", "k3m9x2qa.fuyuaction"],
+    ["line\nbreak", "line break.fuyuaction"],
   ];
   for (const [title, expected] of cases) {
     assert.equal(exportFileName(title, DOC.id), expected);
@@ -48,7 +48,7 @@ test("exported files are named after the title and keep to names the app accepts
   }
   const long = exportFileName("长".repeat(200), DOC.id);
   assert.ok(accepted(long) && long.startsWith("长".repeat(60) + "."), long);
-  assert.equal(exportFileName("", "@someone/shout"), "shout.fuyu-action.json");
+  assert.equal(exportFileName("", "@someone/shout"), "shout.fuyuaction");
   assert.deepEqual(JSON.parse(actionFileText(DOC)), DOC);
   assert.ok(actionFileText(DOC).endsWith("}\n"));
 });
@@ -75,6 +75,8 @@ test("the import confirmation is built from the validator: what it does, whether
   assert.equal(importOfferOf({ kind: "file", fileName: "a.json", text: "not json" }, []).check.ok, false);
 
   assert.deepEqual(importOfferOf({ kind: "install", id: "@someone/shout" }, []), { kind: "install", id: "@someone/shout" });
-  assert.ok(isActionFileName("Search.Fuyu-Action (2).JSON"));
+  assert.ok(isActionFileName("Search (2).FuyuAction"));
+  assert.ok(isActionFileName("Search.Fuyu-Action (2).JSON"), "files exported before .fuyuaction still import");
   assert.ok(!isActionFileName("package.json"));
+  assert.ok(!isActionFileName("a.fuyuaction.exe"));
 });

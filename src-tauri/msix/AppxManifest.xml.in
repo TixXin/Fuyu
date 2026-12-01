@@ -44,6 +44,7 @@
           <uap:FileTypeAssociation Name="fuyuaction">
             <uap:DisplayName>ms-resource:ActionFile</uap:DisplayName>
             <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/vnd.fuyu.action+json">.fuyuaction</uap:FileType>
               <uap:FileType ContentType="application/json">.json</uap:FileType>
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
