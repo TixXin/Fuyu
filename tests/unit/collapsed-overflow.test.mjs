@@ -189,9 +189,19 @@ test("a freshly remounted async item keeps its previous width during hydration i
   assert.deepEqual(neverShown, { width: 0, hydrating: false, retryIn: null });
 });
 
-test("widest pill width stays in unscaled bar units even when collapsedScale is above 1", () => {
-  assert.equal(pillWidestWidth(380, 380, 380 * 1.4), 520);
-  assert.equal(pillWidestWidth(260, 260, 260 * 1.4), 520);
-  assert.equal(pillWidestWidth(340, 340, 340 * 0.89), 520);
-  assert.equal(pillWidestWidth(340, 340, 0), 520);
+test("widest pill width is the room left up to the bar's cap, in unscaled bar units", () => {
+  assert.equal(pillWidestWidth(380, 380), 520);
+  assert.equal(pillWidestWidth(260, 260), 520);
+  assert.equal(pillWidestWidth(380, 380, 520), 520);
+  assert.equal(pillWidestWidth(336, 340, 520), 516);
+  assert.equal(pillWidestWidth(600, 600, 520), 600);
+});
+
+test("a bar widened past 520 counts the widened cap before items go behind +N", () => {
+  assert.equal(pillWidestWidth(880, 880, 940), 940);
+  assert.equal(pillWidestWidth(520, 520, 940), 940);
+  const capacity = pillWidestWidth(520, 520, 940);
+  const fit = fitPill([120, 120, 120, 120, 120, 120, 120], capacity, 8, 40);
+  assert.equal(fit.chip, false);
+  assert.ok(fitPill([120, 120, 120, 120, 120, 120, 120], 520, 8, 40).chip);
 });

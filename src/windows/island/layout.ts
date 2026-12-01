@@ -1,7 +1,6 @@
 import { clamp } from "../../utils/number.ts";
 import { getCollapsedTextUnits } from "../../utils/text.ts";
-import { MAX_TOP_FILLET_RADIUS } from "../../lib/settings/settingsLimits.ts";
-import { maxPanelHeightFor, maxPanelWidthFor, STAGE_WINDOW_WIDTH } from "../../lib/settings/panelRoom.ts";
+import { maxIslandWidthFor, maxPanelHeightFor, maxPanelWidthFor, STAGE_WINDOW_WIDTH } from "../../lib/settings/panelRoom.ts";
 
 export const MIN_COLLAPSED_ISLAND_WIDTH = 280;
 export const MIN_BARE_COLLAPSED_WIDTH = 72;
@@ -28,9 +27,19 @@ export function grownCollapsedHeight(height: number) {
   return Number.isFinite(height) ? clamp(Math.ceil(height), COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT) : COLLAPSED_ISLAND_HEIGHT;
 }
 
-export function maxCollapsedIslandWidth(scale: number) {
-  const stage = scale > 0 ? Math.floor((STAGE_WINDOW_WIDTH - 4) / scale) - 2 * MAX_TOP_FILLET_RADIUS : MAX_FITTED_COLLAPSED_WIDTH;
-  return Math.min(MAX_FITTED_COLLAPSED_WIDTH, stage);
+export type CollapsedRoom = { widthExtra?: number; onTaskbar?: boolean; roomWidth?: number };
+
+export function maxCollapsedBarWidth(scale: number, { onTaskbar = false, roomWidth }: CollapsedRoom = {}) {
+  return onTaskbar ? Math.min(MAX_FITTED_COLLAPSED_WIDTH, maxIslandWidthFor(scale, STAGE_WINDOW_WIDTH)) : maxIslandWidthFor(scale, roomWidth);
+}
+
+export function maxCollapsedIslandWidth(scale: number, room: CollapsedRoom = {}) {
+  const reach = Math.max(MAX_FITTED_COLLAPSED_WIDTH, MAX_COLLAPSED_ISLAND_WIDTH + Math.round(room.widthExtra ?? 0));
+  return Math.min(reach, maxCollapsedBarWidth(scale, room));
+}
+
+export function maxCollapsedWidthExtra(scale: number, room: CollapsedRoom = {}) {
+  return maxCollapsedBarWidth(scale, room) - MAX_COLLAPSED_ISLAND_WIDTH;
 }
 
 export function panelIslandWidth(panelWidth: number, scale: number) {

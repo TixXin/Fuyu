@@ -340,6 +340,26 @@ fn a_wide_plugin_page_fits_the_island_window_at_any_scale() {
 }
 
 #[test]
+fn the_collapsed_bar_widens_up_to_the_monitor_and_its_stage_still_fits() {
+    assert_eq!(max_collapsed_width(1.0, STAGE_WINDOW_WIDTH), 792.0);
+    assert_eq!(max_collapsed_width(1.4, STAGE_WINDOW_WIDTH), 558.0);
+    assert_eq!(max_collapsed_width(0.89, 1920.0), 2128.0);
+    assert_eq!(max_collapsed_width(1.0, 2560.0), 2532.0);
+    for (scale, room) in [(0.75, 1280.0), (0.89, 1920.0), (1.0, 1366.0), (1.25, 2560.0), (1.4, 3840.0), (1.4, 820.0)] {
+        let widest = max_collapsed_width(scale, room);
+        assert!(widest >= MAX_ADJUSTED_COLLAPSED_WIDTH, "scale {scale}, room {room}: {widest}");
+        let bar = IslandWindowState {
+            mode: IslandMode::Collapsed,
+            collapsed_scale: scale,
+            collapsed_width: widest,
+            ..IslandWindowState::default()
+        };
+        let stage = stage_width_for(bar);
+        assert!(stage <= room.max(STAGE_WINDOW_WIDTH), "scale {scale}, room {room}: stage {stage}");
+    }
+}
+
+#[test]
 fn stored_position_without_an_edge_reads_as_before() {
     let old: IslandPosition = serde_json::from_str(r#"{"x":420,"y":180}"#).unwrap();
     assert_eq!(old, IslandPosition::at(420, 180));

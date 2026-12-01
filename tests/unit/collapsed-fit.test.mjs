@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCollapsedFit, fitFloor, holdFitWidth } from "../../src/windows/island/collapsedFitStore.ts";
 import { collapsedWidth } from "../../src/windows/island/collapsedWidth.ts";
-import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth } from "../../src/windows/island/layout.ts";
+import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth, maxCollapsedWidthExtra } from "../../src/windows/island/layout.ts";
+import { MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA } from "../../src/lib/settings/settingsLimits.ts";
+import { normalizeSettings } from "../../src/lib/settings/settings.ts";
 
 test("a reading that changes every second settles on one width instead of following each value", () => {
   let held;
@@ -83,4 +85,48 @@ test("the shared cap matches the native clamp and never exceeds what the stage w
     const cap = maxCollapsedIslandWidth(scale);
     assert.ok(cap <= MAX_FITTED_COLLAPSED_WIDTH && cap * scale <= 820, `scale ${scale}: ${cap}`);
   }
+});
+
+const stageFor = (width, scale) => Math.ceil((width + 24) * scale + 4);
+
+test("without widening the bar, plugin items still stop at 520 even on a wide display", () => {
+  for (const widthExtra of [MIN_COLLAPSED_WIDTH_EXTRA, 0, 60, 180]) {
+    for (const roomWidth of [1366, 1920, 3840]) {
+      assert.equal(maxCollapsedIslandWidth(0.89, { widthExtra, roomWidth }), MAX_FITTED_COLLAPSED_WIDTH, `+${widthExtra} on ${roomWidth}`);
+    }
+  }
+});
+
+test("a widened bar lets plugin items grow into it, up to what the display fits", () => {
+  const cap = maxCollapsedIslandWidth(1, { widthExtra: 600, roomWidth: 1920 });
+  assert.equal(cap, MAX_COLLAPSED_ISLAND_WIDTH + 600);
+  assert.equal(collapsedWidth({ ...base, viewportWidth: 1920, widthExtra: 600, fitWidth: 900, cap }), cap);
+  const plain = collapsedWidth({ ...base, viewportWidth: 1920, widthExtra: 600, cap });
+  const grown = collapsedWidth({ ...base, viewportWidth: 1920, widthExtra: 600, fitWidth: 40, cap });
+  assert.ok(Math.abs(grown - (plain + 40)) <= 4 && grown < cap, `${plain} + 40 ≈ ${grown} < ${cap}`);
+  for (const [scale, roomWidth] of [[0.75, 1280], [0.89, 1920], [1, 1366], [1.25, 2560], [1.4, 3840], [1.4, 820]]) {
+    const widest = maxCollapsedIslandWidth(scale, { widthExtra: MAX_COLLAPSED_WIDTH_EXTRA, roomWidth });
+    assert.ok(widest > MAX_FITTED_COLLAPSED_WIDTH && stageFor(widest, scale) <= roomWidth, `scale ${scale} on ${roomWidth}: ${widest}`);
+    assert.equal(MAX_COLLAPSED_ISLAND_WIDTH + maxCollapsedWidthExtra(scale, { roomWidth }), widest);
+    assert.equal(collapsedWidth({ ...base, viewportWidth: roomWidth, widthExtra: MAX_COLLAPSED_WIDTH_EXTRA, fitWidth: 400, cap: widest }) <= widest, true);
+  }
+});
+
+test("the cap matches the native clamp: 0.89 on a 1920 display reaches 2128, like max_collapsed_width", () => {
+  assert.equal(maxCollapsedIslandWidth(0.89, { widthExtra: 5000, roomWidth: 1920 }), 2128);
+  assert.equal(maxCollapsedIslandWidth(1, { widthExtra: 5000, roomWidth: 2560 }), 2532);
+});
+
+test("on the taskbar the bar keeps the old 520 limit whatever the setting says", () => {
+  for (const widthExtra of [0, 180, 600, 5000]) {
+    assert.equal(maxCollapsedIslandWidth(0.89, { widthExtra, onTaskbar: true, roomWidth: 3840 }), MAX_FITTED_COLLAPSED_WIDTH);
+  }
+  assert.equal(maxCollapsedWidthExtra(0.89, { onTaskbar: true, roomWidth: 3840 }), MAX_FITTED_COLLAPSED_WIDTH - MAX_COLLAPSED_ISLAND_WIDTH);
+});
+
+test("a wide setting saved on a big display is kept as is; a smaller display only clamps what is drawn", () => {
+  assert.equal(normalizeSettings({ collapsedWidthExtra: 1500 }).collapsedWidthExtra, 1500);
+  assert.equal(normalizeSettings({ collapsedWidthExtra: 99999 }).collapsedWidthExtra, MAX_COLLAPSED_WIDTH_EXTRA);
+  const small = maxCollapsedIslandWidth(1, { widthExtra: 1500, roomWidth: 1280 });
+  assert.ok(small < MAX_COLLAPSED_ISLAND_WIDTH + 1500 && stageFor(small, 1) <= 1280, String(small));
 });

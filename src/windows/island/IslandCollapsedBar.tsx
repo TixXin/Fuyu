@@ -43,6 +43,7 @@ type IslandCollapsedBarProps = {
   overflowMore?: boolean;
   notchWingMax?: number;
   notchText?: boolean;
+  barCap?: number;
 };
 
 const NO_SLOTS: CollapsedSlots = {};
@@ -97,6 +98,7 @@ export function IslandCollapsedBar({
   overflowMore = true,
   notchWingMax = MAX_NOTCH_WING,
   notchText = false,
+  barCap,
 }: IslandCollapsedBarProps) {
   const t = useTranslation();
   const notch = useIslandNotch();
@@ -175,7 +177,7 @@ export function IslandCollapsedBar({
     !isExpanded && !isTucked,
     [...leftUnits, ...rightUnits],
     barRef,
-    { auto: overflowMore, keepChip: pinned.size > 0, hasText: Boolean(notice || activeAlert || line || (showCollapsedText && showTitle)) },
+    { auto: overflowMore, keepChip: pinned.size > 0, hasText: Boolean(notice || activeAlert || line || (showCollapsedText && showTitle)), cap: barCap },
   );
   const overflow = notch !== null ? notchOverflow : pillOverflow;
   const overflowKey = [...overflow.shelved].join("\n");

@@ -17,9 +17,13 @@ export function screenRoom() {
   };
 }
 
-export function maxPanelWidthFor(scale: number, roomWidth = screenRoom().width) {
+export function maxIslandWidthFor(scale: number, roomWidth = screenRoom().width) {
   const safeScale = positive(scale, 1);
-  return Math.max(MIN_PANEL_ROOM_WIDTH, Math.floor((Math.max(roomWidth, STAGE_WINDOW_WIDTH) - 4) / safeScale) - 2 * MAX_TOP_FILLET_RADIUS);
+  return Math.floor((Math.max(roomWidth, STAGE_WINDOW_WIDTH) - 4) / safeScale) - 2 * MAX_TOP_FILLET_RADIUS;
+}
+
+export function maxPanelWidthFor(scale: number, roomWidth = screenRoom().width) {
+  return Math.max(MIN_PANEL_ROOM_WIDTH, maxIslandWidthFor(scale, roomWidth));
 }
 
 export function maxPanelHeightFor(scale: number, roomHeight = screenRoom().height) {

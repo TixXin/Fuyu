@@ -54,7 +54,7 @@ export type SettingsPluginPageText = {
     stale: string;
     expanded: string;
     unmeasured: string;
-    cap: (max: number) => string;
+    cap: string;
     width: (px: number) => string;
     state: { clipped: (px: number) => string; hidden: string; panel: string; idle: string; off: string; unmeasured: string };
     side: { left: string; right: string };
@@ -302,7 +302,7 @@ export const zhCN: SettingsPluginPageText = {
     stale: "岛现在展开着，图上是它上次收起时量到的。",
     expanded: "岛现在展开着，收起后这里会画出每一项的位置和宽度。",
     unmeasured: "还没从岛那里拿到数据，下面只列出要用收起条的插件。",
-    cap: (max) => `收起条最宽 ${max} px。浮屿自己的内容先占位置，剩下的不够时，插件项的右端会被裁掉。可以把不常看的拿下来，或者在插件自己的设置里让它显示得短一些。`,
+    cap: "收起条已经撑到现在允许的最宽。浮屿自己的内容先占位置，剩下的不够时，插件项的右端会被裁掉。可以拖收起条的左右边缘，或者在「外观 → 位置与尺寸」调大「折叠岛屿宽度」，把它拉长到显示器放得下为止；也可以把不常看的拿下来，或者在插件自己的设置里让它显示得短一些。",
     width: (px) => `${px} px`,
     state: {
       clipped: (px) => `放不下，右端被裁掉 ${px} px`,
@@ -575,7 +575,7 @@ export const en: SettingsPluginPageText = {
     stale: "The island is open, so this is what it measured when it was last collapsed.",
     expanded: "The island is open. Once it collapses, each item's position and width are drawn here.",
     unmeasured: "The island hasn't answered yet, so this only lists the plugins that use the collapsed bar.",
-    cap: (max) => `The collapsed bar is at most ${max} px wide. Fuyu's own content takes its room first; when the rest isn't enough, plugin items are cut off on the right. Take off the ones you rarely read, or make a plugin show less in its own settings.`,
+    cap: "The collapsed bar is already as wide as it may grow right now. Fuyu's own content takes its room first; when the rest isn't enough, plugin items are cut off on the right. Drag the bar's sides, or raise Collapsed island width in Appearance → Position and size, to stretch it as far as your display fits. You can also take off the ones you rarely read, or make a plugin show less in its own settings.",
     width: (px) => `${px} px`,
     state: {
       clipped: (px) => `Doesn't fit: ${px} px cut off on the right`,

@@ -214,9 +214,9 @@ declare module "cordis" {
        * An `island.collapsed/v1` item widens the collapsed island by the width it actually renders at, so
        * readings that change need no `width`. `width` (pixels, or a function of the bar's context) is a floor,
        * used until the item is measured. The island grows at once and shrinks only when the item is 32px
-       * narrower, so a reading that changes every second does not resize the window back and forth. The bar is
-       * at most 520px wide; past that the island's own text gives way first, then the item is faded out at its
-       * right edge. Do not stretch the item with `width: 100%` or `flex: 1`: it is measured at its max-content
+       * narrower, so a reading that changes every second does not resize the window back and forth. The bar grows
+       * to at most 520px, or to the width the user stretched it to (up to what their display fits); past that
+       * the island's own text gives way first, then the item is faded out at its right edge. Do not stretch the item with `width: 100%` or `flex: 1`: it is measured at its max-content
        * width.
        *
        * `island.widget/v1` is a block for the panels users build on the island. An item lists the `sizes` it can

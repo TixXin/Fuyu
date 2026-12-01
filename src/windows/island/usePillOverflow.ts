@@ -19,7 +19,7 @@ function naturalWidth(element: Element) {
   return widest;
 }
 
-function measureBar(bar: HTMLElement) {
+function measureBar(bar: HTMLElement, cap: number | undefined) {
   const style = getComputedStyle(bar);
   const gap = px(style.columnGap);
   const children = [...bar.children].filter(inFlow);
@@ -33,7 +33,7 @@ function measureBar(bar: HTMLElement) {
   return {
     gap,
     width: bar.clientWidth,
-    widest: pillWidestWidth(bar.clientWidth, bar.offsetWidth, bar.getBoundingClientRect().width),
+    widest: pillWidestWidth(bar.clientWidth, bar.offsetWidth, cap),
     need: base + cost(flexBoxes(rest)) + cost(rest.filter(isMoreChip)),
     reserved: base + cost(flexBoxes(rest.filter((child) => !child.hasAttribute(BAR_UNIT) && !isMoreChip(child)))),
   };
@@ -41,7 +41,7 @@ function measureBar(bar: HTMLElement) {
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
 
-export function usePillOverflow(enabled: boolean, active: boolean, units: readonly OverflowUnit[], barRef: RefObject<HTMLElement | null>, { auto, keepChip, hasText = false }: { auto: boolean; keepChip: boolean; hasText?: boolean }): CollapsedOverflowState {
+export function usePillOverflow(enabled: boolean, active: boolean, units: readonly OverflowUnit[], barRef: RefObject<HTMLElement | null>, { auto, keepChip, hasText = false, cap }: { auto: boolean; keepChip: boolean; hasText?: boolean; cap?: number }): CollapsedOverflowState {
   const [state, setState] = useState(NONE);
   const widthsRef = useRef(new Map<string, number>());
   const trackerRef = useRef<UnitWidthTracker | null>(null);
@@ -75,7 +75,7 @@ export function usePillOverflow(enabled: boolean, active: boolean, units: readon
       retryTimer = undefined;
       if (bar.clientWidth === 0) return;
       const current = stateRef.current;
-      const measured = measureBar(bar);
+      const measured = measureBar(bar, cap);
       const list = unitsRef.current;
       const widths = widthsRef.current;
       const known = new Set(list.map((unit) => unit.key));
@@ -107,7 +107,7 @@ export function usePillOverflow(enabled: boolean, active: boolean, units: readon
       window.clearTimeout(retryTimer);
       observer.disconnect();
     };
-  }, [enabled, active, signature, state, barRef, auto, keepChip, hasText]);
+  }, [enabled, active, signature, state, barRef, auto, keepChip, hasText, cap]);
 
   useOverflowHold(state.fitting, PILL_HOLD_ID);
   return state;

@@ -141,9 +141,7 @@ export function fitPill(widths: readonly number[], capacity: number, gap: number
   return { away: second.away, chip: true, used: second.used + chipCost };
 }
 
-export function pillWidestWidth(barClientWidth: number, barOffsetWidth: number, barRectWidth: number) {
-  const scale = barOffsetWidth > 0 && barRectWidth > 0 ? barRectWidth / barOffsetWidth : 1;
-  const cap = maxCollapsedIslandWidth(scale);
+export function pillWidestWidth(barClientWidth: number, barOffsetWidth: number, cap = maxCollapsedIslandWidth(1)) {
   return barClientWidth + Math.max(0, cap - barOffsetWidth);
 }
 

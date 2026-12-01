@@ -61,14 +61,14 @@ import { useNotchTextModes } from "../../lib/settings/collapsedText";
 import "./IslandApp.css";
 import { PluginSlot } from "../../features/plugin-kernel/PluginSlot";
 import { runIslandAction, useIslandContributed, useSettleIslandContributions } from "../../features/plugin-kernel/useIslandContributions";
-import { useCollapsedWidth } from "./useCollapsedWidth";
+import { useCollapsedBarCap, useCollapsedWidth } from "./useCollapsedWidth";
 import { effectiveIslandOpacity } from "./idleDim";
 import { useIdleDim } from "./useIdleDim";
 import { overlaySlot } from "./slots/overlay";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import type { IslandPage } from "./types";
 import { resolveHomePage } from "./homePage";
-import { urgentPopupPage } from "../../features/plugin-kernel/islandContributions";
+import { noticeMeasure, urgentPopupPage } from "../../features/plugin-kernel/islandContributions";
 import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { IslandResize } from "./resize/IslandResize";
 import { useIslandResize } from "./resize/useIslandResize";
@@ -124,16 +124,18 @@ export function IslandApp() {
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow } = useIslandContributed();
+  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
   const grow = mode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
+  const onTaskbar = useIslandOnTaskbar();
+  const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
   const textWidth = useCollapsedWidth({
     barText,
-    noticeText: layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint[firstHints.current] : null),
+    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint[firstHints.current] : null),
     showTitle: settings.showTitle,
     widthExtra: settings.collapsedWidthExtra,
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots,
-    collapsedScale: settings.collapsedScale,
+    cap: barCap,
     growWidth: grow?.width ?? 0,
   });
   const collapsedIslandHeight = grownCollapsedHeight(grow?.height ?? COLLAPSED_ISLAND_HEIGHT);
@@ -167,7 +169,7 @@ export function IslandApp() {
     panelIslandWidth(panelWidth + editGrow, settings.expandedScale),
     openPopup?.wide === true,
   );
-  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null);
+  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null, onTaskbar.docked);
   const expandedIslandWidth = notchPanelWidth(popupWidth, notch, settings.expandedScale, popup);
   const widestIslandWidth = notchPanelWidth(panelIslandWidth(widestPageWidth(settings), settings.expandedScale), notch, settings.expandedScale, false);
   const pageIslandHeight = fuyuPage && !popup ? pageSize.height : getExpandedIslandHeight({ maxPanelHeight: pageSize.height, panel: popups.get(page), popup });
@@ -200,7 +202,6 @@ export function IslandApp() {
   const devicePixelRatio = useDevicePixelRatio();
   const reducedMotion = useReducedMotion();
   const { glass, glassStyle, layerState } = useIslandGlass({ settings, background: look.islandBackgroundColor, accent, cover: style.tint, mode, isTucked, quiet: game.quiet, reducedMotion });
-  const onTaskbar = useIslandOnTaskbar();
   const taskbarParts = useTaskbarParts({
     onTaskbar, settings, look, mode, docked: side === null && notch === null, accent, devicePixelRatio,
     collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth,
@@ -328,6 +329,7 @@ export function IslandApp() {
     showCollapsedText: barText,
     overflowMore: settings.collapsedOverflowMore,
     notchWingMax: settings.notchWingMax,
+    barCap,
     notchText,
     notchRim,
     notchRing,

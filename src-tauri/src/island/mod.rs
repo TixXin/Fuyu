@@ -67,7 +67,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use geometry::{
-    grown_collapsed_height, max_expanded_height, max_expanded_width, monitor_for_island_position, nominal_position,
+    grown_collapsed_height, max_collapsed_width, max_expanded_height, max_expanded_width, monitor_for_island_position, nominal_position,
     out_at_top_after, should_apply_stage_geometry, stage_geometry_synced, stage_room, COLLAPSED_ISLAND_HEIGHT,
     MAX_ADJUSTED_COLLAPSED_WIDTH, MAX_CORNER_RADIUS, MIN_ADJUSTED_COLLAPSED_WIDTH,
     MIN_COLLAPSED_ISLAND_WIDTH, MIN_CORNER_RADIUS, MIN_EXPANDED_ISLAND_HEIGHT, MIN_PREVIEW_ISLAND_WIDTH,
@@ -211,6 +211,7 @@ pub fn set_island_interaction(
         })
     });
     let (room_width, room_height) = stage_room(&window);
+    let taskbar_supported = taskbar::supported();
     let state = mutate_window_state(|state| {
         let (was_tucked, was_expanded) = (state.is_tucked, matches!(state.mode, IslandMode::Expanded));
         state.mode = mode;
@@ -238,8 +239,12 @@ pub fn set_island_interaction(
         }
         state.widest_width = widest_width.filter(|width| width.is_finite()).map_or(0.0, |width| width.clamp(0.0, widest_room));
         if let Some(collapsed_width) = collapsed_width {
-            state.collapsed_width =
-                collapsed_width.clamp(MIN_ADJUSTED_COLLAPSED_WIDTH, MAX_ADJUSTED_COLLAPSED_WIDTH);
+            let widest = if taskbar_supported && taskbar::wanted(*state) {
+                MAX_ADJUSTED_COLLAPSED_WIDTH
+            } else {
+                max_collapsed_width(state.collapsed_scale, room_width)
+            };
+            state.collapsed_width = collapsed_width.clamp(MIN_ADJUSTED_COLLAPSED_WIDTH, widest);
         }
         state.collapsed_height = grown_collapsed_height(collapsed_height.unwrap_or(COLLAPSED_ISLAND_HEIGHT));
         if let Some(width) = preview_width.filter(|w| w.is_finite()) {

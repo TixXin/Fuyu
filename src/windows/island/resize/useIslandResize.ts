@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { MAX_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA, MIN_NOTCH_WING_MAX, MIN_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
+import { MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA, MIN_NOTCH_WING_MAX, MIN_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settingsDefaults.ts";
 import { MIN_PAGE_PANEL_HEIGHT, withPageSize } from "../../../lib/settings/pageSizes.ts";
 import type { IslandSettings, PanelPageSize } from "../../../lib/settings/types";
 import { clamp } from "../../../utils/number.ts";
 import { throttle } from "../../../utils/throttle.ts";
 import { listenIslandResize, type IslandResizeDelta } from "../api";
-import { maxExpandedIslandHeight, maxExpandedIslandWidth } from "../layout";
+import { maxCollapsedWidthExtra, maxExpandedIslandHeight, maxExpandedIslandWidth } from "../layout";
 import { defaultPageSize } from "../pageSize";
 import { collapsedDetents, heightDetents, notchWingDetents, panelPresets, snap, snapPreset, widthDetents, type PresetId } from "./detents.ts";
 import { endResizeDrag, getResizeState, setResizeLabel, type ResizeLabel } from "./session.ts";
@@ -22,11 +22,11 @@ function barKey(notch: boolean): BarKey {
   return notch ? "notchWingMax" : "collapsedWidthExtra";
 }
 
-export function useIslandResize(settings: IslandSettings, setSettings: (settings: IslandSettings) => void, page: string, pageSize: PanelPageSize, notch: boolean) {
+export function useIslandResize(settings: IslandSettings, setSettings: (settings: IslandSettings) => void, page: string, pageSize: PanelPageSize, notch: boolean, onTaskbar = false) {
   const model = useMemo(() => {
     const width = { min: MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
     const height = { min: MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
-    const collapsed = notch ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX } : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: MAX_COLLAPSED_WIDTH_EXTRA };
+    const collapsed = notch ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX } : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
     const fallback = defaultPageSize(settings);
     return {
       notch,
@@ -37,7 +37,7 @@ export function useIslandResize(settings: IslandSettings, setSettings: (settings
       collapsedSteps: notch ? notchWingDetents(DEFAULT_SETTINGS.notchWingMax, collapsed) : collapsedDetents(collapsed),
       presets: panelPresets(fallback, width, height),
     };
-  }, [notch, settings]);
+  }, [notch, onTaskbar, settings]);
 
   const latest = useRef({ settings, setSettings, page, pageSize, model });
   useLayoutEffect(() => {

@@ -3,7 +3,6 @@ import { Settings } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { useCollapsedOverflowIds } from "../../lib/settings/useCollapsedOverflowIds";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
-import { MAX_FITTED_COLLAPSED_WIDTH } from "../island/layout";
 import { barUsageModel, isOnBar, type BarUsageRow } from "./barUsageRows";
 import { PlacementLink } from "./island-layout/PlacementLinkRow";
 import type { InstalledEntry } from "./pluginEntries";
@@ -99,7 +98,7 @@ export function PluginBarUsage({ entries, usage, onOpenSettings }: {
           );
         })}
       </ul>
-      {model.clipped > 0 ? <p className="plugin-bar__note" data-bar-why>{text.cap(MAX_FITTED_COLLAPSED_WIDTH)}</p> : null}
+      {model.clipped > 0 ? <p className="plugin-bar__note" data-bar-why>{text.cap}</p> : null}
     </section>
   );
 }

@@ -6,7 +6,7 @@ import "../../src/windows/island/IslandApp";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { useCollapsedGauges } from "../../src/windows/island/useCollapsedGauges";
 import { useCollapsedWidth } from "../../src/windows/island/useCollapsedWidth";
-import { MAX_FITTED_COLLAPSED_WIDTH } from "../../src/windows/island/layout";
+import { MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth } from "../../src/windows/island/layout";
 import type { IslandFeatures } from "../../src/windows/island/features";
 import { windowSlots } from "../../src/features/plugin-kernel/slots";
 import { measureBarUsage } from "../../src/features/plugin-kernel/barMeasure";
@@ -48,7 +48,7 @@ function Collapsed() {
   setExtra = updateExtra;
   useFixtureLines({ todoTitle });
   const slots = useCollapsedGauges(false);
-  width = useCollapsedWidth({ barText: true, noticeText: null, showTitle: false, widthExtra, peeking: false, slots, collapsedScale });
+  width = useCollapsedWidth({ barText: true, noticeText: null, showTitle: false, widthExtra, peeking: false, slots, cap: maxCollapsedIslandWidth(collapsedScale, { widthExtra }) });
   const stageStyle = {
     "--collapsed-island-width": `${width}px`,
     ...(collapsedScale !== 1 ? { "--island-scale": collapsedScale, "--island-collapsed-scale": collapsedScale } : {}),

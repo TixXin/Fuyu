@@ -5,8 +5,9 @@ import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRo
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
-import { DEFAULT_SETTINGS, MAX_COLLAPSED_WIDTH_EXTRA, MAX_ISLAND_CORNER_RADIUS, MAX_TOP_FILLET_RADIUS, MIN_COLLAPSED_WIDTH_EXTRA, MIN_ISLAND_CORNER_RADIUS, MIN_MAX_PANEL_HEIGHT, MIN_PANEL_WIDTH, MIN_TOP_FILLET_RADIUS } from "../../../lib/settings/settings";
+import { DEFAULT_SETTINGS, MAX_ISLAND_CORNER_RADIUS, MAX_TOP_FILLET_RADIUS, MIN_COLLAPSED_WIDTH_EXTRA, MIN_ISLAND_CORNER_RADIUS, MIN_MAX_PANEL_HEIGHT, MIN_PANEL_WIDTH, MIN_TOP_FILLET_RADIUS } from "../../../lib/settings/settings";
 import { maxPanelHeightFor, maxPanelWidthFor } from "../../../lib/settings/panelRoom";
+import { maxCollapsedWidthExtra } from "../../island/layout";
 import type { IslandCornerShape, IslandForm, IslandSettings } from "../../../lib/settings/types";
 import { PageSizesRows } from "./PageSizesRows";
 import { useIslandDockEdge } from "./useIslandDockEdge";
@@ -57,7 +58,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
           description={text.collapsedWidthHint}
           value={settings.collapsedWidthExtra}
           min={MIN_COLLAPSED_WIDTH_EXTRA}
-          max={MAX_COLLAPSED_WIDTH_EXTRA}
+          max={Math.max(settings.collapsedWidthExtra, maxCollapsedWidthExtra(settings.collapsedScale))}
           step={1}
           format={signedPixels}
           defaultValue={DEFAULT_SETTINGS.collapsedWidthExtra}
