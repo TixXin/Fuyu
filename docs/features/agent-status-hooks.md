@@ -310,13 +310,14 @@ opencode sessions are listed on the Agent page with opencode's icon (task B30, i
 - **What shows**: title, model, folder, last prompt and reply, and running / done / failed. In 2.x, sessions show as ended once opencode's background service has stopped.
 - **Waiting on you and approvals, 2.x**: while opencode's background service runs, a pending permission request shows the session as waiting on you, and with approvals on it also gets a card: allow once, or deny with your reason. There is no "always allow", because opencode would store it as a permanent rule for the project. A request answered in opencode first closes its card; a card nobody clicks closes after 2 minutes.
 - **Waiting on you and approvals, 1.x**: **安装/修复** writes a plugin into opencode's config folder that does the same (allow once, always, or deny). opencode's own prompt still shows, and whoever answers first wins. An outdated plugin is not pointed out, since opencode has no status light row.
+- **Answering questions, 1.x** (B100.7, since 2026-12-01): when opencode's `question` tool asks you something, the same plugin shows the session as waiting on you and, with approvals on, puts the question on the island's question card (the one Claude Code's `AskUserQuestion` uses). Your answer goes back to opencode through its own reply endpoint, so the question in opencode closes too; **去终端** leaves it to opencode's own prompt. Answering in opencode first closes the card. Run **安装/修复** once to get the new plugin. Tried against a stand-in island and opencode client only (#179).
 - **Over SSH**: remote opencode sessions are listed when the server has `sqlite3` or Python 3; no plugin, approvals or reply marker there.
 - **Clicking a session** brings up the OpenCode desktop window when it runs, otherwise looks for a terminal by folder and title. It cannot open a specific session.
-- Not done: waiting and approvals for `opencode --standalone`, answering questions, usage (only OpenCode Go subscriptions have quota windows), cc-connect.
+- Not done: waiting and approvals for `opencode --standalone`, answering questions in 2.x, usage (only OpenCode Go subscriptions have quota windows), cc-connect.
 
 ## MiMo Code
 
-Xiaomi's MiMo Code is a fork of opencode, so it works like opencode 1.x (task B54, issue #530): **安装/修复** installs the same plugin into MiMo's config folder, which gives waiting on you and approving on the island. Like opencode it has no status light row. Not yet run with the island (#179). Folders, database and plugin: [harnesses.md → MiMo Code](../architecture/agent/harnesses.md#mimo-codeb54).
+Xiaomi's MiMo Code is a fork of opencode, so it works like opencode 1.x (task B54, issue #530): **安装/修复** installs the same plugin into MiMo's config folder, which gives waiting on you, approving on the island and, since 2026-12-01, answering its questions there (B100.7, assuming MiMo kept opencode's `question` tool). Like opencode it has no status light row. Not yet run with the island (#179). Folders, database and plugin: [harnesses.md → MiMo Code](../architecture/agent/harnesses.md#mimo-codeb54).
 
 ## Qoder, CodeBuddy Code and Qwen Code
 

@@ -123,7 +123,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
 | 判断会话已退出 | ◐ | 2.x 会话属于后台服务而不是 TUI，服务退出时正在跑的会话记为 `interrupted` 原因 `shutdown`，但这种情况**不写** `time_idle`，会一直像在运行；要用 `service.json` 的 pid 判断服务还在不在。1.x 没有进程登记，只能靠超时 |
 | 「等你」 | ✓ 2.x（服务在跑时），✗ 1.x | 见上面第 2 步。不开服务的 `--standalone` TUI 用的是私有服务，不写 `service.json`，看不到 |
 | 在岛上审批 | ✓ 2.x，✗ 1.x 先不做 | 2.x 用 HTTP 回复，不用挂起钩子；1.x 的 `permission.ask` 钩子能把 `output.status` 改成 `allow` / `deny`，要写插件 |
-| 在岛上回答提问 | ✗ 未调研 | 2.x 有表单（`form`）接口，没细看 |
+| 在岛上回答提问 | ◐ 1.x（2026-12-01，B100.7） | 1.x 的 `question` 工具在 TUI、桌面版默认开着，插件能收到 `question.asked`、用 `POST /question/{requestID}/reply` 回答（v1.19.6 源码），已接；2.x（`dev` 分支）把提问换成了 `form` 接口（`GET /api/form`），还没发版定型，没接 |
 | 回复标记 | ✓ | 全局提示词文件 `~/.config/opencode/AGENTS.md`（`XDG_CONFIG_HOME` 优先），改完不用重启 |
 | 用量环 | ◐ | 只有用 OpenCode Go 订阅时才有额度窗口：`GET /api/experimental/usage/limits` 返回 `rolling` / `weekly` / `monthly` 三个窗口的 `percent` 和 `resetsAt`，和用量环对得上；用自己的 API key 时只有每个会话的 token 和花费（`session_v2.cost`、`tokens_*`），没有额度 |
 | SSH 远程 | ◐ | CLI 有 linux-x64 / arm64 和 musl 版。会话在 sqlite 里，现在的 `head` / `tail` 拉取脚本拉不了，要整个 `opencode.db`（连同 `-wal`）拉回来再读，或者远端有 `sqlite3` 时在远端查好再拉；远端服务的 HTTP 接口要转发端口才能用。glibc 要求未核实 |

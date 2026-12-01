@@ -32,6 +32,7 @@ pub enum Kind {
 }
 
 pub(super) const QUESTION_PATH: &str = "/claude/ask-user-question";
+pub(super) const QUESTION_TOOL: &str = "AskUserQuestion";
 pub(super) const ACTIVITY_PATH: &str = "/claude/activity";
 
 pub(super) const AGENTS: [Agent; 16] = [
@@ -54,16 +55,16 @@ pub(super) const AGENTS: [Agent; 16] = [
 ];
 
 pub(super) fn route(path: &str) -> Option<(Agent, Kind)> {
-    if path == QUESTION_PATH {
-        return Some((Agent::ClaudeCode, Kind::Question));
-    }
     if path == "/dsh/pre-tool-use" {
         return Some((Agent::Dsh, Kind::Permission));
     }
-    AGENTS
-        .into_iter()
-        .find(|agent| agent.path() == path)
-        .map(|agent| (agent, Kind::Permission))
+    AGENTS.into_iter().find_map(|agent| {
+        if agent.path() == path {
+            Some((agent, Kind::Permission))
+        } else {
+            (agent.question_path() == Some(path)).then_some((agent, Kind::Question))
+        }
+    })
 }
 
 impl Agent {
@@ -85,6 +86,15 @@ impl Agent {
             Self::Copilot => "/copilot/permission-request",
             Self::Droid => "/droid/pre-tool-use",
             Self::Cursor => "/cursor/permission",
+        }
+    }
+
+    pub(super) fn question_path(self) -> Option<&'static str> {
+        match self {
+            Self::ClaudeCode => Some(QUESTION_PATH),
+            Self::Opencode => Some("/opencode/question"),
+            Self::Mimo => Some("/mimo/question"),
+            _ => None,
         }
     }
 
@@ -163,8 +173,15 @@ impl HookInput {
         }
     }
 
+    pub(super) fn parse_request(agent: Agent, kind: Kind, body: &[u8]) -> Result<Self, &'static str> {
+        match (agent, kind) {
+            (Agent::Opencode | Agent::Mimo, Kind::Question) => super::opencode::question_input(body),
+            _ => Self::parse_for(agent, body),
+        }
+    }
+
     pub(super) fn is_question(&self) -> bool {
-        self.tool_name == "AskUserQuestion"
+        self.tool_name == QUESTION_TOOL
     }
 }
 
@@ -364,6 +381,13 @@ pub(super) fn behavior_response(decision: Option<Decision>, reason: &str) -> Str
         Some(Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits) => json!({ "behavior": "allow" }).to_string(),
         Some(Decision::Deny) => json!({ "behavior": "deny", "message": reason, "interrupt": false }).to_string(),
         None | Some(Decision::Terminal | Decision::Answer) => "{}".to_string(),
+    }
+}
+
+pub(super) fn question_reply(agent: Agent, answers: Option<&Answers>, tool_input: &Value) -> String {
+    match agent {
+        Agent::Opencode | Agent::Mimo => super::opencode::question_response(answers, tool_input),
+        _ => question_response(answers, tool_input),
     }
 }
 

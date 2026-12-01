@@ -370,6 +370,34 @@ fn a_question_answered_on_the_island_reaches_claude_code() {
 }
 
 #[test]
+fn an_opencode_question_answered_on_the_island_goes_back_as_label_lists() {
+    let server = TestServer::start(Duration::from_secs(30));
+    let body = json!({
+        "id": "que_1",
+        "sessionID": "ses_1",
+        "questions": [{ "question": "接下来做什么？", "header": "下一步", "options": [{ "label": "写文档", "description": "" }, { "label": "修 bug", "description": "" }] }],
+    })
+    .to_string();
+    let ask = |body: &str| {
+        let request = raw_request(server.port, "/opencode/question", TOKEN, "", body);
+        let port = server.port;
+        thread::spawn(move || send(port, &request))
+    };
+    let waiting = ask(&body);
+    server.wait_for(|server| server.requested().len() == 1);
+    let shown = server.shared.pending()[0].clone();
+    assert_eq!((shown.agent, shown.kind, shown.tool_name.as_str()), (Agent::Opencode, Kind::Question, "AskUserQuestion"));
+    server.shared.decide(shown.id, answered(&[("接下来做什么？", "写文档")])).unwrap();
+    let (status, reply) = waiting.join().unwrap();
+    assert_eq!((status, serde_json::from_str::<Value>(&reply).unwrap()), (200, json!({ "answers": [["写文档"]] })));
+
+    let waiting = ask(&body);
+    server.wait_for(|server| server.requested().len() == 2);
+    server.shared.decide(server.requested()[1].0, out(Decision::Terminal, None)).unwrap();
+    assert_eq!(waiting.join().unwrap(), (200, "{}".to_string()));
+}
+
+#[test]
 fn questions_handed_back_or_off_the_path_go_to_the_terminal() {
     let server = TestServer::start(Duration::from_millis(400));
     let question = |body: &str| send(server.port, &raw_request(server.port, "/claude/ask-user-question", TOKEN, "", body));

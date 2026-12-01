@@ -16,8 +16,11 @@ const APP: &str = "mimocode";
 const PLUGIN_FILE_NAME: &str = "fuyu-island.js";
 const PLUGIN_TEMPLATE: &str = include_str!("hooks/fuyu-opencode-plugin.js");
 const DIR_PLACEHOLDER: &str = "\"__FUYU_DIR__\"";
-const PLUGIN_SWAPS: [(&str, &str); 2] =
-    [("\"/opencode/permission\"", "\"/mimo/permission\""), ("`opencode-plugin-", "`mimo-plugin-")];
+const PLUGIN_SWAPS: [(&str, &str); 3] = [
+    ("\"/opencode/permission\"", "\"/mimo/permission\""),
+    ("\"/opencode/question\"", "\"/mimo/question\""),
+    ("`opencode-plugin-", "`mimo-plugin-"),
+];
 
 pub(super) const HARNESS: Harness = Harness {
     id: PROVIDER,
