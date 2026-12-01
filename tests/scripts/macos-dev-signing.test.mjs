@@ -16,7 +16,8 @@ const mac = { env: {}, cwd, platform: "darwin" };
 test("tauri dev's run and a debug build are signed, the binary found in cargo's target dir", () => {
   const dev = planInvocation(["run", "--no-default-features", "--color", "always", "--", "--flag"], mac);
   assert.equal(dev.mode, "run");
-  assert.deepEqual(dev.buildArgs, ["build", "--no-default-features", "--color", "always"]);
+  assert.deepEqual(dev.buildArgs, ["build", "--no-default-features", "--color", "always", "--bin", "fuyu"], "built like cargo run builds it, so the signed copy is the one that runs");
+  assert.deepEqual(planInvocation(["run", "--bin", "fuyu"], mac).buildArgs, ["build", "--bin", "fuyu"]);
   assert.equal(dev.binary, path.resolve(cwd, "target/debug/fuyu"));
   assert.equal(planInvocation(["build", "--features", "x"], mac).mode, "build");
   assert.equal(planInvocation(["build", "--profile", "dev"], mac).mode, "build");
@@ -143,7 +144,7 @@ test("the runner builds before run, then hands over to cargo run, and passes exi
   assert.equal(call(["build", "--release"]).status, 0);
   assert.equal(call(["check"]).status, 3);
   const expected = process.platform === "darwin"
-    ? ["build --color always", "run --color always -- --x", "build --release", "check"]
+    ? ["build --color always --bin fuyu", "run --color always -- --x", "build --release", "check"]
     : ["run --color always -- --x", "build --release", "check"];
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), expected);
 });
