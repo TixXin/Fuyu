@@ -59,6 +59,23 @@ export type SettingsLocalApiText = {
   senderOn: string;
   senderMuted: string;
   docs: string;
+  mcp: SettingsLocalApiMcpText;
+};
+
+export type SettingsLocalApiMcpText = {
+  title: string;
+  hint: string;
+  command: string;
+  commandHint: string;
+  commandMissing: string;
+  installed: string;
+  other: string;
+  missing: string;
+  notDetected: string;
+  add: string;
+  update: string;
+  remove: string;
+  working: string;
 };
 
 export const zhCN: SettingsLocalApiText = {
@@ -122,6 +139,21 @@ export const zhCN: SettingsLocalApiText = {
   senderOn: "照常弹出",
   senderMuted: "已静音，发来的消息不弹出",
   docs: "全部接口说明",
+  mcp: {
+    title: "给 AI 工具用（MCP）",
+    hint: "把浮屿写进 AI 代理的 MCP 配置，代理就能在岛上弹消息、加待办、往今天的笔记追加一行、读剪贴板里的文字。能不能做仍看上面的开关，没打开的会告诉代理该开哪一个。改完重开那个代理生效；只改名为 fuyu 的那一条，改前把原文件备份成 .fuyu-backup。",
+    command: "fuyu 命令",
+    commandHint: "其他支持 MCP 的工具，命令填这个路径，参数填 mcp。",
+    commandMissing: "这份浮屿旁边没有 fuyu 命令，装上安装包里的浮屿后才能配置。",
+    installed: "已配置",
+    other: "已有一条 fuyu，但指向别处（例如旧的 npx fuyu-plugin），点「更新」改成这里的",
+    missing: "还没配置",
+    notDetected: "没在这台电脑上找到它，配置后它装好就能用",
+    add: "添加",
+    update: "更新",
+    remove: "移除",
+    working: "正在写入…",
+  },
 };
 
 export const en: SettingsLocalApiText = {
@@ -185,4 +217,19 @@ export const en: SettingsLocalApiText = {
   senderOn: "Pops up as usual",
   senderMuted: "Muted; its messages do not pop up",
   docs: "All routes",
+  mcp: {
+    title: "For AI tools (MCP)",
+    hint: "Add Fuyu to an AI agent's MCP settings and the agent can show messages on the island, add todos, append a line to today's note and read text from the clipboard. The switches above still decide what is allowed; when one is off, the agent is told which one to turn on. Restart the agent after changing this. Only the entry named fuyu is changed, and the file is backed up as .fuyu-backup first.",
+    command: "fuyu command",
+    commandHint: "For other tools that support MCP, use this path as the command and mcp as the argument.",
+    commandMissing: "This copy of Fuyu has no fuyu command next to it; install Fuyu with its installer to set this up.",
+    installed: "Set up",
+    other: "Has a fuyu entry that points elsewhere (for example the old npx fuyu-plugin); Update points it here",
+    missing: "Not set up",
+    notDetected: "Not found on this computer; once it is installed it will pick this up",
+    add: "Add",
+    update: "Update",
+    remove: "Remove",
+    working: "Writing…",
+  },
 };

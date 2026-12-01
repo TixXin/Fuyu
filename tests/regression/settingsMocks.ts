@@ -117,6 +117,8 @@ mockIPC((command, payload) => {
     case "get_launch_at_startup": return false;
     case "get_local_api_info": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json" };
     case "copy_local_api_token": return null;
+    case "get_mcp_setup": return mcpSetup(null);
+    case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
     case "get_webview_gpu_state": return { supported: true, configuredMode: "auto", activeMode: "auto", autoEnabled: false, autoReason: null, restartRequired: false, gpuUnstable: false };
     case "set_webview_gpu_mode": {
@@ -306,3 +308,15 @@ internals.invoke = (command, args, options) => {
   if (command === "plugin:event|emit_to") emittedTo.push({ label: sent.target?.label ?? "", event: String(sent.event), payload: sent.payload });
   return mockedInvoke(command, args, options);
 };
+
+function mcpSetup(added: string | null) {
+  const home = "C:\\Users\\demo";
+  return {
+    command: "C:\\Program Files\\Fuyu\\bin\\fuyu.exe",
+    clients: [
+      { client: "claudeCode", configPath: `${home}\\.claude.json`, detected: true, state: "installed" },
+      { client: "codex", configPath: `${home}\\.codex\\config.toml`, detected: true, state: added === "codex" ? "installed" : "other" },
+      { client: "cursor", configPath: `${home}\\.cursor\\mcp.json`, detected: false, state: added === "cursor" ? "installed" : "missing" },
+    ],
+  };
+}

@@ -136,7 +136,7 @@ try {
   check(
     Boolean(disabledArea)
       && disabledArea?.getAttribute("aria-disabled") === "true"
-      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "连接与凭据|权限|开放的能力|试一下"
+      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）"
       && disabledControls.length > 0
       && disabledControls.every((control) => control.disabled),
     "While local-api is off, all options below remain visible in a grayed-out disabled area with every control disabled",

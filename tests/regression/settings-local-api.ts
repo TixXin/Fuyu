@@ -38,14 +38,14 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     "With messages allowed the example sends one instead of calling the health route",
   );
 
-  check(groups() === "连接与凭据|权限|开放的能力|试一下", "No source list until something has sent a message");
+  check(groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "No source list until something has sent a message");
   localStorage.setItem(SENDERS_KEY, JSON.stringify(["dev.example.todo-sync", "local-api/ci", "local-api/backup"]));
   await announce(SENDERS_KEY);
   const sources = () => [...document.querySelectorAll<HTMLElement>(".editor-panel .settings-group")]
     .find((group) => group.querySelector(".settings-group__title")?.textContent === "消息来源");
   const sourceTitles = () => [...(sources()?.querySelectorAll(".settings-row__title") ?? [])].map((title) => title.textContent).join("|");
   check(
-    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下" && sourceTitles() === "backup|ci",
+    groups() === "连接与凭据|权限|开放的能力|消息来源|试一下|给 AI 工具用（MCP）" && sourceTitles() === "backup|ci",
     "Sources that sent a message through the local API are listed by name, without the plugins that sent notices",
   );
   await act(async () => {
@@ -66,7 +66,7 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   await act(async () => {
     toggle("允许弹消息")?.click();
   });
-  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下", "Turning messages off again brings the health example back");
+  check(toggle("允许弹消息")?.checked === false && example().includes("/v1/health") && groups() === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）", "Turning messages off again brings the health example back");
 
   check(
     toggle("允许实时活动")?.checked === false && (capability("实时活动")?.textContent ?? "").includes("/v1/activities") && (capability("实时活动")?.textContent ?? "").includes("要先打开「允许实时活动」"),

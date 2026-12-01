@@ -182,18 +182,51 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"state":"success","progress":
 
 ## 给 AI 工具用：MCP
 
-`fuyu-plugin mcp`（C43、E59）是一个 MCP 服务器，走标准输入输出，通过本地接口给 Claude Code、Cursor 这类工具提供读写能力：
+浮屿的安装包里带一个小命令 `fuyu`（2026-12-01 起，C190.3），`fuyu mcp` 是一个走标准输入输出的 MCP 服务器：Claude Code、Codex、Cursor 这类 AI 代理把它拉起来，每调一次工具它就向本机接口发一次请求。它没有自己的权限：本机接口关着（默认）就什么都做不了，令牌、「允许修改」「允许弹消息」、剪贴板的「允许本地接口读取历史」、限频和来源静音全照上面的规矩来。
 
-- 读取：`clipboard_history`（最近的文字记录，可按文字筛选，需要开启「允许本地接口读取历史」）、`todos_today`、`daily_note`。
-- 写入与通知：`todo_add`、`todo_update`、`todo_delete`、`daily_note_set`、`agent_status_report`、`agent_status_clear`（需要打开「允许修改」）；`island_notify`（需要打开「允许弹消息」）。
+**在哪**：
 
-端口和令牌每次都从 `local-api.json` 读，岛屿换了端口也不用改配置；也可以用 `--config <路径>` 指定配置文件。
+| 系统 | 位置 |
+|---|---|
+| Windows | 安装目录下的 `bin\fuyu.exe`（安装目录里的 `fuyu.exe` 是岛本身，所以命令单独放进 `bin`） |
+| macOS | `Fuyu.app/Contents/MacOS/fuyu-cli`（和应用一起签名；`Contents/MacOS/fuyu` 是岛本身） |
 
-```sh
-claude mcp add fuyu -- npx -y fuyu-plugin mcp
-```
+设置 → 本机接口 →「给 AI 工具用（MCP）」第一行显示它的完整路径，可以复制。开发版（`pnpm tauri dev`）旁边没有它，要先编译 `fuyu-cli` 这个 crate；只在发版构建里打进安装包。
 
-其他工具在 MCP 配置里写命令 `npx`、参数 `["-y", "fuyu-plugin", "mcp"]`。
+**一键配置**：同一组里 Claude Code、Codex、Cursor 各一行，「添加」把浮屿写进它的 MCP 配置，「移除」只删这一条。改完重开那个代理生效。
+
+| 代理 | 配置文件 | 写进去的内容 |
+|---|---|---|
+| Claude Code | `~/.claude.json`（设了 `CLAUDE_CONFIG_DIR` 时是那里的 `.claude.json`） | `mcpServers.fuyu = { "type": "stdio", "command": "<fuyu 的路径>", "args": ["mcp"], "env": {} }` |
+| Codex | `~/.codex/config.toml`（或 `CODEX_HOME`） | `# BEGIN Fuyu MCP` 和 `# END Fuyu MCP` 之间的 `[mcp_servers.fuyu]`，`command` 和 `args = ["mcp"]` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.fuyu = { "command": "<fuyu 的路径>", "args": ["mcp"] }` |
+
+- 只动名为 `fuyu` 的那一条，别的服务器和设置原样留着；文件不存在时新建，内容没变时不写。改之前把原文件复制成同目录的 `<文件名>.fuyu-backup`（每次覆盖成改前那一份）。
+- 已经有一条 `fuyu` 但指向别处（例如下面旧的 `npx fuyu-plugin mcp`），那一行显示「指向别处」，「更新」把它改成这里的。Codex 里手写的 `[mcp_servers.fuyu]` 表（连同 `[mcp_servers.fuyu.*]` 子表）会换成浮屿管的那一块，免得同一个表写两遍让 Codex 读不了配置。
+- 配置文件不是合法的 JSON，或 `mcpServers` 不是对象时不改，报错让你先修。
+- Windows 上卸载浮屿时（不是升级），三家配置里的 `fuyu` 一并删掉，免得代理去启动一个已经不在的程序。
+- 本机接口关着时这一组变灰，也不去读这三个文件。
+
+其他支持 MCP 的工具，命令填 `fuyu` 的完整路径，参数填 `mcp`；也可以手动 `claude mcp add fuyu -- "<fuyu 的路径>" mcp`。
+
+**工具**（名字和参数是对外契约，见 [contracts.md](../architecture/contracts.md)）：
+
+| 工具 | 参数 | 转成 | 需要 |
+|---|---|---|---|
+| `notify` | `title`（必填，120 字以内）、`body`（500 字以内）、`durationMs`（1000–30000） | `POST /v1/notify` | 允许弹消息 |
+| `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
+| `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
+| `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+
+- `notify` 的来源是 `mcp-<代理报的名字>`（例如 `mcp-claude-code`），显示名用代理报的标题，所以「消息来源」里每个代理各一行，可以分开静音。被静音或免打扰时工具照样成功，但会明说「收到了、没弹出」。
+- 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
+- 实时活动（`activity`）随 C190.2 加；插件注册自己的 MCP 工具还没做（要插件平台把工具经本机接口转出来，见 C190.3 的备注）。
+
+`fuyu health` 查本机接口通不通：打印 `/v1/health` 的结果，失败时打印原因并以 1 退出。端口和令牌每次调用都从 `local-api.json` 重新读，岛换了端口或重新生成令牌也不用改代理的配置。找配置文件的顺序：`--config <路径>`、环境变量 `FUYU_HOME`、程序旁边（或上一层）有 `fuyu-portable.txt` 时的 `data` 文件夹、系统数据目录（Windows `%APPDATA%\com.tixxin.fuyu`，Mac `~/Library/Application Support/com.tixxin.fuyu`；数据目录换到别处时岛会在这里留一份）、`~/.fuyu`。开发版写进配置的会带 `--config`，指向开发版自己的文件。
+
+### 旧的 npm 版
+
+`fuyu-plugin mcp`（C43、E59）是 npm 包里的 Node 版，要先装 Node，工具名不一样：`clipboard_history`、`todos_today`、`daily_note`、`todo_add`、`todo_update`、`todo_delete`、`daily_note_set`、`agent_status_report`、`agent_status_clear`、`island_notify`。它还能用（`npx -y fuyu-plugin mcp`），新装的用上面的 `fuyu mcp` 就行。
 
 ## 示例
 

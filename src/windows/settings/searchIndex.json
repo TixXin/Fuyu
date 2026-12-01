@@ -5413,6 +5413,18 @@
       "since": "next"
     },
     {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令"
+      },
+      "en": {
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command"
+      },
+      "since": "next"
+    },
+    {
       "page": "about",
       "zh-CN": {
         "group": "重置与退出",

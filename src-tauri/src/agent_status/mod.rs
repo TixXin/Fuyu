@@ -22,6 +22,7 @@ mod cost;
 mod codex_version;
 mod magpie;
 mod markers;
+pub(crate) mod mcp_config;
 mod notifications;
 mod orca;
 pub(crate) mod reply_marker;
@@ -746,6 +747,9 @@ macro_rules! tauri_commands {
             crate::agent_status::sound_packs::read_sound_pack_file,
             crate::agent_status::sound_packs::open_sound_pack_folder,
             crate::agent_status::approval_hotkeys::set_agent_approval_hotkeys,
+            crate::agent_status::mcp_config::get_mcp_setup,
+            crate::agent_status::mcp_config::install_mcp_client,
+            crate::agent_status::mcp_config::uninstall_mcp_client,
         ] $($rest)*)
     };
 }

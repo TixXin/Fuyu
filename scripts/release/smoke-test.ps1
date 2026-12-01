@@ -30,6 +30,11 @@ if (-not (Test-Path $exe)) { Fail "No fuyu.exe in $dir" }
 Write-Host "Installed $($entry.DisplayVersion) to $dir"
 node scripts/plugins-v3/release-resources.mjs --verify $dir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$cli = Join-Path $dir "bin\fuyu.exe"
+if (-not (Test-Path $cli)) { Fail "No fuyu command at $cli" }
+$cliVersion = (& $cli --version) -join " "
+if ($LASTEXITCODE -ne 0 -or $cliVersion -notmatch '^fuyu \d') { Fail "$cli --version printed '$cliVersion' (exit $LASTEXITCODE)" }
+Write-Host "The fuyu command answers: $cliVersion"
 
 $desktops = @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory")) | Where-Object { $_ -and (Test-Path $_) }
 $shortcutName = "$([char]0x6D6E)$([char]0x5C7F).lnk"
