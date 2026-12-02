@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLoader, createSlots } from "@fuyu/plugin-base/client";
+import { createBridge, createLoader, createSlots } from "@fuyu/plugin-base/client";
 
 const View = () => null;
 
@@ -81,4 +81,46 @@ test("a plugin that adds to a slot that does not exist fails without taking the 
   const status = loader.status().get("lost#1");
   assert.equal(status.state, "failed");
   assert.match(status.error, /nowhere\/v1/);
+});
+
+test("a plugin with its own host connection starts only once that connection is ready, so its first ctx.host.call is answered", async () => {
+  const registry = createSlots({ "island.page/v1": {} });
+  let open = false;
+  const bridge = createBridge(async (method, params) => {
+    if (!open) throw new Error("the plugin host is not connected");
+    return `answer to ${params.method}`;
+  });
+  const ready = new Promise((resolve) => setTimeout(() => resolve((open = true)), 30));
+  const first = [];
+  const loader = createLoader({
+    registry,
+    base: "fuyu-plugin://localhost",
+    connectPlugin: () => ({ bridge, ready }),
+    checkFile: async () => {},
+    importModule: async () => ({
+      default: (ctx) => {
+        ctx.host.call("snapshot").then((value) => first.push(value), (error) => first.push(`failed: ${error.message}`));
+        ctx.slots.add("island.page/v1", { id: "clock", component: View });
+      },
+    }),
+  });
+  await loader.sync([entry("clock#1", "clock/island.js")]);
+  await ready;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(first, ["answer to snapshot"]);
+  assert.equal(loader.status().get("clock#1").state, "running");
+});
+
+test("a plugin whose own connection never becomes ready still starts when the wait gives up", async () => {
+  const registry = createSlots({ "island.page/v1": {} });
+  const loader = createLoader({
+    registry,
+    base: "fuyu-plugin://localhost",
+    connectPlugin: () => ({ bridge: createBridge(async () => { throw new Error("the plugin host is not connected"); }), ready: Promise.resolve(false) }),
+    checkFile: async () => {},
+    importModule: async () => ({ default: (ctx) => ctx.slots.add("island.page/v1", { id: "offline", component: View }) }),
+  });
+  await loader.sync([entry("offline#1", "offline/island.js")]);
+  assert.equal(loader.status().get("offline#1").state, "running");
+  assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["offline"]);
 });

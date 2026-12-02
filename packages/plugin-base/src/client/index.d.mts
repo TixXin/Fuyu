@@ -30,6 +30,7 @@ export interface ConnectOptions<Snapshot = unknown> {
 export interface HostConnection {
   readonly state: ConnectionState;
   call<T = unknown>(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<T>;
+  ready(timeoutMs?: number): Promise<boolean>;
   close(): void;
 }
 
@@ -89,6 +90,7 @@ import type { AppClientService, AppLoaderOptions } from "../app/client.mjs";
 export interface ScopedPluginConnection {
   bridge?: Bridge;
   services?: import("./services.mjs").ServiceProxy;
+  ready?: PromiseLike<unknown>;
   close?: () => void;
 }
 

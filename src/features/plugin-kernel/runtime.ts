@@ -79,6 +79,7 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
     return {
       bridge: pluginBridge,
       services: pluginServices,
+      ready: pluginConnection.ready(),
       close: () => pluginConnection?.close(),
     };
   };
