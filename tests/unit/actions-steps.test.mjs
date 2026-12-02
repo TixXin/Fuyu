@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { httpRequest } from "../../src/features/actions/host/http.mjs";
 import { inputMatches, regexTest } from "../../src/features/actions/host/match.mjs";
 import { cleanEnv, runProgram } from "../../src/features/actions/host/program.mjs";
@@ -249,4 +251,44 @@ test("declared input rules decide whether an action shows for a clipboard text, 
   const started = performance.now();
   assert.equal(regexTest("(a+)+$", `${"a".repeat(40)}!`), false);
   assert.ok(performance.now() - started < 1000);
+});
+
+const STALLED_MATCHER = `
+const { regexTest } = await import(process.argv[1]);
+let calls = 0;
+let stalls = 0;
+let wrong = 0;
+let last = performance.now();
+process.stdout.write("ready\\n");
+while (stalls < 10) {
+  if (!regexTest("^[a-z ]+$", "hello")) wrong += 1;
+  calls += 1;
+  const now = performance.now();
+  if (now - last > 50) stalls += 1;
+  last = now;
+}
+process.stdout.write(JSON.stringify({ calls, stalls, wrong }));
+`;
+
+test("a quick pattern still matches when the whole process stalls past 50 ms in the middle of a check", { skip: process.platform === "win32" && "Windows has no SIGSTOP" }, async () => {
+  const matcher = new URL("../../src/features/actions/host/match.mjs", import.meta.url).href;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", STALLED_MATCHER, matcher], { stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  let running = true;
+  child.stdout.setEncoding("utf8").on("data", (chunk) => { out += chunk; });
+  const exited = new Promise((resolve) => child.once("exit", () => { running = false; resolve(); }));
+  try {
+    while (running && !out.includes("ready")) await sleep(5);
+    while (running) {
+      child.kill("SIGSTOP");
+      await sleep(80);
+      child.kill("SIGCONT");
+      await sleep(20);
+    }
+  } finally {
+    if (running) child.kill("SIGKILL");
+  }
+  await exited;
+  const result = JSON.parse(out.slice(out.indexOf("{")));
+  assert.equal(result.wrong, 0, `${result.wrong} of ${result.calls} quick checks came back as no match across ${result.stalls} stalls`);
 });
