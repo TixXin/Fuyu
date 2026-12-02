@@ -59,3 +59,13 @@ export function pushToWechat(pngPath, version, value = process.env[FUXI_ENV], ru
   if (!reply.ok) throw new Error(`Fuxi refused the announcement: ${reply.error}`);
   return { ...reply.item, created: reply.created };
 }
+
+export function wechatPushLine(item) {
+  if (item.status === "failed") throw new Error(`Fuxi could not post ${item.key} to ${item.to}: ${item.error || "send failed"}`);
+  if (item.status === "queued") {
+    return `WeChat is offline${item.wait ? ` (${item.wait})` : ""}; Fuxi queued ${item.key} and posts it to ${item.to} once WeChat is back.`;
+  }
+  if (!item.created) return `The WeChat announcement ${item.key} already exists (${item.status_zh}); not sent again.`;
+  if (item.status === "pending") return `Sent a WeChat preview to 文件传输助手; reply /发布 ${item.code} there to post it to ${item.to}.`;
+  return `Posted to the WeChat group ${item.to}.`;
+}
