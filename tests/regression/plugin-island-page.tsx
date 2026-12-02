@@ -34,6 +34,8 @@ const ClockPage = () => <div className="test-clock-page">world clock page</div>;
 const MonitorPage = () => <div className="test-monitor-page">monitor page</div>;
 const IssuesPage = () => <div className="test-issues-page">issues page</div>;
 const HiddenPage = () => <div className="test-hidden-page">hidden page</div>;
+const TallPage = () => <div className="test-tall-page">{Array.from({ length: 20 }, (_, day) => <div key={day} className="test-tall-row" style={{ height: 40 }}>day {day}</div>)}</div>;
+const FillPage = () => <div className="test-fill-page" style={{ height: "100%", boxSizing: "border-box", padding: 8 }}>fill</div>;
 const ClockChip = () => (
   <span className="test-clock-chip" style={{ display: "inline-flex", gap: 4, whiteSpace: "nowrap", fontSize: 12 }}><b>TYO</b><span>21:08</span></span>
 );
@@ -42,6 +44,8 @@ registry.add("island.page/v1", { id: "world-clock", component: ClockPage, icon: 
 registry.add("island.page/v1", { id: "@test/system-monitor", component: MonitorPage, icon: BrokenIcon }, "@test/system-monitor", external);
 registry.add("island.page/v1", { id: "@test/github-issues", component: IssuesPage }, "@test/github-issues", external);
 registry.add("island.page/v1", { id: "hidden", component: HiddenPage, headerDot: false, title: "Hidden" }, "@test/hidden", external);
+registry.add("island.page/v1", { id: "tall", component: TallPage, headerDot: false, title: "Tall" }, "@test/tall", external);
+registry.add("island.page/v1", { id: "fill", component: FillPage, headerDot: false, title: "Fill" }, "@test/fill", external);
 registry.add("island.collapsed/v1", { id: "world-clock-bar", width: 66, hideable: true, opens: "world-clock", component: ClockChip }, "@test/world-clock", external);
 updatePluginNames([{ id: "@test/system-monitor", displayName: { "zh-CN": "系统监控", en: "System Monitor" } }]);
 
@@ -262,6 +266,21 @@ async function runChecks() {
     `页签胶囊盖在当前页的按钮上（胶囊 ${pill.style.left} / ${pill.style.right}，按钮 ${tab.left - headerBox.left} / ${headerBox.right - tab.right}）`);
   const digit = Number(/(?:Alt\+|⌥)(\d)\)/.exec(clock.getAttribute("aria-label") ?? "")?.[1]);
   check(pageForAltDigit(FEATURES, digit) === "world-clock", `Alt+${digit} 切到同一个插件页面`);
+  const pageSlotOf = () => expandedRoot.querySelector<HTMLElement>(".island__content > .plugin-slot")!;
+  await act(async () => goTo("tall"));
+  await frame();
+  const tall = pageSlotOf();
+  const contentBottom = expandedRoot.querySelector<HTMLElement>(".island__content")!.getBoundingClientRect().bottom;
+  check(tall.querySelector(".test-tall-page") && tall.scrollHeight > tall.clientHeight + 100 && tall.getBoundingClientRect().bottom <= contentBottom + 0.5,
+    `插件页比面板高时，多出的部分收在面板里的滚动区（内容 ${tall.scrollHeight}，可见 ${tall.clientHeight}）`);
+  tall.scrollTop = tall.scrollHeight;
+  const lastRow = [...tall.querySelectorAll<HTMLElement>(".test-tall-row")].at(-1)!;
+  check(tall.scrollTop > 0 && lastRow.getBoundingClientRect().bottom <= tall.getBoundingClientRect().bottom + 0.5, "插件页能往下滚到最后一行，不被面板底边截掉（FB-48）");
+  await act(async () => goTo("fill"));
+  await frame();
+  const fill = pageSlotOf();
+  const filled = fill.querySelector<HTMLElement>(".test-fill-page");
+  check(filled && filled.offsetHeight === fill.clientHeight && fill.scrollHeight <= fill.clientHeight, `用 height: 100% 撑满的插件页正好填满面板，没有外层滚动条（${filled?.offsetHeight} / ${fill.clientHeight}）`);
   await act(async () => goTo("todo"));
   const header = expandedRoot.querySelector<HTMLElement>(".island__header")!;
   const dotsBox = expandedRoot.querySelector<HTMLElement>(".editor-dots")!.getBoundingClientRect();
