@@ -19,10 +19,22 @@ const ROOM_BELOW = 320;
 const WORKSPACE_TOP_RATIO = 0.11;
 const WORKSPACE_TOP_MAX = 104;
 const MIN_HEIGHT = 240;
+const SIDE_MIN_WIDTH = WIDTH_BY_LAYOUT.compact;
 const NO_INSETS: SafeInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 
 function clampedHeight(viewport: Viewport, top: number, bottomMargin: number): number {
   return Math.max(MIN_HEIGHT, viewport.height - top - bottomMargin);
+}
+
+function onScreen(placement: CardPlacement, viewport: Viewport, insets: SafeInsets): CardPlacement {
+  const minX = Math.max(0, insets.left) + MARGIN;
+  const maxRight = Math.max(minX, viewport.width - Math.max(0, insets.right) - MARGIN);
+  const width = Math.min(placement.width, maxRight - minX);
+  const left = Math.round(Math.min(Math.max(placement.left, minX), maxRight - width));
+  const minTop = Math.max(0, insets.top) + MARGIN;
+  const bottom = Math.max(minTop, viewport.height - Math.max(0, insets.bottom) - MARGIN);
+  const top = Math.max(minTop, Math.min(placement.top, bottom - Math.min(MIN_HEIGHT, bottom - minTop)));
+  return { ...placement, left, width, top, maxHeight: Math.min(placement.maxHeight, bottom - top) };
 }
 
 export function cardPlacement(
@@ -32,6 +44,10 @@ export function cardPlacement(
   workspace = false,
   insets: SafeInsets = NO_INSETS,
 ): CardPlacement {
+  return onScreen(placeCard(island, viewport, layout, workspace, insets), viewport, insets);
+}
+
+function placeCard(island: IslandSpot | null, viewport: Viewport, layout: CardLayoutMode, workspace: boolean, insets: SafeInsets): CardPlacement {
   const safeLeft = Math.max(0, insets.left);
   const safeRight = Math.max(0, insets.right);
   const safeTop = Math.max(0, insets.top);
@@ -62,9 +78,13 @@ export function cardPlacement(
     const top = Math.max(minTop, Math.round(Math.min(viewport.height * WORKSPACE_TOP_RATIO, WORKSPACE_TOP_MAX)));
     const onLeft = island.x < viewport.width / 2;
     const minLeft = onLeft ? Math.max(minX, island.x + island.width + GAP) : minX;
-    const maxLeft = onLeft ? maxX : Math.min(maxX, island.x - GAP - width);
-    const left = Math.round(Math.min(Math.max(centeredLeft, minLeft), Math.max(minLeft, maxLeft)));
-    return { left, width, top, maxHeight: clampedHeight(viewport, top, reserveBottom), centered: true };
+    const room = onLeft ? viewport.width - safeRight - MARGIN - minLeft : island.x - GAP - minX;
+    const sideWidth = room >= SIDE_MIN_WIDTH ? Math.min(width, room) : width;
+    const sideMaxX = Math.max(minX, viewport.width - safeRight - sideWidth - MARGIN);
+    const sideCentered = Math.round(minX + (sideMaxX - minX) / 2);
+    const maxLeft = onLeft ? sideMaxX : Math.min(sideMaxX, island.x - GAP - sideWidth);
+    const left = Math.round(Math.min(Math.max(sideCentered, minLeft), Math.max(minLeft, maxLeft)));
+    return { left, width: sideWidth, top, maxHeight: clampedHeight(viewport, top, reserveBottom), centered: true };
   }
 
   const below = Math.max(island.y + island.height + GAP, minTop);
@@ -72,7 +92,9 @@ export function cardPlacement(
   if (workspace) {
     const preferredTop = Math.max(minTop, Math.round(Math.min(viewport.height * WORKSPACE_TOP_RATIO, WORKSPACE_TOP_MAX)));
     const top = Math.max(below, preferredTop);
-    return { left: centeredLeft, width, top, maxHeight: clampedHeight(viewport, top, reserveBottom), centered: true };
+    if (viewport.height - top - reserveBottom >= MIN_HEIGHT) {
+      return { left: centeredLeft, width, top, maxHeight: clampedHeight(viewport, top, reserveBottom), centered: true };
+    }
   }
 
   if (!island.expanded) {
