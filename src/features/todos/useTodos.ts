@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseTodoInlineSyntax } from "./inlineSyntax.ts";
 import { defaultProjectName, newTodoPriority } from "./newTodoDefaults.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
-import { hasPendingRecurringSchedule, nextOccurrenceDate } from "./recurrence.ts";
+import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import type { TodoItem, TodoPageMode, TodoProject } from "./types.ts";
@@ -157,13 +157,19 @@ export function useTodos({
   }, [currentTodoDate, openMode, setDraftTodo]);
 
   const startDay = useCallback((nextDate: string, carriedTodos: TodoItem[]) => {
+    if (!carryOverIncompleteTodos) {
+      const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
+      for (const plan of recurrencesLeftBehind(todos, scheduledTodos, currentTodoDate, marks)) {
+        scheduleTodo(plan.title, plan.date, plan.project, plan.tags);
+      }
+    }
     setTodos(carriedTodos);
     stopAllTodos();
     setDailyNote(prefs.noteTemplate);
     setCurrentTodoDate(nextDate);
     setTodoPageMode("today");
     setSelectedArchiveDate(null);
-  }, [prefs.noteTemplate, setTodos, stopAllTodos]);
+  }, [carryOverIncompleteTodos, currentTodoDate, holidayMarks, prefs.noteTemplate, prefs.recurrenceHolidayAware, scheduleTodo, scheduledTodos, setTodos, stopAllTodos, todos]);
 
   useTodoRollover({
     currentTodoDate,
