@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -15,6 +15,10 @@ function appDataRoot({ platform = process.platform, env = process.env, home = ho
   if (platform === "win32") return env.APPDATA ?? join(home, "AppData", "Roaming");
   if (platform === "darwin") return join(home, "Library", "Application Support");
   return env.XDG_DATA_HOME ?? join(home, ".local", "share");
+}
+
+export function defaultOutDir(slug, repoRoot = REPO_ROOT) {
+  return join(repoRoot, "node_modules", ".cache", "fuyu-plugin-dev", slug);
 }
 
 export function resolvePluginDir(target, repoRoot = REPO_ROOT) {
@@ -112,7 +116,7 @@ async function main(argv) {
     return;
   }
 
-  const outDir = values.out ? resolve(values.out) : join(tmpdir(), "fuyu-plugin-dev", target.slug);
+  const outDir = values.out ? resolve(values.out) : defaultOutDir(target.slug);
   const session = await dev(target.dir, {
     official: target.official,
     dataDir,
