@@ -4,6 +4,15 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
+## 2.2.0（未发布）
+
+- `fuyu-plugin preview` 能点开插件自己的岛上页面和收起条了：不装浮屿，在浏览器里运行插件的岛上部分，宿主调用和窗口里的服务调用由 `shots/sample.ts` 应答，时间从示例数据的 `now` 往前走；页面上能切深浅色和中英文。`--watch` 在 `127.0.0.1` 上开一个网址，改了源码或示例数据自动刷新。见 [命令行](cli.md#preview)。
+- 示例数据能演宿主部分了：应答函数多一个参数 `demo`（`publish`、`serviceEvent`、`every`），新字段 `services`（岛上代码自己调的服务）和 `live`（只在预览里调，让页面动起来）。类型 `ShotsSample`、`SampleDemo`。见 [截图和封面](screenshots.md#让预览能点demo)。
+- `create-fuyu-plugin` 建的新项目多了 `shots/sample.ts`（计时器示例能点、能走）、`CLAUDE.md` 和 Claude Code 的 skill `.claude/skills/fuyu-plugin/`；`AGENTS.md` 加上全部服务和插槽的速查表，参考文档指向包里的 `docs/`。
+- `fuyu-plugin` 包里带上这套插件文档（`docs/`，中文），和装的版本一致，AI 不联网也能查。
+- `fuyu-plugin check` 接受 `inject` 里的 `locale`（之前照文档写会报 `service-name`）；不再把 `package.json` 里声明的每个依赖都当成「新增依赖」报告警，新项目只剩该补的（比如还没有截图）。
+- `fuyu-plugin shots` 用完浏览器后关掉它的全部管道，免得浏览器的子进程拖住命令不退出。
+
 ## 2.1.0
 
 - `create-fuyu-plugin` 建的新项目带一份 `AGENTS.md`：给 AI 编程代理的规则（各部分在哪运行、名字去哪查、声明要和代码对得上、停用时要撤干净、做完要报告插件读写了什么）。配套的教程见 [从零做一个插件](first-plugin.md)。

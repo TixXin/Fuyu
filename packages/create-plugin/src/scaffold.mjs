@@ -63,15 +63,29 @@ function templateFiles(dir = TEMPLATE_DIR) {
   return walk(dir).map((file) => [relative(dir, file).split(sep).join("/"), readFileSync(file, "utf8")]);
 }
 
+export function docsPath(options) {
+  if (options.checkout === null) return "node_modules/fuyu-plugin/docs";
+  const docs = join(options.checkout, "docs", "plugins");
+  const inside = !relative(options.checkout, options.dir).startsWith("..");
+  return (inside ? relative(options.dir, docs) : docs).split(sep).join("/");
+}
+
 export function fillTemplate(text, options) {
   const quoted = (value) => JSON.stringify(value).slice(1, -1);
-  const values = { name: options.name, css: options.css, displayNameEn: quoted(options.displayName.en), displayNameZh: quoted(options.displayName["zh-CN"]) };
+  const values = {
+    name: options.name,
+    css: options.css,
+    displayNameEn: quoted(options.displayName.en),
+    displayNameZh: quoted(options.displayName["zh-CN"]),
+    docs: docsPath(options),
+    services: options.checkout === null ? "fuyu-plugin/services" : "@fuyu/plugin-services",
+  };
   return text.replace(/\{\{(\w+)\}\}/g, (match, key) => values[key] ?? match);
 }
 
 function rewriteStandaloneImports(text, standalone) {
   if (!standalone) return text;
-  return text.replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
+  return text.replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-cli"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
 }
 
 export function projectFiles(options) {

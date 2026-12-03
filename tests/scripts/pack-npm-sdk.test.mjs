@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -146,6 +146,10 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.deepEqual(Object.keys(fuyuPkg.dependencies).sort(), ["esbuild", "react", "react-dom", "ws"]);
   assert.ok(fuyuPkg.files.includes("LICENSE-lucide"));
   assert.match(readFileSync(join(packed.fuyuDir, "LICENSE-lucide"), "utf8"), /^ISC License\s+Copyright \(c\) \d+ Lucide Icons and Contributors/);
+  assert.ok(fuyuPkg.files.includes("docs"));
+  const docs = readdirSync(join(packed.fuyuDir, "docs"));
+  for (const name of ["services-and-slots.md", "package.md", "cli.md", "screenshots.md", "publish.md"]) assert.ok(docs.includes(name), name);
+  for (const name of docs) assert.doesNotMatch(readFileSync(join(packed.fuyuDir, "docs", name), "utf8"), /\]\((?:\.\.\/|\/)/, name);
   assert.equal(createPkg.dependencies, undefined);
   assert.ok(existsSync(join(packed.fuyuDir, "LICENSE")));
   assert.ok(existsSync(join(packed.fuyuDir, "README.md")));
@@ -176,6 +180,11 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.match(readFileSync(join(projectDir, "src", "host.ts"), "utf8"), /from "fuyu-plugin"/);
   assert.match(readFileSync(join(projectDir, "src", "host.ts"), "utf8"), /from "fuyu-plugin\/services"/);
   assert.match(readFileSync(join(projectDir, "src", "island.tsx"), "utf8"), /from "fuyu-plugin"/);
+  assert.match(readFileSync(join(projectDir, "shots", "sample.ts"), "utf8"), /from "fuyu-plugin"/);
+  const agents = readFileSync(join(projectDir, "AGENTS.md"), "utf8");
+  assert.match(agents, /`node_modules\/fuyu-plugin\/docs\/`/);
+  assert.match(agents, /from `fuyu-plugin\/services`/);
+  for (const name of agents.match(/`[a-z-]+\.md`/g).map((quoted) => quoted.slice(1, -1)).filter((name) => name !== "AGENTS.md")) assert.ok(docs.includes(name), name);
 
   cpSync(packed.fuyuDir, join(projectDir, "node_modules", "fuyu-plugin"), { recursive: true });
   linkDir(join(CLI_PKG_MODULES, "esbuild"), join(projectDir, "node_modules", "esbuild"));

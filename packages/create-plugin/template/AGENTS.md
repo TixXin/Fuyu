@@ -1,11 +1,13 @@
 # AGENTS.md
 
 For AI coding agents working on this [Fuyu](https://github.com/TixXin/fuyu) plugin. The project starts as a working
-example (a timer page); replace it with what the user asked for.
+example (a timer page); replace it with what the user asked for. A step-by-step procedure for turning a request into
+a finished plugin is in `.claude/skills/fuyu-plugin/SKILL.md`; any agent can follow it.
 
-**Done means:** `npm run typecheck`, `npm run lint` and `npm run check` finish without errors, `npm run dev` has
-registered the plugin with the running Fuyu, and you have told the user what the plugin reads, writes and connects
-to. You cannot see the island, so also tell the user where the plugin shows up and what to check there.
+**Done means:** `npm run typecheck`, `npm run lint` and `npm run check` finish without errors, the island page looks
+right in `npx fuyu-plugin preview` (or in the running Fuyu after `npm run dev`), and you have told the user what the
+plugin reads, writes and connects to. You cannot see the real island, so also tell the user where the plugin shows
+up and what to check there.
 
 ## A plugin has the same access as Fuyu
 
@@ -23,10 +25,18 @@ Each part is optional; delete the ones the plugin does not need, together with t
 | `src/host.ts` | Fuyu's plugin process (Node): background logic, services, files, network | `fuyu.host: "dist/host.js"` |
 | `src/island.tsx` | the island window (React) | `fuyu.client.island: "dist/island.js"` |
 | `src/settings.tsx` | the settings window (React) | `fuyu.client.settings: "dist/settings.js"` |
+| `shots/sample.ts` | only `fuyu-plugin preview` and `shots`: answers the island's host calls with sample data | not declared, not packed |
 
 The manifest names built files; the build finds the source by path (`dist/x.js` comes from `src/x.ts` or `.tsx`).
-Windows cannot use Node. A window asks the host with `ctx.host.call(method)` and listens with `ctx.host.on(topic)`;
-the host answers with `ctx.clients.handle(method, handler)` and sends with `ctx.clients.publish(topic, data)`.
+Windows cannot use Node. A window asks the host with `ctx.host.call(method, params)` and listens with
+`ctx.host.on(topic)`; the host answers with `ctx.clients.handle(method, handler)` and sends with
+`ctx.clients.publish(topic, data)`. Keep the method and topic names and the data types in one shared file
+(`src/timers.ts` does it) so both sides and the sample agree. A handler gets the window's `params` as plain JSON
+with no type guarantee: check them before use.
+
+Every plugin has `ctx.dataDir`, `ctx.setTimeout`, `ctx.setInterval`, `ctx.sleep`, `ctx.effect`, `ctx.services` and
+`ctx.inject` without declaring anything. Every other `ctx` member (`clients`, `locale`, `config`, `http`, `island`,
+`settings`, `commands`, `activities`, `mcp`, the seams below) is named in `inject` and `fuyu.inject`.
 
 Node's built-in modules (`node:fs`, `node:path`, …) have no types until you add them: run
 `npm install -D @types/node` and put `/// <reference types="node" />` on the first line of `src/host.ts`. Don't
@@ -35,17 +45,83 @@ declare the modules by hand and don't add `node` to `types` in `tsconfig.json`.
 ## Look names up, never guess them
 
 Only the services, slots and `ctx` members in the reference exist. A made-up service name leaves the plugin waiting
-forever, and a made-up slot fails when the plugin loads, so the build will not catch it for you.
+forever, and a made-up slot fails when the plugin loads, so the build will not catch it for you. The tables below
+list every name; the details are in the reference that comes with the installed SDK (in Chinese), at
+`{{docs}}/` after `npm install`:
 
-- Services, extension points, slots and theme variables:
-  https://github.com/TixXin/fuyu/blob/main/docs/plugins/services-and-slots.md
-- Exact signatures: follow the imports in `src/host.ts` to the type declarations in `node_modules`.
-- Manifest fields: https://github.com/TixXin/fuyu/blob/main/docs/plugins/package.md
-- Command line (`dev`, `check`, `pack`): https://github.com/TixXin/fuyu/blob/main/docs/plugins/cli.md
-- A worked example, from an empty project to a page that stores data:
-  https://github.com/TixXin/fuyu/blob/main/docs/plugins/first-plugin.md
-- Finished plugins to copy patterns from (weather, pomodoro, world clock, GitHub issues):
-  https://github.com/TixXin/fuyu/tree/main/plugins/v3/official
+| File | What is in it |
+|---|---|
+| `services-and-slots.md` | every service with its methods and events, the extension seams, every slot with its fields, the theme variables, `ctx.settings`, `ctx.island`, `ctx.locale`, `ctx.activities`, `ctx.mcp`, storing secrets |
+| `package.md` | every manifest field, what a `.fuyu` package may contain |
+| `cli.md` | every `fuyu-plugin` command and option |
+| `first-plugin.md` | a worked example, from an empty project to a page that stores data |
+| `screenshots.md` | how to write `shots/sample.ts` and take screenshots |
+| `review.md`, `market-rules.md`, `publish.md`, `official-quality.md` | what the market checks, its rules, how to submit, the bar official plugins meet |
+
+Exact signatures are in the type declarations: follow the imports in `src/host.ts` into `node_modules`. The same
+documents are online at https://github.com/TixXin/fuyu/tree/main/docs/plugins, and finished plugins to copy patterns
+from (weather, pomodoro, world clock, GitHub issues, launcher) are at
+https://github.com/TixXin/fuyu/tree/main/plugins/v3/official.
+
+### Services
+
+Used from the host part: `ctx.services.get(timersV1)`, with the constant imported from `{{services}}`.
+
+| Service | Constant | What it gives |
+|---|---|---|
+| `agents/v1` | `agentsV1` | AI agent sessions (Claude Code, Codex, …), usage, focus a session's window |
+| `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
+| `ask/v1` | `askV1` | open the island's quick-ask page with text |
+| `text-actions/v1` | `textActionsV1` | the selected-text action bar: list and run text actions |
+| `actions/v1` | `actionsV1` | the user's no-code action files: list, run |
+| `clipboard.actions/v1` | `clipboardActionsV1` | list and run clipboard actions |
+| `calendar/v1` | `calendarV1` | calendar events from last month to next month |
+| `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
+| `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
+| `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
+| `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
+| `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
+| `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
+| `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
+| `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
+| `plugin-windows/v1` | `pluginWindowsV1` | rules for experimental plugin windows |
+| `reminders/v1` | `remindersV1` | push a reminder card to the island |
+| `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
+| `search/v1` | `searchV1` | unified search: sources, query, open the search page |
+| `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
+| `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
+| `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
+
+Extension seams add one more source, engine or action to a built-in feature; each is a `ctx` member you name in
+`inject`: `translator.engines` (`ctx.translatorEngines`), `lyrics.sources` (`ctx.lyricsSources`), `calendar.sources`
+(`ctx.calendarSources`), `agents.sources` (`ctx.agentSources`), `clipboard.actions` (`ctx.clipboardActions`, also
+the selected-text bar), `screenshot.actions` (`ctx.screenshotActions`), `messages.sources` (`ctx.messageSources`),
+`search.sources` (`ctx.searchSources`; register it inside `ctx.inject(["search.sources"], …)`, see the reference).
+
+### Slots
+
+Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to one window.
+
+| Slot | Window | What it is |
+|---|---|---|
+| `island.page/v1` | island | a page of the open island, with a button in the island's header (2 per plugin) |
+| `island.header/v1` | island | a button on the right of the open island's header |
+| `island.collapsed/v1` | island | an item on the collapsed bar, a few characters wide (2 per plugin); `opens: "<page id>"` opens your page on a click, `label` names it in the bar settings, `group` and `width` can be left out |
+| `island.collapsed-center/v1` | island | the picture in the middle of the collapsed bar |
+| `island.widget/v1` | island | a widget on the user's custom panel, in sizes `bar`, `s`, `m`, `l`, `w` |
+| `island.alert/v1` | island | a short alert on the collapsed island (volume, device, quota) |
+| `island.notice/v1` | island | a notice strip on the collapsed island (timer done, screenshot saved) |
+| `island.line/v1` | island | a thin strip under the island (a lyric line, a translation) |
+| `island.side/v1` | island | an item of the vertical side bar when the island is docked to an edge |
+| `island.overlay/v1` | island | a floating bubble or banner under the island |
+| `island.runner/v1` | island | no UI: code that runs while the island window is open |
+| `island.dev/v1` | island | a demo or debugging strip at the top of the open island |
+| `side-dock.action/v1` | island | a button on the side dock's quick bar |
+| `settings.category/v1` | settings | a category in the settings window's sidebar |
+| `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
+| `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
+| `plugin-window.view/v1` | plugin-window | the content of an experimental plugin window (`fuyu.experimental: ["windows/v1"]`) |
 
 ## Declarations must match the code
 
@@ -55,15 +131,16 @@ Fuyu, the build and the market compare `package.json` with what the code does, a
   (or `optional`). A plugin whose required service is missing does not start; it waits.
 - A slot filled with `ctx.slots.add`: its name in `fuyu.slots`. A slot belongs to one window (`island.*` only in
   `src/island.tsx`).
-- A host contacted: its domain in `fuyu.network`. Make the request with `fetch` in the host part, not in a window.
+- A host contacted: its domain in `fuyu.network`. Make the request with `fetch` in the host part, not in a window;
+  it goes through the proxy the user set in Fuyu.
 - A `ctx` member other than the ones the example uses (`ctx.commands`, `ctx.settings`, `ctx.island`, …): its name in
   `inject` and in `fuyu.inject` too, as the reference shows for each.
 - Remove what the example declares and you no longer use (`timers/v1`, a slot, a client file).
 - `fuyu.nodeApis` is written by the build; don't add it yourself.
 
 The example's identity has to go too: `fuyu.displayName` and `fuyu.description` in both languages (the top-level
-`description` equals the English one), `README.md`, and the icon (`npx fuyu-plugin icon --glyph <lucide name>
---color <#rrggbb>`).
+`description` equals the English one), `README.md` (its first heading names the plugin), the island page's `title`
+(the same as `fuyu.displayName`), the icon, and `shots/sample.ts`.
 
 ## Everything the plugin adds must go away when it stops
 
@@ -74,15 +151,23 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   in the host and sent with `ctx.clients.publish`.
 - No `addEventListener`: `ctx.host.on`, a service's `on()`, or React event props.
 - No `<style>`, `document.head` or `adoptedStyleSheets`: `import "./styles.css"` and the build adds it.
+- Anything else to undo when the plugin stops (a request in flight, an open file): register it with
+  `ctx.effect(() => () => undo())`. `ctx.on("dispose", …)` does not type-check.
+- Something that changes at a time of day (a count that resets at midnight): work the current day out again on every
+  read and every timer tick, and also `ctx.setTimeout` to the next boundary. The computer may sleep through it.
 
 ## Interface
 
 - Every visible string in Chinese and English, the way `src/text.ts` does it. Titles in the manifest and in slots
   take `{ "zh-CN": "…", "en": "…" }`.
-- Colors, font and radius come from the slot's variables (`--fuyu-plugin-text`, `--fuyu-plugin-surface`,
-  `--fuyu-plugin-accent`, …), so the plugin fits both the dark and the light island. No hard-coded colors.
-- The island is small. A page is a compact panel, an item on the collapsed bar is a few characters wide; put the
-  most important reading first, and don't use `width: 100%` or `flex: 1` in a collapsed-bar item.
+- Colors, font and radius come from the slot's variables (`--fuyu-plugin-text`, `--fuyu-plugin-text-secondary`,
+  `--fuyu-plugin-text-muted`, `--fuyu-plugin-surface`, `--fuyu-plugin-surface-hover`, `--fuyu-plugin-border`,
+  `--fuyu-plugin-accent`, `--fuyu-plugin-on-accent`, `--fuyu-plugin-warning`, `--fuyu-plugin-danger`,
+  `--fuyu-plugin-font`, `--fuyu-plugin-radius`), so the plugin fits both the dark and the light island. No
+  hard-coded colors.
+- The island is small. A page is a compact panel (752 × 274 points), an item on the collapsed bar is a few
+  characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
+  collapsed-bar item.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
 
 ## Settings and data
@@ -91,21 +176,48 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   way the official weather plugin does. Only that file follows the user to their other devices and into backups.
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
+- API keys and tokens: `secrets/v1`, never `config.json`.
 - Other data (caches, history): other files under `ctx.dataDir`, nowhere else.
 
 ## Work loop
 
 ```sh
 npm install
-npm run dev         # builds, registers the plugin with the running Fuyu, rebuilds on every change
 npm run typecheck
 npm run lint
-npm run check       # what the market would stop
+npm run check                 # what the market would stop, without running the plugin
+npx fuyu-plugin preview --open  # the island page and collapsed bar with shots/sample.ts, and the market card
+npm run dev                   # needs Fuyu running: builds, registers the plugin, rebuilds on every change
 ```
 
-`npm run check` ends with `ok with N warning(s)` on a fresh project: that is a pass. Warnings starting with
-`review:` or `listing:` matter only when publishing to the market.
+Repeat the first four until they are clean. `npm run check` ends with `ok with N warning(s)` on a fresh project:
+that is a pass. Warnings starting with `review:` or `listing:` matter only when publishing to the market.
 
-`npm run dev` keeps running; start it in the background. Fuyu must be running for the plugin to show up. Open the
-island to see an island page; errors are in Fuyu's Settings → Plugins, on the plugin's row. If you cannot run
-commands, give the user the files and these commands to run themselves.
+`shots/sample.ts` stands in for the host part in `preview` and `shots`: `host.calls` answers every
+`ctx.host.call` the island makes, keyed by method name; a function answer gets `(params, demo)` and can change the
+sample's state and send it with `demo.publish(topic, data)`, so clicks work in the preview; `live(demo)` can keep it
+moving with `demo.every(ms, run)`; `services` answers services the island calls itself. The template's sample does
+all of this. Keep it in step with the host's methods. `shots:unanswered` names a method the sample does not answer.
+
+`npm run dev` keeps running; start it in the background, and only when Fuyu is running. Errors are in Fuyu's
+Settings → Plugins, on the plugin's row. If you cannot run commands, give the user the files and these commands to
+run themselves.
+
+## Getting it into the market
+
+Only when the user asks. The market builds the plugin from a commit of a public GitHub repository, and a maintainer
+reviews every version.
+
+- `npx fuyu-plugin icon --glyph <lucide name> --color "#rrggbb"` draws the icon in the official style
+  (`--search <word>` lists glyph names). Quote the colour: an unquoted `#` starts a comment in most shells. Pick a
+  colour the command does not warn about (`icon:same-colour`, `icon:close-colour`).
+- `npx fuyu-plugin shots` writes `screenshots/page.png` and `bar.png` from the sample; list them in
+  `fuyu.screenshots` with a caption in both languages.
+- `npm run check -- --market --strict` must pass: a description that fits two lines on the market card and says
+  what the plugin does for the user (not how it is built), a README whose first heading is the plugin's name, at
+  least one screenshot.
+- Dependencies are locked with `package-lock.json` from the npm registry; no install scripts run in the market build.
+- The package name is `@<repository owner>/<name>`; the code is open source under the `license` in `package.json`;
+  no obfuscated code, no binaries, no secrets in the repository.
+- Then `fuyu-plugin keygen` (once), push the commit, `fuyu-plugin sign --commit <sha>`, and open a pull request on
+  https://github.com/TixXin/fuyu-plugins as `publish.md` describes.

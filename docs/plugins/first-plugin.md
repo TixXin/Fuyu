@@ -45,7 +45,9 @@ npm run dev
 | `src/settings.tsx` | 设置窗口（React） | `fuyu.client.settings: "dist/settings.js"` |
 | `src/styles.css` | 跟着引用它的窗口 | 不用声明 |
 | `package.json` | 清单，浮屿的字段在 `fuyu` 下 | |
+| `shots/sample.ts` | 只在 `fuyu-plugin preview` 和 `shots` 里：替宿主部分应答岛上的调用，给预览和截图用（2.2.0 起的脚手架才生成） | 不用声明，不进安装包 |
 | `AGENTS.md` | 给 AI 编程代理看的规则（2.1.0 起的脚手架才生成） | |
+| `CLAUDE.md`、`.claude/skills/fuyu-plugin/` | 让 Claude Code 读 `AGENTS.md`，和一份从一句话需求做到通过检查的步骤（2.2.0 起） | |
 
 三个部分都可以不要，用不上的连同清单里的那一行一起删。清单写的是构建出来的文件，构建按路径找源码：`dist/host.js` 来自 `src/host.ts`。
 
@@ -159,6 +161,27 @@ export default function apply(ctx: Context) {
 
 删掉示例里用不上的三个文件：`src/settings.tsx`、`src/timers.ts`、`src/useTimers.ts`。
 
+示例数据 `shots/sample.ts` 还在应答计时器，也换掉（2.1.0 及更早的脚手架没有这个文件，可以跳过）。它替宿主部分应答岛上的 `count` 和 `drink`，给不开浮屿时的预览和截图用：
+
+```ts
+import type { SampleDemo, ShotsSample } from "fuyu-plugin";
+
+let count = 3;
+
+export default {
+  host: {
+    calls: {
+      count: () => count,
+      drink: (_params: unknown, demo: SampleDemo) => {
+        count += 1;
+        demo.publish("count", count);
+        return count;
+      },
+    },
+  },
+} satisfies ShotsSample;
+```
+
 再改 `package.json` 里 `fuyu` 下的三处，让声明和代码对得上：
 
 ```json
@@ -183,6 +206,14 @@ export default function apply(ctx: Context) {
 
 没出现时，看 `npm run dev` 的终端有没有构建错误，再看浮屿 设置 → 插件 里这个插件那一行的报错。
 
+不开浮屿也能先看界面：
+
+```bash
+npx fuyu-plugin preview --watch --open
+```
+
+浏览器里是插件自己的岛上页面和收起条，能点，下面是它在市场上的卡片。这时宿主部分不运行，岛上的调用由 `shots/sample.ts` 里的示例数据应答，示例数据要跟着宿主部分改：比如给 `add` 写一个函数，把杯数加一再 `demo.publish` 出去，写法见[截图和封面](screenshots.md#让预览能点demo)。改了源码或示例数据，页面自己刷新。
+
 然后跑三项检查：
 
 ```bash
@@ -205,7 +236,9 @@ npx fuyu-plugin dev --clean
 
 浮屿的 设置 → 关于 → 插件系统 里有「让 AI 帮你写」：写下想要的功能，点「复制提示词」，发给能运行命令的 AI 代理（Claude Code、Codex、Cursor 这类）。提示词会让它建项目、先读文档再写、跑上面三项检查，并在做完后告诉你插件读了什么、写了什么、连了哪些网址。
 
-脚手架（2.1.0 起）生成的 `AGENTS.md` 写的是同一套规则：声明要和代码对得上、名字只用文档里有的、停用时要撤干净。多数 AI 编程代理打开项目时会自己读它。
+脚手架（2.1.0 起）生成的 `AGENTS.md` 写的是同一套规则：声明要和代码对得上、名字只用文档里有的、停用时要撤干净。多数 AI 编程代理打开项目时会自己读它。2.2.0 起它还带上全部服务和插槽的速查表，指向随 `fuyu-plugin` 装进 `node_modules/fuyu-plugin/docs/` 的这套文档（AI 不用联网也能查），并配一个 `CLAUDE.md` 和一份 Claude Code 的 skill（`.claude/skills/fuyu-plugin/`），写清从一句话需求到通过检查、能在 `preview` 里点开的步骤。
+
+在自己的项目里直接说要什么也行：比如在新建的项目里对 AI 说「把它改成收起条上显示今天喝了几杯水，点开能加一杯」。2026-12 用 Claude 和 Gemini 各试了几个这样的题目，都一次做到 `check` 通过。
 
 AI 写的插件和别的插件一样，有浮屿的全部权限。用之前看一眼它列出的那份清单。
 
