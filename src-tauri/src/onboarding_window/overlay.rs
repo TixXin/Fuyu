@@ -122,7 +122,7 @@ pub fn start(app: &AppHandle, overlay: WebviewWindow) {
         let mut ignoring = None;
         let mut last: Option<Option<IslandRect>> = None;
         let mut last_insets: Option<SafeInsets> = None;
-        let mut layer = CardLayer::default();
+        let mut layer = CardLayer::new();
         while let Ok(origin) = screen::window_position(&overlay) {
             let Ok(scale) = screen::window_scale(&overlay) else { break };
             let to_css = |x: f64, y: f64| ((x - f64::from(origin.x)) / scale, (y - f64::from(origin.y)) / scale);

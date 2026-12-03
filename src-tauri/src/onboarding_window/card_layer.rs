@@ -14,6 +14,10 @@ pub(super) struct CardLayer {
 }
 
 impl CardLayer {
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
+
     pub(super) fn keep_above(&mut self, overlay: &WebviewWindow, island: &WebviewWindow) {
         if self.last_raise.is_some_and(|at| at.elapsed() < RETRY) {
             return;
