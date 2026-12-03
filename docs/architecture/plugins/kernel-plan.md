@@ -111,8 +111,9 @@
 
 - **名字**：第三方插件（含开发插件）提供的服务名必须以自己包名的 scope 开头：`@ann/weather` 只能提供 `ann.<名字>/v<N>`（`ann.weather/v1`、`ann.weather.alerts/v1`）。替换内置服务照旧只能经 `replaces`。清单的 `fuyu.provides` 和运行时的 `ctx.services.provide` 都查，错误码 `service-scope`；包名不带 scope 的不能提供服务。
 - **依赖**：清单的 `fuyu.requires`（`{ "@ann/weather": "^1.2" }`）原来只在市场安装时用，宿主加载时也查：提供方没装、关着、被拒或版本不在范围里，消费方不启动，状态 `waiting`，`blocked: { by: "requires", missing: [{ id, range, found }] }`（`found` 是装着的版本或 `null`），插件页那一行写「缺 @ann/weather ^1.2」；提供方装上、打开后消费方自己启动。
-- **定义比对**：服务定义是纯数据，消费方用 `defineService` 写一份同名的。调用和订阅时已有 `no-method` / `no-event`；另加：消费方 `get` 时提供方已在、或提供方后来出现时，比一次两边的方法和事件，消费方用到而提供方没有的名字写一条警告（只要求消费方是提供方的子集，提供方多加方法不算不兼容）。
+- **定义比对**：服务定义是纯数据，消费方用 `defineService` 写一份同名的。调用和订阅时宿主按提供方的定义查，消费方用到而提供方没有的方法、事件回 `no-method` / `no-event` 并点名（只要求消费方是提供方的子集，提供方多加方法不算不兼容）。原打算另加一次性的比对警告，做的时候没加：调用时的错误已经点名，`host/services.mjs` 也贴着 400 行。
 - **提供方停用**：消费方的调用照旧回 `not-ready`，状态按上面的依赖转 `waiting`。
+- **做法（已做）**：定义 992bacf24（`@fuyu/plugin-manifest` 的 `service-scope`、`serviceScope` / `ownsService`，内置插件的 `package.json` 传 `builtin: true` 跳过）。运行时：内核给服务中心挂 `mayProvide`，带清单的非内置插件 `provide` 不在自己 scope 下、也不在清单 `replaces` 里的名字时抛 `service-scope`（清单信息里多了 `declared.replaces` 和 `requires`）；gate 的判定在二分之后、按需加载之前查 `requires`，缺的写进 `blocked: { by: "requires", missing }`；条目初始化、每次 `update` 之后和 `partial-dispose` 时排一次重查（只在有插件写了 `requires` 时才排，churn 不多留 Immediate），缺依赖的在跑就停，依赖齐了就 `update` 起来。插件页的 `waiting` 那行在 `blocked.by` 是 `requires` 时显示「缺 @ann/give ^1.2.0（装的是 1.0.0）」，归「要处理」。
 
 5. **[v3-services.md](v3-services.md)「还没做的」两项**：窗口来的流式 `progress`、Rust 调服务。先查它们后来有没有被别的任务做掉，做了的更新文档，没做的托盘菜单要用就做。
 

@@ -215,3 +215,60 @@ test("a market plugin under @fuyu/* is rejected unless marked official: true in 
   assert.equal(verified.state, "running", JSON.stringify(verified));
   assert.equal(globalThis.sourceProbe?.verified, join(made.data, "data", "@fuyu", "verified"));
 });
+
+test("a package plugin provides services only under its own scope or the built-in ones it replaces", async () => {
+  const provider = (name, service) => `export const name = ${JSON.stringify(name)};
+export function apply(ctx) {
+  ctx.services.provide({ name: ${JSON.stringify(service)}, methods: { now: {} }, events: {} }, { now: () => 1 });
+}
+`;
+  const made = space({
+    "data/plugins.yml": ["right", "wrong", "swap"].map((name) => `- id: "@ann/${name}"\n  source: dev\n  path: ../app/${name}\n`).join(""),
+    "app/right/package.json": manifest("@ann/right", { host: "host.mjs", provides: ["ann.right/v1"] }),
+    "app/right/host.mjs": provider("right", "ann.right/v1"),
+    "app/wrong/package.json": manifest("@ann/wrong", { host: "host.mjs" }),
+    "app/wrong/host.mjs": provider("wrong", "weather/v1"),
+    "app/swap/package.json": manifest("@ann/swap", { host: "host.mjs", replaces: ["lyrics/v1"] }),
+    "app/swap/host.mjs": provider("swap", "lyrics/v1"),
+  });
+  const host = await open(made);
+  assert.equal(byId(host, "@ann/right").state, "running");
+  assert.equal(byId(host, "@ann/swap").state, "running", JSON.stringify(byId(host, "@ann/swap")));
+  const wrong = byId(host, "@ann/wrong");
+  assert.equal(wrong.state, "failed", JSON.stringify(wrong));
+  assert.match(wrong.lastError?.text ?? wrong.error ?? "", /ann\.<name>\/v1/);
+});
+
+test("a plugin whose required plugins are missing, off or too old waits, and starts once they are there", async () => {
+  const entry = (name, extra = "") => `- id: "@ann/${name}"\n  source: dev\n  path: ../app/${name}\n${extra}`;
+  const made = space({
+    "data/plugins.yml": [entry("use"), entry("give", "  disabled: true\n"), entry("old"), entry("lone")].join(""),
+    "app/use/package.json": manifest("@ann/use", { host: "host.mjs", requires: { "@ann/give": "^1.2.0" } }),
+    "app/use/host.mjs": HOST("use"),
+    "app/give/package.json": manifest("@ann/give", { host: "host.mjs" }),
+    "app/give/host.mjs": HOST("give"),
+    "app/old/package.json": manifest("@ann/old", { host: "host.mjs", requires: { "@ann/give": "^2.0.0" } }),
+    "app/old/host.mjs": HOST("old"),
+    "app/lone/package.json": manifest("@ann/lone", { host: "host.mjs", requires: { "@ann/nowhere": "^1.0.0" } }),
+    "app/lone/host.mjs": HOST("lone"),
+  });
+  const host = await open(made, { watch: true });
+  const use = byId(host, "@ann/use");
+  assert.equal(use.state, "waiting", JSON.stringify(use));
+  assert.deepEqual(use.blocked, { by: "requires", missing: [{ id: "@ann/give", range: "^1.2.0", found: "1.2.0", off: true }] });
+  assert.match(use.reason, /@ann\/give \^1\.2\.0 \(switched off\)/);
+  assert.deepEqual(byId(host, "@ann/lone").blocked.missing, [{ id: "@ann/nowhere", range: "^1.0.0", found: null, off: false }]);
+  made.write({ "data/plugins.yml": [entry("use"), entry("give"), entry("old"), entry("lone")].join("") });
+  assert.ok(await until(() => byId(host, "@ann/use")?.state === "running"), JSON.stringify(byId(host, "@ann/use")));
+  assert.equal(byId(host, "@ann/give").state, "running");
+  const old = byId(host, "@ann/old");
+  assert.equal(old.state, "waiting");
+  assert.deepEqual(old.blocked.missing, [{ id: "@ann/give", range: "^2.0.0", found: "1.2.0", off: false }]);
+  made.write({ "data/plugins.yml": [entry("use"), entry("give", "  disabled: true\n"), entry("old"), entry("lone")].join("") });
+  assert.ok(await until(() => byId(host, "@ann/use")?.state === "waiting"), JSON.stringify(byId(host, "@ann/use")));
+  made.write({ "data/plugins.yml": [entry("use"), entry("give"), entry("lone")].join("") });
+  assert.ok(await until(() => byId(host, "@ann/use")?.state === "running"));
+  made.write({ "data/plugins.yml": [entry("use"), entry("lone")].join("") });
+  assert.ok(await until(() => byId(host, "@ann/use")?.state === "waiting"), "removing the required plugin holds the one that needs it");
+  assert.deepEqual(byId(host, "@ann/use").blocked.missing, [{ id: "@ann/give", range: "^1.2.0", found: null, off: false }]);
+});

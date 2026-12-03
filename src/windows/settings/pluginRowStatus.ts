@@ -1,7 +1,7 @@
 import type { MarketCapabilitySet, MarketCatalogPlugin, MarketLocalizedText, MarketRevocation, MarketVersionCandidate } from "@fuyu/plugin-services";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
 import { BUILTIN_PROVIDES, stateOf } from "./pluginServiceStatus.ts";
-import type { PluginStatus } from "./usePluginHostStatus";
+import type { PluginStatus, RequiredPlugin } from "./usePluginHostStatus";
 
 export type RowDot = "ok" | "off" | "bad" | "wait";
 
@@ -11,6 +11,7 @@ export type RowNote =
   | { kind: "failed"; text: string }
   | { kind: "paused"; errors: number; seconds: number }
   | { kind: "waiting"; service: string; provider: BuiltinPluginName | null; providerOff: boolean }
+  | { kind: "requires"; missing: RequiredPlugin[] }
   | { kind: "unreachable"; windows: string[] }
   | { kind: "revoked"; reasons: MarketLocalizedText[]; fixVersion?: string }
   | { kind: "warned"; reasons: MarketLocalizedText[]; update: string | null }
@@ -31,7 +32,7 @@ export interface RowContext {
   builtins?: readonly { id: string; enabled: boolean }[] | null;
 }
 
-const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "unreachable", "revoked", "warned", "trust", "held"]);
+const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "requires", "unreachable", "revoked", "warned", "trust", "held"]);
 
 export function marketActionCandidate(plugin: MarketCatalogPlugin): { candidate: MarketVersionCandidate; isUpdate: boolean } | null {
   if (!plugin.installedVersion) {
@@ -89,7 +90,7 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
     case "bisect":
       return { dot: "off", label: "bisect", note: null };
     case "waiting":
-      return { dot: "wait", label: "waiting", note: waitingNote(plugin, context) };
+      return { dot: "wait", label: "waiting", note: plugin.blocked?.by === "requires" ? { kind: "requires", missing: plugin.blocked.missing } : waitingNote(plugin, context) };
     case "loading":
       return { dot: "wait", label: "starting", note: null };
     case "dormant":

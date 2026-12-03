@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import Fs from "@cordisjs/fs";
 import NodeFs from "@cordisjs/fs-node";
 import Loader from "@cordisjs/loader";
@@ -121,6 +122,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     const meta = entry?.options?.[SOURCE];
     if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, { service: name });
+  };
+  services.mayProvide = (who, name) => {
+    const meta = entryOf(who)?.options?.[SOURCE];
+    if (!meta?.package || meta.source === "builtin" || ownsService(meta.package, name) || (meta.declared?.replaces ?? []).includes(name)) return;
+    const scope = serviceScope(meta.package);
+    const rule = scope ? `its services are named ${scope}.<name>/v1` : "only a plugin named @scope/name can provide services";
+    throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
   };
   services.install(ctx);
   const rust = new RustBridge(usage);

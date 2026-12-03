@@ -36,6 +36,7 @@ function entryFile(root, path, field) {
 function declaredOf(app) {
   return {
     provides: [...(app.provides ?? []), ...(app.replaces ?? [])],
+    replaces: [...(app.replaces ?? [])],
     client: Object.keys(app.client ?? {}),
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
@@ -93,6 +94,7 @@ export function readManifest(root, options) {
     experimental: app.experimental ?? [],
     configSchema,
     activation: activationOf(app),
+    requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
     declared: declaredOf(app),
   };
 }
