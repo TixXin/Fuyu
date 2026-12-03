@@ -44,6 +44,22 @@ macOS 的测法：同上面的构建和身份；从启动器拉起进程，到�
 
 Windows 的测法：同上面 Windows 的构建和身份；`Process.Start` 拉起进程，每 2 ms 用 `EnumWindows` 查一次，到出现这个进程可见的、类名是 `Tauri Window` 的 820×460 岛屿窗口为止（单实例插件的那个窗口类名以 `-sic` 结尾，30 ms 就出现，不算）。每次看到窗口 3 秒后结束整棵进程树，隔 8 秒再启动。数据复制那一次不计。
 
+## 插件数量（E88.3.2，只量宿主）
+
+量的是宿主自己：`node packages/plugin-base/bench/scale.mjs` 按 Rust 的参数拉起 `main.mjs`（不带内置插件、不连 Rust），装 0、20、100 个合成插件（每个提供一个服务、一个监听、一个 60 秒的受管定时器，`apply` 只做注册；另一组每个 `apply` 同步忙 50 ms），记启动到 `ready` 的时间、那一刻的宿主 CPU 时间、各插件 `applyMs` 之和，空闲 10–20 秒后读 5 次内存取中位数。`--lazy` 让插件都写 `activation: ["service:…"]`，`--audit` 加 `--permission-audit`。
+
+| 系统 | 机器 | 情况 | 到 `ready` 的 CPU 时间 | `apply` 合计 | 内存（`phys_footprint`） |
+|---|---|---|---|---|---|
+| macOS | tixxindeair | 0 个插件 | 630–760 ms | 0 | 31–32 MB |
+| macOS | tixxindeair | 20 个 | 约 720 ms | 9–29 ms | 33–35 MB |
+| macOS | tixxindeair | 100 个 | 1050–1290 ms | 54–185 ms | 38–42 MB |
+| macOS | tixxindeair | 100 个，都按需启动（休眠） | 820–930 ms | 0 | 34–35 MB |
+| macOS | tixxindeair | 20 个，每个 `apply` 忙 50 ms | 约 1410 ms | 约 1.05 s | 33–36 MB |
+| macOS | tixxindeair | 100 个，`--permission-audit` | 和不加时分不出来 | 和不加时分不出来 | 39 MB（约多 1 MB） |
+| Windows | | 还没量：winrel 那台 2026-12-03 连不上，等 E88.1 约时间 | | | |
+
+2026-12-03，Node 26.12.0，提交 `4bf0dea9c` 之后的工作区。**墙上时间没有写**：测的时候本机同时有几个会话在构建和跑回归页（负载 15–170），同一情况的五次在 0.3–4 秒之间跳，只能看出趋势；CPU 时间稳得多，但负载高时也偏大。结论：轻插件每个约 4 ms CPU、60 KB 内存，100 个也只多约 0.5 秒 CPU 和 6–10 MB；休眠的插件不加载代码，100 个只多约 0.2 秒（读清单）和 3 MB；真正拖慢启动的是 `apply` 里干重活，它原样加到就绪时间上（20 × 50 ms 让就绪晚了约 1.5 秒）。`--permission-audit` 的开销在噪声以内。
+
 ## 安装包大小
 
 | 系统 | 基线 | 第 1 阶段后（带上 Node） | 第 5 阶段后 |

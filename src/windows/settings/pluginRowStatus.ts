@@ -5,7 +5,7 @@ import type { PluginStatus } from "./usePluginHostStatus";
 
 export type RowDot = "ok" | "off" | "bad" | "wait";
 
-export type RowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime";
+export type RowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime" | "dormant";
 
 export type RowNote =
   | { kind: "failed"; text: string }
@@ -92,6 +92,8 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
       return { dot: "wait", label: "waiting", note: waitingNote(plugin, context) };
     case "loading":
       return { dot: "wait", label: "starting", note: null };
+    case "dormant":
+      return { dot: "ok", label: "dormant", note: null };
     case "stopped":
     case "unloading":
       return { dot: "off", label: "stopped", note: null };

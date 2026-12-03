@@ -3,7 +3,7 @@ import { kindOf } from "./gate.mjs";
 import { SOURCE } from "./sources.mjs";
 
 const STATES = ["pending", "loading", "running", "failed", "stopped", "unloading"];
-const IMPORT_ERROR = Symbol("plugin-base.importError");
+export const IMPORT_ERROR = Symbol("plugin-base.importError");
 
 export function trackImportErrors(ctx) {
   return ctx.on("loader/entry-init", (entry) => {

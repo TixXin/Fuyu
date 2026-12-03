@@ -105,7 +105,12 @@ export class Clients extends Service {
   }
 
   async call(plugin, method, params, window) {
-    const handler = this.handlers.get(`${plugin}/${method}`);
+    let handler = this.handlers.get(`${plugin}/${method}`);
+    const waking = handler ? null : this.activate?.(plugin);
+    if (waking) {
+      await waking;
+      handler = this.handlers.get(`${plugin}/${method}`);
+    }
     if (!handler) throw Object.assign(new Error(`the plugin ${plugin} has no window method ${method}`), { code: "no-method" });
     return runAs(plugin, () => handler(params, { window }));
   }

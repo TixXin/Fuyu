@@ -115,6 +115,7 @@ try {
   windows = await openWindowSocket({
     origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
     snapshot: (caller) => {
+      if (!caller?.plugin) void host.activation.forWindow(caller?.window);
       if (caller?.plugin) {
         return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
       }

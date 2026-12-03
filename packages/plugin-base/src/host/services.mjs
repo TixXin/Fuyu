@@ -55,9 +55,10 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [], onUse = null } = {}) {
+  constructor({ essential = [], onUse = null, activate = null } = {}) {
     this.essential = new Set(essential);
     this.onUse = onUse;
+    this.activate = activate;
     this.providers = new Map();
     this.builtins = new Map();
     this.yielded = new Map();
@@ -232,7 +233,11 @@ export class Services {
       return Promise.reject(error);
     }
     const provider = this.providers.get(name) ?? this.builtins.get(name);
-    if (!provider) return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
+    if (!provider) {
+      const waking = options?.woken ? null : this.activate?.(name);
+      if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
+      return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
+    }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
     this.onUse?.(caller.plugin, name, method);
     const declaredMs = provider.definition.methods[method].timeoutMs ?? SERVICE_TIMEOUT_MS;

@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { versionedUrl } from "./versioned.mjs";
 
@@ -92,6 +92,7 @@ export function readManifest(root, options) {
     network: app.network ?? [],
     experimental: app.experimental ?? [],
     configSchema,
+    activation: activationOf(app),
     declared: declaredOf(app),
   };
 }

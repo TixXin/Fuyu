@@ -110,7 +110,7 @@ Rust 怎么跑：
 
 | 字段 | 意思 |
 |---|---|
-| `state` | `running`、`waiting`（`waitingFor` 列出在等的服务）、`failed`（`error` 是原因）、`disabled`（`plugins.yml` 里关了）、`auto-disabled`（反复出错被宿主停了，`reason` 写明）、`safe-mode`（被安全模式拦下，`reason` 写明）、`bisect`（二分排查这一步把它停了，`blocked` 是 `{ by: "bisect" }`，`reason` 写明）、`loading`、`stopped`、`unloading` 之一 |
+| `state` | `running`、`waiting`（`waitingFor` 列出在等的服务）、`failed`（`error` 是原因）、`disabled`（`plugins.yml` 里关了）、`auto-disabled`（反复出错被宿主停了，`reason` 写明）、`safe-mode`（被安全模式拦下，`reason` 写明）、`bisect`（二分排查这一步把它停了，`blocked` 是 `{ by: "bisect" }`，`reason` 写明）、`dormant`（2026-12-03 起，E88.3.2：清单的 `fuyu.activation` 说要用到时才启动，还没用到；`blocked` 是 `{ by: "activation", conditions: [条件…] }`）、`loading`、`stopped`、`unloading` 之一。按条件启动过的插件多了 `activatedBy`（哪个条件，或 `client`：它自己的界面调了宿主部分）和 `activatedAt` |
 | `kind` | `essential`、`builtin`、`third-party`。只由内置插件清单给（2026-11-15 起，E36.3.6，见 [v3-builtins.md](v3-builtins.md)）：清单里的插件取清单写的值，其余插件一律是 `third-party`，`plugins.yml` 条目里写的 `kind` 不算数 |
 | `source` | 插件从哪来（2026-11-15 起，E36.3.9）：`builtin`（内置插件清单）、`market`、`manual`（已安装的包）、`dev`（开发文件夹）、`file`（直接写模块的条目），见 [v3-sources.md](v3-sources.md) |
 | `blocked` | 清单没通过、包没装这类原因拒绝加载时才有：`{ by, errors }`，`state` 是 `failed`（E36.3.9，见 [v3-sources.md](v3-sources.md)「拒绝加载」） |

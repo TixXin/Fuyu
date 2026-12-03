@@ -1,4 +1,4 @@
-export type PluginPageRowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime";
+export type PluginPageRowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime" | "dormant";
 
 export type PluginPageDetailTab = "overview" | "settings" | "commands" | "activity";
 
@@ -360,6 +360,7 @@ export const zhCN: SettingsPluginPageText = {
     starting: "正在启动",
     stopped: "没在运行",
     waitingRuntime: "等运行环境",
+    dormant: "还没用到，没有加载",
   },
   running: "运行中",
   notes: {
@@ -651,6 +652,7 @@ export const en: SettingsPluginPageText = {
     starting: "Starting",
     stopped: "Not running",
     waitingRuntime: "Waiting for runtime",
+    dormant: "Not needed yet, not loaded",
   },
   running: "Running",
   notes: {
