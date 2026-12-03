@@ -1,6 +1,6 @@
 import type { PluginManifest, PrivateKeyInput, SigningKeyObject } from "@fuyu/plugin-manifest";
 import type { Localized, RevocationState, SignatureObject } from "@fuyu/plugin-market";
-import type { Finding, Report } from "@fuyu/plugin-review";
+import type { DryRunResult, Finding, Report } from "@fuyu/plugin-review";
 
 export interface Issue {
   code?: string;
@@ -175,6 +175,9 @@ export declare function reviewSources(input: {
   path?: string;
   oldBuilt?: string | null;
   newBuilt?: string | null;
+  /** What `plugin-review`'s dry run saw for each version; the report then lists what the new one touches first. */
+  oldDryRun?: DryRunResult | null;
+  newDryRun?: DryRunResult | null;
 }): { report: Report; markdown: string; sources: { old: SourceInfo | null; new: SourceInfo } };
 
 export declare function defaultKeyFile(home?: string): string;
