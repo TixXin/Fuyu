@@ -11,35 +11,13 @@ import { OnboardingWindow } from "../../src/windows/onboarding/OnboardingWindow"
 import { setOnboardingLaunchMode } from "../../src/windows/onboarding/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { animationsDone, steady, until } from "./pollUntil";
+import { SAMPLE_QR, stubCommunityFetch } from "./onboardingFetch";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });
 
-const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-const originalFetch = window.fetch.bind(window);
-window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (url.includes("community.json")) {
-    return new Response(
-      JSON.stringify({
-        version: 1,
-        updatedAt: "2026-11-25",
-        groups: [
-          {
-            id: "wechat-users",
-            platform: "wechat",
-            name: { "zh-CN": "浮屿用户交流群", en: "Fuyu users" },
-            qr: "wechat-group.png",
-            expiresAt: "2099-12-31",
-          },
-        ],
-      }),
-      { status: 200, headers: { "Content-Type": "application/json" } },
-    );
-  }
-  return originalFetch(input, init);
-}) as typeof window.fetch;
+stubCommunityFetch();
 
 const commands: { command: string; args: Record<string, unknown> }[] = [];
 let clipboard: Record<string, unknown> = { enabled: true, winV: false, shortcut: "Ctrl+Shift+W", shortcutEnabled: true };
