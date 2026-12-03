@@ -2,15 +2,6 @@ name: Node compatibility
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['try/**']
-    paths:
-      - packages/plugin-base/**
-      - packages/plugin-services/**
-      - src-tauri/crates/plugin-base/**
-      - scripts/plugins-v3/**
-      - src/features/*/host/**
-      - .github/workflows/node-compat.yml
 
 concurrency:
   group: node-compat-${{ github.ref }}
