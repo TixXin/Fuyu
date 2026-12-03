@@ -9,8 +9,8 @@ use windows::{
         UI::{
             Accessibility::{
                 CUIAutomation8, IUIAutomation, IUIAutomation2, TreeScope_Children,
-                TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_ListControlTypeId,
-                UIA_ListItemControlTypeId,
+                TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId,
+                UIA_ListControlTypeId, UIA_ListItemControlTypeId, UIA_ToolBarControlTypeId,
             },
             Input::KeyboardAndMouse::{
                 SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
@@ -59,6 +59,41 @@ pub(crate) fn shows_qt_controls(window: HWND) -> bool {
         }
     };
     check().unwrap_or(false)
+}
+
+pub(crate) fn first_toolbar_button(window: HWND, skip: &[&str]) -> Option<String> {
+    if window.is_invalid() {
+        return None;
+    }
+    let _com = ComApartment::multithreaded().ok();
+    let find = || -> windows::core::Result<Option<String>> {
+        unsafe {
+            let automation = automation()?;
+            let root = automation.ElementFromHandle(window)?;
+            let of_type = |id: i32| {
+                automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(id))
+            };
+            let bars = root.FindAll(TreeScope_Descendants, &of_type(UIA_ToolBarControlTypeId.0)?)?;
+            let is_button = of_type(UIA_ButtonControlTypeId.0)?;
+            for bar in 0..bars.Length()? {
+                let buttons = bars.GetElement(bar)?.FindAll(TreeScope_Descendants, &is_button)?;
+                if buttons.Length()? == 0 {
+                    continue;
+                }
+                let name = buttons
+                    .GetElement(0)?
+                    .CurrentName()
+                    .map(|name| name.to_string())
+                    .unwrap_or_default();
+                let name = name.trim();
+                if !name.is_empty() && !skip.contains(&name) {
+                    return Ok(Some(name.to_string()));
+                }
+            }
+            Ok(None)
+        }
+    };
+    find().ok().flatten()
 }
 
 pub(crate) unsafe fn automation() -> windows::core::Result<IUIAutomation> {

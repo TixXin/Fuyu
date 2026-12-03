@@ -14,6 +14,7 @@ export type ReminderSnapshot = {
   exposeUi: boolean;
   exposeStatus: NativeError | string | null;
   hideTaskbarButton: boolean;
+  accounts?: number;
 };
 
 export type ChatMessage = {
@@ -22,6 +23,7 @@ export type ChatMessage = {
   preview: string;
   unread: number | null;
   at: number;
+  account?: string | null;
 };
 
 export type PlainReason = "tray" | "unreadable" | "baseline" | "unchanged" | "muted" | "unread";
@@ -31,6 +33,7 @@ export type ReminderItem = {
   message: ChatMessage | null;
   reason: PlainReason | null;
   unread?: number | null;
+  account?: string | null;
 };
 
 export type ReminderEvent = { snapshot: ReminderSnapshot; windowVisible: boolean };
@@ -53,8 +56,8 @@ export function clearWeChatReminders() {
   return invoke<ReminderSnapshot>("clear_wechat_reminders");
 }
 
-export function launchWeChat(chat?: string | null) {
-  return invoke("open_wechat", { chat: chat ?? null });
+export function launchWeChat(chat?: string | null, account?: string | null) {
+  return invoke("open_wechat", { chat: chat ?? null, account: account ?? null });
 }
 
 export function listenWeChatReminderChanged(handler: EventCallback<ReminderEvent>) {

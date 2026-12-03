@@ -53,7 +53,7 @@ export function useMessageFeed(controllers: FeedControllers): MessageFeed {
       if (item.source === "qqMail") { if (item.mail) void mail.readMail(item.mail, item.account); return; }
       markChats([item]);
       if (item.source === "qq") void qq.openQQ();
-      else if (item.source === "wechat") void wechat.openWeChat(item.chat);
+      else if (item.source === "wechat") void wechat.openWeChat(item.chat, item.account);
       else if (isImSource(item.source)) void imSources?.openSource(item.source);
     },
     read: (list) => {

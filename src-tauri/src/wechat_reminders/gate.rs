@@ -25,7 +25,6 @@ struct Gate {
     process_id: u32,
     address: usize,
     original: u8,
-    marker: PathBuf,
 }
 
 impl Gate {
@@ -42,14 +41,52 @@ impl Gate {
                 }
             }
         }
-        let _ = std::fs::remove_file(&self.marker);
     }
+
+    fn marked(&self) -> Option<(u32, usize)> {
+        (self.original != 1).then_some((self.process_id, self.address))
+    }
+}
+
+pub(super) fn read_marker(value: &Value) -> Vec<(u32, usize)> {
+    let entry = |item: &Value| {
+        let process_id = u32::try_from(item["pid"].as_u64()?).ok()?;
+        let address = usize::try_from(item["address"].as_u64()?).ok()?;
+        Some((process_id, address))
+    };
+    match value["gates"].as_array() {
+        Some(list) => list.iter().filter_map(entry).collect(),
+        None => entry(value).into_iter().collect(),
+    }
+}
+
+pub(super) fn marker_value(entries: &[(u32, usize)]) -> Value {
+    json!({
+        "gates": entries
+            .iter()
+            .map(|(process_id, address)| json!({ "pid": process_id, "address": address }))
+            .collect::<Vec<_>>()
+    })
+}
+
+pub(super) fn worst_status(statuses: Vec<UserError>) -> Option<UserError> {
+    let on = exposed_status();
+    let mut worst = None;
+    for status in statuses {
+        if status.code() != on.code() {
+            return Some(status);
+        }
+        worst = Some(status);
+    }
+    worst
 }
 
 pub(super) struct Keeper {
     folder: PathBuf,
-    gate: Option<Gate>,
-    failed: Option<u32>,
+    gates: Vec<Gate>,
+    left: Option<Vec<(u32, usize)>>,
+    saved: Option<Vec<(u32, usize)>>,
+    failed: Vec<(u32, UserError)>,
     next: Option<Instant>,
     pub(super) status: Option<UserError>,
 }
@@ -58,14 +95,16 @@ impl Keeper {
     pub(super) fn new(folder: PathBuf) -> Self {
         Self {
             folder,
-            gate: None,
-            failed: None,
+            gates: Vec::new(),
+            left: None,
+            saved: None,
+            failed: Vec::new(),
             next: None,
             status: None,
         }
     }
 
-    pub(super) fn tick(&mut self, on: bool, window: impl FnOnce() -> Option<HWND>) -> bool {
+    pub(super) fn tick(&mut self, on: bool, windows: &[HWND]) -> bool {
         if !on {
             return self.off();
         }
@@ -73,21 +112,58 @@ impl Keeper {
             return false;
         }
         self.next = Some(Instant::now() + CHECK);
-        let status = self.keep_on(window());
+        let status = if windows.is_empty() {
+            UserError::new(
+                "wechat.exposeWaiting",
+                "WeChat main window not found; its UI will be exposed automatically once WeChat starts.",
+            )
+        } else {
+            let running: Vec<u32> = windows.iter().map(|window| process::window_process_id(*window)).collect();
+            self.gates.retain(|gate| running.contains(&gate.process_id));
+            self.failed.retain(|(process_id, _)| running.contains(process_id));
+            let statuses = windows.iter().map(|window| self.keep_on(*window)).collect();
+            self.left = Some(Vec::new());
+            worst_status(statuses).unwrap_or_else(exposed_status)
+        };
+        self.save_marker();
         self.set_status(Some(status))
     }
 
-    pub(super) fn is_on(&self) -> bool {
-        self.gate.is_some()
+    pub(super) fn exposed(&self) -> Vec<u32> {
+        self.gates.iter().map(|gate| gate.process_id).collect()
     }
 
     pub(super) fn off(&mut self) -> bool {
-        if let Some(gate) = self.gate.take() {
+        for gate in self.gates.drain(..) {
             gate.restore();
         }
-        self.failed = None;
+        self.left = Some(Vec::new());
+        self.saved = Some(Vec::new());
+        let _ = std::fs::remove_file(self.marker());
+        self.failed.clear();
         self.next = None;
         self.set_status(None)
+    }
+
+    fn marker(&self) -> PathBuf {
+        self.folder.join("gate-on.json")
+    }
+
+    fn save_marker(&mut self) {
+        if self.left.is_none() {
+            return;
+        }
+        let mut entries: Vec<(u32, usize)> = self.gates.iter().filter_map(Gate::marked).collect();
+        entries.extend(self.left.iter().flatten().copied());
+        if self.saved.as_ref() == Some(&entries) {
+            return;
+        }
+        self.saved = Some(entries.clone());
+        if entries.is_empty() {
+            let _ = std::fs::remove_file(self.marker());
+        } else {
+            save(&self.marker(), &marker_value(&entries));
+        }
     }
 
     fn set_status(&mut self, status: Option<UserError>) -> bool {
@@ -96,31 +172,39 @@ impl Keeper {
         changed
     }
 
-    fn keep_on(&mut self, window: Option<HWND>) -> UserError {
-        let Some(window) = window else {
-            return UserError::new(
-                "wechat.exposeWaiting",
-                "WeChat main window not found; its UI will be exposed automatically once WeChat starts.",
-            );
-        };
+    fn adopt(&mut self, process_id: u32) -> Option<Gate> {
+        let marker = self.marker();
+        let left = self.left.get_or_insert_with(|| {
+            std::fs::read(&marker)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .map(|value| read_marker(&value))
+                .unwrap_or_default()
+        });
+        let index = left.iter().position(|(id, _)| *id == process_id)?;
+        let (_, address) = left.remove(index);
+        (ProcessMemory::open(process_id)?.read_byte(address) == Some(1)).then_some(Gate {
+            process_id,
+            address,
+            original: 0,
+        })
+    }
+
+    fn keep_on(&mut self, window: HWND) -> UserError {
         let process_id = process::window_process_id(window);
-        if self.gate.is_none() {
-            self.gate = adopt(process_id, &self.folder);
+        if !self.gates.iter().any(|gate| gate.process_id == process_id) {
+            if let Some(gate) = self.adopt(process_id) {
+                self.gates.push(gate);
+            }
         }
-        if self
-            .gate
-            .as_ref()
-            .is_some_and(|gate| gate.process_id == process_id && gate.is_on())
-        {
-            return exposed_status();
+        if let Some(index) = self.gates.iter().position(|gate| gate.process_id == process_id) {
+            if self.gates[index].is_on() {
+                return exposed_status();
+            }
+            self.gates.remove(index);
         }
-        self.gate = None;
-        if let Some(error) = self
-            .failed
-            .filter(|failed| *failed == process_id)
-            .and(self.status.clone())
-        {
-            return error;
+        if let Some((_, error)) = self.failed.iter().find(|(id, _)| *id == process_id) {
+            return error.clone();
         }
         if uia_list::shows_qt_controls(window) {
             return UserError::new(
@@ -132,11 +216,11 @@ impl Keeper {
             uia_list::shows_qt_controls(window)
         }) {
             Ok(gate) => {
-                self.gate = Some(gate);
+                self.gates.push(gate);
                 exposed_status()
             }
             Err(error) => {
-                self.failed = Some(process_id);
+                self.failed.push((process_id, error.clone()));
                 error
             }
         }
@@ -148,23 +232,6 @@ fn exposed_status() -> UserError {
         "wechat.exposeOn",
         "WeChat's UI is exposed. The chat list cannot be read while WeChat is closed to the tray, though minimizing works.",
     )
-}
-
-fn adopt(process_id: u32, folder: &Path) -> Option<Gate> {
-    let marker = folder.join("gate-on.json");
-    let left: Value = serde_json::from_slice(&std::fs::read(&marker).ok()?).ok()?;
-    let address = left["address"].as_u64()? as usize;
-    let same = left["pid"].as_u64() == Some(u64::from(process_id));
-    if !same || ProcessMemory::open(process_id)?.read_byte(address) != Some(1) {
-        let _ = std::fs::remove_file(&marker);
-        return None;
-    }
-    Some(Gate {
-        process_id,
-        address,
-        original: 0,
-        marker,
-    })
 }
 
 fn activate(process_id: u32, folder: &Path, exposed: impl Fn() -> bool) -> Result<Gate, UserError> {
@@ -228,15 +295,10 @@ fn activate(process_id: u32, folder: &Path, exposed: impl Fn() -> bool) -> Resul
         if wait_for(&exposed, Duration::from_secs(2)) {
             cache[&identity]["verified"] = json!(rva);
             save(&cache_path, &cache);
-            let marker = folder.join("gate-on.json");
-            if original != 1 {
-                save(&marker, &json!({ "pid": process_id, "address": address }));
-            }
             return Ok(Gate {
                 process_id,
                 address,
                 original,
-                marker,
             });
         }
         if original != 1 {

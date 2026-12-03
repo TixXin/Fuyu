@@ -1,6 +1,8 @@
+mod account;
 mod button;
 mod chats;
 mod gate;
+mod instances;
 mod main_window;
 mod monitor;
 mod reader;
@@ -10,7 +12,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 
-use main_window::activate_existing_wechat;
+use main_window::{activate_existing_wechat, activate_process};
 use monitor::monitor;
 use reader::PlainReason;
 use serde::Serialize;
@@ -61,6 +63,7 @@ pub struct ReminderSnapshot {
     expose_ui: bool,
     expose_status: Option<UserError>,
     hide_taskbar_button: bool,
+    accounts: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -71,6 +74,7 @@ pub struct ChatMessage {
     preview: String,
     unread: Option<u32>,
     at: u64,
+    account: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -79,6 +83,7 @@ pub struct ReminderItem {
     at: u64,
     message: Option<ChatMessage>,
     reason: Option<PlainReason>,
+    account: Option<String>,
 }
 
 const MAX_ITEMS: usize = 20;
@@ -97,6 +102,7 @@ impl Default for ReminderSnapshot {
             expose_ui: false,
             expose_status: None,
             hide_taskbar_button: false,
+            accounts: 0,
         }
     }
 }
@@ -144,6 +150,15 @@ impl ReminderState {
         true
     }
 
+    fn set_accounts(&mut self, accounts: usize) -> bool {
+        if self.snapshot.accounts == accounts {
+            return false;
+        }
+        self.snapshot.accounts = accounts;
+        self.snapshot.revision += 1;
+        true
+    }
+
     fn set_expose_status(&mut self, status: Option<UserError>) -> bool {
         if self.snapshot.expose_status == status {
             return false;
@@ -153,15 +168,21 @@ impl ReminderState {
         true
     }
 
-    fn apply(&mut self, generation: u64, signal: ReminderSignal, now: u64) -> bool {
+    fn apply(
+        &mut self,
+        generation: u64,
+        signal: ReminderSignal,
+        account: Option<&str>,
+        now: u64,
+    ) -> bool {
         if !self.snapshot.enabled || self.generation != generation {
             return false;
         }
         match signal {
-            ReminderSignal::Attention => return self.remind(generation, now, None),
+            ReminderSignal::Attention => return self.remind(generation, now, None, None),
             ReminderSignal::Activated => {
                 let acknowledged = std::mem::replace(&mut self.snapshot.pending, false);
-                let forgot = self.auto_clear && self.forget_before(now);
+                let forgot = self.auto_clear && self.forget_before(now, account);
                 if !acknowledged && !forgot {
                     return false;
                 }
@@ -182,21 +203,32 @@ impl ReminderState {
         true
     }
 
-    fn forget_before(&mut self, at: u64) -> bool {
+    fn forget_before(&mut self, at: u64, account: Option<&str>) -> bool {
         let before = self.snapshot.items.len();
-        self.snapshot.items.retain(|item| item.at > at);
+        self.snapshot.items.retain(|item| {
+            let other = account.is_some_and(|account| {
+                item.account.as_deref().is_some_and(|own| own != account)
+            });
+            item.at > at || other
+        });
         self.snapshot.items.len() != before
     }
 
-    fn forget_seen(&mut self, at: u64) -> bool {
-        if !self.snapshot.enabled || !self.auto_clear || !self.forget_before(at) {
+    fn forget_seen(&mut self, at: u64, account: Option<&str>) -> bool {
+        if !self.snapshot.enabled || !self.auto_clear || !self.forget_before(at, account) {
             return false;
         }
         self.snapshot.revision += 1;
         true
     }
 
-    fn remind(&mut self, generation: u64, now: u64, reason: Option<PlainReason>) -> bool {
+    fn remind(
+        &mut self,
+        generation: u64,
+        now: u64,
+        reason: Option<PlainReason>,
+        account: Option<String>,
+    ) -> bool {
         if !self.snapshot.enabled || self.generation != generation || self.snapshot.pending {
             return false;
         }
@@ -206,6 +238,7 @@ impl ReminderState {
             at: now,
             message: None,
             reason,
+            account,
         });
         self.snapshot.revision += 1;
         true
@@ -228,6 +261,7 @@ impl ReminderState {
             at: message.at,
             message: Some(message.clone()),
             reason: None,
+            account: message.account.clone(),
         });
         self.snapshot.message = Some(message);
         self.snapshot.revision += 1;
@@ -239,7 +273,8 @@ struct ReminderService {
     app: AppHandle,
     state: Mutex<ReminderState>,
     gate: Mutex<gate::Keeper>,
-    button: Mutex<button::Keeper>,
+    button: Mutex<button::Keepers>,
+    accounts: Mutex<Vec<instances::Running>>,
 }
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
@@ -253,7 +288,8 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         app: app.clone(),
         state: Mutex::new(ReminderState::default()),
         gate: Mutex::new(gate::Keeper::new(folder)),
-        button: Mutex::new(button::Keeper::default()),
+        button: Mutex::new(button::Keepers::default()),
+        accounts: Mutex::new(Vec::new()),
     });
     if SERVICE.set(service.clone()).is_err() {
         return Ok(());
@@ -410,32 +446,49 @@ fn update(service: &ReminderService, change: impl FnOnce(&mut ReminderState) -> 
     publish(service, snapshot);
 }
 
+fn target_process(account: &str) -> Option<u32> {
+    let accounts = service().ok()?.accounts.lock().ok()?;
+    if accounts.len() < 2 {
+        return None;
+    }
+    accounts
+        .iter()
+        .find(|running| running.account == account)
+        .map(|running| running.process_id)
+}
+
 #[tauri::command]
-pub async fn open_wechat(chat: Option<String>) -> Result<(), UserError> {
+pub async fn open_wechat(chat: Option<String>, account: Option<String>) -> Result<(), UserError> {
     let asked_at = now_ms();
     tauri::async_runtime::spawn_blocking(move || {
         let executable = installed_executable().map_err(shell_hub::source_user_error)?;
-        if activate_existing_wechat(&executable)? {
-            if let Some(chat) = chat {
-                thread::sleep(Duration::from_millis(300));
-                let opened = main_window::main_window(&executable)
-                    .ok_or("no main window")
-                    .and_then(|window| chats::open(window, &chat));
-                if let Err(why) = opened {
-                    eprintln!(
-                        "WeChat reminders: could not open the chat ({why}); WeChat shows its last chat"
-                    );
-                }
+        let target = account.as_deref().and_then(target_process);
+        let window = match target {
+            Some(process_id) => Some(activate_process(&executable, process_id)?),
+            None if activate_existing_wechat(&executable)? => None,
+            None => {
+                return Err(UserError::new(
+                    "wechat.notRunning",
+                    "No running WeChat window was found; open and sign in to desktop WeChat first.",
+                ))
             }
-            if let Ok(service) = service() {
-                update(service, |state| state.forget_seen(asked_at));
+        };
+        if let Some(chat) = chat {
+            thread::sleep(Duration::from_millis(300));
+            let opened = window
+                .or_else(|| main_window::main_window(&executable))
+                .ok_or("no main window")
+                .and_then(|window| chats::open(window, &chat));
+            if let Err(why) = opened {
+                eprintln!(
+                    "WeChat reminders: could not open the chat ({why}); WeChat shows its last chat"
+                );
             }
-            return Ok(());
         }
-        Err(UserError::new(
-            "wechat.notRunning",
-            "No running WeChat window was found; open and sign in to desktop WeChat first.",
-        ))
+        if let Ok(service) = service() {
+            update(service, |state| state.forget_seen(asked_at, account.as_deref()));
+        }
+        Ok(())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?

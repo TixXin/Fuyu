@@ -15,7 +15,7 @@ fn step(removed: bool, visible: bool, minimized: bool) -> Option<bool> {
 }
 
 #[derive(Default)]
-pub(super) struct Keeper {
+struct Keeper {
     window: Option<isize>,
     removed: bool,
     next: Option<Instant>,
@@ -31,7 +31,7 @@ fn alive(window: HWND) -> bool {
 }
 
 impl Keeper {
-    pub(super) fn tick(&mut self, on: bool, find: impl FnOnce() -> Option<HWND>) {
+    fn tick(&mut self, on: bool, find: impl FnOnce() -> Option<HWND>) {
         if !on {
             self.restore();
             return;
@@ -66,13 +66,51 @@ impl Keeper {
         }
     }
 
-    pub(super) fn restore(&mut self) {
+    fn restore(&mut self) {
         if let Some(window) = self.window.map(handle) {
             if self.removed && alive(window) && win32::window::is_visible(window) {
                 win32::taskbar::set_button(window, true);
             }
         }
         self.removed = false;
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Keepers {
+    by_process: Vec<(u32, Keeper)>,
+}
+
+impl Keepers {
+    pub(super) fn tick(&mut self, on: bool, windows: &[(u32, HWND)]) {
+        if !on {
+            self.restore();
+            return;
+        }
+        self.by_process.retain_mut(|(process_id, keeper)| {
+            let running = windows.iter().any(|(id, _)| id == process_id);
+            if !running {
+                keeper.restore();
+            }
+            running
+        });
+        for (process_id, window) in windows {
+            let index = match self.by_process.iter().position(|(id, _)| id == process_id) {
+                Some(index) => index,
+                None => {
+                    self.by_process.push((*process_id, Keeper::default()));
+                    self.by_process.len() - 1
+                }
+            };
+            let window = *window;
+            self.by_process[index].1.tick(true, || Some(window));
+        }
+    }
+
+    pub(super) fn restore(&mut self) {
+        for (_, keeper) in &mut self.by_process {
+            keeper.restore();
+        }
     }
 }
 

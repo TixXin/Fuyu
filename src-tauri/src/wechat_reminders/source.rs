@@ -72,6 +72,12 @@ impl ShellMatcher {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Owners {
+    pub target: u32,
+    pub foreground: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TargetWindow {
     Invalid,
@@ -128,7 +134,7 @@ where
     out
 }
 
-type RawCallback = Box<dyn FnMut(ReminderSignal, TargetWindow, Option<String>)>;
+type RawCallback = Box<dyn FnMut(ReminderSignal, TargetWindow, Option<String>, Owners)>;
 
 struct ListenerContext {
     message: u32,
@@ -238,12 +244,13 @@ fn inspect_window(handle: HWND) -> TargetWindow {
     }
 }
 
-fn foreground_image_path() -> Option<String> {
+fn foreground_process() -> (Option<String>, u32) {
     let fg = window::foreground_window();
     if fg.is_invalid() {
-        return None;
+        return (None, 0);
     }
-    process::image_path(process::window_process_id(fg))
+    let process_id = process::window_process_id(fg);
+    (process::image_path(process_id), process_id)
 }
 
 struct ReminderWindow;
@@ -268,14 +275,25 @@ impl WindowMessages for ReminderWindow {
                 HSHELL_WINDOWCREATED => ReminderSignal::WindowCreated,
                 _ => return,
             };
-            let inspected = inspect_window(HWND(target.0 as *mut _));
+            let handle = HWND(target.0 as *mut _);
+            let inspected = inspect_window(handle);
             if inspected == TargetWindow::Unreadable {
                 context.stats.metadata_errors += 1;
             }
-            let foreground = (signal == ReminderSignal::Attention)
-                .then(foreground_image_path)
-                .flatten();
-            (context.callback)(signal, inspected, foreground);
+            let (foreground, foreground_id) = if signal == ReminderSignal::Attention {
+                foreground_process()
+            } else {
+                (None, 0)
+            };
+            let owners = Owners {
+                target: if handle.is_invalid() {
+                    0
+                } else {
+                    process::window_process_id(handle)
+                },
+                foreground: foreground_id,
+            };
+            (context.callback)(signal, inspected, foreground, owners);
         });
         None
     }
@@ -313,7 +331,7 @@ impl ReminderListener {
         matcher: ShellMatcher,
         mut callback: impl FnMut(ReminderSignal) + 'static,
     ) -> Result<Self, SourceError> {
-        Self::raw(move |signal, target, foreground| {
+        Self::raw(move |signal, target, foreground, _| {
             if let Some(routed) =
                 route_window_signal(signal, &target, foreground.as_deref(), &matcher)
             {
@@ -324,7 +342,7 @@ impl ReminderListener {
 
     #[allow(dead_code)]
     pub fn raw(
-        callback: impl FnMut(ReminderSignal, TargetWindow, Option<String>) + 'static,
+        callback: impl FnMut(ReminderSignal, TargetWindow, Option<String>, Owners) + 'static,
     ) -> Result<Self, SourceError> {
         if CONTEXT.with(|slot| slot.borrow().is_some()) {
             return Err(SourceError::AlreadyRunning);

@@ -300,8 +300,8 @@ pub fn clear_wechat_reminders() -> Result<ReminderSnapshot, UserError> {
 }
 
 #[tauri::command]
-pub async fn open_wechat(chat: Option<String>) -> Result<(), UserError> {
-    let _ = chat;
+pub async fn open_wechat(chat: Option<String>, account: Option<String>) -> Result<(), UserError> {
+    let _ = (chat, account);
     if !crate::macos::accessibility::is_trusted() {
         let _ = dock_badges::open_accessibility_settings();
     }

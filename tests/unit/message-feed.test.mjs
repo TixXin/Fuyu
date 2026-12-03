@@ -37,6 +37,19 @@ test("WeChat pending with no readable message still shows one plain reminder", (
   assert.equal(items[0].at, now - 60_000);
 });
 
+test("two signed-in WeChats keep same-named chats apart and say which account, one WeChat looks as before", () => {
+  const message = (at, account) => ({ at, message: { chat: "g", contact: "项目群", preview: "hi", unread: 1, account }, reason: null, account });
+  const items = [message(now - 2_000, "甲"), message(now - 1_000, "乙")];
+  const two = buildFeed(input({ wechat: { items, pending: true, lastAttentionAt: now, accounts: 2 } }));
+  assert.deepEqual(two.map((item) => item.account), ["乙", "甲"]);
+  assert.equal(groupByConversation(two).length, 2);
+  const one = buildFeed(input({ wechat: { items, pending: true, lastAttentionAt: now, accounts: 1 } }));
+  assert.deepEqual(one.map((item) => item.account), [null, null]);
+  assert.deepEqual(one.map((item) => item.conversation), ["wechat:项目群", "wechat:项目群"]);
+  const older = buildFeed(input({ wechat: { items: [{ at: now, message: { chat: "g", contact: "项目群", preview: "hi", unread: 1 }, reason: null }], pending: true, lastAttentionAt: now } }));
+  assert.equal(older[0].conversation, "wechat:项目群");
+});
+
 test("read mail older than two days and paused or unconfigured mailboxes stay out", () => {
   const old = now - READ_MAIL_WINDOW_MS - 1;
   const items = buildFeed(input({

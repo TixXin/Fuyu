@@ -71,7 +71,7 @@ function openPreview({ preview, plugin, mail, qq, wechat, im, open }: MessagesIs
     });
     return;
   }
-  const launch = source === "qq" ? qq.openQQ() : wechat.openWeChat(preview.chat);
+  const launch = source === "qq" ? qq.openQQ() : wechat.openWeChat(preview.chat, preview.account);
   void launch.then((opened) => {
     if (opened === false) open(source);
   });

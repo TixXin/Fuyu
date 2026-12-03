@@ -1,11 +1,13 @@
 use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::HWND;
 
+use super::source::normalized_path;
 use crate::user_error::UserError;
 use crate::win32;
 
 pub(super) struct WeChatWindow {
     pub(super) handle: HWND,
+    pub(super) process_id: u32,
     pub(super) started_at: u64,
     pub(super) main_sized: bool,
     pub(super) visible: bool,
@@ -29,7 +31,7 @@ fn find_wechat_window(search: &mut WindowSearch, window: HWND) {
     let Some(path) = win32::process::image_path(process_id) else {
         return;
     };
-    if !path.eq_ignore_ascii_case(&search.executable) {
+    if normalized_path(&path) != search.executable {
         return;
     }
     let started_at = win32::process_times::start_time(process_id).unwrap_or(u64::MAX);
@@ -43,6 +45,7 @@ fn find_wechat_window(search: &mut WindowSearch, window: HWND) {
     });
     search.found.push(WeChatWindow {
         handle: window,
+        process_id,
         started_at,
         main_sized,
         visible: win32::window::is_visible(window),
@@ -54,9 +57,82 @@ pub(super) fn main_window(executable: &Path) -> Option<HWND> {
     preferred_window(&search.found).map(|window| window.handle)
 }
 
+pub(super) fn per_process(windows: &[WeChatWindow]) -> Vec<(u32, HWND)> {
+    let mut processes: Vec<u32> = Vec::new();
+    for window in windows {
+        if window.main_sized && !processes.contains(&window.process_id) {
+            processes.push(window.process_id);
+        }
+    }
+    let mut found: Vec<(u64, u32, HWND)> = processes
+        .into_iter()
+        .filter_map(|process_id| {
+            let own: Vec<&WeChatWindow> = windows
+                .iter()
+                .filter(|window| window.process_id == process_id)
+                .collect();
+            let best = own
+                .iter()
+                .filter(|window| window.main_sized)
+                .min_by_key(|window| !window.visible)?;
+            Some((best.started_at, process_id, best.handle))
+        })
+        .collect();
+    found.sort_by_key(|(started_at, process_id, _)| (*started_at, *process_id));
+    found
+        .into_iter()
+        .map(|(_, process_id, handle)| (process_id, handle))
+        .collect()
+}
+
+pub(super) fn running_wechats(executable: &Path) -> Vec<(u32, HWND)> {
+    existing_wechat_windows(executable)
+        .map(|search| per_process(&search.found))
+        .unwrap_or_default()
+}
+
+pub(super) fn process_window(executable: &Path, process_id: u32) -> Option<HWND> {
+    running_wechats(executable)
+        .into_iter()
+        .find(|(id, _)| *id == process_id)
+        .map(|(_, window)| window)
+}
+
+pub(super) fn activate_process(executable: &Path, process_id: u32) -> Result<HWND, UserError> {
+    let window = process_window(executable, process_id).ok_or_else(|| {
+        UserError::new(
+            "wechat.noMainWindow",
+            "WeChat is running, but no main window was found; open and sign in to WeChat from the system tray first.",
+        )
+    })?;
+    let shown = || win32::window::is_visible(window) && !win32::window::is_minimized(window);
+    if win32::window::is_visible(window) {
+        win32::window::force_foreground(window);
+    } else {
+        tauri_plugin_opener::open_url("weixin://", None::<&str>).map_err(|error| {
+            UserError::new(
+                "wechat.openProtocol",
+                "Could not bring WeChat back via its registered protocol; open WeChat from the system tray.",
+            )
+            .detail(error)
+        })?;
+    }
+    for _ in 0..40 {
+        if shown() {
+            win32::window::force_foreground(window);
+            return Ok(window);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Err(UserError::new(
+        "wechat.restoreFailed",
+        "WeChat did not restore its main window; double-click the WeChat icon in the system tray.",
+    ))
+}
+
 pub(super) fn existing_wechat_windows(executable: &std::path::Path) -> Result<WindowSearch, UserError> {
     let mut search = WindowSearch {
-        executable: executable.to_string_lossy().into_owned(),
+        executable: normalized_path(&executable.to_string_lossy()),
         found: Vec::new(),
         running: false,
     };

@@ -9,7 +9,8 @@ use std::{
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::WM_QUIT};
 
 use super::source::{
-    route_multi_signals, ReminderListener, ReminderSignal, ShellMatcher, SourceError, TargetWindow,
+    route_window_signal, Owners, ReminderListener, ReminderSignal, ShellMatcher, SourceError,
+    TargetWindow,
 };
 use crate::{user_error::UserError, win32::message_window};
 
@@ -47,11 +48,12 @@ pub(super) fn source_user_error(error: SourceError) -> UserError {
 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
-type SignalCallback = Arc<dyn Fn(ReminderSignal) + Send + Sync>;
+type SignalCallback = Arc<dyn Fn(ReminderSignal, u32) + Send + Sync>;
 
 struct Subscriber {
     id: u64,
     matcher: ShellMatcher,
+    per_process: bool,
     callback: SignalCallback,
 }
 
@@ -90,6 +92,21 @@ pub(super) fn subscribe_typed(
     matcher: ShellMatcher,
     callback: impl Fn(ReminderSignal) + Send + Sync + 'static,
 ) -> Result<ShellSubscription, UserError> {
+    add(matcher, false, Arc::new(move |signal, _| callback(signal)))
+}
+
+pub(super) fn subscribe_processes(
+    matcher: ShellMatcher,
+    callback: impl Fn(ReminderSignal, u32) + Send + Sync + 'static,
+) -> Result<ShellSubscription, UserError> {
+    add(matcher, true, Arc::new(callback))
+}
+
+fn add(
+    matcher: ShellMatcher,
+    per_process: bool,
+    callback: SignalCallback,
+) -> Result<ShellSubscription, UserError> {
     let hub = hub();
     let id = hub.next_id.fetch_add(1, Ordering::Relaxed);
     let mut runtime = hub.runtime.lock().unwrap_or_else(PoisonError::into_inner);
@@ -110,7 +127,8 @@ pub(super) fn subscribe_typed(
         .push(Subscriber {
             id,
             matcher,
-            callback: Arc::new(callback),
+            per_process,
+            callback,
         });
     Ok(ShellSubscription { id })
 }
@@ -172,8 +190,8 @@ fn start_thread() -> Result<RunningLoop, UserError> {
     let handle = thread::Builder::new()
         .name("shell-attention".into())
         .spawn(move || {
-            let listener = ReminderListener::raw(|signal, target, foreground| {
-                dispatch(signal, &target, foreground.as_deref());
+            let listener = ReminderListener::raw(|signal, target, foreground, owners| {
+                dispatch(signal, &target, foreground.as_deref(), owners);
             });
             match listener {
                 Ok(listener) => {
@@ -210,29 +228,30 @@ fn start_thread() -> Result<RunningLoop, UserError> {
     }
 }
 
-fn dispatch(signal: ReminderSignal, target: &TargetWindow, foreground: Option<&str>) {
-    let snapshot: Vec<(ShellMatcher, SignalCallback)> = hub()
+pub(super) fn scoped_foreground(
+    per_process: bool,
+    foreground: Option<&str>,
+    owners: Owners,
+) -> Option<&str> {
+    if per_process && owners.foreground != owners.target {
+        None
+    } else {
+        foreground
+    }
+}
+
+fn dispatch(signal: ReminderSignal, target: &TargetWindow, foreground: Option<&str>, owners: Owners) {
+    let snapshot: Vec<(ShellMatcher, bool, SignalCallback)> = hub()
         .subscribers
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .iter()
-        .map(|entry| (entry.matcher.clone(), entry.callback.clone()))
+        .map(|entry| (entry.matcher.clone(), entry.per_process, entry.callback.clone()))
         .collect();
-    if snapshot.is_empty() {
-        return;
-    }
-    let deliveries = route_multi_signals(
-        signal,
-        target,
-        foreground,
-        snapshot
-            .iter()
-            .enumerate()
-            .map(|(index, (matcher, _))| (index, matcher)),
-    );
-    for (index, routed) in deliveries {
-        if let Some((_, callback)) = snapshot.get(index) {
-            callback(routed);
+    for (matcher, per_process, callback) in snapshot {
+        let foreground = scoped_foreground(per_process, foreground, owners);
+        if let Some(routed) = route_window_signal(signal, target, foreground, &matcher) {
+            callback(routed, owners.target);
         }
     }
 }
