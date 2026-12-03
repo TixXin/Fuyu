@@ -11,10 +11,17 @@ up and what to check there.
 
 ## A plugin has the same access as Fuyu
 
-There is no permission list and no sandbox: the host part is plain Node code. So stay inside the request. Don't read
-files, run programs or contact hosts the feature does not need, don't touch anything outside this folder, and never
-put secrets in the source. Finish with a short list of what the plugin reads, writes and which hosts it contacts,
+There is no permission list: the host part is plain Node code. So stay inside the request. Don't read files, run
+programs or contact hosts the feature does not need, don't touch anything outside this folder, and never put
+secrets in the source. Finish with a short list of what the plugin reads, writes and which hosts it contacts,
 because the user decides from that list whether to keep it.
+
+The one exception: a `.fuyu` file installed by hand runs in a restricted plugin process until the user trusts it.
+There it reads only its own package and `ctx.dataDir`, writes only `ctx.dataDir`, cannot run programs, its
+`provides` / `replaces` do nothing, and `ctx.secrets`, `ctx.windows`, `ctx.island`, `ctx.settings`,
+`ctx.activities` and `ctx.mcp` throw the error code `restricted`. Network, services and the island's calls to
+the host part still work. Keep the plugin usable there: data under `ctx.dataDir`, and a clear message instead of a
+crash when one of those members is refused. `npm run dev` runs in the main process, so it never shows this.
 
 ## Parts
 
@@ -141,6 +148,22 @@ Fuyu, the build and the market compare `package.json` with what the code does, a
 The example's identity has to go too: `fuyu.displayName` and `fuyu.description` in both languages (the top-level
 `description` equals the English one), `README.md` (its first heading names the plugin), the island page's `title`
 (the same as `fuyu.displayName`), the icon, and `shots/sample.ts`.
+
+## When the host part starts
+
+Without `fuyu.activation` the host part starts with Fuyu. Every plugin that does so makes Fuyu start slower, so
+start later when you can (any one condition starts it):
+
+- A plugin with an island page, a settings section or a window: `["window:island"]` (or `window:settings`). The
+  island connects as soon as it is up, so this means "once the island is usable".
+- Only provides a service to other plugins: `service:<name>/v1` (it must be in `provides` or `replaces`).
+- Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`).
+- Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
+- Must be there from the start (watches system events, keeps reminders): leave it out.
+
+`apply` only registers (`provide`, `on`, `commands.register`, `clients.handle`); do the heavy work on first
+use or in a timer. The market times `apply`: a plugin that starts with Fuyu is yellow over 30 ms and refused over
+100 ms; an on-demand one is yellow over 500 ms. Details: the "activation" part of `{{docs}}/package.md`.
 
 ## Everything the plugin adds must go away when it stops
 
