@@ -78,4 +78,4 @@ export const SERVICES = Object.freeze([
   todosV1.name,
   translatorV1.name,
 ]);
-export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/protocol";
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";

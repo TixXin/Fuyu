@@ -80,7 +80,7 @@ export interface ServicesApi {
   list(): ServiceEntry[];
 }
 
-export { SERVICE_NAME } from "./protocol.mjs";
+export { EXPERIMENTAL_SERVICES, SERVICE_NAME } from "./protocol.mjs";
 export declare const MEMBER_NAME: RegExp;
 export declare const RESERVED_MEMBERS: readonly ["on", "then", "catch", "finally", "constructor", "toJSON", "toString", "valueOf"];
 export declare const DEFAULT_TIMEOUT_MS: 30000;

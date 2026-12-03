@@ -49,4 +49,4 @@ export declare const SERVICES: readonly [
   "todos/v1",
   "translator/v1",
 ];
-export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/protocol";
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";
