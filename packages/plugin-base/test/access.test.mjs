@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { ACCESS_FILE, AccessRecord, auditing, currentPlugin, runAs } from "../src/host/access.mjs";
+import { ACCESS_FILE, AccessRecord, auditing, currentPlugin, plainPath, runAs } from "../src/host/access.mjs";
 import { config, until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -119,6 +119,17 @@ test("permission channels count only on a Node that has them; an older --permiss
   assert.equal(auditing(["--permission"], newer), true);
   assert.equal(auditing([], newer), false);
   assert.equal(auditing(["--permission"], older), false);
+});
+
+test("Windows verbatim paths lose their \\\\?\\ prefix before they are compared or shown", () => {
+  assert.equal(plainPath("\\\\?\\C:\\Users\\RUNNER~1\\data\\e\\own.txt"), "C:\\Users\\RUNNER~1\\data\\e\\own.txt");
+  assert.equal(plainPath("\\\\?\\UNC\\server\\share\\x.txt"), "\\\\server\\share\\x.txt");
+  assert.equal(plainPath("/home/me/x.txt"), "/home/me/x.txt");
+  const seen = [];
+  const record = new AccessRecord({ versionOf: () => "1.0.0", ignorePath: (_id, path) => (seen.push(path), false), audit: true, home: "C:\\nobody" });
+  record.file("p", "\\\\?\\D:\\elsewhere\\x.txt", "read");
+  assert.deepEqual(seen, ["D:\\elsewhere\\x.txt"]);
+  assert.deepEqual(names(record.summary("p"), "files"), ["D:\\elsewhere\\x.txt"]);
 });
 
 test("the record ignores code outside plugins, unknown plugins and paths the host says are the plugin's own", () => {

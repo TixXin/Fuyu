@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACCESS_FILE, AccessRecord, inside, outsidePlugins } from "./access.mjs";
 import { dataDirOf } from "./data.mjs";
@@ -43,10 +43,17 @@ function moduleDir(ctx, name) {
   }
 }
 
+function resolved(path) {
+  const whole = real(path);
+  if (whole) return whole;
+  const parent = real(dirname(path));
+  return parent ? join(parent, basename(path)) : null;
+}
+
 function linkToward(path, roots) {
   if (!roots.some((root) => inside(path, root))) return false;
-  const resolved = real(path);
-  return Boolean(resolved) && resolved !== path;
+  const target = real(path);
+  return Boolean(target) && target !== path;
 }
 
 export function recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs }) {
@@ -71,9 +78,11 @@ export function recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAft
     return next;
   };
   const ignorePath = (id, path) => {
-    const own = found(id)?.roots ?? [];
-    if (own.some((root) => inside(root, path)) || shared.some((root) => inside(root, path))) return true;
-    return linkToward(path, [...own, ...shared]);
+    const roots = [...(found(id)?.roots ?? []), ...shared];
+    if (roots.some((root) => inside(root, path))) return true;
+    const actual = resolved(path);
+    if (actual && actual !== path && roots.some((root) => inside(root, actual))) return true;
+    return linkToward(path, roots);
   };
   const access = new AccessRecord({ file: join(dir, ACCESS_FILE), saveAfterMs, versionOf: (id) => found(id)?.version ?? null, ignorePath }).load();
   const summary = (id) => {

@@ -46,6 +46,12 @@ export function auditing(execArgv = process.execArgv, flags = process.allowedNod
   return flags.has("--permission-audit") && execArgv.some((arg) => arg === "--permission-audit" || arg === "--permission");
 }
 
+export function plainPath(path) {
+  if (typeof path !== "string") return path;
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  return path.startsWith("\\\\?\\") ? path.slice(4) : path;
+}
+
 export function inside(root, path) {
   if (!root || !path) return false;
   const rest = relative(root, path);
@@ -241,7 +247,8 @@ export class AccessRecord {
     if (plugin && host) this.note(plugin, "network", host);
   }
 
-  file(plugin, path, mode) {
+  file(plugin, raw, mode) {
+    const path = plainPath(raw);
     if (!plugin || typeof path !== "string" || !path || this.ignorePath(plugin, path)) return;
     this.note(plugin, "files", shorten(path, this.home), mode);
   }
