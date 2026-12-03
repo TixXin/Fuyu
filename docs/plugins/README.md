@@ -37,11 +37,11 @@ npm create fuyu-plugin@latest
 | [从旧版插件迁移](migrate-from-v2.md) | 2026-11 下线的旧版插件要改什么 |
 | [官方插件标准](official-quality.md) | 官方插件上架前要做到的：设置齐全、岛上默认克制、中英文和两个平台、名字统一、图标风格 |
 | [SDK 更新日志](changelog.md) | npm 包 `fuyu-plugin`、`create-fuyu-plugin` 每个版本的变化 |
-| [想要的插件](ideas.md) | 用户提过、适合交给插件做的题目，标了用到哪块和难度（草稿） |
+| [想要的插件](ideas.md) | 用户提过、适合交给插件做的题目，标了用到哪块和难度；想做哪个先在市场仓库开 issue 说一声 |
 
 还没有的：从类型声明生成的参考。
 
-这套文档也能生成一个网站（VitePress）：在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
+这套文档也是一个网站：<https://tixxin.github.io/fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
 
 ## 想了解内部设计
 

@@ -1,0 +1,56 @@
+name: Plugin docs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - docs/plugins/**
+      - scripts/plugin-docs/**
+      - scripts/plugins-v3/sdk-docs.mjs
+      - .github/workflows/plugin-docs.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-docs
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the plugin docs site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build with VitePress
+        run: node scripts/plugin-docs/site.mjs build
+        env:
+          FUYU_PLUGIN_DOCS_BASE: /fuyu/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/plugins/.vitepress/dist
+
+  deploy:
+    name: publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

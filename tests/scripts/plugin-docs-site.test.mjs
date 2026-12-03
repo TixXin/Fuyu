@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import config from "../../docs/plugins/.vitepress/config.mjs";
 import { SOURCE, VITEPRESS, siteArgs } from "../../scripts/plugin-docs/site.mjs";
@@ -9,6 +10,13 @@ test("the site runs a pinned VitePress on docs/plugins and knows only dev, build
   assert.deepEqual(siteArgs("build"), ["dlx", VITEPRESS, "build", SOURCE]);
   assert.deepEqual(siteArgs("dev", ["--port", "5000"]), ["dlx", VITEPRESS, "dev", SOURCE, "--port", "5000"]);
   assert.throws(() => siteArgs("deploy"), /usage: node scripts\/plugin-docs\/site\.mjs <dev\|build\|preview>/);
+});
+
+test("the Pages workflow builds with the same script under /fuyu/ and uploads what VitePress writes", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/plugin-docs.yml", import.meta.url), "utf8").replace(/\r/g, "");
+  assert.match(workflow, /run: node scripts\/plugin-docs\/site\.mjs build\n\s+env:\n\s+FUYU_PLUGIN_DOCS_BASE: \/fuyu\//);
+  assert.match(workflow, /path: docs\/plugins\/\.vitepress\/dist/);
+  assert.match(workflow, /paths:\n(?:\s+- .+\n)*\s+- docs\/plugins\/\*\*/);
 });
 
 test("every page of docs/plugins is in the sidebar once, and the sidebar names no missing page", () => {
