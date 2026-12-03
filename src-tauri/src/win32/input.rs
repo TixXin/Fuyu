@@ -2,11 +2,14 @@ use std::mem::size_of;
 
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
-        keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-        MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_SHIFT,
+        keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
+        VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
     },
     WindowsAndMessaging::SetCursorPos,
 };
+
+const COPY_BLOCKING_MODIFIERS: [VIRTUAL_KEY; 6] = [VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN];
 
 pub(crate) fn is_shift_key_down() -> bool {
     is_key_down(VK_SHIFT)
@@ -34,6 +37,19 @@ pub(crate) fn send_copy_shortcut() {
     send_key_down(key_c);
     send_key_up(key_c);
     send_key_up(VK_CONTROL);
+}
+
+pub(crate) fn is_copy_blocking_modifier_down() -> bool {
+    COPY_BLOCKING_MODIFIERS.iter().any(|key| is_key_down(*key))
+}
+
+pub(crate) fn release_copy_blocking_modifiers() {
+    for key in COPY_BLOCKING_MODIFIERS {
+        if is_key_down(key) {
+            let extended = if key == VK_LSHIFT || key == VK_RSHIFT || key == VK_LMENU { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_EXTENDEDKEY };
+            send_key_event(key, KEYEVENTF_KEYUP | extended);
+        }
+    }
 }
 
 pub(crate) fn send_paste_shortcut() {
