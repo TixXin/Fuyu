@@ -2,7 +2,7 @@ import { getLocalDateString } from "../../utils/date.ts";
 import { lunarDate } from "../../utils/lunar.ts";
 import { isStatutoryWorkday, type HolidayDayMark } from "../../utils/workday.ts";
 import { addDays, isDateString } from "./schedule.ts";
-import type { ScheduledTodo, TodoRecurrence, TodoRecurrenceKind } from "./types.ts";
+import type { ScheduledTodo, TodoItem, TodoRecurrence, TodoRecurrenceKind } from "./types.ts";
 
 export const TODO_RECURRENCE_KINDS: readonly TodoRecurrenceKind[] = [
   "daily",
@@ -106,8 +106,17 @@ export function sameRecurrence(a: TodoRecurrence | undefined, b: TodoRecurrence 
   return a.kind === b.kind && (a.interval ?? 1) === (b.interval ?? 1);
 }
 
+type PendingSchedule = Pick<ScheduledTodo, "date" | "title" | "project" | "recurrence">;
+
+export type RecurrencePlan = {
+  title: string;
+  date: string;
+  project?: string;
+  tags: Pick<TodoItem, "priority" | "color"> & { recurrence: TodoRecurrence };
+};
+
 export function hasPendingRecurringSchedule(
-  scheduled: readonly ScheduledTodo[],
+  scheduled: readonly PendingSchedule[],
   title: string,
   project: string | undefined,
   recurrence: TodoRecurrence,
@@ -122,4 +131,28 @@ export function hasPendingRecurringSchedule(
       (item.project || undefined) === normalizedProject &&
       sameRecurrence(item.recurrence, recurrence),
   );
+}
+
+export function recurrencesLeftBehind(
+  todos: readonly TodoItem[],
+  scheduled: readonly PendingSchedule[],
+  fromDate: string,
+  holidayMarks?: ReadonlyMap<string, HolidayDayMark>,
+): RecurrencePlan[] {
+  const plans: RecurrencePlan[] = [];
+  for (const todo of todos) {
+    const { recurrence } = todo;
+    if (todo.completed || !recurrence) continue;
+    const planned = plans.map(({ title, date, project, tags }) => ({ title, date, project, recurrence: tags.recurrence }));
+    if (hasPendingRecurringSchedule([...scheduled, ...planned], todo.title, todo.project, recurrence, fromDate)) continue;
+    const date = nextOccurrenceDate(fromDate, recurrence, holidayMarks);
+    if (date <= fromDate) continue;
+    plans.push({
+      title: todo.title,
+      date,
+      ...(todo.project ? { project: todo.project } : {}),
+      tags: { priority: todo.priority, color: todo.color, recurrence },
+    });
+  }
+  return plans;
 }
