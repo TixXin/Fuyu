@@ -134,8 +134,7 @@ export class Activation {
         const state = entry?.innerFiber?.state ?? entry?.outerFiber?.state;
         if (state === RUNNING) return resolve(true);
         if (!entry || state === FAILED || entry[IMPORT_ERROR] || this.now() >= deadline) return resolve(false);
-        const timer = setTimeout(check, POLL_MS);
-        timer.unref?.();
+        setTimeout(check, POLL_MS);
       };
       check();
     });
