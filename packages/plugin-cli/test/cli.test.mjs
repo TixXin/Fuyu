@@ -131,7 +131,7 @@ test("check validates service names in provides, replaces and inject while allow
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
         required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "weather/v1"],
-        optional: ["reminders/v1", "clipboard.actions"],
+        optional: ["reminders/v1", "clipboard.actions", "locale", "activities", "mcp"],
       };
     });
   });
