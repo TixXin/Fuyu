@@ -42,13 +42,14 @@ test("every placeholder is filled, and display names are escaped inside the code
 test("the AI instructions name every service and slot, and point at reference docs that exist", () => {
   const options = normalizeOptions({ ...OPTIONS, dir: join(REPO_ROOT, "plugins", "x") });
   const files = projectFiles(options);
-  const agents = files.get("AGENTS.md");
+  const text = (path) => files.get(path).replaceAll("\r\n", "\n");
+  const agents = text("AGENTS.md");
   for (const name of [...SERVICES, ...Object.keys(SLOTS)]) assert.ok(agents.includes(`| \`${name}\` |`), name);
   assert.match(agents, /`\.\.\/\.\.\/docs\/plugins\/`/);
   assert.match(agents, /from `@fuyu\/plugin-services`/);
   for (const name of agents.match(/`[a-z-]+\.md`/g).map((quoted) => quoted.slice(1, -1))) assert.ok(existsSync(join(REPO_ROOT, "docs", "plugins", name)), name);
-  assert.match(files.get("CLAUDE.md"), /^@AGENTS\.md$/m);
-  assert.match(files.get(".claude/skills/fuyu-plugin/SKILL.md"), /^---\nname: fuyu-plugin\ndescription: .+\n---\n/);
+  assert.match(text("CLAUDE.md"), /^@AGENTS\.md$/m);
+  assert.match(text(".claude/skills/fuyu-plugin/SKILL.md"), /^---\nname: fuyu-plugin\ndescription: .+\n---\n/);
 });
 
 test("a new project starts with an icon in the official style, in a colour no official plugin uses", async () => {
