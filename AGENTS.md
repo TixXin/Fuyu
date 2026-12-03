@@ -78,7 +78,7 @@
 ## 重构约定
 
 - **搬迁和改写分开提交**（`refactor(<范围>): ...`）：搬迁零行为变化，不顺手改名、改格式、改逻辑或改 CSS class；不顺手升依赖或整仓格式化。
-- 跨多提交的大重构先在 `docs/architecture/` 写分步计划；目录或模块变化同步更新对应 `AGENTS.md` 和 `docs/architecture/overview.md`。
+- 跨多提交的大重构先在 `docs/architecture/` 写分步计划；目录或模块变化同步更新目录地图（`docs/architecture/src-map.md`、`src-tauri-map.md`）和 `docs/architecture/overview.md`，分层或顶层目录变了再改对应 `AGENTS.md`。
 
 ## 常用命令
 

@@ -58,7 +58,7 @@
 
 ## 目标结构
 
-前端和 Rust 的目标目录树，以及各目录的职责，分别见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。本文只记录迁移映射。
+前端和 Rust 的目录树，以及各目录的职责，分别见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)；顶层分层和写法规则见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。本文只记录迁移映射。
 
 ### 前端依赖方向
 
