@@ -21,7 +21,6 @@ import {
   Pin,
   X,
   ScanText,
-  Sparkles,
 } from "lucide-react";
 import { JellyfishAvatar } from "../JellyfishAvatar";
 import {
@@ -29,7 +28,6 @@ import {
   DEMO_CLIPBOARD,
   DEMO_MESSAGES,
   DEMO_TRACKS,
-  JELLY_MOOD_META,
   TRANSLATION_PRESETS,
   type DemoClipboardItem,
   type DemoMessage,
@@ -60,7 +58,6 @@ interface IslandSandboxProps {
   onChangeMood: (m: JellyMood) => void;
   jellyStyle: JellyStyle;
   onChangeJellyStyle: (s: JellyStyle) => void;
-  onStatusBroadcast: (text: string, playing: boolean) => void;
 }
 
 const APPROVAL_QUEUE = [
@@ -81,7 +78,6 @@ export function IslandSandbox({
   onChangeMood,
   jellyStyle,
   onChangeJellyStyle,
-  onStatusBroadcast,
 }: IslandSandboxProps) {
   const zh = lang === "zh";
   const [osMode, setOsMode] = useState<"macos" | "windows">("macos");
@@ -182,10 +178,6 @@ export function IslandSandbox({
           ? pinnedTodo.customTitle ?? (zh ? pinnedTodo.titleZh : pinnedTodo.titleEn)
           : zh ? "浮屿待命中" : "Fuyu Ready";
 
-  useEffect(() => {
-    onStatusBroadcast(barText, playing);
-  }, [barText, playing, onStatusBroadcast]);
-
   const triggerPopupMessage = () => {
     sfx.ping();
     const incoming: DemoMessage = {
@@ -263,89 +255,30 @@ export function IslandSandbox({
     { id: "shelf", icon: Inbox, labelZh: "文件中转", labelEn: "File Shelf" },
   ];
 
-  const moods: JellyMood[] = ["waiting", "running", "completed", "compacting", "failed", "idle"];
-
   return (
-    <section id="sandbox" className="section sandbox-section">
-      <div className="container">
-        <div className="section-header">
-          <div className="hud-tag">
-            <span className="hud-tag-dot" />
-            <span>FIG 01 // AUTHENTIC INTERACTIVE ISLAND LAB</span>
-          </div>
-          <h2 className="section-title">
-            {zh ? "1:1 真实浮屿沙盒，上手点一点" : "1:1 Authentic Fuyu Island — Try Live"}
-          </h2>
-          <p className="section-sub">
-            {zh
-              ? "完全按浮屿真实软件结构还原：顶边内凹刘海收起条、逐字推进歌词、左侧 6 大功能图标、右侧快捷工具与新消息弹出卡片。甚至可以把桌面上的文件直接拖进岛里暂存。"
-              : "Faithfully built after Fuyu's real UI: concave top-edge notch, karaoke progress lyrics, 6 core module icons, quick action circles, new-message pop-up drawer, and real drag-and-drop file staging."}
-          </p>
-        </div>
+    <div id="sandbox" className="studio-display-wrap">
+      <div className={`studio-bezel os-${osMode}`}>
+        <div className="studio-screen">
+          <svg className="studio-horizon-art" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <defs>
+              <linearGradient id="dusk-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#0a0d14" />
+                <stop offset="56%" stopColor="#121826" />
+                <stop offset="80%" stopColor="#1b2333" />
+                <stop offset="100%" stopColor="#090b10" />
+              </linearGradient>
+              <radialGradient id="dusk-glow" cx="50%" cy="68%" r="48%">
+                <stop offset="0%" stopColor="rgba(166, 198, 232, 0.16)" />
+                <stop offset="100%" stopColor="rgba(166, 198, 232, 0)" />
+              </radialGradient>
+            </defs>
+            <rect width="1200" height="620" fill="url(#dusk-sky)" />
+            <rect width="1200" height="620" fill="url(#dusk-glow)" />
+            <path d="M0 490 Q240 430 470 476 T940 462 T1200 475 L1200 620 L0 620 Z" fill="#0d111a" opacity="0.82" />
+            <path d="M270 505 Q375 432 495 492 Q540 508 585 505 L270 505 Z" fill="#070a11" />
+            <line x1="0" y1="505" x2="1200" y2="505" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          </svg>
 
-        <div className="sandbox-toolbar glass-panel">
-          <div className="sb-tool-group">
-            <div className="sb-seg">
-              <button type="button" className={osMode === "macos" ? "active" : ""} onClick={() => { sfx.click(); setOsMode("macos"); }}>
-                <Apple size={13} /> macOS 15
-              </button>
-              <button type="button" className={osMode === "windows" ? "active" : ""} onClick={() => { sfx.click(); setOsMode("windows"); }}>
-                <Monitor size={13} /> Windows 11
-              </button>
-            </div>
-            <div className="sb-seg">
-              <button
-                type="button"
-                className={islandState === "collapsed" ? "active" : ""}
-                onClick={() => { sfx.collapse(); setIslandState("collapsed"); }}
-              >
-                {zh ? "收起条" : "Collapsed"}
-              </button>
-              <button
-                type="button"
-                className={islandState === "expanded" ? "active" : ""}
-                onClick={() => { sfx.expand(); setIslandState("expanded"); }}
-              >
-                {zh ? "展开态" : "Expanded"}
-              </button>
-              <button
-                type="button"
-                className={islandState === "popup" ? "active" : ""}
-                onClick={triggerPopupMessage}
-              >
-                {zh ? "新消息弹窗" : "Message Pop"}
-              </button>
-            </div>
-          </div>
-
-          <div className="sb-tool-group">
-            <div className="sb-mood-dots">
-              {moods.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`sb-mood-pill ${liveMood === m ? "active" : ""}`}
-                  onClick={() => { sfx.click(); onChangeMood(m); }}
-                >
-                  <i style={{ background: JELLY_MOOD_META[m].color }} />
-                  <span>{zh ? JELLY_MOOD_META[m].labelZh : JELLY_MOOD_META[m].labelEn}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className={`sb-pin-demo-btn mono ${pinnedShot ? "active" : ""}`}
-              onClick={() => {
-                sfx.ping();
-                setPinnedShot((v) => !v);
-              }}
-            >
-              <Pin size={13} /> {zh ? "演示截图贴图" : "Demo Pin"}
-            </button>
-          </div>
-        </div>
-
-        <div className={`desktop-stage glass-panel hud-corners os-${osMode}`}>
           {osMode === "macos" && (
             <div className="desktop-menubar mono">
               <div className="dm-left">
@@ -641,7 +574,7 @@ export function IslandSandbox({
                             app: "WeChat",
                             appZh: "已回复",
                             icon: BRAND_ICONS.wechat,
-                            color: "#00FFC8",
+                            color: "#5ed69e",
                             senderZh: "我 → 小林",
                             senderEn: "Me → Lin",
                             textZh: clean,
@@ -674,15 +607,13 @@ export function IslandSandbox({
 
           <div className="desktop-workspace-floor">
             <div className="desktop-drag-files">
-              <span className="mono df-label">
-                <Sparkles size={11} /> {zh ? "可拖拽文件 → 直接拖进上方小岛" : "DRAG FILES → DROP INTO ISLAND"}
-              </span>
               <div className="df-row">
                 {DESKTOP_FILES.map((file) => (
                   <div
                     key={file.id}
                     draggable
                     className="df-icon-card"
+                    title={zh ? "拖拽或点击暂存到上方小岛" : "Drag or click to stage in island"}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("application/x-fuyu-file", JSON.stringify(file));
                     }}
@@ -704,13 +635,13 @@ export function IslandSandbox({
             {pinnedShot && (
               <div className="desktop-pinned-shot">
                 <div className="dps-head mono">
-                  <span><ScanText size={12} /> FUYU PIN · OCR READY</span>
+                  <span><ScanText size={12} /> PIN · OCR</span>
                   <button type="button" onClick={() => setPinnedShot(false)} aria-label="Close pin">
                     <X size={12} />
                   </button>
                 </div>
                 <pre className="mono">{`npm create fuyu-plugin@latest
-# 透明阴影屏幕贴图 · 双击复制 OCR 文本`}</pre>
+# 屏幕透明阴影贴图 · 支持实时 OCR 识字`}</pre>
               </div>
             )}
           </div>
@@ -743,6 +674,68 @@ export function IslandSandbox({
           )}
         </div>
       </div>
-    </section>
+
+      <div className="studio-dock-controls">
+        <div className="sd-group">
+          <button
+            type="button"
+            className={osMode === "macos" ? "active" : ""}
+            onClick={() => { sfx.click(); setOsMode("macos"); }}
+          >
+            <Apple size={13} /> macOS 15
+          </button>
+          <button
+            type="button"
+            className={osMode === "windows" ? "active" : ""}
+            onClick={() => { sfx.click(); setOsMode("windows"); }}
+          >
+            <Monitor size={13} /> Windows 11
+          </button>
+        </div>
+
+        <span className="sd-divider" />
+
+        <div className="sd-group">
+          <button
+            type="button"
+            className={islandState === "collapsed" ? "active" : ""}
+            onClick={() => { sfx.collapse(); setIslandState("collapsed"); }}
+          >
+            {zh ? "收起条" : "Collapsed"}
+          </button>
+          <button
+            type="button"
+            className={islandState === "expanded" ? "active" : ""}
+            onClick={() => { sfx.expand(); setIslandState("expanded"); }}
+          >
+            {zh ? "展开态" : "Expanded"}
+          </button>
+          <button
+            type="button"
+            className={islandState === "popup" ? "active" : ""}
+            onClick={triggerPopupMessage}
+          >
+            {zh ? "新消息弹窗" : "Message Pop"}
+          </button>
+        </div>
+
+        <span className="sd-divider" />
+
+        <button
+          type="button"
+          className={`sd-pin-btn ${pinnedShot ? "active" : ""}`}
+          onClick={() => {
+            sfx.ping();
+            setPinnedShot((v) => !v);
+          }}
+        >
+          <Pin size={12} /> {zh ? "截图贴图" : "Pin Shot"}
+        </button>
+
+        <span className="sd-hint">
+          {zh ? "点击小岛图标自由切换功能，或拖放文件至岛上" : "Click icons inside the island or drag files onto it"}
+        </span>
+      </div>
+    </div>
   );
 }
