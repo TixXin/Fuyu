@@ -2,6 +2,17 @@ name: Node compatibility
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - packages/plugin-base/**
+      - packages/plugin-services/**
+      - src-tauri/crates/plugin-base/**
+      - scripts/plugins-v3/**
+      - src/features/*/host/**
+      - .github/workflows/node-compat.yml
 
 concurrency:
   group: node-compat-${{ github.ref }}
@@ -88,6 +99,7 @@ jobs:
             '    match plugin_base::find_node(&search, plugin_base::MINIMUM_NODE) {' \
             '        Ok(found) => println!("{}", found.path.display()),' \
             '        Err(tried) => {' \
+            '            for path in search.candidates(cfg!(windows)) { eprintln!("looked at {} (exists: {})", path.display(), path.exists()); }' \
             '            eprintln!("{}", plugin_base::node::describe_failure(&tried, plugin_base::MINIMUM_NODE));' \
             '            std::process::exit(1);' \
             '        }' \
@@ -125,15 +137,18 @@ jobs:
         run: |
           $nvm = "C:\nvm"
           $link = "C:\nvm4w\nodejs"
-          New-Item -ItemType Directory -Force -Path $nvm | Out-Null
+          New-Item -ItemType Directory -Force -Path $nvm, (Split-Path $link) | Out-Null
           Invoke-WebRequest https://github.com/coreybutler/nvm-windows/releases/download/1.2.2/nvm-noinstall.zip -OutFile "$env:RUNNER_TEMP\nvm.zip"
           Expand-Archive "$env:RUNNER_TEMP\nvm.zip" -DestinationPath $nvm -Force
           Set-Content -Path "$nvm\settings.txt" -Value "root: $nvm`npath: $link`n"
           $env:NVM_HOME = $nvm
           $env:NVM_SYMLINK = $link
+          [Environment]::SetEnvironmentVariable('NVM_HOME', $nvm, 'Machine')
+          [Environment]::SetEnvironmentVariable('NVM_SYMLINK', $link, 'Machine')
+          [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'Machine') + ";$nvm;$link", 'Machine')
           & "$nvm\nvm.exe" install $env:NODE_WANTED
           & "$nvm\nvm.exe" use $env:NODE_WANTED
-          "NVM_SYMLINK=$link" >> $env:GITHUB_ENV
+          if (-not (Test-Path "$link\node.exe")) { throw "nvm use did not link $link" }
           "EXPECT=nvm4w\nodejs\node.exe" >> $env:GITHUB_ENV
 
       - name: Install Node with fnm
@@ -157,7 +172,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             choco install volta --yes --no-progress
             "/c/Program Files/Volta/volta.exe" install "node@$NODE_WANTED"
-            echo "EXPECT=Volta\\bin\\node.exe" >> "$GITHUB_ENV"
+            echo "EXPECT=Volta\\node.exe" >> "$GITHUB_ENV"
           else
             curl -sSfL https://get.volta.sh | bash -s -- --skip-setup
             "$HOME/.volta/bin/volta" install "node@$NODE_WANTED"
@@ -182,19 +197,39 @@ jobs:
             echo "EXPECT=.local/bin/node" >> "$GITHUB_ENV"
           fi
 
-      - name: Search the way the app does when started from the desktop
+      - name: Search the way the app does when started from the desktop (macOS)
+        if: runner.os == 'macOS'
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            found="$(env -i PATH='/c/Windows/System32' SystemRoot="$SYSTEMROOT" USERPROFILE="$USERPROFILE" LOCALAPPDATA="$LOCALAPPDATA" APPDATA="$APPDATA" ProgramFiles="$PROGRAMFILES" NVM_SYMLINK="${NVM_SYMLINK:-}" "$PROBE")"
-          else
-            found="$(env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$PROBE")"
-          fi
+          found="$(env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$PROBE")"
           echo "found: $found"
           case "$found" in
             *"$EXPECT") ;;
             *) echo "expected a path ending in $EXPECT"; exit 1 ;;
           esac
           echo "FOUND=$found" >> "$GITHUB_ENV"
+
+      - name: Search the way the app does when started from the desktop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $info = [System.Diagnostics.ProcessStartInfo]::new($env:PROBE)
+          $info.UseShellExecute = $false
+          $info.RedirectStandardOutput = $true
+          $info.RedirectStandardError = $true
+          $info.Environment.Clear()
+          foreach ($scope in 'Machine', 'User') {
+            $vars = [Environment]::GetEnvironmentVariables($scope)
+            foreach ($name in $vars.Keys) { if ($name -ne 'Path') { $info.Environment[$name] = $vars[$name] } }
+          }
+          foreach ($name in 'SystemRoot', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramFiles') { $info.Environment[$name] = [Environment]::GetEnvironmentVariable($name) }
+          $info.Environment['Path'] = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $process = [System.Diagnostics.Process]::Start($info)
+          $found = $process.StandardOutput.ReadToEnd().Trim()
+          $errors = $process.StandardError.ReadToEnd()
+          $process.WaitForExit()
+          "found: $found"
+          if ($process.ExitCode -ne 0 -or -not $found.EndsWith($env:EXPECT)) { $errors; throw "expected a path ending in $env:EXPECT" }
+          "FOUND=$found" >> $env:GITHUB_ENV
 
       - name: Run the packaged host on the Node that was found
         run: |
