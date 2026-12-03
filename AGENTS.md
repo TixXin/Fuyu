@@ -5,7 +5,7 @@
 - 修改 `src/` 先读 [src/AGENTS.md](src/AGENTS.md)；修改 `src-tauri/` 先读 [src-tauri/AGENTS.md](src-tauri/AGENTS.md)。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
-- **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)、[v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md)。第 2 版宿主与 SDK 已删，仅剩 `src-tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
+- **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src-tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
 
 ## 通用开发约定
 
