@@ -1,3 +1,4 @@
+import { Button, ListRow, Spinner } from "fuyu-plugin/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_CITIES, coordsId, type SavedCity } from "./config.ts";
 import { placeDetail } from "./format.ts";
@@ -128,9 +129,8 @@ export function CityManager({
               }
             }}
           />
-          <button
-            type="button"
-            className="fuyu-weather-set__btn"
+          <Button
+            size="sm"
             disabled={atLimit || searching || !draft.trim()}
             onClick={() => {
               clearDebounce();
@@ -138,15 +138,15 @@ export function CityManager({
             }}
           >
             {copy.searchAction}
-          </button>
+          </Button>
         </div>
       </div>
 
-      {searching && <p className="fuyu-weather-set__hint">{copy.searching}</p>}
+      {searching && <Spinner size="sm" label={copy.searching} />}
       {searchError && <p className="fuyu-weather-set__hint">{copy.offline(searchError)}</p>}
 
       {results && !searching && (
-        <div className="fuyu-weather-set__candidates" role="listbox" aria-label={copy.cityLabel}>
+        <div className="fuyu-weather-set__candidates" role="group" aria-label={copy.cityLabel}>
           {results.length === 0 ? (
             <p className="fuyu-weather-set__hint">{copy.noResults}</p>
           ) : (
@@ -155,21 +155,14 @@ export function CityManager({
               const added = savedIds.has(id);
               const detail = placeDetail(place);
               return (
-                <button
+                <ListRow
                   key={id}
-                  type="button"
-                  role="option"
-                  aria-selected={added}
+                  title={place.name}
+                  subtitle={detail || undefined}
                   disabled={added}
-                  className="fuyu-weather-set__cand"
                   onClick={() => pickCandidate(place)}
-                >
-                  <span className="fuyu-weather-set__cand-main">
-                    <strong>{place.name}</strong>
-                    {detail && <span className="fuyu-weather-set__cand-sub">{detail}</span>}
-                  </span>
-                  {added && <span className="fuyu-weather-set__tag">{copy.addedTag}</span>}
-                </button>
+                  trailing={added ? <span className="fuyu-weather-set__tag">{copy.addedTag}</span> : undefined}
+                />
               );
             })
           )}
@@ -183,35 +176,37 @@ export function CityManager({
             const detail = placeDetail(city);
             return (
               <li key={city.id} className="fuyu-weather-set__saved-row">
-                <div className="fuyu-weather-set__saved-info">
-                  <span className="fuyu-weather-set__saved-name">{city.name}</span>
-                  <span className="fuyu-weather-set__saved-detail">
-                    {detail || (city.latitude === null ? copy.unverifiedCity : "")}
-                  </span>
-                </div>
-                {primary && cities.length > 1 && <span className="fuyu-weather-set__tag">{copy.primaryTag}</span>}
-                {cities.length > 1 && (
-                  <button
-                    type="button"
-                    className={primary ? "fuyu-weather-set__icon is-on" : "fuyu-weather-set__icon"}
-                    title={primary ? copy.primaryTag : copy.setPrimary}
-                    aria-label={copy.setPrimary}
-                    aria-pressed={primary}
-                    disabled={primary}
-                    onClick={() => setPrimaryCity(city.id)}
-                  >
-                    <StarIcon filled={primary} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="fuyu-weather-set__icon"
-                  title={copy.removeCity}
-                  aria-label={copy.removeCity}
-                  onClick={() => removeCity(city.id)}
-                >
-                  <XIcon />
-                </button>
+                <ListRow
+                  title={city.name}
+                  subtitle={detail || (city.latitude === null ? copy.unverifiedCity : undefined)}
+                  trailing={
+                    <span className="fuyu-weather-set__saved-actions">
+                      {primary && cities.length > 1 && <span className="fuyu-weather-set__tag">{copy.primaryTag}</span>}
+                      {cities.length > 1 && (
+                        <button
+                          type="button"
+                          className={primary ? "fuyu-weather-set__icon is-on" : "fuyu-weather-set__icon"}
+                          title={primary ? copy.primaryTag : copy.setPrimary}
+                          aria-label={copy.setPrimary}
+                          aria-pressed={primary}
+                          disabled={primary}
+                          onClick={() => setPrimaryCity(city.id)}
+                        >
+                          <StarIcon filled={primary} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="fuyu-weather-set__icon"
+                        title={copy.removeCity}
+                        aria-label={copy.removeCity}
+                        onClick={() => removeCity(city.id)}
+                      >
+                        <XIcon />
+                      </button>
+                    </span>
+                  }
+                />
               </li>
             );
           })}

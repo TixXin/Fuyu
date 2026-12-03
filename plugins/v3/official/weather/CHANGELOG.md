@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.6.0
+
+- 设置里的勾选框换成开关，搜索按钮、候选城市和已保存的城市换成浮屿统一的按钮和列表行；天气页的「还没有设置城市」和「正在获取」换成浮屿统一的空状态和加载圈。深色、浅色岛上都按主题配色，键盘能走到每个控件。设置项和行为都没变。
+- 需要浮屿 0.3.16 或更新。
+
+- The settings' checkboxes are now switches, and the search button, city candidates and saved cities use Fuyu's shared buttons and list rows; the Weather page's "No city yet" and "Fetching weather" use Fuyu's shared empty state and spinner. They follow the dark and light island themes and every control can be reached with the keyboard. The settings themselves and how they work are unchanged.
+- Needs Fuyu 0.3.16 or later.
+
 ## 1.5.2
 
 - 修复「未来 7 天」第 2 天起显示「晴 0°/0°」：Open-Meteo 中国气象局模式现在只给头一两天的数据，缺的天改用 Open-Meteo 默认模式补上；补不上时只显示有数据的那几天，不再把空数据当成 0° 和晴。当前温度没有数据时换下一个数据源，收起条和刘海不会显示假的 0°。

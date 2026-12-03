@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/weather",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "type": "module",
   "description": "Current weather and the next few days' forecast on the island, with a heads-up before it rains.",
   "keywords": [
@@ -25,7 +25,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.10"
+    "fuyu": ">=0.3.16"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
@@ -74,6 +74,9 @@
       "island": "dist/island.js",
       "settings": "dist/settings.js"
     },
+    "experimental": [
+      "ui/v1"
+    ],
     "inject": {
       "required": [
         "commands",

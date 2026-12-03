@@ -1,4 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
+import { Switch } from "fuyu-plugin/ui";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { HOUR_CHOICES, LEAD_CHOICES, REFRESH_CHOICES, WEATHER_SOURCES, type WeatherConfig, type WeatherSourceId } from "./config.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
@@ -132,12 +133,7 @@ function Flag({
   disabled?: boolean;
   onChange: (value: boolean) => void;
 }) {
-  return (
-    <label className={disabled ? "fuyu-weather-set__check is-off" : "fuyu-weather-set__check"}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
-  );
+  return <Switch className="fuyu-weather-set__switch" label={label} checked={checked} disabled={disabled} onChange={onChange} />;
 }
 
 export default function apply(ctx: Context) {
