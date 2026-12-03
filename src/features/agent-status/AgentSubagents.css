@@ -136,6 +136,101 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agent-sessions__list--focused .agent-subagents {
+  margin: 0;
+  padding: 0;
+  --agent-tray-radius: var(--radius-lg);
+}
+
+.agent-sessions__list--focused li:has(> .agent-focused__row--done, > * > .agent-focused__row--done) > .agent-subagents {
+  --agent-tray-radius: var(--radius-md);
+}
+
+.agent-sessions__list--focused .agent-subagents + .agent-subagents {
+  margin-top: -1px;
+}
+
+.agent-sessions__list--focused .agent-subagents__toggle {
+  width: 100%;
+  height: 25px;
+  padding: 0 10px 0 9px;
+  color: var(--text-2);
+  background: rgba(var(--agent-ink), 0.03);
+  border-radius: 0 0 var(--agent-tray-radius) var(--agent-tray-radius);
+  box-shadow: inset 0 0 0 1px rgba(var(--agent-ink), 0.07);
+  font-weight: 500;
+  line-height: 25px;
+  white-space: nowrap;
+}
+
+.agent-sessions__list--focused .agent-subagents__toggle:hover {
+  color: var(--text-1);
+  background: rgba(var(--agent-ink), 0.06);
+}
+
+.agent-sessions__list--focused .agent-subagents__toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.agent-sessions__list--focused :is(.agent-subagents--open, .agent-subagents:has(+ .agent-subagents)) .agent-subagents__toggle {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.agent-sessions__list--focused li:has(> .agent-focused__row--done, > * > .agent-focused__row--done) > :not(.agent-subagents) + .agent-subagents .agent-subagents__toggle {
+  border-top-left-radius: var(--agent-tray-radius);
+  border-top-right-radius: var(--agent-tray-radius);
+}
+
+.agent-sessions__list--focused .agent-subagents__list {
+  margin: 0;
+  padding: 2px 10px 5px 0;
+  border-left: 0;
+  background: rgba(var(--agent-ink), 0.025);
+  border-radius: 0 0 var(--agent-tray-radius) var(--agent-tray-radius);
+  box-shadow: inset 1px 0 0 rgba(var(--agent-ink), 0.07), inset -1px 0 0 rgba(var(--agent-ink), 0.07), inset 0 -1px 0 rgba(var(--agent-ink), 0.07);
+}
+
+.agent-sessions__list--focused .agent-subagents:has(+ .agent-subagents) .agent-subagents__list {
+  padding-bottom: 3px;
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 rgba(var(--agent-ink), 0.07), inset -1px 0 0 rgba(var(--agent-ink), 0.07);
+}
+
+.agent-sessions__list--focused .agent-subagent {
+  position: relative;
+  padding-left: calc(var(--subagent-depth, 0) * 12px + 16px);
+}
+
+.agent-sessions__list--focused .agent-subagent::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--subagent-depth, 0) * 12px);
+  width: 9px;
+  height: 11px;
+  border-left: 2px solid rgba(var(--agent-ink), 0.3);
+  border-bottom: 1.5px solid rgba(var(--agent-ink), 0.3);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+}
+
+.agent-sessions__list--focused .agent-subagent:first-child::before {
+  top: -2px;
+  height: 13px;
+}
+
+.agent-sessions__list--focused .agent-subagent:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 0;
+  left: calc(var(--subagent-depth, 0) * 12px);
+  width: 2px;
+  background: rgba(var(--agent-ink), 0.3);
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .agent-subagents__chevron {
     transition: transform var(--motion-base) var(--motion-ease);

@@ -11,6 +11,7 @@ import { checkUsage } from "./agent-sessions-usage";
 import { checkUsageViewAndEmpty } from "./agent-sessions-empty";
 import { checkSubagentCards, checkSubagents } from "./agent-sessions-subagents";
 import { checkChildSessions } from "./agent-sessions-children";
+import { checkTrays, renderTrays } from "./agent-sessions-trays";
 import { checkContextMeter } from "./agent-sessions-context";
 import { checkGitActions, gitIpc } from "./agent-sessions-git";
 import { checkExpandByDefault } from "./agent-sessions-expand";
@@ -214,6 +215,7 @@ async function runChecks() {
     await checkUsageViewAndEmpty({ root, sessions, check });
     await checkSubagents({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
     await checkChildSessions({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
+    await checkTrays({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
     await checkExpandByDefault({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
     await checkAgeColumns({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
     await checkSubagentCards({ root, sessions, check });
@@ -241,6 +243,7 @@ async function runChecks() {
 
 if (params.has("test")) await runChecks();
 else if (params.has("showcase")) await renderShowcase({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT });
+else if (params.has("trays")) await renderTrays({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT });
 else if (params.has("age")) await renderAgeColumns({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT });
 else {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
