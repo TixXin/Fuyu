@@ -221,6 +221,29 @@ export declare function registerDevEntry(ymlFile: string, id: string, devOutDir:
 export declare function unregisterDevEntry(ymlFile: string, id: string): boolean;
 export declare function dev(dir: string, options?: DevOptions): Promise<DevSession>;
 
+export type DevLogRecord =
+  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; text: string }
+  | { at: number; kind: "error"; level: "error"; text: string }
+  | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
+  | { at: number; kind: "reload"; level: "info" };
+
+export declare const DEV_LOG_DIR: "dev-logs";
+export declare const DEV_LOG_HOST: "host.json";
+export declare const INSPECTOR_PORT: 9229;
+export declare function devLogFile(dataDir: string, id: string): string;
+export declare function hostInfoFile(dataDir: string): string;
+export declare function readDevLog(file: string, options?: { lines?: number }): DevLogRecord[];
+export declare function followDevLog(
+  file: string,
+  onRecord: (record: DevLogRecord) => void,
+  options?: { pollMs?: number; fromStart?: boolean; keepAlive?: boolean },
+): { tick: () => void; close: () => void };
+export declare function formatRecord(record: DevLogRecord, options?: { color?: boolean }): string;
+export declare function openInspector(
+  dataDir: string,
+  options?: { debugProcess?: (pid: number) => void; alive?: (pid: number) => boolean },
+): { pid: number; node: string | null; port: number };
+
 export type PackageConfirmation = {
   readonly unreviewed: boolean;
   readonly displayName?: Localized;

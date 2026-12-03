@@ -3,6 +3,9 @@ export { builtinName } from "./bundle.mjs";
 export { check } from "./check.mjs";
 export { run } from "./cli.mjs";
 export { DEV_DIR_ENV, defaultDataDir, dev, registerDevEntry, unregisterDevEntry } from "./dev.mjs";
+export { DEV_LOG_DIR, DEV_LOG_HOST, devLogFile, followDevLog, hostInfoFile, readDevLog } from "./devlog/read.mjs";
+export { formatRecord } from "./devlog/format.mjs";
+export { INSPECTOR_PORT, openInspector } from "./devlog/inspect.mjs";
 export {
   PACKAGES_SUBDIR,
   applyRevocationsToDir,

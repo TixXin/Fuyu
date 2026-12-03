@@ -5,6 +5,7 @@ import { publicKeyOf } from "@fuyu/plugin-market";
 import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
 import { dev } from "./dev.mjs";
+import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
 import { BuildError, formatIssue } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
@@ -18,7 +19,7 @@ import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
@@ -78,9 +79,11 @@ Commands:
     --key <file>, --out <file>
   sign <file.fuyu>     Add your author signature to a package
     --key <file>, --out <file>
-  dev [folder]         Build, register in plugins.yml as source: dev, and rebuild on changes
+  dev [folder]         Build, register in plugins.yml as source: dev, rebuild on changes, and print
+                       the plugin's log, errors and state from Fuyu
     --data-dir <folder>  plugin host data directory containing plugins.yml
     --once               build and register once without watching
+    --inspect            open the plugin host's Node inspector for breakpoints (127.0.0.1:9229)
     --clean              remove the dev entry from plugins.yml
 ${Object.values(APP_COMMANDS).flatMap((command) => command.help.map((line) => `${line}\n`)).join("")}  version, help
 
@@ -107,7 +110,7 @@ const OPTIONS = {
   },
   keygen: { key: { type: "string" } },
   sign: { key: { type: "string" }, out: { type: "string" }, commit: { type: "string" }, repository: { type: "string" } },
-  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" } },
+  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" } },
   ...Object.fromEntries(Object.entries(APP_COMMANDS).map(([name, command]) => [name, command.options])),
 };
 const CONFIG_KEYS = ["shared", "hostExternal", "appModules", "packageDepth", "nodeTarget", "browserTarget"];
@@ -292,7 +295,7 @@ const commands = {
 
   async dev({ values, positionals }, io, out) {
     const dir = resolve(io.cwd, positionals[0] ?? ".");
-    const dataDir = values["data-dir"] ? resolve(io.cwd, values["data-dir"]) : io.env.FUYU_PLUGINS_V3_DIR;
+    const dataDir = dataDirOf(values, io);
     if (values.clean) {
       const cleaned = await dev(dir, { dataDir, cleanOnly: true });
       out.out(`removed dev entry ${cleaned.id} from ${out.show(cleaned.ymlFile)}`);
@@ -308,6 +311,8 @@ const commands = {
     });
     session.result.warnings.forEach(out.warn);
     out.out(`dev ${session.id} -> ${out.show(session.result.outDir)} (registered in ${out.show(session.ymlFile)})`);
+    if (!values.once) showDevLog({ dataDir, id: session.id, io, out });
+    if (values.inspect) await inspectHost(dataDir, out);
     return 0;
   },
 
