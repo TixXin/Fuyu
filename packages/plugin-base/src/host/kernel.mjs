@@ -19,6 +19,8 @@ import { Commands } from "./commands.mjs";
 import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
+import { DevLog } from "./dev-log.mjs";
+import { watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
@@ -103,11 +105,20 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect, activation });
   shareModules(Object.fromEntries([...HOST_SHARED_MODULES, ...apiNames].map((name) => [name, Object.hasOwn(SHARED_FILES, name) ? SHARED_FILES[name] : API])));
   const ctx = new Context();
-  const logs = recordLogs(ctx, onLog);
+  const devLog = restricted ? null : new DevLog({ dir, ctx });
+  const logs = recordLogs(ctx, (entry) => {
+    devLog?.logger(entry);
+    onLog?.(entry);
+  });
+  if (devLog) ctx.effect(() => devLog.install(), "development logs");
   ctx.baseUrl = pathToFileURL(dir.endsWith(sep) ? dir : dir + sep).href;
   await ctx.use(Fs);
   await ctx.use(NodeFs);
-  const usage = new Usage((plugin, error) => gate.fault(plugin, error));
+  const fault = (plugin, error) => {
+    devLog?.fault(plugin, error);
+    return gate.fault(plugin, error);
+  };
+  const usage = new Usage(fault);
   usage.install(ctx);
   const timers = new Timers(usage);
   timers.install(ctx);
@@ -187,8 +198,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
     watchBuiltins(ctx, catalog);
   }
+  if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
   const id = await ctx.loader.create({ name: PLUGINS_FILE, config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier } });
   const rereads = watch ? await watchConfig(ctx, id) : () => null;
+  if (devLog && watch) {
+    const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
+    watchDevBuilds(ctx, { dir, include, onReload: (roots) => devLog.reloaded(roots) });
+  }
   if (rpc) void commands.syncIfChanged();
   const report = () => usage.report(ctx, timers.counts(), (plugin) => gate.report(plugin), rust.counts());
   const extras = {
@@ -219,7 +235,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(peer ? peer.merge(list) : list), { ...extras, tickMs }),
     info: () => hostInfo(startedAt, safe, dev),
     builtins: () => catalog?.plugins.map(({ id, kind }) => ({ id, kind })) ?? [],
-    fault: (plugin, error) => gate.fault(plugin, error),
+    fault,
+    devLog,
     bisect: (off) => gate.bisect(off),
     clients: (window) => ctx.clients.list(window),
     clientRoots: (entries) => ctx.clients.roots(entries),
