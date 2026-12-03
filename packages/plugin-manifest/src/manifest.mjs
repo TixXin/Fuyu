@@ -1,3 +1,4 @@
+import { checkActivation } from "./activation.mjs";
 import { checkPluginName, parseRepository } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
 
@@ -20,7 +21,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
-  "requires", "provides", "replaces", "slots", "commands", "network", "config", "experimental", "nodeApis", "builtWith",
+  "requires", "provides", "replaces", "slots", "commands", "network", "config", "experimental", "nodeApis", "builtWith", "activation",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -170,6 +171,7 @@ function checkApp(app, check, options) {
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
   strings(app.network, `${p}network`, (item) => typeof item === "string" && HOSTNAME.test(item), "a lowercase host name such as api.example.com");
   checkCommands(app.commands, `${p}commands`, check);
+  checkActivation(app, `${p}activation`, check);
   file(app.config, `${p}config`, false, [".json"]);
   if (Array.isArray(app.experimental) && app.experimental.length > 0 && !options.allowExperimental) {
     error(`${p}experimental`, "experimental", "plugins that use experimental interfaces only load in development mode or as built-in plugins");

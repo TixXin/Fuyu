@@ -45,6 +45,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       network: list({ type: "string", pattern: "^(?:\\*\\.)?[a-z0-9.-]+$" }),
       config: path,
       experimental: list(),
+      activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh])$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
       nodeApis: { ...list(), description: "Written by the build: the Node modules the host part imports" },
       builtWith: { type: "string", description: "Written by the build: the SDK version" },
     },
