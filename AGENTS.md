@@ -20,13 +20,13 @@
 
 ## Git 与协作
 
-所有管理员和协作者的会话都在**主工作区、本地 `main`** 上工作，攒成一批再经 PR 合入（细则与排障见 [docs/architecture/workflow.md](docs/architecture/workflow.md)）。其他协作者（如 ShengLin1001）和外部贡献者在自己分支或 fork 上开发提 PR，不改写别人已推分支。
+所有管理员和协作者的会话都在**主工作区、本地 `main`** 上工作，攒成一批再经 PR 合入（细则与排障按 [docs/architecture/workflow.md](docs/architecture/workflow.md) 的索引读对应那一份）。其他协作者（如 ShengLin1001）和外部贡献者在自己分支或 fork 上开发提 PR，不改写别人已推分支。
 
 - **不开 worktree、不切分支、不跑破坏性命令**：主工作区和用户的 `pnpm tauri dev` 及其他会话共用，禁用 `git stash`、`git reset --hard`、`git checkout -- <文件>`（除非用户明确要求）。例外仅两个 detached worktree：`../Fuyu-release`（发版，见 `fuyu-release` skill）和 `../Fuyu-verify`（推前验证）。
-- **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `workflow.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
+- **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
-- **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `workflow.md` 处理）。
-- **只在用户说要推时提 PR**（用户定）：用户未明确要求「推一下 / 提 PR / 合进去」前不跑 `pnpm mq:land`，汇报里提一句未推提交数（`pnpm mq:pending`）。开工前、land 前各 `pnpm mq:sync` 一次。用户说要推时，先 `pnpm mq:verify`，全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `workflow.md`），再后台 `pnpm mq:wait` 至 PR 合入才算完成。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
+- **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
+- **只在用户说要推时提 PR**（用户定）：用户未明确要求「推一下 / 提 PR / 合进去」前不跑 `pnpm mq:land`，汇报里提一句未推提交数（`pnpm mq:pending`）。开工前、land 前各 `pnpm mq:sync` 一次。用户说要推时，先 `pnpm mq:verify`，全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。
 
 ## 验证

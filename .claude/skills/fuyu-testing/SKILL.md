@@ -40,8 +40,8 @@ description: ALWAYS invoke BEFORE adding, changing or deleting a test in the Fuy
 
 ## 跨平台
 
-- 按换行匹配文件内容前先把 `\r\n` 换成 `\n`，或者匹配不带换行的片段：Windows CI 检出的是 CRLF。比较路径先 `realpath` 或比文件本身，不比字符串：Windows 可能给出 8.3 短路径。在临时仓库里提交的测试，其余坑见 `docs/architecture/workflow.md`「两台机器」。
-- Mac 上通过不代表 Windows 上通过。测试碰到路径、换行、子进程、计时的，报验前后台跑 `pnpm mq:try --wait`（`docs/architecture/workflow.md`「提前看 CI」）。
+- 按换行匹配文件内容前先把 `\r\n` 换成 `\n`，或者匹配不带换行的片段：Windows CI 检出的是 CRLF。比较路径先 `realpath` 或比文件本身，不比字符串：Windows 可能给出 8.3 短路径。在临时仓库里提交的测试，其余坑见 `docs/architecture/workflow/tasks-and-machines.md`「两台机器」。
+- Mac 上通过不代表 Windows 上通过。测试碰到路径、换行、子进程、计时的，报验前后台跑 `pnpm mq:try --wait`（`docs/architecture/workflow/land.md`「提前看 CI」）。
 
 ## 确认真的跑到了
 

@@ -1,0 +1,80 @@
+# 合入：`pnpm mq:land`
+
+[开发与合入流程](../workflow.md) 的细则：推 PR 和等合入、先合前面的提交、紧急修复、提前看 CI、PR 正文怎么写、改写已推送的提交。推之前的验证见 [verify.md](verify.md)。
+
+`main` 只通过在 GitHub 上合入 PR 移动。`.githooks/pre-push` 拒绝直接推送 `main`；GitHub 的规则集也拒绝（管理员只能在 PR 上绕过），紧急时用 `gh pr merge --admin` 合 PR。`CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1` 只放行本机钩子。
+
+land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变量。凡是在临时仓库里跑 git 的测试，开头都要去掉 `GIT_*` 变量，并确认 git 指向临时仓库（2026-11-12 一个测试因此把真实仓库改成了 `core.bare=true`）。
+
+## `pnpm mq:land` 做了什么
+
+land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行（2026-11-14 起，用户定）：不带参数或带 `--help` / `-h` 只显示用法；带了别的参数却没写 `--yes`，或写了不认识的参数，报错并显示用法，什么都不推。`node scripts/mq/mq.mjs` 不带命令、任何命令带 `--help` 也只显示用法。
+
+1. `git fetch origin main`；本地还没包含 `origin/main` 时，在仓库内部把它合进来（`git merge-tree` 加 `git commit-tree`），把这个合并提交推上去；工作区、索引和本地 `main` 都不动，本地 `main` 等 PR 合入后由 `mq:wait` / `mq:sync` 跟上（F34、F58）。**用 merge，不用 rebase**：rebase 要求工作区干净，而且会改写别的会话已经看到的提交。**共用工作区里不跑普通的 `git merge`**（F58）：工作区有没提交的改动时，它先 `stash create` 存一份，合并失败就 `reset --hard` 再 `stash apply`；这一步撞上别的会话占着的 `index.lock`，改动就放不回来（2026-11-16 冲掉过 49 个文件，#688）。两边的提交真的冲突时什么都不动、停下，列出冲突的文件。
+2. 把 `HEAD` 推到 `land/<GitHub 用户名>/<机器名>-<分支名>`（在 `main` 上就是 `…-main`），pre-push 钩子跑 `scripts/land-check.mjs --light`：Claude 署名行、已完成任务的提交记录、只改文档或版本号时的轻量检查。工作区里没提交的文件不会被推上去，land 会提一句有几个。
+3. 没有开着的 PR 就开一个，有就沿用（上一批还没合入时，新提交跟着进同一个 PR）；开启自动合并（`--merge`，提交号不变）。
+4. 看别的开着的 land PR（F59）：分支是本机的（`land/<用户名>/<本机名或别名>-<分支名>`，或者后面带 `-upto-` / `-only-` 的；按整名比，不按前缀）、而且旧 PR 的提交都已经在新 head 里（旧 head 是新 head 的祖先，或者多出来的只有合并提交：`origin/main` 前进过时 land 推的是在仓库内部现做的合并，它不会进本地 `main`）的，`gh pr close --delete-branch` 关掉，新 PR 正文末尾写「取代 #N」。旧 PR 有新 PR 没有的提交、别的机器的、别的账号的都不动，只打印一行。
+5. `--wait` 时在前台等合入，否则提示后台跑 `pnpm mq:wait`。
+
+合入用 merge commit，所以合完以后本地 `main` 一般能直接快进；land 之后又有了新提交时，`mq:wait` / `pnpm mq:sync` 在仓库内部把 `origin/main` 合进来（不改写本地提交，也不跑 `git merge`）。快进只在快进会改到的文件（rename 的两边都算）都没有没提交的改动时才用 `git merge --ff-only`，否则也走下面的做法。动索引前先等别的进程放开 `index.lock`（最多约 30 秒，等不到就什么都不动、停下）。
+
+`mq:sync`（`mq:wait` 合入后也调它）被工作区里别的会话没提交的文件挡住时，不再整个放弃（F51）：先在仓库内部合并，对挡路的每个文件拿「它没提交的内容、本地 `main` 的版本、合并后的版本」做三方合并（`git merge-file`）。全都合得上，就让本地 `main` 前进，没挡路的文件直接检出，挡路的文件写回「合并后的版本加上它没提交的改动」，`git diff` 里仍只看得到那个会话自己的改动。有一个合不上（和 `origin/main` 改了同一处、暂存区里有它、一边新增或删除了它）就什么都不动，列出文件和原因，`pnpm tasks dirty` 看归谁。
+
+不在 `main` 上、在自己分支上的协作者也可以用 `pnpm mq:land`，做法一样。
+
+## 先合入前面的提交：`pnpm mq:land --yes --upto <提交号>`
+
+一批里后面的提交还没验完（或者在另一个平台上没过），想先把前面已经做完的合入时用（F51）。
+
+**合入的 PR 卡住超过半小时**（CI 没过、等修复），负责合入的会话不等修好：`--upto` 到卡点之前最后一个验过的提交，先把前面的合进去，卡点和它之后的提交等修复后跟下一批走（2026-11-16 起，用户定）。卡着不动，后面报验的提交会一直往同一个 PR 里堆。
+
+1. 提交号写本地 `main` 上的一个提交，带上到它为止、`origin/main` 上还没有的全部提交，**提交号不变**。前面别的会话的提交也会一起带上：本地 `main` 上的提交按规矩都是验过的。
+2. 在仓库内部把这个提交和 `origin/main` 合起来（`git merge-tree`），推到 `land/<GitHub 用户名>/<机器名>-<分支名>-upto-<短号>`，开一个自己的 PR 并开启自动合并。工作区和本地 `main` 都不动。等结果用 `pnpm mq:wait <PR 号>`。
+3. 合入后这些提交就是 `origin/main` 历史的一部分，本地 `main` 合 `origin/main` 时没有重复的提交，不会冲突。
+
+## 紧急修复：`pnpm mq:land --yes --only <提交号…> --urgent`
+
+`--only` 把挑出的提交在 `origin/main` 上重新做一份（F36），提交号变了。本地原提交和 `origin/main` 上的副本 git 认不出是同一个，本地后来又改同一批文件时，合 `origin/main` 就 add/add 冲突；2026-11-15 这样分叉到领先 110、落后 105（#525）。所以从 F51 起 `--only` 要加 `--urgent` 才执行，只留给等不了前面提交的紧急修复；平时用 `--upto`。
+
+叠不上时拒绝、不开 PR，列出冲突的文件和本地没带上、也改过这些文件的提交。合入后 `pnpm mq:pending` 和整批 PR 的正文不再列它（按改动内容比对）。
+
+## 提前看 CI：`pnpm mq:try [--wait]`
+
+大家都在 Mac 上验证，Windows 才有的问题（路径短名、计时秒数）要到 PR 的 CI 才暴露。`mq:try` 把本地 `main`（在仓库内部合上 `origin/main`）推到 `try/<GitHub 用户名>/<机器名>-<分支名>`，CI 在 `try/**` 的推送上照样跑全套检查，不开 PR，不会合入；同一台机器再推一次会取消上一轮。`--wait` 在前台等结果，拿到结果后删掉这个 try 分支（run 的记录还在，`gh run list --branch` 照样查得到）。不带 `--wait` 推的，跑完后 `pnpm mq:try --clean` 删：只删本机名或别名下、这次推送的 CI 已经跑完的 `try/` 分支，还在跑的、找不到 CI 记录的、别的机器的、手推的 `try/<名字>` 只列出来（F59）。用户说要推、准备 land 之前跑一次（F51），开发过程中不跑。
+
+**这一批里有 Rust 改动时，land 前先在这里把 Windows 的 `rust` 跑过**，PR 正文附上这次 run 的链接（2026-11-16 起，用户定）；新加 `host_service`、Tauri 命令、窗口的尤其要做。Mac 本地的 Rust 测试和 Windows 交叉 clippy 都查不出 Windows 链接期、运行期的问题：11-16 两次 Rust 测试程序一启动就报 0xc0000139，是 `host_service` 的方法体碰了 `AppHandle`（见 [v3-services.md](../plugins/v3-services.md)），都到整批 PR 的 CI 才暴露，把整批卡住。`mq:try` 推的是整个本地 `main`，失败的不一定是自己的提交，看清失败的测试属于谁再报。run 的链接用 `gh run list --branch <try 分支> --limit 1 --json url -q '.[0].url'` 拿。
+
+## PR 的标题和正文
+
+标题用英文，默认取这一批里第一个提交的标题；一批里有几样东西时用 `--title "<英文总标题>"`。正文用中文，由会话写进 scratchpad 里的一个文件，用 `--body <文件>` 交给 land；land 在末尾加一条分隔线和「由 `pnpm mq:land` 从 `main` 开出」。PR 已经开着时，给了 `--body` 或 `--title` 就换成新的，没给就不动。
+
+一批里有几样东西时，「改了什么」按功能分小节写，CI 没过时好找是哪一处。每段不手动折行。
+
+```markdown
+## 改了什么
+- 用户或开发者能感知到的变化，一条一行
+
+## 为什么
+一两句：起因、bug 的现象、任务编号
+
+## 验证
+- `pnpm check` 通过（666 条）
+- 实测：怎么做的、看到了什么
+
+## 注意
+契约变更、要手动做的事、没验证到的（没有就删掉这一节）
+
+## 关联
+任务 D31 · issue #12
+```
+
+没给 `--body` 时，land 自动生成中文骨架：提示、提交标题列表、按目录归类的改动范围、关联任务，英文提交说明收进折叠块（`scripts/mq/prBody.mjs`）。
+
+## 改写已推送的提交
+
+已经合入 `main` 的提交不改写。唯一的例外是用户明确要求去掉已推送提交里的 Claude 署名行，做之前要用户同意：
+
+1. 先通知其他会话。
+2. 用 `git filter-branch --msg-filter` 按字节过滤（例如 Python 读 `sys.stdin.buffer`，否则 Windows 会把所有提交说明的换行改成 CRLF）。
+3. 改写后核对每个提交的 tree 不变，用 `git update-ref` 切换。
+4. `main` 用 `--force-with-lease=main:<原提交>` 强推一次，要设 `CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1`。规则集不允许强推，所以先把 `main protection` 里管理员的绕过方式临时改回 `always`，推完立刻改回 `pull_request`。
