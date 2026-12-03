@@ -207,6 +207,57 @@ export type SecretsMethods = {
 
 export declare const secretsV1: ServiceDefinition<SecretsMethods, {}, {}>;
 
+/**
+ * Experimental `accounts/v1`: OAuth 2.0 sign-in for a plugin's host part. List `"accounts/v1"` in
+ * `fuyu.experimental` and the provider's hosts in `fuyu.network`.
+ */
+/** Where an OAuth 2.0 provider signs users in. Both hosts must be listed in `fuyu.network`. */
+export interface OAuthProvider {
+  authorizeUrl: string;
+  tokenUrl: string;
+  clientId: string;
+  scopes?: string[];
+  /** Extra query parameters for the authorization page, such as `{ prompt: "consent" }`. */
+  extraParams?: Record<string, string>;
+}
+
+export interface AccountStatus {
+  /** The name the plugin gave this sign-in; `"default"` when it gave none. */
+  account: string;
+  signedIn: boolean;
+  /** Milliseconds since the epoch when the access token runs out, or null when unknown. */
+  expiresAt: number | null;
+  scopes: string[];
+}
+
+export interface AccountToken {
+  accessToken: string;
+  tokenType: string;
+  expiresAt: number | null;
+}
+
+export type AccountsMethods = {
+  /**
+   * Opens the system browser on the provider's sign-in page (authorization code flow with PKCE and
+   * `state`) and waits up to five minutes for the answer on a one-shot loopback port. The refresh
+   * token stays in the app's credential store; it never reaches the plugin.
+   */
+  signIn(params: { provider: OAuthProvider; account?: string }): AccountStatus;
+  status(params?: { account?: string }): AccountStatus;
+  /**
+   * A usable access token, refreshed first when it runs out within two minutes. Fails with the code
+   * `expired` when it cannot be refreshed (ask the user to sign in again) and `signed-out` when there
+   * is no sign-in. There are no events: another plugin must not learn who signed in where.
+   */
+  token(params?: { account?: string }): AccountToken;
+  /** Forgets the account's tokens. */
+  signOut(params?: { account?: string }): AccountStatus;
+};
+
+export declare const SIGN_IN_TIMEOUT_SECONDS: number;
+export declare const REFRESH_BEFORE_SECONDS: number;
+export declare const accountsV1: ServiceDefinition<AccountsMethods, {}, {}>;
+
 export type PluginWindowRules = {
   disallowAlwaysOnTop: boolean;
   disallowClickThrough: boolean;
