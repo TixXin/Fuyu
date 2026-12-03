@@ -210,7 +210,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 
 不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上页面和收起条，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和岛上部分都嵌在文件里，可以直接发给别人）。
 
-**岛上部分**（2.2.0 起，还没发到 npm，见[更新日志](changelog.md)）：把插件的岛上入口和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行，页面上能切深浅色和语言、重新开始。
+**岛上部分**（2.2.0 起）：把插件的岛上入口和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行，页面上能切深浅色和语言、重新开始。
 
 - 组件、样式、文字是插件真的，外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码。
 - 不运行宿主部分。`ctx.host.call` 和窗口里 `ctx.services.get(…)` 的调用都由示例数据应答；示例数据里的函数能在应答之后推事件（点了「开始」，倒计时才会走），写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下提示一句「示例数据里没有接这个操作」。
@@ -339,7 +339,7 @@ fuyu-plugin sign <文件.fuyu> [--key <文件>] [--out <文件>]
 fuyu-plugin publish [文件夹] [--commit <提交>] [--dry-run] [--out <文件>] [--no-check] [--market <所有者/仓库>] [--key <文件>]
 ```
 
-2.2.0 起，还没发到 npm（见[更新日志](changelog.md)）。一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
+2.2.0 起。一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
 
 ## 在代码里用
 
