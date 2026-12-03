@@ -1,0 +1,80 @@
+import type { ReactElement, ReactNode } from "react";
+
+/**
+ * Fuyu's plugin UI kit (experimental `ui/v1`): controls drawn with the slot theme variables
+ * (`--fuyu-plugin-*`), so they look right on the dark and the light island. The app shares one copy
+ * with every plugin window; import them from `fuyu-plugin/ui` and add `"ui/v1"` to
+ * `fuyu.experimental` in package.json.
+ */
+
+export interface ButtonProps {
+  /** `secondary` by default; `primary` for the main action, `danger` for removing things. */
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md";
+  icon?: ReactNode;
+  disabled?: boolean;
+  type?: "button" | "submit" | "reset";
+  title?: string;
+  onClick?: () => void;
+  className?: string;
+  children?: ReactNode;
+}
+export declare function Button(props: ButtonProps): ReactElement;
+
+export interface ListRowProps {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  icon?: ReactNode;
+  /** Shown at the end of the row, such as a count, a switch or a button. */
+  trailing?: ReactNode;
+  selected?: boolean;
+  disabled?: boolean;
+  /** With `onClick` the row is a button you can reach with Tab and press with Enter or Space. */
+  onClick?: () => void;
+  className?: string;
+}
+export declare function ListRow(props: ListRowProps): ReactElement;
+
+export interface SwitchProps {
+  checked: boolean;
+  onChange?: (checked: boolean) => void;
+  label?: ReactNode;
+  disabled?: boolean;
+  className?: string;
+}
+/** A `role="switch"` button: Enter and Space flip it, screen readers read `aria-checked`. */
+export declare function Switch(props: SwitchProps): ReactElement;
+
+export interface TextInputProps {
+  value: string;
+  onChange?: (value: string) => void;
+  /** Called with the current value when Enter is pressed outside an IME composition. */
+  onSubmit?: (value: string) => void;
+  label?: ReactNode;
+  placeholder?: string;
+  type?: "text" | "search" | "password" | "url" | "email";
+  disabled?: boolean;
+  autoFocus?: boolean;
+  className?: string;
+}
+export declare function TextInput(props: TextInputProps): ReactElement;
+
+export interface EmptyStateProps {
+  icon?: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}
+export declare function EmptyState(props: EmptyStateProps): ReactElement;
+
+export interface SpinnerProps {
+  /** Read by screen readers and shown next to the ring. */
+  label?: string;
+  size?: "sm" | "md";
+  className?: string;
+}
+/** Turns while something loads; with reduced motion it stands still. */
+export declare function Spinner(props: SpinnerProps): ReactElement;
+
+export declare const UI_COMPONENTS: readonly ["Button", "ListRow", "Switch", "TextInput", "EmptyState", "Spinner"];

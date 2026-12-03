@@ -43,7 +43,10 @@ export const SLOT_THEME = [
 export const SHARED_MODULES = {
   react: "__shared/react.js",
   "react/jsx-runtime": "__shared/react-jsx-runtime.js",
+  "fuyu-plugin/ui": "__shared/ui.js",
 };
+
+export const EXPERIMENTAL_MODULES = Object.freeze({ "fuyu-plugin/ui": "ui/v1" });
 
 export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 

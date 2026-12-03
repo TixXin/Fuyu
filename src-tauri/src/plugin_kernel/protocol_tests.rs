@@ -135,6 +135,7 @@ fn the_shared_react_modules_come_from_the_app_itself() {
     assert_eq!(react.status(), StatusCode::OK);
     assert!(String::from_utf8_lossy(react.body()).contains("__FUYU_SHARED__.react"));
     assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/react-jsx-runtime.js", Method::GET).status(), StatusCode::OK);
+    assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/ui.js", Method::GET).status(), StatusCode::OK, "the UI kit shim is served like React");
 }
 
 #[test]

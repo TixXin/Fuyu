@@ -21,6 +21,7 @@ export declare const SLOT_THEME: readonly string[];
 export declare const SHARED_MODULES: {
   readonly react: "__shared/react.js";
   readonly "react/jsx-runtime": "__shared/react-jsx-runtime.js";
+  readonly "fuyu-plugin/ui": "__shared/ui.js";
 };
 export declare const HOST_SHARED_MODULES: readonly ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 export interface SlotDefinition {
@@ -52,6 +53,8 @@ export type SlotName =
   | "plugin-window.view/v1";
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
 export declare const EXPERIMENTAL_SERVICES: readonly string[];
+/** Shared modules that are experimental, with the name a plugin lists in `fuyu.experimental` to import them. */
+export declare const EXPERIMENTAL_MODULES: Readonly<Record<string, string>>;
 /** What a plugin may name in `inject` besides a versioned service: members the plugin host adds to `ctx`. */
 export declare const CTX_MEMBERS: readonly string[];
 /** Extension points the app's built-in plugins provide (`ctx.inject(["search.sources"], ...)`). */

@@ -1,0 +1,95 @@
+import { createElement, useId } from "react";
+
+const VARIANTS = ["primary", "secondary", "ghost", "danger"];
+const SIZES = ["sm", "md"];
+
+const classes = (...names) => names.filter(Boolean).join(" ");
+const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+
+export function Button({ variant, size, icon, disabled = false, type = "button", title, onClick, className, children }) {
+  return createElement(
+    "button",
+    {
+      type,
+      title,
+      disabled,
+      onClick,
+      className: classes("fuyu-ui-button", `fuyu-ui-button--${pick(variant, VARIANTS, "secondary")}`, `fuyu-ui-button--${pick(size, SIZES, "md")}`, className),
+    },
+    icon ? createElement("span", { className: "fuyu-ui-button__icon", "aria-hidden": "true" }, icon) : null,
+    children === undefined || children === null ? null : createElement("span", { className: "fuyu-ui-button__text" }, children),
+  );
+}
+
+export function ListRow({ title, subtitle, icon, trailing, selected = false, disabled = false, onClick, className }) {
+  const body = [
+    icon ? createElement("span", { key: "icon", className: "fuyu-ui-row__icon", "aria-hidden": "true" }, icon) : null,
+    createElement(
+      "span",
+      { key: "text", className: "fuyu-ui-row__text" },
+      createElement("span", { className: "fuyu-ui-row__title" }, title),
+      subtitle ? createElement("span", { className: "fuyu-ui-row__subtitle" }, subtitle) : null,
+    ),
+    trailing ? createElement("span", { key: "trailing", className: "fuyu-ui-row__trailing" }, trailing) : null,
+  ];
+  const names = classes("fuyu-ui-row", selected && "fuyu-ui-row--selected", onClick && "fuyu-ui-row--action", className);
+  if (!onClick) return createElement("div", { className: names, "aria-disabled": disabled || undefined }, ...body);
+  return createElement("button", { type: "button", className: names, disabled, onClick, "aria-current": selected ? "true" : undefined }, ...body);
+}
+
+export function Switch({ checked, onChange, label, disabled = false, className }) {
+  return createElement(
+    "button",
+    {
+      type: "button",
+      role: "switch",
+      "aria-checked": checked ? "true" : "false",
+      disabled,
+      className: classes("fuyu-ui-switch", checked && "fuyu-ui-switch--on", className),
+      onClick: () => onChange?.(!checked),
+    },
+    createElement("span", { className: "fuyu-ui-switch__track", "aria-hidden": "true" }, createElement("span", { className: "fuyu-ui-switch__knob" })),
+    label ? createElement("span", { className: "fuyu-ui-switch__label" }, label) : null,
+  );
+}
+
+export function TextInput({ value, onChange, onSubmit, label, placeholder, type = "text", disabled = false, autoFocus = false, className }) {
+  const id = useId();
+  const input = createElement("input", {
+    id,
+    type: pick(type, ["text", "search", "password", "url", "email"], "text"),
+    value: value ?? "",
+    placeholder,
+    disabled,
+    autoFocus,
+    className: "fuyu-ui-input",
+    onChange: (event) => onChange?.(event.target.value),
+    onKeyDown: (event) => {
+      if (event.key === "Enter" && !event.nativeEvent.isComposing) onSubmit?.(event.currentTarget.value);
+    },
+  });
+  if (!label) return createElement("span", { className: classes("fuyu-ui-field", className) }, input);
+  return createElement("span", { className: classes("fuyu-ui-field", className) }, createElement("label", { className: "fuyu-ui-field__label", htmlFor: id }, label), input);
+}
+
+export function EmptyState({ icon, title, description, action, className }) {
+  return createElement(
+    "div",
+    { className: classes("fuyu-ui-empty", className) },
+    icon ? createElement("span", { className: "fuyu-ui-empty__icon", "aria-hidden": "true" }, icon) : null,
+    createElement("span", { className: "fuyu-ui-empty__title" }, title),
+    description ? createElement("span", { className: "fuyu-ui-empty__description" }, description) : null,
+    action ? createElement("span", { className: "fuyu-ui-empty__action" }, action) : null,
+  );
+}
+
+export function Spinner({ label, size, className }) {
+  return createElement(
+    "span",
+    { role: "status", "aria-label": label ?? undefined, className: classes("fuyu-ui-spinner", `fuyu-ui-spinner--${pick(size, SIZES, "md")}`, className) },
+    createElement("span", { className: "fuyu-ui-spinner__ring", "aria-hidden": "true" }),
+    label ? createElement("span", { className: "fuyu-ui-spinner__label" }, label) : null,
+  );
+}
+
+export const UI_COMPONENTS = Object.freeze(["Button", "ListRow", "Switch", "TextInput", "EmptyState", "Spinner"]);

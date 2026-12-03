@@ -156,6 +156,7 @@
 - 窗口共享同一份组件（和 React 一样经共享模块给插件），插件不用自己打包。
 - 实验名 `ui/v1`；`plugin-cli check` 查到没声明就用了组件包时报错（E88.2 跟着补）。
 - 验收：回归页覆盖每个组件的深浅色和键盘操作；一个官方插件改用它。
+- **做法（已做）**：组件在 `packages/plugin-base/src/client/ui.mjs`（`Button`、`ListRow`、`Switch`、`TextInput`、`EmptyState`、`Spinner`，不用 JSX，用 `createElement`），样式 `ui.css`（类名前缀 `fuyu-ui-`，颜色只用 `--fuyu-plugin-*`，曲线和时长用动效档位，转圈用 `linear`，减少动画时停住），类型 `ui.d.mts`。共享模块表 `SHARED_MODULES` 多了 `"fuyu-plugin/ui": "__shared/ui.js"`，垫片 `client/shims/ui.js` 从 `__FUYU_SHARED__.ui` 取，Rust 的 `plugin_kernel/protocol.rs` 像 React 一样提供 `__shared/ui.js`；岛这边 `src/features/plugin-kernel/runtime.ts` 启动插件运行时时挂上组件、引入样式，独立插件窗口也走这里。实验名记在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_MODULES`（`{ "fuyu-plugin/ui": "ui/v1" }`），窗口一侧不拦，由 `plugin-cli check` 查清单的 `experimental`（作者侧）。回归页 `tests/regression/plugin-ui.html`：深浅两套各摆一遍，查颜色跟主题、长文字不撑破、开关和输入框的行为、Tab 能走到。转正前还要一个官方插件用上，两台机器真岛看过。
 
 ## 要用户定的事
 

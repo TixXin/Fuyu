@@ -3,11 +3,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { CTX_MEMBERS, EXTENSION_POINTS, INJECTABLE, SHARED_MODULES } from "@fuyu/plugin-base/protocol";
+import { CTX_MEMBERS, EXPERIMENTAL_MODULES, EXTENSION_POINTS, INJECTABLE, SHARED_MODULES } from "@fuyu/plugin-base/protocol";
 
 const shimsDir = fileURLToPath(new URL("../src/client/shims/", import.meta.url));
-test("SHARED_MODULES names react and react/jsx-runtime", () => {
-  assert.deepEqual(Object.keys(SHARED_MODULES).sort(), ["react", "react/jsx-runtime"]);
+test("SHARED_MODULES names react, react/jsx-runtime and the experimental UI kit", () => {
+  assert.deepEqual(Object.keys(SHARED_MODULES).sort(), ["fuyu-plugin/ui", "react", "react/jsx-runtime"]);
+  assert.deepEqual(EXPERIMENTAL_MODULES, { "fuyu-plugin/ui": "ui/v1" });
+});
+
+test("the UI kit shim hands a plugin window every component the app shares", async () => {
+  const ui = await import("../src/client/ui.mjs");
+  globalThis.__FUYU_SHARED__ = { ...globalThis.__FUYU_SHARED__, ui };
+  const shim = await import("../src/client/shims/ui.js");
+  assert.deepEqual(Object.keys(shim).filter((name) => name !== "UI_COMPONENTS").sort(), [...ui.UI_COMPONENTS].sort());
+  for (const name of ui.UI_COMPONENTS) assert.equal(shim[name], ui[name], name);
 });
 
 test("every shared module path is a shim file under __shared/", () => {
