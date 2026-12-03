@@ -16,6 +16,7 @@ pub(crate) mod plugin_windows;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
+mod system_context;
 mod secrets;
 mod v2_builtins;
 pub(crate) mod v2_migration;
@@ -500,6 +501,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
         restricted::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
+            system_context::stop();
         }
         track(&event);
         report(event);
@@ -520,6 +522,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let _ = APP.set(app.clone());
     keybindings::init(app);
     plugin_windows::init(app);
+    system_context::init(app);
     if !switched_on() {
         return Ok(());
     }

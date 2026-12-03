@@ -32,6 +32,8 @@ export const RUST_METHODS = Object.freeze([
   "pluginKernel.windowControl",
   "pluginKernel.windowList",
   "pluginKernel.windowOpen",
+  "systemContext.snapshot",
+  "systemContext.watch",
   "todos.add",
   "todos.days",
   "todos.list",

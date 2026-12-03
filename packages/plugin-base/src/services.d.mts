@@ -54,10 +54,12 @@ export type ServiceClient<S> = {
 /** What `provide` returns: send the service's events, or stop providing it. */
 export interface ServiceProvider<S> {
   emit<K extends keyof EventsOf<S> & string>(event: K, data: EventsOf<S>[K]): boolean;
+  /** Called now and whenever anyone (a host plugin or a window) starts or stops listening, with the event names someone listens to. Returns a function that stops it. */
+  onInterest(listener: (events: (keyof EventsOf<S> & string)[]) => void): () => void;
   dispose(): Promise<void>;
 }
 
-export type ServiceErrorCode = "bad-params" | "not-ready" | "no-method" | "no-event" | "peer-gone" | "timeout" | "bad-result" | "failed";
+export type ServiceErrorCode = "bad-params" | "not-ready" | "no-method" | "no-event" | "peer-gone" | "timeout" | "bad-result" | "failed" | "experimental-required";
 
 export interface ServiceErrorShape {
   code: ServiceErrorCode | (string & {});

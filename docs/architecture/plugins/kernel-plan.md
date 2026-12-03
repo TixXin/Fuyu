@@ -128,6 +128,8 @@
 - 提供方是内置插件（`device-events` 那一套），走 `#[host_service]` 和 Rust 事件。
 - 隐私：前台应用切换等于知道你在用什么，安装确认和访问记录照实列出「读前台应用」；不给窗口标题。
 - 验收：每个事件两个系统各有一次真机触发；没订阅时 CPU 不变；有一个官方插件用上。
+- **做法（已做）**：定义 7d64a3e60；实验服务的名单在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_SERVICES`，内核在 `ctx.services.get` 和窗口里的插件调用、订阅时查清单的 `experimental`，没写报 `experimental-required`。服务提供方的句柄多了 `onInterest`，内置插件 `device-events` 据此调 Rust 的 `systemContext.watch`，Rust（`plugin_kernel/system_context.rs`）只在名单不空时起一个 2 秒一次的线程，变了才经 `systemContext.changed` 推给宿主；第一次看到的值只记不发。网络在线和连接类型是新加的 `platform::network_status`（Windows 用 WinRT 的 `GetInternetConnectionProfile`，Mac 用 `nw_path_monitor`）。v1 的缺口：睡前那一次没有（只靠时间跳变认出醒来），省电模式没读，内置插件 `device-events` 关掉时这个服务也没了。Windows 的连接类型按网卡的 IANA 类型分（6 是有线，别的是 `other`）。Mac 上 `reads_the_real_system`（`#[ignore]`）读到的一次：前台 `Claude.app`、空闲 131 秒、没锁屏、接着电 100%、Wi-Fi 在线不计费（显示器在测试里没有 `AppHandle`，是 0）。
+- **转正前还要做**：实验服务只在开发模式和内置插件里能用，所以现在没有安装确认这一关；转正时安装确认要按 `requires` 写明「能看到前台是哪个应用（只有程序名）」，访问记录现在只记文件、网络、子进程，用了哪些服务不进记录，转正前定要不要补。
 
 ### E88.3.7 账号登录助手
 
