@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_SERVICES, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { review } from "@fuyu/plugin-review";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
@@ -103,6 +103,15 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
             path: `${appKey}.inject.${kind}[${index}]`,
             code: "experimental",
             message: `"windows" is experimental and requires ${appKey}.experimental to include "windows/v1"`,
+          });
+          return;
+        }
+        if (EXPERIMENTAL_SERVICES.includes(name)) {
+          if (allowExperimental && experimental.has(name)) return;
+          issues.push({
+            path: `${appKey}.inject.${kind}[${index}]`,
+            code: "experimental",
+            message: `"${name}" is an experimental service and requires ${appKey}.experimental to include "${name}"`,
           });
           return;
         }

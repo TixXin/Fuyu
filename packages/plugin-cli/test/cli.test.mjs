@@ -231,3 +231,23 @@ test("check requires experimental windows/v1 for plugin-window.view/v1 slot and 
   assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.slots[0]" && issue.code === "experimental"));
   assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.inject.required[0]" && issue.code === "experimental"));
 });
+
+test("check requires an experimental service such as system-context/v1 to be listed in fuyu.experimental, and refuses it under --market", async () => {
+  const declare = (experimental) => copyFixture("hello", (root) => {
+    editJson(join(root, "package.json"), (pkg) => {
+      pkg.fuyu.inject = { optional: ["system-context/v1"] };
+      if (experimental) pkg.fuyu.experimental = experimental;
+    });
+  });
+  const missing = await check(declare(null));
+  assert.equal(missing.ok, false);
+  assert.ok(missing.errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
+
+  const listed = declare(["system-context/v1"]);
+  const devRes = await check(listed);
+  assert.equal(devRes.ok, true, JSON.stringify(devRes.errors));
+
+  const marketOut = capture(listed);
+  assert.equal(await run(["check", "--market", "--json"], marketOut.io), 1);
+  assert.ok(JSON.parse(marketOut.stdout()).errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
+});
