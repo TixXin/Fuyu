@@ -18,8 +18,6 @@
 
 ## 一条命令上架
 
-> `fuyu-plugin publish` 是 2.2.0 的命令，还没发到 npm（见[更新日志](changelog.md)），发布之前照下一节手动做。
-
 装好并登录 GitHub 的命令行 [`gh`](https://cli.github.com/)（`gh auth login`），在插件文件夹里：
 
 ```bash

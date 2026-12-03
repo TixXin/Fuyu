@@ -10,7 +10,7 @@ function decryptWindowsPassword(passwordFile) {
   const command = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
-$secret = Get-Content -LiteralPath $env:FUYU_RELEASE_PASSWORD_FILE -Raw | ConvertTo-SecureString
+$secret = (Get-Content -LiteralPath $env:FUYU_RELEASE_PASSWORD_FILE -Raw).Trim() | ConvertTo-SecureString
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
 try {
   @{ password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) } | ConvertTo-Json -Compress

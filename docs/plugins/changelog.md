@@ -4,7 +4,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
-## 2.2.0（未发布）
+## 2.2.0
 
 - `fuyu-plugin preview` 能点开插件自己的岛上页面和收起条了：不装浮屿，在浏览器里运行插件的岛上部分，宿主调用和窗口里的服务调用由 `shots/sample.ts` 应答，时间从示例数据的 `now` 往前走；页面上能切深浅色和中英文。`--watch` 在 `127.0.0.1` 上开一个网址，改了源码或示例数据自动刷新。见 [命令行](cli.md#preview)。
 - 示例数据能演宿主部分了：应答函数多一个参数 `demo`（`publish`、`serviceEvent`、`every`），新字段 `services`（岛上代码自己调的服务）和 `live`（只在预览里调，让页面动起来）。类型 `ShotsSample`、`SampleDemo`。见 [截图和封面](screenshots.md#让预览能点demo)。
@@ -13,6 +13,14 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `fuyu-plugin check` 接受 `inject` 里的 `locale`（之前照文档写会报 `service-name`）；不再把 `package.json` 里声明的每个依赖都当成「新增依赖」报告警，新项目只剩该补的（比如还没有截图）。
 - `fuyu-plugin shots` 用完浏览器后关掉它的全部管道，免得浏览器的子进程拖住命令不退出。
 - 新命令 `fuyu-plugin publish`：检查、给推上去的提交签名、在市场的提交文件末尾加这个版本、经 `gh` 开 PR，一条命令上架；`--dry-run` 只看不写，没有 `gh` 时写出提交文件让你自己开 PR。编程接口 `publish()`。见 [发布](publish.md#一条命令上架)。
+- 新接口 `ctx.locale`：读浮屿的界面语言、跟着切换，`pick()` 按语言挑文案；宿主代码在 `inject` 里写 `locale`。见 [服务、接缝与插槽参考](services-and-slots.md)「六、界面语言」。
+- 新接口 `ctx.activities`（把进行中的事放到岛上，带进度和按钮）和 `ctx.mcp.tool()`（把插件的能力做成 AI 代理能调的工具），都只给宿主代码。见 [服务、接缝与插槽参考](services-and-slots.md)「七」「八」。
+- `fuyu-plugin/services` 新导出 `secretsV1`（密钥存进系统凭据，只给宿主代码，见同一页「存密钥」）、`aiV1`、`askV1`、`searchV1`、`textActionsV1`、`actionsV1`、`clipboardActionsV1`、`screenshotActionsV1`；`todosV1` 的 `add` 能带 `note` 和 `deadline`，`update` 能改 `deadline`。
+- 新接缝「搜索来源」（`ctx.searchSources.register`）；剪贴板动作多了 `surfaces`，截图后动作多了 `icon`、`keeps`，运行时拿到 `saved`、`thumbnail`、`source`。
+- 新插槽 `island.widget/v1`（自定义面板里的组件）和 `side-dock.action/v1`（侧边翼快捷条上的按钮）。
+- 清单新字段 `fuyu.activation`：宿主部分什么时候启动，`check` 校验写法。见 [package.json 字段](package.md)。
+- 编程接口 `reviewSources()` 能把市场试运行的结果交给审核；新的 `tryPackage()` 写出市场「先试再装」的试用包（网页、脚本、样式三个文件，不内联代码）。
+- 签名密钥只从 `--key`、`FUYU_PLUGIN_SIGNING_KEY` 和 `~/.fuyu-plugin/signing.key` 读，不再找改名前的 `~/.fly-island-plugin/signing.key` 和 `FLY_ISLAND_PLUGIN_SIGNING_KEY`；`LEGACY_KEY_ENV` 不再导出。
 
 ## 2.1.0
 
