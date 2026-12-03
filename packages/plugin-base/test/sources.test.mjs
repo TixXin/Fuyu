@@ -40,8 +40,8 @@ export function apply(ctx) {
 
 const PROVIDER = `export const name = "provider";
 export const inject = ["clients"];
-const weatherV1 = { name: "weather/v1", methods: { now: {} }, events: {} };
-const extraV1 = { name: "extra/v1", methods: { now: {} }, events: {} };
+const weatherV1 = { name: "ann.weather/v1", methods: { now: {} }, events: {} };
+const extraV1 = { name: "ann.extra/v1", methods: { now: {} }, events: {} };
 export function apply(ctx) {
   ctx.services.provide(weatherV1, { now: () => 1 });
   ctx.services.provide(extraV1, { now: () => 2 });
@@ -179,7 +179,7 @@ test("a built-in plugin with a package.json is checked as official and may use e
 test("services and windows a plugin did not declare show up in its status", async () => {
   const made = space({
     "data/plugins.yml": '- id: "@ann/provider"\n  source: market\n- id: loose\n  name: ./loose.mjs\n',
-    "data/packages/@ann/provider/package.json": manifest("@ann/provider", { host: "host/index.mjs", provides: ["weather/v1"], client: { island: "dist/island.js" } }),
+    "data/packages/@ann/provider/package.json": manifest("@ann/provider", { host: "host/index.mjs", provides: ["ann.weather/v1"], client: { island: "dist/island.js" } }),
     "data/packages/@ann/provider/host/index.mjs": PROVIDER,
     "data/packages/@ann/provider/dist/island.js": "export default () => {};\n",
     "data/packages/@ann/provider/dist/settings.js": "export default () => {};\n",
@@ -188,7 +188,7 @@ test("services and windows a plugin did not declare show up in its status", asyn
   const host = await open(made);
   const status = byId(host, "@ann/provider");
   assert.equal(status.state, "running", JSON.stringify(status));
-  assert.deepEqual(status.undeclared, { provides: ["extra/v1"], client: ["settings"] });
+  assert.deepEqual(status.undeclared, { provides: ["ann.extra/v1"], client: ["settings"] });
   assert.equal(byId(host, "loose").undeclared, undefined);
   assert.equal(byId(host, "loose").source, "file");
 });

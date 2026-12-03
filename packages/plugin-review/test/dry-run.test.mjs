@@ -99,8 +99,8 @@ test("a dry run wakes a plugin that starts on demand, so its apply is timed too"
   const dir = mkdtempSync(join(tmpdir(), "fuyu-review-lazy-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const pkg = JSON.parse(manifest("1.0.0"));
-  pkg.fuyu.provides = ["demo.lazy/v1"];
-  pkg.fuyu.activation = ["service:demo.lazy/v1"];
+  pkg.fuyu.provides = ["ann.lazy/v1"];
+  pkg.fuyu.activation = ["service:ann.lazy/v1"];
   writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
   writeFileSync(join(dir, "host.mjs"), "export function apply() {}\n");
   const run = await dryRun(dir, { seconds: 0 });

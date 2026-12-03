@@ -127,10 +127,10 @@ test("check rejects unknown slot names, allows experimental slots in dev mode, a
 test("check validates service names in provides, replaces and inject while allowing custom versioned services and seams", async () => {
   const validCustom = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.fuyu.provides = ["weather/v1", "weather.forecast/v2"];
+      pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
-        required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "weather/v1"],
+        required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "someone.weather/v1"],
         optional: ["reminders/v1", "clipboard.actions", "locale", "activities", "mcp"],
       };
     });

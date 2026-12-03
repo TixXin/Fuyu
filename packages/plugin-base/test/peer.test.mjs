@@ -27,14 +27,14 @@ const manifest = (name, app) =>
   });
 
 const ECHO = `import { defineService } from "@fuyu/plugin-base/services";
-const echoV1 = defineService("demo.echo/v1", { methods: { echo: true }, events: {} });
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
 export function apply(ctx) {
   ctx.services.provide(echoV1, { echo: ({ text }, caller) => ({ text, plugin: caller.plugin ?? null }) });
 }
 `;
 
 const HAND = `import { defineService } from "@fuyu/plugin-base/services";
-const echoV1 = defineService("demo.echo/v1", { methods: { echo: true }, events: {} });
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
 export const inject = ["clients", "secrets"];
 export function apply(ctx) {
   let secrets = null;
@@ -48,7 +48,7 @@ export function apply(ctx) {
 `;
 
 const FILES = {
-  "echo/package.json": manifest("@ann/echo", { provides: ["demo.echo/v1"] }),
+  "echo/package.json": manifest("@ann/echo", { provides: ["ann.echo/v1"] }),
   "echo/host.mjs": ECHO,
   "packages/@ann/hand/package.json": manifest("@ann/hand", { client: { settings: "host.mjs" } }),
   "packages/@ann/hand/host.mjs": HAND,
