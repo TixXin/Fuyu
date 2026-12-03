@@ -85,8 +85,8 @@
 **分几步提交**：
 
 1. 宿主（`host/peer.mjs`，已做）：`--tier` 过滤、主宿主里受限条目的拦法和状态合并、连线协议，服务转发、`plugin.call` / 命令 / 访问记录反向转发；受限宿主里不给的能力报错误码 `restricted`。受限宿主连不上主宿主或连线断了就退出，由 Rust 重启（主宿主重启后令牌和端口都变，重连没有意义）；测试是两个真的宿主进程（`packages/plugin-base/test/peer.test.mjs`）。
-2. Rust：第二个 `Supervisor`、参数、令牌交接、按名单启停、`set_plugin_trusted`；参数和启停判断有单元测试。
-3. 设置窗口：标记、说明、被拦下的操作、「信任它」；中英文、回归页。
+2. Rust（`plugin_kernel/restricted.rs`，已做）：主宿主带 `--tier main` 启动；主宿主 `ready` 和通知 `restricted` 报名单，Rust 在另一线程里停掉旧的受限宿主、先建好每个插件的数据目录、向主宿主要 `peer.issue`、再起第二个 `Supervisor`（令牌放环境变量 `FUYU_PLUGIN_PEER_TOKEN`，堆上限 96 MB）；主宿主停下或换代时一起停。允许读的除了宿主代码、`plugins.yml`、插件的包和数据目录，还有数据目录各级上级的 `package.json`（Cordis 加载器会往上找它，不给就整个加载失败）。`--allow-net` 只在 Node 25 起才有、才给；更早的 Node 的权限模型本来就不管联网。参数和名单解析有单元测试。
+3. 设置窗口（已做）：行和详情的「受限运行」标记、详情概览里的说明和「信任它」（先确认）/「取消信任」、访问记录里注明文件和程序都被拦下了；中英文、回归页 `plugin-detail-settings`。
 4. 两个系统量内存，写进 measurements.md；真岛验收清单。
 
 ## E88.3.4 能力补缺

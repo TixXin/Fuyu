@@ -100,7 +100,7 @@ rpc.handle("stop", () => {
 
 try {
   if (values.tier === "restricted") {
-    link = new PeerLink({ port: Number(values["peer-port"]), token: values["peer-token"] });
+    link = new PeerLink({ port: Number(values["peer-port"]), token: values["peer-token"] ?? process.env.FUYU_PLUGIN_PEER_TOKEN });
     await link.open();
     link.onClose = () => void stop(3);
   }

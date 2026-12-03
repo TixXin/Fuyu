@@ -24,7 +24,7 @@ function EntryLine({ kind, entry }: { kind: AccessKind; entry: AccessEntry }) {
   );
 }
 
-export function PluginAccessRecord({ plugin, read }: { plugin: string; read?: AccessReader }) {
+export function PluginAccessRecord({ plugin, read, restricted = false }: { plugin: string; read?: AccessReader; restricted?: boolean }) {
   const text = useTranslation().settings.pluginHost.page.detail.access;
   const { locale } = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -77,6 +77,7 @@ export function PluginAccessRecord({ plugin, read }: { plugin: string; read?: Ac
         {record?.version ? <span className="plugin-page__heading-meta">{text.since(record.version, date)}</span> : null}
       </h3>
       {body}
+      {restricted ? <p className="plugin-callout" data-access-blocked>{text.blocked}</p> : null}
       <p className="plugin-foot">
         {text.note}
         {record?.previousVersion ? ` ${text.freshSince(record.previousVersion)}` : ""}

@@ -141,7 +141,7 @@ export function PluginActivityTab({ entry, readAccess, onRestart, restartDisable
         <p className="plugin-callout">{text.noErrors}</p>
       )}
       <p className="plugin-foot">{text.activityNote}</p>
-      <PluginAccessRecord plugin={entry.id} read={readAccess} />
+      <PluginAccessRecord plugin={entry.id} read={readAccess} restricted={entry.plugin.tier === "restricted"} />
     </>
   );
 }
