@@ -13,8 +13,8 @@ test("help, version and bad arguments", async () => {
   assert.equal(await run(["version"], version.io), 0);
   assert.equal(version.stdout(), `${VERSION}\n`);
   const unknown = capture(tempDir());
-  assert.equal(await run(["publish"], unknown.io), 2);
-  assert.match(unknown.stderr(), /unknown command "publish"/);
+  assert.equal(await run(["deploy"], unknown.io), 2);
+  assert.match(unknown.stderr(), /unknown command "deploy"/);
   const flag = capture(tempDir());
   assert.equal(await run(["build", "--nope"], flag.io), 2);
   const config = copyFixture();

@@ -219,5 +219,6 @@ reviews every version.
 - Dependencies are locked with `package-lock.json` from the npm registry; no install scripts run in the market build.
 - The package name is `@<repository owner>/<name>`; the code is open source under the `license` in `package.json`;
   no obfuscated code, no binaries, no secrets in the repository.
-- Then `fuyu-plugin keygen` (once), push the commit, `fuyu-plugin sign --commit <sha>`, and open a pull request on
-  https://github.com/TixXin/fuyu-plugins as `publish.md` describes.
+- Then, with the GitHub command line `gh` logged in: `npx fuyu-plugin keygen` (once), commit and `git push`,
+  `npx fuyu-plugin publish --dry-run` to see the market file and pull request, and `npx fuyu-plugin publish` to
+  open it. Opening the pull request is the user's call: show them the dry run and ask first.

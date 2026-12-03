@@ -9,13 +9,16 @@ import { BuildError, formatIssue } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
 import { KEY_ENV, generateSigningKey, loadSigningKey } from "./keys.mjs";
-import { APP_COMMANDS } from "./app/commands.mjs";
+import { APP_COMMANDS as APP_ONLY } from "./app/commands.mjs";
+import { PUBLISH_COMMAND } from "./publish/command.mjs";
 import { pack } from "./pack.mjs";
 import { reviewSources } from "./review.mjs";
 import { openInBrowser, preview } from "./preview.mjs";
 import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
+
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
@@ -313,7 +316,7 @@ const commands = {
 
 export async function run(argv, io = {}) {
   const env = io.env ?? process.env;
-  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env };
+  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env, github: io.github };
   const out = createOutput(context, context.cwd);
   const [command = "help", ...rest] = argv;
   if (command === "help" || command === "--help" || command === "-h") {

@@ -59,5 +59,6 @@ decisions you made on your own; anything the user should check on the real islan
 ## 6. Market (only when the user asks)
 
 Follow "Getting it into the market" in `AGENTS.md`: icon, `npx fuyu-plugin shots` and `fuyu.screenshots`,
-`npm run check -- --market --strict`, a public GitHub repository, then sign and submit as `publish.md` in the
-reference describes.
+`npm run check -- --market --strict`, a public GitHub repository, a pushed commit, then
+`npx fuyu-plugin publish --dry-run`. Show the user the dry run and open the pull request with
+`npx fuyu-plugin publish` only when they say so: it is public and goes to the Fuyu maintainers.

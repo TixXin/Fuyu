@@ -25,12 +25,13 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`keygen`](#keygen) | 生成作者签名密钥（只做一次），打印要登记给市场的公钥 |
 | [`sign [文件夹]`](#sign) | 给提交号签名，输出市场提交要的内容 |
 | [`sign <文件.fuyu>`](#sign) | 给包加作者签名 |
+| [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架 |
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
 
-还没有的：`publish`（一条命令签名并开市场 PR；现在按[发布](publish.md)手动开 PR）、换密钥。
+还没有的：换密钥。
 
 ## 源码怎么放
 
@@ -332,16 +333,25 @@ fuyu-plugin sign <文件.fuyu> [--key <文件>] [--out <文件>]
 
 加上或替换这把密钥的作者签名，原地改写（`--out` 写到别处），签完验一遍。签名不改变包的摘要。
 
+## publish
+
+```bash
+fuyu-plugin publish [文件夹] [--commit <提交>] [--dry-run] [--out <文件>] [--no-check] [--market <所有者/仓库>] [--key <文件>]
+```
+
+一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
+
 ## 在代码里用
 
 命令也能当函数调用，类型声明在 `packages/plugin-cli/src/index.d.mts`：
 
 ```js
-import { build, pack, check, icon, reviewSources, signCommitAt, loadSigningKey } from "@fuyu/plugin-cli";
+import { build, pack, check, icon, publish, reviewSources, signCommitAt, loadSigningKey } from "@fuyu/plugin-cli";
 
 const result = await build("path/to/plugin", { outDir });
 const packed = await pack("path/to/plugin", { signingKey });
 const { ok, errors, warnings } = await check("path/to/plugin", { allowExperimental: false });
+const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().privateKey });
 ```
 
 截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
@@ -352,6 +362,5 @@ const { ok, errors, warnings } = await check("path/to/plugin", { allowExperiment
 
 ## 待补
 
-- `publish`：一条命令完成签名、改提交文件、开市场 PR。
 - `dev`：看插件的占用。
 - 换密钥：用旧密钥给新密钥签证明（旧版 1.x 是 `keys rotate`）。

@@ -13,8 +13,39 @@
 - 插件名是 `@<源码仓库的所有者>/<名字>`。你要拥有这个仓库，或者是拥有它的那个组织的公开成员。
 - **依赖只能用 `package-lock.json` 锁定**（`lockfileVersion` 2 或 3）。每个依赖都要来自 `https://registry.npmjs.org/` 并带 `sha512` 校验；git、本地路径、`link` 的依赖和别的锁文件（包括 `pnpm-lock.yaml`）市场构建都不收。市场用 `npm ci --ignore-scripts` 安装，**不运行依赖的安装脚本**，你的 `.npmrc` 也不生效。没有依赖的插件不用锁文件。
 - 本地先跑一遍：
-  - `fuyu-plugin check --market`：会被市场拦的东西提前报出来；
+  - `fuyu-plugin check --market`：会被市场拦的东西提前报出来（`publish` 会先替你跑）；
   - `fuyu-plugin review <上一个上架版本的提交> <这次的提交>`：看到的就是 PR 上的报告（见[审核看什么](review.md)）。
+
+## 一条命令上架
+
+装好并登录 GitHub 的命令行 [`gh`](https://cli.github.com/)（`gh auth login`），在插件文件夹里：
+
+```bash
+fuyu-plugin keygen            # 只做一次
+git push                      # 市场按提交号取源码，提交要先在 GitHub 上
+fuyu-plugin publish --dry-run # 先看一眼要提交的文件和 PR
+fuyu-plugin publish
+```
+
+`publish` 依次做下一节的第 3、4 步：
+
+1. 插件文件夹里有没提交的改动就停下（市场构建的是提交，不是文件夹）。
+2. 跑 `check --market`，有错误就停下，告警照常打出来。
+3. 确认这个提交已经在 GitHub 上清单 `repository` 指的仓库里。
+4. 用你的密钥给提交签名（同 `sign`）。
+5. 从市场读这个插件现在的提交文件，在 `versions` 末尾加这一行；第一次上架就新建文件，`authorKeys` 写你的公钥。这个版本号已经上架过、插件在仓库里换了文件夹，都停下。用了一把市场没见过的新密钥时照样加上，并提醒你这会被当成换了作者。
+6. 你能直接推市场仓库就在那里开分支，不能就先 fork（已经 fork 过的先同步），分支名 `publish/<作用域>-<名字>-<版本>`，写入文件，向 `TixXin/fuyu-plugins` 开 PR，打印 PR 的地址。
+
+| 选项 | 作用 |
+|---|---|
+| `--commit <提交>` | 发布这个提交，默认 `HEAD`。不是 `HEAD` 时 `check` 跑的是文件夹现在的样子，会提醒一句 |
+| `--dry-run` | 检查、签名、读市场的文件，打印要提交的文件和 PR 的标题正文，什么也不写 |
+| `--out <文件>` | 不开 PR，把提交文件写到这里，自己去开 |
+| `--no-check` | 不跑 `check --market` |
+| `--market <所有者/仓库>` | 换一个市场仓库（试自己的 fork 时用），默认 `TixXin/fuyu-plugins` |
+| `--key <文件>` | 签名用的密钥，见[命令行](cli.md#密钥) |
+
+没装 `gh` 或没登录时，`publish` 改用 `git` 确认提交已经推到某个远端分支，再把提交文件写到 `build/<名字>.json`，告诉你放到市场仓库的哪里、PR 起什么标题，PR 自己开。官方插件（`@fuyu/*`）不走这条命令，见[官方插件](#官方插件)。
 
 ## 市场怎么上架一个版本
 
@@ -23,7 +54,7 @@
 1. **只做一次**：`fuyu-plugin keygen`，记下它打印的公钥 `{ "keyId", "publicKey" }`。私钥留在你自己的电脑上（见[命令行](cli.md#密钥)）。
 2. **提交并推送这个版本**：`package.json` 的 `name`、`version` 是这个版本，`repository` 指向这个仓库。打不打标签随你，市场只认提交号。
 3. **签名**：`fuyu-plugin sign --commit <提交号>`。它读这个提交里的 `package.json`，签下插件名、版本、仓库、提交号四样，打印一段 JSON（见[命令行](cli.md#sign)）。
-4. **开 PR**：向 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 开 PR，只新增或修改**一个文件** `plugins/v3/<作用域>/<名字>.json`，在 `versions` 末尾加一行（格式见下一节）。从 fork 开 PR 也可以。
+4. **开 PR**：向 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 开 PR，只新增或修改**一个文件** `plugins/v3/<作用域>/<名字>.json`，在 `versions` 末尾加一行（格式见下一节）。从 fork 开 PR 也可以。第 3、4 步就是上一节的 `fuyu-plugin publish`。
 5. **PR 检查**：在没有任何密钥、只读权限的任务里，按提交号取你的源码，用市场的构建设置和固定版本的工具构建，和上一个上架的版本对比审核，把报告贴到 PR 上：
    - 🟢 绿：和上一版比没有值得注意的变化，维护者看一眼就能批准；
    - 🟡 黄：多了 Node 模块、域名、子进程、依赖变化这类，报告逐条列出，维护者看过源码再批准，必要时请你说明；
@@ -122,5 +153,4 @@
 
 ## 待补
 
-- `fuyu-plugin publish`：一条命令完成签名和开 PR，还没做。
 - 点赞、安装链接这些旧版市场有的功能，现在的市场怎么做。

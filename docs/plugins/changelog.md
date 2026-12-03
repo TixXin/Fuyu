@@ -12,6 +12,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `fuyu-plugin` 包里带上这套插件文档（`docs/`，中文），和装的版本一致，AI 不联网也能查。
 - `fuyu-plugin check` 接受 `inject` 里的 `locale`（之前照文档写会报 `service-name`）；不再把 `package.json` 里声明的每个依赖都当成「新增依赖」报告警，新项目只剩该补的（比如还没有截图）。
 - `fuyu-plugin shots` 用完浏览器后关掉它的全部管道，免得浏览器的子进程拖住命令不退出。
+- 新命令 `fuyu-plugin publish`：检查、给推上去的提交签名、在市场的提交文件末尾加这个版本、经 `gh` 开 PR，一条命令上架；`--dry-run` 只看不写，没有 `gh` 时写出提交文件让你自己开 PR。编程接口 `publish()`。见 [发布](publish.md#一条命令上架)。
 
 ## 2.1.0
 
