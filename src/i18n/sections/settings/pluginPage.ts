@@ -210,6 +210,24 @@ export type SettingsPluginPageText = {
     copied: string;
     restartPlugin: string;
     activityNote: string;
+    access: {
+      heading: string;
+      since: (version: string, date: string) => string;
+      loading: string;
+      offline: string;
+      failed: string;
+      empty: string;
+      kinds: Record<"services" | "network" | "files" | "programs", string>;
+      notRecorded: string;
+      fresh: string;
+      undeclared: string;
+      modes: Record<"read" | "write", string>;
+      folder: string;
+      times: (count: number) => string;
+      dropped: (count: number) => string;
+      note: string;
+      freshSince: (version: string) => string;
+    };
     viewInMarket: string;
     uninstall: string;
     uninstallPrompt: (name: string) => string;
@@ -483,6 +501,24 @@ export const zhCN: SettingsPluginPageText = {
     copied: "已复制",
     restartPlugin: "重启插件",
     activityNote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。",
+    access: {
+      heading: "访问记录",
+      since: (version, date) => `${version} · ${date} 起`,
+      loading: "正在读取…",
+      offline: "插件进程没连上，暂时看不到访问记录。",
+      failed: "没读到访问记录，稍后再打开看看。",
+      empty: "这个版本还没看到它访问什么。",
+      kinds: { services: "调过的服务", network: "连过的地址", files: "自己目录以外的文件", programs: "运行过的程序" },
+      notRecorded: "当前的 Node 版本记不到这一类，需要 Node 24.20 或 25.8 以上。",
+      fresh: "新",
+      undeclared: "没声明",
+      modes: { read: "读", write: "写" },
+      folder: "整个文件夹",
+      times: (count) => `${count} 次`,
+      dropped: (count) => `另有 ${count} 条没有记下`,
+      note: "这是插件运行时被看到做过的事，只记不拦，不代表它只会做这些。",
+      freshSince: (version) => `标「新」的是 ${version} 时没有出现过的。`,
+    },
     viewInMarket: "在市场查看",
     uninstall: "卸载",
     uninstallPrompt: (name) => `卸载「${name}」？`,
@@ -756,6 +792,24 @@ export const en: SettingsPluginPageText = {
     copied: "Copied",
     restartPlugin: "Restart plugin",
     activityNote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup).",
+    access: {
+      heading: "Access record",
+      since: (version, date) => `${version} · since ${date}`,
+      loading: "Reading…",
+      offline: "The plugin process is not connected, so the access record is not available.",
+      failed: "Could not read the access record. Try again later.",
+      empty: "Nothing seen for this version yet.",
+      kinds: { services: "Services called", network: "Addresses connected to", files: "Files outside its folders", programs: "Programs run" },
+      notRecorded: "This Node version cannot record this kind; it needs Node 24.20 or 25.8 and later.",
+      fresh: "New",
+      undeclared: "Undeclared",
+      modes: { read: "read", write: "write" },
+      folder: "whole folder",
+      times: (count) => `${count} ${count === 1 ? "time" : "times"}`,
+      dropped: (count) => `${count} more not recorded`,
+      note: "What the plugin was seen doing while it ran. It is recorded, not blocked, and it is not a promise of everything the plugin may do.",
+      freshSince: (version) => `"New" marks what was not seen in ${version}.`,
+    },
     viewInMarket: "View in market",
     uninstall: "Uninstall",
     uninstallPrompt: (name) => `Uninstall “${name}”?`,

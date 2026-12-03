@@ -27,8 +27,8 @@
 2. **记什么、从哪来**：
    - 服务：`Services.invoke` 记 `服务名` 和方法。
    - 网络：有权限模型时用 `node:permission-model:net`；没有时用 `undici:request:create`（全局 `fetch`）、`http.client.request.start`、`net.client.socket`。只记域名（直连 IP 的记 IP），清单 `network` 没声明的标出来。
-   - 文件和程序：Rust 启动宿主时加 `--permission-audit`，`--allow-fs-read` / `--allow-fs-write` 列出插件目录、数据目录、宿主和 Node 自己的目录、系统临时目录；越界的读写和子进程从 `node:permission-model:fs|child|worker` 记下。路径只记到文件，`~` 开头写用户目录；同一目录下超过 20 个文件时并成目录。
-   - Node 太旧（没有 `--permission-audit`）时不加这个参数，文件和程序不记，插件页如实写「这个 Node 版本记不到文件和程序」。最低版本实现时按 Node 文档定，Rust 已经知道 Node 的版本号（`crates/plugin-base/src/node.rs`）。
+   - 文件和程序：Rust 启动宿主时只加 `--permission-audit`，不给 `--allow-*`，所以每次文件读写、子进程、worker 都发到 `node:permission-model:fs|child|worker|…`；宿主按插件过滤掉它自己的目录（包的目录或模块所在目录）、它自己的数据目录、宿主和内置插件所在的程序目录，以及指向这些目录上级的软链接（macOS 的 `/var` 这类，解析模块时会读到），剩下的记下。路径记到文件，`~` 开头写用户目录；同一目录下超过 20 个文件时并成目录。别的插件的数据目录、`plugins.yml` 照样记。
+   - `--permission-audit` 是 Node 24.20（24 那一支）和 25.8 加的，22 没有。更旧时不加这个参数，文件和程序不记，插件页如实写「需要 Node 24.20 或 25.8 以上」；网络改用 `undici:request:create`、`http.client.request.start`、`net.client.socket`（看 `lookup` 和 `connect`）。宿主走代理时，代理连接不记在插件名下，记目标域名。
 3. **存**：每个插件按版本存一份去重的汇总（类别、名字、读还是写、首次和最近一次的时间、次数），每类最多 200 条，超出的只计数。留当前版本和上一个版本，用来标「这个版本新出现的」。宿主有变化时最多每 30 秒写一次盘，退出时写一次；文件放在插件目录的数据区，名字写进 [contracts.md](../contracts.md)。
 4. **看**：插件详情加一栏「访问记录」，分服务、网络、文件、程序四组，没声明的域名、新版本新出现的条目各有标记；内置插件也记、也显示。文案照方案「每项保护管什么、不管什么」：写清这是「运行时看到的」，不是「它只会做这些」。
 5. **审核 CI**：`plugin-review` 加「试运行」：在没有界面的宿主里先后装旧版、新版，各跑 `apply` 和之后几秒，服务用按定义自动生成的空实现，联网、子进程用 `--permission` 拦下（拦下的也会被记），把两次的访问记录相减，新出现的域名、路径、程序算黄档。第 2 项的 `apply` 耗时判定也用这个试运行。`fuyu-plugins` 的 CI 要不要接上它，是对外动作，做完 `plugin-review` 再问。

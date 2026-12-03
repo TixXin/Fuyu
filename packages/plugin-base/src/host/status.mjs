@@ -1,3 +1,4 @@
+import { runAs } from "./access.mjs";
 import { kindOf } from "./gate.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -10,7 +11,7 @@ export function trackImportErrors(ctx) {
     const report = entry._reportImport;
     entry._import = function () {
       this[IMPORT_ERROR] = undefined;
-      return load.call(this);
+      return runAs(this.options?.id, () => load.call(this));
     };
     entry._reportImport = function (error) {
       this[IMPORT_ERROR] = error ?? new Error("the plugin did not load");

@@ -2,15 +2,21 @@ import { pluginId } from "./clients.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { SOURCE } from "./sources.mjs";
 
+const isLocalHost = (hostname, declaredList) => (hostname === "localhost" || hostname === "127.0.0.1") && declaredList.includes("localhost");
+
+export function declaresHost(hostname, declaredList) {
+  const host = hostname.toLowerCase();
+  return (
+    isLocalHost(host, declaredList) ||
+    declaredList.includes(host) ||
+    declaredList.some((pattern) => pattern.startsWith("*.") && host.endsWith(pattern.slice(1)) && host !== pattern.slice(2))
+  );
+}
+
 function isAllowedTarget(url, declaredList) {
   const hostname = url.hostname.toLowerCase();
-  const isLocal = (hostname === "localhost" || hostname === "127.0.0.1") && declaredList.includes("localhost");
-  const hostAllowed =
-    isLocal ||
-    declaredList.includes(hostname) ||
-    declaredList.some((pattern) => pattern.startsWith("*.") && hostname.endsWith(pattern.slice(1)) && hostname !== pattern.slice(2));
-  if (!hostAllowed) return false;
-  return url.protocol === "https:" || (url.protocol === "http:" && isLocal);
+  if (!declaresHost(hostname, declaredList)) return false;
+  return url.protocol === "https:" || (url.protocol === "http:" && isLocalHost(hostname, declaredList));
 }
 
 export class ControlledHttp {

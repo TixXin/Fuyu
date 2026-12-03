@@ -136,6 +136,7 @@ try {
       if (method === "status") return host.status();
       if (method === "host") return host.info();
       if (method === "bisect") return host.bisect(params?.off);
+      if (method === "access") return host.access(typeof params?.plugin === "string" ? params.plugin : "");
       if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
       const handled = extensionCall(method, params, window, null);
       if (handled) return handled.value;

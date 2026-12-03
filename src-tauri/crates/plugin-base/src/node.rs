@@ -19,6 +19,10 @@ impl NodeVersion {
         let mut next = || parts.next()?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok();
         Some(Self(next()?, next()?, next()?))
     }
+
+    pub fn has_permission_audit(self) -> bool {
+        (self.0 == 24 && self.1 >= 20) || self >= NodeVersion(25, 8, 0)
+    }
 }
 
 impl fmt::Display for NodeVersion {
@@ -192,6 +196,13 @@ mod tests {
         assert_eq!(NodeVersion::parse("v24.0.0-nightly2026"), Some(NodeVersion(24, 0, 0)));
         assert_eq!(NodeVersion::parse("node"), None);
         assert!(NodeVersion(22, 14, 9) < NodeVersion(22, 15, 0));
+    }
+
+    #[test]
+    fn permission_audit_arrived_in_24_20_and_25_8() {
+        let has = |major, minor| NodeVersion(major, minor, 0).has_permission_audit();
+        assert!(!has(22, 22) && !has(24, 19) && !has(25, 7));
+        assert!(has(24, 20) && has(25, 8) && has(26, 0));
     }
 
     #[test]

@@ -188,6 +188,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           initialTab={detail.tab}
           startUninstall={detail.uninstall}
           stale={stale}
+          readAccess={live ? view.access : undefined}
           onClose={() => setDetail(null)}
           onAction={(action) => act(selected, action)}
           onOpenShortcuts={onOpenPage ? () => onOpenPage("shortcuts") : undefined}

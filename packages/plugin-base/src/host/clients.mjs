@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Service } from "cordis";
+import { runAs } from "./access.mjs";
 
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -106,7 +107,7 @@ export class Clients extends Service {
   async call(plugin, method, params, window) {
     const handler = this.handlers.get(`${plugin}/${method}`);
     if (!handler) throw Object.assign(new Error(`the plugin ${plugin} has no window method ${method}`), { code: "no-method" });
-    return handler(params, { window });
+    return runAs(plugin, () => handler(params, { window }));
   }
 
   publish(topic, data) {
