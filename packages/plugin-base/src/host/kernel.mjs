@@ -24,6 +24,7 @@ import { PluginConfig } from "./plugin-config.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
 import { RustBridge } from "./rust.mjs";
+import { PluginAccounts } from "./accounts.mjs";
 import { PluginSecrets } from "./secrets.mjs";
 import { Services, serviceError } from "./services.mjs";
 import { shareModules } from "./share.mjs";
@@ -151,6 +152,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     const secrets = new PluginSecrets({ services });
     secrets.install(ctx);
     if (rpc) secrets.attach(rpc);
+    const networkOf = (plugin) => {
+      const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
+      return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;
+    };
+    const accounts = new PluginAccounts({ services, networkOf });
+    accounts.install(ctx);
+    if (rpc) accounts.attach(rpc);
   }
   const added = (restricted ? [] : extensions).map((extension) => {
     const instance = extension.create({ dir, dataRoot, services, usage });

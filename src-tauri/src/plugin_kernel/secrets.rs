@@ -35,7 +35,7 @@ pub(super) trait Vault {
     fn delete(&self, service: &str, name: &str) -> Result<(), String>;
 }
 
-struct SystemVault;
+pub(super) struct SystemVault;
 
 impl Vault for SystemVault {
     fn get(&self, service: &str, name: &str) -> Result<Option<String>, String> {

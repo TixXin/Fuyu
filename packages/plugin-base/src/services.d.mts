@@ -214,7 +214,8 @@ export declare const secretsV1: ServiceDefinition<SecretsMethods, {}, {}>;
 /** Where an OAuth 2.0 provider signs users in. Both hosts must be listed in `fuyu.network`. */
 export interface OAuthProvider {
   authorizeUrl: string;
-  tokenUrl: string;
+  /** The provider's token endpoint, where the code is exchanged and the sign-in renewed. */
+  exchangeUrl: string;
   clientId: string;
   scopes?: string[];
   /** Extra query parameters for the authorization page, such as `{ prompt: "consent" }`. */
@@ -225,32 +226,43 @@ export interface AccountStatus {
   /** The name the plugin gave this sign-in; `"default"` when it gave none. */
   account: string;
   signedIn: boolean;
-  /** Milliseconds since the epoch when the access token runs out, or null when unknown. */
+  /** Milliseconds since the epoch when the current sign-in needs renewing, or null when unknown. */
   expiresAt: number | null;
   scopes: string[];
 }
 
-export interface AccountToken {
-  accessToken: string;
-  tokenType: string;
-  expiresAt: number | null;
+export interface AccountRequest {
+  account?: string;
+  /** An https address on a host listed in `fuyu.network`. */
+  url: string;
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Any `Authorization` header here is replaced by the account's. */
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface AccountResponse {
+  status: number;
+  contentType: string | null;
+  body: string;
 }
 
 export type AccountsMethods = {
   /**
    * Opens the system browser on the provider's sign-in page (authorization code flow with PKCE and
-   * `state`) and waits up to five minutes for the answer on a one-shot loopback port. The refresh
-   * token stays in the app's credential store; it never reaches the plugin.
+   * `state`) and waits up to five minutes for the answer on a one-shot loopback port. What the
+   * provider hands back stays in the app's credential store; it never reaches the plugin.
    */
   signIn(params: { provider: OAuthProvider; account?: string }): AccountStatus;
   status(params?: { account?: string }): AccountStatus;
   /**
-   * A usable access token, refreshed first when it runs out within two minutes. Fails with the code
-   * `expired` when it cannot be refreshed (ask the user to sign in again) and `signed-out` when there
-   * is no sign-in. There are no events: another plugin must not learn who signed in where.
+   * Sends a request as the signed-in account: the app adds the authorization, renewing the sign-in
+   * first when it runs out within two minutes. Fails with the code `expired` when it cannot renew
+   * (ask the user to sign in again) and `signed-out` when there is no sign-in. There are no events:
+   * another plugin must not learn who signed in where.
    */
-  token(params?: { account?: string }): AccountToken;
-  /** Forgets the account's tokens. */
+  request(params: AccountRequest): AccountResponse;
+  /** Forgets the account's sign-in. */
   signOut(params?: { account?: string }): AccountStatus;
 };
 

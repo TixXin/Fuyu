@@ -88,6 +88,12 @@ export type Readiness = { engine: string, ready: boolean, local: boolean, };
 
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
 
+export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
+
+export type SignInStatus = { account: string, signedIn: boolean, expiresAt: number | null, scopes: Array<string>, };
+
+export type SignedResponse = { status: number, contentType: string | null, body: string, };
+
 export type Translated = { text: string, engine: string, };
 
 export type TranslatorEngines = { engines: Array<EngineSecret>, };
@@ -113,6 +119,10 @@ export type RustMethods = {
   "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
   "media.previous": { params: Record<string, never> | null; result: NowPlaying };
   "media.seek": { params: { positionMs: number }; result: NowPlaying };
+  "pluginKernel.accountRequest": { params: { plugin: string; account?: string | null; url: string; method?: string | null; headers?: { [key in string]: string } | null; body?: string | null }; result: SignedResponse };
+  "pluginKernel.accountSignIn": { params: { plugin: string; provider: SignInProvider; account?: string | null }; result: SignInStatus };
+  "pluginKernel.accountSignOut": { params: { plugin: string; account?: string | null }; result: SignInStatus };
+  "pluginKernel.accountStatus": { params: { plugin: string; account?: string | null }; result: SignInStatus };
   "pluginKernel.activityClear": { params: { plugin: string }; result: JsonValue };
   "pluginKernel.activityList": { params: { plugin: string }; result: JsonValue };
   "pluginKernel.activityPut": { params: { plugin: string; id: string; activity: JsonValue }; result: JsonValue };
@@ -142,4 +152,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
