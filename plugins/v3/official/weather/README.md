@@ -27,7 +27,7 @@
 **城市和单位**
 
 - **添加城市**：没有城市时不联网；还没选时，浮屿「设置 → 插件」里这个插件会标出「待设置」（需要较新的浮屿）。搜索并行查询 OpenStreetMap Photon 与 Open-Meteo 地名库（覆盖中国县区与全球城市），从「城市 · 省/州 · 国家」候选里点选并记住精确坐标，已保存列表会显示核对位置。
-- **天气数据源**：自动选择（默认，中国城市优先中央气象台实况并融合逐小时预报，海外优先 Open-Meteo）、中央气象台（中国官方实况）、Open-Meteo（全球）、Open-Meteo（中国气象局模式）、MET Norway（挪威气象局）、wttr.in（全球备用）；天气页底部会显示当前实际生效的来源。
+- **天气数据源**：自动选择（默认，中国城市优先中央气象台实况并融合逐小时预报，海外优先 Open-Meteo）、中央气象台（中国官方实况）、Open-Meteo（全球）、Open-Meteo（中国气象局模式，只给头一两天，之后几天用 Open-Meteo 默认模式补齐）、MET Norway（挪威气象局）、wttr.in（全球备用）；天气页底部会显示当前实际生效的来源。
 - **失败时自动切换备用源**：默认开；选定的源超时、出错或不支持该地区时，自动按序切换到其他可用免费源。
 - **温度单位**：°C（默认）/ °F。
 - **风速单位**：km/h（默认）/ m/s / mph / 级（蒲福风级）。
@@ -93,7 +93,7 @@ Changes apply right away; there is no Save button.
 **Cities and units**
 
 - **Add city**: stays offline until you pick a city. Until then, Fuyu marks the plugin as "Needs setup" under Settings → Plugins (needs a newer Fuyu). Search queries OpenStreetMap Photon and Open-Meteo together (covering Chinese counties as well as global cities); picking a candidate saves its exact coordinates and shows a verification line.
-- **Weather source**: Auto (default — NMC China stations in China with merged hourly data, Open-Meteo globally), NMC China, Open-Meteo (global), Open-Meteo (CMA model), MET Norway, or wttr.in. The Weather page footer shows the active source.
+- **Weather source**: Auto (default — NMC China stations in China with merged hourly data, Open-Meteo globally), NMC China, Open-Meteo (global), Open-Meteo (CMA model, which only covers the first day or two; later days are filled from Open-Meteo's default model), MET Norway, or wttr.in. The Weather page footer shows the active source.
 - **Auto-switch on failure**: on by default; falls back to the next working free source if the chosen source fails or does not cover that region.
 - **Temperature**: °C (default) / °F.
 - **Wind speed**: km/h (default) / m/s / mph / Beaufort.

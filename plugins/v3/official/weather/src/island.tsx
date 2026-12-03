@@ -237,7 +237,7 @@ export default function apply(ctx: Context) {
 
             {forecast.daily.length > 0 && (
               <div className="fuyu-weather__block">
-                <span className="fuyu-weather__heading">{copy.daily}</span>
+                <span className="fuyu-weather__heading">{copy.daily(forecast.daily.length)}</span>
                 <ul className="fuyu-weather__days">
                   {forecast.daily.map((day, idx) => {
                     const bar = tempRangeBar(day.min, day.max, weekMin, weekMax);

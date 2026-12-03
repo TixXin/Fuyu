@@ -1,6 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit, WeatherSourceId } from "./config.ts";
-import { fetchOpenMeteo } from "./openMeteo.ts";
+import { fetchOpenMeteo, fetchOpenMeteoCma } from "./openMeteo.ts";
 import { fetchMetNo } from "./providerMetNo.ts";
 import { fetchNmc } from "./providerNmc.ts";
 import { fetchWttr } from "./providerWttr.ts";
@@ -62,7 +62,7 @@ async function fetchOne(
     return { forecast: await fetchOpenMeteo(place, units, "best_match", fetcher) };
   }
   if (source === "open-meteo-cma") {
-    return { forecast: await fetchOpenMeteo(place, units, "cma_grapes_global", fetcher) };
+    return { forecast: await fetchOpenMeteoCma(place, units, fetcher) };
   }
   if (source === "metno") {
     return { forecast: await fetchMetNo(place, units, fetcher) };
@@ -74,7 +74,8 @@ async function fetchOne(
   let forecast = nmc.forecast;
   if (enrichNmcHourly && forecast.hourly.length === 0) {
     try {
-      const aux = await fetchOpenMeteo(place, units, "cma_grapes_global", fetcher);
+      const aux = await fetchOpenMeteoCma(place, units, fetcher);
+      const auxDays = new Map(aux.daily.map((day) => [day.date, day]));
       forecast = {
         ...forecast,
         hourly: aux.hourly,
@@ -83,11 +84,14 @@ async function fetchOne(
           ...forecast.current,
           ...(aux.current.uv !== undefined ? { uv: aux.current.uv } : {}),
         },
-        daily: forecast.daily.map((day, idx) => ({
-          ...day,
-          pop: day.pop || aux.daily[idx]?.pop || 0,
-          ...(aux.daily[idx]?.uvMax !== undefined ? { uvMax: aux.daily[idx].uvMax } : {}),
-        })),
+        daily: forecast.daily.map((day) => {
+          const extra = auxDays.get(day.date);
+          return {
+            ...day,
+            pop: day.pop || extra?.pop || 0,
+            ...(extra?.uvMax !== undefined ? { uvMax: extra.uvMax } : {}),
+          };
+        }),
       };
     } catch {
       forecast = nmc.forecast;

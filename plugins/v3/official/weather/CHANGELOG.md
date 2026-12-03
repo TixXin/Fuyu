@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.5.2
+
+- 修复「未来 7 天」第 2 天起显示「晴 0°/0°」：Open-Meteo 中国气象局模式现在只给头一两天的数据，缺的天改用 Open-Meteo 默认模式补上；补不上时只显示有数据的那几天，不再把空数据当成 0° 和晴。当前温度没有数据时换下一个数据源，收起条和刘海不会显示假的 0°。
+
+- Fixed days 2–7 of the forecast showing "Clear 0°/0°": Open-Meteo's China Meteorological Administration model now only returns the first day or two, so the missing days are filled from Open-Meteo's default model; if that fails, only the days with data are shown instead of treating missing data as 0° and clear. When the current temperature is missing, the next data source is used, so the bar and notch no longer show a fake 0°.
+
 ## 1.5.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。
