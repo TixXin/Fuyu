@@ -19,6 +19,7 @@ export const SERVICE_TIMEOUT_MS = 30_000;
 
 export const WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 export const PEER_ORIGIN = "fuyu-plugin-host://restricted";
+export const EXPERIMENTAL_SERVICES = Object.freeze(["system-context/v1"]);
 export const PEER_WINDOW = "peer";
 
 export const SLOT_THEME = [

@@ -51,3 +51,6 @@ export type SlotName =
   | "settings.runner/v1"
   | "plugin-window.view/v1";
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
+export declare const EXPERIMENTAL_SERVICES: readonly string[];
+export declare const PEER_ORIGIN: string;
+export declare const PEER_WINDOW: string;

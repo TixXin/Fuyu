@@ -16,6 +16,7 @@ import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
+import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
@@ -43,6 +44,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  systemContextV1,
+  IDLE_AFTER_SECONDS,
+  SYSTEM_CONTEXT_EVENTS,
   textActionsV1,
   timersV1,
   todosV1,
@@ -74,3 +78,4 @@ export const SERVICES = Object.freeze([
   todosV1.name,
   translatorV1.name,
 ]);
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/protocol";

@@ -5,7 +5,7 @@ import * as services from "@fuyu/plugin-services";
 const definitions = Object.values(services).filter((value) => services.isServiceDefinition(value));
 
 test("SERVICES names every built-in service the package defines, with its version", () => {
-  assert.deepEqual([...services.SERVICES].sort(), definitions.map((definition) => definition.name).sort());
+  assert.deepEqual([...services.SERVICES, ...services.EXPERIMENTAL_SERVICES].sort(), definitions.map((definition) => definition.name).sort());
   assert.ok(services.SERVICES.includes("timers/v1"));
   assert.ok(services.SERVICES.includes("translator/v1"));
   assert.ok(services.SERVICES.includes("ai/v1"));
@@ -21,4 +21,11 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(services.SERVICES.includes("agents/v1"));
   for (const name of services.SERVICES) assert.match(name, services.SERVICE_NAME);
   assert.ok(Object.isFrozen(services.SERVICES));
+});
+
+test("system-context/v1 is exported as an experimental service, outside the official list", () => {
+  assert.equal(services.systemContextV1.name, "system-context/v1");
+  assert.deepEqual(Object.keys(services.systemContextV1.events).sort(), [...services.SYSTEM_CONTEXT_EVENTS].sort());
+  assert.deepEqual(services.EXPERIMENTAL_SERVICES, ["system-context/v1"]);
+  assert.ok(!services.SERVICES.includes("system-context/v1"), "experimental services stay out of SERVICES until they graduate");
 });
