@@ -18,6 +18,8 @@ export const SERVICE_CALLS = ["service.call", "service.on", "service.off"];
 export const SERVICE_TIMEOUT_MS = 30_000;
 
 export const WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+export const PEER_ORIGIN = "fuyu-plugin-host://restricted";
+export const PEER_WINDOW = "peer";
 
 export const SLOT_THEME = [
   "--fuyu-plugin-text",

@@ -55,10 +55,12 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [], onUse = null, activate = null } = {}) {
+  constructor({ essential = [], onUse = null, activate = null, remote = null } = {}) {
     this.essential = new Set(essential);
     this.onUse = onUse;
     this.activate = activate;
+    this.remote = remote;
+    this.root = null;
     this.providers = new Map();
     this.builtins = new Map();
     this.yielded = new Map();
@@ -70,6 +72,7 @@ export class Services {
 
   install(ctx) {
     const services = this;
+    this.root = ctx;
     return ctx.reflect.accessor("services", {
       get() {
         const caller = this;
@@ -211,6 +214,7 @@ export class Services {
       this.onUse?.(caller.plugin, definition.name, `on(${event})`);
       const provider = this.providers.get(definition.name) ?? this.builtins.get(definition.name);
       if (provider && !declared(provider.definition.events, event)) throw undeclaredEvent(provider, event);
+      this.remote?.listen(definition.name, event);
       return ctx.effect(() => {
         const off = ctx.on(eventKey(definition.name, event), listener);
         const listening = { ctx, event };
@@ -236,6 +240,7 @@ export class Services {
     if (!provider) {
       const waking = options?.woken ? null : this.activate?.(name);
       if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
+      if (this.remote) return this.remote.remoteService(name, method, params, caller);
       return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
     }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
@@ -290,6 +295,12 @@ export class Services {
     for (const window of [...wanted]) if (!connected.has(window)) wanted.delete(window);
     if (!wanted.size) return void this.interest.delete(key);
     this.windows.publish("service", { service: name, event, data: data ?? null });
+  }
+
+  deliver(name, event, data) {
+    if (typeof name !== "string" || typeof event !== "string" || !this.root) return false;
+    this.root.emit(eventKey(name, event), data ?? null);
+    return true;
   }
 
   attachWindows(windows) {

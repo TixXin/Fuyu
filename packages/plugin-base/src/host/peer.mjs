@@ -1,0 +1,237 @@
+import WebSocket from "ws";
+import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
+import { serviceError } from "./services.mjs";
+
+export const TIERS = ["all", "main", "restricted"];
+export const TIER = Symbol.for("fuyu.plugin-tier");
+export const PEER_TIMEOUT_MS = 30_000;
+export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
+export const UNAVAILABLE = ["secrets", "windows", "island", "settings", "activities", "mcp"];
+
+export function restrictedEntry(options) {
+  return options !== null && typeof options === "object" && options.source === "manual" && options.trusted !== true;
+}
+
+export function withTier(entries, tier) {
+  if (!Array.isArray(entries) || tier === "all") return entries;
+  if (tier === "restricted") return entries.filter(restrictedEntry);
+  return entries.map((options) => (restrictedEntry(options) ? { ...options, [TIER]: "restricted" } : options));
+}
+
+export function unavailableError(name) {
+  return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });
+}
+
+export class PeerHub {
+  constructor({ timeoutMs = PEER_TIMEOUT_MS } = {}) {
+    this.timeoutMs = timeoutMs;
+    this.windows = null;
+    this.statuses = new Map();
+    this.pending = new Map();
+    this.next = 0;
+    this.watchers = new Set();
+    this.restricted = () => [];
+  }
+
+  attach(windows, restricted) {
+    this.windows = windows;
+    this.restricted = restricted;
+  }
+
+  isRestricted(plugin) {
+    return typeof plugin === "string" && this.restricted().includes(plugin);
+  }
+
+  connected() {
+    return Boolean(this.windows?.peerConnected());
+  }
+
+  statusOf(id) {
+    return this.statuses.get(id) ?? null;
+  }
+
+  running(id) {
+    return this.statusOf(id)?.state === "running";
+  }
+
+  watch(listener) {
+    this.watchers.add(listener);
+    return () => this.watchers.delete(listener);
+  }
+
+  changed() {
+    for (const listener of this.watchers) listener();
+  }
+
+  gone() {
+    this.statuses.clear();
+    for (const [id, call] of this.pending) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id }));
+    this.changed();
+  }
+
+  request(kind, payload) {
+    if (!this.connected()) return Promise.reject(serviceError("not-ready", "the restricted plugin host is not connected", { kind }));
+    const id = `p${++this.next}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => call.fail(serviceError("timeout", `the restricted plugin host did not answer ${kind} within ${this.timeoutMs} ms`, { kind })), this.timeoutMs);
+      timer.unref?.();
+      const call = {
+        done: (value) => {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          resolve(value);
+        },
+        fail: (error) => {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          reject(error);
+        },
+      };
+      this.pending.set(id, call);
+      this.windows.publish("peer.request", { id, kind, ...payload }, { peer: true });
+    });
+  }
+
+  forPlugin(kind, plugin, payload) {
+    return this.isRestricted(plugin) ? this.request(kind, { plugin, ...payload }) : null;
+  }
+
+  async call(method, params, serviceHub) {
+    if (method === "peer.state") {
+      const next = new Map();
+      for (const status of Array.isArray(params?.plugins) ? params.plugins : []) {
+        if (this.isRestricted(status?.id)) next.set(status.id, { ...status, tier: "restricted" });
+      }
+      this.statuses = next;
+      this.changed();
+      return true;
+    }
+    if (method === "peer.result") {
+      const call = this.pending.get(params?.id);
+      if (!call) return false;
+      if (params.error) call.fail(Object.assign(new Error(String(params.error.message ?? "failed")), { code: params.error.code ?? "failed", data: params.error.data }));
+      else call.done(params.value ?? null);
+      return true;
+    }
+    if (method === "service.call") {
+      if (!this.isRestricted(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
+      return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
+    }
+    if (method === "service.on" || method === "service.off") return serviceHub.windowCall(method, params, PEER_WINDOW);
+    throw serviceError("forbidden", `the restricted plugin host cannot call ${method}`);
+  }
+
+  merge(statuses) {
+    return statuses.map((status) => {
+      if (status.blocked?.by !== "tier") return status;
+      const reported = this.statusOf(status.id);
+      if (reported) return { ...reported, kind: status.kind, source: status.source };
+      return { ...status, state: "loading", tier: "restricted", reason: this.connected() ? RESTRICTED_REASON : "waiting for the restricted plugin host to start" };
+    });
+  }
+}
+
+export class PeerLink {
+  constructor({ port, token, host, timeoutMs = PEER_TIMEOUT_MS }) {
+    this.url = `ws://127.0.0.1:${port}`;
+    this.token = token;
+    this.host = host;
+    this.timeoutMs = timeoutMs;
+    this.socket = null;
+    this.pending = new Map();
+    this.next = 0;
+    this.listening = new Set();
+  }
+
+  open() {
+    return new Promise((resolve, reject) => {
+      const socket = new WebSocket(this.url, { origin: PEER_ORIGIN });
+      this.socket = socket;
+      socket.once("open", () => socket.send(JSON.stringify({ type: "hello", token: this.token, protocol: WINDOW_PROTOCOL, window: PEER_WINDOW })));
+      socket.once("error", reject);
+      socket.on("close", () => {
+        for (const call of this.pending.values()) call.reject(serviceError("peer-gone", "the main plugin host went away"));
+        this.pending.clear();
+        this.onClose?.();
+      });
+      socket.on("message", (data) => {
+        let message;
+        try {
+          message = JSON.parse(String(data));
+        } catch {
+          return;
+        }
+        if (message.type === "welcome") resolve(this);
+        else if (message.type === "result") this.settle(message);
+        else if (message.type === "event") this.event(message.name, message.data);
+      });
+    });
+  }
+
+  close() {
+    this.socket?.close();
+  }
+
+  call(method, params) {
+    if (this.socket?.readyState !== 1) return Promise.reject(serviceError("not-ready", "the main plugin host is not connected"));
+    const id = ++this.next;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(serviceError("timeout", `the main plugin host did not answer ${method}`, { method }));
+      }, this.timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, {
+        resolve: (value) => (clearTimeout(timer), resolve(value)),
+        reject: (error) => (clearTimeout(timer), reject(error)),
+      });
+      this.socket.send(JSON.stringify({ type: "call", id, method, params }));
+    });
+  }
+
+  settle(message) {
+    const call = this.pending.get(message.id);
+    if (!call) return;
+    this.pending.delete(message.id);
+    if (message.error) call.reject(Object.assign(new Error(message.error.message), { code: message.error.code, data: message.error.data }));
+    else call.resolve(message.result);
+  }
+
+  remoteService(name, method, params, caller) {
+    return this.call("service.call", { service: name, method, params: params ?? null, plugin: caller?.plugin ?? null });
+  }
+
+  listen(name, event) {
+    const key = `${name}\u0000${event}`;
+    if (this.listening.has(key)) return;
+    this.listening.add(key);
+    void this.call("service.on", { service: name, event }).catch(() => this.listening.delete(key));
+  }
+
+  event(name, data) {
+    if (name === "service") return this.host.serviceHub.deliver?.(data?.service, data?.event, data?.data);
+    if (name === "peer.request") void this.answer(data);
+  }
+
+  async answer(request) {
+    let reply;
+    try {
+      const value = await this.handle(request);
+      reply = { id: request.id, value: value === undefined ? null : value };
+    } catch (error) {
+      reply = { id: request.id, error: { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) } };
+    }
+    await this.call("peer.result", reply).catch(() => null);
+  }
+
+  handle(request) {
+    if (request.kind === "plugin.call") return this.host.ctx.clients.call(request.plugin, request.method, request.params, request.window ?? "");
+    if (request.kind === "command.run") return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
+    if (request.kind === "access") return this.host.access(request.plugin);
+    throw serviceError("no-method", `the restricted plugin host does not answer ${String(request.kind)}`);
+  }
+
+  report() {
+    return this.call("peer.state", { plugins: this.host.status() }).catch(() => null);
+  }
+}

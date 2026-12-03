@@ -1,4 +1,5 @@
 import { RpcError } from "./rpc.mjs";
+import { RESTRICTED_REASON, TIER } from "./peer.mjs";
 import { SOURCE } from "./sources.mjs";
 
 export const KINDS = ["essential", "builtin", "third-party"];
@@ -48,6 +49,7 @@ export class Gate {
     if (this.internal.has(name)) return null;
     const rejected = entry.options[SOURCE]?.rejected;
     if (rejected) return { state: "failed", reason: rejected.reason, blocked: { by: "manifest", errors: rejected.errors } };
+    if (entry.options[TIER] === "restricted") return { state: "restricted", blocked: { by: "tier", tier: "restricted" }, reason: RESTRICTED_REASON };
     const blocked = this.blocked.get(id);
     if (blocked) return blocked;
     if (this.safe && !SAFE_MODES[this.safe].includes(kindOf(entry.options))) {

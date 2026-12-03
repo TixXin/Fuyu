@@ -111,7 +111,11 @@ export class Clients extends Service {
       await waking;
       handler = this.handlers.get(`${plugin}/${method}`);
     }
-    if (!handler) throw Object.assign(new Error(`the plugin ${plugin} has no window method ${method}`), { code: "no-method" });
+    if (!handler) {
+      const remote = this.remote?.(plugin, method, params, window);
+      if (remote) return remote;
+      throw Object.assign(new Error(`the plugin ${plugin} has no window method ${method}`), { code: "no-method" });
+    }
     return runAs(plugin, () => handler(params, { window }));
   }
 

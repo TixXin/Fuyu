@@ -156,6 +156,8 @@ export interface HostOptions {
   rpc?: HostRpc | null;
   fetchImpl?: (input: any, init?: any) => Promise<any>;
   accessSaveMs?: number;
+  tier?: "all" | "main" | "restricted";
+  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string): void } | null;
 }
 
 export type AccessKind = "services" | "network" | "files" | "programs";
@@ -208,7 +210,9 @@ export interface Host extends AppHost {
   locale: HostLocale;
   services(): ServiceEntry[];
   watchServices(onChange: (services: ServiceEntry[]) => void): () => void;
-  access(plugin: string): PluginAccess;
+  access(plugin: string): PluginAccess | Promise<PluginAccess>;
+  tier: "all" | "main" | "restricted";
+  restrictedIds(): string[];
   saveAccess(): void;
   settle(): Promise<unknown>;
   stop(): Promise<void>;

@@ -243,6 +243,8 @@ export class Commands {
       entry = this.registered.get(plugin)?.get(command);
     }
     if (!entry) {
+      const remote = this.remote?.(plugin, command, params?.args);
+      if (remote) return remote;
       throw serviceError("not-running", `command ${command} of plugin ${plugin} is not running`, { plugin, command });
     }
     const result = await entry.handler(params?.args);
