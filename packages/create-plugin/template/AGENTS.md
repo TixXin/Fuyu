@@ -209,6 +209,10 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
 - API keys and tokens: `secrets/v1`, never `config.json`.
+- The user's account at a web service (a calendar, GitHub, ...): the experimental `accounts/v1` signs in through the
+  system browser and sends requests with the account's authorization; the plugin never sees the token. It needs
+  `"accounts/v1"` in `fuyu.experimental` and every host it uses in `fuyu.network`, and the market does not take
+  it yet. Details: the "登录账号" part of `{{docs}}/services-and-slots.md`.
 - Other data (caches, history): other files under `ctx.dataDir`, nowhere else.
 
 ## Work loop

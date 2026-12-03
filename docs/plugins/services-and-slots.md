@@ -421,3 +421,64 @@ function Settings({ city, setCity, rain, setRain }) {
 - **实验接口**：用了它的插件要在 `package.json` 的 `fuyu.experimental` 里写 `"ui/v1"`，`fuyu-plugin check` 发现窗口代码引用了它却没写会报 `experimental`。市场暂时不收带实验接口的版本，转正后才能上架。
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
 - 宿主代码用不了，它只给窗口代码。
+
+## 十、登录账号（`accounts/v1`，实验）
+
+插件要用到用户在某个网站上的账号（日历、GitHub、Notion……）时，用 `accounts/v1` 在系统浏览器里登录，不用自己做登录流程（2026-12-03 起，E88.3.7）。登录得到的凭据存在系统凭据里，插件拿不到；要调那个网站的接口就用 `request()`，浮屿带上授权替插件发出去，只把回应交回来。
+
+```json
+"fuyu": {
+  "experimental": ["accounts/v1"],
+  "inject": { "optional": ["accounts/v1"] },
+  "network": ["auth.example.com", "api.example.com"]
+}
+```
+
+```ts
+import { accountsV1 } from "fuyu-plugin/services";
+
+const PROVIDER = {
+  authorizeUrl: "https://auth.example.com/oauth/authorize",
+  exchangeUrl: "https://auth.example.com/oauth/token",
+  clientId: "your-client-id",
+  scopes: ["read"],
+};
+
+export default function apply(ctx) {
+  const accounts = ctx.services.get(accountsV1);
+  async function profile() {
+    const { signedIn } = await accounts.status();
+    if (!signedIn) await accounts.signIn({ provider: PROVIDER });
+    const res = await accounts.request({ url: "https://api.example.com/me" });
+    return res.status === 200 ? JSON.parse(res.body) : null;
+  }
+}
+```
+
+| 方法 | 返回 | 说明 |
+|---|---|---|
+| `signIn({ provider, account? })` | `AccountStatus` | 用系统浏览器打开供应商的登录页（授权码流程，带 PKCE 和 `state`），在本机一个随机端口等回调，最多等 5 分钟 |
+| `status({ account? })` | `AccountStatus` | 登没登录、什么时候要续期、拿到了哪些权限 |
+| `request({ account?, url, method?, headers?, body? })` | `{ status, contentType, body }` | 以这个账号的身份发请求：只发 `https`，方法 `GET`、`POST`、`PUT`、`PATCH`、`DELETE`；插件自己给的 `Authorization` 头会被换掉；两分钟内要过期的先续期 |
+| `signOut({ account? })` | `AccountStatus` | 删掉这个账号的凭据 |
+
+- `provider`：`authorizeUrl`（登录页）、`exchangeUrl`（换凭据和续期的地址）、`clientId`，可选 `scopes`、`extraParams`（登录页额外的参数，如 `{ prompt: "consent" }`），两个地址都要 `https`。浮屿什么供应商都不内置。
+- 在供应商那边注册应用时，回调地址是 `http://127.0.0.1:<随机端口>/callback`，要选允许本机回调的应用类型（桌面、原生应用一类）。浮屿不发 client secret，只支持用 PKCE 的公开客户端；必须给 client secret 的供应商现在用不了。
+- `AccountStatus` 是 `{ account, signedIn, expiresAt, scopes }`：`expiresAt` 是要续期的时刻（毫秒），不知道时是 `null`。一个插件可以登几个账号，用 `account` 区分，不写就是 `"default"`。
+- 登录页、换凭据的地址和 `request` 的地址，它们的主机都要写进 `fuyu.network`（`*.example.com` 包括子域名），否则回 `forbidden`。`fuyu-plugin check` 在用了 `accounts/v1` 而 `fuyu.network` 是空的时候提醒 `accounts-network`；代码里写死的网址主机没列上的，照常提醒 `undeclared-domain`。
+- 只有宿主代码能用，窗口代码调用回 `forbidden`，要登录就让窗口去问自己的宿主部分。没有事件：别的插件不能知道谁登录了哪里。
+- **实验接口**：`fuyu.experimental` 里要写 `"accounts/v1"`，市场暂时不收带实验接口的版本。
+
+出错时的 `code`：
+
+| `code` | 什么时候 | 怎么办 |
+|---|---|---|
+| `signed-out` | 这个账号没登录 | 先 `signIn` |
+| `expired` | 续期失败 | 请用户重新登录 |
+| `forbidden` | 窗口代码调用，或主机不在 `fuyu.network` 里 | 改由宿主代码调，把主机写进清单 |
+| `busy` | 已经有一个登录在等浏览器 | 等那个结束 |
+| `cancelled` | 5 分钟没登录完，或用户在供应商那边拒绝了 | 让用户再点一次登录 |
+| `refused` | 供应商不肯用授权码换凭据 | 查 `clientId`、`exchangeUrl` 和回调地址的注册 |
+| `bad-params` | 参数不对 | 照上表改 |
+
+类型 `OAuthProvider`、`AccountStatus`、`AccountRequest`、`AccountResponse` 从 `fuyu-plugin/services` 导入。

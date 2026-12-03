@@ -111,6 +111,24 @@ test("window code that imports fuyu-plugin/ui keeps it shared, and check asks fo
   assert.ok(market.errors.some((issue) => issue.code === "experimental" && issue.path === "fuyu.experimental" && issue.message.includes("fuyu-plugin/ui")), JSON.stringify(market.errors));
 });
 
+test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.network", async () => {
+  const usesAccounts = (network) =>
+    copyFixture("hello", (root) =>
+      editJson(join(root, "package.json"), (pkg) => {
+        pkg.fuyu.inject = { required: ["clients"], optional: ["accounts/v1"] };
+        pkg.fuyu.experimental = ["accounts/v1"];
+        if (network) pkg.fuyu.network = network;
+      }),
+    );
+  const bare = await check(usesAccounts(null));
+  assert.deepEqual(bare.errors, []);
+  assert.deepEqual(bare.warnings.filter((issue) => issue.code === "accounts-network").map((issue) => issue.path), ["fuyu.network"]);
+  const listed = await check(usesAccounts(["api.example.com"]));
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "accounts-network"), []);
+  const other = await check(copyFixture());
+  assert.deepEqual(other.warnings.filter((issue) => issue.code === "accounts-network"), []);
+});
+
 test("check rejects unknown slot names, allows experimental slots in dev mode, and refuses them under --market", async () => {
   const typoDir = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {

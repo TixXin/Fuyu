@@ -121,6 +121,19 @@ function checkModules(modules, pkg, appKey, allowExperimental) {
     }));
 }
 
+function checkAccounts(pkg, appKey) {
+  const app = pkg?.[appKey];
+  const inject = app?.inject && typeof app.inject === "object" ? [app.inject.required, app.inject.optional].flatMap((list) => (Array.isArray(list) ? list : [])) : [];
+  if (!inject.includes("accounts/v1") || (Array.isArray(app.network) && app.network.length > 0)) return [];
+  return [
+    {
+      path: `${appKey}.network`,
+      code: "accounts-network",
+      message: `accounts/v1 only signs in and sends requests to hosts in ${appKey}.network: list the provider's sign-in and token hosts and the API hosts there`,
+    },
+  ];
+}
+
 export async function check(dir, options = {}) {
   const root = resolve(dir);
   const appKey = options.appKey ?? "fuyu";
@@ -144,6 +157,7 @@ export async function check(dir, options = {}) {
     }
     const source = manifest ?? safeReadManifest(root);
     errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental));
+    warnings.push(...checkAccounts(source, appKey));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });
