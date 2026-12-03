@@ -67,6 +67,11 @@ pub(super) fn waiting_notifications(app_dir: &Path) -> WaitingNotifications {
 
 pub(super) const NOTIFICATIONS_DIR: &str = "agent-notifications";
 const NOTIFICATION_MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
+const HELD_PREFIX: &str = "dsh-";
+
+fn held_until_settled(path: &Path) -> bool {
+    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(HELD_PREFIX))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Event {
@@ -122,6 +127,7 @@ pub(super) fn saved_notifications_in(dirs: &[&Path], now: i64, prune: bool) -> S
         let Some((session_id, event)) = fs::read_to_string(&path).ok().and_then(|input| event_of(&from_source(&path, input))) else {
             continue;
         };
+        let saved_at = if event == Event::Waiting && held_until_settled(&path) { now.max(saved_at) } else { saved_at };
         match newest.get(&session_id) {
             Some((known_at, _, _)) if *known_at > saved_at => drop(&path),
             _ => {
@@ -244,5 +250,30 @@ impl NotificationLog {
             self.sessions.remove(0);
         }
         self.sessions.push((session_id, notified_at));
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+
+    #[test]
+    fn a_dsh_note_stays_waiting_until_its_writer_removes_it() {
+        let dir = std::env::temp_dir().join(format!("fuyu-held-notes-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("dsh-question-call-1-1.json"), r#"{"hook_event_name":"Notification","notification_type":"ask_user_question","session_id":"d1"}"#).unwrap();
+        fs::write(dir.join("dsh-approval-7.json"), r#"{"hook_event_name":"PermissionRequest","session_id":"d2"}"#).unwrap();
+        fs::write(dir.join("claudeCode-1.json"), r#"{"hook_event_name":"PermissionRequest","session_id":"c1"}"#).unwrap();
+        let later = current_unix_millis() + 60_000;
+
+        let waiting = saved_notifications(&dir, later, false).waiting;
+        assert!(is_waiting(&waiting, "d1", later - 1_000));
+        assert!(is_waiting(&waiting, "d2", later - 1_000));
+        assert!(!is_waiting(&waiting, "c1", later - 1_000));
+
+        fs::remove_file(dir.join("dsh-question-call-1-1.json")).unwrap();
+        assert!(!saved_notifications(&dir, later, false).waiting.contains_key("d1"));
+        assert!(saved_notifications(&dir, later + NOTIFICATION_MAX_AGE_MS, true).waiting.is_empty());
+        fs::remove_dir_all(&dir).ok();
     }
 }
