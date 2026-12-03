@@ -15,7 +15,7 @@ export type TrayMenuState = {
   platform: "windows" | "macos";
 };
 
-export type IslandMenuRow = { id: string; name: string; shown: boolean };
+export type IslandMenuRow = { id: string; name: string; shown: boolean; command?: boolean };
 
 export type TrayMenuPage = "todo" | "notes" | "calendar" | "file-shelf" | "agent";
 
@@ -54,7 +54,7 @@ export function getIslandMenuRows() {
   return invoke<IslandMenuRow[] | null>("island_menu_rows");
 }
 
-export function islandMenuAction(action: "toggle" | "arrange" | "resize", id?: string) {
+export function islandMenuAction(action: "toggle" | "arrange" | "resize" | "command", id?: string) {
   return invoke("island_menu_action", { action, id: id ?? null });
 }
 
