@@ -76,6 +76,7 @@ fn wants_batteries(has_bluetooth: bool) -> bool {
 }
 
 fn watch(app: &AppHandle, stop: &Stop) {
+    logitech::prepare(app);
     let Some(mut thread) = start_thread() else {
         return;
     };
@@ -149,11 +150,14 @@ fn read_now() -> Vec<PeripheralBattery> {
 }
 
 #[tauri::command]
-pub async fn get_peripheral_batteries() -> Vec<PeripheralBattery> {
+pub async fn get_peripheral_batteries(app: AppHandle) -> Vec<PeripheralBattery> {
     if let Some(list) = latest() {
         return list;
     }
-    tauri::async_runtime::spawn_blocking(|| std::thread::spawn(read_now).join().unwrap_or_default())
+    tauri::async_runtime::spawn_blocking(move || {
+        logitech::prepare(&app);
+        std::thread::spawn(read_now).join().unwrap_or_default()
+    })
         .await
         .unwrap_or_default()
 }
