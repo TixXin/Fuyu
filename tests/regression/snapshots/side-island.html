@@ -63,7 +63,9 @@
             </span>
           </div>
           <div aria-hidden="false" class="island__collapsed">
-            <span class="island__pulse island__pulse--agent-running" data-opens-bar=""></span>
+            <span class="island__bar-unit" data-bar-items="status-light" data-bar-unit="status-light">
+              <span class="island__pulse island__pulse--agent-running" data-opens-bar=""></span>
+            </span>
             <button aria-controls="island-panel" aria-expanded="false" aria-label="剩余5个待办，点击展开" class="island__open-button" data-tooltip="" type="button">
               <span aria-atomic="true" aria-live="polite" class="island__summary" data-direction="restore" role="status">
                 <span class="island__summary-layer">
@@ -75,34 +77,44 @@
                 </span>
               </span>
             </button>
-            <span class="device-use">
-              <button aria-label="会议 正在使用摄像头，点击打开隐私设置" class="device-use__button device-use__button--camera" type="button">
-                <svg aria-hidden="true" class="lucide lucide-camera" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            <span class="island__bar-unit" data-bar-items="device-use" data-bar-unit="device-use">
+              <span class="device-use">
+                <button aria-label="会议 正在使用摄像头，点击打开隐私设置" class="device-use__button device-use__button--camera" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-camera" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+              </span>
+            </span>
+            <span class="island__bar-unit" data-bar-items="shelf" data-bar-unit="shelf">
+              <button aria-label="文件中转里有 2 个文件" class="island-shelf-count" type="button">
+                <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  2
+                </span>
               </button>
             </span>
-            <button aria-label="文件中转里有 2 个文件" class="island-shelf-count" type="button">
-              <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-              <span>
-                2
-              </span>
-            </button>
-            <button aria-label="3 个 Agent 会话正在运行，点击查看" class="island-agent-count" type="button">
-              3
-            </button>
-            <span class="island__collapsed-opener" data-opens-page="clocks" role="button" tabindex="0">
-              <span class="island__collapsed-fit" data-fit-item="clocks-bar">
-                <span class="island__collapsed-fit-inner">
-                  <div class="plugin-slot" data-slot="island.collapsed/v1">
-                    <span class="clock-bar">
-                      东京 14:05
-                    </span>
-                  </div>
+            <span class="island__bar-unit" data-bar-items="session-count" data-bar-unit="session-count">
+              <button aria-label="3 个 Agent 会话正在运行，点击查看" class="island-agent-count" type="button">
+                3
+              </button>
+            </span>
+            <span class="island__bar-unit" data-bar-items="clocks-bar" data-bar-unit="clocks-bar">
+              <span class="island__collapsed-opener" data-opens-page="clocks" role="button" tabindex="0">
+                <span class="island__collapsed-fit" data-fit-item="clocks-bar">
+                  <span class="island__collapsed-fit-inner">
+                    <div class="plugin-slot" data-slot="island.collapsed/v1">
+                      <span class="clock-bar">
+                        东京 14:05
+                      </span>
+                    </div>
+                  </span>
                 </span>
               </span>
             </span>
-            <span class="island__collapsed-fit" data-fit-item="idle-bar">
-              <span class="island__collapsed-fit-inner">
-                <div class="plugin-slot" data-slot="island.collapsed/v1"></div>
+            <span class="island__bar-unit" data-bar-items="idle-bar" data-bar-unit="idle-bar">
+              <span class="island__collapsed-fit" data-fit-item="idle-bar">
+                <span class="island__collapsed-fit-inner">
+                  <div class="plugin-slot" data-slot="island.collapsed/v1"></div>
+                </span>
               </span>
             </span>
           </div>

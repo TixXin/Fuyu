@@ -230,6 +230,46 @@ async function runChecks() {
   });
   await settle(() => width === plain && !bar().querySelector(".island__center-slot, .island__more-chip"), "eyes cleaned up");
 
+  await act(async () => setTodo("短"));
+  const removeRow = await act(async () => [
+    registry.add("island.collapsed/v1", { id: "row-monitor", component: MonitorChip }, "@test/row-monitor", external),
+    registry.add("island.collapsed/v1", { id: "row-weather", component: WeatherChip }, "@test/row-weather", external),
+    registry.add("island.collapsed/v1", { id: "row-clock", component: () => <span className="test-clock-chip" style={{ ...chipStyle, display: "inline-block", width: 60 }}>19:14</span> }, "@test/row-clock", external),
+  ]);
+  await settle(() => whole(".test-monitor-chip") && whole(".test-weather-chip") && whole(".test-clock-chip"), "row shown");
+  for (let index = 0; index < 6; index += 1) await frame();
+  const monitorNode = bar().querySelector(".test-monitor-chip");
+  const rowWidths = [width];
+  const watchRow = async (frames: number) => {
+    for (let index = 0; index < frames; index += 1) {
+      await frame();
+      if (bar().querySelector(".test-monitor-chip") !== monitorNode) throw new Error(`原有插件项在第 ${index + 1} 帧被卸载重建（${rowWidths.join(" → ")}px）`);
+      if (rowWidths[rowWidths.length - 1] !== width) rowWidths.push(width);
+    }
+  };
+  const removeMic = await act(async () => registry.add("island.collapsed/v1", { id: "row-mic", component: () => <span className="test-mic-chip" style={{ ...chipStyle, display: "inline-block", width: 20 }}>●</span> }, "@test/row-mic", external));
+  await watchRow(12);
+  await settle(() => whole(".test-mic-chip"), "mic shown");
+  check(!bar().querySelector(".island__more-chip") && whole(".test-weather-chip") && whole(".test-clock-chip") && whole(".test-monitor-chip"), `文字很短时再加一个 20px 的项，放得下的天气、时间不被收进「+N」（${width}px）`);
+  check(rowWidths.every((value, index) => index === 0 || value > rowWidths[index - 1]), `加一项时岛宽只往一个方向变，不先缩后扩（${rowWidths.join(" → ")}px）`);
+  const removeRowLong = await act(async () => registry.add("island.collapsed/v1", { id: "row-long", component: LongChip }, "@test/row-long", external));
+  rowWidths.length = 0;
+  rowWidths.push(width);
+  await watchRow(12);
+  await settle(() => bar().querySelector(".island__more-chip")?.textContent === "+1" && width === MAX_FITTED_COLLAPSED_WIDTH, "row overflow");
+  await watchRow(4);
+  check(whole(".test-monitor-chip") && whole(".test-weather-chip") && rowWidths.every((value, index) => index === 0 || value > rowWidths[index - 1]), `真的放不下、切到「+N」时，原有的插件项不卸载重建，岛宽一次撑到上限（${rowWidths.join(" → ")}px）`);
+  await act(async () => removeRowLong());
+  await settle(() => !bar().querySelector(".island__more-chip") && whole(".test-mic-chip"), "row overflow gone");
+  await watchRow(4);
+  check(bar().querySelector(".test-monitor-chip") === monitorNode, "撤掉放不下的项、退出「+N」时，原有的插件项也不重建");
+  await act(async () => {
+    removeMic();
+    removeRow.forEach((remove) => remove());
+    setTodo("整理下周的发布说明");
+  });
+  await settle(() => width === plain && !bar().querySelector(".island__more-chip"), "row cleaned up");
+
   results.textContent = `${messages.join("\n")}\n\nALL PASS (${messages.length})`;
   results.dataset.result = "passed";
 }

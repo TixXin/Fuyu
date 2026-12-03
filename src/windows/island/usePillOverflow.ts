@@ -13,20 +13,46 @@ function inFlow(element: Element) {
   return position !== "absolute" && position !== "fixed";
 }
 
-function naturalWidth(element: Element) {
-  let widest = element.scrollWidth;
-  for (const inner of element.querySelectorAll("*")) widest = Math.max(widest, inner.scrollWidth);
-  return widest;
+const SKIP_CONTENT = ".island__center-slot";
+const ATOMIC = "svg, img, canvas, video";
+
+function contentRight(element: Element, scale: number): number {
+  if (element.matches(SKIP_CONTENT) || element.getClientRects().length === 0) return -Infinity;
+  const box = element.getBoundingClientRect();
+  if (element.matches(ATOMIC)) return box.right / scale;
+  let right = -Infinity;
+  let text = false;
+  for (const child of element.childNodes) {
+    if (child instanceof Element) right = Math.max(right, contentRight(child, scale));
+    else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
+      text = true;
+      const range = document.createRange();
+      range.selectNodeContents(child);
+      right = Math.max(right, range.getBoundingClientRect().right / scale);
+    }
+  }
+  if (text && element.scrollWidth > element.clientWidth + 1) right = Math.max(right, box.left / scale + element.scrollWidth);
+  if (right === -Infinity && element.childElementCount === 0 && box.width > 0) right = box.right / scale;
+  return right;
+}
+
+function contentWidth(open: HTMLElement, pad: number) {
+  const scale = open.offsetWidth > 0 ? open.getBoundingClientRect().width / open.offsetWidth : 1;
+  const safe = scale > 0.01 ? scale : 1;
+  const start = open.getBoundingClientRect().left / safe + pad;
+  let right = -Infinity;
+  for (const child of open.children) right = Math.max(right, contentRight(child, safe));
+  return right === -Infinity ? 0 : Math.max(0, Math.ceil(right - start));
 }
 
 function measureBar(bar: HTMLElement, cap: number | undefined) {
   const style = getComputedStyle(bar);
   const gap = px(style.columnGap);
-  const children = [...bar.children].filter(inFlow);
+  const children = [...bar.children].filter((child) => child.hasAttribute(BAR_UNIT) || inFlow(child));
   const open = children.find(isOpenButton);
   const openStyle = open ? getComputedStyle(open) : null;
   const openPad = openStyle ? px(openStyle.paddingLeft) + px(openStyle.paddingRight) : 0;
-  const text = open && open.textContent?.trim() ? Math.min(PILL_TEXT_FLOOR, naturalWidth(open) - openPad) : 0;
+  const text = open instanceof HTMLElement && open.textContent?.trim() ? Math.min(PILL_TEXT_FLOOR, contentWidth(open, openStyle ? px(openStyle.paddingLeft) : 0)) : 0;
   const base = px(style.paddingLeft) + px(style.paddingRight) + openPad + text;
   const cost = (boxes: readonly Element[]) => boxes.reduce((total, box) => total + boxWidth(box) + gap, 0);
   const rest = children.filter((child) => !isOpenButton(child));

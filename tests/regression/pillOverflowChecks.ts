@@ -39,5 +39,5 @@ export async function checkPillOverflow({ check, set, widen, settle, island, bar
   await widen(44);
   await set({ more: true });
   await settle();
-  check(!chip() && clocks().length === 5 && !bar().querySelector(".island__bar-unit"), "岛宽回来、放得下以后「+N」消失，收起条回到原来的结构");
+  check(!chip() && clocks().length === 5, "岛宽回来、放得下以后「+N」消失，收起条回到原来的排法");
 }

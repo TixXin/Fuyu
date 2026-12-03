@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 const HOLD_MS = 4000;
 const listeners = new Set<() => void>();
 let watched = false;
@@ -34,7 +32,3 @@ export function onBarMirrorWatch(listener: () => void) {
 }
 
 export const isBarMirrorWatched = () => watched;
-
-export function useBarMirrorWatched() {
-  return useSyncExternalStore(onBarMirrorWatch, isBarMirrorWatched, () => false);
-}
