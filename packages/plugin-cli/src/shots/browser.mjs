@@ -135,6 +135,8 @@ export async function withBrowser(use, { env = process.env, width = 1280, height
     clearTimeout(timer);
     pipe.close();
     child.kill();
+    for (const stream of child.stdio) stream?.destroy();
+    child.unref();
     await sleep(200);
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

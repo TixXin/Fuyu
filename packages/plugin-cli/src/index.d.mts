@@ -162,16 +162,33 @@ export interface ShotSpec {
   height?: number;
 }
 
-/** The default export of `shots/sample.ts`: what the island part is fed while `fuyu-plugin shots` captures it. */
+/** What a sample's functions get to act like the host part while `fuyu-plugin preview` runs the island page. */
+export interface SampleDemo {
+  /** Send an event to `ctx.host.on(topic, …)` in the island, as the host part's `ctx.clients.publish` would. */
+  publish(topic: string, data: unknown): void;
+  /** Send an event to `ctx.services.get(definition).on(event, …)` in the island. */
+  serviceEvent(service: string, event: string, data: unknown): void;
+  /** Run `run` every `ms` milliseconds while the preview is open; does nothing in `shots`. Returns a function that stops it. */
+  every(ms: number, run: () => void): () => void;
+}
+
+/** An answer in the sample: the data, or a function of the call's params that returns it (or a Promise of it). */
+export type SampleAnswer = unknown | ((params: any, demo: SampleDemo) => unknown);
+
+/** The default export of `shots/sample.ts`: what the island part is fed in `fuyu-plugin preview` and `fuyu-plugin shots`. */
 export interface ShotsSample {
-  /** Freezes `Date.now()` and `new Date()` in the page at this moment. */
+  /** The moment the page starts at: `Date.now()` and `new Date()` are frozen there in `shots` and run on from it in `preview`. */
   now?: string | number;
   host?: {
-    /** Answers to `ctx.host.call(method, params)`: the data, or a function of the params. */
-    calls?: Record<string, unknown | ((params: any) => unknown)>;
+    /** Answers to `ctx.host.call(method, params)`, by method name. */
+    calls?: Record<string, SampleAnswer>;
     /** Sent to `ctx.host.on(topic, …)` once the component is mounted. */
     events?: { topic: string; data: unknown }[];
   };
+  /** Answers to services the island uses itself through `ctx.services.get(definition)`, by service name such as `"todos/v1"`. */
+  services?: Record<string, { calls?: Record<string, SampleAnswer>; events?: { event: string; data: unknown }[] }>;
+  /** Runs once the preview has mounted the island part, to keep it moving (a clock, a countdown); not called by `shots`. */
+  live?: (demo: SampleDemo) => void;
   /** Which screenshots to take; by default page.png and bar.png for the slots the plugin uses. */
   shots?: ShotSpec[];
 }
@@ -221,7 +238,7 @@ export declare function planShots(
 ): Required<ShotSpec>[];
 export declare function findSample(dir: string): string | null;
 export declare function findBrowser(env?: Record<string, string | undefined>): string;
-export declare function bundleShots(input: { dir: string; client: string; sample: string | null; target?: string }): Promise<{ js: string; css: string; warnings: Issue[] }>;
+export declare function bundleShots(input: { dir: string; client: string; sample: string | null; target?: string; mode?: "shots" | "try" }): Promise<{ js: string; css: string; warnings: Issue[] }>;
 /** The listing checks on their own: what a user would notice on the market card and the plugin page. */
 export declare function lintListing(dir: string, manifest: Record<string, unknown> | null, options?: { appKey?: string }): Issue[];
 export declare function resolveBuildOptions(options?: BuildOptions): Required<Omit<BuildOptions, "outDir">>;

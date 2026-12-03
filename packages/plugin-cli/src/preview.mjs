@@ -7,6 +7,7 @@ import { BuildError } from "./errors.mjs";
 import { lintListing } from "./lint.mjs";
 import { iconColor } from "./shots.mjs";
 import { withBrowser } from "./shots/browser.mjs";
+import { islandPage, islandSection } from "./preview/island.mjs";
 import { previewPage } from "./preview/page.mjs";
 
 export const DEFAULT_PREVIEW_FILE = "build/preview.html";
@@ -115,18 +116,26 @@ export function openInBrowser(file) {
   spawn(program, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
 }
 
-export async function preview(dir, options = {}) {
+export async function previewHtml(dir, options = {}) {
   const themes = only(options.theme, PREVIEW_THEMES, "--theme");
   const locales = only(options.locale, PREVIEW_LOCALES, "--locale");
   const { root, pkg, model, warnings } = previewModel(dir, options);
   const listing = lintListing(root, pkg, { appKey: options.appKey });
-  const file = resolve(root, options.out ?? DEFAULT_PREVIEW_FILE);
+  const island = options.island === false ? { html: null, warnings: [] } : await islandPage(root, pkg, pkg[options.appKey ?? "fuyu"], options.appKey);
+  warnings.push(...island.warnings);
   const notes = [...warnings, ...listing].map((issue) => `${issue.path ?? issue.file ?? "plugin"}: ${issue.message}`);
   const css = await appStyles();
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, previewPage({ model, css, themes, locales, notes }));
+  const section = islandSection({ html: island.html, theme: themes[0], locale: locales[0] });
   const stages = locales.flatMap((locale) => themes.map((theme) => ({ theme, locale })));
+  return { root, html: previewPage({ model, css, themes, locales, notes, island: section }), stages, warnings, listing, island: Boolean(island.html) };
+}
+
+export async function preview(dir, options = {}) {
+  const { root, html, stages, warnings, listing, island } = await previewHtml(dir, options);
+  const file = resolve(root, options.out ?? DEFAULT_PREVIEW_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, html);
   const images = options.png ? await capture(file, stages, options.env) : [];
   if (options.open) openInBrowser(file);
-  return { dir: root, file, images, stages, warnings, listing };
+  return { dir: root, file, images, stages, warnings, listing, island };
 }

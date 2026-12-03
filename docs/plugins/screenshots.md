@@ -1,13 +1,13 @@
 # 截图和封面
 
-> `fuyu-plugin shots` 的约定和做法（E77.4，2026-11-19），以及 12 个官方插件的截图是怎么截的（E77.6）。命令的选项见[命令行](cli.md#shots)。
+> `fuyu-plugin shots` 的约定和做法（E77.4，2026-11-19），以及 12 个官方插件的截图是怎么截的（E77.6）。命令的选项见[命令行](cli.md#shots)。同一份示例数据也喂给 [`fuyu-plugin preview`](cli.md#preview) 里能点的岛上页面（E88.2，2026-12-03）。
 
 市场卡片和详情页要截图，官方插件至少一张（见[官方插件标准](official-quality.md)）。截图是真界面：`shots` 把插件自己的岛上页面和收起条组件渲染出来截图，不画示意图。它不启动浮屿、不运行插件的宿主部分，所以页面要的数据由插件带的一份示例数据给。
 
 ## 怎么截
 
 1. 用 esbuild 把插件的岛上入口（`fuyu.client.island` 对应的源码）、示例数据和一个小的装载页打成一个网页，样式照常带上。
-2. 装载页给入口一个 `ctx`：`ctx.slots.add` 记下插件注册的项；`ctx.host.call` 用示例数据应答；`ctx.host.on` 收示例数据里的事件。
+2. 装载页给入口一个 `ctx`：`ctx.slots.add` 记下插件注册的项；`ctx.host.call` 和 `ctx.services.get(…)` 的方法用示例数据应答；`ctx.host.on` 和服务的 `on` 收示例数据里的事件；`ctx.locale` 给的是这张图的语言。
 3. 把要截的那一项放进岛的外壳，用本机的 Chrome、Edge 或 Chromium 无界面打开，等界面不再变化后截图，2 倍像素。
 4. 再用第一张图合成一张封面。
 
@@ -56,9 +56,11 @@ export default {
 
 | 字段 | 说明 |
 |---|---|
-| `now` | 可选。把页面里的当前时间固定在这一刻（`Date.now()` 和不带参数的 `new Date()`），带相对时间、倒计时、曲线的界面每次截出来都一样。写成 `Date` 能解析的字符串或毫秒数 |
-| `host.calls` | 对 `ctx.host.call(方法, 参数)` 的应答，键是方法名。值是数据，或 `(参数) => 数据`（可以返回 Promise）。没写的方法调用会失败，命令在结束时列出这些方法名 |
+| `now` | 可选。页面里的当前时间（`Date.now()` 和不带参数的 `new Date()`）：`shots` 固定在这一刻，带相对时间、倒计时、曲线的界面每次截出来都一样；`preview` 从这一刻开始往前走。写成 `Date` 能解析的字符串或毫秒数 |
+| `host.calls` | 对 `ctx.host.call(方法, 参数)` 的应答，键是方法名。值是数据，或 `(参数, demo) => 数据`（可以返回 Promise）。没写的方法调用会失败：`shots` 在结束时列出这些方法名，`preview` 在页面上提示一句 |
 | `host.events` | 可选。界面挂上之后依次发给 `ctx.host.on(topic, …)` 的事件，`{ topic, data }` |
+| `services` | 可选。岛上代码自己用 `ctx.services.get(定义)` 调的服务，键是服务名（`"todos/v1"`），值是 `{ calls, events }`：`calls` 的写法同 `host.calls`，`events` 是 `{ event, data }` |
+| `live` | 可选。`(demo) => void`，只在 `preview` 里、界面挂上之后调一次，让页面自己动起来（时钟、倒计时），`shots` 不调 |
 | `shots` | 可选。要截哪几张，见下表。不写时：插件有岛上页面就截一张 `page.png`，有收起条就截一张 `bar.png` |
 
 `shots` 的每一项：
@@ -74,9 +76,43 @@ export default {
 
 没有 `shots/sample.*` 也能跑：`ctx.host.call` 全部失败，截出来的是插件的「读不到」状态。
 
+### 让预览能点（`demo`）
+
+`preview` 里的岛上页面是能点的，宿主部分却不运行，所以点了按钮之后发生什么由示例数据来演。应答函数的第二个参数、`live` 的参数都是 `demo`：
+
+| 成员 | 作用 |
+|---|---|
+| `demo.publish(topic, data)` | 发给 `ctx.host.on(topic, …)`，就像宿主部分的 `ctx.clients.publish` |
+| `demo.serviceEvent(服务名, 事件, data)` | 发给 `ctx.services.get(…).on(事件, …)` |
+| `demo.every(毫秒, 函数)` | 每隔这么久调一次，返回停下的函数；`shots` 里什么也不做 |
+
+脚手架生成的计时器示例就是这样写的：`start` 往示例数据的列表里加一个倒计时，再 `demo.publish` 新列表；`live` 每秒推一次，倒计时就走起来了。
+
+```ts
+import type { SampleDemo, ShotsSample } from "fuyu-plugin";
+
+let cups = 3;
+
+export default {
+  now: "2026-12-03T15:20:00",
+  host: {
+    calls: {
+      get: () => ({ cups }),
+      add: (_params: unknown, demo: SampleDemo) => {
+        cups += 1;
+        demo.publish("state", { cups });
+        return { cups };
+      },
+    },
+  },
+} satisfies ShotsSample;
+```
+
+类型 `ShotsSample`、`SampleDemo` 从 `fuyu-plugin` 导入（浮屿仓库里是 `@fuyu/plugin-cli`）。应答函数的参数要自己标类型。
+
 ### 宿主服务怎么模拟
 
-不用模拟。岛上的界面代码不直接用宿主服务（待办、计时器、媒体这些只在插件的宿主部分里），它只通过 `ctx.host.call` / `ctx.host.on` 和自己的宿主部分说话，示例数据应答的就是这一层。`ctx.settings.open()`、`ctx.island.open()`、`ctx.island.collapse()` 在截图页里什么也不做。
+多数插件不用模拟：岛上的界面代码通过 `ctx.host.call` / `ctx.host.on` 和自己的宿主部分说话，示例数据应答的就是这一层。岛上代码自己用 `ctx.services.get(…)` 调服务的（比如直接读待办），在 `services` 里按服务名写应答。`ctx.settings.open()`、`ctx.island.open()`、`ctx.island.collapse()` 在截图页里什么也不做，在 `preview` 里提示一句在浮屿里会怎样。
 
 ## 封面
 

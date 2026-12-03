@@ -178,7 +178,7 @@ ${detail(model, locale)}
 </section>`;
 }
 
-export function previewPage({ model, css, themes, locales, notes = [] }) {
+export function previewPage({ model, css, themes, locales, notes = [], island = "" }) {
   const title = localized(model.displayName, "en", model.name);
   const stages = locales.flatMap((locale) => themes.map((theme) => stage(model, theme, locale)));
   const list = notes.length > 0 ? `<ul>${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : "";
@@ -187,17 +187,18 @@ export function previewPage({ model, css, themes, locales, notes = [] }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}: market preview</title>
+<title>${escapeHtml(title)}: preview</title>
 <style>
 ${css}
 ${OWN_CSS}</style>
 </head>
 <body>
 <header class="fp-note">
-<h1>${escapeHtml(title)}: how it will look on the Fuyu market</h1>
-A local approximation drawn by <code>fuyu-plugin preview</code> with the market's own styles: the card at its width in the default settings window (${CARD_WIDTH}px) and the detail page. The real detail page is at most 760px high and scrolls; here it is shown in full. Size, update date, likes, the permissions list, the changelog and the versions tab come from the market and are not shown.
+<h1>${escapeHtml(title)}: on the island and on the Fuyu market</h1>
+The market part is a local approximation drawn by <code>fuyu-plugin preview</code> with the market's own styles: the card at its width in the default settings window (${CARD_WIDTH}px) and the detail page. The real detail page is at most 760px high and scrolls; here it is shown in full. Size, update date, likes, the permissions list, the changelog and the versions tab come from the market and are not shown.
 ${list}
 </header>
+${island}
 ${stages.join("\n")}
 </body>
 </html>
