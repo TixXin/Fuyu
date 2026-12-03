@@ -10,7 +10,7 @@ import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../src/features/
 import { OnboardingWindow } from "../../src/windows/onboarding/OnboardingWindow";
 import { setOnboardingLaunchMode } from "../../src/windows/onboarding/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
-import { until } from "./pollUntil";
+import { animationsDone, steady, until } from "./pollUntil";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
@@ -302,6 +302,24 @@ if (!automated) {
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-session-view="minimal"]')!.click(); });
     await wait(10);
     check(stored().agentSessionView === "minimal" && !document.querySelector("button[aria-label='卡片光效']"), "Picking minimal layout saves it and hides card effects");
+
+    const roomy = { x: 385, y: 0, width: innerWidth - 770, height: innerHeight - 120, expanded: true };
+    const cardRect = () => JSON.stringify(card().getBoundingClientRect());
+    await placeIsland(roomy);
+    await until(steady(cardRect, () => animationsDone(card())));
+    const beside = card().getBoundingClientRect();
+    const next = button("下一步")!.getBoundingClientRect();
+    check(
+      beside.width >= 340 && beside.width <= 345 && (beside.left >= roomy.x + roomy.width || beside.right <= roomy.x),
+      "With the island open and little room, the setup card narrows beside the panel instead of under it",
+    );
+    check(next.left >= beside.left && next.right <= beside.right && next.bottom <= beside.bottom && next.top >= beside.top, "The narrowed card still shows the whole Next button");
+    await placeIsland({ ...closed, x: roomy.x + roomy.width / 2 - 130 });
+    await until(steady(cardRect, () => animationsDone(card())));
+    const afterClose = card().getBoundingClientRect();
+    check(afterClose.left === beside.left && afterClose.top === beside.top, "Closing the island does not move the setup card from beside the panel it saw open");
+    await placeIsland(closed);
+    await wait(20);
 
     await press("下一步");
     check(title() === "连上你的 AI 代理", "Agent connect step keeps SSH remotes, hooks and reply marker");

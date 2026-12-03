@@ -20,6 +20,7 @@ const WORKSPACE_TOP_RATIO = 0.11;
 const WORKSPACE_TOP_MAX = 104;
 const MIN_HEIGHT = 240;
 const SIDE_MIN_WIDTH = WIDTH_BY_LAYOUT.compact;
+const NARROW_MIN_WIDTH = 340;
 const NO_INSETS: SafeInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 
 function clampedHeight(viewport: Viewport, top: number, bottomMargin: number): number {
@@ -111,15 +112,23 @@ function placeCard(island: IslandSpot | null, viewport: Viewport, layout: CardLa
     return { left, width, top: below, maxHeight: clampedHeight(viewport, below, edgeBottom), centered: false };
   }
 
-  const sideTop = Math.max(island.y + MARGIN, minTop);
-  const right = island.x + island.width + GAP;
-  if (right <= maxX) {
-    return { left: Math.round(right), width, top: sideTop, maxHeight: clampedHeight(viewport, sideTop, edgeBottom), centered: false };
+  const sideTop = Math.max(minTop, Math.min(island.y + MARGIN, WORKSPACE_TOP_MAX));
+  const rightLeft = island.x + island.width + GAP;
+  const rightRoom = viewport.width - safeRight - MARGIN - rightLeft;
+  const leftRoom = island.x - GAP - minX;
+  const beside = (onRight: boolean): CardPlacement => {
+    const sideWidth = Math.min(width, onRight ? rightRoom : leftRoom);
+    const left = onRight ? rightLeft : island.x - GAP - sideWidth;
+    return { left: Math.round(left), width: Math.floor(sideWidth), top: sideTop, maxHeight: clampedHeight(viewport, sideTop, edgeBottom), centered: false };
+  };
+  if (rightRoom >= SIDE_MIN_WIDTH) return beside(true);
+  if (leftRoom >= SIDE_MIN_WIDTH) return beside(false);
+
+  if (viewport.height - below - edgeBottom >= MIN_HEIGHT) {
+    const left = Math.round(Math.min(Math.max(island.x + island.width / 2 - width / 2, minX), maxX));
+    return { left, width, top: below, maxHeight: clampedHeight(viewport, below, edgeBottom), centered: false };
   }
-  const left = island.x - GAP - width;
-  if (left >= minX) {
-    return { left: Math.round(left), width, top: sideTop, maxHeight: clampedHeight(viewport, sideTop, edgeBottom), centered: false };
-  }
+  if (Math.max(rightRoom, leftRoom) >= NARROW_MIN_WIDTH) return beside(rightRoom >= leftRoom);
 
   const fallbackTop = Math.max(minTop, viewport.height - reserveBottom - Math.min(460, viewport.height - reserveBottom - minTop));
   return { left: centeredLeft, width, top: fallbackTop, maxHeight: clampedHeight(viewport, fallbackTop, reserveBottom), centered: true };
