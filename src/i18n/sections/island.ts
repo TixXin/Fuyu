@@ -43,6 +43,7 @@ export type IslandText = {
   overflowPanel: string;
   headerMore: (count: number) => string;
   headerMoreMenu: string;
+  hoverPreview: string;
   deviceInUse: Record<"camera" | "microphone", (apps: string) => string>;
   deviceAppSeparator: string;
   levelPopup: { volume: (percent: number) => string; brightness: (percent: number) => string; muted: string; mutedShort: string };
@@ -145,6 +146,7 @@ export const zhCN: IslandText = {
   overflowPanel: "放不下的项目",
   headerMore: (count) => `更多页面（还有 ${count} 个）`,
   headerMoreMenu: "更多页面",
+  hoverPreview: "悬停预览",
   deviceInUse: {
     camera: (apps) => (apps ? `${apps} 正在使用摄像头，点击打开隐私设置` : "摄像头正在使用，点击打开隐私设置"),
     microphone: (apps) => (apps ? `${apps} 正在使用麦克风，点击打开隐私设置` : "麦克风正在使用，点击打开隐私设置"),
@@ -253,6 +255,7 @@ export const en: IslandText = {
   overflowPanel: "Items that did not fit",
   headerMore: (count) => (count === 1 ? "More pages (1 more)" : `More pages (${count} more)`),
   headerMoreMenu: "More pages",
+  hoverPreview: "Hover preview",
   deviceInUse: {
     camera: (apps) => (apps ? `${apps} using the camera; click for privacy settings` : "Camera in use; click for privacy settings"),
     microphone: (apps) => (apps ? `${apps} using the microphone; click for privacy settings` : "Microphone in use; click for privacy settings"),

@@ -15,7 +15,7 @@ const SETTINGS_WINDOW_ONLY = /^(settings|runners)\.tsx?$/;
 const repoPath = (path) => relative(ROOT, path).replaceAll("\\", "/");
 
 function islandEntries() {
-  const entries = [];
+  const entries = [join(ROOT, "src/windows/island/IslandApp.tsx")];
   for (const feature of readdirSync(FEATURES)) {
     const dir = join(FEATURES, feature, "plugin");
     if (!existsSync(dir)) continue;
@@ -83,6 +83,7 @@ test("island-side code reads only the settings copy that ships in the core slice
   const reads = islandReachableFiles();
   assert.ok(reads.has(join(FEATURES, "agent-status/plugin/island.tsx")));
   assert.ok(reads.has(join(FEATURES, "agent-status/AgentArrangeButton.tsx")));
+  assert.ok(reads.has(join(ROOT, "src/windows/island/IslandHoverPreview.tsx")));
 
   const offenders = [];
   for (const [file, list] of reads) {

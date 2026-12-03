@@ -95,7 +95,7 @@ export function IslandHoverPreview({
     <div
       className="island-preview"
       role="region"
-      aria-label={t.settings.expand.preview}
+      aria-label={t.island.hoverPreview}
       onWheel={handleWheel}
       onClick={(event) => {
         event.stopPropagation();
@@ -127,7 +127,7 @@ export function IslandHoverPreview({
           <div
             className="island-preview__dots"
             role="tablist"
-            aria-label={t.settings.expand.preview}
+            aria-label={t.island.hoverPreview}
             onClick={(event) => event.stopPropagation()}
           >
             {cards.map((card, dotIndex) => (
