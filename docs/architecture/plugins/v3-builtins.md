@@ -36,7 +36,7 @@
 | 开发版 | 仓库的 `src/features/`，清单是 `src/features/builtins.json` | 源码，例如 `src/features/timer/host/index.mjs`，可以直接 import 同一个功能里的 `.ts` |
 | 正式构建 | `src-tauri/target/plugins-v3/builtins/`（`pnpm build` 生成，不进 git），和宿主的 `src-tauri/target/plugins-v3/host/` 是同一套产物 | 打包后的单个 `.mjs`，路径和源码一样（`timer/host/index.mjs`），清单原样拷过去，只把 `.ts` 入口的扩展名换成 `.mjs` |
 
-Rust 拉宿主时传 `--builtins`：开发版和 `build:exe` 是 `<仓库>/src/features`（和找宿主脚本一样按 `CARGO_MANIFEST_DIR`）。安装包里还没有宿主和内置插件：E36.3.15（#514）把 `src-tauri/target/plugins-v3/builtins/` 和宿主的 `plugins-v3/host/` 一起加进 `bundle.resources`（做法见 [v3-node-runtime.md](v3-node-runtime.md)「让正式构建带上它」），正式版的 Rust 改成从 `resource_dir()` 找。
+Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/features`（和找宿主脚本一样按 `CARGO_MANIFEST_DIR`），`build:exe` 从 D136 起和正式版一样用资源目录里的 `plugins-v3/builtins`。安装包里还没有宿主和内置插件：E36.3.15（#514）把 `src-tauri/target/plugins-v3/builtins/` 和宿主的 `plugins-v3/host/` 一起加进 `bundle.resources`（做法见 [v3-node-runtime.md](v3-node-runtime.md)「让正式构建带上它」），正式版的 Rust 改成从 `resource_dir()` 找。
 
 ## 和 `plugins.yml` 合起来
 

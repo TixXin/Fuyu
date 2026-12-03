@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { buildApp } from "./build-app-macos.mjs";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv, lowerPriority } from "./build-load.mjs";
+import { LOCAL_OVERLAY, prepareLocalResources, verifyShippedResources } from "./plugins-v3/release-resources.mjs";
 
 export const EXE_NAME = "fuyu.exe";
-export const BUILD_EXE_ARGS = Object.freeze(["tauri", "build", "--no-bundle"]);
+export const BUILD_EXE_ARGS = Object.freeze(["tauri", "build", "--no-bundle", "--config", LOCAL_OVERLAY]);
 const OLD_PREFIX = `${EXE_NAME}.old-`;
 
 export function isInUse(file) {
@@ -103,14 +104,19 @@ function syncShortcut(exe) {
   else console.error(`[build:exe] could not update the desktop shortcut: ${result.stderr.trim()}`);
 }
 
-function withReleaseDir(work) {
+function releaseLock() {
   const releaseDir = targetDir(mainCheckout(), "release");
   const lock = path.join(releaseDir, ".build-exe.lock");
   takeLock(lock);
+  return { releaseDir, unlock: () => rmSync(lock, { force: true }) };
+}
+
+function withReleaseDir(work) {
+  const { releaseDir, unlock } = releaseLock();
   try {
     return work(releaseDir);
   } finally {
-    rmSync(lock, { force: true });
+    unlock();
   }
 }
 
@@ -135,9 +141,16 @@ export function installExe(source) {
   });
 }
 
-function main() {
+async function main() {
   lowerPriority("build:exe");
-  return withReleaseDir(process.platform === "darwin" ? buildApp : build);
+  const { releaseDir, unlock } = releaseLock();
+  try {
+    const built = await prepareLocalResources();
+    console.log(`[build:exe] plugin host and built-in plugins (${built.plugins.join(", ") || "none"}) ready for the bundle`);
+    return (process.platform === "darwin" ? buildApp : build)(releaseDir);
+  } finally {
+    unlock();
+  }
 }
 
 function build(releaseDir) {
@@ -155,6 +168,12 @@ function build(releaseDir) {
     console.error(`[build:exe] the build failed${aside ? "; the previous exe is back in place" : ""}.`);
     return 1;
   }
+  try {
+    verifyShippedResources(releaseDir);
+  } catch (error) {
+    console.error(`[build:exe] ${error.message}; the exe would fall back to the plugin host in the repository.`);
+    return 1;
+  }
   const left = removeOldExes(releaseDir);
   console.log(`[build:exe] built ${exe}${left > 0 ? ` (${left} older exe still running, removed by a later build)` : ""}`);
   syncShortcut(exe);
@@ -162,5 +181,5 @@ function build(releaseDir) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
+  process.exitCode = await main();
 }
