@@ -274,7 +274,8 @@ async function runChecks() {
   check(tall.querySelector(".test-tall-page") && tall.scrollHeight > tall.clientHeight + 100 && tall.getBoundingClientRect().bottom <= contentBottom + 0.5,
     `插件页比面板高时，多出的部分收在面板里的滚动区（内容 ${tall.scrollHeight}，可见 ${tall.clientHeight}）`);
   tall.scrollTop = tall.scrollHeight;
-  const lastRow = [...tall.querySelectorAll<HTMLElement>(".test-tall-row")].at(-1)!;
+  const tallRows = tall.querySelectorAll<HTMLElement>(".test-tall-row");
+  const lastRow = tallRows[tallRows.length - 1]!;
   check(tall.scrollTop > 0 && lastRow.getBoundingClientRect().bottom <= tall.getBoundingClientRect().bottom + 0.5, "插件页能往下滚到最后一行，不被面板底边截掉（FB-48）");
   await act(async () => goTo("fill"));
   await frame();
