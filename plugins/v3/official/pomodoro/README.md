@@ -29,6 +29,7 @@
 - **几轮后长休息**：4 轮（1–12）。
 - **专注结束后自动开始休息**：默认关。
 - **休息结束后自动开始下一轮**：默认关。
+- **锁屏或睡眠时暂停专注**：默认开。专注中锁屏、电脑睡眠时，这一轮停在暂停，睡着的那段时间不算；回来（解锁，或醒来时没锁屏）时岛上弹一条「锁屏时暂停了专注」或「睡眠时暂停了专注」，点「继续专注」接着走，页面上也写着是因为什么暂停的。休息照常计时。需要较新的浮屿，浮屿还不支持时这一项灰掉并说明。
 
 **提醒**
 
@@ -49,6 +50,7 @@
 
 - 读取今天的待办列表，不会改标题、不会勾选；选了待办的一轮专注到点后，把这一轮的分钟数加到那条待办的专注时长里（浮屿 0.3.11 起）。过了零点自动换成新一天的列表，今天的轮数从 0 开始。
 - 计时用浮屿自带的计时器，在岛上弹出提醒。
+- 「锁屏或睡眠时暂停专注」开着时，专注的那一轮里向浮屿订阅锁屏和睡眠两个系统事件（只有锁没锁、醒没醒，不读前台应用和窗口），不专注时不订阅。
 - 轮数和设置只保存在本机的插件数据目录里。
 - 不联网。
 
@@ -85,6 +87,7 @@ You can also use it without opening the page: press **Ctrl+Alt+P** to start a ro
 - **Long break after**: 4 rounds (1–12).
 - **Start the break automatically when focus ends**: off by default.
 - **Start the next round automatically when a break ends**: off by default.
+- **Pause focus while the screen is locked or the computer sleeps**: on by default. If you lock the screen or the computer sleeps during a focus round, the round pauses and the time away does not count. When you come back (unlock, or wake without a lock screen) the island says "Focus paused while the screen was locked" or "…while the computer slept", and "Resume" carries on; the page also says why it paused. Breaks keep counting. Needs a newer Fuyu; where Fuyu cannot tell plugins about locking and sleep the setting is greyed out with a note.
 
 **Reminders**
 
@@ -105,6 +108,7 @@ Changes apply right away; a round already running finishes at the length it star
 
 - Reads today's todo list and never renames or ticks off a todo; when a focus round with a todo picked runs to the end, it adds the round's minutes to that todo's focus time (Fuyu 0.3.11 and later). After midnight it switches to the new day's list and today's rounds start from 0.
 - Uses Fuyu's built-in timers and shows notifications on the island.
+- With "Pause focus while the screen is locked or the computer sleeps" on, it listens to two system events from Fuyu during a focus round: whether the screen is locked and whether the computer woke up. It does not read which app is in front or any window. Outside a focus round it listens to nothing.
 - Rounds and settings are stored only in the plugin's data folder on your computer.
 - No network access.
 
@@ -112,7 +116,7 @@ Changes apply right away; a round already running finishes at the length it star
 
 ## 给开发者 · For developers
 
-- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`
+- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选的实验服务 `system-context/v1`（锁屏和睡眠）
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`settings.section/v1`
 - 命令：`start`（默认 `Ctrl+Alt+P`）、`stop`、`pause`
 - 在本目录 `pnpm build` 构建、`pnpm dev` 调试；写插件看[插件文档](https://github.com/TixXin/fuyu/blob/main/docs/plugins/README.md)。

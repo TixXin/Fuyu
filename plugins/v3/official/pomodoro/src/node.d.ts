@@ -6,6 +6,7 @@ declare module "node:fs" {
 
 declare module "node:path" {
   export function join(...paths: string[]): string;
+  export function dirname(path: string): string;
 }
 
 declare module "cordis" {

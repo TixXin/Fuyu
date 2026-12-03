@@ -9,7 +9,7 @@ import "./settings.css";
 
 type Patch = (patch: Partial<PomodoroSettings>) => void;
 type NumberKey = keyof typeof LIMITS;
-type FlagKey = "autoStartBreak" | "autoStartFocus" | "sound" | "todosExpanded" | "showInBar";
+type FlagKey = "autoStartBreak" | "autoStartFocus" | "sound" | "todosExpanded" | "showInBar" | "pauseWhenAway";
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -60,10 +60,10 @@ function NumberField({ name, label, unit, settings, patch }: { name: NumberKey; 
   );
 }
 
-function Flag({ name, label, settings, patch }: { name: FlagKey; label: string; settings: PomodoroSettings; patch: Patch }) {
+function Flag({ name, label, settings, patch, disabled }: { name: FlagKey; label: string; settings: PomodoroSettings; patch: Patch; disabled?: boolean }) {
   return (
     <label className="fuyu-pomodoro-set__check">
-      <input type="checkbox" checked={settings[name]} onChange={(event) => patch({ [name]: event.target.checked })} />
+      <input type="checkbox" checked={settings[name]} disabled={disabled} onChange={(event) => patch({ [name]: event.target.checked })} />
       <span>{label}</span>
     </label>
   );
@@ -88,6 +88,8 @@ export default function apply(ctx: Context) {
           <NumberField name="roundsBeforeLong" label={S.roundsBeforeLong} unit={S.rounds} {...field} />
           <Flag name="autoStartBreak" label={S.autoStartBreak} {...field} />
           <Flag name="autoStartFocus" label={S.autoStartFocus} {...field} />
+          <Flag name="pauseWhenAway" label={S.pauseWhenAway} disabled={state.awayWatch === false} {...field} />
+          <p className="fuyu-pomodoro-set__hint">{state.awayWatch === false ? S.awayUnavailable : S.awayHint}</p>
         </Group>
         <Group title={S.remindTitle}>
           <div className="fuyu-pomodoro-set__row">

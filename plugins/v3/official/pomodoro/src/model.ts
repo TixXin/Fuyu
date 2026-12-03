@@ -17,6 +17,7 @@ export const TOPICS = {
 
 export type Phase = "focus" | "short" | "long";
 export type BreakKind = "short" | "long";
+export type AwayReason = "lock" | "sleep";
 
 export type PomodoroSettings = {
   focusMinutes: number;
@@ -29,6 +30,7 @@ export type PomodoroSettings = {
   dailyGoal: number;
   todosExpanded: boolean;
   showInBar: boolean;
+  pauseWhenAway: boolean;
 };
 
 type Timing = Pick<PomodoroSettings, "focusMinutes" | "shortBreakMinutes" | "longBreakMinutes" | "roundsBeforeLong">;
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: PomodoroSettings = {
   dailyGoal: 0,
   todosExpanded: false,
   showInBar: false,
+  pauseWhenAway: true,
 };
 
 export const LIMITS = {
@@ -56,7 +59,7 @@ export const LIMITS = {
 
 type NumberKey = keyof typeof LIMITS;
 const NUMBER_KEYS = Object.keys(LIMITS) as NumberKey[];
-const FLAG_KEYS = ["autoStartBreak", "autoStartFocus", "sound", "todosExpanded", "showInBar"] as const;
+const FLAG_KEYS = ["autoStartBreak", "autoStartFocus", "sound", "todosExpanded", "showInBar", "pauseWhenAway"] as const;
 
 export type StoredPomodoro = Omit<PomodoroSettings, "showInBar"> & {
   showInBar: boolean | null;
@@ -70,6 +73,8 @@ export type StoredPomodoro = Omit<PomodoroSettings, "showInBar"> & {
   activeLabel: string;
   breakDue: BreakKind | null;
   lastTodoId: string | null;
+  plannedMs: number | null;
+  awayPaused: AwayReason | null;
 };
 
 export type OpenTodoItem = {
@@ -88,6 +93,9 @@ export type PomodoroSnapshot = {
   openTodos: OpenTodoItem[];
   settings: PomodoroSettings;
   timersHidden: boolean;
+  plannedMs: number | null;
+  awayPaused: AwayReason | null;
+  awayWatch: boolean | null;
 };
 
 export const EMPTY_SNAPSHOT: PomodoroSnapshot = {
@@ -101,11 +109,15 @@ export const EMPTY_SNAPSHOT: PomodoroSnapshot = {
   openTodos: [],
   settings: DEFAULT_SETTINGS,
   timersHidden: false,
+  plannedMs: null,
+  awayPaused: null,
+  awayWatch: null,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isPhase = (value: unknown): value is Phase => value === "focus" || value === "short" || value === "long";
 const isBreak = (value: unknown): value is BreakKind => value === "short" || value === "long";
+const isAway = (value: unknown): value is AwayReason => value === "lock" || value === "sleep";
 const stringOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 
 function clampInt(value: unknown, [min, max]: readonly [number, number], fallback: number): number {
@@ -146,6 +158,8 @@ export function normalizeStored(raw: unknown, today = todayKey()): StoredPomodor
     lastTodoId: stringOrNull(source.lastTodoId),
     showInBar: typeof source.showInBar === "boolean" ? source.showInBar : null,
     timersHidden: source.timersHidden === true,
+    plannedMs: activeTimerId && typeof source.plannedMs === "number" && source.plannedMs > 0 ? Math.round(source.plannedMs) : null,
+    awayPaused: activeTimerId && isAway(source.awayPaused) ? source.awayPaused : null,
   };
 }
 
