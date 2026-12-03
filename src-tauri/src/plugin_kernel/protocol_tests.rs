@@ -2,7 +2,7 @@ use plugin_base::{Event, HostState};
 use serde_json::json;
 use tauri::http::{Method, Request, Response, StatusCode};
 
-use super::{client_paths, observe, registered, serve, Allowed, Listed, CSP};
+use super::{client_paths, observe, registered, serve, try_csp, Allowed, Listed, CSP};
 
 fn get(root: Option<&std::path::Path>, allowed: &Allowed, path: &str, method: Method) -> Response<Vec<u8>> {
     let request = Request::builder().method(method).uri(format!("fuyu-plugin://localhost{path}")).body(Vec::new()).unwrap();
@@ -379,4 +379,81 @@ fn only_development_roots_with_a_dev_prefix_and_an_absolute_folder_are_kept() {
         assert_eq!(status(&data, &allowed, path), StatusCode::NOT_FOUND, "{path}");
     }
     clear(&[&data, &project]);
+}
+
+const TRY_ID: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+fn try_space(name: &str) -> std::path::PathBuf {
+    let dir = scratch(name);
+    let folder = dir.join("data/updater/try").join(TRY_ID);
+    std::fs::create_dir_all(&folder).unwrap();
+    for (file, text) in [("index.html", "<!doctype html><script src=\"./try.js\"></script>"), ("try.js", "document.title = 'tried';"), ("try.css", "body{}"), ("extra.js", "x")] {
+        std::fs::write(folder.join(file), text).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn a_cached_try_package_is_served_as_a_sandboxed_page_with_its_own_csp() {
+    let dir = try_space("try");
+    let nothing = Allowed::default();
+    for (file, kind) in [("index.html", "text/html; charset=utf-8"), ("try.js", "text/javascript; charset=utf-8"), ("try.css", "text/css; charset=utf-8")] {
+        let response = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/{file}"), Method::GET);
+        assert_eq!(response.status(), StatusCode::OK, "{file}");
+        assert_eq!(response.headers()["content-type"], kind, "{file}");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        let csp = response.headers()["content-security-policy"].to_str().unwrap();
+        assert_eq!(csp, try_csp(TRY_ID));
+        assert!(csp.ends_with("; sandbox allow-scripts"));
+        assert!(csp.contains("connect-src 'none'") && csp.contains("default-src 'none'") && csp.contains("form-action 'none'"));
+        assert!(!csp.contains("https:") && !csp.contains("'unsafe-inline'") && !csp.contains("'unsafe-eval'"));
+        assert!(csp.contains(&format!("script-src 'self' fuyu-plugin://localhost/try/{TRY_ID}/ http://fuyu-plugin.localhost/try/{TRY_ID}/;")));
+    }
+    let head = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), Method::HEAD);
+    assert_eq!(head.status(), StatusCode::OK);
+    assert!(head.body().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_try_route_takes_only_a_hash_folder_and_its_three_files() {
+    let dir = try_space("try-refused");
+    let nothing = Allowed::default();
+    let upper = TRY_ID.to_ascii_uppercase();
+    let short = &TRY_ID[..40];
+    for path in [
+        format!("/try/{TRY_ID}/extra.js"),
+        format!("/try/{TRY_ID}/sub/index.html"),
+        format!("/try/{upper}/index.html"),
+        format!("/try/{short}/index.html"),
+        format!("/try/{TRY_ID}"),
+        "/try/index.html".to_string(),
+        format!("/data/updater/try/{TRY_ID}/index.html"),
+        format!("/try/{TRY_ID}/../{TRY_ID}/index.html"),
+    ] {
+        assert_eq!(status(&dir, &nothing, &path), StatusCode::NOT_FOUND, "{path}");
+    }
+    assert_eq!(get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), Method::POST).status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(get(None, &nothing, &format!("/try/{TRY_ID}/index.html"), Method::GET).status(), StatusCode::NOT_FOUND);
+    let claimed = Allowed::from_paths(["try/island.js"]);
+    std::fs::create_dir_all(dir.join("try")).unwrap();
+    std::fs::write(dir.join("try/island.js"), "x").unwrap();
+    assert_eq!(status(&dir, &claimed, "/try/island.js"), StatusCode::NOT_FOUND, "a plugin cannot register code under try/");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_try_folder_or_file_that_links_elsewhere_is_refused() {
+    let dir = try_space("try-links");
+    let nothing = Allowed::default();
+    let other = "1".repeat(64);
+    std::os::unix::fs::symlink(dir.join("hello"), dir.join("data/updater/try").join(&other)).unwrap();
+    std::fs::rename(dir.join("hello/island.js"), dir.join("hello/try.js")).unwrap();
+    assert_eq!(status(&dir, &nothing, &format!("/try/{other}/try.js")), StatusCode::NOT_FOUND, "a linked folder");
+    let folder = dir.join("data/updater/try").join(TRY_ID);
+    std::fs::remove_file(folder.join("try.css")).unwrap();
+    std::os::unix::fs::symlink(dir.join("plugins.yml"), folder.join("try.css")).unwrap();
+    assert_eq!(status(&dir, &nothing, &format!("/try/{TRY_ID}/try.css")), StatusCode::NOT_FOUND, "a linked file");
+    let _ = std::fs::remove_dir_all(&dir);
 }
