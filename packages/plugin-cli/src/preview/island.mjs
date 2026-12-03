@@ -57,7 +57,7 @@ const SCRIPT = `(() => {
     });
   }
   addEventListener("message", (event) => {
-    const size = event.source === frame.contentWindow ? event.data?.fuyuTry : null;
+    const size = event.source === frame.contentWindow && event.origin === "null" ? event.data?.fuyuTry : null;
     if (size && Number.isFinite(size.height)) frame.style.height = Math.min(Math.max(size.height, 120), 1600) + "px";
   });
   load();

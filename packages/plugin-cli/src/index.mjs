@@ -28,6 +28,7 @@ export * from "./app/commands.mjs";
 export { DEFAULT_PACK_DIR, pack } from "./pack.mjs";
 export { DEFAULT_PREVIEW_FILE, PREVIEW_LOCALES, PREVIEW_THEMES, preview } from "./preview.mjs";
 export { servePreview } from "./preview/serve.mjs";
+export { TRY_PACKAGE_CSP, TRY_PACKAGE_FILES, tryPackage, tryPackageFiles } from "./shots/try-package.mjs";
 export { MARKET_BRANCH, MARKET_REPOSITORY, PublishError, mergeSubmission, publish, submissionPath, submissionText } from "./publish.mjs";
 export { createGitHub } from "./publish/github.mjs";
 export { reviewSources } from "./review.mjs";

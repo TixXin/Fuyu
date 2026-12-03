@@ -92,3 +92,15 @@ export declare function planShots(
 export declare function findSample(dir: string): string | null;
 export declare function findBrowser(env?: Record<string, string | undefined>): string;
 export declare function bundleShots(input: { dir: string; client: string; sample: string | null; target?: string; mode?: "shots" | "try" }): Promise<{ js: string; css: string; warnings: Issue[] }>;
+
+/** The files of a try package: a page with no inline script or style, its script and its styles. */
+export declare const TRY_PACKAGE_FILES: Readonly<{ page: "index.html"; script: "try.js"; style: "try.css" }>;
+/** The Content-Security-Policy a try package is built to run under: no network, nothing inline, only its own files and data: assets. */
+export declare const TRY_PACKAGE_CSP: string;
+export declare function tryPackageFiles(input: { js: string; css: string; title?: string }): Record<string, string>;
+/**
+ * Write the try package for the market's try-before-install: the island part and `shots/sample.ts` bundled
+ * like `fuyu-plugin preview` runs them, split into index.html, try.js and try.css so it runs in a sandboxed
+ * frame under TRY_PACKAGE_CSP. Theme, locale and slot go in the address: `index.html#theme=light&locale=en`.
+ */
+export declare function tryPackage(dir: string, options?: { outDir?: string; appKey?: string }): Promise<{ dir: string; outDir: string; files: string[]; sample: string; warnings: Issue[]; csp: string }>;

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bundleShots, findBrowser, findSample, preview, servePreview } from "../../packages/plugin-cli/src/index.mjs";
+import { TRY_PACKAGE_CSP, bundleShots, findBrowser, findSample, preview, servePreview, tryPackage } from "../../packages/plugin-cli/src/index.mjs";
 import { withBrowser } from "../../packages/plugin-cli/src/shots/browser.mjs";
 import { tryPage } from "../../packages/plugin-cli/src/shots/try.mjs";
 
@@ -181,5 +182,42 @@ test("servePreview serves the page on 127.0.0.1 and tells it to reload when the 
     await reader.cancel();
   } finally {
     await session.close();
+  }
+});
+
+test("the try package is a page with no inline code that runs under its strict CSP, offline, from the address's theme and locale", async (t) => {
+  const dir = plugin({ island: ISLAND.replace("<span data-bar>", '<span data-bar style={{ fontWeight: 600 }}>') });
+  const built = await tryPackage(dir, { outDir: join(dir, "out") });
+  assert.deepEqual(built.files, ["index.html", "try.js", "try.css"]);
+  const html = readFileSync(join(dir, "out", "index.html"), "utf8");
+  assert.doesNotMatch(html, /<script>|<style|\son[a-z]+=/i);
+  assert.match(html, /<script src="\.\/try\.js"><\/script>/);
+  assert.equal(built.csp, TRY_PACKAGE_CSP);
+  assert.match(TRY_PACKAGE_CSP, /connect-src 'none'/);
+  await assert.rejects(tryPackage(plugin({ sample: null })), /needs sample data in shots\/sample\.ts/);
+  if (!browser()) return t.skip("no Chrome, Edge or Chromium on this machine");
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const server = createServer((request, response) => {
+    const name = new URL(request.url, "http://x").pathname.slice(1) || "index.html";
+    if (!built.files.includes(name)) return response.writeHead(404).end();
+    response.writeHead(200, { "content-type": types[name.slice(name.lastIndexOf("."))], "content-security-policy": TRY_PACKAGE_CSP });
+    response.end(readFileSync(join(dir, "out", name)));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    await withBrowser(async (page) => {
+      await page.open(`http://127.0.0.1:${server.address().port}/index.html#theme=light&locale=en`);
+      const state = JSON.parse(await page.until("window.__fuyuShots ? JSON.stringify(window.__fuyuShots) : null", "the try package"));
+      assert.equal(state.state, "ready");
+      assert.equal(await page.evaluate("document.documentElement.dataset.theme + ' ' + navigator.language"), "light en");
+      await page.until("document.querySelector('[data-count]')?.textContent === '3' || null", "the first answer");
+      await page.evaluate("document.querySelector('[data-add]').click()");
+      await page.until("document.querySelector('[data-bar]')?.textContent === '4 cups' || null", "the bar after a click");
+      assert.equal(await page.evaluate("getComputedStyle(document.querySelector('[data-bar]')).fontWeight"), "600");
+      assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.fuyu-shot--page')).borderRadius"), "32px");
+      assert.equal(await page.evaluate("fetch('http://127.0.0.1:1/').then(() => 'reached', () => 'blocked')"), "blocked");
+    });
+  } finally {
+    await new Promise((done) => server.close(done));
   }
 });

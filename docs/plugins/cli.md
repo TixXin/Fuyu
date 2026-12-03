@@ -216,7 +216,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 - 不运行宿主部分。`ctx.host.call` 和窗口里 `ctx.services.get(…)` 的调用都由示例数据应答；示例数据里的函数能在应答之后推事件（点了「开始」，倒计时才会走），写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下提示一句「示例数据里没有接这个操作」。
 - 时间从示例数据的 `now` 开始往前走（`shots` 是冻住的），动画照常播放。`ctx.settings.open()`、`ctx.island.open()` 这类只提示一句在浮屿里会怎样。
 - 只有岛上页面（`island.page/v1`）和收起条（`island.collapsed/v1`）。插件没有岛上部分时这一块不出现；岛上部分构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
-- 这个网页以后也是市场详情页里「先试再装」的试用包：它拿不到浮屿的任何数据和接口，只有示例数据。
+- 市场详情页里「先试再装」用的是同一份代码：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin-bundles-and-try-before-install.md)）。
 
 **市场部分**：只读清单、图标、`fuyu.screenshots` 列的图和 README。
 
