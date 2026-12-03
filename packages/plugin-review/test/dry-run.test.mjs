@@ -99,14 +99,33 @@ test("a dry run wakes a plugin that starts on demand, so its apply is timed too"
   const dir = mkdtempSync(join(tmpdir(), "fuyu-review-lazy-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const pkg = JSON.parse(manifest("1.0.0"));
-  pkg.fuyu.provides = ["demo.lazy/v1"];
-  pkg.fuyu.activation = ["service:demo.lazy/v1"];
+  pkg.fuyu.provides = ["ann.lazy/v1"];
+  pkg.fuyu.activation = ["service:ann.lazy/v1"];
   writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
   writeFileSync(join(dir, "host.mjs"), "export function apply() {}\n");
   const run = await dryRun(dir, { seconds: 0 });
   assert.equal(run.lazy, true);
   assert.equal(run.state, "running", run.error ?? "");
   assert.equal(typeof run.applyMs, "number");
+});
+
+test("a dry run gets past built-in extension points and service results it can only stub", { skip: !process.allowedNodeEnvironmentFlags.has("--permission-audit") && "this Node is too old for the permission channels" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-review-stubs-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const pkg = JSON.parse(manifest("1.0.0"));
+  pkg.fuyu.inject = { required: ["demo.engines", "timers/v1"] };
+  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(dir, "host.mjs"), `import { defineService } from "@fuyu/plugin-base/services";
+const timersV1 = defineService("timers/v1", { methods: { list: true }, events: {} });
+export const inject = ["demo.engines", "timers/v1"];
+export async function apply(ctx) {
+  ctx.demoEngines.register({ engine: "probe" });
+  const list = await ctx.services.get(timersV1).list();
+  for (const timer of list.timers) void timer;
+}
+`);
+  const run = await dryRun(dir, { seconds: 0 });
+  assert.equal(run.state, "running", run.error ?? "");
 });
 
 test("a real dry run stops and records the probe's file read, connection and program", { skip: !process.allowedNodeEnvironmentFlags.has("--permission-audit") && "this Node is too old for the permission channels" }, async () => {

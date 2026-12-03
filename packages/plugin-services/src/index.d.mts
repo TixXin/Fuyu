@@ -17,6 +17,7 @@ export * from "./services/pluginWindows.mjs";
 export * from "./services/reminders.mjs";
 export * from "./services/screenshotActions.mjs";
 export * from "./services/search.mjs";
+export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
 export * from "./services/textActions.mjs";
 export * from "./services/timers.mjs";
@@ -48,3 +49,4 @@ export declare const SERVICES: readonly [
   "todos/v1",
   "translator/v1",
 ];
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";

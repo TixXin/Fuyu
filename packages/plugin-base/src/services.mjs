@@ -1,6 +1,6 @@
-import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "./protocol.mjs";
+import { EXPERIMENTAL_SERVICES, SERVICE_NAME, SERVICE_TIMEOUT_MS } from "./protocol.mjs";
 
-export { SERVICE_NAME };
+export { EXPERIMENTAL_SERVICES, SERVICE_NAME };
 export const MEMBER_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 export const RESERVED_MEMBERS = Object.freeze(["on", "then", "catch", "finally", "constructor", "toJSON", "toString", "valueOf"]);
 export const DEFAULT_TIMEOUT_MS = SERVICE_TIMEOUT_MS;

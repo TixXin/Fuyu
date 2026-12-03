@@ -38,6 +38,20 @@ export type ClipboardText = { id: string, text: string, truncated: boolean, copi
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
 
+export type ContextApp = { name: string, id: string | null, };
+
+export type ContextDisplays = { count: number, primary: ContextPrimary | null, };
+
+export type ContextIdle = { idle: boolean, seconds: number, };
+
+export type ContextNetwork = { online: boolean, kind: string | null, metered: boolean | null, };
+
+export type ContextPower = { onBattery: boolean | null, percent: number | null, saver: boolean | null, };
+
+export type ContextPrimary = { width: number, height: number, scale: number, };
+
+export type ContextSnapshot = { app: ContextApp | null, idle: ContextIdle, locked: boolean | null, power: ContextPower, network: ContextNetwork, displays: ContextDisplays, };
+
 export type EngineSecret = { engine: string, hasSecret: boolean, };
 
 export type FileShelfEntry = { missing: boolean, unreachable: boolean, id: string, path: string, name: string, isDir: boolean, size: number, addedAt: number, pinned: boolean, };
@@ -112,6 +126,8 @@ export type RustMethods = {
   "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null }; result: PluginWindowInfo | null };
   "pluginKernel.windowList": { params: { pluginId?: string | null }; result: PluginWindowList };
   "pluginKernel.windowOpen": { params: { spec: PluginWindowOpenSpec }; result: PluginWindowInfo };
+  "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
+  "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "todos.add": { params: { title?: JsonValue | null; date?: JsonValue | null; project?: JsonValue | null; note?: JsonValue | null }; result: JsonValue };
   "todos.days": { params: { from?: JsonValue | null; to?: JsonValue | null }; result: JsonValue };
   "todos.list": { params: { date?: JsonValue | null }; result: JsonValue };
@@ -126,4 +142,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];

@@ -27,8 +27,8 @@ function lazyPlugin(name, app, host) {
   };
 }
 
-const PROVIDER = lazyPlugin("lazy", { provides: ["demo.lazy/v1"], activation: ["service:demo.lazy/v1"] }, `import { defineService } from "@fuyu/plugin-base/services";
-const lazyV1 = defineService("demo.lazy/v1", { methods: { ping: true }, events: {} });
+const PROVIDER = lazyPlugin("lazy", { provides: ["ann.lazy/v1"], activation: ["service:ann.lazy/v1"] }, `import { defineService } from "@fuyu/plugin-base/services";
+const lazyV1 = defineService("ann.lazy/v1", { methods: { ping: true }, events: {} });
 export function apply(ctx) {
   globalThis.lazyApplied = (globalThis.lazyApplied ?? 0) + 1;
   ctx.services.provide(lazyV1, { ping: () => "pong" });
@@ -52,19 +52,19 @@ test("a plugin that waits for a service stays unloaded until someone calls it, t
   const started = await host(PROVIDER, ["lazy"]);
   const before = stateOf(started, "@ann/lazy");
   assert.equal(before.state, "dormant");
-  assert.deepEqual(before.blocked, { by: "activation", conditions: ["service:demo.lazy/v1"] });
+  assert.deepEqual(before.blocked, { by: "activation", conditions: ["service:ann.lazy/v1"] });
   assert.equal(globalThis.lazyApplied, 0, "its host code is not even imported");
-  assert.equal(await started.serviceHub.invoke("demo.lazy/v1", "ping", null, { plugin: "someone" }), "pong");
+  assert.equal(await started.serviceHub.invoke("ann.lazy/v1", "ping", null, { plugin: "someone" }), "pong");
   assert.equal(globalThis.lazyApplied, 1);
   const after = stateOf(started, "@ann/lazy");
   assert.equal(after.state, "running");
-  assert.equal(after.activatedBy, "service:demo.lazy/v1");
-  assert.equal(await started.serviceHub.invoke("demo.lazy/v1", "ping", null, { plugin: "someone" }), "pong");
+  assert.equal(after.activatedBy, "service:ann.lazy/v1");
+  assert.equal(await started.serviceHub.invoke("ann.lazy/v1", "ping", null, { plugin: "someone" }), "pong");
   assert.equal(globalThis.lazyApplied, 1, "a second call does not start it again");
 });
 
 test("a plugin that injects the service wakes its provider", async () => {
-  const consumer = lazyPlugin("needs", { inject: { required: ["demo.lazy/v1"] } }, `export const inject = ["demo.lazy/v1"];
+  const consumer = lazyPlugin("needs", { inject: { required: ["ann.lazy/v1"] } }, `export const inject = ["ann.lazy/v1"];
 export function apply() {
   globalThis.needsApplied = true;
 }
@@ -116,7 +116,7 @@ test("a scheduled plugin starts once its time comes", async () => {
 
 test("a plugin without conditions, or with startup, starts with the host as before", async () => {
   const plain = lazyPlugin("plain", {}, "export function apply() {}\n");
-  const eager = lazyPlugin("eager", { provides: ["demo.lazy/v1"], activation: ["startup", "service:demo.lazy/v1"] }, "export function apply() {}\n");
+  const eager = lazyPlugin("eager", { provides: ["ann.lazy/v1"], activation: ["startup", "service:ann.lazy/v1"] }, "export function apply() {}\n");
   const started = await host({ ...plain, ...eager }, ["plain", "eager"]);
   assert.equal(stateOf(started, "@ann/plain").state, "running");
   assert.equal(stateOf(started, "@ann/eager").state, "running");

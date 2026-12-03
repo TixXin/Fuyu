@@ -14,7 +14,9 @@ mod node_status;
 pub(crate) mod package_open;
 pub(crate) mod plugin_windows;
 pub(crate) mod protocol;
+pub(crate) mod restricted;
 mod safe_mode;
+mod system_context;
 mod secrets;
 mod v2_builtins;
 pub(crate) mod v2_migration;
@@ -195,6 +197,8 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
         env!("CARGO_PKG_VERSION").into(),
         "--watch".into(),
     ]);
+    args.push("--tier".into());
+    args.push("main".into());
     if let Some(locale) = &mode.locale {
         args.push("--locale".into());
         args.push(locale.into());
@@ -491,10 +495,13 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             }
         }
     };
+    restricted::configure(restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) });
     let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), |event| {
         protocol::observe(&event);
+        restricted::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
+            system_context::stop();
         }
         track(&event);
         report(event);
@@ -515,6 +522,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let _ = APP.set(app.clone());
     keybindings::init(app);
     plugin_windows::init(app);
+    system_context::init(app);
     if !switched_on() {
         return Ok(());
     }
@@ -655,6 +663,7 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::retry_plugin_host_node,
             crate::plugin_kernel::builtins::get_builtin_plugins,
             crate::plugin_kernel::builtins::set_builtin_plugin_enabled,
+            crate::plugin_kernel::restricted::set_plugin_trusted,
             crate::plugin_kernel::builtins::set_builtin_plugin_config,
             crate::plugin_kernel::v2_migration::get_v2_plugin_migration,
             crate::plugin_kernel::v2_migration::dismiss_v2_plugin_migration,
@@ -682,6 +691,7 @@ pub(crate) fn shutdown() {
     if let Some((_, condvar)) = SUPERVISOR.get() {
         condvar.notify_all();
     }
+    restricted::stop();
     let supervisor = supervisor_slot().and_then(|slot| slot.lock().ok()?.take());
     if let Some(supervisor) = supervisor {
         supervisor.stop();

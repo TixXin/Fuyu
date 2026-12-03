@@ -12,6 +12,7 @@ import type { InstalledEntry } from "./pluginEntries";
 import { marketClient } from "./pluginMarketActions";
 import type { PluginDetailTab } from "./pluginPageHandoff";
 import { PluginWhereLine } from "./PluginPlaceTags";
+import { PluginTrustNote } from "./PluginTrustNote";
 import { versionStanding } from "./pluginReach";
 import { detailText } from "./pluginServiceStatus";
 import "./PluginDetailModal.css";
@@ -106,6 +107,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               <span className="plugin-dialog__title">{entry.title}</span>
               {entry.source === "official" ? <OfficialMark /> : null}
               {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
+              {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
             </div>
             <span className="plugin-dialog__sub">
               {[fromDisk ? null : entry.publisher, version?.text, fromDisk ? text.sources[entry.source] : null, status.label ? text.labels[status.label] : text.running].filter(Boolean).join(" · ")}
@@ -132,6 +134,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               {status.note ? <PluginRowNote note={status.note} onAction={onAction} full /> : null}
               {entry.description ? <p className="plugin-dialog__desc">{entry.description}</p> : null}
               <PluginWhereLine entry={entry} stale={stale} onOpenSettings={() => setTab("settings")} />
+              {entry.source === "manual" ? <PluginTrustNote entry={entry} stale={stale} /> : null}
               <PluginNoticeSwitch entry={entry} />
               <div className="plugin-facts">
                 {facts.map(([label, value]) => (

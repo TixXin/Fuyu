@@ -127,10 +127,10 @@ test("check rejects unknown slot names, allows experimental slots in dev mode, a
 test("check validates service names in provides, replaces and inject while allowing custom versioned services and seams", async () => {
   const validCustom = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.fuyu.provides = ["weather/v1", "weather.forecast/v2"];
+      pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
-        required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "weather/v1"],
+        required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "someone.weather/v1"],
         optional: ["reminders/v1", "clipboard.actions", "locale", "activities", "mcp"],
       };
     });
@@ -157,6 +157,19 @@ test("check validates service names in provides, replaces and inject while allow
     "fuyu.inject.required[1]",
     "fuyu.inject.optional[0]",
   ]);
+
+  const otherScope = copyFixture("hello", (root) => {
+    editJson(join(root, "package.json"), (pkg) => {
+      pkg.fuyu.provides = ["weather/v1", "lyrics/v1", "someone.weather/v1"];
+      pkg.fuyu.replaces = ["lyrics/v1"];
+    });
+  });
+  const scopeResult = await check(otherScope);
+  assert.equal(scopeResult.ok, false);
+  const scopeErrors = scopeResult.errors.filter((issue) => issue.code === "service-scope");
+  assert.deepEqual(scopeErrors.map((issue) => issue.path), ["fuyu.provides[0]"]);
+  assert.match(scopeErrors[0].message, /someone\.<name>\/v1/);
+  assert.deepEqual(scopeResult.errors.filter((issue) => issue.code === "service-name"), []);
 });
 
 test("review prints Markdown or JSON and exits 1 only on red", async () => {
@@ -230,4 +243,24 @@ test("check requires experimental windows/v1 for plugin-window.view/v1 slot and 
   assert.equal(marketJson.ok, false);
   assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.slots[0]" && issue.code === "experimental"));
   assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.inject.required[0]" && issue.code === "experimental"));
+});
+
+test("check requires an experimental service such as system-context/v1 to be listed in fuyu.experimental, and refuses it under --market", async () => {
+  const declare = (experimental) => copyFixture("hello", (root) => {
+    editJson(join(root, "package.json"), (pkg) => {
+      pkg.fuyu.inject = { optional: ["system-context/v1"] };
+      if (experimental) pkg.fuyu.experimental = experimental;
+    });
+  });
+  const missing = await check(declare(null));
+  assert.equal(missing.ok, false);
+  assert.ok(missing.errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
+
+  const listed = declare(["system-context/v1"]);
+  const devRes = await check(listed);
+  assert.equal(devRes.ok, true, JSON.stringify(devRes.errors));
+
+  const marketOut = capture(listed);
+  assert.equal(await run(["check", "--market", "--json"], marketOut.io), 1);
+  assert.ok(JSON.parse(marketOut.stdout()).errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
 });

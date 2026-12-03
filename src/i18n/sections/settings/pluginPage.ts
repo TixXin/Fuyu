@@ -33,7 +33,7 @@ export type SettingsPluginPageText = {
   loading: string;
   footnote: { before: string; link: string; after: string };
   empty: { title: string; body: string; popular: string; install: string };
-  badges: { unreviewed: string; setup: string };
+  badges: { unreviewed: string; setup: string; restricted: string };
   setup: {
     note: (hint: string | null) => string;
     go: string;
@@ -227,6 +227,16 @@ export type SettingsPluginPageText = {
       dropped: (count: number) => string;
       note: string;
       freshSince: (version: string) => string;
+      blocked: string;
+    };
+    trust: {
+      restrictedNote: string;
+      trustedNote: string;
+      trust: string;
+      untrust: string;
+      confirmNote: string;
+      confirm: string;
+      cancel: string;
     };
     viewInMarket: string;
     uninstall: string;
@@ -299,7 +309,7 @@ export const zhCN: SettingsPluginPageText = {
     popular: "大家都在装",
     install: "安装",
   },
-  badges: { unreviewed: "未经审核", setup: "待设置" },
+  badges: { unreviewed: "未经审核", setup: "待设置", restricted: "受限运行" },
   setup: {
     note: (hint) => (hint ? `还差一步：${hint}` : "还差一步：设置好才能用"),
     go: "去设置",
@@ -519,6 +529,16 @@ export const zhCN: SettingsPluginPageText = {
       dropped: (count) => `另有 ${count} 条没有记下`,
       note: "这是插件运行时被看到做过的事，只记不拦，不代表它只会做这些。",
       freshSince: (version) => `标「新」的是 ${version} 时没有出现过的。`,
+      blocked: "它在受限的插件进程里运行，这里列出的文件和程序都被拦下了，没有真的读写或运行。",
+    },
+    trust: {
+      restrictedNote: "这个插件是手动安装的，没有经过市场审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
+      trustedNote: "你信任了这个插件：它和浮屿同权运行，能读写你的文件、运行程序。它没有经过市场审核。",
+      trust: "信任它",
+      untrust: "取消信任，放回受限运行",
+      confirmNote: "信任以后它和浮屿同权：能读写你的文件、运行程序、用你保存的密钥。它没有经过浮屿市场的审核，只在你确认来源可靠时信任。",
+      confirm: "确认信任",
+      cancel: "取消",
     },
     viewInMarket: "在市场查看",
     uninstall: "卸载",
@@ -591,7 +611,7 @@ export const en: SettingsPluginPageText = {
     popular: "Popular",
     install: "Install",
   },
-  badges: { unreviewed: "Unreviewed", setup: "Needs setup" },
+  badges: { unreviewed: "Unreviewed", setup: "Needs setup", restricted: "Restricted" },
   setup: {
     note: (hint) => (hint ? `One more step: ${hint}` : "One more step: it needs setting up before it works"),
     go: "Set up",
@@ -811,6 +831,16 @@ export const en: SettingsPluginPageText = {
       dropped: (count) => `${count} more not recorded`,
       note: "What the plugin was seen doing while it ran. It is recorded, not blocked, and it is not a promise of everything the plugin may do.",
       freshSince: (version) => `"New" marks what was not seen in ${version}.`,
+      blocked: "It runs in the restricted plugin process, so the files and programs listed here were blocked, not actually used.",
+    },
+    trust: {
+      restrictedNote: "This plugin was installed by hand and not reviewed by the market, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
+      trustedNote: "You trust this plugin: it runs with the same rights as Fuyu and can read and write your files and run programs. It was not reviewed by the market.",
+      trust: "Trust it",
+      untrust: "Stop trusting it, run it restricted",
+      confirmNote: "Once trusted it has the same rights as Fuyu: it can read and write your files, run programs and use your saved secrets. The Fuyu market has not reviewed it; trust it only if you trust where it came from.",
+      confirm: "Trust it",
+      cancel: "Cancel",
     },
     viewInMarket: "View in market",
     uninstall: "Uninstall",

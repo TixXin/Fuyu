@@ -7,6 +7,8 @@ pub(crate) use config::{configs, format_scalar, set_config, valid_key};
 
 const DISABLED: &str = "disabled";
 const ID: &str = "id";
+const SOURCE: &str = "source";
+const TRUSTED: &str = "trusted";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Shape {
@@ -218,6 +220,37 @@ pub(crate) fn set_disabled(text: &str, id: &str, disabled: bool) -> Result<Strin
             Ok(joined)
         }
     }
+}
+
+pub(crate) fn set_trusted(text: &str, id: &str, trusted: bool) -> Result<String, String> {
+    if shape(text) != Shape::Block {
+        return Err(format!("plugins.yml has no entry for {id}"));
+    }
+    let eol = newline(text);
+    let rows = lines(text);
+    let Some(item) = items(&rows).into_iter().find(|item| item.id() == Some(id)) else {
+        return Err(format!("plugins.yml has no entry for {id}"));
+    };
+    if item.get(SOURCE).map(|(_, _, value)| value.as_str()) != Some("manual") {
+        return Err(format!("{id} was not installed by hand, so it already runs in the main plugin host"));
+    }
+    let mut out: Vec<(String, String)> = rows.iter().map(|line| (line.text.to_owned(), line.ending.to_owned())).collect();
+    match (item.get(TRUSTED), trusted) {
+        (Some((_, _, value)), true) if truthy(value) => return Ok(text.to_owned()),
+        (None, false) => return Ok(text.to_owned()),
+        (Some((_, row, _)), true) => out[*row].0 = format!("{}{TRUSTED}: true", if *row == item.start { "- " } else { "  " }),
+        (Some((_, row, _)), false) if *row == item.start => out[*row].0 = format!("- {TRUSTED}: false"),
+        (Some((_, row, _)), false) => {
+            out.remove(*row);
+        }
+        (None, true) => {
+            if out[item.end].1.is_empty() {
+                out[item.end].1 = eol.to_owned();
+            }
+            out.insert(item.end + 1, (format!("  {TRUSTED}: true"), eol.to_owned()));
+        }
+    }
+    Ok(join(&out))
 }
 
 #[cfg(test)]

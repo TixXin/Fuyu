@@ -1,0 +1,93 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const HOST = fileURLToPath(new URL("../src/host/main.mjs", import.meta.url));
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
+const WINDOWS = process.platform === "win32";
+const { values } = parseArgs({ options: { plugins: { type: "string", default: "1" }, rounds: { type: "string", default: "3" }, idle: { type: "string", default: "10" } } });
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+
+function memoryOf(pid) {
+  if (WINDOWS) {
+    const script = `(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=${pid}").WorkingSetPrivate`;
+    return Number(execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim());
+  }
+  const text = execFileSync("footprint", ["-p", String(pid)], { encoding: "utf8" });
+  const match = /Footprint:\s*([\d.]+)\s*(KB|MB|GB)/i.exec(text);
+  return Math.round(Number(match[1]) * { KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }[match[2].toUpperCase()]);
+}
+
+function workspace(count) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-restricted-bench-")));
+  const ids = [];
+  for (let index = 0; index < count; index += 1) {
+    const id = `@bench/hand${index}`;
+    const root = join(dir, "packages", "@bench", `hand${index}`);
+    mkdirSync(root, { recursive: true });
+    mkdirSync(join(dir, "data", "@bench", `hand${index}`), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: id, version: "1.0.0", type: "module", license: "MIT", repository: "github:bench/plugins", engines: { fuyu: ">=0.1.0" }, fuyu: { manifest: 1, displayName: { "zh-CN": id, en: id }, description: { "zh-CN": "测量用", en: "For measuring" }, icon: "icon.png", categories: ["utilities"], host: "host.mjs" } }));
+    writeFileSync(join(root, "host.mjs"), "export function apply(ctx) {\n  ctx.setInterval(() => {}, 60_000);\n}\n");
+    ids.push(id);
+  }
+  writeFileSync(join(dir, "plugins.yml"), ids.map((id) => `- id: "${id}"\n  source: manual\n`).join(""));
+  return { dir, ids };
+}
+
+function start(args, env = {}) {
+  const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...env, ...(WINDOWS ? { UV_THREADPOOL_SIZE: "2" } : {}) } });
+  const lines = createInterface({ input: child.stdout });
+  const ready = new Promise((resolve, reject) => {
+    lines.on("line", (line) => {
+      const message = JSON.parse(line);
+      if (message.method === "ready") resolve(message.params);
+      if (message.id === 1) child.emit("answer", message.result);
+    });
+    child.once("exit", (code) => reject(new Error(`the host exited with ${code}`)));
+  });
+  return { child, ready };
+}
+
+async function round(dir, ids) {
+  const main = start(["--disallow-code-generation-from-strings", HOST, "--dir", dir, "--tier", "main"]);
+  await main.ready;
+  const peer = await new Promise((resolve) => {
+    main.child.once("answer", resolve);
+    main.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "peer.issue" })}\n`);
+  });
+  const ancestors = [];
+  for (let at = dir; ; at = dirname(at)) {
+    ancestors.push(join(at, "package.json"));
+    if (dirname(at) === at) break;
+  }
+  const node = Number(process.versions.node.split(".")[0]);
+  const flags = ["--disallow-code-generation-from-strings", "--max-semi-space-size=2", "--max-old-space-size=96", "--permission", `--allow-fs-read=${REPO}`, `--allow-fs-read=${join(dir, "plugins.yml")}`, ...ids.flatMap((id) => [`--allow-fs-read=${join(dir, "packages", ...id.split("/"))}`, `--allow-fs-read=${join(dir, "data", ...id.split("/"))}`, `--allow-fs-write=${join(dir, "data", ...id.split("/"))}`]), ...ancestors.map((file) => `--allow-fs-read=${file}`), ...(node >= 25 ? ["--allow-net"] : [])];
+  const restricted = start([...flags, HOST, "--dir", dir, "--tier", "restricted", "--peer-port", String(peer.port)], { FUYU_PLUGIN_PEER_TOKEN: peer.token });
+  const up = await restricted.ready;
+  await sleep(Number(values.idle) * 1000);
+  const samples = [];
+  for (let i = 0; i < 5; i += 1) {
+    samples.push(memoryOf(restricted.child.pid));
+    await sleep(1000);
+  }
+  restricted.child.kill();
+  main.child.kill();
+  await sleep(300);
+  return { running: up.plugins.filter((plugin) => plugin.state === "running").length, bytes: median(samples) };
+}
+
+const { dir, ids } = workspace(Number(values.plugins));
+const results = [];
+try {
+  for (let i = 0; i < Number(values.rounds); i += 1) results.push(await round(dir, ids));
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+const mb = (bytes) => Math.round((bytes / 1024 ** 2) * 10) / 10;
+process.stdout.write(`${JSON.stringify({ node: process.versions.node, platform: process.platform, plugins: ids.length, running: results.map((result) => result.running), measure: WINDOWS ? "private-working-set" : "phys-footprint", mb: results.map((result) => mb(result.bytes)), medianMB: mb(median(results.map((result) => result.bytes))) })}\n`);

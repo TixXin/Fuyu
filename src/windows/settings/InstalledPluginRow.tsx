@@ -195,6 +195,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
           <button className="plugin-row__name" type="button" title={entry.title} onClick={() => onOpen()}>{entry.title}</button>
           {entry.source === "official" ? <OfficialMark /> : null}
           {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
+              {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
           {entry.setup ? <button className="plugin-badge plugin-badge--setup" type="button" data-badge="setup" title={text.setup.badgeTitle} onClick={() => onOpen("settings")}>{text.badges.setup}</button> : null}
           {version ? <span className={`plugin-row__version${version.strong ? " plugin-row__version--strong" : ""}`} title={version.text}>{version.text}</span> : null}
           {status.label ? <span className={`plugin-row__state${labelTone}`}>· {text.labels[status.label]}</span> : null}

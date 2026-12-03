@@ -83,6 +83,7 @@ export const PAGES = [
   "agent-remote.html",
   "ssh-tunnel.html",
   "tucked-hover.html",
+  "island-hover-preview.html",
   "update-reminder.html?test=1",
   "window-crash.html",
   "version-history.html",

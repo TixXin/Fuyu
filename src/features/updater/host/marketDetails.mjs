@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { PACKAGES_SUBDIR } from "../../../../packages/plugin-cli/src/installer.mjs";
 import { compareVersions, selectVersions } from "../../../../packages/plugin-market/src/index.mjs";
 import { docHashes, fetchFirstRemoteDoc } from "./marketDocs.mjs";
+import { tryEntryOf } from "./marketTry.mjs";
 import { createMarketDownloader } from "./marketSources.mjs";
 import { isObject, marketError, readState, readVerifiedCachedIndex } from "./marketStore.mjs";
 
@@ -323,6 +324,7 @@ export async function getMarketPluginDetails(params, context) {
     readme,
     changelog,
     screenshots: resolveScreenshots({ versionEntry: latestEntry, entryManifest, localFuyu, rawBase }),
+    try: official && tryEntryOf(latestEntry) !== null,
     commands: normalizeCommands(entryManifest?.commands ?? localFuyu?.commands),
     slots: normalizeStringArray(entryManifest?.slots ?? localFuyu?.slots),
     provides: normalizeStringArray(entryManifest?.provides ?? localFuyu?.provides),

@@ -153,6 +153,7 @@ export type ErrorCode =
   | "pluginsV3.builtinUnknown"
   | "pluginsV3.builtinEssential"
   | "pluginsV3.builtinSave"
+  | "pluginsV3.trust"
   | "pluginsV3.builtinConfigKey"
   | "pluginsV3.builtinConfigValue"
   | "pluginsV3.builtinConfigSave"
@@ -594,6 +595,7 @@ export const zhCN: ErrorsText = {
     "pluginsV3.builtinUnknown": ({ id }) => `没有叫 ${id} 的内置插件。`,
     "pluginsV3.builtinEssential": ({ id }) => `${id} 是浮屿必需的，不能关掉。`,
     "pluginsV3.builtinSave": ({ id }) => `没能保存 ${id} 的开关。`,
+    "pluginsV3.trust": ({ id }) => `没能改 ${id} 的信任设置。`,
     "pluginsV3.builtinConfigKey": ({ id, key }) => `${key} 不能用作 ${id} 的设置名。`,
     "pluginsV3.builtinConfigValue": ({ id, key }) => `${id} 的设置 ${key} 只能是开关、数字或文字。`,
     "pluginsV3.builtinConfigSave": ({ id }) => `没能保存 ${id} 的设置。`,
@@ -1032,6 +1034,7 @@ export const en: ErrorsText = {
     "pluginsV3.builtinUnknown": ({ id }) => `There is no built-in plugin ${id}.`,
     "pluginsV3.builtinEssential": ({ id }) => `${id} is essential to Fuyu and cannot be switched off.`,
     "pluginsV3.builtinSave": ({ id }) => `Could not save the switch for ${id}.`,
+    "pluginsV3.trust": ({ id }) => `Could not change whether ${id} is trusted.`,
     "pluginsV3.builtinConfigKey": ({ id, key }) => `${key} cannot be a setting of ${id}.`,
     "pluginsV3.builtinConfigValue": ({ id, key }) => `The setting ${key} of ${id} must be on or off, a number or text.`,
     "pluginsV3.builtinConfigSave": ({ id }) => `Could not save the settings of ${id}.`,

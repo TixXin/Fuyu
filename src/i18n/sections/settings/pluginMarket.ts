@@ -79,6 +79,7 @@ export type SettingsPluginMarketText = {
     viewer: { label: string; prev: string; next: string; close: string; position: (index: number, total: number) => string };
     platforms: Record<string, string>;
     close: string;
+    try: { open: string; openTitle: string; title: string; loading: string; none: string; close: string; note: string; theme: { dark: string; light: string }; frameTitle: (name: string) => string };
   };
   capabilities: {
     heading: string;
@@ -279,6 +280,17 @@ export const zhCN: SettingsPluginMarketText = {
     viewer: { label: "截图", prev: "上一张", next: "下一张", close: "关闭", position: (index, total) => `${index} / ${total}` },
     platforms: { win32: "Windows", darwin: "macOS", linux: "Linux" },
     close: "关闭",
+    try: {
+      open: "试用",
+      openTitle: "不安装，用示例数据点开它的岛上页面",
+      title: "试用 · 示例数据",
+      loading: "正在下载试用包…",
+      none: "这个版本没有试用包。",
+      close: "关闭试用",
+      note: "这是插件的岛上页面在示例数据上运行，和装上后的样子可能有出入。试用页不联网，碰不到你的数据和浮屿的设置；点了示例没接住的操作会提示一句。",
+      theme: { dark: "深色", light: "浅色" },
+      frameTitle: (name) => `试用 ${name}`,
+    },
   },
   capabilities: {
     heading: "它会做什么",
@@ -486,6 +498,17 @@ export const en: SettingsPluginMarketText = {
     viewer: { label: "Screenshot", prev: "Previous", next: "Next", close: "Close", position: (index, total) => `${index} / ${total}` },
     platforms: { win32: "Windows", darwin: "macOS", linux: "Linux" },
     close: "Close",
+    try: {
+      open: "Try",
+      openTitle: "Open its island page on sample data, without installing it",
+      title: "Try · sample data",
+      loading: "Downloading the try package…",
+      none: "This version has no try package.",
+      close: "Close the try",
+      note: "This is the plugin's island page running on sample data; once installed it may look a little different. The try page has no network access and cannot reach your data or Fuyu's settings; a click the sample does not answer shows a note.",
+      theme: { dark: "Dark", light: "Light" },
+      frameTitle: (name) => `Try ${name}`,
+    },
   },
   capabilities: {
     heading: "What it does",

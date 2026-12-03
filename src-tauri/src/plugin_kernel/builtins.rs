@@ -283,7 +283,7 @@ pub(crate) fn read_config(file: &Path) -> BTreeMap<String, Map<String, Value>> {
     builtins_file::configs(&read_text(file))
 }
 
-fn rewrite(file: &Path, failed: impl Fn(String) -> UserError, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), UserError> {
+pub(super) fn rewrite(file: &Path, failed: impl Fn(String) -> UserError, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), UserError> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),

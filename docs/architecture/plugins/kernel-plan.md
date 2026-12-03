@@ -1,6 +1,6 @@
 # 插件内核这条线（E88.3）：分步计划
 
-> 2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。按五项拆成 E88.3.1–E88.3.5，前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
+> 2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。原来五项拆成 E88.3.1–E88.3.5，用户后来加的三项是 E88.3.6–E88.3.8（先后见「新加的三项插件接口」）；前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
 
 ## 核实过的现状
 
@@ -35,6 +35,15 @@
 6. **测试**：两个插件互调服务时归属对；全局 `fetch`、`node:http`、`node:net` 三种联网都记到；有权限模型和没有时各一组；写盘、读回、只留两个版本；杀掉宿主后重启，记录还在（最多丢最后 30 秒）；Rust 的启动参数测试。
 
 公共定义：插件状态里加 `access`（宿主到窗口的协议），内核内部用，不改清单、服务和插槽，所以不用先告诉作者侧；`plugin-review` 的报告格式加一节，`docs/plugins/review.md` 归作者侧，改之前和 `plugin-authors` 说一声。
+
+### 市场插件试跑（2026-12-03，fuyu-plugins#59 合不合的依据）
+
+用户要求 #59 先试跑：拿 `index.v3.json` 里 21 个插件的最新版（16 个 `@fuyu/*`、`@shenglin1001` 的 battery / mcp-keeper / squeue / timesync、`@pdone/fuyu-freecontrol`），下载发布的 `.fuyu`、核对 SHA-256、解开，在 Mac（Node 26.12.0）上各跑一次试运行（3 秒），按阈值归档。
+
+- **没有会变红的**：全部是和浮屿一起启动的插件，`apply` 0.35–6 ms；只有 `@fuyu/github-issues` 在 26–34 ms 之间来回（五次 25.7–27.6，两次 31.8、33.9），贴着 30 ms 的黄线，离 100 ms 的红线很远。CI 机器更慢时它更新时会是黄档。
+- **没有连没声明地址的**：联网的 github-issues、stock、weather 连的都在 `fuyu.network` 里。
+- **会出现在访问记录里的**（只在新版本比上一版新出现时才标黄，同样的访问不会每次都黄）：launcher 读应用文件夹（`/Applications` 等）、freecontrol 读自家应用的配置、mcp-keeper 读 `~/.claude.json`；system-monitor 跑 `vm_stat` / `ioreg` / `netstat`，squeue 跑 `reg.exe`、timesync 跑 PowerShell（在 Mac 上是被拦下的尝试）。这些都是它们的本职，审核时一眼能认。
+- **试运行自己的缺口，已修**：钉的工具（`6198133c`）下 ecdict、image-host 一直「等待」（它们 `inject` 内置插件提供的扩展点 `translator.engines`、`screenshot.actions`，试运行没替身），pomodoro 因为替身服务回 `null` 在 `apply` 里出错。这三个每次更新都会白白多一条「试运行时插件没有跑起来」的黄档。修法：替身服务回一个怎么用都不出错的空值，`inject` 等不到的名字也给替身（连同内置插件那种驼峰的访问器）；修完 21 个全部跑起来。这个修复要等它合进 `main` 再把 #59 的工具钉到新提交。
 
 ## E88.3.2 按需加载
 
@@ -84,10 +93,10 @@
 
 **分几步提交**：
 
-1. 宿主：`--tier` 过滤、主宿主里受限条目的拦法和状态合并、连线协议（两个宿主在同一个测试进程里对连），服务转发、`plugin.call` / 命令反向转发；受限宿主里不给的能力报明确的错。
-2. Rust：第二个 `Supervisor`、参数、令牌交接、按名单启停、`set_plugin_trusted`；参数和启停判断有单元测试。
-3. 设置窗口：标记、说明、被拦下的操作、「信任它」；中英文、回归页。
-4. 两个系统量内存，写进 measurements.md；真岛验收清单。
+1. 宿主（`host/peer.mjs`，已做）：`--tier` 过滤、主宿主里受限条目的拦法和状态合并、连线协议，服务转发、`plugin.call` / 命令 / 访问记录反向转发；受限宿主里不给的能力报错误码 `restricted`。受限宿主连不上主宿主或连线断了就退出，由 Rust 重启（主宿主重启后令牌和端口都变，重连没有意义）；测试是两个真的宿主进程（`packages/plugin-base/test/peer.test.mjs`）。
+2. Rust（`plugin_kernel/restricted.rs`，已做）：主宿主带 `--tier main` 启动；主宿主 `ready` 和通知 `restricted` 报名单，Rust 在另一线程里停掉旧的受限宿主、先建好每个插件的数据目录、向主宿主要 `peer.issue`、再起第二个 `Supervisor`（令牌放环境变量 `FUYU_PLUGIN_PEER_TOKEN`，堆上限 96 MB）；主宿主停下或换代时一起停。允许读的除了宿主代码、`plugins.yml`、插件的包和数据目录，还有数据目录各级上级的 `package.json`（Cordis 加载器会往上找它，不给就整个加载失败）。`--allow-net` 只在 Node 25 起才有、才给；更早的 Node 的权限模型本来就不管联网。参数和名单解析有单元测试。
+3. 设置窗口（已做）：行和详情的「受限运行」标记、详情概览里的说明和「信任它」（先确认）/「取消信任」、访问记录里注明文件和程序都被拦下了；中英文、回归页 `plugin-detail-settings`。
+4. 两个系统量内存（已做，见 [measurements.md](v3-progress/measurements.md)「受限宿主」：Mac 32 / 33 MB，Windows 29.5 / 33.1 MB，1 / 10 个插件，都在 40 MB 以内）；真岛验收清单记在 E88.3.3 的任务里。
 
 ## E88.3.4 能力补缺
 
@@ -97,6 +106,14 @@
 2. **托盘菜单插槽**：`tray-menu.card/v1`，在 `tray-menu` 窗口的卡片列表里加插件的卡片，排序和开关跟内置卡片走同一套偏好。
 3. **右键菜单插槽**：先查岛上和各页面现有的右键菜单有哪些、哪一个值得开放，再定插槽名；可能只开放岛屿本身的右键菜单。
 4. **第三方插件互相提供服务**：服务名加作用域前缀（例如 `@作者/插件` 提供 `作者.名字/v1`），不能用内置服务的名字；消费方在 `requires` 里声明提供方和版本范围，宿主按 `requires` 判断缺依赖（插件页显示「缺 @a/b ^1.2」），提供方版本不在范围里时不启动消费方；服务定义是纯数据，消费方自己用 `defineService` 写一份同名的，宿主比对方法和事件，对不上时报错；提供方停用时消费方转成「等待」。
+6. **可注入名单（已做）**：`@fuyu/plugin-base/protocol` 导出 `CTX_MEMBERS`（宿主加到 `ctx` 上的 10 个成员）、`EXTENSION_POINTS`（内置插件提供的 8 个扩展点）和两者合起来的 `INJECTABLE`；`packages/plugin-base/test/protocol.test.mjs` 对着宿主源码查 `CTX_MEMBERS`，`tests/unit/plugin-extension-points.test.mjs` 查每个扩展点有内置插件在宿主代码里用、在 services-and-slots.md 的扩展点表里有。`plugin-cli check` 改成引用 `INJECTABLE` 由作者侧做。
+**第 4 项的做法（2026-12-03 定，按推荐先做，可改）**：查过 21 个上架插件，没有一个提供或依赖服务，新规则不会弄坏谁。
+
+- **名字**：第三方插件（含开发插件）提供的服务名必须以自己包名的 scope 开头：`@ann/weather` 只能提供 `ann.<名字>/v<N>`（`ann.weather/v1`、`ann.weather.alerts/v1`）。替换内置服务照旧只能经 `replaces`。清单的 `fuyu.provides` 和运行时的 `ctx.services.provide` 都查，错误码 `service-scope`；包名不带 scope 的不能提供服务。
+- **依赖**：清单的 `fuyu.requires`（`{ "@ann/weather": "^1.2" }`）原来只在市场安装时用，宿主加载时也查：提供方没装、关着、被拒或版本不在范围里，消费方不启动，状态 `waiting`，`blocked: { by: "requires", missing: [{ id, range, found }] }`（`found` 是装着的版本或 `null`），插件页那一行写「缺 @ann/weather ^1.2」；提供方装上、打开后消费方自己启动。
+- **定义比对**：服务定义是纯数据，消费方用 `defineService` 写一份同名的。调用和订阅时已有 `no-method` / `no-event`；另加：消费方 `get` 时提供方已在、或提供方后来出现时，比一次两边的方法和事件，消费方用到而提供方没有的名字写一条警告（只要求消费方是提供方的子集，提供方多加方法不算不兼容）。
+- **提供方停用**：消费方的调用照旧回 `not-ready`，状态按上面的依赖转 `waiting`。
+
 5. **[v3-services.md](v3-services.md)「还没做的」两项**：窗口来的流式 `progress`、Rust 调服务。先查它们后来有没有被别的任务做掉，做了的更新文档，没做的托盘菜单要用就做。
 
 ## E88.3.5 Cordis 升级
@@ -105,6 +122,37 @@
 2. 按 [vendor/README.md](../../../vendor/README.md)「升级」替换、核对 integrity、重新打本地改动，更新那张表。
 3. `packages/plugin-base` 的测试全跑，保证清单就是用来发现 Cordis 行为变化的。
 4. `tauri-cordis` 要不要跟着发版先问用户。
+
+## 新加的三项插件接口（E88.3.6–E88.3.8）
+
+2026-12-03 用户定加（roadmap.md「E88.3 内核」第 6 项，decisions.md）。三项都先挂成实验接口：插件要在清单的 `experimental` 里写上名字才能用，市场照旧不收带实验接口的版本；至少一个真插件用上、两台机器真岛验过之后再转正（去掉实验标记、进市场）。服务和插槽的定义照旧单独先提交，再告诉会话 `plugin-authors`（它补作者文档、脚手架和 `plugin-cli check`）。
+
+**先后**：E88.3.6 情境事件 → E88.3.4 能力补缺 → E88.3.8 界面组件包 → E88.3.7 账号登录助手 → E88.3.5 Cordis 升级。情境事件改动面小、Rust 有现成底子，先做；能力补缺里有转正和服务互调，和后两项的接口有关，接着做；组件包只在窗口一侧，风险低；登录助手要碰密钥和外部回调，放在接口都定型之后；Cordis 升级改动大（`@cordisjs/fs` 一千多行差异），最后单独做，不和新接口搅在一起。
+
+### E88.3.6 系统情境事件
+
+- 新服务（暂名 `system-context/v1`，实验名同名）：方法 `snapshot()` 拿当前值；事件 `app`（前台应用切换：应用名和应用标识，不带窗口标题）、`idle`（空闲开始 / 结束和空闲秒数）、`lock`（锁屏 / 解锁）、`sleep`（睡眠 / 唤醒）、`power`（接没接电源、电量、省电模式）、`network`（有没有网、类型、按流量计费）、`displays`（显示器数量和主屏变化）。
+- Rust 一侧复用 `device_events` 和 `agent_status` 的窗口焦点，两个平台各一份读法；只在有插件订阅某个事件时才开始监听（订阅数经宿主告诉 Rust），没人订阅时不多花 CPU。
+- 提供方是内置插件（`device-events` 那一套），走 `#[host_service]` 和 Rust 事件。
+- 隐私：前台应用切换等于知道你在用什么，安装确认和访问记录照实列出「读前台应用」；不给窗口标题。
+- 验收：每个事件两个系统各有一次真机触发；没订阅时 CPU 不变；有一个官方插件用上。
+- **做法（已做）**：定义 7d64a3e60；实验服务的名单在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_SERVICES`，内核在 `ctx.services.get` 和窗口里的插件调用、订阅时查清单的 `experimental`，没写报 `experimental-required`。服务提供方的句柄多了 `onInterest`，内置插件 `device-events` 据此调 Rust 的 `systemContext.watch`，Rust（`plugin_kernel/system_context.rs`）只在名单不空时起一个 2 秒一次的线程，变了才经 `systemContext.changed` 推给宿主；第一次看到的值只记不发。网络在线和连接类型是新加的 `platform::network_status`（Windows 用 WinRT 的 `GetInternetConnectionProfile`，Mac 用 `nw_path_monitor`）。v1 的缺口：睡前那一次没有（只靠时间跳变认出醒来），省电模式没读，内置插件 `device-events` 关掉时这个服务也没了。Windows 的连接类型按网卡的 IANA 类型分（6 是有线，别的是 `other`）。Mac 上 `reads_the_real_system`（`#[ignore]`）读到的一次：前台 `Claude.app`、空闲 131 秒、没锁屏、接着电 100%、Wi-Fi 在线不计费（显示器在测试里没有 `AppHandle`，是 0）。
+- **转正前还要做**：实验服务只在开发模式和内置插件里能用，所以现在没有安装确认这一关；转正时安装确认要按 `requires` 写明「能看到前台是哪个应用（只有程序名）」，访问记录现在只记文件、网络、子进程，用了哪些服务不进记录，转正前定要不要补。
+
+### E88.3.7 账号登录助手
+
+- 新服务（暂名 `accounts/v1`）：`signIn({ provider })` 打开系统浏览器走 OAuth 2.0 授权码流程，带 PKCE（S256）和 `state`；`status()`、`signOut()`；令牌到期前自动续期，续不了时发事件 `expired`。
+- **回调走本机回环端口**（`http://127.0.0.1:<随机端口>/callback`，RFC 8252 对桌面应用的建议）：不靠系统注册的 `fuyu://`（开发版不注册、Windows 和 Mac 注册方式不同、别的程序也能抢这个协议），端口只在等回调的几分钟里开着，只收一次。
+- 令牌不回到 JS（方案「密钥不回到 JS」）：换令牌、续期、存凭据管理器都在 Rust；插件经 `secrets/v1` 现有的「带上某个密钥发请求」那条路用它，不读明文。授权页和换令牌的域名必须写在清单的 `network` 里。
+- 先接一两家（Google、GitHub 这类），供应商配置由插件在清单或调用里给出，不在浮屿里写死。
+- 验收：一个真插件在两个系统上登录、断网后续期失败有提示、退出登录后凭据删掉。
+
+### E88.3.8 界面组件包
+
+- 从 `@fuyu/plugin-base/client` 导出（暂定 `@fuyu/plugin-base/client/ui`，插件也能用 `fuyu-plugin/ui`）：按钮、列表行、开关、输入框、空状态、加载中，样式只用插槽的主题变量（`--fuyu-plugin-*`），深色、浅色岛都对，按钮有 `:focus-visible`，动效照 `docs/design/motion.md`。
+- 窗口共享同一份组件（和 React 一样经共享模块给插件），插件不用自己打包。
+- 实验名 `ui/v1`；`plugin-cli check` 查到没声明就用了组件包时报错（E88.2 跟着补）。
+- 验收：回归页覆盖每个组件的深浅色和键盘操作；一个官方插件改用它。
 
 ## 要用户定的事
 

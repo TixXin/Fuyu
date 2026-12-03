@@ -51,3 +51,12 @@ export type SlotName =
   | "settings.runner/v1"
   | "plugin-window.view/v1";
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
+export declare const EXPERIMENTAL_SERVICES: readonly string[];
+/** What a plugin may name in `inject` besides a versioned service: members the plugin host adds to `ctx`. */
+export declare const CTX_MEMBERS: readonly string[];
+/** Extension points the app's built-in plugins provide (`ctx.inject(["search.sources"], ...)`). */
+export declare const EXTENSION_POINTS: readonly string[];
+/** `CTX_MEMBERS` and `EXTENSION_POINTS` together: every name `inject` accepts that is not a service name. */
+export declare const INJECTABLE: readonly string[];
+export declare const PEER_ORIGIN: string;
+export declare const PEER_WINDOW: string;

@@ -11,6 +11,8 @@ export type Trust = { readonly index: readonly PublicKeyEntry[]; readonly revoca
 export type Problem = { readonly path: string; readonly message: string };
 
 export type Asset = { readonly url: string; readonly sha256: string };
+export type TryAsset = Asset & { readonly size: number };
+export type TryPackageEntry = { readonly page: TryAsset; readonly script: TryAsset; readonly style: TryAsset };
 export type Screenshot = Asset & { readonly caption?: Localized };
 
 export type ManifestSummary = {
@@ -47,6 +49,7 @@ export type VersionEntry = {
   readonly icon: Asset;
   readonly screenshots?: readonly Screenshot[];
   readonly docs?: Readonly<Record<string, string>>;
+  readonly try?: TryPackageEntry;
 };
 
 export type Publisher = {
@@ -165,6 +168,8 @@ export declare const PLATFORMS: readonly Platform[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MAX_KEYWORDS: number;
 export declare const MAX_DOCS: number;
+export declare const TRY_FILES: readonly ("page" | "script" | "style")[];
+export declare const MAX_TRY_BYTES: number;
 export declare const DOC_NAME: RegExp;
 export declare const MIN_BUNDLE_PLUGINS: number;
 export declare const MAX_BUNDLE_PLUGINS: number;

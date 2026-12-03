@@ -239,6 +239,7 @@
   "pluginsV3.builtinConfigValue",
   "pluginsV3.builtinEssential",
   "pluginsV3.builtinSave",
+  "pluginsV3.trust",
   "pluginsV3.builtinUnknown",
   "pluginsV3.invalidDismissTarget",
   "pluginsV3.migrationSave",

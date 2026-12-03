@@ -13,6 +13,8 @@ export interface RepositoryRef {
 
 export declare function parsePluginName(name: unknown): PluginName | null;
 export declare function parseRepository(repository: unknown): RepositoryRef | null;
+export declare function serviceScope(pluginName: unknown): string | null;
+export declare function ownsService(pluginName: unknown, service: unknown): boolean;
 export declare function checkPluginName(
   name: string,
   repository: unknown,

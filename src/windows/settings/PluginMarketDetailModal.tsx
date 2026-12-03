@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ExternalLink, LoaderCircle, X } from "lucide-react";
+import { ExternalLink, LoaderCircle, Play, X } from "lucide-react";
 import type { MarketCatalogPlugin, MarketPluginDetails } from "@fuyu/plugin-services";
 import type { PluginMarketDetailTab } from "../../i18n/sections/settings/pluginMarket";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
@@ -10,6 +10,7 @@ import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import { PluginMarketShots } from "./PluginMarketShots";
+import { PluginMarketTry } from "./PluginMarketTry";
 import { isHttpUrl, marketClient, openHttpUrl } from "./pluginMarketActions";
 import { MAX_MARKET_SCREENSHOTS, formatBytes, localized, offeredCandidate } from "./pluginMarketModel";
 
@@ -30,6 +31,7 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
   const [details, setDetails] = useState<MarketPluginDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PluginMarketDetailTab>("readme");
+  const [trying, setTrying] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -86,6 +88,12 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
           <span className="plugin-dialog__sub" title={plugin.name}>{sub}</span>
         </div>
         <div className="plugin-dialog__head-actions">
+          {details?.try && plugin.official ? (
+            <button className="plugin-btn plugin-btn--ghost plugin-btn--sm" type="button" aria-pressed={trying} title={copy.try.openTitle} data-market-try-open onClick={() => setTrying((value) => !value)}>
+              <Play size={12} strokeWidth={2.2} aria-hidden="true" />
+              {copy.try.open}
+            </button>
+          ) : null}
           <span className="market-card__action">
             <PluginMarketCardAction plugin={plugin} {...handlers} />
           </span>
@@ -97,6 +105,7 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
       <div className="plugin-dialog__body">
         {error ? <p className="plugin-callout plugin-callout--bad" role="alert">{error}</p> : null}
         {!details && !error ? <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{copy.loading}</div> : null}
+        {trying && details?.try ? <PluginMarketTry name={plugin.name} title={title} onClose={() => setTrying(false)} /> : null}
         <PluginMarketShots shots={shots} title={title} />
         {details ? (
           <div className="market-detail">

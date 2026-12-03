@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { review } from "@fuyu/plugin-review";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
@@ -7,27 +7,7 @@ import { lintListing } from "./lint.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
-const KNOWN_INJECT = Object.freeze([
-  "activities",
-  "clients",
-  "commands",
-  "config",
-  "http",
-  "island",
-  "locale",
-  "mcp",
-  "settings",
-  "windows",
-  "translator.engines",
-  "lyrics.sources",
-  "calendar.sources",
-  "agents.sources",
-  "clipboard.actions",
-  "screenshot.actions",
-  "messages.sources",
-  "search.sources",
-]);
-const KNOWN_INJECT_SET = new Set(KNOWN_INJECT);
+const KNOWN_INJECT_SET = new Set(INJECTABLE);
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
@@ -106,12 +86,21 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
           });
           return;
         }
+        if (EXPERIMENTAL_SERVICES.includes(name)) {
+          if (allowExperimental && experimental.has(name)) return;
+          issues.push({
+            path: `${appKey}.inject.${kind}[${index}]`,
+            code: "experimental",
+            message: `"${name}" is an experimental service and requires ${appKey}.experimental to include "${name}"`,
+          });
+          return;
+        }
         if (SERVICE_NAME.test(name) || KNOWN_INJECT_SET.has(name)) return;
         if (allowExperimental && experimental.has(name)) return;
         issues.push({
           path: `${appKey}.inject.${kind}[${index}]`,
           code: "service-name",
-          message: `"${name}" is not a valid service name (expected <name>/v<version> such as "timers/v1", or one of ${KNOWN_INJECT.join(", ")})`,
+          message: `"${name}" is not a valid service name (expected <name>/v<version> such as "timers/v1", or one of ${INJECTABLE.join(", ")})`,
         });
       });
     }

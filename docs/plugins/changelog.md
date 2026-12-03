@@ -4,6 +4,11 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
+## 下一版（未发布）
+
+- 插件自己提供的服务，名字要以包名的作用域开头：`@someone/fuyu-weather` 只能在 `fuyu.provides` 里写 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务。`fuyu-plugin check` 对不合规的报 `service-scope` 并给出该叫什么；替换内置服务照旧写在 `replaces` 里，不查作用域。市场上现有的插件都没有提供服务，不受影响。见 [package.json 清单](package.md)。
+- `fuyu-plugin check` 认的 `inject` 名单（`ctx` 上的成员和 8 个扩展接缝）改为直接取自 `fuyu-plugin/protocol` 的 `INJECTABLE`，和浮屿宿主同一份，不会再漏。
+
 ## 2.2.0
 
 - `fuyu-plugin preview` 能点开插件自己的岛上页面和收起条了：不装浮屿，在浏览器里运行插件的岛上部分，宿主调用和窗口里的服务调用由 `shots/sample.ts` 应答，时间从示例数据的 `now` 往前走；页面上能切深浅色和中英文。`--watch` 在 `127.0.0.1` 上开一个网址，改了源码或示例数据自动刷新。见 [命令行](cli.md#preview)。

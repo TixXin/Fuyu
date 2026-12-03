@@ -62,6 +62,7 @@ export interface ValidateManifestOptions {
   appVersion?: string;
   allowExperimental?: boolean;
   categories?: readonly string[];
+  builtin?: boolean;
 }
 
 export interface ManifestIssue {

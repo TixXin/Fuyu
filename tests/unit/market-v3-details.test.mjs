@@ -50,7 +50,7 @@ function makeManualFuyuZip() {
       host: "dist/host.js",
       network: ["notes.local.example"],
       nodeApis: ["node:fs"],
-      provides: ["notes-helper/v1"],
+      provides: ["localdev.notes-helper/v1"],
       replaces: [],
       slots: ["settings.section/v1"],
       requires: { "@fuyu/base": "^1.0.0" },

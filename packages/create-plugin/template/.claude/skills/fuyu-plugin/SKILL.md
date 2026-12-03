@@ -23,7 +23,8 @@ The rules are in `AGENTS.md` at the project root; read it first. This is the ord
 - Replace the timer example: host, island page, settings section, `src/text.ts`, styles. Delete the parts the
   plugin does not need, with their `package.json` entries.
 - Update `package.json`: `fuyu.inject`, `fuyu.slots`, `fuyu.network`, `fuyu.client`, display name and description
-  in both languages, the top-level `description` (equal to the English one).
+  in both languages, the top-level `description` (equal to the English one), and `fuyu.activation` when the host
+  part can start later than Fuyu ("When the host part starts" in `AGENTS.md`).
 - Rewrite `shots/sample.ts` for the new host methods: realistic data, like a real user's day, no "foo" or "test".
   Answer the buttons with functions that change the sample's state and `demo.publish` it, as the template's sample
   does, so the preview reacts to clicks.

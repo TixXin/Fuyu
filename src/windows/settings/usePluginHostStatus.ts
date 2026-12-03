@@ -37,6 +37,8 @@ export interface PluginStatus {
   reason?: string;
   blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" };
   lastError?: { at: number; text: string };
+  tier?: "restricted";
+  activatedBy?: string;
   usage?: PluginUsage;
   setup?: { hint?: string | { "zh-CN"?: string; en?: string } | null };
 }

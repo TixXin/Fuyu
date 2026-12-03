@@ -29,6 +29,7 @@ pub(crate) mod job;
 pub(crate) mod login_item;
 pub(crate) mod microphone;
 pub(crate) mod network;
+pub(crate) mod network_status;
 pub(crate) mod notch;
 pub(crate) mod notifications;
 pub(crate) mod pac;

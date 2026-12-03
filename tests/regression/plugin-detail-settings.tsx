@@ -22,7 +22,9 @@ window.addEventListener("beforeunload", () => {
   else localStorage.setItem(LOCALE_STORAGE_KEY, savedLocale);
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
-mockIPC((command) => {
+const invoked: { command: string; payload: unknown }[] = [];
+mockIPC((command, payload) => {
+  invoked.push({ command, payload });
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
   return null;
 });
@@ -117,6 +119,8 @@ const clock = entry(CLOCK, "世界时钟", "running");
 const weather = entry("@fuyu/weather", "天气", "running");
 const gadget = entry("@me/gadget", "小工具", "disabled");
 const todoSync = entry("@someone/todo-sync", "待办同步", "waiting");
+const byHand: InstalledEntry = { ...entry("@ann/hand", "手装插件", "running"), source: "manual", plugin: { ...plugin("@ann/hand", "running"), source: "manual", tier: "restricted" } };
+const trustedByHand: InstalledEntry = { ...byHand, plugin: { ...byHand.plugin, tier: undefined } };
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -219,6 +223,20 @@ try {
   check(dialog.querySelector("[data-access-failed]")?.textContent === ta.failed, "A record that cannot be read says so");
   dialog = await show(clock, "activity", true, readAccess);
   check(dialog.querySelector("[data-access-offline]")?.textContent === ta.offline, "With the plugin process not connected the record says it is not available");
+
+  dialog = await show(byHand, "overview");
+  const trust = dialog.querySelector("[data-trust='restricted']");
+  check(dialog.querySelector("[data-badge='restricted']")?.textContent === TRANSLATIONS[locale].settings.pluginHost.page.badges.restricted, "Trust: a plugin installed by hand that runs restricted says so in its heading");
+  check(trust?.textContent?.includes(t.trust.restrictedNote), "Its overview explains what the restricted process cannot do");
+  await click(trust?.querySelector("[data-action='trust']"));
+  check(dialog.querySelector("[data-trust-confirm]")?.textContent?.includes(t.trust.confirmNote) && !invoked.some((call) => call.command === "set_plugin_trusted"), "Trusting asks first and writes nothing yet");
+  await click(dialog.querySelector("[data-action='confirm-trust']"));
+  await until(() => invoked.some((call) => call.command === "set_plugin_trusted"), "the trust command");
+  check(JSON.stringify(invoked.find((call) => call.command === "set_plugin_trusted")?.payload) === JSON.stringify({ id: "@ann/hand", trusted: true }), "Confirming trusts that plugin by id");
+  dialog = await show(trustedByHand, "overview");
+  check(dialog.querySelector("[data-trust='trusted']") && dialog.querySelector("[data-action='untrust']") && !dialog.querySelector("[data-badge='restricted']"), "A trusted plugin installed by hand offers to go back to restricted");
+  dialog = await show(byHand, "activity", false, readAccess);
+  check(dialog.querySelector("[data-access-blocked]")?.textContent === t.access.blocked, "A restricted plugin's access record says its files and programs were blocked");
 
   dialog = await show(clock, "settings");
   check(dialog.querySelector("[data-plugin-sections='@someone/clock']"), "Ends on the plugin's settings for the snapshot");

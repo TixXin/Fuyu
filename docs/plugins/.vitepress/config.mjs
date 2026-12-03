@@ -17,6 +17,8 @@ function rewriteLinks(md) {
   });
 }
 
+export const githubSlug = (text) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
+
 const page = (text, file) => ({ text, link: `/${file}` });
 
 export default {
@@ -28,7 +30,7 @@ export default {
   lastUpdated: false,
   rewrites: { "README.md": "index.md" },
   srcExclude: ["**/.vitepress/**"],
-  markdown: { config: rewriteLinks },
+  markdown: { config: rewriteLinks, anchor: { slugify: githubSlug } },
   themeConfig: {
     nav: [
       { text: "从零做一个插件", link: "/first-plugin" },

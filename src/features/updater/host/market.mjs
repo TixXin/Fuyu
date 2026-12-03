@@ -12,6 +12,7 @@ import { createBundleInstaller } from "./marketBundles.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
 import { createMarketInstaller } from "./marketInstall.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
+import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
 import { refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader } from "./marketSources.mjs";
@@ -52,6 +53,7 @@ export function createMarketService(options = {}) {
   const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()) });
   const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
+  const tryPackages = createMarketTry({ dataDir, downloader, context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, appVersion, platform, now: nowFn(), revocations: readState(dataDir).revocations }) });
   const marketActions = createMarketActions({
     dataDir, downloader, appVersion, platform, actions: options.actions ?? null, notify: () => notifyChanged(),
     context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, now: nowFn(), revocations: readState(dataDir).revocations }),
@@ -127,6 +129,7 @@ export function createMarketService(options = {}) {
     details: (params) => getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn() }),
 
     media: (params) => media.get(params),
+    tryPackage: (params) => tryPackages.get(params),
 
     autoUpdate: async () => {
       const state = readState(dataDir);
@@ -355,7 +358,7 @@ export function createMarketService(options = {}) {
 }
 
 export const SETTINGS_WINDOW = "settings";
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction"]);
+export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction", "tryPackage"]);
 
 export function assertSettingsWindow(method, caller) {
   if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
