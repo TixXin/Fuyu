@@ -12,6 +12,7 @@ import { CALENDAR_PREFS_KEY } from "../../src/features/calendar/storage";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settingsDefaults";
 import type { IslandSettings } from "../../src/lib/settings/types";
 import { until } from "./pollUntil";
+import { holdLongTimers } from "./heldTimers";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const at = (dayOffset: number, hours: number, minutes = 0) => {
@@ -267,9 +268,15 @@ try {
   check(demoSettings.calendarShowTitle === false && thumbs()[0].textContent?.startsWith("会议· 10 分钟后"), "关掉显示会议标题，缩略图只写「会议」");
   localStorage.setItem(CALENDAR_PREFS_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}"), bannerEnabled: true, bannerMinutes: 1 }));
   await act(async () => { alerts.render(<I18nProvider><DemoHarness key="banner" /></I18nProvider>); });
-  await act(async () => { demoButton().click(); });
-  check(bar().classList.contains("calendar-stage__bar--banner") && bar().textContent === "会议 · 1 分钟后立即加入", "点演示强提醒：小岛弹出横幅，不显示标题时写「会议」");
-  await until(() => !document.querySelector(".calendar-stage__bar--banner"), 6000);
+  const demoTimers = holdLongTimers();
+  try {
+    await act(async () => { demoButton().click(); });
+    check(bar().classList.contains("calendar-stage__bar--banner") && bar().textContent === "会议 · 1 分钟后立即加入", "点演示强提醒：小岛弹出横幅，不显示标题时写「会议」");
+    check(demoTimers.pending() > 0, "横幅演示排上了收回横幅的计时器");
+    await demoTimers.fire();
+  } finally {
+    demoTimers.restore();
+  }
   check(!document.querySelector(".calendar-stage__bar--banner") && bar().querySelector(".island-meeting--compact"), "横幅演示完回到收起条");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
