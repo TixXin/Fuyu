@@ -183,6 +183,7 @@ export class Commands {
           defaultKeybinding,
           keybinding: this.effectiveKeybinding(id, cmd.id, defaultKeybinding),
           active,
+          ...(Array.isArray(cmd.menus) && cmd.menus.length ? { menus: [...cmd.menus] } : {}),
         });
       }
       const runtime = this.registered.get(id);

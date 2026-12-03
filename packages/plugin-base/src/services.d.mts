@@ -135,6 +135,8 @@ export type CommandItem = {
   keybinding: string | null;
   active: boolean;
   conflicts: string[];
+  /** Right-click menus that list this command, as its manifest declares (`fuyu.commands[].menus`). */
+  menus?: "island"[];
 };
 
 export type CommandsMethods = {
