@@ -31,8 +31,8 @@ export function selectVersions(plugin, { fuyuVersion, platform, now, installed =
   const quiet = candidates.filter((item) => !item.warned);
   const manual = candidates.find(newer) ?? null;
   const autoUpdate = installed === null ? null : (quiet.find((item) => item.cooled && newer(item)) ?? null);
-  const settled = quiet.find((item) => item.cooled);
-  const install = settled ?? quiet[0] ?? null;
+  const official = plugin?.publisher?.official === true;
+  const install = (official ? quiet[0] : quiet.find((item) => item.cooled) ?? quiet[0]) ?? null;
   return {
     manual: manual && { entry: manual.entry, cooled: manual.cooled, warned: manual.warned },
     autoUpdate: autoUpdate && { entry: autoUpdate.entry, urgent: Boolean(autoUpdate.entry.urgent) },
