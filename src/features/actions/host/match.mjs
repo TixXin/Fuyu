@@ -1,6 +1,7 @@
 import { createContext, runInContext } from "node:vm";
 
 export const REGEX_TIMEOUT_MS = 50;
+const REGEX_ATTEMPTS = 3;
 export const TRANSFORM_REGEX_TIMEOUT_MS = 1000;
 
 const PATTERNS = {
@@ -23,12 +24,21 @@ export function inSandbox(code, values, timeoutMs) {
   }
 }
 
+function cpuMs() {
+  const { user, system } = process.threadCpuUsage?.() ?? process.cpuUsage();
+  return (user + system) / 1000;
+}
+
 export function regexTest(pattern, text, timeoutMs = REGEX_TIMEOUT_MS) {
-  try {
-    return inSandbox("new RegExp(p).test(t)", { p: pattern, t: text }, timeoutMs) === true;
-  } catch {
-    return false;
+  const started = cpuMs();
+  for (let attempt = 0; attempt < REGEX_ATTEMPTS; attempt += 1) {
+    try {
+      return inSandbox("new RegExp(p).test(t)", { p: pattern, t: text }, timeoutMs) === true;
+    } catch (error) {
+      if (error?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT" || cpuMs() - started >= timeoutMs / 2) return false;
+    }
   }
+  return false;
 }
 
 function isJson(text) {

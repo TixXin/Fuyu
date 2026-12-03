@@ -76,6 +76,34 @@ test("safe insets keep the card clear of macOS menu bar and bottom or side Dock"
   assert.ok(withLeftDock.top >= 37 + 16);
 });
 
+test("on small or high-scale screens the card, footer included, stays on screen and clear of a docked island", () => {
+  const screens = [[1366, 768], [1280, 720], [1440, 900], [1920, 1080]].flatMap(([width, height]) =>
+    [1, 1.25, 1.5, 1.75].map((scale) => ({ width: Math.floor(width / scale), height: Math.floor((height - 48) / scale) })),
+  );
+  for (const view of screens) {
+    const spots = [
+      null,
+      { x: view.width / 2 - 130, y: 0, width: 260, height: 38, expanded: false },
+      { x: view.width / 2 - 280, y: 0, width: 560, height: 344, expanded: true },
+      { x: view.width / 2 - 280, y: 0, width: 560, height: view.height, expanded: true },
+      { x: view.width / 2 - 160, y: view.height - 40, width: 320, height: 40, expanded: false },
+      { x: 0, y: view.height / 3, width: 44, height: 180, expanded: false },
+      { x: view.width - 44, y: view.height / 3, width: 44, height: 180, expanded: false },
+    ];
+    for (const spot of spots) {
+      for (const layout of ["compact", "wide", "stage"]) {
+        for (const workspace of [false, true]) {
+          const place = cardPlacement(spot, view, layout, workspace);
+          const where = `${view.width}x${view.height} ${JSON.stringify(spot)} ${layout} workspace=${workspace}`;
+          assert.ok(place.top >= 16 && place.top + place.maxHeight <= view.height - 16, `bottom edge on screen: ${where}`);
+          assert.ok(place.left >= 16 && place.left + place.width <= view.width - 16, `sides on screen: ${where}`);
+          if (spot && spot.height === 180 && view.width - 44 - 24 - 32 >= 480) assert.ok(!overlaps(place, spot), `clear of the docked island: ${where}`);
+        }
+      }
+    }
+  }
+});
+
 test("welcome requests: fresh ones carry their kind, old or broken ones are ignored", () => {
   const now = 1_000_000;
   assert.equal(parseWelcome(JSON.stringify({ kind: "hello", requestedAt: now - 100 }), now), "hello");

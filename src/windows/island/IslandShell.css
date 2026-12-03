@@ -275,6 +275,16 @@
   contain: layout style;
 }
 
+.island__content > .plugin-slot[data-slot="island.page/v1"] {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .island {
     --island-opacity-duration: var(--motion-base);

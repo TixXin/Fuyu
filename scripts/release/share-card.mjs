@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { latestNotesVersion, parseReleaseNotes } from "./share-card-notes.mjs";
-import { BOT_INBOX_ENV, FUXI_ENV, pushToBot, pushToWechat } from "./share-push.mjs";
+import { BOT_INBOX_ENV, FUXI_ENV, pushToBot, pushToWechat, wechatPushLine } from "./share-push.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NOTES_DIR = join(ROOT, "docs/releases");
@@ -190,11 +190,7 @@ function pushEverywhere(pngPath, version) {
       console.log(`Uploaded to the QQ bot inbox: ${pngPath}`);
     }],
     [FUXI_ENV, () => {
-      const item = pushToWechat(pngPath, version);
-      if (item.status === "failed") throw new Error(`Fuxi could not post ${item.key} to ${item.to}: ${item.error || "send failed"}`);
-      if (!item.created) console.log(`The WeChat announcement ${item.key} already exists (${item.status_zh}); not sent again.`);
-      else if (item.status === "pending") console.log(`Sent a WeChat preview to 文件传输助手; reply /发布 ${item.code} there to post it to ${item.to}.`);
-      else console.log(`Posted to the WeChat group ${item.to}.`);
+      console.log(wechatPushLine(pushToWechat(pngPath, version)));
     }],
   ].filter(([env]) => process.env[env]);
   if (!targets.length) throw new Error(`Set ${BOT_INBOX_ENV} (QQ bot) or ${FUXI_ENV} (WeChat through Fuxi) to push.`);

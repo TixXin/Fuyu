@@ -24,12 +24,12 @@ pnpm plugin:dev <名>
 ```
 
 - 自动定位本机活跃的 `com.tixxin.fuyu.lane-*/plugins-v3`（也支持 `--lane <n>` 或 `--dir <路径>`），把 `plugins.yml` 切到 `source: dev` 并持续监听 `src/` 和 `package.json` 自动重编，DEV 宿主检测到产物更新后自动热重载。
-- 产物默认写到系统临时目录（`os.tmpdir()/fuyu-plugin-dev/<名>`），不往源码目录写 `build/` 或 `dist/`。
+- 产物默认写到 `node_modules/.cache/fuyu-plugin-dev/<名>`，不往源码目录写 `build/` 或 `dist/`；`--out` 别指到系统临时目录，macOS 会清掉三天没碰的文件，开发版里这个插件就会报「there is no package.json」启动失败。
 - 仅切一次不常驻时加 `--once`；要切回已安装的市场版加 `--market`；移除登记加 `--clean`。
 
 ## 必须守的边界与常见坑
 
-- **源码目录禁留 `dist/` 和 `build/`**：`tests/unit/official-plugins-v3.test.mjs` 会直接断言它们不存在。调试构建一律经 `pnpm plugin:dev` 或 `--out <临时目录>`。
+- **源码目录禁留 `dist/` 和 `build/`**：`tests/unit/official-plugins-v3.test.mjs` 会直接断言它们不存在。调试构建一律经 `pnpm plugin:dev` 或 `--out <源码目录以外的目录>`。
 - **样式主题与颜色**：颜色只用 `--fuyu-plugin-*` 变量或 `light-dark(#hex, #hex)`；`light-dark()` 内不要写 `rgba()` / `hsl()`（官方插件 CSS 校验按无嵌套括号剥离 `light-dark(...)`，带括号会误报硬编码颜色）；禁止裸 `#hex`、`rgb()`、`hsl()`。
 - **宿主与窗口限制**：
   - 联网经 `ctx.http.fetch`（声明 `http` 为可选或必需注入，并在 `fuyu.network` 列出全部域名），加 `AbortSignal.timeout(...)` 防断网挂死。

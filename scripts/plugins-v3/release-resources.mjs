@@ -1,6 +1,8 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 export const RELEASE_RESOURCES = Object.freeze({
   "target/plugins-v3/host": "plugins-v3/host",
@@ -17,6 +19,15 @@ export function resourcesOverlay() {
   return { bundle: { resources: releaseResources() } };
 }
 
+export const LOCAL_OVERLAY = "src-tauri/target/plugins-v3/tauri.local.conf.json";
+
+export function writeLocalOverlay(root = ROOT) {
+  const file = join(root, LOCAL_OVERLAY);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(resourcesOverlay(), null, 2)}\n`);
+  return file;
+}
+
 export function verifyShippedResources(rootDir) {
   for (const file of SHIPPED_FILES) {
     const target = join(rootDir, file);
@@ -30,6 +41,11 @@ export async function prepareReleaseResources() {
   const host = await bundleHost();
   const builtins = await buildBuiltins();
   return { host: host.outDir, builtins: builtins.outDir, plugins: builtins.plugins };
+}
+
+export async function prepareLocalResources(root = ROOT) {
+  const built = await prepareReleaseResources();
+  return { ...built, overlay: writeLocalOverlay(root) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

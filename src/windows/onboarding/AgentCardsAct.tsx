@@ -84,7 +84,7 @@ export function AgentCardsAct({ settings, onSettingsChange }: { settings: Island
             >
               <LayoutThumb view={view} />
               <span className="agent-cards-act__name">
-                <span>{text.sessionViewOptions[view]}</span>
+                <span>{t.agent.sessions.arrange.viewOptions[view]}</span>
                 {isRecommended && <span className="agent-cards-act__badge">{act.recommendedBadge}</span>}
               </span>
             </button>

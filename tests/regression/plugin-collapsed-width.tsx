@@ -1,4 +1,4 @@
-import { act, StrictMode, useState, type CSSProperties } from "react";
+import { act, StrictMode, useMemo, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
@@ -39,15 +39,19 @@ let width = 0;
 let setTodo: (title: string | null) => void = noop;
 let setScale: (scale: number) => void = noop;
 let setExtra: (extra: number) => void = noop;
+let setEyes: (on: boolean) => void = noop;
 function Collapsed() {
   const [todoTitle, set] = useState<string | null>("整理下周的发布说明");
   const [collapsedScale, updateScale] = useState(1);
   const [widthExtra, updateExtra] = useState(0);
+  const [eyes, updateEyes] = useState(false);
+  setEyes = updateEyes;
   setTodo = set;
   setScale = updateScale;
   setExtra = updateExtra;
   useFixtureLines({ todoTitle });
-  const slots = useCollapsedGauges(false);
+  const gauges = useCollapsedGauges(false);
+  const slots = useMemo(() => eyes ? { ...gauges, center: <span className="test-eyes" style={{ display: "inline-block", width: 44, height: 20 }} />, centerWidth: 44 } : gauges, [eyes, gauges]);
   width = useCollapsedWidth({ barText: true, noticeText: null, showTitle: false, widthExtra, peeking: false, slots, cap: maxCollapsedIslandWidth(collapsedScale, { widthExtra }) });
   const stageStyle = {
     "--collapsed-island-width": `${width}px`,
@@ -188,6 +192,43 @@ async function runChecks() {
     setTodo("整理下周的发布说明");
   });
   await settle(() => width === plain && !bar().querySelector(".island__more-chip"), "scaled bare bar cleaned up");
+
+  const eyesApart = () => {
+    const slot = bar().querySelector<HTMLElement>(".island__center-slot");
+    if (!slot) return false;
+    if (slot.hasAttribute("data-crowded")) return getComputedStyle(slot).visibility === "hidden";
+    const center = slot.getBoundingClientRect();
+    return [...bar().querySelectorAll<HTMLElement>(".island__collapsed-fit")].every((fit) => {
+      const box = fit.getBoundingClientRect();
+      return box.right <= center.left || box.left >= center.right;
+    });
+  };
+  const eyesShown = () => eyesApart() && !bar().querySelector(".island__center-slot")!.hasAttribute("data-crowded");
+  await act(async () => {
+    setTodo(null);
+    setEyes(true);
+  });
+  const removeEyesMonitor = await act(async () => registry.add("island.collapsed/v1", { id: "monitor-bar", hideable: true, component: MonitorChip }, "@test/system-monitor", external));
+  for (const scale of [1, 1.5]) {
+    await act(async () => setScale(scale));
+    for (const cpu of [8, 100]) {
+      await act(async () => setCpu(cpu));
+      await settle(() => whole(".test-monitor-chip") && eyesShown(), `eyes ${scale} ${cpu}`);
+      check(whole(".test-monitor-chip") && eyesShown(), `没有文字、开着中心图案时，${scale} 倍下 CPU 读到 ${cpu}% 收起条跟着变宽，读数完整、眼睛不压在上面（FB-47，${width}px）`);
+    }
+  }
+  await act(async () => setScale(1));
+  const removeEyesLong = await act(async () => registry.add("island.collapsed/v1", { id: "eyes-long", component: LongChip }, "@test/eyes-long", external));
+  await settle(() => bar().querySelector(".island__more-chip") !== null && width === MAX_FITTED_COLLAPSED_WIDTH, "eyes overflow");
+  await frame();
+  check(width === MAX_FITTED_COLLAPSED_WIDTH && whole(".test-monitor-chip") && eyesApart(), `开着中心图案、项目超出上限收进「+N」时，收起条稳在 ${MAX_FITTED_COLLAPSED_WIDTH}px 不缩成只剩眼睛，眼睛也不压在读数上（FB-47，${width}px）`);
+  await act(async () => {
+    removeEyesLong();
+    removeEyesMonitor();
+    setEyes(false);
+    setTodo("整理下周的发布说明");
+  });
+  await settle(() => width === plain && !bar().querySelector(".island__center-slot, .island__more-chip"), "eyes cleaned up");
 
   results.textContent = `${messages.join("\n")}\n\nALL PASS (${messages.length})`;
   results.dataset.result = "passed";

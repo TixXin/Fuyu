@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv } from "./build-load.mjs";
+import { LOCAL_OVERLAY, verifyShippedResources } from "./plugins-v3/release-resources.mjs";
 
 export const APP_NAME = "Fuyu.app";
 
@@ -27,17 +28,37 @@ export function installApp(source, applications = path.join(homedir(), "Applicat
 }
 
 export const BUNDLE_CONFIG = "src-tauri/tauri.bundle-macos.conf.json";
-export const BUILD_APP_ARGS = Object.freeze(["tauri", "build", "--bundles", "app", "--config", BUNDLE_CONFIG]);
+export const BUILD_APP_ARGS = Object.freeze(["tauri", "build", "--bundles", "app", "--config", BUNDLE_CONFIG, "--config", LOCAL_OVERLAY]);
+
+export function signingEnv(env = process.env) {
+  return { APPLE_SIGNING_IDENTITY: env.APPLE_SIGNING_IDENTITY || "-" };
+}
+
+export function checkBuiltApp(bundle, run = spawnSync) {
+  try {
+    verifyShippedResources(path.join(bundle, "Contents", "Resources"));
+  } catch (error) {
+    return error.message;
+  }
+  const verify = run("codesign", ["--verify", "--deep", "--strict", bundle], { encoding: "utf8" });
+  if (verify.status !== 0) return `codesign could not verify ${bundle}: ${(verify.stderr ?? "").trim() || `exit ${verify.status}`}`;
+  return null;
+}
 
 export function buildApp(releaseDir) {
   const bundle = path.join(releaseDir, "bundle", "macos", APP_NAME);
   const status = spawnSync(`node scripts/macos/mediaremote-adapter.mjs && pnpm ${BUILD_APP_ARGS.join(" ")}`, {
     shell: true,
     stdio: "inherit",
-    env: { ...process.env, CARGO_TARGET_DIR: targetDir(mainCheckout()), ...backgroundBuildEnv() },
+    env: { ...process.env, CARGO_TARGET_DIR: targetDir(mainCheckout()), ...signingEnv(), ...backgroundBuildEnv() },
   }).status;
   if (status !== 0 || !existsSync(bundle)) {
     console.error("[build:exe] the build failed; ~/Applications is unchanged.");
+    return 1;
+  }
+  const problem = checkBuiltApp(bundle);
+  if (problem) {
+    console.error(`[build:exe] ${problem}; ~/Applications is unchanged.`);
     return 1;
   }
   if (process.env.FUYU_SYNC_SHORTCUT !== "1") {

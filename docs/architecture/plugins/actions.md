@@ -453,7 +453,7 @@
 
 - 整个动作 60 秒；`transform`、`show`、`copy` 这类本机步骤 10 秒；`http` 缺省 10 秒（`timeoutMs` 最多 30 秒）；`command` 30 秒；`ai` 60 秒；`run` 缺省 15 秒（最多 60 秒）。到时报 `timeout`，`cancel` 立即停在当前步。
 - 每步输出最多 100 万字；`http` 响应最多 1 MB，跟随最多 5 次同域名跳转（https 不跳到 http），别的域名回 `redirect`；`run` 的输出最多 1 MB。
-- `accepts.match` 的正则在 `node:vm` 里跑，50 毫秒没算完就当不匹配；`transform` 的 `replace`、`extract` 1 秒。
+- `accepts.match` 的正则在 `node:vm` 里跑，50 毫秒没算完就当不匹配；`transform` 的 `replace`、`extract` 1 秒。`vm` 的时限按墙上时间算，看门的是另一条线程：机器忙、进程被挂起时，正则 0.1 毫秒就算完也会报超时。所以匹配超时后再看这条线程花掉的 CPU 时间（`process.threadCpuUsage`，旧 Node 没有就用整个进程的），不到时限一半说明是被耽误的，重跑，最多 3 次；病态正则会一直占着 CPU，第一次超时就当不匹配。
 - `run` 用 `execFile`，不经 shell，参数原样一个个交给程序；环境变量里名字含 `TOKEN`、`KEY`、`SECRET`、`PASSWORD` 的去掉；`program`、`cwd` 开头的 `~` 换成家目录。Windows 上 `.bat`、`.cmd` 只能经 shell 跑，所以回 `bad-input`。`openUrl` 在 Windows 用 `rundll32 url.dll,FileProtocolHandler`，Mac 用 `/usr/bin/open`。
 - `openUrl`、`http` 替换完再取一次协议和域名，和写死的对不上就报 `bad-input`。
 - 日志一行一步：`<id> step <n> <type> <ms> ms ok|failed (<code>)`，不记输入、输出、请求和密钥。没有动作在跑时没有定时器；跑完清掉 60 秒的那个。

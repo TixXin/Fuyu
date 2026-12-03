@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fuxiTarget, pushToWechat, wechatAnnouncement } from "../../scripts/release/share-push.mjs";
+import { fuxiTarget, pushToWechat, wechatAnnouncement, wechatPushLine } from "../../scripts/release/share-push.mjs";
 
 test("wechatAnnouncement keys on the version and marks betas", () => {
   const stable = wechatAnnouncement("0.4.0", "aW1n");
@@ -61,4 +61,16 @@ test("pushToWechat reports what Fuxi refused", () => {
   assert.throws(() => pushToWechat(join(root, "card.png"), "0.4.0", "box:/d", run), /Fuxi refused the announcement: 「用户群」/);
   const down = () => ({ status: 255, stdout: "", stderr: "ssh: connect refused" });
   assert.throws(() => pushToWechat(join(root, "card.png"), "0.4.0", "box:/d", down), /Could not reach Fuxi on box: ssh: connect refused/);
+});
+
+test("wechatPushLine never reports a queued or failed announcement as posted", () => {
+  const base = { key: "fuyu-v0.4.0", to: "浮屿用户交流群", code: "K7", status_zh: "已发出" };
+  const queued = wechatPushLine({ ...base, status: "queued", wait: "夜间下线", created: true });
+  assert.match(queued, /^WeChat is offline \(夜间下线\); Fuxi queued fuyu-v0\.4\.0/);
+  assert.doesNotMatch(queued, /Posted/);
+  assert.match(wechatPushLine({ ...base, status: "queued", created: false }), /^WeChat is offline; Fuxi queued/);
+  assert.throws(() => wechatPushLine({ ...base, status: "failed", error: "找不到微信主窗口", created: false }), /Fuxi could not post fuyu-v0\.4\.0 to 浮屿用户交流群: 找不到微信主窗口/);
+  assert.match(wechatPushLine({ ...base, status: "sent", created: false }), /already exists \(已发出\); not sent again/);
+  assert.match(wechatPushLine({ ...base, status: "pending", created: true }), /reply \/发布 K7 there/);
+  assert.equal(wechatPushLine({ ...base, status: "sent", created: true }), "Posted to the WeChat group 浮屿用户交流群.");
 });

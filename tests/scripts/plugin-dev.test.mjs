@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { detectDevPluginsDir, resolvePluginDir, restoreMarketEntry } from "../../scripts/plugins-v3/dev-official.mjs";
+import { defaultOutDir, detectDevPluginsDir, resolvePluginDir, restoreMarketEntry } from "../../scripts/plugins-v3/dev-official.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-plugin-dev-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -72,4 +72,11 @@ test("restoreMarketEntry switches a dev entry back to source: market with offici
   assert.doesNotMatch(next, /source: dev/);
   assert.match(next, /- id: "@fuyu\/world-clock"\n  source: market\n  official: true/);
   assert.match(next, /- id: messages/);
+});
+
+test("the default dev build folder stays out of the system temp folder", () => {
+  const out = resolve(defaultOutDir("alarm"));
+  const temp = realpathSync(tmpdir());
+  assert.ok(!out.startsWith(tmpdir()) && !out.startsWith(temp), `${out} is under ${temp}, which macOS empties of files untouched for three days`);
+  assert.ok(out.endsWith(join("fuyu-plugin-dev", "alarm")));
 });

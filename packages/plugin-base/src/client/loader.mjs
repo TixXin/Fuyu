@@ -64,7 +64,7 @@ export function createLoader(options) {
       tasks.push(isolated.plugin(PluginServices, scoped.services));
       inject.push("services");
     }
-    await Promise.all(tasks);
+    await Promise.all([...tasks, scoped.ready]);
     return {
       host: isolated,
       inject,

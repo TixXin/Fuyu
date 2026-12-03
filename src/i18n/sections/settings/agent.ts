@@ -29,7 +29,6 @@ export type SettingsAgentText = {
   sessionView: string;
   sessionViewHint: string;
   sessionViewPreview: string;
-  sessionViewOptions: { focused: string; split: string; bento: string; projects: string; minimal: string };
   sessionViewHints: { focused: string; split: string; bento: string; projects: string; minimal: string };
   sessionPreviewSample: { waitTitle: string; runTitle: string; replyTitle: string; doneTitle: string; waitPrompt: string; replyText: string };
   archiveMotion: string;
@@ -344,7 +343,6 @@ export const zhCN: SettingsAgentText = {
   sessionView: "显示方式",
   sessionViewHint: "在下面挑一种列表布局，改了马上在岛屿预览里看到；在 Agent 页右上角的「排列与布局」里也能随时切换。",
   sessionViewPreview: "会话列表预览",
-  sessionViewOptions: { focused: "分层聚焦", split: "双栏工作台", bento: "双列卡片", projects: "项目指挥台", minimal: "极简清单" },
   sessionViewHints: {
     focused: "活跃轻卡 + 已完成静默单行",
     split: "左栏极简索引，右栏实时详情",
@@ -684,7 +682,6 @@ export const en: SettingsAgentText = {
   sessionView: "Layout",
   sessionViewHint: "Pick a session layout below and see it live on the island preview; you can also switch anytime from the top-right button on the Agent page.",
   sessionViewPreview: "Session list preview",
-  sessionViewOptions: { focused: "Focused", split: "Split", bento: "Bento", projects: "Projects", minimal: "Minimal" },
   sessionViewHints: {
     focused: "Active cards above compact finished rows",
     split: "Fast index on the left, live console on the right",

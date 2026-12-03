@@ -21,6 +21,7 @@ export type TodoApiChange = {
   todos?: TodoItem[];
   dailyNote?: string;
   schedule?: { title: string; date: string; project?: string; deadline?: string };
+  completed?: TodoItem;
 };
 
 export type TodoApiOutcome = { result: TodoApiResult; change?: TodoApiChange };
@@ -163,7 +164,10 @@ export function runTodoApiCall(
       }
       return {
         result: ok(next),
-        change: { todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)) },
+        change: {
+          todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)),
+          ...(next.completed && !target.completed ? { completed: next } : {}),
+        },
       };
     }
 

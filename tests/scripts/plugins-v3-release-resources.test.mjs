@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { BUILD_APP_ARGS, BUNDLE_CONFIG } from "../../scripts/build-app-macos.mjs";
 import { BUILD_EXE_ARGS } from "../../scripts/build-exe.mjs";
-import { RELEASE_RESOURCES, resourcesOverlay, SHIPPED_FILES, verifyShippedResources } from "../../scripts/plugins-v3/release-resources.mjs";
+import { LOCAL_OVERLAY, RELEASE_RESOURCES, resourcesOverlay, SHIPPED_FILES, verifyShippedResources, writeLocalOverlay } from "../../scripts/plugins-v3/release-resources.mjs";
 import { MAC_SHIPPED, MAC_SIDECAR, WINDOWS_SHIPPED, WINDOWS_STAGED } from "../../scripts/fuyu-cli/bundle.mjs";
 import { macOverlay, verifyMacResources } from "../../scripts/release/mac-build.mjs";
 import { localReleaseOverlay } from "../../scripts/release/prepare-release-config.mjs";
@@ -56,7 +56,7 @@ test("installed and macOS bundle verifiers check every shipped file from the sin
   rmSync(root, { recursive: true, force: true });
 });
 
-test("development builds and build:exe do not bundle the resources", () => {
+test("development builds leave the resources out of the tauri configs", () => {
   const releaseKeys = new Set(Object.keys(RELEASE_RESOURCES));
   const releaseValues = new Set(Object.values(RELEASE_RESOURCES));
   for (const file of ["src-tauri/tauri.conf.json", "src-tauri/tauri.macos.conf.json", BUNDLE_CONFIG]) {
@@ -66,7 +66,20 @@ test("development builds and build:exe do not bundle the resources", () => {
     }
     assert.ok(!(bundle.externalBin ?? []).includes(MAC_SIDECAR), `${file} must not bundle ${MAC_SIDECAR}: plain cargo builds would need it built first`);
   }
+});
+
+test("build:exe on both platforms bundles the plugin host and built-in plugins through the local overlay", () => {
   for (const args of [BUILD_APP_ARGS, BUILD_EXE_ARGS]) {
-    assert.ok(!args.some((arg) => arg.includes("tauri.release.conf.json") || arg.includes("resources")), args.join(" "));
+    const overlays = args.flatMap((arg, index) => (args[index - 1] === "--config" ? [arg] : []));
+    assert.ok(overlays.includes(LOCAL_OVERLAY), args.join(" "));
+    assert.ok(!args.some((arg) => arg.includes("tauri.release.conf.json")), args.join(" "));
+  }
+  const root = mkdtempSync(join(tmpdir(), "fuyu-local-overlay-"));
+  try {
+    const file = writeLocalOverlay(root);
+    assert.equal(file, join(root, LOCAL_OVERLAY));
+    assert.deepEqual(readJson(file), resourcesOverlay());
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

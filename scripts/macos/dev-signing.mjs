@@ -30,7 +30,7 @@ export function parseSha1Fingerprint(text) {
 }
 
 export const APPLE_DEVELOPMENT = "Apple Development:";
-export const NO_TEAM_WARNING = "no Apple Development certificate, so the keychain still asks after every rebuild; set one up as described in docs/architecture/workflow.md (开发版和正式版同时开)";
+export const NO_TEAM_WARNING = "no Apple Development certificate, so the keychain still asks after every rebuild; set one up as described in docs/architecture/workflow/dev-and-release.md";
 
 export function pickAppleDevelopment(findIdentityOutput) {
   for (const line of findIdentityOutput.split("\n")) {

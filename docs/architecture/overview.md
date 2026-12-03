@@ -42,7 +42,7 @@
    macOS（适配中，G1）：平台层 macos/、钥匙串；暂不支持的模块编译成 unsupported 空实现
 ```
 
-插件平台第 3 版（E36）：开发版、测试版和正式版均默认启动宿主，设 `FUYU_PLUGINS_V3=0` 关掉（E54）；正式版用安装包资源目录里的 `plugins-v3/host` 和 `plugins-v3/builtins`，开发版和 `pnpm build:exe` 用仓库里的源码。Rust 的 `plugin_kernel` 用基座 crate `src-tauri/crates/plugin-base` 找电脑上的 Node（没有就下载到数据目录的 `runtime/`，下载进度和失败显示在设置的插件页，失败了在那里重试），拉起没有界面的宿主进程（`packages/plugin-base` 的 host，跑 `vendor/cordis` 内核），标准输入输出上走 JSON-RPC、心跳、退避重启，用作业对象 / 进程组管住它。窗口经本机 WebSocket（令牌、来源核对、快照和序号）连宿主，插件的界面文件和 React 转接模块由自定义协议 `fuyu-plugin` 提供，前端一侧在 `src/features/plugin-kernel/`。协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)，进度见 [v3-progress.md](plugins/v3-progress.md)。第 2 版插件宿主（`plugin_host`）已删除，只剩 `plugin_kernel/v2_migration.rs`（第 2 版插件）和 `v2_builtins.rs`（第 2 版里内置功能的开关和配置）读旧数据帮老用户迁移。
+插件平台第 3 版（E36）：开发版、测试版和正式版均默认启动宿主，设 `FUYU_PLUGINS_V3=0` 关掉（E54）；正式版和 `pnpm build:exe` 用资源目录里的 `plugins-v3/host` 和 `plugins-v3/builtins`，开发版用仓库里的源码。Rust 的 `plugin_kernel` 用基座 crate `src-tauri/crates/plugin-base` 找电脑上的 Node（没有就下载到数据目录的 `runtime/`，下载进度和失败显示在设置的插件页，失败了在那里重试），拉起没有界面的宿主进程（`packages/plugin-base` 的 host，跑 `vendor/cordis` 内核），标准输入输出上走 JSON-RPC、心跳、退避重启，用作业对象 / 进程组管住它。窗口经本机 WebSocket（令牌、来源核对、快照和序号）连宿主，插件的界面文件和 React 转接模块由自定义协议 `fuyu-plugin` 提供，前端一侧在 `src/features/plugin-kernel/`。协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)，进度见 [v3-progress.md](plugins/v3-progress.md)。第 2 版插件宿主（`plugin_host`）已删除，只剩 `plugin_kernel/v2_migration.rs`（第 2 版插件）和 `v2_builtins.rs`（第 2 版里内置功能的开关和配置）读旧数据帮老用户迁移。
 
 岛和设置窗口的界面经插槽拼装（E36.2，第 2 阶段）：`src/features/plugin-kernel/slots.ts` 给每个窗口一份不依赖宿主的注册表，设置窗口的部分（E36.3.26 起）在各功能的 `features/<领域>/plugin/settings.tsx`（分类、分节、快捷键页的分节和 `settings.runner/v1` 的接线），由 `windows/settings/slots/categories.tsx` 用 glob 收进来，窗口自己的页面留在那里；岛上的部分（E36.3.25 起）在各功能的 `features/<领域>/plugin/island.tsx`（展开页、页头按钮、收起条、刘海提醒、提示）和 `runners.tsx`（不画界面的接线），由 `windows/island/slots/pluginFiles.ts` 用 glob 收进来（窗口 import 的是 `slots/builtins.ts`：它先载外壳的样式，再载 `pluginFiles.ts`，插件里同优先级的规则才压得过外壳），外壳自己的项（状态灯、重置位置、最小化、设置按钮、第一次提示）留在 `windows/island/slots/`；岛的形状（收起条主行和宽度、贴边保持、弹出、侧边岛的行、提醒）由各功能的 runner 往 `plugin-kernel/islandContributions.ts` 的贡献表里交，外壳只读汇总，不 import 功能（E36.3.51，规则见 [v3-boundary.md](plugins/v3-boundary.md)「岛的贡献表」）；功能只从 `features/plugin-kernel/`（`slots.ts`、`settingsSlots.ts`、`settingsCategories.ts`）拿句柄，不 import 窗口（`tests/unit/feature-boundaries.test.mjs` 检查）；由 `SlotView` 渲染（内置项不加外层，第三方插件的项包 `.plugin-slot`，每项有自己的错误边界）。不设 `FUYU_PLUGINS_V3` 时也走这条路。插槽的名单和规则在 `@fuyu/plugin-base/protocol` 的 `SLOTS`，见 [v3-boundary.md](plugins/v3-boundary.md)「插槽」。
 
@@ -58,7 +58,7 @@
 
 ## 目标结构
 
-前端和 Rust 的目标目录树，以及各目录的职责，分别见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。本文只记录迁移映射。
+前端和 Rust 的目录树，以及各目录的职责，分别见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)；顶层分层和写法规则见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。本文只记录迁移映射。
 
 ### 前端依赖方向
 
@@ -83,7 +83,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 - `scripts/`：
   - `release/` 发布、签名与 `latest.json` 生成；`msix/` 打 Microsoft Store 的 MSIX 包（`pnpm msix`，清单模板和商店身份在 `src-tauri/msix/`，D116）；`readme/` 生成仓库首页 README 用的 SVG；`plugins/` 冻结的第 2 版市场的重签；`plugins-v3/` 第 3 版的内置插件构建、宿主打包和 npm SDK 打包。
   - `mq/` 攒批开 PR 合入（`pnpm mq:*` 和 pre-push 检查）；`island-lab/` 岛屿实验台（`pnpm lab`）；`progress/` 进度汇总（`pnpm progress`）。
-  - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/`、`src-tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow.md](workflow.md)「门禁钩子」）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
+  - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/`、`src-tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
 - `video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [video/README.md](../../video/README.md)）；成片不进仓库。
 - `bot/`：本项目的 QQ 机器人插件，不进入发布产物。`astrbot/` 下每个 AstrBot 插件一个目录（目录名就是插件名），跑在用户自己的 AstrBot + NapCat 上；第一个是 `astrbot_plugin_fuyu_release`，`pnpm release` 发布后把分享图推到 QQ。部署和本地测试见 [bot/README.md](../../bot/README.md)。
 - `.githooks/`（`core.hooksPath` 指向这里）：

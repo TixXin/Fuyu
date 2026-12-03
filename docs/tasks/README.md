@@ -40,7 +40,7 @@
 | `id` | 和文件名一致 |
 | `title` | 一句话说清做什么；看板只显示这一行 |
 | `status` | 见下一节 |
-| `owner` / `host` / `claimed` | 认领的会话名、机器名和时间，由 `task:claim` 写。机器名固定在本地 git 配置 `fuyu.machine` 里，本机用过的旧名字记在 `fuyu.machineAlias`，都算本机（见 workflow.md「任务认领」）。结束后只留 `owner` 作记录。旧任务里的 `lane`（lane 编号，2026-11-13 前）照样能读 |
+| `owner` / `host` / `claimed` | 认领的会话名、机器名和时间，由 `task:claim` 写。机器名固定在本地 git 配置 `fuyu.machine` 里，本机用过的旧名字记在 `fuyu.machineAlias`，都算本机（见 [workflow/tasks-and-machines.md](/docs/architecture/workflow/tasks-and-machines.md)「任务认领」）。结束后只留 `owner` 作记录。旧任务里的 `lane`（lane 编号，2026-11-13 前）照样能读 |
 | `scope` | 要改的目录（以 `/` 结尾）和文件，逗号分隔。认领时和别人的范围比对，`pnpm tasks conflicts` 也用它 |
 | `depends` | 要等哪些任务先结束，逗号分隔。没结束时看板标「等 X」，认领会被拒绝（`--force` 越过） |
 | `parent` | 父任务。有子任务的任务不能认领，认领子任务；看板显示「子任务 x/y」 |
@@ -80,9 +80,9 @@
 从看任务到关 issue 的先后顺序和每一步的坑排在 `.claude/skills/fuyu-task/SKILL.md` 里：Claude Code 会话认领前加载 `fuyu-task` skill，别的 agent 直接读那个文件。规则本体是这一节和下面几节。
 
 1. **挑**：`pnpm tasks next`，再 `pnpm tasks show <编号>` 读全文。
-2. **认领**：`pnpm task:claim <编号> --as <会话名> --scope <要改的目录/,文件>`。会话名用 ListAgents 里自己的名字，必须写。它先 `git fetch origin main`，本地或 `origin/main` 上已经有人认领就拒绝；否则写上会话名和机器名，在本地提交（只含任务文件），随下一批 PR 推上去（见 [workflow.md](/docs/architecture/workflow.md)）。会话名和机器名都对上才算「你的」，另一台机器上同名的会话不算（#153）。`--no-commit` 只改文件不提交。任务带 `issue` 时，**认领后、动手前先在 issue 下回复**：谁接手、核实的结果、打算怎么改，附任务文档链接（用户 2026-11-14 定，命令会提醒）。
+2. **认领**：`pnpm task:claim <编号> --as <会话名> --scope <要改的目录/,文件>`。会话名用 ListAgents 里自己的名字，必须写。它先 `git fetch origin main`，本地或 `origin/main` 上已经有人认领就拒绝；否则写上会话名和机器名，在本地提交（只含任务文件），随下一批 PR 推上去（见 [workflow/tasks-and-machines.md](/docs/architecture/workflow/tasks-and-machines.md)「任务认领」）。会话名和机器名都对上才算「你的」，另一台机器上同名的会话不算（#153）。`--no-commit` 只改文件不提交。任务带 `issue` 时，**认领后、动手前先在 issue 下回复**：谁接手、核实的结果、打算怎么改，附任务文档链接（用户 2026-11-14 定，命令会提醒）。
 3. **新任务先提 issue**（见下文「自己新建的任务」），拿到编号后再建。马上要做：`pnpm tasks add <编号> --title .. --issue <N> --claim --as <会话名> --scope ..`，新建和认领在一个提交里。只是记下来以后做：`pnpm tasks add <编号> --title .. --issue <N>`，和别的改动一起提交。
-4. **做的过程中**：开发中途和 land 前跑 `pnpm tasks conflicts`，看和 main、和别人声明的范围有没有冲突。大家都会改的热点文件（`platforms.md`、`contracts.md`、`Cargo.toml`、`lib.rs`、`searchIndex.json` 等，列表见 workflow.md「没提交的文件」）改完就单独提交，不等整个任务做完。
+4. **做的过程中**：开发中途和 land 前跑 `pnpm tasks conflicts`，看和 main、和别人声明的范围有没有冲突。大家都会改的热点文件（`platforms.md`、`contracts.md`、`Cargo.toml`、`lib.rs`、`searchIndex.json` 等，列表见 [workflow/shared-workspace.md](/docs/architecture/workflow/shared-workspace.md)「没提交的文件」）改完就单独提交，不等整个任务做完。
 5. **停下来**：`pnpm tasks note <编号> "<进度和下一步>"`，写清哪些没提交的文件是自己的，随下一次提交带上。不打算做完了：`pnpm tasks release <编号> --reason ".."`，放回待做并留交接。
 6. **做完**：`pnpm tasks done <编号> --commit "<功能提交的标题>"`（可以写多个，也可以写已有的提交号），和功能改动放在同一个提交里。本地 `main` 上有别的会话的提交，所以 `--commit` 必须写。父任务在最后一个子任务结束后 `done`。
 7. **不做**：`pnpm tasks drop <编号> --reason ".."`。
@@ -123,7 +123,7 @@ land 时会自动检查（`scripts/land-check.mjs` 调 `pnpm tasks landing`）�
 
 ## GitHub PR
 
-别人提的 PR（含协作者的）由仓库管理员的会话来合时，和 issue 一样先回复、后动手、合完再回复（用户 2026-11-09 定）。怎么合（不走 land）见 [workflow.md](/docs/architecture/workflow.md)「外部 PR」。
+别人提的 PR（含协作者的）由仓库管理员的会话来合时，和 issue 一样先回复、后动手、合完再回复（用户 2026-11-09 定）。怎么合（不走 land）见 [workflow/external-pr.md](/docs/architecture/workflow/external-pr.md)。
 
 1. **核实**：读说明和改动，看 PR 上 CI 的 `check`；要看界面效果或改动风险大时，再在临时 worktree 里把它合到最新的 `origin/main` 上验证，验完删掉，这个合并不推送。
 2. **先回复，再合**：说明已收到、看法（合 / 要作者改 / 不合）、检查的结果和接下来怎么做。要作者改的，写清楚改哪里，等作者推上来再从第 1 步走。不合的回复原因后 `gh pr close <N>`，到此为止。

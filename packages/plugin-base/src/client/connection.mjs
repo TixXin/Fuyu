@@ -1,6 +1,7 @@
 import { CLOSE, WINDOW_PROTOCOL } from "../protocol.mjs";
 
 const RETRY_MS = [0, 100, 250, 500, 1000, 2000];
+const READY_MS = 5000;
 const FATAL = new Set([CLOSE.badProtocol]);
 
 export class HostCallError extends Error {
@@ -21,10 +22,16 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
   let stopped = false;
   let retryTimer = null;
   const waiting = new Map();
+  const openers = new Set();
+
+  const settleOpeners = (opened) => {
+    for (const settle of [...openers]) settle(opened);
+  };
 
   const setState = (value, detail) => {
     state = value;
     onState?.(value, detail);
+    if (value === "failed" || value === "closed") settleOpeners(false);
   };
 
   const failWaiting = (reason) => {
@@ -50,7 +57,10 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
       const fresh = message.type === "welcome";
       if (fresh) state = "open";
       onSnapshot?.(message.snapshot, { seq, fresh });
-      if (fresh) onState?.("open");
+      if (fresh) {
+        onState?.("open");
+        settleOpeners(true);
+      }
     } else if (message.type === "event") {
       if (message.seq !== seq + 1) {
         socket.send(JSON.stringify({ type: "snapshot" }));
@@ -128,6 +138,19 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
         }, timeoutMs);
         waiting.set(id, { resolve, reject, timer });
         socket.send(JSON.stringify({ type: "call", id, method, params }));
+      });
+    },
+    ready(timeoutMs = READY_MS) {
+      if (state === "open") return Promise.resolve(true);
+      if (state === "failed" || state === "closed") return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const settle = (opened) => {
+          clearTimeout(timer);
+          openers.delete(settle);
+          resolve(opened);
+        };
+        const timer = setTimeout(() => settle(false), timeoutMs);
+        openers.add(settle);
       });
     },
     close() {
