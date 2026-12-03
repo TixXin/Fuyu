@@ -56,9 +56,14 @@ Windows 的测法：同上面 Windows 的构建和身份；`Process.Start` 拉�
 | macOS | tixxindeair | 100 个，都按需启动（休眠） | 820–930 ms | 0 | 34–35 MB |
 | macOS | tixxindeair | 20 个，每个 `apply` 忙 50 ms | 约 1410 ms | 约 1.05 s | 33–36 MB |
 | macOS | tixxindeair | 100 个，`--permission-audit` | 和不加时分不出来 | 和不加时分不出来 | 39 MB（约多 1 MB） |
-| Windows | | 还没量：winrel 那台 2026-12-03 连不上，等 E88.1 约时间 | | | |
+| Windows | tixxin-computer | 0 个插件 | 219 ms（就绪 186 ms） | 0 | 27.7 MB（私有工作集） |
+| Windows | tixxin-computer | 20 个 | 281 ms（就绪 245 ms） | 8.7 ms | 34.6 MB |
+| Windows | tixxin-computer | 100 个 | 422 ms（就绪 354 ms） | 16.7 ms | 37.2 MB |
+| Windows | tixxin-computer | 100 个，都按需启动（休眠） | 328 ms（就绪 241 ms） | 0 | 31.7 MB |
+| Windows | tixxin-computer | 20 个，每个 `apply` 忙 50 ms | 1250 ms（就绪 1244 ms） | 1.01 s | 38.3 MB |
+| Windows | tixxin-computer | 100 个，`--permission-audit` | 500 ms（就绪 453 ms） | 18 ms | 37.8 MB |
 
-2026-12-03，Node 26.12.0，提交 `4bf0dea9c` 之后的工作区。**墙上时间没有写**：测的时候本机同时有几个会话在构建和跑回归页（负载 15–170），同一情况的五次在 0.3–4 秒之间跳，只能看出趋势；CPU 时间稳得多，但负载高时也偏大。结论：轻插件每个约 4 ms CPU、60 KB 内存，100 个也只多约 0.5 秒 CPU 和 6–10 MB；休眠的插件不加载代码，100 个只多约 0.2 秒（读清单）和 3 MB；真正拖慢启动的是 `apply` 里干重活，它原样加到就绪时间上（20 × 50 ms 让就绪晚了约 1.5 秒）。`--permission-audit` 的开销在噪声以内。
+2026-12-03，两边都是 Node 26.12.0。Windows 在 `f42be25b9` 之后的提交上经 SSH 量（没有界面，不占桌面），机器空闲，五次之间差不到 10%，就绪时间也写了，各取中位数。Mac 是提交 `4bf0dea9c` 之后的工作区，**墙上时间没有写**：测的时候本机同时有几个会话在构建和跑回归页（负载 15–170），同一情况的五次在 0.3–4 秒之间跳，只能看出趋势；CPU 时间稳得多，但负载高时也偏大。结论：轻插件每个约 4 ms CPU、60 KB 内存，100 个也只多约 0.5 秒 CPU 和 6–10 MB；休眠的插件不加载代码，100 个只多约 0.2 秒（读清单）和 3 MB；真正拖慢启动的是 `apply` 里干重活，它原样加到就绪时间上（20 × 50 ms 让就绪晚了约 1.5 秒）。`--permission-audit` 在 Mac 上分不出来，在 Windows 上 100 个插件时就绪晚约 100 ms（加载模块时每次读文件都要过一遍检查），内存不变。
 
 ## 安装包大小
 

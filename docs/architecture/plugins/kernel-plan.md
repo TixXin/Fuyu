@@ -46,7 +46,7 @@
    - `window:<窗口名>`：这个窗口连上宿主时（岛屿窗口在启动后就连上，所以 `window:island` 等于「岛屿能用之后再起」）
    - `schedule:<n>m` / `<n>h`：宿主启动后过这么久（最多 24 小时），给不急着在启动时干活的插件
 3. **宿主**（`host/activation.mjs`）：没激活的插件条目照样在 Cordis 树里，经 `Gate` 的 `entry._blocked` 拦住，不 `import` 它的宿主代码，状态是 `dormant`（`blocked: { by: "activation", conditions }`）。条件满足时宿主启用条目、等它跑起来（最多 30 秒，导入失败或 `apply` 出错立即返回）再转发那次调用：服务调用在 `Services.invoke` 里没有提供者时等，命令在 `Commands.run` 里等，窗口调插件方法（`plugin.call`）在 `Clients.call` 里等，插件自己的界面调宿主部分也算一个条件（`activatedBy: "client"`）。激活后状态多了 `activatedBy`、`activatedAt`，这次宿主运行期间不再回到休眠；宿主重启（含崩溃、被杀）后重新休眠，再按条件唤醒。**插件的客户端部分只在宿主部分跑起来之后才交给窗口**（现有的 `declaredFiles` 只列 `active` 的），所以有界面的插件要写 `window:<窗口>`，否则界面要等别的条件唤醒后才出现。插件页的行标签是「还没用到，没有加载」。
-   - **实测（Mac，2026-12-03）**：见 [measurements.md](v3-progress/measurements.md)「插件数量」。轻插件每个约 4 ms CPU、60 KB；100 个休眠的插件只多约 0.2 秒 CPU、3 MB；`apply` 里的重活原样加到就绪时间上。Windows 还没量。
+   - **实测（Mac，2026-12-03）**：见 [measurements.md](v3-progress/measurements.md)「插件数量」。轻插件每个约 4 ms CPU、60 KB；100 个休眠的插件只多约 0.2 秒 CPU、3 MB；`apply` 里的重活原样加到就绪时间上。Windows（空闲机器）：0 / 20 / 100 个插件就绪 186 / 245 / 354 ms、私有工作集 27.7 / 34.6 / 37.2 MB，100 个休眠 241 ms、31.7 MB，20 个各忙 50 ms 就绪 1244 ms；`--permission-audit` 在 100 个插件时多约 100 ms。
 4. **审核 CI**：试运行里 `apply` 超过阈值判红。2026-12-03 用户定：和浮屿一起启动的插件超过 30 ms 黄、超过 100 ms 红（不上架）；按需启动的插件试运行时先唤醒再计时，超过 500 ms 黄、不判红。阈值在 `packages/plugin-review/src/dry-run-diff.mjs` 的 `APPLY_LIMITS`。
 5. **测试**：每种条件激活一次；激活前的服务调用等到激活后得到结果；激活失败时调用方拿到明确的错误；杀掉宿主后，已激活的按条件重新激活、没激活的保持休眠；保证清单（`packages/plugin-base/test/guarantees*.test.mjs`）不变。
 

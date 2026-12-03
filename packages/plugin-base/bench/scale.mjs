@@ -149,7 +149,7 @@ async function once(dir, { idleMs, builtins, audit }) {
 const rounds = Number(values.rounds);
 const idleMs = Number(values.idle) * 1000;
 const counts = values.counts.split(",").map(Number);
-const cases = [...counts.map((count) => ({ label: `${count} plugins`, count, busyMs: 0 })), ...(values.heavy ? [{ label: `${values.heavy} plugins, 50 ms apply each`, count: Number(values.heavy), busyMs: 50 }] : [])];
+const cases = [...counts.map((count) => ({ label: `${count} plugins`, count, busyMs: 0 })), ...(Number(values.heavy) > 0 ? [{ label: `${values.heavy} plugins, 50 ms apply each`, count: Number(values.heavy), busyMs: 50 }] : [])];
 const dirs = cases.map((item) => workspace(item.count, item.busyMs, values.lazy));
 const results = cases.map(() => []);
 try {
