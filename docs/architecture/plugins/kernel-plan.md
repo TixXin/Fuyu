@@ -36,6 +36,15 @@
 
 公共定义：插件状态里加 `access`（宿主到窗口的协议），内核内部用，不改清单、服务和插槽，所以不用先告诉作者侧；`plugin-review` 的报告格式加一节，`docs/plugins/review.md` 归作者侧，改之前和 `plugin-authors` 说一声。
 
+### 市场插件试跑（2026-12-03，fuyu-plugins#59 合不合的依据）
+
+用户要求 #59 先试跑：拿 `index.v3.json` 里 21 个插件的最新版（16 个 `@fuyu/*`、`@shenglin1001` 的 battery / mcp-keeper / squeue / timesync、`@pdone/fuyu-freecontrol`），下载发布的 `.fuyu`、核对 SHA-256、解开，在 Mac（Node 26.12.0）上各跑一次试运行（3 秒），按阈值归档。
+
+- **没有会变红的**：全部是和浮屿一起启动的插件，`apply` 0.35–6 ms；只有 `@fuyu/github-issues` 在 26–34 ms 之间来回（五次 25.7–27.6，两次 31.8、33.9），贴着 30 ms 的黄线，离 100 ms 的红线很远。CI 机器更慢时它更新时会是黄档。
+- **没有连没声明地址的**：联网的 github-issues、stock、weather 连的都在 `fuyu.network` 里。
+- **会出现在访问记录里的**（只在新版本比上一版新出现时才标黄，同样的访问不会每次都黄）：launcher 读应用文件夹（`/Applications` 等）、freecontrol 读自家应用的配置、mcp-keeper 读 `~/.claude.json`；system-monitor 跑 `vm_stat` / `ioreg` / `netstat`，squeue 跑 `reg.exe`、timesync 跑 PowerShell（在 Mac 上是被拦下的尝试）。这些都是它们的本职，审核时一眼能认。
+- **试运行自己的缺口，已修**：钉的工具（`6198133c`）下 ecdict、image-host 一直「等待」（它们 `inject` 内置插件提供的扩展点 `translator.engines`、`screenshot.actions`，试运行没替身），pomodoro 因为替身服务回 `null` 在 `apply` 里出错。这三个每次更新都会白白多一条「试运行时插件没有跑起来」的黄档。修法：替身服务回一个怎么用都不出错的空值，`inject` 等不到的名字也给替身（连同内置插件那种驼峰的访问器）；修完 21 个全部跑起来。这个修复要等它合进 `main` 再把 #59 的工具钉到新提交。
+
 ## E88.3.2 按需加载
 
 1. **先量**：生成 20 个和 100 个合成插件（各提供一个服务、一个岛上页面、一个设置分节，`apply` 只做注册，另一组在 `apply` 里做 50 ms 的同步活），两个系统量宿主冷启动（启动到 `ready`）和闲置内存（私有工作集），口径和 [measurements.md](v3-progress/measurements.md) 一致；Windows 那台经会话 `plugin-closeout` 约时间。数字写进 measurements.md，再定阈值。
