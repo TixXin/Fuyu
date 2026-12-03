@@ -101,6 +101,7 @@ export async function build(dir, options = {}) {
     nodeApis = result.nodeApis;
   }
   const clients = [];
+  const sharedModules = new Set();
   for (const client of plan.clients) {
     const result = await bundleClient({
       dir: root,
@@ -115,6 +116,7 @@ export async function build(dir, options = {}) {
     outputs.set(client.output, result.code);
     warnings.push(...result.warnings);
     clients.push({ file: client.output, text: result.code });
+    for (const name of result.shared) sharedModules.add(name);
   }
   if (plan.config) outputs.set(plan.config.output, readFileSync(join(root, plan.config.source)));
   const files = selectFiles(root, app, pkg.files, { exclude: [outDir], warn: (issue) => warnings.push(issue) });
@@ -133,5 +135,5 @@ export async function build(dir, options = {}) {
     copyFileSync(join(root, path), join(outDir, path));
   }
   const all = ["package.json", ...outputs.keys(), ...files].sort();
-  return { dir: root, outDir, manifest, nodeApis, files: all, warnings };
+  return { dir: root, outDir, manifest, nodeApis, files: all, sharedModules: [...sharedModules].sort(), warnings };
 }

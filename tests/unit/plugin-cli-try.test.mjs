@@ -186,8 +186,13 @@ test("servePreview serves the page on 127.0.0.1 and tells it to reload when the 
 });
 
 test("the try package is a page with no inline code that runs under its strict CSP, offline, from the address's theme and locale", async (t) => {
-  const dir = plugin({ island: ISLAND.replace("<span data-bar>", '<span data-bar style={{ fontWeight: 600 }}>') });
+  const island = `import { Button, TextInput } from "fuyu-plugin/ui";\n${ISLAND}`
+    .replace("<span data-bar>", '<span data-bar style={{ fontWeight: 600 }}>')
+    .replace('<button data-add onClick={() => ctx.host.call("add")}>add</button>', '<Button className="probe-add" variant="primary" onClick={() => ctx.host.call("add")}>add</Button><TextInput label="Name" value="" />');
+  const dir = plugin({ island });
   const built = await tryPackage(dir, { outDir: join(dir, "out") });
+  assert.doesNotMatch(readFileSync(join(dir, "out", "try.js"), "utf8"), /__shared\/ui|__FUYU_SHARED__/);
+  assert.match(readFileSync(join(dir, "out", "try.css"), "utf8"), /\.fuyu-ui-button/);
   assert.deepEqual(built.files, ["index.html", "try.js", "try.css"]);
   const html = readFileSync(join(dir, "out", "index.html"), "utf8");
   assert.doesNotMatch(html, /<script>|<style|\son[a-z]+=/i);
@@ -211,7 +216,9 @@ test("the try package is a page with no inline code that runs under its strict C
       assert.equal(state.state, "ready");
       assert.equal(await page.evaluate("document.documentElement.dataset.theme + ' ' + navigator.language"), "light en");
       await page.until("document.querySelector('[data-count]')?.textContent === '3' || null", "the first answer");
-      await page.evaluate("document.querySelector('[data-add]').click()");
+      assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.probe-add')).display"), "inline-flex");
+      assert.equal(await page.evaluate("document.querySelector('.fuyu-ui-field label')?.htmlFor === document.querySelector('.fuyu-ui-input')?.id"), true);
+      await page.evaluate("document.querySelector('.probe-add').click()");
       await page.until("document.querySelector('[data-bar]')?.textContent === '4 cups' || null", "the bar after a click");
       assert.equal(await page.evaluate("getComputedStyle(document.querySelector('[data-bar]')).fontWeight"), "600");
       assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.fuyu-shot--page')).borderRadius"), "32px");

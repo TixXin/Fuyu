@@ -388,3 +388,36 @@ export function apply(ctx) {
 - `tool()` 返回撤销函数；插件停用时它注册的工具自动撤掉。代理一般只在启动时读一次工具列表，所以运行中新注册的工具要等代理重开才看得到。
 - 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
 - 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。
+
+## 九、界面组件（`fuyu-plugin/ui`，实验）
+
+浮屿把自己的六个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
+
+```tsx
+import { Button, EmptyState, ListRow, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
+
+function Settings({ city, setCity, rain, setRain }) {
+  return (
+    <>
+      <TextInput label="城市" value={city} onChange={setCity} onSubmit={save} />
+      <Switch label="下雨提醒" checked={rain} onChange={setRain} />
+      <Button variant="primary" onClick={save}>保存</Button>
+    </>
+  );
+}
+```
+
+| 组件 | 主要属性 | 说明 |
+|---|---|---|
+| `Button` | `variant`（`primary`、`secondary`、`ghost`、`danger`，默认 `secondary`）、`size`（`sm`、`md`）、`icon`、`disabled`、`type`、`title`、`onClick` | 主操作用 `primary`，删除用 `danger` |
+| `ListRow` | `title`、`subtitle`、`icon`、`trailing`（行尾的数字、开关或按钮）、`selected`、`disabled`、`onClick` | 有 `onClick` 时是按钮，Tab 能到、回车和空格能按 |
+| `Switch` | `checked`、`onChange`、`label`、`disabled` | 读屏读作开关 |
+| `TextInput` | `value`、`onChange`、`onSubmit`、`label`、`placeholder`、`type`、`disabled`、`autoFocus` | 标签和输入框关联好；输入法选字时按回车不会触发 `onSubmit` |
+| `EmptyState` | `icon`、`title`、`description`、`action` | 列表为空时放的占位 |
+| `Spinner` | `label`、`size` | 加载中，`label` 给读屏读；系统开了「减少动态效果」时不转 |
+
+- 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
+- 属性和说明以 `fuyu-plugin/ui` 的类型为准，编辑器里悬停能看到。
+- **实验接口**：用了它的插件要在 `package.json` 的 `fuyu.experimental` 里写 `"ui/v1"`，`fuyu-plugin check` 发现窗口代码引用了它却没写会报 `experimental`。市场暂时不收带实验接口的版本，转正后才能上架。
+- `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
+- 宿主代码用不了，它只给窗口代码。

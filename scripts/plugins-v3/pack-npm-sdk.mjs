@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { copyPluginDocs } from "./sdk-docs.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HOST_SOURCES = join(ROOT, "packages", "plugin-base", "src", "host");
+const UI_KIT = join(ROOT, "packages", "plugin-base", "src", "client");
 export const DEFAULT_OUT_DIR = join(ROOT, "node_modules", ".cache", "npm-sdk");
 export const DEFAULT_VERSION = "2.0.0";
 
@@ -180,6 +181,7 @@ function buildTypes(typesDir) {
   writeText(join(typesDir, "index.d.mts"), 'export * from "./internal/plugin-base/index.mjs";\nexport * from "./internal/plugin-cli/index.mjs";\n');
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
+  copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
 
   for (const file of walkDts(typesDir)) {
@@ -205,6 +207,8 @@ function fuyuPluginManifest(version) {
       ".": { types: "./types/index.d.mts", default: "./dist/index.mjs" },
       "./services": { types: "./types/services.d.mts", default: "./dist/services.mjs" },
       "./protocol": { types: "./types/protocol.d.mts", default: "./dist/protocol.mjs" },
+      "./ui": { types: "./types/ui.d.mts", default: "./dist/ui.mjs" },
+      "./ui.css": "./dist/ui.css",
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
       "./package.json": "./package.json",
     },
@@ -290,6 +294,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     logLevel: "warning",
   });
 
+  for (const name of ["ui.mjs", "ui.css"]) copyFileSync(join(UI_KIT, name), join(fuyuDir, "dist", name));
   verifyRuntimeUrls(join(fuyuDir, "dist"));
   buildTypes(join(fuyuDir, "types"));
 

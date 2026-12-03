@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { review } from "@fuyu/plugin-review";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
@@ -108,6 +108,19 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
   return issues;
 }
 
+function checkModules(modules, pkg, appKey, allowExperimental) {
+  const app = pkg?.[appKey];
+  const experimental = new Set(Array.isArray(app?.experimental) ? app.experimental : []);
+  return modules
+    .filter((specifier) => Object.hasOwn(EXPERIMENTAL_MODULES, specifier))
+    .filter((specifier) => !(allowExperimental && experimental.has(EXPERIMENTAL_MODULES[specifier])))
+    .map((specifier) => ({
+      path: `${appKey}.experimental`,
+      code: "experimental",
+      message: `window code imports "${specifier}", which is experimental and requires ${appKey}.experimental to include "${EXPERIMENTAL_MODULES[specifier]}"`,
+    }));
+}
+
 export async function check(dir, options = {}) {
   const root = resolve(dir);
   const appKey = options.appKey ?? "fuyu";
@@ -118,17 +131,19 @@ export async function check(dir, options = {}) {
   try {
     let built = null;
     let manifest = null;
+    let sharedModules = [];
     try {
       const result = await build(root, { ...options, outDir: scratch.dir("package") });
       warnings.push(...result.warnings);
       built = result.outDir;
       manifest = result.manifest;
+      sharedModules = result.sharedModules;
     } catch (error) {
       if (!(error instanceof BuildError)) throw error;
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental));
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });

@@ -153,6 +153,8 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.equal(createPkg.dependencies, undefined);
   assert.ok(existsSync(join(packed.fuyuDir, "LICENSE")));
   assert.ok(existsSync(join(packed.fuyuDir, "README.md")));
+  assert.deepEqual(fuyuPkg.exports["./ui"], { types: "./types/ui.d.mts", default: "./dist/ui.mjs" });
+  for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));
   assert.ok(existsSync(join(packed.createDir, "README.md")));
 
@@ -256,6 +258,13 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   const shotsOwn = runNode(projectDir, cliBin, ["shots"], noBrowser);
   assert.equal(shotsOwn.status, 1);
   assert.match(shotsOwn.output, /CHROME_PATH points to .*no-such-browser/, shotsOwn.output);
+  const islandFile = join(projectDir, "src", "island.tsx");
+  const islandSource = readFileSync(islandFile, "utf8");
+  writeFileSync(islandFile, `import { Button as ProbeButton } from "fuyu-plugin/ui";\n(globalThis as any).probeUi = ProbeButton;\n${islandSource}`);
+  const previewUi = runNode(projectDir, cliBin, ["preview"]);
+  writeFileSync(islandFile, islandSource);
+  assert.equal(previewUi.status, 0, previewUi.output);
+  assert.match(readFileSync(join(projectDir, "build", "preview.html"), "utf8"), /fuyu-ui-button/, "the preview bundles the UI kit from the packed dist");
 
   const hostDir = join(scratch, "host-data");
   mkdirSync(hostDir, { recursive: true });

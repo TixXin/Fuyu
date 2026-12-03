@@ -39,6 +39,8 @@ export interface BuildResult {
   manifest: PluginManifest;
   nodeApis: string[];
   files: string[];
+  /** Modules the app shares with plugin windows (`react`, `fuyu-plugin/ui`, ...) that the window code imports. */
+  sharedModules: string[];
   warnings: Issue[];
 }
 
