@@ -32,7 +32,7 @@
     "host": "dist/host.js",
     "client": { "island": "dist/island.js", "settings": "dist/settings.js" },
     "inject": { "required": ["messages/v1", "timers/v1"], "optional": ["calendar/v1"] },
-    "provides": ["@someone/weather/v1"],
+    "provides": ["someone.weather/v1"],
     "slots": ["island.page/v1", "settings.section/v1"],
     "commands": [
       { "id": "weather.refresh", "title": { "zh-CN": "刷新天气", "en": "Refresh weather" }, "keybinding": "Ctrl+Alt+W" }
@@ -75,7 +75,7 @@
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
 | `inject` | 否 | 用到哪些服务：`required` 缺了插件就不启动，`optional` 有就用。市场据此显示这个插件会用到浮屿的什么（剪贴板、待办、媒体……） |
 | `requires` | 否 | 依赖的其他插件和版本范围，`{ "@作用域/名字": "^1.0.0" }`，安装时一起装上 |
-| `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
+| `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。自己提供的服务名要以包名的作用域开头：`@someone/fuyu-weather` 只能提供 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务，写错 `check` 报 `service-scope`；替换内置服务写进 `replaces`，那里的名字不查作用域。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
 | `slots` | 否 | 往哪些插槽放界面 |
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
 | `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突 |
@@ -97,7 +97,7 @@
 | 插件是 | 写 |
 |---|---|
 | 有界面的（岛上页面、设置分节、独立窗口） | `window:island`、`window:settings`：还没启动的插件，界面部分不会交给窗口。岛一起来就连上，所以 `window:island` 等于「岛能用了再启动」 |
-| 只给别的插件提供服务的 | `service:<服务名>`（要在 `provides` 或 `replaces` 里）：别人调它或在 `inject` 里要它时启动，第一次调用等它启动完，最多 30 秒 |
+| 只给别的插件提供服务的 | `service:<服务名>`（如 `service:someone.weather/v1`，要在 `provides` 或 `replaces` 里）：别人调它或在 `inject` 里要它时启动，第一次调用等它启动完，最多 30 秒 |
 | 只靠命令、快捷键触发的 | `command:<命令 id>` |
 | 要定时拉数据、但不急的 | `schedule:5m`：浮屿启动后过这么久再启动，之后自己用 `ctx.setInterval` |
 | 一启动就得在的（盯系统事件、常驻提醒） | 不写，或写 `startup` |

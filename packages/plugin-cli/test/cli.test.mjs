@@ -157,6 +157,19 @@ test("check validates service names in provides, replaces and inject while allow
     "fuyu.inject.required[1]",
     "fuyu.inject.optional[0]",
   ]);
+
+  const otherScope = copyFixture("hello", (root) => {
+    editJson(join(root, "package.json"), (pkg) => {
+      pkg.fuyu.provides = ["weather/v1", "lyrics/v1", "someone.weather/v1"];
+      pkg.fuyu.replaces = ["lyrics/v1"];
+    });
+  });
+  const scopeResult = await check(otherScope);
+  assert.equal(scopeResult.ok, false);
+  const scopeErrors = scopeResult.errors.filter((issue) => issue.code === "service-scope");
+  assert.deepEqual(scopeErrors.map((issue) => issue.path), ["fuyu.provides[0]"]);
+  assert.match(scopeErrors[0].message, /someone\.<name>\/v1/);
+  assert.deepEqual(scopeResult.errors.filter((issue) => issue.code === "service-name"), []);
 });
 
 test("review prints Markdown or JSON and exits 1 only on red", async () => {

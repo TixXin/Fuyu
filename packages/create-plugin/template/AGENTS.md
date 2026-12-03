@@ -156,7 +156,10 @@ start later when you can (any one condition starts it):
 
 - A plugin with an island page, a settings section or a window: `["window:island"]` (or `window:settings`). The
   island connects as soon as it is up, so this means "once the island is usable".
-- Only provides a service to other plugins: `service:<name>/v1` (it must be in `provides` or `replaces`).
+- Only provides a service to other plugins: `service:<scope>.<name>/v1` (it must be in `provides` or `replaces`). A
+  service this plugin provides is named under its package scope: `@someone/fuyu-weather` provides
+  `someone.weather/v1`, and `check` reports `service-scope` otherwise. Built-in services it replaces go in
+  `replaces` unchanged.
 - Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`).
 - Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
 - Must be there from the start (watches system events, keeps reminders): leave it out.
