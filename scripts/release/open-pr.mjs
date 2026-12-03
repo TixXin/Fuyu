@@ -37,7 +37,7 @@ export function openRequest(args) {
 }
 
 function run(command, args) {
-  const result = spawnSync(command, args, { stdio: "inherit", windowsHide: true, shell: process.platform === "win32" });
+  const result = spawnSync(command, args, { stdio: "inherit", windowsHide: true, shell: process.platform === "win32" && command !== process.execPath });
   return result.status === 0;
 }
 
