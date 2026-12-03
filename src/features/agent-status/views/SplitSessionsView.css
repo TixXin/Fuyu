@@ -100,7 +100,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 14px;
+  padding: 0 0 22px 14px;
   border-left: 1px solid rgba(var(--agent-ink), 0.08);
   overflow: hidden;
 }

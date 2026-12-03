@@ -11,11 +11,12 @@ use super::tmux;
 use super::wezterm;
 use super::window_focus::{self, app_name, SessionHints};
 use super::workbuddy_focus::{self, Missing};
+#[cfg(windows)]
+use super::wt_focus;
 use super::{antigravity, antigravity_focus, claude_code, claude_desktop_focus, cursor, cursor_focus, dsh, opencode, pi, trae, workbuddy};
 use crate::system::windows_home_dir;
 use crate::platform;
 
-const WINDOWS_TERMINAL_APP: &str = "windowsterminal";
 const SINGLE_SESSION_TERMINALS: &[&str] = &["cmd", "powershell", "pwsh", "mintty"];
 
 const MAX_ANCESTORS: usize = 4;
@@ -234,6 +235,20 @@ fn wake_workbuddy(hints: &SessionHints, prefer_apps: &[String], link_sent: bool,
     found
 }
 
+#[cfg(windows)]
+fn console_host_window(chain: &[u32], log: &mut Attempt) -> Option<window_focus::FocusedWindow> {
+    let found = wt_focus::focus_host(chain);
+    if found.is_some() {
+        log.note("wt-window=console");
+    }
+    found
+}
+
+#[cfg(not(windows))]
+fn console_host_window(_chain: &[u32], _log: &mut Attempt) -> Option<window_focus::FocusedWindow> {
+    None
+}
+
 pub(super) fn focus_session(
     app_dir: Option<&Path>,
     provider: &str,
@@ -280,7 +295,7 @@ pub(super) fn focus_session(
     let is_workbuddy = provider == workbuddy::PROVIDER;
     let workbuddy_link_sent = is_workbuddy && open_workbuddy_session(session_id, &mut log);
     let mut steps = FocusSteps { has_chain: !chain.is_empty(), app_link_sent: workbuddy_link_sent, ..FocusSteps::default() };
-    let focused = window_focus::focus_session_window(&hints, &chain, &prefer_apps).or_else(|| {
+    let focused = console_host_window(&chain, &mut log).or_else(|| window_focus::focus_session_window(&hints, &chain, &prefer_apps)).or_else(|| {
         steps.wezterm_selected = wezterm::activate_pane(None, tty.as_deref(), title);
         steps.wezterm_selected.then(|| window_focus::focus_session_window(&hints, &chain, &wezterm::prefer_apps()))?
     });
@@ -334,8 +349,9 @@ pub(super) fn focus_session(
             log.note(if selected { "mac-tab=selected" } else { "mac-tab=none" });
         }
     }
-    if let Some(title) = title.filter(|_| focused.app == WINDOWS_TERMINAL_APP) {
-        steps.wt_selected = window_focus::select_terminal_tab(&focused, title);
+    #[cfg(windows)]
+    if focused.app == window_focus::WINDOWS_TERMINAL {
+        steps.wt_selected = wt_focus::select_tab(&focused, title, &chain);
         log.note(if steps.wt_selected { "wt-tab=selected" } else { "wt-tab=none" });
     }
     if let Some(id) = session_id.filter(|_| provider == antigravity::PROVIDER && antigravity_focus::is_desktop_app(&focused.app)) {
