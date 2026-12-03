@@ -206,7 +206,7 @@ export default {
 
 没出现时，看 `npm run dev` 的终端有没有构建错误，再看浮屿 设置 → 插件 里这个插件那一行的报错。
 
-不开浮屿也能先看界面：
+不开浮屿也能先看界面（`fuyu-plugin` 2.2.0 起，还没发到 npm）：
 
 ```bash
 npx fuyu-plugin preview --watch --open
