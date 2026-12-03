@@ -70,7 +70,7 @@ export function renderMarkdown(report) {
   if (run) {
     const changed = run.compared ? "新出现" : "访问了";
     const picked = run.compared ? run.added : run.used;
-    out.push(`| 试运行 | ${code(run.state)}，apply ${run.applyMs === null ? "—" : `${run.applyMs} ms`}；${changed}：地址 ${list(picked.network)}，文件 ${list(picked.files)}，程序 ${list(picked.programs)}；调过的服务 ${list(run.used.services)} |`);
+    out.push(`| 试运行 | ${code(run.state)}${run.lazy ? "（按需启动，试运行时唤醒）" : ""}，apply ${run.applyMs === null ? "—" : `${run.applyMs} ms`}；${changed}：地址 ${list(picked.network)}，文件 ${list(picked.files)}，程序 ${list(picked.programs)}；调过的服务 ${list(run.used.services)} |`);
   }
   out.push("");
 

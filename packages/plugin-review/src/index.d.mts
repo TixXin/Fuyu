@@ -61,6 +61,7 @@ export interface DryRunResult {
   plugin: string;
   node: string | null;
   state: string;
+  lazy?: boolean;
   error: string | null;
   applyMs: number | null;
   access: { recording: Record<DryRunKind, boolean>; kinds: Record<DryRunKind, { name: string; detail: string[]; undeclared?: boolean }[]> } | null;
@@ -68,6 +69,7 @@ export interface DryRunResult {
 
 export interface DryRunSummary {
   state: string;
+  lazy: boolean;
   error: string | null;
   applyMs: number | null;
   node: string | null;

@@ -84,6 +84,31 @@ test("the review lists what the dry run saw first in the new version, and keeps 
   assert.ok(broken.findings.some((finding) => finding.check === "dryRun" && finding.detail === "failed：Error: boom"));
 });
 
+test("apply time is judged by whether the plugin starts with the app or on demand", () => {
+  const dir = plugin("1.1.0", "export function apply() {}\n");
+  const tiers = (extra) => review({ newDir: dir, oldDir: dir, newDryRun: result({}, extra) }).findings.filter((finding) => finding.check === "dryRun").map((finding) => [finding.tier, finding.detail]);
+  assert.deepEqual(tiers({ applyMs: 12 }), []);
+  assert.deepEqual(tiers({ applyMs: 45 }), [["yellow", "45 ms"]]);
+  assert.deepEqual(tiers({ applyMs: 140 }), [["red", "140 ms"]]);
+  assert.deepEqual(tiers({ applyMs: 140, lazy: true }), []);
+  assert.deepEqual(tiers({ applyMs: 700, lazy: true }), [["yellow", "700 ms"]]);
+  assert.equal(review({ newDir: dir, oldDir: dir, newDryRun: result({}, { applyMs: 140 }) }).tier, "red");
+});
+
+test("a dry run wakes a plugin that starts on demand, so its apply is timed too", { skip: !process.allowedNodeEnvironmentFlags.has("--permission-audit") && "this Node is too old for the permission channels" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-review-lazy-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const pkg = JSON.parse(manifest("1.0.0"));
+  pkg.fuyu.provides = ["demo.lazy/v1"];
+  pkg.fuyu.activation = ["service:demo.lazy/v1"];
+  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(dir, "host.mjs"), "export function apply() {}\n");
+  const run = await dryRun(dir, { seconds: 0 });
+  assert.equal(run.lazy, true);
+  assert.equal(run.state, "running", run.error ?? "");
+  assert.equal(typeof run.applyMs, "number");
+});
+
 test("a real dry run stops and records the probe's file read, connection and program", { skip: !process.allowedNodeEnvironmentFlags.has("--permission-audit") && "this Node is too old for the permission channels" }, async () => {
   const secretDir = mkdtempSync(join(tmpdir(), "fuyu-review-secret-"));
   cleanup.push(() => rmSync(secretDir, { recursive: true, force: true }));

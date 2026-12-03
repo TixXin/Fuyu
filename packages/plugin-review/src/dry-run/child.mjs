@@ -36,9 +36,11 @@ const finish = (result) => {
 try {
   const host = await startHost({ dir, extensions: [...APP_HOST_EXTENSIONS, stubs], accessSaveMs: 3_600_000 });
   await host.settle();
+  const lazy = host.status().find((plugin) => plugin.id === id)?.state === "dormant";
+  if (lazy) await host.activation.activate(id, "dry-run");
   await new Promise((resolve) => setTimeout(resolve, Number(seconds) * 1000));
   const status = host.status().find((plugin) => plugin.id === id) ?? null;
-  finish({ state: status?.state ?? "missing", error: status?.error ?? status?.reason ?? null, applyMs: status?.usage?.applyMs ?? null, access: host.access(id) });
+  finish({ state: status?.state ?? "missing", lazy, error: status?.error ?? status?.reason ?? null, applyMs: status?.usage?.applyMs ?? null, access: host.access(id) });
 } catch (error) {
-  finish({ state: "failed", error: String(error?.stack ?? error), applyMs: null, access: null });
+  finish({ state: "failed", lazy: false, error: String(error?.stack ?? error), applyMs: null, access: null });
 }
