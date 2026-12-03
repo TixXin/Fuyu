@@ -42,8 +42,8 @@ const PERMISSION_CHANNELS = {
   net: (message) => ["network", message.resource],
 };
 
-export function auditing(execArgv = process.execArgv) {
-  return execArgv.some((arg) => arg === "--permission-audit" || arg === "--permission");
+export function auditing(execArgv = process.execArgv, flags = process.allowedNodeEnvironmentFlags) {
+  return flags.has("--permission-audit") && execArgv.some((arg) => arg === "--permission-audit" || arg === "--permission");
 }
 
 export function inside(root, path) {

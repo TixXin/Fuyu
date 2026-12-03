@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { ACCESS_FILE, AccessRecord, currentPlugin, runAs } from "../src/host/access.mjs";
+import { ACCESS_FILE, AccessRecord, auditing, currentPlugin, runAs } from "../src/host/access.mjs";
 import { config, until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -110,6 +110,15 @@ test("the record keeps one book per version, marks what is new, folds busy folde
   assert.equal(third.previousVersion, "1.1.0");
   assert.deepEqual(names(third, "files"), [`~${sep}notes.txt`]);
   assert.equal(third.kinds.files[0].fresh, true);
+});
+
+test("permission channels count only on a Node that has them; an older --permission falls back to the network channels", () => {
+  const newer = new Set(["--permission", "--permission-audit"]);
+  const older = new Set(["--permission"]);
+  assert.equal(auditing(["--permission-audit"], newer), true);
+  assert.equal(auditing(["--permission"], newer), true);
+  assert.equal(auditing([], newer), false);
+  assert.equal(auditing(["--permission"], older), false);
 });
 
 test("the record ignores code outside plugins, unknown plugins and paths the host says are the plugin's own", () => {
