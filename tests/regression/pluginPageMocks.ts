@@ -100,6 +100,7 @@ export const market = {
   revocationCases: false,
   details: {} as Record<string, MarketPluginDetails>,
   media: {} as Record<string, string>,
+  tries: {} as Record<string, { id: string; version: string }>,
   inspected: null as MarketInspectedPackage | null,
   autoUpdated: null as MarketAutoUpdated | null,
   reach: false,
@@ -157,11 +158,12 @@ const marketProvider = windowServices.provide(marketV1, {
     keywords: [], categories: ["utilities"], platforms: ["win32", "darwin"], preview: false, likes: 42,
     installedVersion: market.installed[name] ?? null, latestVersion: "1.2.0",
     readme: "### Hourly forecast\nLive temperature on the island.", changelog: "### 1.2.0\nFaster refresh.",
-    screenshots: [], commands: [{ id: "refresh", title: loc("刷新天气", "Refresh weather"), keybinding: "Alt+W" }],
+    screenshots: [], try: false, commands: [{ id: "refresh", title: loc("刷新天气", "Refresh weather"), keybinding: "Alt+W" }],
     slots: ["island.page/v1"], provides: [], replaces: [], network: ["api.open-meteo.com"], nodeApis: ["node:fs"], requires: {},
     versions: [{ version: "1.2.0", publishedAt: "2026-11-18T00:00:00Z", size: 2048, reviewed: true, urgent: false, enginesFuyu: ">=0.9.0" }],
   }),
   media: ({ url }) => ({ url, data: market.media[url] ?? null }),
+  tryPackage: ({ name }) => (market.calls.push(`try:${name}`), market.tries[name] ?? null),
   inspectPackage: () => (market.calls.push("inspect"), market.inspected ?? { id: "@me/gadget", version: "0.1.0", sha256: "b".repeat(64), source: "manual" as const, confirmation: { ...candidate("0.1.0", false).confirmation, unreviewed: true, displayName: loc("小工具", "Gadget") } }),
   installMarket: ({ name, version }) => {
     market.calls.push(`install:${name}@${version ?? ""}`);

@@ -74,7 +74,7 @@ async function withHost(run) {
 }
 
 test("market/v1 refuses every disk-changing method unless the settings window calls it", async () => {
-  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["dismissAutoUpdated", "installAction", "installBundle", "installFile", "installMarket", "refresh", "setEnabled", "setManualAllowed", "uninstall", "uninstallAction"]);
+  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["dismissAutoUpdated", "installAction", "installBundle", "installFile", "installMarket", "refresh", "setEnabled", "setManualAllowed", "tryPackage", "uninstall", "uninstallAction"]);
   await withHost(async ({ root, fromWindow, fromPlugin }) => {
     const base64 = manualZip().toString("base64");
     const params = {
@@ -86,6 +86,7 @@ test("market/v1 refuses every disk-changing method unless the settings window ca
       setEnabled: { id: "@localdev/notes-helper", enabled: false },
       uninstall: { id: "@localdev/notes-helper", removeData: true },
       dismissAutoUpdated: { at: 0 },
+      tryPackage: { name: "@fuyu/pomodoro" },
     };
     for (const method of SETTINGS_ONLY_METHODS) {
       for (const window of ["island", "plugin-window", "", "Settings"]) {

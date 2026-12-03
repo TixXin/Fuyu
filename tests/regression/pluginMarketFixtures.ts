@@ -93,6 +93,7 @@ export const RSS_DETAILS: MarketPluginDetails = {
     { url: "https://plugins.fuyu.test/rss/list.png", caption: loc("展开后的文章列表", "Article list when expanded") },
     { url: "https://plugins.fuyu.test/rss/feeds.png", caption: loc("订阅源管理", "Managing feeds") },
   ],
+  try: true,
   commands: [{ id: "refresh", title: loc("刷新订阅", "Refresh feeds"), keybinding: "Ctrl+Alt+R" }],
   slots: ["collapsed.center/v1", "island.page/v1"], provides: [], replaces: [], network: ["*"], nodeApis: [], requires: {},
   versions: [
