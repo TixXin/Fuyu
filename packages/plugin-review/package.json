@@ -11,10 +11,15 @@
       "default": "./src/index.mjs"
     },
     "./cli": "./src/cli.mjs",
+    "./dry-run": "./src/dry-run/run.mjs",
     "./package.json": "./package.json"
   },
   "engines": {
     "node": ">=22.15"
+  },
+  "dependencies": {
+    "@fuyu/plugin-base": "workspace:*",
+    "@fuyu/plugin-services": "workspace:*"
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\""

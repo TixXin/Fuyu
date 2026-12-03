@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -11,6 +11,8 @@ const USAGE = `用法：fuyu-plugin-review <旧版本目录 | -> <新版本目�
   -              没有旧版本（首次上架）
   --old-built    旧版本的构建产物目录
   --new-built    新版本的构建产物目录
+  --old-dry-run <文件>  旧版本试运行的结果（fuyu-plugin-dry-run 输出的 JSON）
+  --new-dry-run <文件>  新版本试运行的结果
   --json <文件>  把 JSON 报告写到文件
   --markdown <文件>  把 Markdown 报告写到文件
   --format <json|markdown>  标准输出的格式，默认 markdown
@@ -26,6 +28,8 @@ export function run(argv, io = { stdout: process.stdout, stderr: process.stderr 
       options: {
         "old-built": { type: "string" },
         "new-built": { type: "string" },
+        "old-dry-run": { type: "string" },
+        "new-dry-run": { type: "string" },
         json: { type: "string" },
         markdown: { type: "string" },
         format: { type: "string", default: "markdown" },
@@ -53,6 +57,8 @@ export function run(argv, io = { stdout: process.stdout, stderr: process.stderr 
       newDir: resolve(newArg),
       oldBuilt: values["old-built"] ? resolve(values["old-built"]) : null,
       newBuilt: values["new-built"] ? resolve(values["new-built"]) : null,
+      oldDryRun: values["old-dry-run"] ? JSON.parse(readFileSync(resolve(values["old-dry-run"]), "utf8")) : null,
+      newDryRun: values["new-dry-run"] ? JSON.parse(readFileSync(resolve(values["new-dry-run"]), "utf8")) : null,
     });
   } catch (error) {
     io.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

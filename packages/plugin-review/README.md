@@ -8,6 +8,7 @@ node packages/plugin-review/src/cli.mjs <旧版本源码目录 | -> <新版本�
 
 - `-` 表示没有旧版本（首次上架），一律至少黄档。
 - 退出码：0 绿档或黄档，1 红档，2 参数或读取出错。
+- `--old-dry-run <文件>`、`--new-dry-run <文件>` 读两个版本试运行的结果（见下面「试运行」），报告多一节「试运行」。
 - 代码里用 `review({ oldDir, newDir, oldBuilt, newBuilt })` 拿报告，`renderMarkdown(report)` 出 Markdown。
 
 ## 查什么
@@ -27,5 +28,20 @@ node packages/plugin-review/src/cli.mjs <旧版本源码目录 | -> <新版本�
 | 改动量 | 文本文件逐行比较（不含锁文件） | 超过 300 行黄 |
 
 只用正则加轻量的词法扫描（去掉注释，识别字符串、模板字符串和正则字面量），不依赖解析器，所以会有漏报和误报：分档只是给维护者的提示，每个版本都要人看过差异后点批准。签名、名字、`engines.fuyu` 这类检查不在这里，归 `@fuyu/plugin-manifest` 和市场 CI。
+
+## 试运行（E88.3.1）
+
+上面的检查只看源码。试运行把插件真的跑一遍，看它运行时做了什么：
+
+```bash
+node packages/plugin-review/src/dry-run/cli.mjs <插件目录> [--seconds 3] [--json <文件>]
+```
+
+- 插件目录要有 `package.json` 和构建好的宿主文件（`fuyu.host`），一般是解开的 `.fuyu` 包。
+- 在带 `--permission` 的 Node 子进程里起一个没有界面的宿主，按 `source: dev` 装上这个插件，`@fuyu/plugin-services` 里的服务都换成什么都不做、回 `null` 的空实现；跑完 `apply` 再等几秒，输出 `fuyu-plugin-dry-run/1`：状态、`apply` 耗时、访问记录（格式同宿主的 `access`，见 `docs/architecture/plugins/kernel-plan.md`）。
+- 文件只能读插件目录和工具自己所在的仓库，只能写一个临时目录；联网、子进程、worker 都被拦下，拦下的照样记进访问记录。插件在 `apply` 里同步开子进程会因此失败，报告里会写「试运行时插件没有跑起来」。
+- 要 Node 24.20 / 25.8 以上才记得到文件和程序（权限模型的诊断通道）；更旧时报告里有一条提示。
+- 和主分析器不同，试运行要装依赖（`@fuyu/plugin-base`、`@fuyu/plugin-services`）；`src/` 下除 `dry-run/` 以外的代码仍只用 Node 内置模块，`test/boundary.test.mjs` 查。
+- 比较规则：新版本试运行时第一次出现的地址、自己目录以外的文件、程序各算一条黄档，没在 `fuyu.network` 里声明的地址写明；插件没跑起来算黄档；调过的服务和 `apply` 耗时只进摘要（耗时的阈值等 E88.3.2 量完再定）。
 
 `test/fixtures/` 是一组模拟的版本：干净的 1.0.0、只改文案的 1.0.1（绿）、靠更新下毒的 1.1.0（加子进程、拼接字符串藏起来的没声明域名）、靠依赖升级下毒的 1.2.0（锁文件里一个依赖换了版本）。

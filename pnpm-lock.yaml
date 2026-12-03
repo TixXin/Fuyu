@@ -163,7 +163,14 @@ importers:
 
   packages/plugin-market: {}
 
-  packages/plugin-review: {}
+  packages/plugin-review:
+    dependencies:
+      '@fuyu/plugin-base':
+        specifier: workspace:*
+        version: link:../plugin-base
+      '@fuyu/plugin-services':
+        specifier: workspace:*
+        version: link:../plugin-services
 
   packages/plugin-services:
     dependencies:

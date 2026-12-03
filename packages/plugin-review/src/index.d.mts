@@ -1,6 +1,6 @@
 export type Tier = "green" | "yellow" | "red";
 export type FindingTier = "red" | "yellow" | "info";
-export type Check = "release" | "manifest" | "nodeApis" | "network" | "dependencies" | "sensitive" | "obfuscation" | "files" | "size";
+export type Check = "release" | "manifest" | "nodeApis" | "network" | "dependencies" | "sensitive" | "obfuscation" | "files" | "size" | "dryRun";
 
 export interface Location {
   file: string;
@@ -50,7 +50,30 @@ export interface Report {
     lines: { added: number; removed: number; threshold: number };
     binaries: { file: string; kind: string; label?: string; size: number }[];
     built: boolean;
+    dryRun: DryRunSummary | null;
   };
+}
+
+export type DryRunKind = "services" | "network" | "files" | "programs";
+
+export interface DryRunResult {
+  format: "fuyu-plugin-dry-run/1";
+  plugin: string;
+  node: string | null;
+  state: string;
+  error: string | null;
+  applyMs: number | null;
+  access: { recording: Record<DryRunKind, boolean>; kinds: Record<DryRunKind, { name: string; detail: string[]; undeclared?: boolean }[]> } | null;
+}
+
+export interface DryRunSummary {
+  state: string;
+  error: string | null;
+  applyMs: number | null;
+  node: string | null;
+  compared: boolean;
+  used: Record<DryRunKind, string[]>;
+  added: Record<DryRunKind, string[]>;
 }
 
 export interface ReviewOptions {
@@ -58,6 +81,8 @@ export interface ReviewOptions {
   newDir: string;
   oldBuilt?: string | null;
   newBuilt?: string | null;
+  oldDryRun?: DryRunResult | null;
+  newDryRun?: DryRunResult | null;
 }
 
 export interface LockEntry {
@@ -82,7 +107,7 @@ export interface Writable {
 export declare const FORMAT: "fuyu-plugin-review/1";
 export declare const LINE_THRESHOLD: number;
 export declare function review(options: ReviewOptions): Report;
-export declare function compareVersions(previous: unknown, next: unknown): Report;
+export declare function compareVersions(previous: unknown, next: unknown, dryRuns?: { oldDryRun?: DryRunResult | null; newDryRun?: DryRunResult | null }): Report;
 export declare function scanVersion(dir: string, builtDir?: string | null): unknown;
 export declare function scanCode(text: string): CodeScan;
 export declare function executableKind(data: Uint8Array): "PE" | "ELF" | "Mach-O" | "Java class" | "WebAssembly" | "Java archive" | null;
