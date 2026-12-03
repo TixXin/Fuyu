@@ -11,7 +11,7 @@ import { shownEffort } from "../effortLabels";
 import type { NestedSessions } from "../sessionChildren";
 import { SessionElapsed } from "../SessionElapsed";
 import { isActivePhase, modelLabel, sessionAge, sessionProject } from "../sessionList";
-import { sessionLight } from "../sessionLight";
+import { rememberedPhase, sessionLight } from "../sessionLight";
 import { pillParts } from "../sessionPill";
 import { getAgentPhaseLabel, getAgentProviderLabel } from "../status";
 import { asksUser, sessionKey } from "../unseen";
@@ -50,7 +50,7 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
   const project = sessionProject(session.cwd);
   const title = session.title ?? project ?? getAgentProviderLabel(session.provider);
   const model = modelLabel(session.model, shownEffort(session.provider, session.effort, ctx.effortLabels));
-  const active = isActivePhase(session.phase);
+  const active = isActivePhase(rememberedPhase(session));
   const light = sessionLight(session);
   const yourTurn = light === "yourTurn";
   const urgent = light === "needs" || light === "failed" || yourTurn;
@@ -88,7 +88,12 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
       </span>
     ),
     session.contextPercent != null && <AgentContextMeter key="context" className="agent-session__context" tokens={session.contextTokens} percent={session.contextPercent} />,
-    session.backgroundTasks ? t.agent.sessions.backgroundTasks(session.backgroundTasks) : null,
+    session.backgroundTasks ? (
+      <span key="background" className="agent-session__background">
+        <span className="agent-session__background-dot" aria-hidden="true" />
+        {t.agent.sessions.backgroundTasks(session.backgroundTasks)}
+      </span>
+    ) : null,
   ].filter(Boolean).flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
   const reason = ctx.notFoundReasonFor(session.sessionId);
   const notFound = ctx.notFoundId === session.sessionId

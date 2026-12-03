@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import {
@@ -68,6 +68,8 @@ export function FocusedSessionsView({
     currentBucket.push(item);
   }
   const roots = (bucket: SessionViewItem[]) => bucket.filter((item) => item.depth === 0).length;
+  const childAware = (render: (item: SessionViewItem) => ReactNode) => (item: SessionViewItem) =>
+    item.depth > 0 ? (item.active ? renderActive(item) : renderDone(item)) : render(item);
 
   const renderActive = (item: SessionViewItem) => {
     const button = (
@@ -191,12 +193,12 @@ export function FocusedSessionsView({
           <li className="agent-v__empty-filter">{viewText.filterEmpty}</li>
         ) : (
           <>
-            {activeItems.map(renderActive)}
+            {activeItems.map(childAware(renderActive))}
             {STATUS_SECTIONS.filter((section) => statusItems[section].length > 0).map((section) => [
               <li key={`section:${section}`} className="agent-focused__section" data-session-key={`section:${section}`}>
                 <span>{viewText.statusSections[section](roots(statusItems[section]))}</span>
               </li>,
-              ...statusItems[section].map(renderActive),
+              ...statusItems[section].map(childAware(renderActive)),
             ])}
             {doneItems.length > 0 && (
               <li className="agent-focused__section" data-session-key="section:done">
@@ -214,7 +216,7 @@ export function FocusedSessionsView({
                 )}
               </li>
             )}
-            {(!collapseDone || filter === "done") && doneItems.map(renderDone)}
+            {(!collapseDone || filter === "done") && doneItems.map(childAware(renderDone))}
           </>
         )}
       </ul>

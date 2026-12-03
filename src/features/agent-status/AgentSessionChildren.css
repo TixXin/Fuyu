@@ -28,3 +28,138 @@
   padding-left: 6px;
   border-left: 1px solid rgba(var(--agent-ink), 0.14);
 }
+
+.agent-session-children__lead {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.agent-session-children__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-session-children__ask {
+  white-space: nowrap;
+}
+
+.agent-session-children__dots {
+  display: none;
+}
+
+.agent-sessions__list--focused .agent-session-children {
+  margin: 0;
+  padding: 0;
+}
+
+.agent-sessions__list--focused li:has(> .agent-session-children) .agent-focused__row--active {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.agent-sessions__list--focused li:has(> .agent-subagents:not(.agent-session-children)) .agent-focused__row--active {
+  border-radius: var(--radius-lg);
+}
+
+.agent-sessions__list--focused .agent-session-children__bar {
+  width: 100%;
+  height: 25px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 0 9px;
+  color: var(--text-2);
+  background: rgba(var(--agent-ink), 0.03);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: inset 0 0 0 1px rgba(var(--agent-ink), 0.07);
+  font-weight: 500;
+  line-height: 25px;
+}
+
+.agent-sessions__list--focused .agent-session-children__bar:hover {
+  color: var(--text-1);
+  background: rgba(var(--agent-ink), 0.06);
+}
+
+.agent-sessions__list--focused .agent-session-children__bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.agent-sessions__list--focused .agent-subagents--open .agent-session-children__bar,
+.agent-sessions__list--focused li:has(> .agent-subagents:not(.agent-session-children)) .agent-session-children__bar {
+  border-radius: 0;
+}
+
+.agent-sessions__list--focused li:has(> .agent-subagents:not(.agent-session-children)) .agent-session-children__bar,
+.agent-sessions__list--focused li:has(> .agent-focused__row--done, > * > .agent-focused__row--done) .agent-session-children__bar {
+  border-radius: var(--radius-md);
+}
+
+.agent-sessions__list--focused li:has(> .agent-focused__row--done, > * > .agent-focused__row--done) .agent-subagents--open .agent-session-children__bar {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.agent-sessions__list--focused .agent-session-children__dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-session-children__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--card-color);
+}
+
+.agent-sessions__list--focused > li.agent-session-child {
+  position: relative;
+  margin: -6px 0 0;
+  padding: 5px 6px 0 calc((var(--child-depth, 1) - 1) * 12px + 8px);
+  border-left: 0;
+  background: rgba(var(--agent-ink), 0.025);
+  box-shadow: inset 1px 0 0 rgba(var(--agent-ink), 0.07), inset -1px 0 0 rgba(var(--agent-ink), 0.07);
+}
+
+.agent-sessions__list--focused > li.agent-session-child:not(:has(+ li.agent-session-child)) {
+  padding-bottom: 6px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: inset 1px 0 0 rgba(var(--agent-ink), 0.07), inset -1px 0 0 rgba(var(--agent-ink), 0.07), inset 0 -1px 0 rgba(var(--agent-ink), 0.07);
+}
+
+.agent-sessions__list--focused > li.agent-session-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc((var(--child-depth, 1) - 1) * 12px);
+  width: 6px;
+  height: 23px;
+  border-left: 2px solid rgba(var(--agent-ink), 0.3);
+  border-bottom: 1.5px solid rgba(var(--agent-ink), 0.3);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+}
+
+.agent-sessions__list--focused > li.agent-session-child:has(+ li.agent-session-child)::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: rgba(var(--agent-ink), 0.3);
+  pointer-events: none;
+}
+
+.agent-sessions__list--focused > li.agent-session-child :is(.agent-session__archive, .agent-session__more) {
+  top: 14px;
+  right: 16px;
+}
+
+.agent-sessions__list--focused > li.agent-session-child:has(.agent-focused__row--done) :is(.agent-session__archive, .agent-session__more) {
+  top: 12px;
+}

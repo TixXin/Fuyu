@@ -1,0 +1,2265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fuyu · Agent 子会话分组预览（A + B 结合）</title>
+<style>
+:root {
+  --page-bg: #070709;
+  --page-surface: #0e0e11;
+  --page-border: rgba(255, 255, 255, 0.08);
+  --page-text-1: rgba(248, 246, 240, 0.94);
+  --page-text-2: rgba(248, 246, 240, 0.68);
+  --page-text-3: rgba(248, 246, 240, 0.48);
+  --ctrl-bg: rgba(255, 255, 255, 0.05);
+  --ctrl-active: rgba(255, 255, 255, 0.14);
+
+  --island-bg: #0b0b0c;
+  --island-border: rgba(255, 255, 255, 0.09);
+  --agent-ink: 255, 255, 255;
+  --text-1: rgba(248, 246, 240, 0.96);
+  --text-2: rgba(248, 246, 240, 0.68);
+  --text-3: rgba(248, 246, 240, 0.54);
+  --code-fill: rgba(255, 255, 255, 0.055);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-border-hover: rgba(255, 255, 255, 0.13);
+  --shell-border: rgba(255, 255, 255, 0.1);
+  --outline-border: rgba(255, 255, 255, 0.11);
+  --bar-divider: rgba(255, 255, 255, 0.075);
+  --tray-bar-bg: rgba(255, 255, 255, 0.025);
+  --tray-bar-hover: rgba(255, 255, 255, 0.058);
+  --tray-body-bg: #060607;
+  --tray-child-bg: rgba(255, 255, 255, 0.052);
+  --tray-child-bg-hover: rgba(255, 255, 255, 0.085);
+  --tray-child-border: rgba(255, 255, 255, 0.085);
+  --toggle-bg: #171719;
+  --toggle-bg-hover: #212124;
+
+  --color-accent: #74d6ff;
+  --color-agent-running: #3d8bff;
+  --color-agent-waiting: #ff9f43;
+  --color-light-needs: #ff453a;
+  --color-light-your-turn: #ffd60a;
+  --color-light-working: #34c759;
+  --color-light-done: #8e8e93;
+  --info-text: #5ba0ff;
+  --error-text: #ff6961;
+  --warning-text: #ffb347;
+  --mint-text: #5cd68d;
+  --focus-ring: rgba(143, 216, 255, 0.72);
+  --tree-line: rgba(255, 255, 255, 0.22);
+  --tree-line-strong: rgba(255, 255, 255, 0.3);
+  --tree-line-strong-hover: rgba(255, 255, 255, 0.44);
+  --rail-color: rgba(255, 255, 255, 0.24);
+  --rail-hover: rgba(255, 255, 255, 0.38);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-duration: 180ms;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --island-width: 520px;
+}
+
+body.theme-light {
+  --page-bg: #eceef2;
+  --page-surface: #f7f8fa;
+  --page-border: rgba(24, 24, 30, 0.1);
+  --page-text-1: rgba(24, 24, 30, 0.94);
+  --page-text-2: rgba(24, 24, 30, 0.68);
+  --page-text-3: rgba(24, 24, 30, 0.52);
+  --ctrl-bg: rgba(24, 24, 30, 0.055);
+  --ctrl-active: #ffffff;
+}
+
+.island-light {
+  --island-bg: #fafafa;
+  --island-border: rgba(24, 24, 30, 0.12);
+  --agent-ink: 24, 24, 30;
+  --text-1: rgba(24, 24, 30, 0.94);
+  --text-2: rgba(24, 24, 30, 0.7);
+  --text-3: rgba(24, 24, 30, 0.56);
+  --code-fill: rgba(24, 24, 30, 0.05);
+  --card-border: rgba(24, 24, 30, 0.1);
+  --card-border-hover: rgba(24, 24, 30, 0.16);
+  --shell-border: rgba(24, 24, 30, 0.14);
+  --outline-border: rgba(24, 24, 30, 0.16);
+  --bar-divider: rgba(24, 24, 30, 0.1);
+  --tray-bar-bg: rgba(24, 24, 30, 0.055);
+  --tray-bar-hover: rgba(24, 24, 30, 0.095);
+  --tray-body-bg: #ebedf2;
+  --tray-child-bg: #ffffff;
+  --tray-child-bg-hover: #f4f5f8;
+  --tray-child-border: rgba(24, 24, 30, 0.11);
+  --toggle-bg: #efefef;
+  --toggle-bg-hover: #e5e5e8;
+
+  --color-accent: #0a7fd1;
+  --color-agent-running: #0a6db3;
+  --color-agent-waiting: #d97706;
+  --color-light-needs: #d93025;
+  --color-light-your-turn: #b7791f;
+  --color-light-working: #22a347;
+  --color-light-done: #8e8e93;
+  --info-text: #0a6db3;
+  --error-text: #c0283f;
+  --warning-text: #9a6700;
+  --mint-text: #1f8a5b;
+  --focus-ring: rgba(10, 127, 209, 0.6);
+  --tree-line: rgba(24, 24, 30, 0.28);
+  --tree-line-strong: rgba(24, 24, 30, 0.38);
+  --tree-line-strong-hover: rgba(24, 24, 30, 0.54);
+  --rail-color: rgba(24, 24, 30, 0.26);
+  --rail-hover: rgba(24, 24, 30, 0.44);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--page-bg);
+  color: var(--page-text-1);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--page-bg);
+  border-bottom: 1px solid var(--page-border);
+}
+
+.topbar__inner {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.topbar__head {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.topbar__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.topbar__desc {
+  margin: 2px 0 0;
+  color: var(--page-text-2);
+  font-size: 12.5px;
+}
+
+.topbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--ctrl-bg);
+  border: 1px solid var(--page-border);
+  gap: 2px;
+}
+
+.seg__btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--page-text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.seg__btn:hover {
+  color: var(--page-text-1);
+}
+
+.seg__btn[aria-pressed="true"] {
+  background: var(--ctrl-active);
+  color: var(--page-text-1);
+  font-weight: 600;
+}
+
+.seg__btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.page {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 24px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section {
+  background: var(--page-surface);
+  border: 1px solid var(--page-border);
+  border-radius: 14px;
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.section__tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--ctrl-active);
+  color: var(--page-text-1);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.section__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.section__summary {
+  margin: 0;
+  color: var(--page-text-2);
+  font-size: 12.5px;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.slot__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--page-text-3);
+}
+
+.slot__state {
+  font-weight: 600;
+  color: var(--page-text-2);
+}
+
+.island {
+  width: var(--island-width);
+  max-width: 100%;
+  background: var(--island-bg);
+  color: var(--text-1);
+  border: 1px solid var(--island-border);
+  border-radius: 14px;
+  padding: 10px 8px 12px;
+  overflow-x: hidden;
+  transition: width var(--motion-duration) var(--motion-ease);
+}
+
+.island-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 8px;
+}
+
+.island-tab {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.island-tab--on {
+  background: rgba(var(--agent-ink), 0.1);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.island-tab__count {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--agent-ink), 0.08);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+}
+
+.island-tab__count--alert {
+  background: color-mix(in srgb, var(--color-agent-waiting) 20%, transparent);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.session-list > li {
+  min-width: 0;
+}
+
+.card {
+  --card-color: var(--color-light-working);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px 9px 11px;
+  border-radius: var(--radius-lg);
+  background: rgba(var(--agent-ink), 0.045);
+  box-shadow: inset 0 0 0 1px var(--card-border);
+  min-width: 0;
+  transition: background-color var(--motion-duration) var(--motion-ease), box-shadow var(--motion-duration) var(--motion-ease);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 2.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--card-color);
+}
+
+.card:hover {
+  background: rgba(var(--agent-ink), 0.075);
+  box-shadow: inset 0 0 0 1px var(--card-border-hover);
+}
+
+.card--needs {
+  --card-color: var(--color-light-needs);
+  background: color-mix(in srgb, var(--color-agent-waiting) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 34%, transparent);
+}
+
+.card--needs:hover {
+  background: color-mix(in srgb, var(--color-agent-waiting) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 44%, transparent);
+}
+
+.card__mark {
+  width: 18px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.card__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.card__head {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card__proj {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(var(--agent-ink), 0.08);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.card__title {
+  flex: 1 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card__title--muted {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.card__right {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card__model {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(var(--agent-ink), 0.07);
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.is-narrow .card__model {
+  display: none;
+}
+
+.card__meta-swap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card__provider {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.card__age {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 18px;
+  text-align: right;
+}
+
+.card__actions {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration) var(--motion-ease);
+}
+
+.card:hover .card__provider,
+.card:hover .card__age {
+  opacity: 0;
+}
+
+.card:hover .card__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.card__icon-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.card__icon-btn:hover {
+  background: rgba(var(--agent-ink), 0.12);
+  color: var(--text-1);
+}
+
+.card__sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.is-narrow .card__sub {
+  gap: 6px;
+}
+
+.activity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--code-fill);
+  font-size: 11.5px;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.activity--needs {
+  background: color-mix(in srgb, var(--color-agent-waiting) 14%, transparent);
+}
+
+.activity__verb {
+  flex: none;
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+.activity--needs .activity__verb {
+  color: var(--error-text);
+}
+
+.activity__cmd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.activity__reply {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.activity__reply--dim {
+  color: var(--text-3);
+}
+
+.bg-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-light-working) 14%, transparent);
+  color: var(--mint-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bg-tag__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-light-working);
+}
+
+.ctx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ctx__track {
+  width: 24px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--agent-ink), 0.14);
+  overflow: hidden;
+}
+
+.ctx__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: rgba(var(--agent-ink), 0.48);
+}
+
+.is-narrow .ctx__track {
+  width: 16px;
+}
+
+.alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning-text);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+}
+
+.alert-chip__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-agent-waiting);
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--motion-duration) var(--motion-ease);
+}
+
+.group[data-open="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.group[data-open="true"] .alert-chip {
+  display: none;
+}
+
+.collapse-box {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--motion-duration) var(--motion-ease), opacity var(--motion-duration) var(--motion-ease);
+}
+
+.group[data-open="true"] .collapse-box {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ab-shell {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.ab-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--shell-border);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ab-shell .card--parent {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ab-bar {
+  position: relative;
+  width: 100%;
+  height: 25px;
+  padding: 0 10px 0 5px;
+  border: 0;
+  border-top: 1px solid var(--bar-divider);
+  background: var(--tray-bar-bg);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.ab-bar:hover {
+  background: var(--tray-bar-hover);
+  color: var(--text-1);
+}
+
+.ab-bar:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.ab-bar__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ab-bar__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ab-bar__dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ab-bar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ab-bar__dot--working {
+  background: var(--color-light-working);
+}
+
+.ab-bar__dot--needs {
+  background: var(--color-agent-waiting);
+}
+
+.ab-bar__dot--done {
+  background: rgba(var(--agent-ink), 0.28);
+}
+
+.dir-ab1 .card--parent,
+.dir-ab2 .card--parent {
+  padding-left: 7px;
+  gap: 8px;
+}
+
+.dir-ab1 .card--parent .card__mark,
+.dir-ab2 .card--parent .card__mark {
+  width: 16px;
+}
+
+.dir-ab1[data-open="true"] .ab-bar::after,
+.dir-ab2[data-open="true"] .ab-bar::after {
+  content: "";
+  position: absolute;
+  left: 10.25px;
+  bottom: 0;
+  width: 1.5px;
+  height: 4px;
+  background: var(--tree-line);
+  pointer-events: none;
+}
+
+.ab1-tray {
+  list-style: none;
+  margin: 0;
+  padding: 6px 4px 6px 0;
+  background: var(--tray-body-bg);
+  border-top: 1px solid var(--bar-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ab1-child {
+  position: relative;
+  padding-left: 16px;
+  min-width: 0;
+}
+
+.ab1-child::before {
+  content: "";
+  position: absolute;
+  left: 10.25px;
+  top: -5px;
+  height: calc(50% + 5px);
+  width: 6px;
+  border-left: 1.5px solid var(--tree-line);
+  border-bottom: 1.5px solid var(--tree-line);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+}
+
+.ab1-child:first-child::before {
+  top: -6px;
+  height: calc(50% + 6px);
+}
+
+.ab1-child:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 10.25px;
+  top: calc(50% - 5px);
+  bottom: 0;
+  width: 1.5px;
+  background: var(--tree-line);
+  pointer-events: none;
+}
+
+.ab1-tray .card {
+  border-radius: 8px;
+  background: var(--tray-child-bg);
+  box-shadow: inset 0 0 0 1px var(--tray-child-border);
+}
+
+.ab1-tray .card:hover {
+  background: var(--tray-child-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--card-border-hover);
+}
+
+.ab1-tray .card--needs {
+  background: color-mix(in srgb, var(--color-agent-waiting) 11%, var(--tray-child-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 34%, transparent);
+}
+
+.ab1-tray .card--needs:hover {
+  background: color-mix(in srgb, var(--color-agent-waiting) 15%, var(--tray-child-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 44%, transparent);
+}
+
+.ab2-shell {
+  background: transparent;
+}
+
+.ab2-shell::after {
+  box-shadow: inset 0 0 0 1px var(--outline-border);
+}
+
+.ab2-children {
+  list-style: none;
+  margin: 0;
+  padding: 6px 4px 6px 0;
+  background: transparent;
+  border-top: 1px solid var(--bar-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ab2-child {
+  position: relative;
+  padding-left: 16px;
+  min-width: 0;
+}
+
+.ab2-child::before {
+  content: "";
+  position: absolute;
+  left: 10.25px;
+  top: -5px;
+  height: calc(50% + 5px);
+  width: 6px;
+  border-left: 1.5px solid var(--tree-line);
+  border-bottom: 1.5px solid var(--tree-line);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+}
+
+.ab2-child:first-child::before {
+  top: -6px;
+  height: calc(50% + 6px);
+}
+
+.ab2-child:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 10.25px;
+  top: calc(50% - 5px);
+  bottom: 0;
+  width: 1.5px;
+  background: var(--tree-line);
+  pointer-events: none;
+}
+
+.ab2-children .card {
+  border-radius: 8px;
+}
+
+.dir-ab3 .ab-bar {
+  padding-left: 9px;
+}
+
+.ab3-tray {
+  list-style: none;
+  margin: 0;
+  padding: 6px 6px 6px 0;
+  background: var(--tray-body-bg);
+  border-top: 1px solid var(--bar-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ab3-child {
+  position: relative;
+  padding-left: 8px;
+  min-width: 0;
+}
+
+.ab3-child::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -5px;
+  height: calc(50% + 5px);
+  width: 8px;
+  border-left: 2px solid var(--tree-line-strong);
+  border-bottom: 1.5px solid var(--tree-line-strong);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+  z-index: 4;
+  transition: border-color var(--motion-duration) var(--motion-ease);
+}
+
+.ab3-child:first-child::before {
+  top: -6px;
+  height: calc(50% + 6px);
+}
+
+.ab3-child:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(50% - 5px);
+  bottom: 0;
+  width: 2px;
+  background: var(--tree-line-strong);
+  pointer-events: none;
+  z-index: 4;
+  transition: background-color var(--motion-duration) var(--motion-ease);
+}
+
+.ab3-shell:hover .ab3-child::before {
+  border-color: var(--tree-line-strong-hover);
+}
+
+.ab3-shell:hover .ab3-child:not(:last-child)::after {
+  background: var(--tree-line-strong-hover);
+}
+
+.ab3-tray .card {
+  border-radius: 8px;
+  background: var(--tray-child-bg);
+  box-shadow: inset 0 0 0 1px var(--tray-child-border);
+}
+
+.ab3-tray .card:hover {
+  background: var(--tray-child-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--card-border-hover);
+}
+
+.ab3-tray .card--needs {
+  background: color-mix(in srgb, var(--color-agent-waiting) 11%, var(--tray-child-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 34%, transparent);
+}
+
+.ab3-tray .card--needs:hover {
+  background: color-mix(in srgb, var(--color-agent-waiting) 15%, var(--tray-child-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 44%, transparent);
+}
+
+.dir-a .card--parent {
+  padding-left: 8px;
+  gap: 8px;
+}
+
+.dir-a .card--parent .card__mark {
+  width: 16px;
+}
+
+.dir-a__toggle-row {
+  position: relative;
+  padding: 5px 0 0 32px;
+  display: flex;
+  align-items: center;
+}
+
+.dir-a__toggle-row::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 0;
+  width: 17px;
+  height: 17px;
+  border-left: 1.5px solid var(--tree-line);
+  border-bottom: 1.5px solid var(--tree-line);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
+
+.dir-a[data-open="true"] .dir-a__toggle-row::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 11px;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--tree-line);
+  pointer-events: none;
+}
+
+.dir-a__toggle {
+  position: relative;
+  z-index: 1;
+  height: 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 0 5px;
+  border: 1px solid rgba(var(--agent-ink), 0.1);
+  border-radius: 7px;
+  background: var(--toggle-bg);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+  transition: background-color var(--motion-duration) var(--motion-ease), border-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.dir-a__toggle:hover {
+  color: var(--text-1);
+  border-color: rgba(var(--agent-ink), 0.18);
+  background: var(--toggle-bg-hover);
+}
+
+.dir-a__toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.dir-a__toggle-sep {
+  width: 1px;
+  height: 10px;
+  background: rgba(var(--agent-ink), 0.14);
+}
+
+.dir-a[data-open="true"] .dir-a__toggle-sep {
+  display: none;
+}
+
+.dir-a__children {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dir-a__child {
+  position: relative;
+  padding-left: 22px;
+}
+
+.dir-a__child::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: -6px;
+  height: calc(50% + 6px);
+  width: 7px;
+  border-left: 1.5px solid var(--tree-line);
+  border-bottom: 1.5px solid var(--tree-line);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
+
+.dir-a__child:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: calc(50% - 6px);
+  bottom: 0;
+  width: 1.5px;
+  background: var(--tree-line);
+  pointer-events: none;
+}
+
+.tray-shell {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--shell-border);
+  overflow: hidden;
+}
+
+.tray-shell .card--parent {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tray-bar {
+  width: 100%;
+  height: 26px;
+  padding: 0 10px 0 11px;
+  border: 0;
+  border-top: 1px solid var(--bar-divider);
+  background: var(--tray-bar-bg);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.tray-bar:hover {
+  background: var(--tray-bar-hover);
+  color: var(--text-1);
+}
+
+.tray-bar:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.tray-bar__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tray-bar__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tray-dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tray-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.tray-dot--working {
+  background: var(--color-light-working);
+}
+
+.tray-dot--needs {
+  background: var(--color-agent-waiting);
+}
+
+.tray-dot--done {
+  background: rgba(var(--agent-ink), 0.28);
+}
+
+.tray-body {
+  background: var(--tray-body-bg);
+  border-top: 1px solid var(--bar-divider);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tray-body .card {
+  border-radius: 7px;
+  background: var(--tray-child-bg);
+  box-shadow: inset 0 0 0 1px var(--tray-child-border);
+}
+
+.tray-body .card--needs {
+  background: color-mix(in srgb, var(--color-agent-waiting) 11%, var(--tray-child-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent-waiting) 34%, transparent);
+}
+
+.dir-c {
+  position: relative;
+}
+
+.dir-c .collapse-inner {
+  margin-left: -6px;
+  padding-left: 6px;
+}
+
+.dir-c__sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.is-narrow .dir-c__sub {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+
+.is-narrow .dir-c__sub .activity {
+  flex: 1 1 calc(100% - 62px);
+}
+
+.is-narrow .dir-c__sub .ctx {
+  order: 2;
+}
+
+.is-narrow .dir-c__sub .dir-c__pill {
+  order: 3;
+  margin-left: auto;
+}
+
+.dir-c__pill {
+  flex: none;
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 0 5px;
+  border: 1px solid rgba(var(--agent-ink), 0.1);
+  border-radius: 5px;
+  background: rgba(var(--agent-ink), 0.075);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-duration) var(--motion-ease), border-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.dir-c__pill:hover {
+  background: rgba(var(--agent-ink), 0.13);
+  border-color: rgba(var(--agent-ink), 0.18);
+  color: var(--text-1);
+}
+
+.dir-c__pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.dir-c__pill-sep {
+  width: 1px;
+  height: 9px;
+  background: rgba(var(--agent-ink), 0.16);
+}
+
+.dir-c[data-open="true"] .dir-c__pill-sep {
+  display: none;
+}
+
+.dir-c__children {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dir-c__children::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--rail-color);
+  transition: background-color var(--motion-duration) var(--motion-ease);
+}
+
+.dir-c:hover .dir-c__children::before {
+  background: var(--rail-hover);
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--page-border);
+}
+
+@media (max-width: 780px) {
+  .notes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.note {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--page-text-2);
+}
+
+.note__k {
+  display: inline-block;
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--page-text-1);
+}
+
+.compare-note {
+  margin: 0;
+  color: var(--page-text-2);
+  font-size: 12.5px;
+}
+
+.ctx--inline {
+  gap: 4px;
+}
+
+.archive-details {
+  background: var(--page-surface);
+  border: 1px solid var(--page-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.archive-details__summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  cursor: pointer;
+  color: var(--page-text-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  user-select: none;
+  transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+
+.archive-details__summary::-webkit-details-marker {
+  display: none;
+}
+
+.archive-details__summary:hover {
+  background: var(--ctrl-bg);
+  color: var(--page-text-1);
+}
+
+.archive-details__summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.archive-details__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.archive-details__chev {
+  flex: none;
+  transition: transform var(--motion-duration) var(--motion-ease);
+}
+
+.archive-details[open] .archive-details__chev {
+  transform: rotate(90deg);
+}
+
+.archive-details__hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--page-text-3);
+}
+
+.archive-details__body {
+  padding: 4px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-top: 1px solid var(--page-border);
+}
+
+.archive-details__body .section {
+  background: transparent;
+  border: 1px solid var(--page-border);
+  border-radius: 12px;
+  padding: 16px 18px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar__inner">
+    <div class="topbar__head">
+      <h1 class="topbar__title" data-i18n="pageTitle"></h1>
+      <p class="topbar__desc" data-i18n="pageDesc"></p>
+    </div>
+    <div class="topbar__controls">
+      <div class="seg" role="group" aria-label="Language">
+        <button class="seg__btn" type="button" data-lang="zh" aria-pressed="true">中文</button>
+        <button class="seg__btn" type="button" data-lang="en" aria-pressed="false">English</button>
+      </div>
+      <div class="seg" role="group" aria-label="Theme">
+        <button class="seg__btn" type="button" data-theme="dark" aria-pressed="true" data-i18n="themeDark"></button>
+        <button class="seg__btn" type="button" data-theme="light" aria-pressed="false" data-i18n="themeLight"></button>
+      </div>
+      <div class="seg" role="group" aria-label="Width">
+        <button class="seg__btn" type="button" data-width="wide" aria-pressed="true" data-i18n="widthWide"></button>
+        <button class="seg__btn" type="button" data-width="narrow" aria-pressed="false" data-i18n="widthNarrow"></button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="page" id="app"></main>
+
+<script>
+const COPY = {
+  zh: {
+    pageTitle: 'Agent 子会话分组 · A + B 结合预览',
+    pageDesc: '这是「A + B 结合」的第二轮，挑一个。切换深浅与宽窄，点击底部窄条体验展开收起。',
+    themeDark: '深色岛',
+    themeLight: '浅色岛',
+    widthWide: '宽 520px',
+    widthNarrow: '窄 360px',
+    tabs: [
+      { label: '全部', count: 5, active: true },
+      { label: '需处理', count: 1, alert: true },
+      { label: '运行中', count: 3 },
+      { label: '已完成', count: 1 }
+    ],
+    stateCollapsed: '收起态',
+    stateExpanded: '展开态',
+    clickHint: '点击窄条可切换',
+    childCount: '6 个子会话',
+    showChildren: '展开 6 个子会话',
+    hideChildren: '收起 6 个子会话',
+    needYou: '1 个要你看',
+    bgTasks: '2 个后台任务',
+    needsVerb: '等待确认',
+    prosLabel: '优点',
+    consLabel: '缺点',
+    scopeLabel: '改动范围',
+    round1Summary: '第一轮的 A / B / C（参考）',
+    round1HintClosed: '点击展开参考',
+    round1HintOpen: '点击收起',
+    parent: {
+      title: '项目总管协调',
+      model: 'Opus 5.5 · XH · 自动',
+      verb: 'start_session',
+      pct: 23
+    },
+    children: [
+      {
+        kind: 'working',
+        title: 'Windows 上划词抓不到选中的文字',
+        model: 'Opus 5.5 · H · 自动',
+        verb: 'Bash',
+        cmd: 'cat > /private/tmp/claude-501/-Users-tixxin-Desktop-projects-Fuyu/32b65068-3a0f/notes.md',
+        pct: 18
+      },
+      {
+        kind: 'needs',
+        title: '#1377：DeepSeek Harness 提问时岛上提醒',
+        model: 'Opus 5.5 · H',
+        cmd: 'Bash git status --short docs/architecture/agent/harnesses.md',
+        pct: 22
+      },
+      {
+        kind: 'bg',
+        title: '日历回归页横幅演示在高负载下超时',
+        model: 'Opus 5.5 · H',
+        reply: "Types pass and lint doesn't cover these files. Waiting for the load-test results.",
+        pct: 14
+      }
+    ],
+    sibling: {
+      title: 'Issue #1373 review',
+      model: 'Opus 5.5 · XH · 自动',
+      verb: 'Bash',
+      cmd: 'grep -rn "get_data_home" src --include=*.ts --include=*.tsx -r 2>/dev/null',
+      pct: 18
+    },
+    abDirections: [
+      {
+        id: 'ab1',
+        tag: 'AB1',
+        title: '托盘里画树',
+        summary: '父卡片 + 底部同宽窄条 + 略深凹陷托盘合为一体；托盘内竖线从窄条 chevron 正下方长出，每张子卡片用 └ 圆角拐角接上，仅缩进约 16px（总宽损 20px）。',
+        pros: '整体收纳感与树形从属关系兼得：收起时从右侧状态点扫全局，展开后凹陷托盘和 └ 连线一眼看清父子归属。',
+        cons: '同时叠加托盘深底和树形线条，视觉元素比另两个略密；子卡片在托盘内合计损失 20px 宽度。',
+        scope: '需动 DOM（把父卡片、底部窄条和子会话列表包进分组容器），样式集中在 AgentSessionChildren.css、AgentSubagents.css 与 AgentViewsBase.css。'
+      },
+      {
+        id: 'ab2',
+        tag: 'AB2',
+        title: '无托盘底色、只有轮廓',
+        summary: '窄条贴在父卡片底部，展开后不加托盘深底，由父图标列与 chevron 处垂直引出竖线 + └ 拐角串起子卡片，整组外围用 1px 极淡描边圈起。',
+        pros: '去掉凹陷底色后最轻盈通透，深浅两种岛都不显得厚重；1px 外框把父子归成独立块，和下一张卡片边界清楚。',
+        cons: '少了托盘底色反差后，视觉包裹感比 AB1 略轻；子卡片同样损失 20px 宽度（左 16px 缩进 + 右 4px 留白）。',
+        scope: '需动 DOM（外层增加分组容器承接 1px 轮廓与窄条），样式改 AgentSessionChildren.css、AgentSubagents.css 与 AgentViewsBase.css。'
+      },
+      {
+        id: 'ab3',
+        tag: 'AB3',
+        title: '竖线就是托盘左边',
+        summary: '托盘左边框本身就是树干（比普通边框亮一档），与父卡片左侧 2.5px 状态条在同一垂直线上对齐；子卡片只缩进 6px，每张左边用短 └ 拐角接到托盘左边框。',
+        pros: '空间利用率最高：子卡片只缩进 6px（总宽损 14px），360px 窄岛下最舒展；左边框树干和父卡片状态条对齐，线条极简。',
+        cons: '树干落在最左边缘而非 chevron 正下方，观感偏「带支线的托盘」；若未来有多级孙会话，需另行处理第二层缩进。',
+        scope: '需动 DOM（父卡片、底部窄条与托盘列表包进分组容器），主要在 AgentSessionChildren.css 与 AgentSubagents.css 绘制左边框树干和 └ 短拐角，微调 AgentViewsBase.css。'
+      }
+    ],
+    round1Directions: [
+      {
+        id: 'a',
+        tag: 'A',
+        title: '树形连线',
+        summary: '竖线从父卡片水母图标正下方长出，按钮接在树干上，每张子卡片用小圆角 └ 拐角接到竖线，缩进明显收紧。',
+        pros: '层级关系最直觉，一眼看清父子从属和树干终点，保留传统列表扫描习惯，支持嵌套层级自然延伸。',
+        cons: '子卡片仍有约 22px 左侧缩进，在 360px 窄岛下标题和命令栏会少一点宽度，树线需要精确对齐图标中心。',
+        scope: '以 CSS 为主（AgentSessionChildren.css 与 AgentSubagents.css），少量微调 DOM 以便标出最后一张子卡片。'
+      },
+      {
+        id: 'b',
+        tag: 'B',
+        title: '挂在父卡片下的托盘',
+        summary: '按钮变为紧贴父卡片底部的同宽窄条并带子会话状态点，展开后子卡片放进略凹陷的托盘容器里，不缩进也不画竖线。',
+        pros: '父子整体感最强，收起态就能从右侧状态点扫出全局进度；子卡片不缩进，只留 6px 托盘内边距，空间利用率高。',
+        cons: '需要把父卡片和子会话包进同一外框，多层嵌套（孙会话）不如树线直观，托盘底色在深浅主题下要拿捏层次。',
+        scope: '需要动 DOM 结构（在父会话外增加组合壳与托盘容器），再配合对应分组样式。'
+      },
+      {
+        id: 'c',
+        tag: 'C',
+        title: '不缩进的细轨',
+        summary: '子卡片与父卡片完全同宽不缩进，左侧状态条外侧加 2px 分组轨连到最后一张子卡片；开关胶囊放进父卡片底部工具行。',
+        pros: '零缩进、子卡片宽度零损失，360px 窄岛下阅读最舒展；收起态不占额外垂直高度，列表密度最高。',
+        cons: '父卡片第二行信息偏满（窄宽度需折到下沿右侧），2px 细轨的视觉分组信号比托盘和树线更克制。',
+        scope: '需要动 DOM 结构（把子会话开关胶囊移进父卡片底部行，并给父子组加定位容器绘制左侧细轨）。'
+      }
+    ],
+    compare: {
+      tag: '统一优化',
+      title: '回完话但仍有后台任务的卡片样式',
+      beforeLabel: '现在（按已完成卡片排）',
+      afterLabel: '建议（按运行中卡片排）',
+      note: '会话只要还有后台任务在跑就仍处于运行中：补回模型胶囊、最后一条回复提亮到与运行中工具条一致的层次，并把「2 个后台任务」收成独立小标签，消除绿色状态条与已完成排版之间的割裂。'
+    }
+  },
+  en: {
+    pageTitle: 'Agent Child Session Grouping · A + B Round 2',
+    pageDesc: 'Round 2 combining A + B — pick one direction. Switch theme or width and click any attached bar to test expand/collapse.',
+    themeDark: 'Dark Island',
+    themeLight: 'Light Island',
+    widthWide: 'Wide 520px',
+    widthNarrow: 'Narrow 360px',
+    tabs: [
+      { label: 'All', count: 5, active: true },
+      { label: 'Needs You', count: 1, alert: true },
+      { label: 'Running', count: 3 },
+      { label: 'Done', count: 1 }
+    ],
+    stateCollapsed: 'Collapsed',
+    stateExpanded: 'Expanded',
+    clickHint: 'Click bar to test',
+    childCount: '6 child sessions',
+    showChildren: 'Show 6 child sessions',
+    hideChildren: 'Hide 6 child sessions',
+    needYou: '1 need you',
+    bgTasks: '2 background tasks',
+    needsVerb: 'Needs approval',
+    prosLabel: 'Pros',
+    consLabel: 'Cons',
+    scopeLabel: 'Scope',
+    round1Summary: 'Round 1: A / B / C (reference)',
+    round1HintClosed: 'Click to expand',
+    round1HintOpen: 'Click to collapse',
+    parent: {
+      title: 'Project Orchestrator',
+      model: 'Opus 5.5 · XH · Auto',
+      verb: 'start_session',
+      pct: 23
+    },
+    children: [
+      {
+        kind: 'working',
+        title: 'Selection capture misses highlighted text on Windows',
+        model: 'Opus 5.5 · H · Auto',
+        verb: 'Bash',
+        cmd: 'cat > /private/tmp/claude-501/-Users-tixxin-Desktop-projects-Fuyu/32b65068-3a0f/notes.md',
+        pct: 18
+      },
+      {
+        kind: 'needs',
+        title: '#1377: Notify island when DeepSeek Harness asks',
+        model: 'Opus 5.5 · H',
+        cmd: 'Bash git status --short docs/architecture/agent/harnesses.md',
+        pct: 22
+      },
+      {
+        kind: 'bg',
+        title: 'Calendar regression banner demo times out under load',
+        model: 'Opus 5.5 · H',
+        reply: "Types pass and lint doesn't cover these files. Waiting for the load-test results.",
+        pct: 14
+      }
+    ],
+    sibling: {
+      title: 'Issue #1373 review',
+      model: 'Opus 5.5 · XH · Auto',
+      verb: 'Bash',
+      cmd: 'grep -rn "get_data_home" src --include=*.ts --include=*.tsx -r 2>/dev/null',
+      pct: 18
+    },
+    abDirections: [
+      {
+        id: 'ab1',
+        tag: 'AB1',
+        title: 'Tree Inside Recessed Tray',
+        summary: 'Parent card, attached footer bar, and a slightly deeper tray merge into one shell; inside the tray a vertical line drops straight from the bar chevron with rounded └ elbows and ~16px indent (20px total loss).',
+        pros: 'Combines strong dock containment with explicit tree hierarchy; status dots summarize while collapsed and the tray + └ branches read immediately when open.',
+        cons: 'Layers both a recessed fill and tree connectors, making it slightly busier than AB2; child cards give up 20px of horizontal width inside the tray.',
+        scope: 'Requires DOM grouping (wrapping parent card, attached bar, and child list), with styling in AgentSessionChildren.css, AgentSubagents.css, and AgentViewsBase.css.'
+      },
+      {
+        id: 'ab2',
+        tag: 'AB2',
+        title: 'Tree With Hairline Outline (No Tray Fill)',
+        summary: 'Attached footer bar without any recessed fill; a vertical line drops from the parent icon column and bar chevron with rounded └ elbows, while a faint 1px outline groups parent and children together.',
+        pros: 'Lightest, airiest look in both dark and light islands with no extra background tone; the 1px hairline still frames the family clearly from the next card.',
+        cons: 'Slightly softer containment than a filled tray in long lists; child cards still lose 20px width (16px indent + 4px right breathing room).',
+        scope: 'Requires DOM grouping to draw the outer 1px outline around parent, bar, and children, plus CSS updates in AgentSessionChildren.css, AgentSubagents.css, and AgentViewsBase.css.'
+      },
+      {
+        id: 'ab3',
+        tag: 'AB3',
+        title: 'Left Border Spine Tray',
+        summary: 'The tray left border itself serves as a brighter tree spine aligned with the parent card left 2.5px status bar; children indent just 6px and join the left border via short rounded └ ticks.',
+        pros: 'Best horizontal efficiency: children indent only 6px (14px total width loss), leaving maximum room at 360px; spine aligns cleanly with the parent status bar.',
+        cons: 'Spine sits at the far left edge rather than beneath the chevron, reading more as a branched tray; deeper grandchild nesting would need an extra inner rule.',
+        scope: 'Requires DOM grouping (parent + bar + tray shell), with left-border spine and short └ ticks in AgentSessionChildren.css and AgentSubagents.css plus light tweaks in AgentViewsBase.css.'
+      }
+    ],
+    round1Directions: [
+      {
+        id: 'a',
+        tag: 'A',
+        title: 'Tree Connectors',
+        summary: 'A vertical trunk drops directly beneath the parent status icon, the toggle sits on the branch, and each child joins via a small rounded corner with tighter indent.',
+        pros: 'Immediate hierarchy readability with a clear start and end to the branch; keeps natural list rhythm and scales cleanly if nested deeper.',
+        cons: 'Still indents child cards by ~22px, slightly trimming titles and commands at 360px width; line geometry relies on matching icon alignment.',
+        scope: 'Mostly CSS (AgentSessionChildren.css and AgentSubagents.css), plus a light DOM adjustment for clean last-child termination.'
+      },
+      {
+        id: 'b',
+        tag: 'B',
+        title: 'Attached Dock Tray',
+        summary: 'The toggle becomes a full-width footer bar attached to the parent card with mini status dots; expanding reveals children inside a recessed tray with 6px padding and no lines.',
+        pros: 'Strongest visual containment and at-a-glance status summary while collapsed; children avoid left indentation and lose only 6px per side.',
+        cons: 'Wraps parent and children in one outer shell, making multi-level nesting harder to express; recessed fill needs careful dark/light tuning.',
+        scope: 'Requires DOM restructuring to group the parent card, attached footer bar, and tray body together, paired with new tray styles.'
+      },
+      {
+        id: 'c',
+        tag: 'C',
+        title: 'Flush Left Rail',
+        summary: 'Children stay full-width with zero indentation, linked by a 2px rail outside the left status bar; the toggle lives as a mini-capsule inside the parent bottom row.',
+        pros: 'Zero horizontal loss on child cards, giving the best readability at 360px; collapsed state adds zero extra vertical height.',
+        cons: 'Parent bottom row carries more items (wrapping to the bottom-right at 360px); the 2px rail is subtler than a tray or tree connector.',
+        scope: 'Requires DOM changes to place the toggle capsule inside the parent sub-row and wrap the parent+children block for the 2px rail.'
+      }
+    ],
+    compare: {
+      tag: 'Unified Fix',
+      title: 'Replied Session With Active Background Tasks',
+      beforeLabel: 'Current (styled like completed)',
+      afterLabel: 'Suggested (styled like running)',
+      note: 'A session with running background tasks is still active: restore the model capsule, match the reply contrast to active tool bars, and present "2 background tasks" as a dedicated badge so the green bar and card layout stay consistent.'
+    }
+  }
+};
+
+const state = {
+  lang: 'zh',
+  theme: 'dark',
+  width: 'wide',
+  round1Open: false,
+  openMap: {
+    'ab1-0': false,
+    'ab1-1': true,
+    'ab2-0': false,
+    'ab2-1': true,
+    'ab3-0': false,
+    'ab3-1': true,
+    'a-0': false,
+    'a-1': true,
+    'b-0': false,
+    'b-1': true,
+    'c-0': false,
+    'c-1': true
+  }
+};
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function iconChevron(size = 12, extraClass = 'chevron') {
+  return `<svg class="${extraClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+}
+
+function iconMore() {
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`;
+}
+
+function iconArchive() {
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>`;
+}
+
+function iconJelly(needs) {
+  const stroke = needs ? 'var(--error-text)' : 'var(--color-accent)';
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 13C4.5 8.6 7.8 5.5 12 5.5C16.2 5.5 19.5 8.6 19.5 13C19.5 14.3 18.5 15 17.2 15H6.8C5.5 15 4.5 14.3 4.5 13Z" stroke="${stroke}" stroke-width="1.8" fill="${stroke}" fill-opacity="0.14"/><circle cx="9.6" cy="11.2" r="1" fill="${stroke}"/><circle cx="14.4" cy="11.2" r="1" fill="${stroke}"/><path d="M7.5 15.2C7.2 17 7.9 18.2 7.3 19.4M10.5 15.2C10.3 17.2 10.9 18.4 10.4 19.8M13.5 15.2C13.7 17.2 13.1 18.4 13.6 19.8M16.5 15.2C16.8 17 16.1 18.2 16.7 19.4" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+}
+
+function iconProvider() {
+  return `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect width="16" height="16" rx="4" fill="#d97757"/><path d="M8 3.2V12.8M3.2 8H12.8M4.6 4.6L11.4 11.4M11.4 4.6L4.6 11.4" stroke="#fff7f2" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+}
+
+function renderCtx(pct, extraText = '') {
+  return `<span class="ctx${extraText ? ' ctx--inline' : ''}"><span class="ctx__track"><span class="ctx__fill" style="width:${pct}%"></span></span><span>${pct}%${extraText ? ' · ' + esc(extraText) : ''}</span></span>`;
+}
+
+function renderCard({
+  kind = 'working',
+  title,
+  model,
+  verb,
+  cmd,
+  reply,
+  replyDim = false,
+  bgTag = '',
+  pct,
+  extraCtx = '',
+  extraClass = '',
+  customSub = ''
+}) {
+  const needs = kind === 'needs';
+  const showModel = model !== null && model !== undefined && model !== '';
+  const cls = `card${needs ? ' card--needs' : ''}${extraClass ? ' ' + extraClass : ''}`;
+
+  let subHtml = customSub;
+  if (!subHtml) {
+    let activityInner = '';
+    if (needs) {
+      activityInner = `<span class="activity__verb">${esc(verb)}</span><span class="activity__cmd">${esc(cmd)}</span>`;
+    } else if (reply) {
+      activityInner = `<span class="activity__reply${replyDim ? ' activity__reply--dim' : ''}">${esc(reply)}</span>`;
+    } else {
+      activityInner = `<span class="activity__verb">${esc(verb)}</span>${cmd ? `<span class="activity__cmd">${esc(cmd)}</span>` : ''}`;
+    }
+    subHtml = `<div class="card__sub"><div class="activity${needs ? ' activity--needs' : ''}">${activityInner}</div>${bgTag ? `<span class="bg-tag"><span class="bg-tag__dot"></span><span>${esc(bgTag)}</span></span>` : ''}${renderCtx(pct, extraCtx)}</div>`;
+  }
+
+  return `
+    <div class="${cls}">
+      <div class="card__mark">${iconJelly(needs)}</div>
+      <div class="card__main">
+        <div class="card__head">
+          <span class="card__proj">Fuyu</span>
+          <span class="card__title${replyDim ? ' card__title--muted' : ''}">${esc(title)}</span>
+          <span class="card__right">
+            ${showModel ? `<span class="card__model">${esc(model)}</span>` : ''}
+            <span class="card__meta-swap">
+              <span class="card__provider">${iconProvider()}</span>
+              <span class="card__age">1m</span>
+              <span class="card__actions">
+                <button class="card__icon-btn" type="button" tabindex="-1" aria-label="More">${iconMore()}</button>
+                <button class="card__icon-btn" type="button" tabindex="-1" aria-label="Archive">${iconArchive()}</button>
+              </span>
+            </span>
+          </span>
+        </div>
+        ${subHtml}
+      </div>
+    </div>`;
+}
+
+function renderTabs(t) {
+  return `<div class="island-tabs">${t.tabs.map((tab) => `
+    <span class="island-tab${tab.active ? ' island-tab--on' : ''}">
+      <span>${esc(tab.label)}</span>
+      <span class="island-tab__count${tab.alert ? ' island-tab__count--alert' : ''}">${tab.count}</span>
+    </span>`).join('')}</div>`;
+}
+
+function renderChildCard(child, t) {
+  if (child.kind === 'needs') {
+    return renderCard({
+      kind: 'needs',
+      title: child.title,
+      model: child.model,
+      verb: t.needsVerb,
+      cmd: child.cmd,
+      pct: child.pct
+    });
+  }
+  if (child.kind === 'bg') {
+    return renderCard({
+      kind: 'working',
+      title: child.title,
+      model: child.model,
+      reply: child.reply,
+      bgTag: t.bgTasks,
+      pct: child.pct
+    });
+  }
+  return renderCard({
+    kind: 'working',
+    title: child.title,
+    model: child.model,
+    verb: child.verb,
+    cmd: child.cmd,
+    pct: child.pct
+  });
+}
+
+function renderAbBar(key, isOpen, t) {
+  const aria = isOpen ? t.hideChildren : t.showChildren;
+  return `
+    <button class="ab-bar" type="button" data-toggle="${key}" aria-expanded="${isOpen}" aria-label="${esc(aria)}" title="${esc(aria)}">
+      <span class="ab-bar__left">
+        ${iconChevron(12)}
+        <span class="ab-bar__label">${esc(t.childCount)}</span>
+        <span class="alert-chip"><span class="alert-chip__dot"></span><span>${esc(t.needYou)}</span></span>
+      </span>
+      <span class="ab-bar__dots" aria-hidden="true">
+        <span class="ab-bar__dot ab-bar__dot--working"></span>
+        <span class="ab-bar__dot ab-bar__dot--needs"></span>
+        <span class="ab-bar__dot ab-bar__dot--working"></span>
+        <span class="ab-bar__dot ab-bar__dot--done"></span>
+        <span class="ab-bar__dot ab-bar__dot--done"></span>
+        <span class="ab-bar__dot ab-bar__dot--done"></span>
+      </span>
+    </button>`;
+}
+
+function renderDirectionAB(variant, key, isOpen, t) {
+  const parentCard = renderCard({
+    title: t.parent.title,
+    model: t.parent.model,
+    verb: t.parent.verb,
+    pct: t.parent.pct,
+    extraClass: 'card--parent'
+  });
+  const shellExtra = variant === 'ab2' ? ' ab2-shell' : variant === 'ab3' ? ' ab3-shell' : '';
+  const listClass = variant === 'ab1' ? 'ab1-tray' : variant === 'ab2' ? 'ab2-children' : 'ab3-tray';
+  const itemClass = variant === 'ab1' ? 'ab1-child' : variant === 'ab2' ? 'ab2-child' : 'ab3-child';
+  const childItems = t.children.map((c) => `<li class="${itemClass}">${renderChildCard(c, t)}</li>`).join('');
+
+  return `
+    <li class="group dir-${variant}" data-group="${key}" data-open="${isOpen}">
+      <div class="ab-shell${shellExtra}">
+        ${parentCard}
+        ${renderAbBar(key, isOpen, t)}
+        <div class="collapse-box">
+          <div class="collapse-inner">
+            <ul class="${listClass}">${childItems}</ul>
+          </div>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderDirectionA(key, isOpen, t) {
+  const label = isOpen ? t.hideChildren : t.showChildren;
+  const parentCard = renderCard({
+    title: t.parent.title,
+    model: t.parent.model,
+    verb: t.parent.verb,
+    pct: t.parent.pct,
+    extraClass: 'card--parent'
+  });
+  const childItems = t.children.map((c) => `<li class="dir-a__child">${renderChildCard(c, t)}</li>`).join('');
+  return `
+    <li class="group dir-a" data-group="${key}" data-open="${isOpen}">
+      ${parentCard}
+      <div class="dir-a__toggle-row">
+        <button class="dir-a__toggle" type="button" data-toggle="${key}" aria-expanded="${isOpen}" aria-label="${esc(label)}" title="${esc(label)}">
+          ${iconChevron(12)}
+          <span class="toggle-text">${esc(label)}</span>
+          <span class="dir-a__toggle-sep"></span>
+          <span class="alert-chip"><span class="alert-chip__dot"></span><span>${esc(t.needYou)}</span></span>
+        </button>
+      </div>
+      <div class="collapse-box">
+        <div class="collapse-inner">
+          <ul class="dir-a__children">${childItems}</ul>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderDirectionB(key, isOpen, t) {
+  const aria = isOpen ? t.hideChildren : t.showChildren;
+  const parentCard = renderCard({
+    title: t.parent.title,
+    model: t.parent.model,
+    verb: t.parent.verb,
+    pct: t.parent.pct,
+    extraClass: 'card--parent'
+  });
+  const childCards = t.children.map((c) => renderChildCard(c, t)).join('');
+  return `
+    <li class="group dir-b" data-group="${key}" data-open="${isOpen}">
+      <div class="tray-shell">
+        ${parentCard}
+        <button class="tray-bar" type="button" data-toggle="${key}" aria-expanded="${isOpen}" aria-label="${esc(aria)}" title="${esc(aria)}">
+          <span class="tray-bar__left">
+            ${iconChevron(12)}
+            <span class="tray-bar__label">${esc(t.childCount)}</span>
+            <span class="alert-chip"><span class="alert-chip__dot"></span><span>${esc(t.needYou)}</span></span>
+          </span>
+          <span class="tray-dots" aria-hidden="true">
+            <span class="tray-dot tray-dot--working"></span>
+            <span class="tray-dot tray-dot--needs"></span>
+            <span class="tray-dot tray-dot--working"></span>
+            <span class="tray-dot tray-dot--done"></span>
+            <span class="tray-dot tray-dot--done"></span>
+            <span class="tray-dot tray-dot--done"></span>
+          </span>
+        </button>
+        <div class="collapse-box">
+          <div class="collapse-inner">
+            <div class="tray-body">${childCards}</div>
+          </div>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderDirectionC(key, isOpen, t) {
+  const aria = isOpen ? t.hideChildren : t.showChildren;
+  const customSub = `
+    <div class="dir-c__sub">
+      <div class="activity"><span class="activity__verb">${esc(t.parent.verb)}</span></div>
+      <button class="dir-c__pill" type="button" data-toggle="${key}" aria-expanded="${isOpen}" aria-label="${esc(aria)}" title="${esc(aria)}">
+        ${iconChevron(11)}
+        <span>${esc(t.childCount)}</span>
+        <span class="dir-c__pill-sep"></span>
+        <span class="alert-chip"><span class="alert-chip__dot"></span><span>${esc(t.needYou)}</span></span>
+      </button>
+      ${renderCtx(t.parent.pct)}
+    </div>`;
+  const parentCard = renderCard({
+    title: t.parent.title,
+    model: t.parent.model,
+    pct: t.parent.pct,
+    extraClass: 'card--parent',
+    customSub
+  });
+  const childItems = t.children.map((c) => `<li>${renderChildCard(c, t)}</li>`).join('');
+  return `
+    <li class="group dir-c" data-group="${key}" data-open="${isOpen}">
+      ${parentCard}
+      <div class="collapse-box">
+        <div class="collapse-inner">
+          <ul class="dir-c__children">${childItems}</ul>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderIsland(dirId, slotIndex, t) {
+  const key = `${dirId}-${slotIndex}`;
+  const isOpen = state.openMap[key];
+  const islandClass = `island${state.theme === 'light' ? ' island-light' : ''}${state.width === 'narrow' ? ' is-narrow' : ''}`;
+  let groupHtml = '';
+  if (dirId === 'ab1' || dirId === 'ab2' || dirId === 'ab3') {
+    groupHtml = renderDirectionAB(dirId, key, isOpen, t);
+  } else if (dirId === 'a') {
+    groupHtml = renderDirectionA(key, isOpen, t);
+  } else if (dirId === 'b') {
+    groupHtml = renderDirectionB(key, isOpen, t);
+  } else if (dirId === 'c') {
+    groupHtml = renderDirectionC(key, isOpen, t);
+  }
+  const siblingHtml = `<li>${renderCard({
+    title: t.sibling.title,
+    model: t.sibling.model,
+    verb: t.sibling.verb,
+    cmd: t.sibling.cmd,
+    pct: t.sibling.pct
+  })}</li>`;
+
+  return `
+    <div class="slot">
+      <div class="slot__label">
+        <span class="slot__state" data-slot-state="${key}">${esc(isOpen ? t.stateExpanded : t.stateCollapsed)}</span>
+        <span>${esc(t.clickHint)}</span>
+      </div>
+      <div class="${islandClass}">
+        ${renderTabs(t)}
+        <ul class="session-list">
+          ${groupHtml}
+          ${siblingHtml}
+        </ul>
+      </div>
+    </div>`;
+}
+
+function renderDirectionSection(dir, t) {
+  return `
+    <section class="section">
+      <div class="section__head">
+        <span class="section__tag">${esc(dir.tag)}</span>
+        <h2 class="section__title">${esc(dir.title)}</h2>
+        <p class="section__summary">${esc(dir.summary)}</p>
+      </div>
+      <div class="pair">
+        ${renderIsland(dir.id, 0, t)}
+        ${renderIsland(dir.id, 1, t)}
+      </div>
+      <div class="notes">
+        <div class="note"><span class="note__k">${esc(t.prosLabel)}</span>${esc(dir.pros)}</div>
+        <div class="note"><span class="note__k">${esc(t.consLabel)}</span>${esc(dir.cons)}</div>
+        <div class="note"><span class="note__k">${esc(t.scopeLabel)}</span>${esc(dir.scope)}</div>
+      </div>
+    </section>`;
+}
+
+function renderCompare(t) {
+  const bgChild = t.children[2];
+  const islandClass = `island${state.theme === 'light' ? ' island-light' : ''}${state.width === 'narrow' ? ' is-narrow' : ''}`;
+  const beforeCard = renderCard({
+    kind: 'working',
+    title: bgChild.title,
+    model: '',
+    reply: bgChild.reply,
+    replyDim: true,
+    pct: bgChild.pct,
+    extraCtx: t.bgTasks
+  });
+  const afterCard = renderCard({
+    kind: 'working',
+    title: bgChild.title,
+    model: bgChild.model,
+    reply: bgChild.reply,
+    bgTag: t.bgTasks,
+    pct: bgChild.pct
+  });
+
+  return `
+    <section class="section">
+      <div class="section__head">
+        <span class="section__tag">${esc(t.compare.tag)}</span>
+        <h2 class="section__title">${esc(t.compare.title)}</h2>
+      </div>
+      <div class="pair">
+        <div class="slot">
+          <div class="slot__label"><span class="slot__state">${esc(t.compare.beforeLabel)}</span></div>
+          <div class="${islandClass}">
+            <ul class="session-list"><li>${beforeCard}</li></ul>
+          </div>
+        </div>
+        <div class="slot">
+          <div class="slot__label"><span class="slot__state">${esc(t.compare.afterLabel)}</span></div>
+          <div class="${islandClass}">
+            <ul class="session-list"><li>${afterCard}</li></ul>
+          </div>
+        </div>
+      </div>
+      <p class="compare-note">${esc(t.compare.note)}</p>
+    </section>`;
+}
+
+function renderRound1Archive(t) {
+  const sections = t.round1Directions.map((dir) => renderDirectionSection(dir, t)).join('');
+  const hint = state.round1Open ? t.round1HintOpen : t.round1HintClosed;
+  return `
+    <details class="archive-details" id="round1Details"${state.round1Open ? ' open' : ''}>
+      <summary class="archive-details__summary">
+        <span class="archive-details__title">
+          ${iconChevron(13, 'archive-details__chev')}
+          <span>${esc(t.round1Summary)}</span>
+        </span>
+        <span class="archive-details__hint" data-round1-hint>${esc(hint)}</span>
+      </summary>
+      <div class="archive-details__body">
+        ${sections}
+      </div>
+    </details>`;
+}
+
+function render() {
+  const t = COPY[state.lang];
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  document.body.classList.toggle('theme-light', state.theme === 'light');
+  document.documentElement.style.setProperty('--island-width', state.width === 'narrow' ? '360px' : '520px');
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const k = el.getAttribute('data-i18n');
+    if (t[k]) el.textContent = t[k];
+  });
+
+  document.querySelectorAll('[data-lang]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('data-lang') === state.lang));
+  });
+  document.querySelectorAll('[data-theme]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('data-theme') === state.theme));
+  });
+  document.querySelectorAll('[data-width]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('data-width') === state.width));
+  });
+
+  const abHtml = t.abDirections.map((dir) => renderDirectionSection(dir, t)).join('');
+  document.getElementById('app').innerHTML = abHtml + renderCompare(t) + renderRound1Archive(t);
+
+  const detailsEl = document.getElementById('round1Details');
+  if (detailsEl) {
+    detailsEl.addEventListener('toggle', () => {
+      state.round1Open = detailsEl.open;
+      const hintEl = detailsEl.querySelector('[data-round1-hint]');
+      if (hintEl) {
+        const cur = COPY[state.lang];
+        hintEl.textContent = detailsEl.open ? cur.round1HintOpen : cur.round1HintClosed;
+      }
+    });
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const langBtn = event.target.closest('[data-lang]');
+  if (langBtn) {
+    state.lang = langBtn.getAttribute('data-lang');
+    render();
+    return;
+  }
+
+  const themeBtn = event.target.closest('[data-theme]');
+  if (themeBtn) {
+    state.theme = themeBtn.getAttribute('data-theme');
+    render();
+    return;
+  }
+
+  const widthBtn = event.target.closest('[data-width]');
+  if (widthBtn) {
+    state.width = widthBtn.getAttribute('data-width');
+    render();
+    return;
+  }
+
+  const toggleBtn = event.target.closest('[data-toggle]');
+  if (toggleBtn) {
+    const key = toggleBtn.getAttribute('data-toggle');
+    const next = !state.openMap[key];
+    state.openMap[key] = next;
+    const t = COPY[state.lang];
+    const groupEl = document.querySelector(`[data-group="${key}"]`);
+    if (groupEl) {
+      groupEl.setAttribute('data-open', String(next));
+      const aria = next ? t.hideChildren : t.showChildren;
+      toggleBtn.setAttribute('aria-expanded', String(next));
+      toggleBtn.setAttribute('aria-label', aria);
+      toggleBtn.setAttribute('title', aria);
+      const textEl = toggleBtn.querySelector('.toggle-text');
+      if (textEl) textEl.textContent = aria;
+    }
+    const labelEl = document.querySelector(`[data-slot-state="${key}"]`);
+    if (labelEl) {
+      labelEl.textContent = next ? t.stateExpanded : t.stateCollapsed;
+    }
+  }
+});
+
+render();
+</script>
+</body>
+</html>
