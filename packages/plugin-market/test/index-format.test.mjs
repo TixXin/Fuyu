@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseName, validateIndex } from "../src/index.mjs";
+import { MAX_TRY_BYTES, TRY_FILES, parseName, validateIndex } from "../src/index.mjs";
 import { index, makeKey, plugin, version } from "./fixtures.mjs";
 
 const author = makeKey();
@@ -135,4 +135,21 @@ test("duplicate names and versions are reported", () => {
 test("unknown fields are ignored for forward compatibility", () => {
   const p = { ...plugin({ author }), likes: 3 };
   assert.deepEqual(validateIndex({ ...index([p]), mirrors: [] }), []);
+});
+
+test("a version's try package is optional: three https files with SHA-256 and a size up to MAX_TRY_BYTES", () => {
+  const file = (name, size = 1200) => ({ url: `https://example.com/${name}`, sha256: "a".repeat(64), size });
+  const listed = version("@someone/weather", author);
+  listed.try = { page: file("p.html"), script: file("t.js", 300_000), style: file("t.css") };
+  assert.deepEqual(paths(index([plugin({ author, versions: [listed] })])), []);
+
+  const bad = version("@someone/weather", author);
+  bad.try = { page: { ...file("p.html"), url: "http://example.com/p.html" }, script: file("t.js", MAX_TRY_BYTES + 1), style: { url: "https://example.com/t.css", sha256: "a".repeat(64) } };
+  assert.deepEqual(paths(index([plugin({ author, versions: [bad] })])), [
+    "plugins[0].versions[0].try.page.url",
+    "plugins[0].versions[0].try.script.size",
+    "plugins[0].versions[0].try.style.size",
+  ]);
+  assert.deepEqual(paths(index([plugin({ author, versions: [{ ...version("@someone/weather", author), try: { page: file("p.html") } }] })])), ["plugins[0].versions[0].try.script", "plugins[0].versions[0].try.style"]);
+  assert.deepEqual(TRY_FILES, ["page", "script", "style"]);
 });

@@ -114,6 +114,7 @@
 | `manifest` | 是 | 清单摘要，市场页和安装确认用。`displayName`、`description`、`license`、`nodeApis`、`network`、`inject`、`provides`、`replaces`、`slots`、`commands` 必填（列表可以为空），`categories`、`keywords`、`preview`、`requires` 可选。`keywords` 取清单顶层的 `keywords`，最多 32 个，市场搜索用（E77.6） |
 | `icon` | 是 | 图标的地址和 SHA-256。图标和截图不进索引，由 CI 从包里取出放到固定地址 |
 | `screenshots` | 否 | 最多 6 张，地址、SHA-256、可选的说明 |
+| `try` | 否 | 先试再装的试用包（E77.8.4）：`{ "page": …, "script": …, "style": … }`，每项是 `{ url, sha256, size }`，单个文件不超过 4 MiB。CI 用 `fuyu-plugin` 的 `tryPackage()` 从同一个提交打出 `index.html`、`try.js`、`try.css`（岛上部分加 `shots/sample.ts`，不内联代码），作为 Release 附件。用户点「试用」才下载，见下文「先试再装」 |
 | `docs` | 否 | 包顶层的说明和更新记录的 SHA-256：`{ "README.md": "…", "README.zh-CN.md": "…", "CHANGELOG.md": "…" }`。键是文件名（`README` 或 `CHANGELOG`，可带语言，`.md`，不分大小写不能重复），最多 16 个；值是文件原始字节的 SHA-256。详情页按它校验从源码仓库取到的文档，见下文「详情页的文档」（E77.6） |
 
 不认识的字段一律忽略，以后只加可选字段。
