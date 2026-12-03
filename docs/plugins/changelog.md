@@ -8,6 +8,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 - 插件自己提供的服务，名字要以包名的作用域开头：`@someone/fuyu-weather` 只能在 `fuyu.provides` 里写 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务。`fuyu-plugin check` 对不合规的报 `service-scope` 并给出该叫什么；替换内置服务照旧写在 `replaces` 里，不查作用域。市场上现有的插件都没有提供服务，不受影响。见 [package.json 清单](package.md)。
 - `fuyu-plugin check` 认的 `inject` 名单（`ctx` 上的成员和 8 个扩展接缝）改为直接取自 `fuyu-plugin/protocol` 的 `INJECTABLE`，和浮屿宿主同一份，不会再漏。
+- 命令能出现在岛的右键菜单里：`fuyu.commands` 的条目加 `"menus": ["island"]`，这条命令就列在岛折叠条的右键菜单里，排在「整理」上面，点了执行。现在只有 `island`，写别的 `check` 报错；`commands/v1` 的 `list()` 条目带 `menus`（类型 `CommandItem.menus`）。见 [package.json 清单](package.md)。
 
 ## 2.2.0
 
