@@ -12,9 +12,9 @@ test("the site runs a pinned VitePress on docs/plugins and knows only dev, build
   assert.throws(() => siteArgs("deploy"), /usage: node scripts\/plugin-docs\/site\.mjs <dev\|build\|preview>/);
 });
 
-test("the Pages workflow builds with the same script under /fuyu/ and uploads what VitePress writes", () => {
+test("the Pages workflow builds with the same script under /Fuyu/, the path GitHub serves the repository at, and uploads what VitePress writes", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/plugin-docs.yml", import.meta.url), "utf8").replace(/\r/g, "");
-  assert.match(workflow, /run: node scripts\/plugin-docs\/site\.mjs build\n\s+env:\n\s+FUYU_PLUGIN_DOCS_BASE: \/fuyu\//);
+  assert.match(workflow, /run: node scripts\/plugin-docs\/site\.mjs build\n\s+env:\n\s+FUYU_PLUGIN_DOCS_BASE: \/Fuyu\//);
   assert.match(workflow, /path: docs\/plugins\/\.vitepress\/dist/);
   assert.match(workflow, /paths:\n(?:\s+- .+\n)*\s+- docs\/plugins\/\*\*/);
 });

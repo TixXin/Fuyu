@@ -35,7 +35,7 @@ jobs:
       - name: Build with VitePress
         run: node scripts/plugin-docs/site.mjs build
         env:
-          FUYU_PLUGIN_DOCS_BASE: /fuyu/
+          FUYU_PLUGIN_DOCS_BASE: /Fuyu/
 
       - uses: actions/upload-pages-artifact@v3
         with:
