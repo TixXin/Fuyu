@@ -4,6 +4,7 @@ import { defaultProjectName, newTodoPriority } from "./newTodoDefaults.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
+import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import type { TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
@@ -88,6 +89,7 @@ export function useTodos({
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
   const onApiTodoCompleted = useCallback((todo: TodoItem) => completedRef.current(todo), []);
+  useEffect(() => subscribeTodoCompletions(onApiTodoCompleted), [onApiTodoCompleted]);
   const apiHandlers = useTodoApiHandlers({
     date: currentTodoDate, todos, scheduledTodos, activeTodoId, dailyNote, archives,
     setTodos, setDailyNote, scheduleTodo, onTodoCompleted: onApiTodoCompleted,

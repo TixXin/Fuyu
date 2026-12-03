@@ -323,7 +323,7 @@ mod migration_tests {
 mod call_tests {
     use serde_json::{json, Value};
 
-    use super::super::calls::{new_todo_id, run, todos_reason};
+    use super::super::calls::{new_todo_id, newly_completed, run, todos_reason};
     use super::super::model::TodosData;
     use super::super::service::{changed_fields, without_conflicts, OutsideChanges, TodosChange};
 
@@ -518,6 +518,19 @@ mod call_tests {
         assert_eq!(next.daily_note, "first\nsecond");
         let next = run("note.set", &json!({ "append": "" }), &with_note, "", 0).expect("empty").next.expect("next");
         assert_eq!(next.daily_note, "first");
+    }
+
+    #[test]
+    fn only_todos_a_call_checks_off_are_reported_as_completed() {
+        let old = data();
+        let checked = call("todos.update", json!({ "id": "b", "completed": true })).expect("check").1.expect("next");
+        assert_eq!(newly_completed(&old, &checked), vec!["b".to_string()]);
+        let unchecked = run("todos.update", &json!({ "id": "b", "completed": false }), &checked, "", 0).expect("uncheck").next;
+        assert_eq!(newly_completed(&checked, &unchecked.expect("next")), Vec::<String>::new());
+        let renamed = run("todos.update", &json!({ "id": "b", "title": "renamed" }), &checked, "", 0).expect("rename").next.expect("next");
+        assert_eq!(newly_completed(&checked, &renamed), Vec::<String>::new());
+        let added = call("todos.add", json!({ "title": "new" })).expect("add").1.expect("next");
+        assert_eq!(newly_completed(&old, &added), Vec::<String>::new());
     }
 
     #[test]

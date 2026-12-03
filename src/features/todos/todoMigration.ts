@@ -24,7 +24,7 @@ async function run() {
     setTodoStoreNotice("migrationFailed");
     return;
   }
-  await listenTodosChanged(({ data, revision, fields }) => adoptTodoFileData(data, revision, fields)).catch((error: unknown) =>
+  await listenTodosChanged(({ data, revision, fields, completed }) => adoptTodoFileData(data, revision, fields, completed)).catch((error: unknown) =>
     console.error("Failed to listen for todo changes", error),
   );
 }

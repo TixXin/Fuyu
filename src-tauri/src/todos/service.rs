@@ -278,20 +278,21 @@ fn call_loaded(host: &TodosHost, loaded: &mut Loaded, method: &str, params: &Val
     let Some(data) = outcome.next.map(|next| stamped(&loaded.file.data, next)).filter(|data| *data != loaded.file.data) else {
         return Ok(outcome.result);
     };
+    let completed = calls::newly_completed(&loaded.file.data, &data);
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&host.dir.join(FILE_NAME), &next).map_err(|error| (500, error))?;
-    announce_outside_change(loaded, next);
+    announce_outside_change(loaded, next, completed);
     crate::sync::notify_local_change();
     Ok(outcome.result)
 }
 
-fn announce_outside_change(loaded: &mut Loaded, next: TodosFile) {
+fn announce_outside_change(loaded: &mut Loaded, next: TodosFile, completed: Vec<String>) {
     let old = std::mem::replace(&mut loaded.file, next);
     let fields = changed_fields(&old.data, &loaded.file.data);
     loaded.outside.record(&fields, loaded.file.revision);
     let reason = todos_reason(&old.data, &loaded.file.data);
     if let Some(announce) = ANNOUNCE.get() {
-        announce(json!({ "revision": loaded.file.revision, "data": loaded.file.data, "fields": fields, "reason": reason }));
+        announce(json!({ "revision": loaded.file.revision, "data": loaded.file.data, "fields": fields, "reason": reason, "completed": completed }));
     }
 }
 
@@ -317,7 +318,7 @@ pub(crate) fn replace_from_sync(revision: u64, data: TodosData) -> Result<(), St
     clock::observe(stamps::all(&data));
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&host.dir.join(FILE_NAME), &next)?;
-    announce_outside_change(loaded, next);
+    announce_outside_change(loaded, next, Vec::new());
     Ok(())
 }
 

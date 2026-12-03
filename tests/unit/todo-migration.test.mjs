@@ -5,6 +5,7 @@ import {
   adoptTodoFileData,
   queueTodoChange,
   setTodoStoreNotice,
+  subscribeTodoCompletions,
   subscribeTodoFile,
   switchToTodoFile,
   takeTodoStoreNotice,
@@ -210,5 +211,26 @@ test("changes from plugins replace only the fields they changed, and win over un
   assert.equal(todoFileData().activeTodoId, null);
   assert.deepEqual(writes.at(-1), { activeTodoId: "p", baseRevision: 6 });
   assert.deepEqual(seen.at(-1)[0], ["activeTodoId"]);
+  unsubscribe();
+});
+
+test("a todo checked off through the local API is handed to the island, one brought in by sync is not", () => {
+  const repeating = { id: "r", title: "背单词", completed: false, createdAt: 1, recurrence: { kind: "daily" } };
+  const base = { date: "2026-12-03", todos: [repeating], scheduled: [], archives: [], dailyNote: "", activeTodoId: null };
+  const checked = { ...base, todos: [{ ...repeating, completed: true }] };
+  const write = async () => ({ revision: 1, conflicts: [], data: null });
+  const handed = [];
+  const unsubscribe = subscribeTodoCompletions((todo) => handed.push([todo.id, todo.completed, todo.recurrence.kind]));
+
+  switchToTodoFile(base, 1, write);
+  adoptTodoFileData(checked, 2, ["todos"]);
+  assert.deepEqual(handed, [], "the device that checked it off already queued the next one");
+
+  switchToTodoFile(base, 1, write);
+  adoptTodoFileData(checked, 2, ["todos"], ["r"]);
+  assert.deepEqual(handed, [["r", true, "daily"]]);
+
+  adoptTodoFileData(checked, 3, ["todos"], ["r", "gone"]);
+  assert.deepEqual(handed, [["r", true, "daily"], ["r", true, "daily"]], "handed on even when the island already had the change");
   unsubscribe();
 });
