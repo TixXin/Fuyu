@@ -18,7 +18,6 @@ export function AgentArrangeButton({
 }) {
   const t = useTranslation();
   const text = t.agent.sessions.arrange;
-  const viewLabels = t.settings.agent.sessionViewOptions;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -74,7 +73,7 @@ export function AgentArrangeButton({
       </button>
       {open && (
         <div className="agent-arrange__menu">
-          {view && row(text.view, AGENT_SESSION_VIEWS, viewLabels, view, (agentSessionView) => onChange({ agentSessionView }))}
+          {view && row(text.view, AGENT_SESSION_VIEWS, text.viewOptions, view, (agentSessionView) => onChange({ agentSessionView }))}
           {row(text.sort, AGENT_SESSION_SORTS, text.sortOptions, sort, (agentSessionSort) => onChange({ agentSessionSort }))}
           {row(text.group, AGENT_SESSION_GROUPS, text.groupOptions, group, (agentSessionGroup) => onChange({ agentSessionGroup }))}
         </div>

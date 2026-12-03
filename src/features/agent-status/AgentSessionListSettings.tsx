@@ -111,7 +111,7 @@ export function AgentSessionListSettings({
               columns={3}
               options={AGENT_SESSION_VIEWS.map((value) => ({
                 value,
-                label: text.sessionViewOptions[value],
+                label: t.agent.sessions.arrange.viewOptions[value],
                 hint: text.sessionViewHints[value],
                 art: <SessionViewArt view={value} />,
               }))}

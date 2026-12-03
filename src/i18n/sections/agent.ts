@@ -66,6 +66,7 @@ export type AgentText = {
       group: string;
       sortOptions: { status: string; recent: string; firstSeen: string };
       groupOptions: { computer: string; project: string; status: string; none: string };
+      viewOptions: { focused: string; split: string; bento: string; projects: string; minimal: string };
     };
     views: {
       filterAll: string;
@@ -319,6 +320,7 @@ export const zhCN: AgentText = {
       group: "分组",
       sortOptions: { status: "状态优先", recent: "最近活动", firstSeen: "首次出现" },
       groupOptions: { computer: "按电脑", project: "按项目", status: "按状态", none: "不分组" },
+      viewOptions: { focused: "分层聚焦", split: "双栏工作台", bento: "双列卡片", projects: "项目指挥台", minimal: "极简清单" },
     },
     views: {
       filterAll: "全部",
@@ -578,6 +580,7 @@ export const en: AgentText = {
       group: "Group",
       sortOptions: { status: "Status", recent: "Recent", firstSeen: "First seen" },
       groupOptions: { computer: "Computer", project: "Project", status: "Status", none: "None" },
+      viewOptions: { focused: "Focused", split: "Split", bento: "Bento", projects: "Projects", minimal: "Minimal" },
     },
     views: {
       filterAll: "All",
