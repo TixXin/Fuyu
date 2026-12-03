@@ -23,6 +23,13 @@ test("a plugin that failed to start shows the first line of its last error and n
   assert.ok(status.attention);
 });
 
+test("a development plugin whose package.json is rejected says which fields are wrong", () => {
+  const reason = "its package.json does not pass the check: license is required (an SPDX id such as MIT); engines.fuyu is required";
+  const status = pluginRowStatus(plugin({ state: "failed", source: "dev", reason, blocked: { by: "manifest", errors: [{ path: "license", code: "required", message: "license is required" }] } }), market(), live);
+  assert.equal(status.label, "failed");
+  assert.deepEqual(status.note, { kind: "failed", text: reason });
+});
+
 test("a plugin that waits to be needed is fine and asks nothing, it just says it is not loaded yet", () => {
   const status = pluginRowStatus(plugin({ state: "dormant", blocked: { by: "activation", conditions: ["service:pomo/v1"] } }), market(), live);
   assert.deepEqual(status, { dot: "ok", label: "dormant", note: null, attention: false });

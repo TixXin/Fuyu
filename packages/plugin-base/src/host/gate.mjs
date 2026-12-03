@@ -32,6 +32,7 @@ export class Gate {
     this.faults = new Map();
     this.off = new Set(bisectList(bisect));
     this.seen = new WeakSet();
+    this.told = new WeakMap();
     this.activation = activation;
     this.ctx = null;
   }
@@ -48,7 +49,13 @@ export class Gate {
     const { id, name } = entry.options;
     if (this.internal.has(name)) return null;
     const rejected = entry.options[SOURCE]?.rejected;
-    if (rejected) return { state: "failed", reason: rejected.reason, blocked: { by: "manifest", errors: rejected.errors } };
+    if (rejected) {
+      if (this.told.get(entry) !== rejected) {
+        this.told.set(entry, rejected);
+        this.ctx?.logger("gate").warn(`${id} is not loaded: ${rejected.reason}`);
+      }
+      return { state: "failed", reason: rejected.reason, blocked: { by: "manifest", errors: rejected.errors } };
+    }
     if (entry.options[TIER] === "restricted") return { state: "restricted", blocked: { by: "tier", tier: "restricted" }, reason: RESTRICTED_REASON };
     const blocked = this.blocked.get(id);
     if (blocked) return blocked;

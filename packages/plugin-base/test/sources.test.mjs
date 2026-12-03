@@ -104,8 +104,10 @@ test("a market or hand-installed package that uses experimental interfaces fails
     "app/lab/package.json": pkg,
     "app/lab/host.mjs": HOST("lab-dev"),
   });
-  const host = await open(made);
+  const logs = [];
+  const host = await open(made, { onLog: (entry) => logs.push(entry) });
   const market = byId(host, "@ann/lab");
+  assert.ok(logs.some((entry) => entry.type === "warn" && entry.text.includes("@ann/lab is not loaded") && /experimental/.test(entry.text)), "the log says why it did not load");
   assert.equal(market.state, "failed");
   assert.equal(market.source, "market");
   assert.equal(market.blocked.by, "manifest");
