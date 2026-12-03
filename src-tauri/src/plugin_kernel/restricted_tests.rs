@@ -26,15 +26,18 @@ fn the_restricted_host_may_read_only_its_plugins_folders_and_write_only_their_da
     let all = text(&args(&launch(NodeVersion(26, 13, 1)), &ids, 4321, "zh-CN"));
     let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
     let node = &all[..script_at];
+    let dir = PathBuf::from("/home/me/.fuyu/plugins-v3");
+    let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
+    let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
     assert!(node.contains(&"--permission".to_owned()), "{node:?}");
-    assert!(node.contains(&"--allow-fs-read=/app/plugins-v3".to_owned()), "the host reads its own code: {node:?}");
-    assert!(node.contains(&"--allow-fs-read=/home/me/.fuyu/plugins-v3/plugins.yml".to_owned()));
-    assert!(node.contains(&"--allow-fs-read=/home/me/.fuyu/plugins-v3/packages/@ann/hand".to_owned()));
-    assert!(node.contains(&"--allow-fs-write=/home/me/.fuyu/plugins-v3/data/@ann/hand".to_owned()));
-    assert!(node.contains(&"--allow-fs-read=/home/me/package.json".to_owned()), "the loader looks for package.json up the tree");
+    assert!(node.contains(&read(PathBuf::from("/app/plugins-v3"))), "the host reads its own code: {node:?}");
+    assert!(node.contains(&read(dir.join("plugins.yml"))));
+    assert!(node.contains(&read(dir.join("packages").join("@ann").join("hand"))));
+    assert!(node.contains(&write(dir.join("data").join("@ann").join("hand"))));
+    assert!(node.contains(&read(PathBuf::from("/home/me").join("package.json"))), "the loader looks for package.json up the tree");
     assert!(node.contains(&"--allow-net".to_owned()));
     let writes: Vec<&String> = node.iter().filter(|arg| arg.starts_with("--allow-fs-write=")).collect();
-    assert_eq!(writes, ["--allow-fs-write=/home/me/.fuyu/plugins-v3/data/@ann/hand"], "nothing else is writable");
+    assert_eq!(writes, [&write(dir.join("data").join("@ann").join("hand"))], "nothing else is writable");
     for forbidden in ["--allow-child-process", "--allow-worker", "--allow-addons", "--allow-wasi", "--permission-audit"] {
         assert!(!node.iter().any(|arg| arg.starts_with(forbidden)), "{forbidden} must not be passed: {node:?}");
     }
