@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import Fs from "@cordisjs/fs";
 import NodeFs from "@cordisjs/fs-node";
 import Loader from "@cordisjs/loader";
@@ -23,6 +24,7 @@ import { PluginConfig } from "./plugin-config.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
 import { RustBridge } from "./rust.mjs";
+import { PluginAccounts } from "./accounts.mjs";
 import { PluginSecrets } from "./secrets.mjs";
 import { Services, serviceError } from "./services.mjs";
 import { shareModules } from "./share.mjs";
@@ -122,6 +124,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, { service: name });
   };
+  services.mayProvide = (who, name) => {
+    const meta = entryOf(who)?.options?.[SOURCE];
+    if (!meta?.package || meta.source === "builtin" || ownsService(meta.package, name) || (meta.declared?.replaces ?? []).includes(name)) return;
+    const scope = serviceScope(meta.package);
+    const rule = scope ? `its services are named ${scope}.<name>/v1` : "only a plugin named @scope/name can provide services";
+    throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
+  };
   services.install(ctx);
   const rust = new RustBridge(usage);
   rust.install(ctx);
@@ -143,6 +152,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     const secrets = new PluginSecrets({ services });
     secrets.install(ctx);
     if (rpc) secrets.attach(rpc);
+    const networkOf = (plugin) => {
+      const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
+      return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;
+    };
+    const accounts = new PluginAccounts({ services, networkOf });
+    accounts.install(ctx);
+    if (rpc) accounts.attach(rpc);
   }
   const added = (restricted ? [] : extensions).map((extension) => {
     const instance = extension.create({ dir, dataRoot, services, usage });

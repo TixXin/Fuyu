@@ -61,6 +61,13 @@ export const secretsV1 = defineService("secrets/v1", {
   methods: { list: true, get: true, set: true, remove: true },
 });
 
+export const SIGN_IN_TIMEOUT_SECONDS = 300;
+export const REFRESH_BEFORE_SECONDS = 120;
+
+export const accountsV1 = defineService("accounts/v1", {
+  methods: { signIn: { timeoutMs: (SIGN_IN_TIMEOUT_SECONDS + 30) * 1000 }, status: true, request: { timeoutMs: 60_000 }, signOut: true },
+});
+
 export const pluginWindowsV1 = defineService("plugin-windows/v1", {
   methods: { getRules: true, setRules: true, list: true },
   events: { changed: true },

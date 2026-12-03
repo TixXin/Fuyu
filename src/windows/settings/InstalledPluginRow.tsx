@@ -20,7 +20,7 @@ export type RowAction = "restart" | "log" | "turnOnProvider" | "uninstall" | "re
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
 const NOTE_TONES: Record<RowNote["kind"], "bad" | "warn" | "info"> = {
-  failed: "bad", paused: "bad", waiting: "info", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
+  failed: "bad", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
 };
 
 function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
@@ -48,6 +48,12 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
         text: providerName ? (note.providerOff ? page.notes.waitingOff(providerName) : page.notes.waitingStarting(providerName)) : page.notes.waitingNobody,
         icon: <Info size={13} strokeWidth={2.2} />,
         actions: providerName && note.providerOff ? [["turnOnProvider", page.actions.turnOn(providerName), false]] : [],
+      };
+    case "requires":
+      return {
+        text: page.notes.requires(note.missing.map((item) => page.notes.requiresItem(item.id, item.range, item.found, item.off)).join(locale === "en" ? ", " : "、")),
+        icon: <Info size={13} strokeWidth={2.2} />,
+        actions: [],
       };
     case "unreachable":
       return { text: page.notes.unreachable(note.windows.join(", ")), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [] };

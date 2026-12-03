@@ -62,6 +62,7 @@ export class Services {
     this.remote = remote;
     this.root = null;
     this.allowed = null;
+    this.mayProvide = null;
     this.interestWatchers = new Map();
     this.providers = new Map();
     this.builtins = new Map();
@@ -125,6 +126,7 @@ export class Services {
       return Object.freeze({ emit: () => false, dispose: () => Promise.resolve() });
     }
     const kind = options ? kindOf(options) : null;
+    this.mayProvide?.(ctx, definition.name);
     if (kind === "third-party" && this.essential.has(definition.name)) {
       throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
     }

@@ -76,6 +76,8 @@ export type SettingsPluginPageText = {
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
     waitingNobody: string;
+    requires: (plugins: string) => string;
+    requiresItem: (id: string, range: string, found: string | null, off: boolean) => string;
     unreachable: (windows: string) => string;
     revoked: string;
     revokedFix: (version: string) => string;
@@ -378,6 +380,8 @@ export const zhCN: SettingsPluginPageText = {
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
     waitingStarting: (name) => `在等「${name}」准备好`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
+    requires: (plugins) => `缺 ${plugins}`,
+    requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
     unreachable: (windows) => `界面文件（${windows}）不在浮屿能读的文件夹里，这部分界面不会显示`,
     revoked: "市场撤销了这个版本，它不能再打开，建议卸载",
     revokedFix: (version) => `市场撤销了当前版本，已有修复版 v${version}，看看再更新`,
@@ -680,6 +684,8 @@ export const en: SettingsPluginPageText = {
     waitingOff: (name) => `Needs ${name}, which is turned off`,
     waitingStarting: (name) => `Waiting for ${name} to be ready`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
+    requires: (plugins) => `Needs ${plugins}`,
+    requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
     unreachable: (windows) => `Its window files (${windows}) are outside the folders Fuyu can read, so those parts won't show`,
     revoked: "The market revoked this version; it can't be turned on again, and uninstalling is recommended",
     revokedFix: (version) => `This version was revoked, and fix v${version} is available — review before updating`,

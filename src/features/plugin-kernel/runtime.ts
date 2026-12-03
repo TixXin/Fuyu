@@ -3,6 +3,8 @@ import * as jsxRuntime from "react/jsx-runtime";
 import type { ClientEntry, ClientLoader, HostConnection as Connection, PluginMessage, ServiceEventMessage } from "@fuyu/plugin-base/client";
 import type { ServiceEntry } from "@fuyu/plugin-base/services";
 import { installShared } from "@fuyu/plugin-base/client/react";
+import * as ui from "@fuyu/plugin-base/client/ui";
+import "@fuyu/plugin-base/client/ui.css";
 import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { FALLBACK_LOCALE, getLoadedI18n, loadLocale } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
@@ -42,7 +44,7 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
   const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, HostCallError } = await import("@fuyu/plugin-base/client");
-  installShared({ react: React, jsxRuntime });
+  installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
   const localeStore = createLocaleStore(loadLocale());
   let connection: Connection | null = null;

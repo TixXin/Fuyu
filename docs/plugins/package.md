@@ -35,7 +35,7 @@
     "provides": ["someone.weather/v1"],
     "slots": ["island.page/v1", "settings.section/v1"],
     "commands": [
-      { "id": "weather.refresh", "title": { "zh-CN": "刷新天气", "en": "Refresh weather" }, "keybinding": "Ctrl+Alt+W" }
+      { "id": "weather.refresh", "title": { "zh-CN": "刷新天气", "en": "Refresh weather" }, "keybinding": "Ctrl+Alt+W", "menus": ["island"] }
     ],
     "network": ["api.open-meteo.com"],
     "config": "dist/config.schema.json"
@@ -78,7 +78,7 @@
 | `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。自己提供的服务名要以包名的作用域开头：`@someone/fuyu-weather` 只能提供 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务，写错 `check` 报 `service-scope`；替换内置服务写进 `replaces`，那里的名字不查作用域。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
 | `slots` | 否 | 往哪些插槽放界面 |
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
-| `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突 |
+| `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，现在只有 `"island"`：列在岛折叠条的右键菜单里，排在「整理」上面，点了就执行；写别的报错，旧版浮屿忽略这个字段 |
 | `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收 |

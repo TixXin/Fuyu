@@ -21,6 +21,8 @@ export interface PluginUsage {
   errors: number;
 }
 
+export type RequiredPlugin = { id: string; range: string; found: string | null; off: boolean };
+
 export interface PluginStatus {
   id: string;
   name: string;
@@ -35,7 +37,7 @@ export interface PluginStatus {
   replacedServices?: { service: string; by: string }[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" };
+  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" } | { by: "requires"; missing: RequiredPlugin[] };
   lastError?: { at: number; text: string };
   tier?: "restricted";
   activatedBy?: string;

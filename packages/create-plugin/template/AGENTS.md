@@ -160,7 +160,8 @@ start later when you can (any one condition starts it):
   service this plugin provides is named under its package scope: `@someone/fuyu-weather` provides
   `someone.weather/v1`, and `check` reports `service-scope` otherwise. Built-in services it replaces go in
   `replaces` unchanged.
-- Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`).
+- Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`). To list a command in the
+  island's right-click menu, give its `fuyu.commands` entry `"menus": ["island"]` (the only menu for now).
 - Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
 - Must be there from the start (watches system events, keeps reminders): leave it out.
 
@@ -195,6 +196,11 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
   collapsed-bar item.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
+- Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `EmptyState`,
+  `Spinner`; props in its types). They match the island in both themes, but the kit is experimental: using it means
+  adding `"ui/v1"` to `fuyu.experimental`, which `check` asks for, and the market does not take such versions until
+  it is promoted. For a plugin meant for the market, draw the controls yourself for now. Details: the "界面组件"
+  part of `{{docs}}/services-and-slots.md`.
 
 ## Settings and data
 
@@ -203,6 +209,10 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
 - API keys and tokens: `secrets/v1`, never `config.json`.
+- The user's account at a web service (a calendar, GitHub, ...): the experimental `accounts/v1` signs in through the
+  system browser and sends requests with the account's authorization; the plugin never sees the token. It needs
+  `"accounts/v1"` in `fuyu.experimental` and every host it uses in `fuyu.network`, and the market does not take
+  it yet. Details: the "登录账号" part of `{{docs}}/services-and-slots.md`.
 - Other data (caches, history): other files under `ctx.dataDir`, nowhere else.
 
 ## Work loop

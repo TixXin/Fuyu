@@ -111,10 +111,13 @@
 
 - **名字**：第三方插件（含开发插件）提供的服务名必须以自己包名的 scope 开头：`@ann/weather` 只能提供 `ann.<名字>/v<N>`（`ann.weather/v1`、`ann.weather.alerts/v1`）。替换内置服务照旧只能经 `replaces`。清单的 `fuyu.provides` 和运行时的 `ctx.services.provide` 都查，错误码 `service-scope`；包名不带 scope 的不能提供服务。
 - **依赖**：清单的 `fuyu.requires`（`{ "@ann/weather": "^1.2" }`）原来只在市场安装时用，宿主加载时也查：提供方没装、关着、被拒或版本不在范围里，消费方不启动，状态 `waiting`，`blocked: { by: "requires", missing: [{ id, range, found }] }`（`found` 是装着的版本或 `null`），插件页那一行写「缺 @ann/weather ^1.2」；提供方装上、打开后消费方自己启动。
-- **定义比对**：服务定义是纯数据，消费方用 `defineService` 写一份同名的。调用和订阅时已有 `no-method` / `no-event`；另加：消费方 `get` 时提供方已在、或提供方后来出现时，比一次两边的方法和事件，消费方用到而提供方没有的名字写一条警告（只要求消费方是提供方的子集，提供方多加方法不算不兼容）。
+- **定义比对**：服务定义是纯数据，消费方用 `defineService` 写一份同名的。调用和订阅时宿主按提供方的定义查，消费方用到而提供方没有的方法、事件回 `no-method` / `no-event` 并点名（只要求消费方是提供方的子集，提供方多加方法不算不兼容）。原打算另加一次性的比对警告，做的时候没加：调用时的错误已经点名，`host/services.mjs` 也贴着 400 行。
 - **提供方停用**：消费方的调用照旧回 `not-ready`，状态按上面的依赖转 `waiting`。
+- **做法（已做）**：定义 992bacf24（`@fuyu/plugin-manifest` 的 `service-scope`、`serviceScope` / `ownsService`，内置插件的 `package.json` 传 `builtin: true` 跳过）。运行时：内核给服务中心挂 `mayProvide`，带清单的非内置插件 `provide` 不在自己 scope 下、也不在清单 `replaces` 里的名字时抛 `service-scope`（清单信息里多了 `declared.replaces` 和 `requires`）；gate 的判定在二分之后、按需加载之前查 `requires`，缺的写进 `blocked: { by: "requires", missing }`；条目初始化、每次 `update` 之后和 `partial-dispose` 时排一次重查（只在有插件写了 `requires` 时才排，churn 不多留 Immediate），缺依赖的在跑就停，依赖齐了就 `update` 起来。插件页的 `waiting` 那行在 `blocked.by` 是 `requires` 时显示「缺 @ann/give ^1.2.0（装的是 1.0.0）」，归「要处理」。
 
-5. **[v3-services.md](v3-services.md)「还没做的」两项**：窗口来的流式 `progress`、Rust 调服务。先查它们后来有没有被别的任务做掉，做了的更新文档，没做的托盘菜单要用就做。
+**第 2、3 项的做法（2026-12-03 定，按推荐先做，可改）**：查过现有的右键菜单。岛折叠条的菜单（`useCollapsedContextMenu`，由托盘窗口的 `IslandMenuCard` 画）最常用，已经列着插件的折叠条项；剪贴板行、截图、代理会话的菜单各有扩展点（`clipboard.actions`、`screenshot.actions`、`agents.sources`），不另开。托盘菜单是一张卡片三种布局，状态布局按块排（媒体、会议、代理），不是能排序开关的卡片列表；托盘窗口也不连插件宿主，做成「窗口里跑插件组件」的插槽要接整套窗口令牌和构建目标，弹窗每次打开都要加载。所以两处都不做组件插槽，改成插件命令声明出现在哪个菜单：清单的 `fuyu.commands[].menus`（现在只有 `island`），岛按 `commands/v1` 列出的命令把它们排在菜单的「整理」上面，点了经 `island_menu_action` 的 `command` 动作回到岛上执行。托盘那一半（`menus: ["tray"]`）还没做：要一条 Rust 命令把岛这边的命令列表递给托盘窗口，名字和 Tauri 命令一起定义、提交时再开放 `tray`。
+
+5. **[v3-services.md](v3-services.md)「还没做的」两项**（2026-12-03 核对：窗口来的流式 `progress`、Rust 调服务都还没做；上面的菜单走命令，不需要 Rust 调服务，等有用的地方再做）：窗口来的流式 `progress`、Rust 调服务。先查它们后来有没有被别的任务做掉，做了的更新文档，没做的托盘菜单要用就做。
 
 ## E88.3.5 Cordis 升级
 
@@ -146,6 +149,7 @@
 - 令牌不回到 JS（方案「密钥不回到 JS」）：换令牌、续期、存凭据管理器都在 Rust；插件经 `secrets/v1` 现有的「带上某个密钥发请求」那条路用它，不读明文。授权页和换令牌的域名必须写在清单的 `network` 里。
 - 先接一两家（Google、GitHub 这类），供应商配置由插件在清单或调用里给出，不在浮屿里写死。
 - 验收：一个真插件在两个系统上登录、断网后续期失败有提示、退出登录后凭据删掉。
+- **做法（已做，按推荐先做、可改）**：定义 61667929c，实现提交时改成了现在的样子（`accounts/v1` 在 `@fuyu/plugin-base/services`，实验）：`signIn` / `status` / `request` / `signOut`。令牌不回到 JS：`secrets/v1` 没有「带着某个密钥发请求」那条路，所以加了 `request({ url, method?, headers?, body? })`，由 Rust 带上授权发出去、只把状态码、内容类型和响应正文交回来；地址必须是 https、主机在清单的 `network` 里（宿主查），离到期两分钟内先续期，续不了回 `expired`，没登录回 `signed-out`。不发事件：服务事件会广播给所有订阅的插件，别的插件会知道谁登了哪里。宿主（`host/accounts.mjs`）只认插件宿主部分的调用，把调用方插件的 id 交给 Rust，登录前核对授权页和换令牌地址（`exchangeUrl`）的主机都在 `network` 里（内置插件不查）。Rust（`plugin_kernel/accounts.rs`）：`127.0.0.1` 随机端口只在等回调的 5 分钟里开着、只收带对 `state` 的一次，打开系统浏览器，PKCE S256，换令牌和续期用 `reqwest`（错误去掉网址），存凭据管理器的条目是 `<插件的凭据服务名>.accounts`（`secrets/v1` 读不到，序列化字段登记在 `scripts/secret-fields-allowlist.json`）；同时只允许一个登录在等浏览器。和原则「密钥不跟着调用方给的地址走」的关系：换令牌地址来自插件，但续期只发回登录时那同一个地址，请求只发往插件自己声明的主机，带的也只是这个插件自己的登录，不会带上浮屿或别的插件的密钥。供应商由插件在调用时给出，浮屿里不写死任何一家。没做：一个真插件拿真账号在两台机器上登录（要用户的账号），转正。
 
 ### E88.3.8 界面组件包
 
@@ -153,6 +157,7 @@
 - 窗口共享同一份组件（和 React 一样经共享模块给插件），插件不用自己打包。
 - 实验名 `ui/v1`；`plugin-cli check` 查到没声明就用了组件包时报错（E88.2 跟着补）。
 - 验收：回归页覆盖每个组件的深浅色和键盘操作；一个官方插件改用它。
+- **做法（已做）**：组件在 `packages/plugin-base/src/client/ui.mjs`（`Button`、`ListRow`、`Switch`、`TextInput`、`EmptyState`、`Spinner`，不用 JSX，用 `createElement`），样式 `ui.css`（类名前缀 `fuyu-ui-`，颜色只用 `--fuyu-plugin-*`，曲线和时长用动效档位，转圈用 `linear`，减少动画时停住），类型 `ui.d.mts`。共享模块表 `SHARED_MODULES` 多了 `"fuyu-plugin/ui": "__shared/ui.js"`，垫片 `client/shims/ui.js` 从 `__FUYU_SHARED__.ui` 取，Rust 的 `plugin_kernel/protocol.rs` 像 React 一样提供 `__shared/ui.js`；岛这边 `src/features/plugin-kernel/runtime.ts` 启动插件运行时时挂上组件、引入样式，独立插件窗口也走这里。实验名记在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_MODULES`（`{ "fuyu-plugin/ui": "ui/v1" }`），窗口一侧不拦，由 `plugin-cli check` 查清单的 `experimental`（作者侧）。回归页 `tests/regression/plugin-ui.html`：深浅两套各摆一遍，查颜色跟主题、长文字不撑破、开关和输入框的行为、Tab 能走到。转正前还要一个官方插件用上，两台机器真岛看过。
 
 ## 要用户定的事
 

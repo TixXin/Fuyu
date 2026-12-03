@@ -8,6 +8,7 @@ export const MANIFEST_VERSION = 1;
 export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
+export const COMMAND_MENUS = ["island"];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -136,7 +137,8 @@ function checkCommands(value, path, check) {
     ids.add(command.id);
     check.localized(command.title, `${at}.title`, true);
     if (command.keybinding !== undefined && !isText(command.keybinding)) check.error(`${at}.keybinding`, "type", `${at}.keybinding must be text`);
-    check.unknown(command, ["id", "title", "keybinding"], `${at}.`);
+    check.strings(command.menus, `${at}.menus`, (item) => COMMAND_MENUS.includes(item), `one of ${COMMAND_MENUS.join(", ")}`);
+    check.unknown(command, ["id", "title", "keybinding", "menus"], `${at}.`);
   });
 }
 

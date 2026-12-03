@@ -1,3 +1,4 @@
+mod accounts;
 pub(crate) mod action_link;
 pub(crate) mod activities;
 mod bisect;
@@ -16,8 +17,8 @@ pub(crate) mod plugin_windows;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
-mod system_context;
 mod secrets;
+mod system_context;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 mod v2_third_party;
@@ -523,6 +524,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     keybindings::init(app);
     plugin_windows::init(app);
     system_context::init(app);
+    accounts::init(app);
     if !switched_on() {
         return Ok(());
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { VERSION, check, dev, run } from "../src/index.mjs";
+import { VERSION, build, check, dev, run } from "../src/index.mjs";
 import { REVIEW_FIXTURES, capture, copyFixture, editJson, tempDir, writeFiles } from "./helpers.mjs";
 
 test("help, version and bad arguments", async () => {
@@ -87,6 +87,46 @@ test("check --market still refuses experimental interfaces, from the manifest an
   assert.equal(ok, false);
   assert.ok(errors.some((issue) => issue.code === "experimental"), JSON.stringify(errors));
   assert.ok(errors.some((issue) => issue.code === "review:manifest" && issue.message.includes("fuyu.experimental")), JSON.stringify(errors));
+});
+
+test("window code that imports fuyu-plugin/ui keeps it shared, and check asks for ui/v1 in fuyu.experimental", async () => {
+  const usesUi = (list) =>
+    copyFixture("hello", (root) => {
+      writeFiles(root, {
+        "src/island.tsx": `import { Button } from "fuyu-plugin/ui";\nexport default function apply(ctx: any) {\n  ctx.slots.add("island.dev/v1", { id: "hello", component: () => <Button variant="primary">Hi</Button> });\n}\n`,
+      });
+      if (list) editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = list));
+    });
+  const built = await build(usesUi(null));
+  assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"]);
+  assert.match(readFileSync(join(built.outDir, "dist", "island.js"), "utf8"), /from "\/__shared\/ui\.js";/);
+  const missing = await check(usesUi(null));
+  assert.equal(missing.ok, false);
+  const flagged = missing.errors.filter((issue) => issue.code === "experimental");
+  assert.deepEqual(flagged.map((issue) => issue.path), ["fuyu.experimental"]);
+  assert.match(flagged[0].message, /"fuyu-plugin\/ui".*"ui\/v1"/);
+  const listed = await check(usesUi(["ui/v1"]));
+  assert.deepEqual(listed.errors, []);
+  const market = await check(usesUi(null), { allowExperimental: false });
+  assert.ok(market.errors.some((issue) => issue.code === "experimental" && issue.path === "fuyu.experimental" && issue.message.includes("fuyu-plugin/ui")), JSON.stringify(market.errors));
+});
+
+test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.network", async () => {
+  const usesAccounts = (network) =>
+    copyFixture("hello", (root) =>
+      editJson(join(root, "package.json"), (pkg) => {
+        pkg.fuyu.inject = { required: ["clients"], optional: ["accounts/v1"] };
+        pkg.fuyu.experimental = ["accounts/v1"];
+        if (network) pkg.fuyu.network = network;
+      }),
+    );
+  const bare = await check(usesAccounts(null));
+  assert.deepEqual(bare.errors, []);
+  assert.deepEqual(bare.warnings.filter((issue) => issue.code === "accounts-network").map((issue) => issue.path), ["fuyu.network"]);
+  const listed = await check(usesAccounts(["api.example.com"]));
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "accounts-network"), []);
+  const other = await check(copyFixture());
+  assert.deepEqual(other.warnings.filter((issue) => issue.code === "accounts-network"), []);
 });
 
 test("check rejects unknown slot names, allows experimental slots in dev mode, and refuses them under --market", async () => {

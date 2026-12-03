@@ -26,6 +26,14 @@ test("SERVICES names every built-in service the package defines, with its versio
 test("system-context/v1 is exported as an experimental service, outside the official list", () => {
   assert.equal(services.systemContextV1.name, "system-context/v1");
   assert.deepEqual(Object.keys(services.systemContextV1.events).sort(), [...services.SYSTEM_CONTEXT_EVENTS].sort());
-  assert.deepEqual(services.EXPERIMENTAL_SERVICES, ["system-context/v1"]);
+  assert.deepEqual(services.EXPERIMENTAL_SERVICES, ["system-context/v1", "accounts/v1"]);
   assert.ok(!services.SERVICES.includes("system-context/v1"), "experimental services stay out of SERVICES until they graduate");
+});
+
+test("accounts/v1 is experimental, has no events and gives sign-in the time a person needs", () => {
+  assert.equal(services.accountsV1.name, "accounts/v1");
+  assert.deepEqual(Object.keys(services.accountsV1.methods).sort(), ["request", "signIn", "signOut", "status"]);
+  assert.deepEqual(services.accountsV1.events, {}, "no events, so one plugin never hears about another's sign-in");
+  assert.ok(services.accountsV1.methods.signIn.timeoutMs >= services.SIGN_IN_TIMEOUT_SECONDS * 1000);
+  assert.ok(services.EXPERIMENTAL_SERVICES.includes("accounts/v1") && !services.SERVICES.includes("accounts/v1"));
 });

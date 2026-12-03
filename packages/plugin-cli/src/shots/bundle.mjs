@@ -2,7 +2,7 @@ import * as esbuild from "esbuild";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { ASSET_LOADERS, resolveServicesFallback } from "../bundle.mjs";
+import { ASSET_LOADERS, resolveServicesFallback, uiKitFiles } from "../bundle.mjs";
 import { SOURCE_EXTENSIONS } from "../entries.mjs";
 import { BuildError } from "../errors.mjs";
 import { CORE_JS } from "./core.mjs";
@@ -14,6 +14,14 @@ export const SAMPLE_NAME = "sample";
 const SAMPLE_EXTENSIONS = [...SOURCE_EXTENSIONS, ".json"];
 const REACT = /^react(?:-dom)?(?:\/.*)?$/;
 const SERVICES = /^(?:@fuyu\/plugin-services|fuyu-plugin\/services|@fuyu\/plugin-base\/services)$/;
+const UI = /^(?:fuyu-plugin\/ui|@fuyu\/plugin-base\/client\/ui)$/;
+const asImport = (file) => JSON.stringify(file.replaceAll("\\", "/"));
+
+function uiModule(dir) {
+  const kit = uiKitFiles();
+  if (!kit) return { errors: [{ text: "this fuyu-plugin has no fuyu-plugin/ui; update fuyu-plugin" }] };
+  return { contents: `import ${asImport(kit.css)};\nexport * from ${asImport(kit.js)};\n`, loader: "js", resolveDir: dir };
+}
 
 export function findSample(dir) {
   const found = SAMPLE_EXTENSIONS.map((extension) => join(dir, SAMPLE_DIR, `${SAMPLE_NAME}${extension}`)).filter((file) => existsSync(file));
@@ -52,6 +60,7 @@ function shotsPlugin({ dir, client, sample, live }) {
         if (args.path === "prelude") return { contents: preludeJs({ live }), loader: "js", resolveDir: dir };
         if (args.path === "core") return { contents: CORE_JS, loader: "js", resolveDir: dir };
         if (args.path === "sample") return { contents: "export default {};\n", loader: "js" };
+        if (args.path === "ui") return uiModule(dir);
         return { errors: [{ text: `unknown module fuyu-shots:${args.path}` }] };
       });
       build.onResolve({ filter: REACT }, (args) => {
@@ -59,6 +68,7 @@ function shotsPlugin({ dir, client, sample, live }) {
         return build.resolve(args.path, { resolveDir: base, kind: args.kind, pluginData: { fuyuShots: true } });
       });
       build.onResolve({ filter: SERVICES }, (args) => resolveServicesFallback(dir, args.path));
+      build.onResolve({ filter: UI }, () => ({ path: "ui", namespace: "fuyu-shots" }));
     },
   };
 }

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <title>插件界面组件包</title>
+  <style>
+    * { box-sizing: border-box; }
+    html body { margin: 0; background: #c5cfcc; font: 14px "Segoe UI", "Microsoft YaHei", sans-serif; }
+    #stage { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; padding: 24px; }
+    .tone { width: 300px; padding: 12px; border-radius: 18px; background: #111318; }
+    .tone.island-light { background: #f2f2f5; }
+    .tone .plugin-slot { display: flex; flex-direction: column; gap: 10px; }
+    #results { max-width: 760px; margin: 24px auto; padding: 0 24px; color: #1b302a; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+  </style>
+  <div id="stage"></div>
+  <pre id="results" role="status">准备检查…</pre>
+  <script type="module" src="./plugin-ui.tsx"></script>
+</html>

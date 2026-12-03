@@ -1,3 +1,4 @@
+import { satisfies } from "@fuyu/plugin-manifest";
 import { RpcError } from "./rpc.mjs";
 import { RESTRICTED_REASON, TIER } from "./peer.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -22,6 +23,11 @@ function bisectList(off) {
   return [...new Set(off)];
 }
 
+function describeMissing({ id, range, found, off }) {
+  if (off) return `${id} ${range} (switched off)`;
+  return found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`;
+}
+
 export class Gate {
   constructor({ safe = null, limit = FAULT_LIMIT, internal = new Set(), bisect = [], activation = null } = {}) {
     if (safe !== null && !Object.hasOwn(SAFE_MODES, safe)) throw new Error(`unknown safe mode ${safe}; use ${Object.keys(SAFE_MODES).join(" or ")}`);
@@ -33,16 +39,35 @@ export class Gate {
     this.off = new Set(bisectList(bisect));
     this.seen = new WeakSet();
     this.told = new WeakMap();
+    this.needing = new Set();
+    this.rechecking = null;
     this.activation = activation;
     this.ctx = null;
   }
 
   install(ctx) {
     this.ctx = ctx;
-    return ctx.on("loader/entry-init", (entry) => {
+    const soon = () => {
+      if (!this.needing.size && !this.entries().some((entry) => Object.keys(entry.options?.[SOURCE]?.requires ?? {}).length)) return;
+      this.rechecking ??= setImmediate(() => {
+        this.rechecking = null;
+        this.recheck();
+      });
+    };
+    const offDispose = ctx.on("loader/partial-dispose", soon);
+    const offInit = ctx.on("loader/entry-init", (entry) => {
       const original = entry._blocked;
       entry._blocked = () => (this.verdict(entry) ? true : original.call(entry));
+      const update = entry.update;
+      entry.update = (...args) => Promise.resolve(update.apply(entry, args)).finally(soon);
+      soon();
     });
+    return () => {
+      offDispose();
+      offInit();
+      if (this.rechecking) clearImmediate(this.rechecking);
+      this.rechecking = null;
+    };
   }
 
   verdict(entry) {
@@ -63,7 +88,47 @@ export class Gate {
       return { state: "safe-mode", blocked: { by: "safe-mode", mode: this.safe }, reason: `safe mode "${this.safe}" keeps only ${SAFE_MODES[this.safe].join(" and ")} plugins; this one is ${kindOf(entry.options)}` };
     }
     if (this.off.has(id) && kindOf(entry.options) === "third-party") return { state: "bisect", blocked: { by: "bisect" }, reason: BISECT_REASON };
+    const missing = this.missing(entry);
+    if (missing.length) {
+      this.needing.add(id);
+      return { state: "waiting", blocked: { by: "requires", missing }, reason: `needs ${missing.map(describeMissing).join(", ")}` };
+    }
     return this.activation?.verdict(entry) ?? null;
+  }
+
+  missing(entry) {
+    const requires = entry.options[SOURCE]?.requires;
+    if (!requires || entry.options.disabled === true) return [];
+    const all = this.entries();
+    return Object.entries(requires).flatMap(([id, range]) => {
+      const target = all.find((item) => item.options.id === id);
+      const meta = target?.options[SOURCE];
+      const found = meta && !meta.rejected && typeof meta.version === "string" ? meta.version : null;
+      const off = target?.options.disabled === true;
+      return target && !off && found && satisfies(found, range) ? [] : [{ id, range, found, off }];
+    });
+  }
+
+  recheck() {
+    let changed = false;
+    for (const entry of this.entries()) {
+      const id = entry.options.id;
+      const needs = this.verdict(entry)?.blocked?.by === "requires";
+      const running = Boolean((entry.innerFiber ?? entry.outerFiber)?.uid);
+      if (needs) {
+        if (running) {
+          changed = true;
+          this.dispose(entry);
+        }
+        continue;
+      }
+      if (!this.needing.delete(id)) continue;
+      changed = true;
+      if (!running && entry.options.disabled !== true && !this.verdict(entry)) {
+        Promise.resolve(entry.update({}, false, true)).catch((error) => this.ctx.logger("gate").error(error));
+      }
+    }
+    if (changed) this.ctx?.emit("plugin-base/gate", null);
   }
 
   record(id) {
@@ -101,7 +166,7 @@ export class Gate {
   }
 
   entries() {
-    return this.ctx ? [...this.ctx.loader.entries()] : [];
+    return this.ctx?.loader ? [...this.ctx.loader.entries()] : [];
   }
 
   dispose(entry) {

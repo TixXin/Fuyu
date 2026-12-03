@@ -68,6 +68,7 @@ export const PAGES = [
   "plugin-island-page.html",
   "widget-entrance.html",
   "plugin-collapsed-width.html",
+  "plugin-ui.html",
   "settings.html?test=1",
   "settings-sidebar.html",
   "settings-actions.html",

@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { ArrowDownUp, Scaling } from "lucide-react";
+import { ArrowDownUp, Play, Scaling } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import type { IslandMenuRow } from "./api";
 import { handleCardKeys } from "./cardKeys";
@@ -10,6 +10,7 @@ import "./IslandMenuCard.css";
 
 export type IslandMenuHandlers = {
   onToggle: (id: string) => void;
+  onCommand: (id: string) => void;
   onArrange: () => void;
   onResize: () => void;
   onClose: () => void;
@@ -30,6 +31,8 @@ export function IslandMenuCard({
 }) {
   const t = useTranslation();
   const text = t.trayMenu;
+  const commands = rows.filter((row) => row.command);
+  const items = rows.filter((row) => !row.command);
   return (
     <div
       ref={ref}
@@ -38,15 +41,21 @@ export function IslandMenuCard({
       aria-label={text.islandMenu}
       onKeyDown={(event) => handleCardKeys(event, handlers.onClose)}
     >
-      {rows.length > 0 ? (
+      {items.length > 0 ? (
         <div className="tray-card__island-items" role="group" aria-label={text.islandMenuItems}>
           <span className="tray-card__island-title" aria-hidden="true">{text.islandMenuItems}</span>
-          {rows.map((row) => (
+          {items.map((row) => (
             <TraySwitch key={row.id} className="tray-card__island-row" label={row.name} checked={row.shown} onToggle={() => handlers.onToggle(row.id)} />
           ))}
         </div>
       ) : null}
-      <div className={rows.length > 0 ? "tray-card__menu" : "tray-card__menu tray-card__menu--alone"}>
+      <div className={items.length > 0 ? "tray-card__menu" : "tray-card__menu tray-card__menu--alone"}>
+        {commands.map((row) => (
+          <button key={row.id} type="button" className="tray-card__menu-row" data-plugin-command={row.id} onClick={() => handlers.onCommand(row.id)}>
+            <Play size={16} aria-hidden="true" />
+            <span>{row.name}</span>
+          </button>
+        ))}
         <button type="button" className="tray-card__menu-row" onClick={handlers.onArrange}>
           <ArrowDownUp size={16} aria-hidden="true" />
           <span>{t.island.arrangeItems}</span>

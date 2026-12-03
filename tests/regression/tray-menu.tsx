@@ -205,6 +205,7 @@ async function runChecks() {
     const islandRows = [
       { id: "mail", name: english ? "New mail notifications from every account" : "新邮件提醒", shown: true },
       { id: "music", name: english ? "Music" : "音乐", shown: false },
+      { id: "@ann/weather\nrefresh", name: english ? "Refresh the weather for every saved city now" : "现在刷新天气", shown: false, command: true },
     ];
     await act(async () => { await emit("tray-menu-open", islandRows); });
     await settle();
@@ -214,7 +215,11 @@ async function runChecks() {
     check(overflowing(islandCard()!).length === 0, `岛屿菜单：${english ? "英文" : "中文"}长名字不溢出卡片`);
     await act(async () => rowSwitches()[1].click());
     check(rowSwitches()[1].getAttribute("aria-checked") === "true" && calls.slice(-1)[0] === 'island_menu_action:{"action":"toggle","id":"music"}', "点一行就切换并发 island_menu_action toggle，不关菜单");
-    await act(async () => $$<HTMLButtonElement>(".tray-card__menu-row", islandCard()!)[1].click());
+    const commandRow = () => $<HTMLButtonElement>("[data-plugin-command]", islandCard()!);
+    check(commandRow()?.textContent?.includes(english ? "Refresh the weather" : "现在刷新天气") && rowSwitches().length === 2, "插件声明在岛菜单里的命令是一行按钮，不是开关");
+    await act(async () => commandRow()!.click());
+    check(calls.slice(-1)[0] === 'island_menu_action:{"action":"command","id":"@ann/weather\\nrefresh"}', "点插件命令发 island_menu_action command，带插件和命令");
+    await act(async () => $$<HTMLButtonElement>(".tray-card__menu-row", islandCard()!)[2].click());
     check(calls.slice(-1)[0] === 'island_menu_action:{"action":"resize","id":null}', "调整大小走 island_menu_action");
     await act(async () => { await emit("tray-menu-open", null); });
     await settle();

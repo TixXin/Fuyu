@@ -122,3 +122,11 @@ test("a running plugin whose window files Fuyu cannot read names those windows a
   assert.ok(status.attention);
   assert.equal(pluginRowStatus(plugin({ state: "disabled", unreachableClients: ["island"] }), undefined, live).note, null);
 });
+
+test("a plugin held for a missing required plugin says which one and which versions", () => {
+  const missing = [{ id: "@ann/give", range: "^1.2.0", found: "1.0.0", off: false }];
+  const status = pluginRowStatus(plugin({ state: "waiting", reason: "needs @ann/give ^1.2.0 (1.0.0 is installed)", blocked: { by: "requires", missing } }), market(), live);
+  assert.equal(status.label, "waiting");
+  assert.deepEqual(status.note, { kind: "requires", missing });
+  assert.ok(status.attention);
+});

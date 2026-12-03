@@ -344,9 +344,9 @@ export function listenTrayMenuOpenPage(handler: (page: string) => void) {
   return listen<string>(TRAY_MENU_OPEN_PAGE_EVENT, ({ payload }) => handler(payload));
 }
 
-export type IslandMenuAction = { action: "toggle" | "arrange" | "resize"; id: string | null };
+export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "command"; id: string | null };
 
-export function openIslandMenu(rows: { id: string; name: string; shown: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
+export function openIslandMenu(rows: { id: string; name: string; shown: boolean; command?: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
   return invoke("island_menu_open", { rows, bounds });
 }
 
