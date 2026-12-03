@@ -87,9 +87,10 @@ export function useTodos({
     if (projects.some((project) => project.name === name)) return name;
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
+  const onApiTodoCompleted = useCallback((todo: TodoItem) => completedRef.current(todo), []);
   const apiHandlers = useTodoApiHandlers({
     date: currentTodoDate, todos, scheduledTodos, activeTodoId, dailyNote, archives,
-    setTodos, setDailyNote, scheduleTodo,
+    setTodos, setDailyNote, scheduleTodo, onTodoCompleted: onApiTodoCompleted,
   });
   const [draftDate, setDraftDate] = useState<string | null>(null);
 
