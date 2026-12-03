@@ -18,17 +18,19 @@ export function pluginDocFiles(root = ROOT) {
     .sort();
 }
 
+export function docHref(target, kept = () => true) {
+  if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) return target;
+  const hashAt = target.indexOf("#");
+  const path = hashAt < 0 ? target : target.slice(0, hashAt);
+  const hash = hashAt < 0 ? "" : target.slice(hashAt);
+  const resolved = path.startsWith("/") ? posix.normalize(path.slice(1)) : posix.normalize(posix.join(PLUGIN_DOCS, path));
+  const inside = posix.dirname(resolved) === PLUGIN_DOCS && kept(posix.basename(resolved));
+  if (inside) return path.startsWith("/") ? `${posix.basename(resolved)}${hash}` : target;
+  return `${githubUrl(resolved.replace(/\/$/, ""))}${hash}`;
+}
+
 export function rewriteDocLinks(text, kept = () => true) {
-  return text.replace(/\]\(([^)\s]+)\)/g, (match, target) => {
-    if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) return match;
-    const hashAt = target.indexOf("#");
-    const path = hashAt < 0 ? target : target.slice(0, hashAt);
-    const hash = hashAt < 0 ? "" : target.slice(hashAt);
-    const resolved = path.startsWith("/") ? posix.normalize(path.slice(1)) : posix.normalize(posix.join(PLUGIN_DOCS, path));
-    const inside = posix.dirname(resolved) === PLUGIN_DOCS && kept(posix.basename(resolved));
-    if (inside) return path.startsWith("/") ? `](${posix.basename(resolved)}${hash})` : match;
-    return `](${githubUrl(resolved.replace(/\/$/, ""))}${hash})`;
-  });
+  return text.replace(/\]\(([^)\s]+)\)/g, (match, target) => `](${docHref(target, kept)})`);
 }
 
 export function copyPluginDocs(targetDir, root = ROOT) {
