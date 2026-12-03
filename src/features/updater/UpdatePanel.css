@@ -132,6 +132,12 @@
   transition: background var(--motion-base) var(--motion-ease), filter var(--motion-base) var(--motion-ease);
 }
 
+a.update-status__button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .update-status__button:hover:not(:disabled) {
   background: var(--color-white-a16);
 }

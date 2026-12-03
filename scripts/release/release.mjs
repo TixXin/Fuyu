@@ -11,7 +11,7 @@ import { msiNames, msiVersion } from "./msi-version.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
 import { smokeTest } from "./smoke-test.mjs";
 import { finishMacBuild, macFiles, startMacBuild } from "./mac-build.mjs";
-import { finishWindowsBuild, startWindowsBuild } from "./windows-build.mjs";
+import { finishWindowsBuild, startWindowsBuild, windowsFiles, writeWindowsPortable } from "./windows-build.mjs";
 import { forgetPrebuild, matchingPrebuild, readPrebuild } from "./prebuild.mjs";
 import { forgetPrefetch, PLATFORMS, prefetchSummary, readyPrefetch, smokeAhead, takePrefetched } from "./prefetch.mjs";
 import { releaseClock } from "./timing.mjs";
@@ -208,6 +208,7 @@ function buildLocally() {
     console.log(`MSI version for ${version}: ${wixVersion}`);
   }
   run("pnpm", ["tauri", "build", "--ci", ...configs, "--bundles", "nsis,msi"], { env: { CARGO_TARGET_DIR: PUBLISH_TARGET } });
+  writeWindowsPortable(RELEASE_DIR, version);
 }
 
 if (macBuild && !takeAhead("mac", MAC_DIR)) {
@@ -226,8 +227,10 @@ if (!installer) fail(`Missing installer in ${BUNDLE_DIR}.`);
 const msi = readdirSync(MSI_DIR).find((name) => msiNames(version).some((suffix) => name.endsWith(suffix)));
 if (!msi) fail(`Missing MSI installer in ${MSI_DIR}.`);
 const installers = [`${BUNDLE_DIR}/${installer}`, `${MSI_DIR}/${msi}`];
+const portable = windowsFiles(RELEASE_DIR, version).portable;
+if (!existsSync(portable)) fail(`Missing the portable zip ${portable}.`);
 const mac = macBuild ? macFiles(MAC_DIR, version) : null;
-const downloads = mac ? [...installers, mac.dmg] : installers;
+const downloads = [...installers, portable, ...(mac ? [mac.dmg] : [])];
 const checksumPath = `${BUNDLE_DIR}/SHA256SUMS.txt`;
 writeFileSync(checksumPath, downloads.map((path) =>
   `${createHash("sha256").update(readFileSync(path)).digest("hex")}  ${basename(path)}`,
@@ -241,7 +244,7 @@ if (!upload) {
 }
 
 const assets = [
-  ...installers, ...installers.map((path) => `${path}.sig`),
+  ...installers, ...installers.map((path) => `${path}.sig`), portable,
   ...(mac ? [mac.dmg, mac.archive, mac.signature] : []),
   `${BUNDLE_DIR}/latest.json`, checksumPath,
 ];

@@ -253,6 +253,7 @@ fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> UserError {
 
 #[tauri::command]
 pub async fn updater_download(app: AppHandle, expected_version: String, expected_channel: String) -> Result<(), UserError> {
+    super::updater::refuse_portable()?;
     let mut update = change(&app, |runtime| runtime.begin_download(&expected_version, &expected_channel))?;
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     let task_app = app.clone();
@@ -276,6 +277,7 @@ pub async fn updater_install(
     expected_version: Option<String>,
     expected_channel: Option<String>,
 ) -> Result<(), UserError> {
+    super::updater::refuse_portable()?;
     let (mut update, ready) = change(&app, |runtime| {
         runtime.begin_install(expected_version.as_deref(), expected_channel.as_deref())
     })?;

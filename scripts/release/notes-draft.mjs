@@ -17,10 +17,11 @@ const MIRROR = "https://ghfast.top/";
 export function downloadLinks(version) {
   const base = `${DOWNLOADS}/v${version}`;
   const windows = `${base}/Fuyu_${version}_x64-setup.exe`;
+  const portable = `${base}/Fuyu_${version}_x64-portable.zip`;
   const mac = `${base}/Fuyu_${version}_aarch64.dmg`;
   return {
-    zh: `**下载**：[Windows](${windows}) · [Mac（Apple 芯片）](${mac})　国内镜像：[Windows](${MIRROR}${windows}) · [Mac](${MIRROR}${mac})`,
-    en: `**Download**: [Windows](${windows}) · [Mac (Apple silicon)](${mac})`,
+    zh: `**下载**：[Windows](${windows}) · [Windows 便携版](${portable}) · [Mac（Apple 芯片）](${mac})　国内镜像：[Windows](${MIRROR}${windows}) · [便携版](${MIRROR}${portable}) · [Mac](${MIRROR}${mac})`,
+    en: `**Download**: [Windows](${windows}) · [Windows portable](${portable}) · [Mac (Apple silicon)](${mac})`,
   };
 }
 
@@ -130,7 +131,8 @@ ${enChanges}
 
 - \`Fuyu_${version}_x64-setup.exe\`: Windows x64 EXE installer.
 - \`*.msi\`: Windows x64 MSI installer${beta ? " (its internal MSI version is numeric, because MSI versions must be)" : ""}.
+- \`Fuyu_${version}_x64-portable.zip\`: Windows x64 portable version: unzip it anywhere you can write to (another drive, a USB stick) and run \`fuyu.exe\`; data stays in the \`data\` folder next to it, and it does not update itself.
 - \`Fuyu_${version}_aarch64.dmg\`: macOS installer for Apple silicon, macOS 15 or later.
-- \`SHA256SUMS.txt\`: SHA-256 checksums for the installers.
+- \`SHA256SUMS.txt\`: SHA-256 checksums for the installers and the portable zip.
 `;
 }

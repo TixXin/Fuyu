@@ -86,6 +86,8 @@ export type SettingsProjectText = {
     upToDate: string;
     available: (version: string) => string;
     download: string;
+    portableDownload: string;
+    portableHint: string;
     downloading: (percent: number) => string;
     downloadingUnknown: string;
     installing: string;
@@ -235,6 +237,8 @@ export const zhCN: SettingsProjectText = {
     upToDate: "已是最新版本",
     available: (version) => `发现新版本 v${version}`,
     download: "下载并安装",
+    portableDownload: "下载便携版",
+    portableHint: "便携版不会自动更新：退出浮屿，把新压缩包里 Fuyu 文件夹中的文件覆盖到程序文件夹，data 文件夹不用动。",
     downloading: (percent) => `正在下载 ${percent}%`,
     downloadingUnknown: "正在下载…",
     installing: "正在安装…",
@@ -384,6 +388,8 @@ export const en: SettingsProjectText = {
     upToDate: "You're on the latest version",
     available: (version) => `Version v${version} is available`,
     download: "Download & install",
+    portableDownload: "Download portable",
+    portableHint: "The portable version doesn't update itself: quit Fuyu, then copy the files in the Fuyu folder of the new zip over the program folder. Leave the data folder as it is.",
     downloading: (percent) => `Downloading ${percent}%`,
     downloadingUnknown: "Downloading…",
     installing: "Installing…",

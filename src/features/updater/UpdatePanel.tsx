@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { useDevBuild, useStorePackage } from "../../lib/platform";
-import { websitePage } from "./projectLinks";
+import { PROJECT_REPO_URL, websitePage } from "./projectLinks";
 import { useOpenInBrowser } from "./useOpenInBrowser";
 import { useRestartStalled } from "./useRestartStalled";
 import { restartIsland } from "../../lib/settings-backup/api";
@@ -46,12 +46,13 @@ export function UpdatePanel() {
   const storePackage = useStorePackage();
   const hero = t.settings.project.hero;
   const errorText = useErrorText();
-  const { stage, version, channel, nextVersion, downloaded, total, detail, errorKind, skippedVersion, commandError, autoUpdate } = useSyncExternalStore(
+  const { stage, version, portable, channel, nextVersion, downloaded, total, detail, errorKind, skippedVersion, commandError, autoUpdate } = useSyncExternalStore(
     subscribeToUpdate,
     getUpdateState,
   );
 
   const downloadSource = useDownloadSource();
+  const releasePage = useOpenInBrowser();
 
   useEffect(() => {
     void checkOnFirstVisit();
@@ -99,7 +100,7 @@ export function UpdatePanel() {
   let sub = hero.idle;
   if (stage === "checking") { headline = text.checking; sub = current; }
   else if (stage === "latest") { headline = text.upToDate; sub = current; }
-  else if (stage === "available") { headline = text.available(nextVersion); sub = skipped ? text.skipped(nextVersion) : current; }
+  else if (stage === "available") { headline = text.available(nextVersion); sub = skipped ? text.skipped(nextVersion) : portable ? text.portableHint : current; }
   else if (stage === "downloading") { headline = percent === null ? text.downloadingUnknown : text.downloading(percent); sub = step; }
   else if (stage === "ready") { headline = hero.ready(nextVersion); sub = skipped ? text.skipped(nextVersion) : autoUpdate === "install" ? text.readyIdleHint : text.readyHint; }
   else if (stage === "installing") { headline = text.installing; sub = `${step} · ${text.readyHint}`; }
@@ -109,7 +110,12 @@ export function UpdatePanel() {
 
   const offersUpdate = stage === "available" || stage === "ready";
   const showsSource = downloadSource !== null && (stage === "downloading" || stage === "ready" || stage === "installing" || stage === "done");
-  const primary = offersUpdate ? (
+  const primary = offersUpdate && portable ? (
+    <a className="update-status__button update-status__button--primary" href={`${PROJECT_REPO_URL}/releases/tag/v${nextVersion}`}
+      target="_blank" rel="noopener noreferrer" onClick={releasePage.onClick}>
+      {text.portableDownload}
+    </a>
+  ) : offersUpdate ? (
     <button className="update-status__button update-status__button--primary" type="button" onClick={install}>
       {stage === "ready" ? text.installNow : text.download}
     </button>
@@ -151,6 +157,7 @@ export function UpdatePanel() {
         ) : null}
         {stage === "available" ? <SettingsLinkButton onClick={() => void checkForUpdate()}>{text.recheck}</SettingsLinkButton> : null}
       </p>
+      {releasePage.failed && <p className="update-status__error" role="alert">{t.settings.project.openFailed}</p>}
       {commandError !== null && <p className="update-status__error" role="alert">{errorText(commandError)}</p>}
     </div>
   );

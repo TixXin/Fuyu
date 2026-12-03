@@ -40,6 +40,8 @@
 3. 点「下载并安装」后，安装包下载到本地临时目录，边下边用清单里的 `signature` 校验。
 4. Windows 走 NSIS 安装模式 `passive`：显示安装进度条，装完由安装器拉起新版本，旧进程自动退出。
 
+便携版（`fuyu.exe` 旁边有 `fuyu-portable.txt`，见 [家目录](/docs/features/data-home.md)「便携模式」）照常检查（2026-12-03 起，D139），但不下载、不安装：更新包是安装程序，会装到别处、用回 `~\.fuyu`。发现新版本时按钮换成「下载便携版」，打开那个版本的 Release 页，下面写着退出浮屿、把新压缩包里的文件覆盖到程序文件夹；「自动下载或安装」那一项不显示。`updater_download`、`updater_install` 在便携版里直接拒绝，前端（`updaterController.ts` 的 `portable`）也不会调用。
+
 检查与下载的状态由原生进程统一保存（`src-tauri/src/system/update_runtime.rs`），每次变化广播 `updater-state-changed`，岛屿和设置窗口看到的是同一份：设置窗口关掉不会中断检查或下载，两个窗口不会同时检查（后来的那个收到 `updater.busy`，界面不当作错误显示）。安装时带上界面当时显示的版本和通道，候选版本在此期间变了就拒绝（`updater.targetChanged`）。切换到 beta 通道时，只有检查成功才保存新通道。前端 `features/updater/updaterController.ts` 只镜像这份状态，按 `revision` 丢弃迟到的旧快照。
 
 相关代码：

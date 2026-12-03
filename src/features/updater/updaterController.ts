@@ -2,7 +2,7 @@ import { isNativeError } from "../../i18n/nativeError.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, isNetworkMetered,
-  isUpdaterConfigured, listenUpdateState, notifyUpdate, type UpdateSnapshot,
+  isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, type UpdateSnapshot,
 } from "./api";
 import { backupBeforeUpdate } from "../../lib/settings-backup/api";
 import { nextUpdateCheckAt } from "./checkSchedule";
@@ -16,6 +16,7 @@ export type UpdateStage = UpdateSnapshot["stage"] | "disabled";
 export type UpdateState = Omit<UpdateSnapshot, "stage" | "channel"> & UpdatePreferences & {
   stage: UpdateStage;
   version: string;
+  portable: boolean;
   channel: UpdateChannel;
   nextCheckAt: number | null;
   notificationUnavailable: boolean;
@@ -24,7 +25,7 @@ export type UpdateState = Omit<UpdateSnapshot, "stage" | "channel"> & UpdatePref
 };
 
 let state: UpdateState = {
-  ...loadUpdatePreferences(), revision: -1, stage: "idle", version: "", channel: "stable",
+  ...loadUpdatePreferences(), revision: -1, stage: "idle", version: "", portable: false, channel: "stable",
   nextVersion: "", notes: "", downloaded: 0, total: 0, detail: "",
   lastAttemptAt: null, startedAt: 0, checkFailures: 0, nextCheckAt: null,
   notificationUnavailable: false, commandError: null, backupFailed: null,
@@ -80,8 +81,8 @@ async function loadBuildInfo() {
   reloadPreferences();
   if (!isTauri()) { setState({ stage: "disabled" }); return; }
   try {
-    const [version, configured] = await Promise.all([getAppVersion(), isUpdaterConfigured()]);
-    setState({ version, channel: loadUpdateChannel(version), stage: configured ? state.stage : "disabled" });
+    const [version, configured, portable] = await Promise.all([getAppVersion(), isUpdaterConfigured(), isPortableBuild().catch(() => false)]);
+    setState({ version, portable, channel: loadUpdateChannel(version), stage: configured ? state.stage : "disabled" });
     if (!configured) return;
     const unlisten = await listenUpdateState(applyUpdateSnapshot);
     if (disposed) { unlisten(); return; }
@@ -178,7 +179,7 @@ async function downloadOnce() {
   reloadPreferences();
   const version = state.nextVersion;
   const key = `${state.channel}:${version}`;
-  if (state.autoUpdate === "off" || state.stage !== "available" || !version || version === state.skippedVersion
+  if (state.portable || state.autoUpdate === "off" || state.stage !== "available" || !version || version === state.skippedVersion
     || commandRunning || downloadTried.has(key)) return false;
   if (await isNetworkMetered().catch(() => false)) return false;
   downloadTried.add(key);
@@ -202,7 +203,7 @@ export async function notifyAvailableUpdate(title: string, body: (version: strin
 
 export async function installUpdate(expectedVersion?: string, expectedChannel?: UpdateChannel, options: { skipBackup?: boolean } = {}) {
   await initialize();
-  if (!state.nextVersion || busy(state.stage) || commandRunning || state.stage === "done") return;
+  if (state.portable || !state.nextVersion || busy(state.stage) || commandRunning || state.stage === "done") return;
   commandRunning = true;
   const nextVersion = expectedVersion ?? state.nextVersion;
   const channel = expectedChannel ?? state.channel;

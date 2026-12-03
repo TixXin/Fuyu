@@ -32,9 +32,16 @@ fn invalid_proxy(error: impl std::fmt::Display) -> UserError {
     UserError::new("net.proxy", "The proxy address is not valid.").detail(error)
 }
 
+pub(crate) fn refuse_portable() -> Result<(), UserError> {
+    if crate::home_dir::source() == crate::home_dir::Source::Portable {
+        return Err("The portable version does not update itself: download the new portable zip and replace the program files.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn updater_configured(app: AppHandle) -> bool {
-    if crate::dev_lane::lane().is_some() || super::msix::is_packaged() || crate::home_dir::source() == crate::home_dir::Source::Portable {
+    if crate::dev_lane::lane().is_some() || super::msix::is_packaged() {
         return false;
     }
     app.config()
