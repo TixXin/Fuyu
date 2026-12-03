@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { copyPluginDocs } from "./sdk-docs.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HOST_SOURCES = join(ROOT, "packages", "plugin-base", "src", "host");
@@ -107,7 +108,7 @@ npx fuyu-plugin pack
 - \`fuyu-plugin/protocol\`: slot definitions, theme variables and protocol constants
 - \`fuyu-plugin/host\`: \`startHost\` for integration testing plugins in Node.js
 
-Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>
+Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>, also in this package under \`docs/\` (in Chinese), matching this version.
 
 The \`icon\` command draws with icon shapes from [Lucide](https://lucide.dev), which are included under the ISC license (see \`LICENSE-lucide\`).
 `;
@@ -269,7 +270,7 @@ function fuyuPluginManifest(version) {
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
       "./package.json": "./package.json",
     },
-    files: ["bin", "dist", "types", "README.md", "LICENSE", "LICENSE-lucide"],
+    files: ["bin", "dist", "types", "docs", "README.md", "LICENSE", "LICENSE-lucide"],
     dependencies: { esbuild: "0.28.1", react: "^19.1.0", "react-dom": "^19.1.0", ws: "^8.18.0" },
   };
 }
@@ -303,6 +304,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   writeText(join(fuyuDir, "LICENSE"), MIT_LICENSE);
   cpSync(join(ROOT, "packages", "plugin-cli", "src", "icon", "LUCIDE-LICENSE"), join(fuyuDir, "LICENSE-lucide"));
   writeText(join(fuyuDir, "README.md"), FUYU_PLUGIN_README);
+  copyPluginDocs(join(fuyuDir, "docs"));
 
   const fuyuBin = join(fuyuDir, "bin", "fuyu-plugin.mjs");
   writeText(

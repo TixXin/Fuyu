@@ -2,9 +2,7 @@ import { MIRROR_HTML_LIMIT, type MirrorBox, type MirrorForm, type MirrorFrame, t
 import { baselineOf, styleValues, writeStyle, type StyleValues } from "./barMirrorStyle.ts";
 
 const BAR = ".island__collapsed";
-const MARK = "data-bar-mark";
 const UNIT = "data-bar-items";
-const AFTER_ITEMS = `[${MARK}], .island__open-button, .island__more-chip, .island__quiet-button`;
 const HIDDEN: MirrorFrame = { shown: false, miss: "away", form: "bar", width: 0, height: 0, html: "", items: [], more: null, middle: null, center: null };
 
 type Above = { values: StyleValues; base: StyleValues };
@@ -64,11 +62,6 @@ function unitParts(bar: HTMLElement): { ids: string[]; elements: Element[] }[] {
   const units: { ids: string[]; elements: Element[] }[] = [];
   const ids = (value: string | null) => (value ?? "").split(" ").filter(Boolean);
   for (const wrap of bar.querySelectorAll(`[${UNIT}]`)) units.push({ ids: ids(wrap.getAttribute(UNIT)), elements: [...wrap.children] });
-  for (const mark of bar.querySelectorAll(`[${MARK}]`)) {
-    const elements: Element[] = [];
-    for (let next = mark.nextElementSibling; next && !next.matches(AFTER_ITEMS); next = next.nextElementSibling) elements.push(next);
-    units.push({ ids: ids(mark.getAttribute(MARK)), elements });
-  }
   return units;
 }
 

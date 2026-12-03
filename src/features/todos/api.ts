@@ -67,6 +67,7 @@ export type TodosChangedPayload = {
   data: TodosData;
   fields: (keyof TodosData)[];
   reason: string | null;
+  completed?: string[];
 };
 
 export function listenTodosChanged(onChange: (payload: TodosChangedPayload) => void) {

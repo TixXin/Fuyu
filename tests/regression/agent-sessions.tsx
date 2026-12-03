@@ -19,6 +19,7 @@ import { until } from "./pollUntil";
 import type { AgentCardEffects, AgentHostDisplay, AgentSessionView } from "../../src/features/agent-status/agentSettings";
 
 const ISLAND_CHROME_HEIGHT = 86;
+const RESIZE_GRAB_REACH = 21;
 const fixture = document.getElementById("fixture")!;
 const sizeFor = (rows: number) => { fixture.style.height = `${getAgentPageExpandedHeight(rows) - ISLAND_CHROME_HEIGHT}px`; };
 
@@ -192,6 +193,11 @@ async function runChecks() {
     const splitItems = [...document.querySelectorAll<HTMLButtonElement>(".agent-split__item")];
     await act(async () => { splitItems[1].click(); });
     check(document.querySelector(".agent-split__detail")?.textContent?.includes("恢复 Windows 发布机环境"), "B（双栏工作台）：点击左栏立即切换右栏详情");
+    const shortHeight = fixture.style.height;
+    fixture.style.height = `${490 - ISLAND_CHROME_HEIGHT}px`;
+    const ctaGap = () => document.querySelector(".agent-sessions")!.getBoundingClientRect().bottom - document.querySelector(".agent-split__cta")!.getBoundingClientRect().bottom;
+    check(ctaGap() >= RESIZE_GRAB_REACH, `B（双栏工作台）：490 高的面板里「跳到窗口」按钮在底边缩放把手的点击范围之外（离底边 ${Math.round(ctaGap())}px）`);
+    fixture.style.height = shortHeight;
 
     await render("both", { view: "bento", cardEffects: "sparkle" });
     check(document.querySelector(".agent-bento__spotlight") && document.querySelectorAll(".agent-bento__card").length === 1 && document.querySelectorAll(".agent-bento__done").length === 1, "C（双列卡片）：紧急项横跨置顶，运行中卡片与已完成双列排布");

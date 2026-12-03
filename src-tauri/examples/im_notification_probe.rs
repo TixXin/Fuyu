@@ -148,7 +148,7 @@ mod probe {
             .collect();
         let tallies = Rc::new(RefCell::new(WatchTallies::default()));
         let sink = Rc::clone(&tallies);
-        let shell_listener = ReminderListener::raw(move |signal, target, foreground| {
+        let shell_listener = ReminderListener::raw(move |signal, target, foreground, _| {
             let deliveries = route_multi_signals(
                 signal,
                 &target,

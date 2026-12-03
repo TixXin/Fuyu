@@ -24,6 +24,17 @@ test("review of folders gives the same tiers and findings as the review analyzer
   assert.equal(first.report.firstRelease, true);
 });
 
+test("dry-run results pass through to the review untouched", () => {
+  const run = (network) => ({ format: "fuyu-plugin-dry-run/1", plugin: "weather", node: "v22.15.0", state: "running", error: null, applyMs: 2, access: { recording: { services: true, network: true, files: true, programs: true }, kinds: { services: [], network, files: [], programs: [] } } });
+  const oldDryRun = run([{ name: "api.example.com", detail: [] }]);
+  const newDryRun = run([{ name: "api.example.com", detail: [] }, { name: "elsewhere.example.net", detail: [], undeclared: true }]);
+  const direct = review({ oldDir: fixture("1.0.0"), newDir: fixture("1.0.1"), oldDryRun, newDryRun });
+  const { report } = reviewSources({ oldSpec: fixture("1.0.0"), newSpec: fixture("1.0.1"), oldDryRun, newDryRun });
+  assert.deepEqual(report.summary.dryRun, direct.summary.dryRun);
+  assert.deepEqual(report.summary.dryRun.added.network, ["elsewhere.example.net"]);
+  assert.equal(reviewSources({ oldSpec: fixture("1.0.0"), newSpec: fixture("1.0.1") }).report.summary.dryRun, null);
+});
+
 test("review of git commits checks out the plugin folder at each commit", () => {
   const repo = tempDir("repo");
   const git = gitRepo(repo);

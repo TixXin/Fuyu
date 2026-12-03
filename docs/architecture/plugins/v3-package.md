@@ -59,6 +59,7 @@ const { ok, errors, warnings, manifest, app } = validateManifest(pkg, options);
 | `provides`、`replaces`、`slots`、`experimental` | 可选，非空字符串列表；重复的给告警 `duplicate` | `type` |
 | `commands` | 可选，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写 | `required`、`duplicate` |
 | `network` | 可选，小写域名，允许 `*.` 前缀和 `localhost`；不写协议和端口 | `type` |
+| `activation`（2026-12-03 起，E88.3.2） | 可选，宿主部分什么时候启动：`startup`、`service:<服务名>`（必须在 `provides` / `replaces` 里）、`command:<命令 id>`（必须在 `commands` 里）、`window:<窗口>`（没有这个窗口的客户端部分时告警）、`schedule:<n>m` 或 `<n>h`（启动后过这么久，最多 24 小时）；空列表、写错、重复报错，和别的条件一起写 `startup` 时告警。不写或含 `startup` 就是和浮屿一起启动（老插件不变）。宿主怎么按它延后加载见 [kernel-plan.md](kernel-plan.md)「E88.3.2 按需加载」 | `type`、`empty`、`activation`、`duplicate`、`activation-service`、`activation-command`；告警 `activation-window`、`activation-startup` |
 | `config` | 可选，`.json` 文件 | `path` |
 | `experimental` | 有内容且 `allowExperimental: false` 时报错：实验接口只在开发模式和内置插件里用 | `experimental` |
 | `nodeApis`、`builtWith` | 打包时写入。`stage: "source"` 时出现就给告警 `generated`（会被构建覆盖）；`builtWith` 必须是版本号 | `semver` |

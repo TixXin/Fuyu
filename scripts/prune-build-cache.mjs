@@ -7,7 +7,7 @@ export const MAX_AGE_DAYS = 3;
 export const KEEP = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const OWN_UNIT = /^(fuyu|fuyu_lib)-([0-9a-z]+)(?:\.|$)/;
+const OWN_UNIT = /^(?:lib)?(fuyu|fuyu_lib)-([0-9a-z]+)(?:\.|$)/;
 const INCREMENTAL_UNIT = /^(.+)-([0-9a-z]+)$/;
 const TEMP_ARCHIVE = /^\.tmp.*\.temp-archive$/;
 const LANE_DIR = /^lane-(\d+|build)$/;
@@ -66,18 +66,24 @@ function list(dir) {
   }
 }
 
-export function profileDirs(target) {
-  const candidates = list(target).flatMap((name) => {
+const PROFILE_DEPTH = 3;
+
+function isProfile(dir) {
+  return ["deps", "incremental"].some((sub) => existsSync(path.join(dir, sub)));
+}
+
+export function profileDirs(target, depth = PROFILE_DEPTH) {
+  return list(target).flatMap((name) => {
     const dir = path.join(target, name);
-    return [dir, ...list(dir).map((child) => path.join(dir, child))];
+    if (isProfile(dir)) return [dir];
+    return depth > 1 ? profileDirs(dir, depth - 1) : [];
   });
-  return candidates.filter((dir) => ["deps", "incremental"].some((sub) => existsSync(path.join(dir, sub))));
 }
 
 export const RECENT_MS = 60 * 60 * 1000;
 export const MAX_UNITS = 8;
 export const LOW_FREE_BYTES = 40 * 1024 ** 3;
-const MEMBER_UNIT = /^(plugin_base|plugin_base_macros|sherpa_runtime)-([0-9a-z]+)(?:\.|$)/;
+const MEMBER_UNIT = /^(?:lib)?(plugin_base|plugin_base_macros|sherpa_runtime|fuyu_cli)-([0-9a-z]+)(?:\.|$)/;
 
 export function pruneRules({ now, maxAgeDays, pressure }) {
   const recent = now - RECENT_MS;

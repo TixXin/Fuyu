@@ -6,6 +6,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
+use super::card_layer::CardLayer;
 use crate::island::{passthrough::island_on_screen, screen};
 
 const ISLAND_EVENT: &str = "onboarding-island";
@@ -33,6 +34,13 @@ impl Rect {
         x >= self.x && x <= self.x + self.width && y >= self.y && y <= self.y + self.height
     }
 
+    fn overlaps(self, other: Rect) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
+    }
+
     fn is_usable(self) -> bool {
         [self.x, self.y, self.width, self.height].iter().all(|value| value.is_finite())
             && self.width > 0.0
@@ -49,7 +57,17 @@ struct IslandRect {
     expanded: bool,
 }
 
+impl IslandRect {
+    fn area(self) -> Rect {
+        Rect { x: self.x, y: self.y, width: self.width, height: self.height }
+    }
+}
+
 static CARDS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
+
+fn cards_overlap(area: Rect) -> bool {
+    CARDS.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|card| card.overlaps(area))
+}
 
 #[tauri::command]
 pub fn set_onboarding_card_rects(rects: Vec<Rect>) {
@@ -104,6 +122,7 @@ pub fn start(app: &AppHandle, overlay: WebviewWindow) {
         let mut ignoring = None;
         let mut last: Option<Option<IslandRect>> = None;
         let mut last_insets: Option<SafeInsets> = None;
+        let mut layer = CardLayer::new();
         while let Ok(origin) = screen::window_position(&overlay) {
             let Ok(scale) = screen::window_scale(&overlay) else { break };
             let to_css = |x: f64, y: f64| ((x - f64::from(origin.x)) / scale, (y - f64::from(origin.y)) / scale);
@@ -132,6 +151,11 @@ pub fn start(app: &AppHandle, overlay: WebviewWindow) {
             if last != Some(rect) {
                 last = Some(rect);
                 let _ = overlay.emit_to(super::WINDOW_LABEL, ISLAND_EVENT, rect);
+            }
+            if let (Some(window), Some(spot)) = (island.as_ref(), rect) {
+                if cards_overlap(spot.area()) {
+                    layer.keep_above(&overlay, window);
+                }
             }
 
             let on_card = screen::cursor_position().is_some_and(|(cursor_x, cursor_y)| {
@@ -163,6 +187,14 @@ mod tests {
         assert!(card.contains(110.0, 70.0));
         assert!(!card.contains(9.0, 30.0));
         assert!(!card.contains(50.0, 71.0));
+    }
+
+    #[test]
+    fn a_card_overlaps_the_island_only_when_they_share_area() {
+        let island = Rect { x: 300.0, y: 0.0, width: 510.0, height: 446.0 };
+        assert!(Rect { x: 200.0, y: 300.0, width: 480.0, height: 240.0 }.overlaps(island));
+        assert!(!Rect { x: 834.0, y: 16.0, width: 247.0, height: 560.0 }.overlaps(island));
+        assert!(!Rect { x: 300.0, y: 446.0, width: 510.0, height: 100.0 }.overlaps(island));
     }
 
     #[test]

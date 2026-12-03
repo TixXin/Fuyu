@@ -56,6 +56,8 @@ pub(crate) mod usage;
 mod push_detail;
 mod wezterm;
 mod window_focus;
+#[cfg(windows)]
+mod wt_focus;
 mod workbuddy;
 mod antigravity;
 mod antigravity_focus;

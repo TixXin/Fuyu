@@ -45,11 +45,11 @@ Rust 里取目录一律用 `home_dir::fuyu_home(app.path())`，不直接用 `app
 
 ## 便携模式（免安装版，FB-34）
 
-2026-11-26 起。把 `fuyu.exe` 放进一个自己的文件夹（U 盘、`D:\Tools\Fuyu` 之类），在旁边新建一个空的 `fuyu-portable.txt`（名字固定，内容不看），启动后家目录就是同一个文件夹里的 `data\`。做一份免安装版就是：
+2026-11-26 起。`fuyu.exe` 旁边有 `fuyu-portable.txt`（名字固定，内容不看）时，家目录就是同一个文件夹里的 `data\`。
 
-1. 从安装版的安装目录（默认 `%LOCALAPPDATA%\Programs\Fuyu`）或 `pnpm build:exe` 产物里拿 `fuyu.exe`，放进一个新文件夹；
-2. 在同一个文件夹里新建空文件 `fuyu-portable.txt`；
-3. 整个文件夹打成 zip 发出去，解压后双击 `fuyu.exe` 即用。zip 打包脚本还没做。
+2026-12-03 起（D139，#1373）每个版本的 Release 附带 `Fuyu_<版本>_x64-portable.zip`：解压出一个 `Fuyu\` 文件夹，里面是 `fuyu.exe`、`fuyu-portable.txt`、插件宿主和内置插件（`plugins-v3\`）、命令行 `bin\fuyu.exe`，和安装版装出来的文件一样，只多一个标记。放到可写的位置（U 盘、`D:\Tools\Fuyu` 之类），双击 `fuyu.exe` 即用。打包在 `scripts/release/portable-zip.mjs`，由 Windows 构建（CI 的 `collect`，或 `pnpm release --local`）生成。
+
+自己做一份也行：把安装目录（默认 `%LOCALAPPDATA%\Programs\Fuyu`）里除了卸载程序以外的东西整个拷走，再在 `fuyu.exe` 旁边新建空文件 `fuyu-portable.txt`。只拷 `fuyu.exe` 不够：少了 `plugins-v3\`，插件和内置插件起不来。
 
 行为：
 
@@ -57,7 +57,7 @@ Rust 里取目录一律用 `home_dir::fuyu_home(app.path())`，不直接用 `app
 - `data\` 每次启动先试着建、写一个探测文件再删掉。写不进去（例如把便携版放进了 `Program Files`）就照常按指针文件、`~\.fuyu` 找，设置 →「数据文件夹」下面提示「有便携标记但写不进去」，挪到可写的位置重启就好。
 - **第一次进入便携模式不复制别处的数据**，从空白开始：便携版常常放在 U 盘上带走，不该悄悄把本机 `~\.fuyu` 里的剪贴板历史、待办拷进去。要带上原来的数据，先在安装版里退出浮屿，把 `~\.fuyu` 里的东西复制进 `data\` 再启动（里面已有浮屿数据就直接用；带过来的 `home-migration.json` 记的家目录不是 `data\`，启动后会重装一次钩子指到新位置），或用设置备份导出再导入。
 - 设置 →「数据文件夹」显示 `data\` 的路径和「便携版」说明，不能改、不能改回默认（`set_data_home` 返回 `home.portable`）；要换位置就整个搬程序文件夹。
-- 便携版不自动更新（`updater_configured` 返回 `false`）：更新包是安装程序，会装到别处、用回 `~\.fuyu`。手动下载新版 `fuyu.exe` 覆盖即可。
+- 便携版不自动更新：更新包是安装程序，会装到别处、用回 `~\.fuyu`。2026-12-03 起（D139）照常检查新版本，发现时设置 →「关于」的按钮是「下载便携版」，打开 Release 页；退出浮屿，把新压缩包 `Fuyu\` 里的文件覆盖到程序文件夹，`data\` 不动。见 [应用内更新](/docs/features/updater.md)。
 - 家目录的锁照常生效：同一个 U 盘在两台电脑上同时开会被拦。
 - 不是全部带走：WebView2 的数据（含 `localStorage`，`%LOCALAPPDATA%\com.tixxin.fuyu\EBWebView`）、凭据管理器里的密钥和开机自启的注册表值仍在本机。设置有 `settings.json` 镜像，换电脑后大部分设置能从 `data\` 读回来，API 密钥要重新填。
 - 不启用的情况：开发版 lane（始终用自己的应用数据目录）、Microsoft Store 商店版（MSIX 的安装目录只读）、macOS（标记会落在 `.app` 包里，破坏签名）。

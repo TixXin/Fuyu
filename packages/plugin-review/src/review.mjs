@@ -1,3 +1,4 @@
+import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
 import { emptyVersion, scanVersion } from "./version.mjs";
@@ -132,7 +133,7 @@ function sensitiveChecks(previous, next, add) {
   }
 }
 
-export function compareVersions(previous, next) {
+export function compareVersions(previous, next, { oldDryRun = null, newDryRun = null } = {}) {
   const firstRelease = previous === null;
   const base = previous ?? emptyVersion();
   const findings = [];
@@ -174,6 +175,7 @@ export function compareVersions(previous, next) {
   const dependencies = dependencyChecks(base, next, firstRelease, add);
   sensitiveChecks(base, next, add);
   fileChecks(base, next, add);
+  const dryRun = compareDryRuns(firstRelease ? null : oldDryRun, newDryRun, add);
   const lines = lineStats(base, next);
   if (!firstRelease && lines.added + lines.removed > LINE_THRESHOLD) {
     add("yellow", "size", `源码改动超过 ${LINE_THRESHOLD} 行`, { detail: `+${lines.added} / -${lines.removed}` });
@@ -196,12 +198,13 @@ export function compareVersions(previous, next) {
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),
       built: Boolean(next.built),
+      dryRun,
     },
   };
 }
 
-export function review({ oldDir = null, newDir, oldBuilt = null, newBuilt = null }) {
+export function review({ oldDir = null, newDir, oldBuilt = null, newBuilt = null, oldDryRun = null, newDryRun = null }) {
   if (!newDir) throw new TypeError("newDir is required");
   const previous = oldDir ? scanVersion(oldDir, oldBuilt) : null;
-  return compareVersions(previous, scanVersion(newDir, newBuilt));
+  return compareVersions(previous, scanVersion(newDir, newBuilt), { oldDryRun, newDryRun });
 }

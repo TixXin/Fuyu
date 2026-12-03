@@ -1,18 +1,21 @@
-export const PAGE_SLOT = "island.page/v1";
-export const BAR_SLOT = "island.collapsed/v1";
-export const PAGE_SIZE = Object.freeze({ width: 792, height: 360 });
+import { BAR_SLOT, PAGE_SIZE, PAGE_SLOT } from "./core.mjs";
 
-export const PRELUDE_JS = `
+export { BAR_SLOT, PAGE_SIZE, PAGE_SLOT };
+
+export function preludeJs({ live = false } = {}) {
+  return `
 import sample from "fuyu-shots:sample";
 
+const given = globalThis.__fuyuTry && typeof globalThis.__fuyuTry === "object" ? globalThis.__fuyuTry : {};
 const params = new URLSearchParams(location.hash.slice(1));
-const number = (name) => (params.has(name) ? Number(params.get(name)) : null);
+const read = (name) => (Object.hasOwn(given, name) ? String(given[name]) : params.get(name));
+const number = (name) => (read(name) === null ? null : Number(read(name)));
 export const shot = {
   list: params.has("list"),
-  slot: params.get("slot"),
-  id: params.get("id"),
-  locale: params.get("locale") || "zh-CN",
-  theme: params.get("theme") === "light" ? "light" : "dark",
+  slot: read("slot"),
+  id: read("id"),
+  locale: read("locale") === "en" ? "en" : "zh-CN",
+  theme: read("theme") === "light" ? "light" : "dark",
   width: number("width"),
   height: number("height"),
 };
@@ -22,113 +25,37 @@ document.documentElement.lang = shot.locale;
 document.documentElement.dataset.theme = shot.theme;
 if (sample && sample.now !== undefined && sample.now !== null) {
   const RealDate = Date;
-  const fixed = new RealDate(sample.now).getTime();
-  if (Number.isNaN(fixed)) throw new Error("sample.now is not a date: " + String(sample.now));
+  const start = new RealDate(sample.now).getTime();
+  if (Number.isNaN(start)) throw new Error("sample.now is not a date: " + String(sample.now));
+  const offset = start - RealDate.now();
+  const now = ${live ? "() => RealDate.now() + offset" : "() => start"};
   globalThis.Date = class extends RealDate {
     constructor(...args) {
-      if (args.length === 0) super(fixed);
+      if (args.length === 0) super(now());
       else super(...args);
     }
     static now() {
-      return fixed;
+      return now();
     }
   };
 }
 export { sample };
 `;
+}
 
 export const MAIN_JS = `
 import { sample, shot } from "fuyu-shots:prelude";
-import { Component, createElement as h } from "react";
+import { createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import plugin from "fuyu-shots:client";
+import { Bar, Boundary, PAGE_SLOT, Page, applyOf, createWorld, localized } from "fuyu-shots:core";
 
-const PAGE_SLOT = ${JSON.stringify(PAGE_SLOT)};
-const registered = [];
-const listeners = new Set();
-const unanswered = new Set();
 const data = sample && typeof sample === "object" ? sample : {};
+const world = createWorld(data);
 const report = (value) => {
-  window.__fuyuShots = { ...value, unanswered: [...unanswered].sort() };
+  window.__fuyuShots = { ...value, unanswered: [...world.unanswered].sort(), unansweredServices: [...world.unansweredServices].sort() };
 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-const ctx = {
-  slots: {
-    add(name, item) {
-      registered.push({ name, item });
-      return async () => {};
-    },
-  },
-  host: {
-    call(method, params) {
-      const calls = data.host?.calls ?? {};
-      if (!Object.hasOwn(calls, method)) {
-        unanswered.add(method);
-        return Promise.reject(new Error('no sample answer for the host call "' + method + '"'));
-      }
-      const answer = calls[method];
-      return new Promise((resolve) => resolve(typeof answer === "function" ? answer(params) : answer));
-    },
-    on(topic, listener) {
-      const entry = { topic, listener };
-      listeners.add(entry);
-      return async () => {
-        listeners.delete(entry);
-      };
-    },
-  },
-  effect(run) {
-    const dispose = run();
-    return async () => {
-      if (typeof dispose === "function") dispose();
-    };
-  },
-  settings: { open: async () => {} },
-  island: { open: async () => {}, collapse: async () => false },
-};
-
-function localized(value) {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object") return value[shot.locale] ?? value.en ?? value["zh-CN"] ?? "";
-  return "";
-}
-
-class Boundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { failed: false };
-  }
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch(error) {
-    this.props.onError(error);
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
-function Page({ item }) {
-  const title = localized(item.title);
-  const icon = item.icon ? h(Boundary, { onError: () => {} }, h(item.icon, { size: 15, strokeWidth: 1.8 })) : title.slice(0, 1);
-  const style = { width: shot.width ?? ${PAGE_SIZE.width}, height: shot.height ?? ${PAGE_SIZE.height} };
-  return h(
-    "section",
-    { className: "fuyu-shot fuyu-shot--page", style },
-    h("header", { className: "fuyu-shot__header" }, h("span", { className: "fuyu-shot__dot", title }, icon)),
-    h("div", { className: "fuyu-shot__content" }, h("div", { className: "plugin-slot", "data-slot": PAGE_SLOT }, h(item.component))),
-  );
-}
-
-function Bar({ item }) {
-  return h(
-    "section",
-    { className: "fuyu-shot fuyu-shot--bar" },
-    h("span", { className: "fuyu-shot__fit" }, h("div", { className: "plugin-slot", "data-slot": shot.slot }, h(item.component))),
-  );
-}
 
 async function settle(root) {
   const started = performance.now();
@@ -147,12 +74,12 @@ async function settle(root) {
 }
 
 async function main() {
-  const apply = typeof plugin === "function" ? plugin : plugin?.apply;
-  if (typeof apply !== "function") return report({ state: "failed", error: "the island entry does not export a plugin (a function, or an object with apply)" });
-  await apply.call(plugin, ctx);
-  const items = registered.map(({ name, item }) => ({ slot: name, id: item.id, title: localized(item.title) }));
+  const apply = applyOf(plugin);
+  if (!apply) return report({ state: "failed", error: "the island entry does not export a plugin (a function, or an object with apply)" });
+  await apply(world.ctx);
+  const items = world.registered.map(({ name, item }) => ({ slot: name, id: item.id, title: localized(item.title) }));
   if (shot.list) return report({ state: "listed", items, shots: Array.isArray(data.shots) ? data.shots : null });
-  const entry = registered.find(({ name, item }) => name === shot.slot && (!shot.id || item.id === shot.id));
+  const entry = world.registered.find(({ name, item }) => name === shot.slot && (!shot.id || item.id === shot.id));
   if (!entry) return report({ state: "failed", error: "the plugin registered nothing in " + shot.slot + (shot.id ? ' with the id "' + shot.id + '"' : "") });
   const stage = document.getElementById("stage");
   if (shot.theme === "light") stage.classList.add("island-light");
@@ -162,9 +89,7 @@ async function main() {
   };
   createRoot(stage).render(h(Boundary, { onError }, entry.name === PAGE_SLOT ? h(Page, { item: entry.item }) : h(Bar, { item: entry.item })));
   await settle(stage);
-  for (const event of Array.isArray(data.host?.events) ? data.host.events : []) {
-    for (const listener of [...listeners]) if (listener.topic === event.topic) listener.listener(event.data);
-  }
+  world.deliver();
   await document.fonts.ready;
   const settled = await settle(stage);
   if (failure) return report({ state: "failed", error: "the component failed to render: " + failure });
@@ -246,16 +171,17 @@ button, input, textarea, select { font: inherit; }
   --fuyu-plugin-radius: var(--radius-md);
 }
 .island-light .plugin-slot { color-scheme: light; --fuyu-plugin-warning: var(--warning-text); }
-*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }
 `;
 
-const escapeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");
-const escapeStyle = (text) => text.replace(/<\/(style)/gi, "<\\/$1");
+export const escapeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");
+export const escapeStyle = (text) => text.replace(/<\/(style)/gi, "<\\/$1");
+
+export const FROZEN_CSS = `*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }`;
 
 export function shotPage({ js, css, plugin }) {
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
-    `<style>${escapeStyle(SHELL_CSS)}</style>`,
+    `<style>${escapeStyle(SHELL_CSS)}${escapeStyle(FROZEN_CSS)}</style>`,
     `<style data-fuyu-plugin=${JSON.stringify(plugin)}>${escapeStyle(css)}</style>`,
     '</head><body><div id="stage" class="stage"></div>',
     `<script>${escapeScript(js)}</script>`,

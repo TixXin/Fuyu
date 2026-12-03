@@ -20,17 +20,18 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`check [文件夹]`](#check) | 不运行插件的静态检查：清单、试构建、审核分析器的扫描 |
 | [`icon [文件夹]`](#icon) | 按官方插件的样式写出图标 `assets/icon.svg`：主色浅底的圆角方块加同色线条图标 |
 | [`shots [文件夹]`](#shots) | 用示例数据把岛上页面和收起条渲染出来截图，并合成封面 |
-| [`preview [文件夹]`](#preview) | 在本地画出这个插件在市场卡片和详情页里的样子，深色、浅色各一份 |
+| [`preview [文件夹]`](#preview) | 不装浮屿就能点开插件的岛上页面和收起条（用示例数据，2.2.0 起），再画出市场卡片和详情页 |
 | [`review <旧> <新>`](#review) | 和市场一样比较两个版本，给出绿 / 黄 / 红三档 |
 | [`keygen`](#keygen) | 生成作者签名密钥（只做一次），打印要登记给市场的公钥 |
 | [`sign [文件夹]`](#sign) | 给提交号签名，输出市场提交要的内容 |
 | [`sign <文件.fuyu>`](#sign) | 给包加作者签名 |
+| [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架（2.2.0 起） |
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
 
-还没有的：`publish`（一条命令签名并开市场 PR；现在按[发布](publish.md)手动开 PR）、换密钥。
+还没有的：换密钥。
 
 ## 源码怎么放
 
@@ -170,7 +171,7 @@ fuyu-plugin icon --search <词>
 |---|---|
 | `--glyph <名字>` | [lucide](https://lucide.dev/icons) 的图标名，例如 `alarm-clock`；lucide 改过名的旧名字也认 |
 | `--glyph <文件.svg>` | 自己画的图形：一个 24 格的 SVG，只用 `path`、`circle`、`rect`、`line`、`polyline`、`polygon`、`ellipse`，不写 `fill`、`stroke`、`style`（颜色由图标给）。lucide 里没有合适的图形时用 |
-| `--color <#rrggbb>` | 插件的主色，`#rgb` 也认 |
+| `--color <#rrggbb>` | 插件的主色，`#rgb` 也认。要加引号（`--color "#e0a020"`）：不加的话 `#` 在多数 shell 里是注释的开头 |
 | `--out <文件>` | 写到别处。默认写清单的 `fuyu.icon`（要是 `.svg`），清单没写就是 `assets/icon.svg`；已有的文件会被换掉 |
 | `--search <词>` | 列出名字里带这个词的 lucide 图标，不写文件 |
 
@@ -204,17 +205,29 @@ fuyu-plugin shots [文件夹] [--out <文件夹>] [--sample <文件>] [--theme d
 ## preview
 
 ```bash
-fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open]
+fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open] [--watch] [--port <端口>]
 ```
 
-上架前在本地看这个插件在插件市场里的样子：市场卡片和详情页，深色、浅色、中文、英文各一份，画在一个网页里（默认 `build/preview.html`，图标和截图都嵌在文件里，可以直接发给别人）。它只读清单、图标、`fuyu.screenshots` 列的图和 README，不构建、不运行插件。
+不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上页面和收起条，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和岛上部分都嵌在文件里，可以直接发给别人）。
+
+**岛上部分**（2.2.0 起，还没发到 npm，见[更新日志](changelog.md)）：把插件的岛上入口和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行，页面上能切深浅色和语言、重新开始。
+
+- 组件、样式、文字是插件真的，外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码。
+- 不运行宿主部分。`ctx.host.call` 和窗口里 `ctx.services.get(…)` 的调用都由示例数据应答；示例数据里的函数能在应答之后推事件（点了「开始」，倒计时才会走），写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下提示一句「示例数据里没有接这个操作」。
+- 时间从示例数据的 `now` 开始往前走（`shots` 是冻住的），动画照常播放。`ctx.settings.open()`、`ctx.island.open()` 这类只提示一句在浮屿里会怎样。
+- 只有岛上页面（`island.page/v1`）和收起条（`island.collapsed/v1`）。插件没有岛上部分时这一块不出现；岛上部分构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
+- 市场详情页里「先试再装」用的是同一份代码：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin-bundles-and-try-before-install.md)）。
+
+**市场部分**：只读清单、图标、`fuyu.screenshots` 列的图和 README。
 
 | 选项 | 作用 |
 |---|---|
 | `--out <文件>` | 网页写到别处 |
-| `--theme`、`--locale` | 只画这一种主题或语言，默认都画 |
-| `--png` | 再把每一份存成 `preview-<主题>-<语言>.png`（和网页放一起），要本机有 Chrome、Edge 或 Chromium |
+| `--theme`、`--locale` | 市场部分只画这一种主题或语言，默认都画；岛上部分从这一种开始 |
+| `--png` | 再把市场部分的每一份存成 `preview-<主题>-<语言>.png`（和网页放一起），要本机有 Chrome、Edge 或 Chromium |
 | `--open` | 写完用默认浏览器打开 |
+| `--watch` | 不写文件，在 `127.0.0.1` 上开一个只给本机看的网址；`src/`、`shots/`、`assets/`、`screenshots/`、清单或 README 改了就重新打包，浏览器里的页面自己刷新。按 Ctrl+C 停 |
+| `--port <端口>` | `--watch` 用的端口，默认随便挑一个空的 |
 
 命令顺带跑一遍 `check` 的上架信息检查（`listing:`），告警打在终端里，也列在网页顶上。清单里写了但找不到的图标、截图给告警 `preview:icon`、`preview:screenshot`。
 
@@ -320,19 +333,28 @@ fuyu-plugin sign <文件.fuyu> [--key <文件>] [--out <文件>]
 
 加上或替换这把密钥的作者签名，原地改写（`--out` 写到别处），签完验一遍。签名不改变包的摘要。
 
+## publish
+
+```bash
+fuyu-plugin publish [文件夹] [--commit <提交>] [--dry-run] [--out <文件>] [--no-check] [--market <所有者/仓库>] [--key <文件>]
+```
+
+2.2.0 起，还没发到 npm（见[更新日志](changelog.md)）。一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
+
 ## 在代码里用
 
 命令也能当函数调用，类型声明在 `packages/plugin-cli/src/index.d.mts`：
 
 ```js
-import { build, pack, check, icon, reviewSources, signCommitAt, loadSigningKey } from "@fuyu/plugin-cli";
+import { build, pack, check, icon, publish, reviewSources, signCommitAt, loadSigningKey } from "@fuyu/plugin-cli";
 
 const result = await build("path/to/plugin", { outDir });
 const packed = await pack("path/to/plugin", { signingKey });
 const { ok, errors, warnings } = await check("path/to/plugin", { allowExperimental: false });
+const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().privateKey });
 ```
 
-截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`。
+截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
 
 `check()` 默认不做上架信息的检查，`listing: "warn"` 或 `"error"` 打开；单独要这部分结果用 `lintListing(dir, manifest)`。
 
@@ -340,6 +362,5 @@ const { ok, errors, warnings } = await check("path/to/plugin", { allowExperiment
 
 ## 待补
 
-- `publish`：一条命令完成签名、改提交文件、开市场 PR。
 - `dev`：看插件的占用。
 - 换密钥：用旧密钥给新密钥签证明（旧版 1.x 是 `keys rotate`）。

@@ -22,7 +22,7 @@ function bisectList(off) {
 }
 
 export class Gate {
-  constructor({ safe = null, limit = FAULT_LIMIT, internal = new Set(), bisect = [] } = {}) {
+  constructor({ safe = null, limit = FAULT_LIMIT, internal = new Set(), bisect = [], activation = null } = {}) {
     if (safe !== null && !Object.hasOwn(SAFE_MODES, safe)) throw new Error(`unknown safe mode ${safe}; use ${Object.keys(SAFE_MODES).join(" or ")}`);
     this.safe = safe;
     this.limit = { ...FAULT_LIMIT, ...limit };
@@ -31,6 +31,7 @@ export class Gate {
     this.faults = new Map();
     this.off = new Set(bisectList(bisect));
     this.seen = new WeakSet();
+    this.activation = activation;
     this.ctx = null;
   }
 
@@ -53,7 +54,7 @@ export class Gate {
       return { state: "safe-mode", blocked: { by: "safe-mode", mode: this.safe }, reason: `safe mode "${this.safe}" keeps only ${SAFE_MODES[this.safe].join(" and ")} plugins; this one is ${kindOf(entry.options)}` };
     }
     if (this.off.has(id) && kindOf(entry.options) === "third-party") return { state: "bisect", blocked: { by: "bisect" }, reason: BISECT_REASON };
-    return null;
+    return this.activation?.verdict(entry) ?? null;
   }
 
   record(id) {

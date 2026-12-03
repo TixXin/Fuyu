@@ -6,8 +6,6 @@ use std::path::Path;
 use windows::Win32::Foundation::HWND;
 
 #[cfg(windows)]
-use super::title::only_tab_titled;
-#[cfg(windows)]
 use crate::win32;
 
 const EDITORS: &[&str] = &[
@@ -55,6 +53,7 @@ const TERMINALS: &[&str] = &[
     "cmd",
 ];
 const CODEX_APPS: &[&str] = &["codex"];
+pub(super) const WINDOWS_TERMINAL: &str = "windowsterminal";
 
 const WINDOW_TITLE_UNITS: usize = 512;
 
@@ -126,6 +125,16 @@ pub(super) fn preferred_window(candidates: &[WindowCandidate], hints: &SessionHi
         let subset: Vec<WindowCandidate> = preferred.iter().map(|&i| candidates[i].clone()).collect();
         best_window(&subset, hints).map(|i| preferred[i]).or_else(|| preferred.first().copied())
     })
+}
+
+pub(super) fn is_ambiguous_terminal(candidates: &[WindowCandidate], owners: &[u32], index: usize, hints: &SessionHints) -> bool {
+    let Some(chosen) = candidates.get(index).filter(|chosen| chosen.app == WINDOWS_TERMINAL) else {
+        return false;
+    };
+    let siblings = (0..candidates.len())
+        .filter(|&other| candidates[other].app == chosen.app && owners.get(other) == owners.get(index))
+        .count();
+    siblings > 1 && best_window(std::slice::from_ref(chosen), hints).is_none()
 }
 
 pub(super) fn bare_segment(segment: &str) -> &str {
@@ -399,11 +408,6 @@ pub(super) fn select_mac_terminal_tab(
     Some(crate::macos::terminal_tabs::select(&focused.app, &tty))
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn select_terminal_tab(_focused: &FocusedWindow, _title: &str) -> bool {
-    false
-}
-
 #[cfg(windows)]
 pub(super) fn open_app_exe(app: &str) -> Option<String> {
     let mut found = None;
@@ -426,6 +430,20 @@ pub(super) struct FocusedWindow {
     pub(super) process_id: u32,
     pub(super) app: String,
     pub(super) in_front: bool,
+    pub(super) console_host: bool,
+}
+
+#[cfg(windows)]
+pub(super) fn focus_window(window: HWND, process_id: u32, app: String, console_host: bool) -> FocusedWindow {
+    if !win32::window::is_visible(window) {
+        win32::window::show_window(window);
+    }
+    win32::window::allow_set_foreground_window(process_id);
+    let in_front = win32::window::force_foreground(window);
+    if !in_front {
+        win32::window::flash(window);
+    }
+    FocusedWindow { window, process_id, app, in_front, console_host }
 }
 
 #[cfg(windows)]
@@ -470,10 +488,14 @@ pub(super) fn focus_session_window(
     }
 
     let owners: Vec<u32> = windows.iter().map(|&(_, process_id)| process_id).collect();
-    let chosen = window_of_process_chain(&candidates, &owners, chain, hints)
+    let index = window_of_process_chain(&candidates, &owners, chain, hints)
         .or_else(|| preferred_window(&candidates, hints, prefer_apps))
-        .or_else(|| best_window(&candidates, hints))
-        .and_then(|index| windows.get(index).map(|&(window, pid)| (window, pid, candidates[index].app.clone(), true)))
+        .or_else(|| best_window(&candidates, hints));
+    if index.is_some_and(|index| is_ambiguous_terminal(&candidates, &owners, index, hints)) {
+        return None;
+    }
+    let chosen = index
+        .and_then(|index| windows.get(index).map(|&(window, pid)| (window, pid, candidates[index].app.clone())))
         .or_else(|| {
             let fallback_owners: Vec<u32> = fallback_windows.iter().map(|&(_, pid)| pid).collect();
             let index = fallback_target_window(
@@ -485,47 +507,8 @@ pub(super) fn focus_session_window(
                 hints,
             )?;
             let &(window, pid) = fallback_windows.get(index)?;
-            Some((window, pid, fallback_candidates[index].app.clone(), fallback_visible[index]))
+            Some((window, pid, fallback_candidates[index].app.clone()))
         })?;
-    let (window, process_id, app, was_visible) = chosen;
-    if !was_visible {
-        win32::window::show_window(window);
-    }
-    win32::window::allow_set_foreground_window(process_id);
-    let in_front = win32::window::force_foreground(window);
-    if !in_front {
-        win32::window::flash(window);
-    }
-    Some(FocusedWindow {
-        window,
-        process_id,
-        app,
-        in_front,
-    })
-}
-
-#[cfg(windows)]
-pub(super) fn select_terminal_tab(focused: &FocusedWindow, title: &str) -> bool {
-    let choose = |tabs: &[String]| only_tab_titled(tabs, title);
-    if win32::uia_tabs::select_tab(focused.window, choose) {
-        return true;
-    }
-    let mut others = Vec::new();
-    let _ = win32::window::for_each_top_level_window(|window| {
-        if window != focused.window
-            && win32::window::is_visible(window)
-            && !win32::window::has_owner(window)
-            && win32::process::window_process_id(window) == focused.process_id
-        {
-            others.push(window);
-        }
-    });
-    let Some(window) = others.into_iter().find(|&window| win32::uia_tabs::select_tab(window, choose)) else {
-        return false;
-    };
-    win32::window::allow_set_foreground_window(focused.process_id);
-    if !win32::window::force_foreground(window) {
-        win32::window::flash(window);
-    }
-    true
+    let (window, process_id, app) = chosen;
+    Some(focus_window(window, process_id, app, false))
 }

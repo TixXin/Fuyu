@@ -3,6 +3,7 @@ import type { MailMessage, MailSnapshot } from "../mail/api.ts";
 import type { MessageSource } from "../messagePreview.ts";
 import type { QQNotification } from "../qq-notifications/api.ts";
 import type { ReminderItem } from "../wechat/api.ts";
+import { shownWeChatAccount } from "../wechat/account.ts";
 
 export type FeedItem = {
   key: string;
@@ -30,7 +31,7 @@ export type FeedText = {
 
 export type FeedInput = {
   qq: readonly QQNotification[] | null;
-  wechat: { items: readonly ReminderItem[]; pending: boolean; lastAttentionAt: number | null } | null;
+  wechat: { items: readonly ReminderItem[]; pending: boolean; lastAttentionAt: number | null; accounts?: number } | null;
   mailboxes: readonly MailSnapshot[];
   im: Partial<Record<ImSourceId, readonly ImNotificationItem[]>>;
   handled: ReadonlySet<string>;
@@ -60,9 +61,13 @@ function chatItem(input: FeedInput, source: MessageSource, id: string, title: st
 function wechatItems(input: FeedInput): FeedItem[] {
   const wechat = input.wechat;
   if (!wechat) return [];
-  const items = wechat.items.map((item) => item.message
-    ? chatItem(input, "wechat", String(item.at), item.message.contact, item.message.preview, item.at, item.message.unread ?? item.unread, { chat: item.message.chat })
-    : chatItem(input, "wechat", String(item.at), input.text.wechat, item.unread ? `${input.text.newReminder}` : input.text.plainReason(item.reason), item.at, item.unread, { plain: true, conversation: "wechat:plain" }));
+  const items = wechat.items.map((item) => {
+    const account = shownWeChatAccount(wechat.accounts, item.message?.account ?? item.account);
+    const scope = account ? `wechat:${account}:` : "wechat:";
+    return item.message
+      ? chatItem(input, "wechat", String(item.at), item.message.contact, item.message.preview, item.at, item.message.unread ?? item.unread, { chat: item.message.chat, account, conversation: `${scope}${item.message.contact}` })
+      : chatItem(input, "wechat", String(item.at), input.text.wechat, item.unread ? `${input.text.newReminder}` : input.text.plainReason(item.reason), item.at, item.unread, { plain: true, account, conversation: `${scope}plain` });
+  });
   if (items.length === 0 && wechat.pending) {
     const at = wechat.lastAttentionAt ?? input.now;
     items.push(chatItem(input, "wechat", `pending-${at}`, input.text.wechat, input.text.newReminder, at, 1, { plain: true, conversation: "wechat:plain" }));

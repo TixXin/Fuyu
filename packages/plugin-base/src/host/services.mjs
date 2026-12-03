@@ -1,5 +1,6 @@
 import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "../protocol.mjs";
 import { MEMBER_NAME } from "../services.mjs";
+import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { kindOf } from "./gate.mjs";
 
@@ -54,8 +55,10 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [] } = {}) {
+  constructor({ essential = [], onUse = null, activate = null } = {}) {
     this.essential = new Set(essential);
+    this.onUse = onUse;
+    this.activate = activate;
     this.providers = new Map();
     this.builtins = new Map();
     this.yielded = new Map();
@@ -205,6 +208,7 @@ export class Services {
     }
     client.on = (event, listener) => {
       if (!declared(definition.events, event)) throw serviceError("no-event", `${definition.name} declares no event ${String(event)}`);
+      this.onUse?.(caller.plugin, definition.name, `on(${event})`);
       const provider = this.providers.get(definition.name) ?? this.builtins.get(definition.name);
       if (provider && !declared(provider.definition.events, event)) throw undeclaredEvent(provider, event);
       return ctx.effect(() => {
@@ -229,8 +233,13 @@ export class Services {
       return Promise.reject(error);
     }
     const provider = this.providers.get(name) ?? this.builtins.get(name);
-    if (!provider) return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
+    if (!provider) {
+      const waking = options?.woken ? null : this.activate?.(name);
+      if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
+      return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
+    }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
+    this.onUse?.(caller.plugin, name, method);
     const declaredMs = provider.definition.methods[method].timeoutMs ?? SERVICE_TIMEOUT_MS;
     const askedMs = Number.isInteger(options?.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : Infinity;
     const limit = Math.min(declaredMs, askedMs);
@@ -252,7 +261,7 @@ export class Services {
       };
       let result;
       try {
-        result = Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]);
+        result = runAs(provider.plugin === "host" ? null : provider.plugin, () => Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]));
       } catch (error) {
         return call.fail(failure(error));
       }

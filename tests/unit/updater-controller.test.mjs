@@ -281,3 +281,16 @@ test("a failed background download is not retried in the same run and stays inst
   assert.equal(await window.downloadInBackground(), false);
   assert.equal(failing.calls.filter((call) => call.command === "updater_download").length, 1);
 });
+
+test("the portable version checks for updates but never downloads or installs them", async () => {
+  const native = runtime({ check: async () => ({ version: "0.3.6", body: "" }), preferences: { autoUpdate: "install" } });
+  const app = await native.controller({ portable: true });
+  assert.equal(app.getUpdateState().portable, true);
+  await app.checkForUpdate();
+  assert.equal(app.getUpdateState().stage, "available");
+  assert.equal(await app.downloadInBackground(), false);
+  await app.installUpdate("0.3.6", "stable");
+  assert.equal(app.getUpdateState().stage, "available");
+  assert.deepEqual(native.calls.filter((c) => ["updater_download", "updater_install", "update_backup_create"].includes(c.command)), []);
+  assert.equal((await native.controller()).getUpdateState().portable, false);
+});

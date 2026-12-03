@@ -33,6 +33,7 @@ export interface AppManifest {
   experimental?: string[];
   nodeApis?: string[];
   builtWith?: string;
+  activation?: string[];
   [unknown: string]: unknown;
 }
 

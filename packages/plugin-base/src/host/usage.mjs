@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { runAs } from "./access.mjs";
 import { ownerOf } from "./owner.mjs";
 
 function round(ms) {
@@ -25,7 +26,7 @@ export class Usage {
     this.frames.push(frame);
     const start = performance.now();
     try {
-      return Reflect.apply(fn, thisArg, args);
+      return runAs(id, () => Reflect.apply(fn, thisArg, args));
     } catch (error) {
       this.onFault?.(id, error);
       throw error;

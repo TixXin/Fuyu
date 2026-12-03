@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { DataHome } from "../../lib/settings-backup/api";
 import type { UpdateChannel } from "./storage";
 
 export function getAppVersion() {
@@ -14,6 +15,11 @@ export function openProjectLink(url: string) {
 
 export function isUpdaterConfigured() {
   return invoke<boolean>("updater_configured");
+}
+
+export async function isPortableBuild() {
+  const home = await invoke<Pick<DataHome, "source">>("get_data_home");
+  return home.source === "portable";
 }
 
 export type UpdateInfo = { version: string; body: string | null };

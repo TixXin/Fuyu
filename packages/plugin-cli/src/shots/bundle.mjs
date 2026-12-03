@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import { ASSET_LOADERS, resolveServicesFallback } from "../bundle.mjs";
 import { SOURCE_EXTENSIONS } from "../entries.mjs";
 import { BuildError } from "../errors.mjs";
-import { MAIN_JS, PRELUDE_JS } from "./harness.mjs";
+import { CORE_JS } from "./core.mjs";
+import { MAIN_JS, preludeJs } from "./harness.mjs";
+import { TRY_JS } from "./try.mjs";
 
 export const SAMPLE_DIR = "shots";
 export const SAMPLE_NAME = "sample";
@@ -36,7 +38,7 @@ function reactRoot(dir) {
   throw new BuildError("shots needs react and react-dom to render the plugin's components; install them in the plugin project: npm install --save-dev react react-dom");
 }
 
-function shotsPlugin({ dir, client, sample }) {
+function shotsPlugin({ dir, client, sample, live }) {
   const base = reactRoot(dir);
   return {
     name: "fuyu-shots",
@@ -47,7 +49,8 @@ function shotsPlugin({ dir, client, sample }) {
         return { path: args.path.slice("fuyu-shots:".length), namespace: "fuyu-shots" };
       });
       build.onLoad({ filter: /.*/, namespace: "fuyu-shots" }, (args) => {
-        if (args.path === "prelude") return { contents: PRELUDE_JS, loader: "js", resolveDir: dir };
+        if (args.path === "prelude") return { contents: preludeJs({ live }), loader: "js", resolveDir: dir };
+        if (args.path === "core") return { contents: CORE_JS, loader: "js", resolveDir: dir };
         if (args.path === "sample") return { contents: "export default {};\n", loader: "js" };
         return { errors: [{ text: `unknown module fuyu-shots:${args.path}` }] };
       });
@@ -64,7 +67,9 @@ function issuesOf(messages) {
   return messages.map((message) => ({ file: message.location?.file, line: message.location?.line, column: message.location ? message.location.column + 1 : undefined, message: message.text, code: "esbuild" }));
 }
 
-export async function bundleShots({ dir, client, sample, target = "es2022" }) {
+export async function bundleShots({ dir, client, sample, target = "es2022", mode = "shots" }) {
+  if (mode !== "shots" && mode !== "try") throw new BuildError(`unknown page mode ${mode}`);
+  const live = mode === "try";
   let result;
   try {
     result = await esbuild.build({
@@ -78,16 +83,16 @@ export async function bundleShots({ dir, client, sample, target = "es2022" }) {
       logLevel: "silent",
       charset: "utf8",
       sourcemap: false,
-      minify: false,
+      minify: live,
       tsconfigRaw: {},
       jsx: "automatic",
       loader: ASSET_LOADERS,
       define: { "process.env.NODE_ENV": '"production"' },
-      stdin: { contents: MAIN_JS, resolveDir: dir, sourcefile: "fuyu-shots-main.js", loader: "js" },
-      plugins: [shotsPlugin({ dir, client, sample })],
+      stdin: { contents: live ? TRY_JS : MAIN_JS, resolveDir: dir, sourcefile: `fuyu-${mode}-main.js`, loader: "js" },
+      plugins: [shotsPlugin({ dir, client, sample, live })],
     });
   } catch (error) {
-    if (Array.isArray(error?.errors)) throw new BuildError("the screenshot page failed to build", issuesOf(error.errors));
+    if (Array.isArray(error?.errors)) throw new BuildError(live ? "the island preview failed to build" : "the screenshot page failed to build", issuesOf(error.errors));
     throw error;
   }
   return {

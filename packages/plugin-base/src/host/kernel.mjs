@@ -7,6 +7,9 @@ import Loader from "@cordisjs/loader";
 import { Context } from "cordis";
 import { APP_HOST_EXTENSIONS } from "../app/host.mjs";
 import { HOST_SHARED_MODULES } from "../protocol.mjs";
+import { SAVE_AFTER_MS } from "./access.mjs";
+import { recordAccess } from "./access-kernel.mjs";
+import { Activation } from "./activation.mjs";
 import { builtinMounts, essentialServices, readBuiltins } from "./builtins.mjs";
 import { Clients } from "./clients.mjs";
 import { Commands } from "./commands.mjs";
@@ -84,11 +87,12 @@ function hostInfo(startedAt, safe, dev) {
   return { pid: process.pid, node: process.versions.node, startedAt, safe, dev, rssBytes: memory.rss, heapUsedBytes: memory.heapUsed, cpuMs: Math.round((cpu.user + cpu.system) / 1000) };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   const startedAt = Date.now();
   const catalog = builtins ? readBuiltins(builtins) : null;
-  const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect });
+  const activation = new Activation();
+  const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect, activation });
   shareModules(Object.fromEntries([...HOST_SHARED_MODULES, ...apiNames].map((name) => [name, Object.hasOwn(SHARED_FILES, name) ? SHARED_FILES[name] : API])));
   const ctx = new Context();
   const logs = recordLogs(ctx, onLog);
@@ -101,13 +105,16 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   timers.install(ctx);
   const dataRoot = dataDir ?? join(dir, DATA_DIR);
   installDataDir(ctx, dataRoot);
+  const recorded = recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs: accessSaveMs });
+  const unrecord = recorded.access.install();
   await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
-  const services = new Services({ essential: essentialServices(catalog?.plugins) });
+  const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => recorded.access.service(plugin, name, member), activate: (name) => activation.forService(name) });
   services.install(ctx);
   const rust = new RustBridge(usage);
   rust.install(ctx);
   if (rpc) rust.attach(rpc);
   const commands = new Commands({ dir, services, usage });
+  commands.activate = (plugin, command) => activation.forCommand(plugin, command);
   commands.install(ctx);
   if (rpc) commands.attach(rpc);
   const pluginConfig = new PluginConfig({ dataRoot, services, usage });
@@ -132,6 +139,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   await ctx.use(Loader);
   trackImportErrors(ctx);
   gate.install(ctx);
+  activation.install(ctx);
+  ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
   ctx.clients.useSources(sourcesOf(ctx));
   if (dev) {
     await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
@@ -150,7 +159,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     undeclaredCommands: (plugin) => commands.undeclaredOf(plugin),
     undeclaredNetwork: (plugin) => http.undeclaredOf(plugin),
     statusExtra: (plugin, state) => {
-      const parts = instances.map((instance) => instance.statusOf?.(plugin, state)).filter(Boolean);
+      const parts = [activation.status(plugin), ...instances.map((instance) => instance.statusOf?.(plugin, state))].filter(Boolean);
       return parts.length > 0 ? Object.assign({}, ...parts) : null;
     },
     subscribe: (listener) => [
@@ -185,6 +194,16 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
       await rereads();
       return Promise.all(ctx.loader.getTasks());
     },
-    stop: () => ctx.fiber.dispose(),
+    access: (plugin) => recorded.summary(plugin),
+    activation,
+    saveAccess: () => recorded.access.save(),
+    stop: async () => {
+      try {
+        await ctx.fiber.dispose();
+      } finally {
+        recorded.access.save();
+        unrecord();
+      }
+    },
   };
 }

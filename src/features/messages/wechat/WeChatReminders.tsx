@@ -2,6 +2,7 @@ import { useTranslation } from "../../../i18n";
 import type { ReactNode } from "react";
 import { ArrowUpRight, Power, Trash2 } from "lucide-react";
 import { MessageSourceIcon } from "../MessageSourceIcon";
+import { shownWeChatAccount, withWeChatAccount } from "./account";
 import "./WeChatReminders.css";
 import type { WeChatRemindersController } from "./useWeChatReminders";
 
@@ -42,11 +43,12 @@ export function WeChatReminderPanel({ controller, navigation }: { controller: We
       ) : (
         <div className="qq-panel__list" role="list" aria-label={t.wechat.list}>
           {snapshot.items.map((item) => {
-            const title = item.message?.contact ?? t.messages.newReminder;
+            const account = item.message?.account ?? item.account ?? null;
+            const title = withWeChatAccount(item.message?.contact ?? t.messages.newReminder, shownWeChatAccount(snapshot.accounts, account));
             const body = item.message ? item.message.preview : item.unread ? t.messages.unreadCount(item.unread) : item.reason && t.wechat.plainReason[item.reason];
             return (
               <article className="qq-panel__item" key={item.at} role="listitem" data-message-id={item.at}>
-                <button type="button" disabled={busy} onClick={() => void openWeChat(item.message?.chat)} aria-label={t.wechat.openItem(title)}>
+                <button type="button" disabled={busy} onClick={() => void openWeChat(item.message?.chat, account)} aria-label={t.wechat.openItem(title)}>
                   <div className="qq-panel__item-heading"><strong>{title}</strong><time dateTime={new Date(item.at).toISOString()}>{new Date(item.at).toLocaleTimeString(t.localeTag, { hour: "2-digit", minute: "2-digit" })}</time></div>
                   {body && <p>{body}</p>}
                 </button>

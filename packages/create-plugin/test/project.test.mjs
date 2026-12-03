@@ -30,6 +30,7 @@ test("a generated project type-checks, passes its own lint rules, builds and pas
   const result = await check(dir);
   assert.deepEqual(result.errors, [], JSON.stringify(result.errors, null, 2));
   assert.equal(result.ok, true);
+  assert.deepEqual(result.warnings.filter((issue) => /: devDependencies: /.test(issue.message)), [], "the project's own tools are not news on a first look");
   const market = await check(dir, { allowExperimental: false });
   assert.equal(market.ok, true);
 });

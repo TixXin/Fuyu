@@ -2,6 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
+import { noteHost, outsidePlugins } from "./access.mjs";
 import { abortError, authHeader, openHttpConnectTunnel, openSocks5Tunnel } from "./proxy-tunnel.mjs";
 
 const MAX_REDIRECTS = 10;
@@ -209,7 +210,8 @@ export function createProxyFetch(baseFetch = globalThis.fetch) {
 
     let currentUrl = url;
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-      const response = await sendOnce(proxy, currentUrl, method, headers, bodyBuf, signal);
+      noteHost(currentUrl.hostname);
+      const response = await outsidePlugins(() => sendOnce(proxy, currentUrl, method, headers, bodyBuf, signal));
       const location = response.headers.get("location");
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && Boolean(location);
       if (!isRedirect || redirectMode === "manual") {

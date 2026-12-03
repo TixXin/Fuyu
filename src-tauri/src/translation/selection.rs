@@ -11,6 +11,10 @@ use crate::win32::{clipboard::empty as empty_clipboard, input::send_copy_shortcu
 const SELECTION_WAIT: Duration = Duration::from_millis(450);
 const SELECTION_POLL: Duration = Duration::from_millis(40);
 const CAPTURE_SUSPEND: Duration = Duration::from_millis(1_200);
+#[cfg(windows)]
+const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(1_000);
+#[cfg(windows)]
+const MODIFIER_POLL: Duration = Duration::from_millis(10);
 
 struct SavedClipboard {
     text: Option<String>,
@@ -28,6 +32,19 @@ pub(super) fn chosen_text(original: Option<String>, after: Option<String>) -> Op
     original.filter(|text| meaningful(text))
 }
 
+#[cfg(any(windows, test))]
+fn wait_for_release(mut held: impl FnMut() -> bool, mut pause: impl FnMut(Duration), limit: Duration, poll: Duration) -> bool {
+    let mut waited = Duration::ZERO;
+    while held() {
+        if waited >= limit {
+            return false;
+        }
+        pause(poll);
+        waited += poll;
+    }
+    true
+}
+
 fn meaningful(text: &str) -> bool {
     !text.trim().is_empty()
 }
@@ -41,6 +58,13 @@ pub(crate) fn capture_selection_text() -> Option<String> {
         if !crate::macos::input::can_post_keys() {
             crate::macos::input::ask_to_post_keys();
             return None;
+        }
+    }
+    #[cfg(windows)]
+    {
+        use crate::win32::input::{is_copy_blocking_modifier_down, release_copy_blocking_modifiers};
+        if !wait_for_release(is_copy_blocking_modifier_down, thread::sleep, MODIFIER_RELEASE_WAIT, MODIFIER_POLL) {
+            release_copy_blocking_modifiers();
         }
     }
     suspend_clipboard_capture(CAPTURE_SUSPEND);
@@ -110,7 +134,43 @@ fn restore_clipboard(saved: &SavedClipboard, after: Option<&str>) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use super::chosen_text;
+    use std::{cell::Cell, time::Duration};
+
+    use super::{chosen_text, wait_for_release};
+
+    const LIMIT: Duration = Duration::from_millis(100);
+    const POLL: Duration = Duration::from_millis(10);
+
+    fn held_for(polls: usize) -> (bool, usize) {
+        let checks = Cell::new(0);
+        let pauses = Cell::new(0);
+        let released = wait_for_release(
+            || {
+                checks.set(checks.get() + 1);
+                checks.get() <= polls
+            },
+            |pause| {
+                assert_eq!(pause, POLL);
+                pauses.set(pauses.get() + 1);
+            },
+            LIMIT,
+            POLL,
+        );
+        (released, pauses.get())
+    }
+
+    #[test]
+    fn copying_waits_until_the_hotkey_modifiers_are_released() {
+        assert_eq!(held_for(0), (true, 0));
+        assert_eq!(held_for(3), (true, 3));
+        assert_eq!(held_for(10), (true, 10));
+    }
+
+    #[test]
+    fn copying_stops_waiting_at_the_limit_when_a_modifier_stays_down() {
+        assert_eq!(held_for(11), (false, 10));
+        assert_eq!(held_for(usize::MAX), (false, 10));
+    }
 
     #[test]
     fn a_changed_clipboard_is_the_selection_and_otherwise_the_old_text_is_kept() {

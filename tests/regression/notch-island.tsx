@@ -228,7 +228,7 @@ async function runChecks() {
     await set({ stack: null, popup: false, expanded: false });
     await settleTransitions();
 
-    check(!document.querySelector(".island__more-chip, .island__bar-unit"), "项目都放得下时没有「+N」，收起条的结构和原来一样");
+    check(!document.querySelector(".island__more-chip") && [...document.querySelectorAll(".island__bar-unit")].every((unit) => getComputedStyle(unit).display === "contents"), "项目都放得下时没有「+N」，每一项的外壳不占位置");
     let removeClocks = () => {};
     await act(async () => { removeClocks = addClocks(); });
     await settleTransitions();
@@ -281,7 +281,7 @@ async function runChecks() {
     check(!panel() && document.activeElement === chip(), "Esc 收起小面板，焦点回到「+N」");
     await set({ more: false });
     await settleTransitions();
-    check(!chip() && !document.querySelector(".island__bar-unit") && clocksShown().length === 5, "设置里关掉后不收进「+N」，回到原来的排法");
+    check(!chip() && clocksShown().length === 5, "设置里关掉后不收进「+N」，回到原来的排法");
     await set({ more: true });
     await settleTransitions();
     check(chip()?.textContent === `+${5 - shownCities.length}`, "再打开设置，「+N」回来");
@@ -332,7 +332,7 @@ async function runChecks() {
     check(accounted() && clocksShown().every(whole) && !bar().querySelector(".island__collapsed-fit[data-clipped]") && Boolean(chip()), `异步挂起加载的插件在刘海两翼迁移时稳定收进「+N」，不闪不挤扁（${layoutNote()}）`);
     await act(async () => { removeClocks(); });
     await settleTransitions();
-    check(!document.querySelector(".island__more-chip, .island__bar-unit") && Math.abs(box(island()).height - NOTCH.height) < 1, "项目少了以后「+N」消失，收起条回到原来的结构");
+    check(!document.querySelector(".island__more-chip") && Math.abs(box(island()).height - NOTCH.height) < 1, "项目少了以后「+N」消失，收起条回到原来的排法");
 
     await set({ peek: "notch 刘海" });
     await settleTransitions();

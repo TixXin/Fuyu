@@ -23,6 +23,11 @@ test("a plugin that failed to start shows the first line of its last error and n
   assert.ok(status.attention);
 });
 
+test("a plugin that waits to be needed is fine and asks nothing, it just says it is not loaded yet", () => {
+  const status = pluginRowStatus(plugin({ state: "dormant", blocked: { by: "activation", conditions: ["service:pomo/v1"] } }), market(), live);
+  assert.deepEqual(status, { dot: "ok", label: "dormant", note: null, attention: false });
+});
+
 test("a plugin paused after repeated errors says how many and over how long", () => {
   const status = pluginRowStatus(plugin({ state: "auto-disabled", blocked: { by: "errors", errors: 5, windowMs: 60000 } }), undefined, live);
   assert.deepEqual([status.dot, status.label, status.note], ["bad", "paused", { kind: "paused", errors: 5, seconds: 60 }]);

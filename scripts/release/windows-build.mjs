@@ -6,6 +6,7 @@ import { releaseClock } from "./timing.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
 import { prepareReleaseResources, releaseResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, withCli } from "../fuyu-cli/bundle.mjs";
+import { portableName, writePortableZip } from "./portable-zip.mjs";
 
 export const WINDOWS_WORKFLOW = "release-windows.yml";
 
@@ -32,7 +33,17 @@ export function windowsFiles(releaseDir, version) {
     installer: join(nsis, `Fuyu_${version}_x64-setup.exe`),
     msi: msi ? join(msiDir, msi) : null,
     exe: join(releaseDir, "fuyu.exe"),
+    portable: join(releaseDir, "bundle", "portable", portableName(version)),
   };
+}
+
+export function portableResources() {
+  return withCli({ resources: releaseResources() }, "win32").resources;
+}
+
+export function writeWindowsPortable(releaseDir, version, tauriDir = "src-tauri") {
+  const files = windowsFiles(releaseDir, version);
+  return writePortableZip({ exe: files.exe, resources: portableResources(), tauriDir, out: files.portable });
 }
 
 export function startWindowsBuild(run, { repo, revision, version }) {
@@ -40,12 +51,12 @@ export function startWindowsBuild(run, { repo, revision, version }) {
 }
 
 export function finishWindowsBuild(run, { repo, version, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
-  for (const dir of [join(releaseDir, "bundle", "nsis"), join(releaseDir, "bundle", "msi")]) rmSync(dir, { recursive: true, force: true });
+  for (const dir of ["nsis", "msi", "portable"]) rmSync(join(releaseDir, "bundle", dir), { recursive: true, force: true });
   rmSync(join(releaseDir, "fuyu.exe"), { force: true });
   const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, dir: releaseDir, clock, onBuilt });
   if (problem) return problem;
   const files = windowsFiles(releaseDir, version);
-  for (const path of [files.installer, files.msi, files.exe]) {
+  for (const path of [files.installer, files.msi, files.exe, files.portable]) {
     if (!path || !existsSync(path)) return `the Windows build has no ${path ?? "MSI installer"}`;
   }
   for (const path of [files.installer, files.msi]) {
@@ -57,10 +68,12 @@ export function finishWindowsBuild(run, { repo, version, since, runId, releaseDi
 
 function collect(version) {
   const built = windowsFiles("src-tauri/target/release", version);
+  writeWindowsPortable("src-tauri/target/release", version);
   const out = "out";
   for (const [path, dest] of [
     [built.installer, join(out, "bundle", "nsis")],
     [built.msi, join(out, "bundle", "msi")],
+    [built.portable, join(out, "bundle", "portable")],
     [built.exe, out],
   ]) {
     if (!path || !existsSync(path)) throw new Error(`the build has no ${path ?? "MSI installer"}`);

@@ -9,6 +9,7 @@ pub(crate) mod capture_targets;
 pub(crate) mod chinese;
 pub(crate) mod clipboard;
 pub(crate) mod com;
+pub(crate) mod console_host;
 pub(crate) mod credentials;
 pub(crate) mod desktop;
 pub(crate) mod desktop_duplication;

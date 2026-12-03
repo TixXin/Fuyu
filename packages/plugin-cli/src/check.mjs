@@ -14,6 +14,7 @@ const KNOWN_INJECT = Object.freeze([
   "config",
   "http",
   "island",
+  "locale",
   "mcp",
   "settings",
   "windows",
@@ -27,6 +28,7 @@ const KNOWN_INJECT = Object.freeze([
   "search.sources",
 ]);
 const KNOWN_INJECT_SET = new Set(KNOWN_INJECT);
+const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
   return finding.check === "manifest" && finding.file === "package.json" && finding.message.includes("fuyu.experimental");
@@ -148,7 +150,8 @@ export async function check(dir, options = {}) {
       if (finding.check === "release" || finding.check === "nodeApis") return false;
       if (finding.check === "manifest") return finding.tier === "red" && !(allowExperimental && isExperimental(finding));
       if (finding.check === "network") return undeclared.has(finding.detail) && !domains.has(finding.detail);
-      return !(finding.check === "dependencies" && listed.has(finding.detail));
+      if (finding.check !== "dependencies") return true;
+      return !listed.has(finding.detail) && !(finding.file === "package.json" && DECLARED_DEPENDENCY.test(finding.detail ?? ""));
     });
     for (const finding of findings) {
       if (finding.tier === "red") errors.push(fromFinding(finding));

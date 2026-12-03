@@ -1,7 +1,9 @@
 import type { AppliedTodosChange, TodosChange, TodosData } from "./api";
+import type { TodoItem } from "./types";
 
 type Writer = (change: TodosChange) => Promise<AppliedTodosChange>;
 type Listener = (data: Readonly<TodosData>, changed: ReadonlySet<keyof TodosData>) => void;
+type CompletionListener = (todo: TodoItem) => void;
 export type TodoStoreNotice = "migrationFailed" | "reimported";
 
 const RETRY_MS = 2000;
@@ -14,6 +16,7 @@ let hasPending = false;
 let writing = false;
 let notice: TodoStoreNotice | null = null;
 const listeners = new Set<Listener>();
+const completionListeners = new Set<CompletionListener>();
 
 export function switchToTodoFile(initial: TodosData, initialRevision: number, write: Writer) {
   data = { ...initial };
@@ -42,7 +45,19 @@ export function subscribeTodoFile(listener: Listener) {
   };
 }
 
-export function adoptTodoFileData(next: TodosData, nextRevision: number, fields: readonly (keyof TodosData)[]) {
+export function subscribeTodoCompletions(listener: CompletionListener) {
+  completionListeners.add(listener);
+  return () => {
+    completionListeners.delete(listener);
+  };
+}
+
+export function adoptTodoFileData(
+  next: TodosData,
+  nextRevision: number,
+  fields: readonly (keyof TodosData)[],
+  completedIds: readonly string[] = [],
+) {
   if (!data) return;
   revision = Math.max(revision, nextRevision);
   const changed = new Set<keyof TodosData>();
@@ -55,8 +70,11 @@ export function adoptTodoFileData(next: TodosData, nextRevision: number, fields:
   }
   data = adopted;
   hasPending = Object.keys(pending).length > 0;
-  if (changed.size === 0) return;
-  for (const listener of listeners) listener(adopted, changed);
+  if (changed.size > 0) for (const listener of listeners) listener(adopted, changed);
+  for (const id of completedIds) {
+    const todo = adopted.todos.find((item) => item.id === id);
+    if (todo?.completed) for (const listener of completionListeners) listener(todo);
+  }
 }
 
 export function queueTodoChange(change: TodosChange) {

@@ -1,18 +1,21 @@
 :root {
-  --bg-void: #02060d;
-  --bg-abyss: #03101f;
-  --bg-surface: rgba(7, 20, 38, 0.72);
-  --bg-surface-strong: rgba(8, 22, 42, 0.9);
-  --bg-island: rgba(5, 9, 17, 0.92);
-  --bg-glass: rgba(11, 28, 52, 0.45);
+  --bg-black: #000000;
+  --bg-obsidian: #060709;
+  --bg-elevated: #0d0e12;
+  --bg-panel: #111318;
+  --bg-panel-hover: #171a21;
 
-  --cyan: #00c2ff;
-  --cyan-bright: #6fd0ff;
-  --cyan-pale: #dff6ff;
-  --cobalt: #2d5bff;
-  --violet: #7a3dff;
-  --mint: #00ffc8;
-  --blush: #ff7fa5;
+  --ink-primary: #f5f5f7;
+  --ink-secondary: #a1a1aa;
+  --ink-muted: #6e6e77;
+  --ink-faint: #46464f;
+
+  --line-hair: rgba(255, 255, 255, 0.08);
+  --line-mid: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.24);
+
+  --accent-ice: #8fd3ff;
+  --accent-mint: #5ed69e;
 
   --state-idle: #f6e3d3;
   --state-running: #6db6f4;
@@ -21,24 +24,12 @@
   --state-done: #5ed69e;
   --state-stale: #a9adb8;
 
-  --text-primary: #eef6ff;
-  --text-secondary: rgba(198, 222, 248, 0.76);
-  --text-muted: rgba(154, 187, 224, 0.5);
+  --font-display: "SF Pro Display", "Space Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-sans: "SF Pro Text", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
 
-  --border-subtle: rgba(111, 208, 255, 0.14);
-  --border-bright: rgba(0, 194, 255, 0.42);
-  --border-glass: rgba(255, 255, 255, 0.08);
+  --ease-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.32, 1.25, 0.64, 1);
 
-  --glow-cyan: 0 0 36px rgba(0, 194, 255, 0.28);
-  --glow-mint: 0 0 28px rgba(0, 255, 200, 0.24);
-  --glow-island: 0 24px 70px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(111, 208, 255, 0.18), 0 0 42px rgba(0, 194, 255, 0.16);
-
-  --font-display: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-sans: "Noto Sans SC", "Space Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, monospace;
-
-  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
-
-  --container-max: 1240px;
+  --container: 1180px;
 }

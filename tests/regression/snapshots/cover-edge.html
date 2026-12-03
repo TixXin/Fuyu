@@ -11,7 +11,9 @@
             <span class="island__glass-rim"></span>
           </div>
           <div aria-hidden="true" class="island__collapsed" inert="">
-            <span class="island__pulse island__pulse--agent-idle" data-opens-bar=""></span>
+            <span class="island__bar-unit" data-bar-items="status-light" data-bar-unit="status-light">
+              <span class="island__pulse island__pulse--agent-idle" data-opens-bar=""></span>
+            </span>
             <button aria-controls="island-panel" aria-expanded="true" aria-label="Fuyu，点击展开" class="island__open-button" data-tooltip="" type="button">
               <span aria-atomic="true" aria-live="polite" class="island__summary" data-direction="restore" role="status">
                 <span class="island__summary-layer">
@@ -19,6 +21,7 @@
                 </span>
               </span>
             </button>
+            <span class="island__bar-unit" data-bar-items="device-use" data-bar-unit="device-use"></span>
             <button aria-label="收起岛屿" class="island__quiet-button" data-tooltip="" type="button"></button>
           </div>
           <div aria-hidden="false" class="island__expanded" id="island-panel">

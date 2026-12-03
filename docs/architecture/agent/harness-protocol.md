@@ -208,7 +208,7 @@ harness 的 `focus.apps` 里写的 App（WorkBuddy、DSH 桌面版）也是跳�
 |---|---|---|---|
 | `processChain` | 沿会话进程往上找到宿主窗口 | 窗口 | `focus.rs` 的 `process_chain` + `window_focus` |
 | `windowTitle` | 按工作目录名、会话标题匹配窗口标题 | 窗口 | `window_focus::focus_session_window` |
-| `windowsTerminalTab` | Windows Terminal 按标题切标签 | 标签 | `wt_selected` 一路 |
+| `windowsTerminalTab` | Windows Terminal 按会话的控制台找窗口、用临时标题认出标签（认不出时按标题） | 标签 | `wt_selected` 一路 |
 | `weztermPane` | `wezterm cli activate-pane` | 窗格 | `wezterm.rs` |
 | `tmuxPane` | `tmux select-pane` | 窗格 | `tmux.rs` |
 | `orcaTerminal` | Orca 的切终端接口 | 标签 | `orca.rs` |

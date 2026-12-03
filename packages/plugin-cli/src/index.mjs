@@ -27,6 +27,10 @@ export { KEY_ENV, defaultKeyFile, generateSigningKey, loadSigningKey } from "./k
 export * from "./app/commands.mjs";
 export { DEFAULT_PACK_DIR, pack } from "./pack.mjs";
 export { DEFAULT_PREVIEW_FILE, PREVIEW_LOCALES, PREVIEW_THEMES, preview } from "./preview.mjs";
+export { servePreview } from "./preview/serve.mjs";
+export { TRY_PACKAGE_CSP, TRY_PACKAGE_FILES, tryPackage, tryPackageFiles } from "./shots/try-package.mjs";
+export { MARKET_BRANCH, MARKET_REPOSITORY, PublishError, mergeSubmission, publish, submissionPath, submissionText } from "./publish.mjs";
+export { createGitHub } from "./publish/github.mjs";
 export { reviewSources } from "./review.mjs";
 export { DEFAULT_COVER_FILE, DEFAULT_COVER_SIZE, DEFAULT_SHOTS_DIR, SHOT_SLOTS, planShots, shots } from "./shots.mjs";
 export { BROWSER_ENV, findBrowser } from "./shots/browser.mjs";

@@ -153,10 +153,12 @@ async function runChecks() {
 
     await set({ slots: { gauges: [{ id: "usage:claudeCode", node: <span className="test-gauge" /> }] } });
     const gauge = () => bar().querySelector(".island__gauge-slot")!;
-    check(gauge().nextElementSibling?.classList.contains("island__quiet-button") && bar().lastElementChild === gauge().nextElementSibling,
+    const flow = () => [...bar().children].flatMap((child) => child.classList.contains("island__bar-unit") ? [...child.children] : [child]);
+    const lastTwo = () => flow().slice(-2);
+    check(lastTwo()[0] === gauge() && lastTwo()[1]?.classList.contains("island__quiet-button"),
       "仪表槽位在收起灰点之前");
     await set({ agents: true, count: 2 });
-    check(gauge().nextElementSibling?.classList.contains("island-agent-count") && bar().lastElementChild === gauge().nextElementSibling,
+    check(lastTwo()[0] === gauge() && lastTwo()[1]?.classList.contains("island-agent-count"),
       "仪表槽位在会话数之前");
     const arrange = (items: unknown[] | null) => act(async () => {
       if (items) localStorage.setItem("fuyu-collapsed-items", JSON.stringify({ version: 1, items }));
@@ -166,13 +168,13 @@ async function runChecks() {
     const lightBox = bar().querySelector(".island__pulse")!.getBoundingClientRect();
     const textLeft = bar().querySelector(".island__open-button")!.getBoundingClientRect().left;
     await arrange([{ id: "status-light", zone: "left" }, { id: "session-count", zone: "left" }, { id: "usage:claudeCode", zone: "right", hidden: true }]);
-    check(bar().firstElementChild?.classList.contains("island__pulse") && bar().children[1]?.classList.contains("island-agent-count")
-      && !bar().querySelector(".island__gauge-slot") && bar().lastElementChild?.classList.contains("island-agent-count") === false,
+    check(flow()[0]?.classList.contains("island__pulse") && flow()[1]?.classList.contains("island-agent-count")
+      && !bar().querySelector(".island__gauge-slot") && lastTwo()[1]?.classList.contains("island-agent-count") === false,
       "按用户的排列：会话数放到左侧状态灯后面，隐藏的仪表不显示（C12）");
     await arrange([{ id: "status-light", zone: "left", hidden: true }]);
     check(!bar().querySelector(".island__pulse") && gauge(), "状态灯也能隐藏");
     await arrange(null);
-    check(bar().firstElementChild?.classList.contains("island__pulse") && bar().lastElementChild === gauge().nextElementSibling
+    check(flow()[0]?.classList.contains("island__pulse") && lastTwo()[0] === gauge()
       && Math.abs(bar().querySelector(".island__pulse")!.getBoundingClientRect().left - lightBox.left) < 0.5
       && Math.abs(bar().querySelector(".island__open-button")!.getBoundingClientRect().left - textLeft) < 0.5,
       "没有排列时和原来的布局一样");
@@ -182,7 +184,7 @@ async function runChecks() {
     const island = bar().closest(".island--collapsed")!;
     check(getComputedStyle(island).backgroundImage === "none", "纯色模式下收起的岛只有底色，没有明暗渐变（D14）");
     await set({ slots: { statusLight: <span className="test-mark-light" style={{ display: "block", width: 54, height: 25 }} /> } });
-    check(bar().firstElementChild?.classList.contains("island__mark-light") && bar().querySelector(".test-mark-light") && !bar().querySelector(".island__pulse"),
+    check(flow()[0]?.classList.contains("island__mark-light") && bar().querySelector(".test-mark-light") && !bar().querySelector(".island__pulse"),
       "状态灯槽位代替圆点，位置不变");
     openedPage = null;
     await act(async () => bar().querySelector<HTMLElement>(".island__mark-light")!.click());

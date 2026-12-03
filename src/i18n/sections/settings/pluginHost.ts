@@ -1,7 +1,7 @@
 import { en as enPage, zhCN as zhPage, type SettingsPluginPageText } from "./pluginPage.ts";
 import { en as enMarket, zhCN as zhMarket, type SettingsPluginMarketText } from "./pluginMarket.ts";
 
-export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading";
+export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading" | "dormant";
 
 export type HostMemoryMeasureText = "private-working-set" | "phys-footprint" | "rss";
 
@@ -186,6 +186,7 @@ export const zhCN: SettingsPluginHostText = {
     loading: "加载中",
     stopped: "已停止",
     unloading: "正在停止",
+    dormant: "用到时才加载",
   },
   waitingFor: (services) => `在等服务：${services}`,
   waitingReasons: {
@@ -321,6 +322,7 @@ export const en: SettingsPluginHostText = {
     loading: "Loading",
     stopped: "Stopped",
     unloading: "Stopping",
+    dormant: "Loads when needed",
   },
   waitingFor: (services) => `Waiting for: ${services}`,
   waitingReasons: {

@@ -179,7 +179,7 @@ export function useIslandMessagePanel({ enabled, mediaOnly = false, durationMs, 
       return;
     }
     const source = message.source;
-    const launch = source === "qq" ? qqNotifications.openQQ() : wechatReminders.openWeChat(message.chat);
+    const launch = source === "qq" ? qqNotifications.openQQ() : wechatReminders.openWeChat(message.chat, message.account);
     void launch.then((opened) => {
       if (opened === false) onOpenMessages(source);
       else latest.current.collapseIsland();

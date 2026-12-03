@@ -63,13 +63,13 @@ export function UpdateSettingsSection() {
               { value: "badge", label: text.reminderBadge }, { value: "notification", label: text.reminderNotification },
             ]} ariaLabel={text.reminderMode} onChange={setReminderMode} />
           } />
-          <SettingsRow indent title={text.autoUpdate} description={text.autoUpdateHint} control={
+          {!state.portable && <SettingsRow indent title={text.autoUpdate} description={text.autoUpdateHint} control={
             <SettingsSelect value={autoUpdate} options={[
               { value: "off", label: text.autoUpdateOff },
               { value: "download", label: text.autoUpdateDownload },
               { value: "install", label: text.autoUpdateInstall },
             ]} ariaLabel={text.autoUpdate} onChange={setAutoUpdate} />
-          } />
+          } />}
         </>}
       </>
     </SettingsGroup>

@@ -96,10 +96,12 @@ test("preview draws the card and the detail page in both themes and both languag
   const result = await preview(hello());
   assert.equal(result.file, join(result.dir, "build", "preview.html"));
   assert.deepEqual(result.stages, [{ theme: "dark", locale: "zh-CN" }, { theme: "light", locale: "zh-CN" }, { theme: "dark", locale: "en" }, { theme: "light", locale: "en" }]);
-  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.warnings.map((issue) => issue.code), ["preview:sample"]);
   assert.deepEqual(result.listing.map((issue) => issue.code), ["listing:screenshots"]);
+  assert.equal(result.island, true);
   const html = readFileSync(result.file, "utf8");
-  assert.ok(!/\ssrc="(?!data:)/.test(html) && !html.includes("<link") && !html.includes("<script"), "the page loads nothing from outside itself");
+  const outer = html.replace(/<script type="application\/json" id="fp-try">[^<]*<\/script>/, "");
+  assert.ok(!/\ssrc="(?!data:)/.test(outer) && !outer.includes("<link") && !/<script[^>]*\ssrc=/.test(outer), "the page loads nothing from outside itself");
 
   const zh = stage(html, "dark", "zh-CN");
   assert.match(zh, /class="fp-stage settings-stage" lang="zh-CN"/);
@@ -138,7 +140,7 @@ test("screenshots, the network line, the official mark and a translated README f
   });
   const result = await preview(dir, { theme: "dark" });
   assert.deepEqual(result.stages.map((entry) => entry.theme), ["dark", "dark"]);
-  assert.deepEqual(result.warnings.map((issue) => [issue.code, issue.path]), [["preview:screenshot", "fuyu.screenshots[2]"]]);
+  assert.deepEqual(result.warnings.map((issue) => [issue.code, issue.path]), [["preview:screenshot", "fuyu.screenshots[2]"], ["preview:sample", undefined]]);
   const html = readFileSync(result.file, "utf8");
   const zh = stage(html, "dark", "zh-CN");
   const page = `data:image/png;base64,${Buffer.from("page").toString("base64")}`;

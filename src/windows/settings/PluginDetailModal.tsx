@@ -6,6 +6,7 @@ import { PluginEnableSwitch, PluginRowNote, PluginSetupNote, useVersionText, typ
 import { OfficialMark } from "./OfficialMark";
 import { PluginLogo } from "./PluginLogo";
 import { PluginNoticeSwitch } from "./PluginNoticeSwitch";
+import type { AccessReader } from "./PluginAccessRecord";
 import { PluginActivityTab, PluginCommandsTab, PluginOverviewExtras, PluginSettingsTab } from "./PluginDetailTabs";
 import type { InstalledEntry } from "./pluginEntries";
 import { marketClient } from "./pluginMarketActions";
@@ -19,11 +20,12 @@ import "./InstalledPlugins.css";
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], summary, [tabindex]:not([tabindex='-1'])";
 const TABS: readonly PluginDetailTab[] = ["overview", "settings", "commands", "activity"];
 
-export function PluginDetailModal({ entry, initialTab = "overview", startUninstall = false, stale, onClose, onAction, onOpenShortcuts }: {
+export function PluginDetailModal({ entry, initialTab = "overview", startUninstall = false, stale, readAccess, onClose, onAction, onOpenShortcuts }: {
   entry: InstalledEntry;
   initialTab?: PluginDetailTab;
   startUninstall?: boolean;
   stale: boolean;
+  readAccess?: AccessReader;
   onClose: () => void;
   onAction: (action: RowAction) => void;
   onOpenShortcuts?: () => void;
@@ -152,7 +154,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
           ) : tab === "commands" ? (
             <PluginCommandsTab entry={entry} stale={stale} onOpenShortcuts={onOpenShortcuts} />
           ) : (
-            <PluginActivityTab entry={entry} restartDisabled={stale || !entry.managed || !entry.enabled} onRestart={() => onAction("restart")} />
+            <PluginActivityTab entry={entry} readAccess={stale ? undefined : readAccess} restartDisabled={stale || !entry.managed || !entry.enabled} onRestart={() => onAction("restart")} />
           )}
         </div>
         <div className="plugin-dialog__foot">

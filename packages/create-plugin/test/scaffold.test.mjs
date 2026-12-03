@@ -36,7 +36,20 @@ test("every placeholder is filled, and display names are escaped inside the code
   for (const [path, text] of files) assert.doesNotMatch(text, /\{\{\w+\}\}/, path);
   assert.match(files.get("src/text.ts"), /title: "Say \\"hi\\" \\\\ now"/);
   assert.match(files.get("src/styles.css"), /^\.fuyu-pomodoro \{/);
-  assert.deepEqual([...files.keys()], [".gitignore", "AGENTS.md", "assets/icon.svg", "eslint.config.mjs", "LICENSE", "package.json", "README.md", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tsconfig.json"]);
+  assert.deepEqual([...files.keys()], [".claude/skills/fuyu-plugin/SKILL.md", ".gitignore", "AGENTS.md", "assets/icon.svg", "CLAUDE.md", "eslint.config.mjs", "LICENSE", "package.json", "README.md", "shots/sample.ts", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tsconfig.json"]);
+});
+
+test("the AI instructions name every service and slot, and point at reference docs that exist", () => {
+  const options = normalizeOptions({ ...OPTIONS, dir: join(REPO_ROOT, "plugins", "x") });
+  const files = projectFiles(options);
+  const text = (path) => files.get(path).replaceAll("\r\n", "\n");
+  const agents = text("AGENTS.md");
+  for (const name of [...SERVICES, ...Object.keys(SLOTS)]) assert.ok(agents.includes(`| \`${name}\` |`), name);
+  assert.match(agents, /`\.\.\/\.\.\/docs\/plugins\/`/);
+  assert.match(agents, /from `@fuyu\/plugin-services`/);
+  for (const name of agents.match(/`[a-z-]+\.md`/g).map((quoted) => quoted.slice(1, -1))) assert.ok(existsSync(join(REPO_ROOT, "docs", "plugins", name)), name);
+  assert.match(text("CLAUDE.md"), /^@AGENTS\.md$/m);
+  assert.match(text(".claude/skills/fuyu-plugin/SKILL.md"), /^---\nname: fuyu-plugin\ndescription: .+\n---\n/);
 });
 
 test("a new project starts with an icon in the official style, in a colour no official plugin uses", async () => {

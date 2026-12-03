@@ -13,8 +13,8 @@ test("help, version and bad arguments", async () => {
   assert.equal(await run(["version"], version.io), 0);
   assert.equal(version.stdout(), `${VERSION}\n`);
   const unknown = capture(tempDir());
-  assert.equal(await run(["publish"], unknown.io), 2);
-  assert.match(unknown.stderr(), /unknown command "publish"/);
+  assert.equal(await run(["deploy"], unknown.io), 2);
+  assert.match(unknown.stderr(), /unknown command "deploy"/);
   const flag = capture(tempDir());
   assert.equal(await run(["build", "--nope"], flag.io), 2);
   const config = copyFixture();
@@ -131,7 +131,7 @@ test("check validates service names in provides, replaces and inject while allow
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
         required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "weather/v1"],
-        optional: ["reminders/v1", "clipboard.actions"],
+        optional: ["reminders/v1", "clipboard.actions", "locale", "activities", "mcp"],
       };
     });
   });

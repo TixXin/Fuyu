@@ -170,6 +170,15 @@ fn a_development_host_hot_reloads_and_a_release_host_never_does() {
 }
 
 #[test]
+fn a_new_enough_node_records_plugin_access_with_permission_audit_before_the_script() {
+    assert!(!args_for(&HostMode::default()).iter().any(|arg| arg.starts_with("--permission")));
+    let audited = args_for(&HostMode { audit: true, ..HostMode::default() });
+    let script_at = audited.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert_eq!(audited.iter().position(|arg| arg == "--permission-audit").map(|at| at < script_at), Some(true));
+    assert!(!audited.iter().any(|arg| arg == "--permission" || arg.starts_with("--allow-")), "audit only records, it must not switch on enforcement: {audited:?}");
+}
+
+#[test]
 fn host_v8_memory_flags_clamp_overrides_and_disable_type_stripping_for_bundled_release() {
     assert_eq!(resolve_max_old_space_mb(None), 192);
     assert_eq!(resolve_max_old_space_mb(Some("invalid")), 192);

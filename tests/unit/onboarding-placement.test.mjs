@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { islandEnvelope, rememberOpenIsland } from "../../src/windows/onboarding/islandEnvelope.ts";
 import { cardPlacement } from "../../src/windows/onboarding/placement.ts";
 import { islandDemoUntil, parseWelcome } from "../../src/windows/onboarding/storage.ts";
 
@@ -102,6 +103,61 @@ test("on small or high-scale screens the card, footer included, stays on screen 
       }
     }
   }
+});
+
+const sharesArea = (place, spot) =>
+  place.left < spot.x + spot.width &&
+  place.left + place.width > spot.x &&
+  place.top < spot.y + spot.height &&
+  place.top + place.maxHeight > spot.y;
+
+test("an open panel leaves the card alone whenever there is room beside or below it", () => {
+  const screens = [[1366, 768], [1920, 1080]].flatMap(([width, height]) =>
+    [1, 1.25, 1.5, 1.75].map((scale) => ({ width: Math.floor(width / scale), height: Math.floor((height - 48) / scale) })),
+  );
+  for (const view of screens) {
+    for (const [panelWidth, panelHeight] of [[510, 446], [560, 344], [560, 300]]) {
+      const panels = [
+        { x: Math.round(view.width / 2 - panelWidth / 2), y: 0, width: panelWidth, height: panelHeight, expanded: true },
+        { x: 0, y: 0, width: panelWidth, height: panelHeight, expanded: true },
+        { x: view.width - panelWidth, y: 0, width: panelWidth, height: panelHeight, expanded: true },
+      ];
+      for (const panel of panels) {
+        const besideRoom = Math.max(view.width - 16 - (panel.x + panel.width + 24), panel.x - 24 - 16);
+        const belowRoom = view.height - 16 - (panel.y + panel.height + 24);
+        const fits = besideRoom >= 340 || belowRoom >= 240;
+        for (const layout of ["compact", "wide", "stage"]) {
+          for (const workspace of [false, true]) {
+            const place = cardPlacement(panel, view, layout, workspace);
+            const where = `${view.width}x${view.height} ${JSON.stringify(panel)} ${layout} workspace=${workspace}`;
+            assert.ok(place.left >= 16 && place.left + place.width <= view.width - 16, `sides on screen: ${where}`);
+            assert.ok(place.top >= 16 && place.top + place.maxHeight <= view.height - 16, `bottom on screen: ${where}`);
+            if (fits) assert.ok(!sharesArea(place, panel), `clear of the open panel: ${where}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("during setup the card keeps clear of the panel it saw open, so closing the island does not move it", () => {
+  const view = { width: 1097, height: 589 };
+  const column = { x: 0, y: 200, width: 44, height: 180, expanded: false };
+  const open = { x: 0, y: 0, width: 510, height: 446, expanded: true };
+  const memory = rememberOpenIsland(rememberOpenIsland(null, column), open);
+  assert.deepEqual(memory, open);
+  assert.deepEqual(rememberOpenIsland(memory, column), open);
+
+  const whileOpen = cardPlacement(islandEnvelope(open, memory), view, "wide", true);
+  const afterClose = cardPlacement(islandEnvelope(column, memory), view, "wide", true);
+  assert.deepEqual(afterClose, whileOpen);
+  assert.ok(!sharesArea(afterClose, open));
+  assert.ok(!sharesArea(afterClose, column));
+
+  const movedRight = { x: view.width - 44, y: 200, width: 44, height: 180, expanded: false };
+  assert.equal(rememberOpenIsland(memory, movedRight), null);
+  assert.equal(rememberOpenIsland(memory, null), null);
+  assert.deepEqual(islandEnvelope(movedRight, null), movedRight);
 });
 
 test("welcome requests: fresh ones carry their kind, old or broken ones are ignored", () => {

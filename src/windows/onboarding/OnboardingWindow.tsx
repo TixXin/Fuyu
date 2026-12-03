@@ -34,7 +34,7 @@ import { HelloAct } from "./HelloAct";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { OutfitAct } from "./OutfitAct";
 import { NO_ANSWER, enabledModules, moduleSwitchChanges, withModules, type OnboardingModule } from "./personas";
-import { cardPlacement } from "./placement";
+import { useCardPlacement } from "./useCardPlacement";
 import { neededPermissions, PermissionsAct } from "./PermissionsAct";
 import { PlayAct } from "./PlayAct";
 import { PushAct } from "./push/PushAct";
@@ -103,7 +103,7 @@ export function OnboardingWindow() {
   const hudRef = useRef<HTMLDivElement | null>(null);
   const cornerRef = useRef<HTMLDivElement | null>(null);
   const hitTargets = useMemo(() => [card, hudRef, cornerRef], []);
-  const placement = cardPlacement(spot, viewport, currentStep.layout, activeSetup || currentStep.spotlight === "off", safeInsets);
+  const placement = useCardPlacement(card, `${track}:${currentStep.id}`, spot, viewport, currentStep.layout, activeSetup || currentStep.spotlight === "off", safeInsets);
   const agentSamples = useMemo(() => previewSamples(t.settings.agentNotice.preview.sample), [t.settings.agentNotice.preview.sample]);
   const setIslandForm = useCallback((form: IslandForm) => setSettings((cur) => (cur.islandForm === form ? cur : { ...cur, islandForm: form })), [setSettings]);
   const director = useOnboardingDirector({

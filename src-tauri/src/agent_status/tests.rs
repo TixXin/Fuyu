@@ -977,6 +977,30 @@ fn the_session_process_chain_picks_its_nearest_window() {
 }
 
 #[test]
+fn an_unmatched_windows_terminal_window_is_ambiguous_only_beside_its_siblings() {
+    use super::window_focus::{is_ambiguous_terminal, SessionHints, WindowCandidate};
+
+    let window = |title: &str, app: &str| WindowCandidate { title: title.to_string(), app: app.to_string() };
+    let candidates = [
+        window("管理员: powershell", "windowsterminal"),
+        window("✳ Claude Code", "windowsterminal"),
+        window("✳ Fix the login flow", "windowsterminal"),
+        window("fuyu - Visual Studio Code", "code"),
+        window("lib.rs - Visual Studio Code", "code"),
+    ];
+    let owners = [50, 50, 50, 20, 20];
+    let titled = SessionHints { folder: None, ancestors: &[], title: Some("Fix the login flow"), is_codex: false };
+    let untitled = SessionHints { folder: Some("a21"), ancestors: &[], title: Some("hi"), is_codex: false };
+
+    assert!(!is_ambiguous_terminal(&candidates, &owners, 2, &titled));
+    assert!(is_ambiguous_terminal(&candidates, &owners, 0, &untitled));
+    assert!(is_ambiguous_terminal(&candidates, &owners, 1, &titled));
+    assert!(!is_ambiguous_terminal(&candidates[..1], &owners[..1], 0, &untitled));
+    assert!(!is_ambiguous_terminal(&candidates, &[50, 51, 52, 20, 20], 0, &untitled));
+    assert!(!is_ambiguous_terminal(&candidates, &owners, 4, &untitled));
+}
+
+#[test]
 fn a_session_registry_entry_names_its_process() {
     use super::session_process::{session_entry, SessionProcess};
 

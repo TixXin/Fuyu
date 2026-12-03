@@ -166,6 +166,7 @@ struct HostMode {
     bisect: Vec<String>,
     max_old_space_mb: Option<u32>,
     locale: Option<String>,
+    audit: bool,
 }
 
 fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMode) -> Vec<std::ffi::OsString> {
@@ -180,6 +181,9 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
     }
     if mode.development {
         args.push("--expose-internals".into());
+    }
+    if mode.audit {
+        args.push("--permission-audit".into());
     }
     args.extend([
         files.script.clone().into(),
@@ -283,7 +287,7 @@ fn tracker() -> Option<std::sync::MutexGuard<'static, safe_mode::Tracker>> {
     TRACKER.get()?.lock().ok()
 }
 
-fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, development: bool) -> impl FnMut(u32) -> HostSpec + Send + 'static {
+fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, development: bool, audit: bool) -> impl FnMut(u32) -> HostSpec + Send + 'static {
     let env = host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref());
     move |generation| {
         let safe = tracker().and_then(|mut tracker| tracker.starting(generation));
@@ -300,6 +304,7 @@ fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>,
             bisect: off,
             max_old_space_mb: Some(resolve_max_old_space_mb(std::env::var(MAX_OLD_SPACE_SWITCH).ok().as_deref())),
             locale: Some(current_locale()),
+            audit,
         };
         HostSpec { program: node.clone(), args: host_args(dir.clone(), &files, &origins, &mode), env: env.clone(), current_dir: None }
     }
@@ -486,7 +491,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             }
         }
     };
-    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development), containment::shared(), Timing::default(), Some(serve), |event| {
+    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), |event| {
         protocol::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();

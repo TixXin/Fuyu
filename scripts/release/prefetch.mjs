@@ -15,7 +15,7 @@ const REPO = "TixXin/fuyu";
 const SELF = fileURLToPath(import.meta.url);
 export const PREFETCH_ROOT = join(targetDir(mainCheckout(), PUBLISH_DIR), "prebuilt");
 export const PLATFORMS = {
-  windows: { label: "Windows", clear: [join("bundle", "nsis"), join("bundle", "msi"), "fuyu.exe"] },
+  windows: { label: "Windows", clear: [join("bundle", "nsis"), join("bundle", "msi"), join("bundle", "portable"), "fuyu.exe"] },
   mac: { label: "macOS", clear: ["."] },
 };
 

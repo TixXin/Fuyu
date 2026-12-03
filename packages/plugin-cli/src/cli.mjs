@@ -9,12 +9,16 @@ import { BuildError, formatIssue } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
 import { KEY_ENV, generateSigningKey, loadSigningKey } from "./keys.mjs";
-import { APP_COMMANDS } from "./app/commands.mjs";
+import { APP_COMMANDS as APP_ONLY } from "./app/commands.mjs";
+import { PUBLISH_COMMAND } from "./publish/command.mjs";
 import { pack } from "./pack.mjs";
 import { reviewSources } from "./review.mjs";
-import { preview } from "./preview.mjs";
+import { openInBrowser, preview } from "./preview.mjs";
+import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
+
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
@@ -40,13 +44,15 @@ Commands:
     --color <#rrggbb>    the plugin's colour
     --out <file>         write somewhere else (default: the manifest's icon, else assets/icon.svg)
     --search <word>      list lucide icon names that contain the word, then exit
-  preview [folder]     Draw the market card and the detail page of this plugin, dark and light,
-                       in one HTML file
+  preview [folder]     One HTML page with the island page and collapsed item running on the
+                       sample in shots/sample.ts (clickable), and the market card and detail page
     --out <file>         where the page goes (default: build/preview.html)
     --theme <dark|light> --locale <zh-CN|en>
                          only this theme or language (default: both)
-    --png                also save each view as a PNG, in a headless Chrome or Edge
+    --png                also save each market view as a PNG, in a headless Chrome or Edge
     --open               open the page in the browser
+    --watch              serve the page on 127.0.0.1 and reload it when the plugin changes
+    --port <number>      the port for --watch (default: any free one)
   shots [folder]       Screenshot the island page and the collapsed item with the sample in
                        shots/sample.ts, in a headless Chrome or Edge, and compose a cover
     --out <folder>       where the images go (default: screenshots/)
@@ -88,7 +94,7 @@ const OPTIONS = {
   pack: { ...BUILD, out: { type: "string" }, sign: { type: "boolean" }, key: { type: "string" } },
   check: { ...BUILD, market: { type: "boolean" }, strict: { type: "boolean" }, json: { type: "boolean" } },
   icon: { glyph: { type: "string" }, color: { type: "string" }, out: { type: "string" }, search: { type: "string" } },
-  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" } },
+  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, port: { type: "string" } },
   shots: { out: { type: "string" }, sample: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, color: { type: "string" }, "no-cover": { type: "boolean" }, scale: { type: "string" } },
   review: {
     repo: { type: "string" },
@@ -189,6 +195,21 @@ const commands = {
   },
 
   async preview({ values, positionals }, io, out) {
+    if (values.watch) {
+      const port = values.port === undefined ? 0 : Number(values.port);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError("--port is a number from 0 to 65535");
+      const session = await servePreview(resolve(io.cwd, positionals[0] ?? "."), {
+        theme: values.theme,
+        locale: values.locale,
+        port,
+        onRebuild: (current) => out.out(`reloaded${current.warnings.length + current.listing.length ? ` with ${current.warnings.length + current.listing.length} warning(s)` : ""}`),
+        onError: (error) => out.error(error instanceof Error ? error.message : String(error)),
+      });
+      [...session.current.warnings, ...session.current.listing].forEach(out.warn);
+      out.out(`serving the preview at ${session.url}; it reloads when the plugin changes (Ctrl+C to stop)`);
+      if (values.open) openInBrowser(session.url);
+      return 0;
+    }
     const result = await preview(resolve(io.cwd, positionals[0] ?? "."), {
       out: values.out ? resolve(io.cwd, values.out) : undefined,
       theme: values.theme,
@@ -295,7 +316,7 @@ const commands = {
 
 export async function run(argv, io = {}) {
   const env = io.env ?? process.env;
-  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env };
+  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env, github: io.github };
   const out = createOutput(context, context.cwd);
   const [command = "help", ...rest] = argv;
   if (command === "help" || command === "--help" || command === "-h") {

@@ -1,6 +1,10 @@
+mod account;
 mod button;
 mod chats;
 mod gate;
+mod instances;
+mod main_window;
+mod monitor;
 mod reader;
 mod shell_hub;
 mod source;
@@ -8,16 +12,25 @@ mod source;
 #[cfg(test)]
 mod tests;
 
-use reader::{ChatReader, Flash, Listing, PlainReason};
+use main_window::{activate_existing_wechat, activate_process};
+use monitor::monitor;
+use reader::PlainReason;
 use serde::Serialize;
 use source::installed_executable;
 use std::{
-    path::Path,
     sync::{Arc, Mutex, OnceLock},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Manager};
+
+#[cfg(test)]
+use main_window::{existing_wechat_windows, preferred_window, WeChatWindow};
+#[cfg(test)]
+use reader::{ChatReader, Flash, Listing};
+#[cfg(test)]
+use std::time::Instant;
+#[cfg(test)]
 use windows::Win32::Foundation::HWND;
 
 #[allow(unused_imports)]
@@ -29,9 +42,8 @@ pub(crate) use shell_hub::{
 pub(crate) use source::{ReminderSignal, ShellMatcher};
 
 use crate::messages_plugin::{self, SourceWorker};
-use crate::plugin_kernel::worker::{Stop, Worker};
+use crate::plugin_kernel::worker::Worker;
 use crate::user_error::UserError;
-use crate::win32;
 
 const EVENT_NAME: &str = "wechat-reminder-changed";
 
@@ -51,6 +63,7 @@ pub struct ReminderSnapshot {
     expose_ui: bool,
     expose_status: Option<UserError>,
     hide_taskbar_button: bool,
+    accounts: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -61,6 +74,7 @@ pub struct ChatMessage {
     preview: String,
     unread: Option<u32>,
     at: u64,
+    account: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -69,6 +83,7 @@ pub struct ReminderItem {
     at: u64,
     message: Option<ChatMessage>,
     reason: Option<PlainReason>,
+    account: Option<String>,
 }
 
 const MAX_ITEMS: usize = 20;
@@ -87,6 +102,7 @@ impl Default for ReminderSnapshot {
             expose_ui: false,
             expose_status: None,
             hide_taskbar_button: false,
+            accounts: 0,
         }
     }
 }
@@ -134,6 +150,15 @@ impl ReminderState {
         true
     }
 
+    fn set_accounts(&mut self, accounts: usize) -> bool {
+        if self.snapshot.accounts == accounts {
+            return false;
+        }
+        self.snapshot.accounts = accounts;
+        self.snapshot.revision += 1;
+        true
+    }
+
     fn set_expose_status(&mut self, status: Option<UserError>) -> bool {
         if self.snapshot.expose_status == status {
             return false;
@@ -143,15 +168,21 @@ impl ReminderState {
         true
     }
 
-    fn apply(&mut self, generation: u64, signal: ReminderSignal, now: u64) -> bool {
+    fn apply(
+        &mut self,
+        generation: u64,
+        signal: ReminderSignal,
+        account: Option<&str>,
+        now: u64,
+    ) -> bool {
         if !self.snapshot.enabled || self.generation != generation {
             return false;
         }
         match signal {
-            ReminderSignal::Attention => return self.remind(generation, now, None),
+            ReminderSignal::Attention => return self.remind(generation, now, None, None),
             ReminderSignal::Activated => {
                 let acknowledged = std::mem::replace(&mut self.snapshot.pending, false);
-                let forgot = self.auto_clear && self.forget_before(now);
+                let forgot = self.auto_clear && self.forget_before(now, account);
                 if !acknowledged && !forgot {
                     return false;
                 }
@@ -172,21 +203,32 @@ impl ReminderState {
         true
     }
 
-    fn forget_before(&mut self, at: u64) -> bool {
+    fn forget_before(&mut self, at: u64, account: Option<&str>) -> bool {
         let before = self.snapshot.items.len();
-        self.snapshot.items.retain(|item| item.at > at);
+        self.snapshot.items.retain(|item| {
+            let other = account.is_some_and(|account| {
+                item.account.as_deref().is_some_and(|own| own != account)
+            });
+            item.at > at || other
+        });
         self.snapshot.items.len() != before
     }
 
-    fn forget_seen(&mut self, at: u64) -> bool {
-        if !self.snapshot.enabled || !self.auto_clear || !self.forget_before(at) {
+    fn forget_seen(&mut self, at: u64, account: Option<&str>) -> bool {
+        if !self.snapshot.enabled || !self.auto_clear || !self.forget_before(at, account) {
             return false;
         }
         self.snapshot.revision += 1;
         true
     }
 
-    fn remind(&mut self, generation: u64, now: u64, reason: Option<PlainReason>) -> bool {
+    fn remind(
+        &mut self,
+        generation: u64,
+        now: u64,
+        reason: Option<PlainReason>,
+        account: Option<String>,
+    ) -> bool {
         if !self.snapshot.enabled || self.generation != generation || self.snapshot.pending {
             return false;
         }
@@ -196,6 +238,7 @@ impl ReminderState {
             at: now,
             message: None,
             reason,
+            account,
         });
         self.snapshot.revision += 1;
         true
@@ -218,6 +261,7 @@ impl ReminderState {
             at: message.at,
             message: Some(message.clone()),
             reason: None,
+            account: message.account.clone(),
         });
         self.snapshot.message = Some(message);
         self.snapshot.revision += 1;
@@ -229,7 +273,8 @@ struct ReminderService {
     app: AppHandle,
     state: Mutex<ReminderState>,
     gate: Mutex<gate::Keeper>,
-    button: Mutex<button::Keeper>,
+    button: Mutex<button::Keepers>,
+    accounts: Mutex<Vec<instances::Running>>,
 }
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
@@ -243,7 +288,8 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         app: app.clone(),
         state: Mutex::new(ReminderState::default()),
         gate: Mutex::new(gate::Keeper::new(folder)),
-        button: Mutex::new(button::Keeper::default()),
+        button: Mutex::new(button::Keepers::default()),
+        accounts: Mutex::new(Vec::new()),
     });
     if SERVICE.set(service.clone()).is_err() {
         return Ok(());
@@ -380,42 +426,6 @@ pub(crate) fn shutdown() {
     }
 }
 
-fn keep_button(service: &ReminderService, executable: &Path) {
-    let on = service.state.lock().is_ok_and(|state| {
-        let snapshot = &state.snapshot;
-        snapshot.enabled && snapshot.expose_ui && snapshot.hide_taskbar_button
-    });
-    if let Ok(mut button) = service.button.lock() {
-        button.tick(on, || main_window(executable));
-    }
-}
-
-fn keep_gate(service: &ReminderService, executable: &Path) -> bool {
-    let on = service
-        .state
-        .lock()
-        .is_ok_and(|state| state.snapshot.enabled && state.snapshot.expose_ui);
-    let Ok(mut gate) = service.gate.lock() else {
-        return false;
-    };
-    let was_on = gate.is_on();
-    if !gate.tick(on, || main_window(executable)) {
-        return false;
-    }
-    let status = gate.status.clone();
-    let now_on = gate.is_on();
-    drop(gate);
-    let snapshot = service.state.lock().ok().and_then(|mut state| {
-        state
-            .set_expose_status(status)
-            .then(|| state.snapshot.clone())
-    });
-    if let Some(snapshot) = snapshot {
-        publish(service, snapshot);
-    }
-    now_on && !was_on
-}
-
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -436,273 +446,52 @@ fn update(service: &ReminderService, change: impl FnOnce(&mut ReminderState) -> 
     publish(service, snapshot);
 }
 
-fn signal(service: &ReminderService, generation: u64, event: ReminderSignal) {
-    update(service, |state| state.apply(generation, event, now_ms()));
-}
-
-fn look(executable: &Path) -> Listing {
-    let Some(window) = main_window(executable) else {
-        return Listing::Unreadable;
-    };
-    match chats::read(window) {
-        Some(rows) => Listing::Rows(rows),
-        None if !win32::window::is_visible(window) => Listing::Tray,
-        None => Listing::Unreadable,
+fn target_process(account: &str) -> Option<u32> {
+    let accounts = service().ok()?.accounts.lock().ok()?;
+    if accounts.len() < 2 {
+        return None;
     }
-}
-
-fn connection(service: &ReminderService, generation: u64, error: Option<UserError>) {
-    let snapshot = {
-        let Ok(mut state) = service.state.lock() else {
-            return;
-        };
-        if !state.snapshot.enabled || state.generation != generation {
-            return;
-        }
-        let status = if error.is_some() {
-            "error"
-        } else {
-            "listening"
-        };
-        if state.snapshot.status == status && state.snapshot.error == error {
-            return;
-        }
-        state.snapshot.status = status.into();
-        state.snapshot.error = error;
-        state.snapshot.revision += 1;
-        state.snapshot.clone()
-    };
-    publish(service, snapshot);
-}
-
-fn monitor(service: Arc<ReminderService>, stop: &Stop) {
-    loop {
-        let (enabled, generation) = match service.state.lock() {
-            Ok(state) => (state.snapshot.enabled, state.generation),
-            Err(_) => return,
-        };
-        if !enabled {
-            if stop.wait(Duration::from_secs(1)) {
-                return;
-            }
-            continue;
-        }
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let sink = events.clone();
-        let subscription = installed_executable()
-            .map_err(shell_hub::source_user_error)
-            .and_then(|executable| {
-                executable
-                    .canonicalize()
-                    .map_err(|error| UserError::new("wechat.verifyPath", "Could not verify the WeChat installation path.").detail(error))
-            })
-            .and_then(|executable| {
-                let matcher = ShellMatcher::exact_path(&executable.to_string_lossy());
-                shell_hub::subscribe_typed(matcher, move |event| {
-                    if let Ok(mut pending) = sink.lock() {
-                        pending.push(event);
-                    }
-                })
-                .map(|sub| (sub, executable))
-            });
-        match subscription {
-            Ok((_subscription, executable)) => {
-                connection(&service, generation, None);
-                let allowed = || service.state.lock().is_ok_and(|state| state.snapshot.expose_ui);
-                let mut reader = ChatReader::new(|| look(&executable), allowed());
-                loop {
-                    if !service
-                        .state
-                        .lock()
-                        .is_ok_and(|state| state.snapshot.enabled && state.generation == generation)
-                    {
-                        keep_gate(&service, &executable);
-                        keep_button(&service, &executable);
-                        break;
-                    }
-                    if keep_gate(&service, &executable) {
-                        reader.rebaseline();
-                    }
-                    keep_button(&service, &executable);
-                    reader.set_allowed(allowed());
-                    let batch = events
-                        .lock()
-                        .map(|mut pending| std::mem::take(&mut *pending))
-                        .unwrap_or_default();
-                    let now = Instant::now();
-                    for event in batch {
-                        match event {
-                            ReminderSignal::Attention => reader.flashed(now),
-                            ReminderSignal::ActivatedElsewhere => reader.activated(false, now),
-                            ReminderSignal::Activated => {
-                                reader.activated(true, now);
-                                signal(&service, generation, event);
-                            }
-                            _ => signal(&service, generation, event),
-                        }
-                    }
-                    match reader.tick(now) {
-                        Some(Flash::Plain(reason)) => update(&service, |state| {
-                            state.remind(generation, now_ms(), reason)
-                        }),
-                        Some(Flash::Messages(fresh)) => {
-                            let at = now_ms();
-                            for (index, chat) in fresh.into_iter().enumerate() {
-                                let message = ChatMessage {
-                                    chat: chat.key,
-                                    contact: chat.contact,
-                                    preview: chat.preview,
-                                    unread: chat.unread,
-                                    at: at + index as u64,
-                                };
-                                update(&service, |state| state.receive(generation, message));
-                            }
-                        }
-                        None => {}
-                    }
-                    if stop.wait(Duration::from_millis(50)) {
-                        return;
-                    }
-                }
-            }
-            Err(error) => {
-                connection(&service, generation, Some(error));
-                if stop.wait(Duration::from_secs(5)) {
-                    return;
-                }
-            }
-        }
-    }
+    accounts
+        .iter()
+        .find(|running| running.account == account)
+        .map(|running| running.process_id)
 }
 
 #[tauri::command]
-pub async fn open_wechat(chat: Option<String>) -> Result<(), UserError> {
+pub async fn open_wechat(chat: Option<String>, account: Option<String>) -> Result<(), UserError> {
     let asked_at = now_ms();
     tauri::async_runtime::spawn_blocking(move || {
         let executable = installed_executable().map_err(shell_hub::source_user_error)?;
-        if activate_existing_wechat(&executable)? {
-            if let Some(chat) = chat {
-                thread::sleep(Duration::from_millis(300));
-                let opened = main_window(&executable)
-                    .ok_or("no main window")
-                    .and_then(|window| chats::open(window, &chat));
-                if let Err(why) = opened {
-                    eprintln!(
-                        "WeChat reminders: could not open the chat ({why}); WeChat shows its last chat"
-                    );
-                }
+        let target = account.as_deref().and_then(target_process);
+        let window = match target {
+            Some(process_id) => Some(activate_process(&executable, process_id)?),
+            None if activate_existing_wechat(&executable)? => None,
+            None => {
+                return Err(UserError::new(
+                    "wechat.notRunning",
+                    "No running WeChat window was found; open and sign in to desktop WeChat first.",
+                ))
             }
-            if let Ok(service) = service() {
-                update(service, |state| state.forget_seen(asked_at));
+        };
+        if let Some(chat) = chat {
+            thread::sleep(Duration::from_millis(300));
+            let opened = window
+                .or_else(|| main_window::main_window(&executable))
+                .ok_or("no main window")
+                .and_then(|window| chats::open(window, &chat));
+            if let Err(why) = opened {
+                eprintln!(
+                    "WeChat reminders: could not open the chat ({why}); WeChat shows its last chat"
+                );
             }
-            return Ok(());
         }
-        Err(UserError::new(
-            "wechat.notRunning",
-            "No running WeChat window was found; open and sign in to desktop WeChat first.",
-        ))
+        if let Ok(service) = service() {
+            update(service, |state| state.forget_seen(asked_at, account.as_deref()));
+        }
+        Ok(())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
-}
-
-struct WeChatWindow {
-    handle: HWND,
-    started_at: u64,
-    main_sized: bool,
-    visible: bool,
-}
-
-struct WindowSearch {
-    executable: String,
-    found: Vec<WeChatWindow>,
-    running: bool,
-}
-
-fn preferred_window(windows: &[WeChatWindow]) -> Option<&WeChatWindow> {
-    windows
-        .iter()
-        .filter(|window| window.main_sized)
-        .min_by_key(|window| (!window.visible, window.started_at))
-}
-
-fn find_wechat_window(search: &mut WindowSearch, window: HWND) {
-    let process_id = win32::process::window_process_id(window);
-    let Some(path) = win32::process::image_path(process_id) else {
-        return;
-    };
-    if !path.eq_ignore_ascii_case(&search.executable) {
-        return;
-    }
-    let started_at = win32::process_times::start_time(process_id).unwrap_or(u64::MAX);
-    search.running = true;
-    let title = win32::window::window_text(window, 32);
-    if !["微信", "WeChat", "Weixin"].contains(&title.as_str()) {
-        return;
-    }
-    let main_sized = win32::window::normal_position(window).is_some_and(|position| {
-        position.right - position.left >= 500 && position.bottom - position.top >= 300
-    });
-    search.found.push(WeChatWindow {
-        handle: window,
-        started_at,
-        main_sized,
-        visible: win32::window::is_visible(window),
-    });
-}
-
-fn main_window(executable: &Path) -> Option<HWND> {
-    let search = existing_wechat_windows(executable).ok()?;
-    preferred_window(&search.found).map(|window| window.handle)
-}
-
-fn existing_wechat_windows(executable: &std::path::Path) -> Result<WindowSearch, UserError> {
-    let mut search = WindowSearch {
-        executable: executable.to_string_lossy().into_owned(),
-        found: Vec::new(),
-        running: false,
-    };
-    win32::window::for_each_top_level_window(|window| find_wechat_window(&mut search, window))
-        .map_err(|error| UserError::new("wechat.findWindow", "Could not look up running WeChat windows.").detail(error))?;
-    Ok(search)
-}
-
-fn activate_existing_wechat(executable: &std::path::Path) -> Result<bool, UserError> {
-    let search = existing_wechat_windows(executable)?;
-    if !search.running {
-        return Ok(false);
-    }
-    let original = preferred_window(&search.found).ok_or_else(|| {
-        UserError::new(
-            "wechat.noMainWindow",
-            "WeChat is running, but no main window was found; open and sign in to WeChat from the system tray first.",
-        )
-    })?;
-    let expected_process = win32::process::window_process_id(original.handle);
-    tauri_plugin_opener::open_url("weixin://", None::<&str>).map_err(|error| {
-        UserError::new(
-            "wechat.openProtocol",
-            "Could not bring WeChat back via its registered protocol; open WeChat from the system tray.",
-        )
-        .detail(error)
-    })?;
-    for _ in 0..40 {
-        thread::sleep(Duration::from_millis(50));
-        let current = existing_wechat_windows(executable)?;
-        if let Some(window) = preferred_window(&current.found) {
-            let process_id = win32::process::window_process_id(window.handle);
-            if process_id == expected_process
-                && window.visible
-                && !win32::window::is_minimized(window.handle)
-            {
-                return Ok(true);
-            }
-        }
-    }
-    Err(UserError::new(
-        "wechat.restoreFailed",
-        "WeChat did not restore its main window; double-click the WeChat icon in the system tray.",
-    ))
 }
 
 macro_rules! tauri_commands {

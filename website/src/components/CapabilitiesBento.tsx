@@ -1,199 +1,123 @@
-import type { MouseEvent } from "react";
-import {
-  Camera,
-  Mic,
-  CalendarDays,
-  CloudCog,
-  Palette,
-  Gauge,
-  ScanText,
-  Video,
-  Pin,
-  Lock,
-} from "lucide-react";
-import { JellyfishAvatar } from "./JellyfishAvatar";
-import { JELLY_STYLE_LIST, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
-import { sfx } from "../utils/sfx";
+import { Camera, Mic, CalendarDays, CloudCog, Lock } from "lucide-react";
+import type { Lang } from "../data/siteData";
 
 interface CapabilitiesBentoProps {
   lang: Lang;
-  liveMood: JellyMood;
-  jellyStyle: JellyStyle;
-  onChangeJellyStyle: (s: JellyStyle) => void;
 }
 
-function handleSpotlight(e: MouseEvent<HTMLDivElement>) {
-  const rect = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-  e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
-}
-
-export function CapabilitiesBento({
-  lang,
-  liveMood,
-  jellyStyle,
-  onChangeJellyStyle,
-}: CapabilitiesBentoProps) {
+export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
   const zh = lang === "zh";
 
   return (
-    <section id="capabilities" className="section">
+    <section id="capabilities" className="chapter">
       <div className="container">
-        <div className="section-header">
-          <div className="hud-tag">
-            <span className="hud-tag-dot" />
-            <span>FIG 03 // ORBITAL CAPABILITIES</span>
+        <div className="perf-hero-split">
+          <div className="perf-stat-anchor">
+            <span className="chapter-eyebrow">{zh ? "Rust & Tauri 2 原生底座" : "Rust & Tauri 2 Native"}</span>
+            <div className="perf-giant-num mono">
+              16<span>MB</span>
+            </div>
+            <p className="perf-giant-sub">
+              {zh
+                ? "收起闲置时，浮屿本体内存仅约 16 MB；AI Agent 列表每秒刷新仅占单核 0.1%。"
+                : "Around 16 MB idle memory at rest, with 0.1% single-core CPU for live agent updates."}
+            </p>
           </div>
-          <h2 className="section-title">
-            {zh ? "轻如微尘，全能如指挥舱" : "Featherweight Footprint. Full Command Deck."}
-          </h2>
-          <p className="section-sub">
-            {zh
-              ? "把平时需要七八个常驻软件才能搞定的高频工具，融进一座仅占 16 MB 内存的 Rust 原生岛屿。"
-              : "Replace a fleet of heavy background utilities with one Rust-powered orbital island consuming just 16 MB at idle."}
-          </p>
+
+          <div className="perf-bars-panel">
+            <div className="perf-bar-item">
+              <div className="perf-bar-head">
+                <strong>{zh ? "浮屿 Fuyu（Tauri 2 + Rust）" : "Fuyu (Tauri 2 + Rust)"}</strong>
+                <span className="mono">16 MB</span>
+              </div>
+              <div className="perf-track">
+                <i className="perf-fill-fuyu" style={{ width: "8%" }} />
+              </div>
+            </div>
+
+            <div className="perf-bar-item">
+              <div className="perf-bar-head dim">
+                <span>{zh ? "常见 Electron 桌面效率工具" : "Typical Electron desktop apps"}</span>
+                <span className="mono">280+ MB</span>
+              </div>
+              <div className="perf-track">
+                <i className="perf-fill-other" style={{ width: "92%" }} />
+              </div>
+            </div>
+
+            <div className="perf-mini-facts">
+              <div>
+                <strong className="mono">0.1%</strong>
+                <span>{zh ? "Agent 每秒刷新占核" : "Agent poll CPU"}</span>
+              </div>
+              <div>
+                <strong className="mono">100%</strong>
+                <span>{zh ? "默认本机存储" : "Local-first data"}</span>
+              </div>
+              <div>
+                <strong className="mono">DPI</strong>
+                <span>{zh ? "像素水母整像素对齐" : "Pixel-perfect DPI"}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="bento-grid">
-          <div className="bento-card bento-span-2 bento-capture-card glass-panel" onMouseMove={handleSpotlight}>
-            <div>
-              <div className="bento-head">
-                <span className="bento-icon"><Camera size={18} /></span>
-                <span className="mono bento-code">CAPTURE // 09</span>
-              </div>
-              <h3>{zh ? "截图、录屏、OCR 与屏幕贴图" : "Screenshot, MP4/GIF Record, OCR & Pin"}</h3>
-              <p>
-                {zh
-                  ? "区域 / 整窗透明阴影 / 长截图 / 延时截图一气呵成。框选后直接标注、离线 OCR 识字、大模型翻译，或一键钉在桌面上对照参考；同步支持流畅 MP4 与 GIF 录屏。"
-                  : "Region, transparent-shadow window, scrolling & delayed captures. Annotate, run OCR, translate on the spot, pin directly to screen, or record crisp MP4 & GIF clips."}
-              </p>
-              <div className="bento-tag-row mono">
-                <span><ScanText size={12} /> {zh ? "本地 OCR" : "Instant OCR"}</span>
-                <span><Pin size={12} /> {zh ? "透明阴影贴图" : "Window Pin"}</span>
-                <span><Video size={12} /> MP4 / GIF</span>
-              </div>
-            </div>
-
-            <div className="bento-micro-pin" aria-hidden="true">
-              <div className="micro-pin-bar mono">
-                <span>PIN · 1280×720</span>
-                <b>OCR 99.4%</b>
-              </div>
-              <div className="micro-pin-body mono">
-                <span className="micro-scan-beam" />
-                <code>SELECT * FROM islands</code>
-                <code>WHERE ram_mb &lt;= 16;</code>
-              </div>
+        <div className="arch-2x2-grid">
+          <div className="arch-cell">
+            <div className="arch-cell-ico"><Camera size={18} /></div>
+            <h3>{zh ? "截图、录屏、OCR 与屏幕贴图" : "Screenshot, Record, OCR & Pin"}</h3>
+            <p>
+              {zh
+                ? "区域、整窗透明阴影、长截图与延时截图一气呵成。框选后直接标注、本地 OCR 识字、翻译或钉在桌面，同步支持 MP4 与 GIF 录屏。"
+                : "Region, transparent-shadow window, scrolling & delayed captures with instant OCR, annotations, screen pinning, and MP4 / GIF recording."}
+            </p>
+            <div className="arch-micro-visual mono">
+              <span>PIN · 1280×720</span>
+              <em>OCR 99.4%</em>
             </div>
           </div>
 
-          <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
-            <div className="bento-head">
-              <span className="bento-icon bento-icon-mint"><Gauge size={18} /></span>
-              <span className="mono bento-code">BENCHMARK</span>
-            </div>
-            <h3>{zh ? "16 MB 原生轻盈" : "16 MB Rust Native"}</h3>
+          <div className="arch-cell">
+            <div className="arch-cell-ico"><Mic size={18} /></div>
+            <h3>{zh ? "离线语音速记与专注计时" : "Offline Voice Input & Focus"}</h3>
             <p>
               {zh
-                ? "基于 Tauri 2 与系统原生 WebView 构建，收起闲置时本体仅约 16 MB，Agent 列表每秒刷新仅占单核 0.1%。"
-                : "Built on Tauri 2 & Rust. Idle memory sits around 16 MB with 0.1% single-core agent refresh."}
+                ? "按下快捷键纯本地离线识别，不上传云端。一句话直接存为待办或追加进每日笔记，配合番茄专注与护眼久坐提醒。"
+                : "100% local speech recognition at a hotkey — turn spoken thoughts straight into todos or daily notes with built-in timers."}
             </p>
-            <div className="bench-bars mono">
-              <div className="bench-row">
-                <span>Fuyu</span>
-                <div className="bench-track"><i className="bench-fuyu" style={{ width: "10%" }} /></div>
-                <b>16 MB</b>
-              </div>
-              <div className="bench-row">
-                <span>Electron</span>
-                <div className="bench-track"><i className="bench-other" style={{ width: "92%" }} /></div>
-                <b>280 MB</b>
-              </div>
-            </div>
-          </div>
-
-          <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
-            <div className="bento-head">
-              <span className="bento-icon"><Mic size={18} /></span>
-              <span className="mono bento-code">VOICE // LOCAL</span>
-            </div>
-            <h3>{zh ? "离线语音速记与计时" : "Offline Voice Input & Timers"}</h3>
-            <p>
-              {zh
-                ? "按下快捷键即刻本地离线语音识别，不上传云端；一句话直接存为待办或追加到每日笔记。"
-                : "Hit a hotkey for 100% local speech recognition. Turn thoughts into todos or daily notes instantly."}
-            </p>
-            <div className="micro-voice-box mono">
+            <div className="arch-micro-visual mono">
               <span className="nav-island-eq"><i /><i /><i /><i /><i /></span>
-              <span>{zh ? "“明早十点过一下发版清单” → 已存待办" : '"Review release list at 10am" → Saved'}</span>
+              <span>{zh ? "“明早十点过发版清单” → 已存待办" : '"Review release list at 10am" → Saved'}</span>
             </div>
           </div>
 
-          <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
-            <div className="bento-head">
-              <span className="bento-icon"><CalendarDays size={18} /></span>
-              <span className="mono bento-code">SCHEDULE</span>
-            </div>
+          <div className="arch-cell">
+            <div className="arch-cell-ico"><CalendarDays size={18} /></div>
             <h3>{zh ? "农历月历与会议倒计时" : "Calendar & Meeting Countdown"}</h3>
             <p>
               {zh
-                ? "一眼查看今明日程、农历与法定节假日；会议即将开始时，岛屿自动切换倒计时并一键入会。"
-                : "Today & tomorrow agenda with lunar dates and holidays. Meetings morph into a live countdown pill."}
+                ? "今明日程、农历与法定节假日一目了然。会议临近时，顶部小岛自动切出倒计时胶囊，点一下即可入会。"
+                : "Today & tomorrow agenda with lunar dates and holidays. Meetings surface as a calm countdown pill with one-click join."}
             </p>
-            <div className="micro-cal-pill mono">
-              <i />
-              <span>T-04:18</span>
-              <b>{zh ? "302 评审会 · 一键入会" : "Review · Join"}</b>
+            <div className="arch-micro-visual mono">
+              <span className="dot-mint" />
+              <span>T-04:18 · {zh ? "302 评审会" : "Design Review"}</span>
+              <em>{zh ? "一键入会" : "Join"}</em>
             </div>
           </div>
 
-          <div className="bento-card glass-panel" onMouseMove={handleSpotlight}>
-            <div className="bento-head">
-              <span className="bento-icon bento-icon-mint"><CloudCog size={18} /></span>
-              <span className="mono bento-code">E2EE SYNC</span>
-            </div>
-            <h3>{zh ? "端到端加密跨设备同步" : "Encrypted Multi-Device Sync"}</h3>
+          <div className="arch-cell">
+            <div className="arch-cell-ico"><CloudCog size={18} /></div>
+            <h3>{zh ? "端到端加密跨设备同步" : "End-to-End Encrypted Sync"}</h3>
             <p>
               {zh
-                ? "通过 WebDAV 或共享文件夹同步待办、笔记与配置，全程端到端加密，不绑定中心化账号。"
-                : "Sync settings, todos and notes via WebDAV or shared folders with end-to-end encryption."}
+                ? "通过 WebDAV 或共享文件夹同步多台电脑上的待办、笔记、主题与配置，全程端到端加密，不绑定中心化账号。"
+                : "Keep todos, notes, themes and settings synced across devices over WebDAV or shared folders with full E2EE."}
             </p>
-            <div className="micro-sync-flow mono">
+            <div className="arch-micro-visual mono">
               <span>macOS</span>
-              <b><Lock size={11} /> AES-GCM</b>
-              <span>Win 11</span>
-            </div>
-          </div>
-
-          <div className="bento-card bento-span-3 glass-panel bento-theme-card" onMouseMove={handleSpotlight}>
-            <div className="bento-theme-left">
-              <div className="bento-head">
-                <span className="bento-icon"><Palette size={18} /></span>
-                <span className="mono bento-code">PERSONALIZATION · CLICK TO APPLY</span>
-              </div>
-              <h3>{zh ? "主题市场 × 七种水母画风（点击即刻切换全站水母）" : "Theme Market × 7 Live Jellyfish Styles (Click to Apply)"}</h3>
-              <p>
-                {zh
-                  ? "支持矢量与六种物理像素对齐的像素水母画风，随主题预设与 macOS 菜单栏同步生效。"
-                  : "Vector plus 6 crisp DPI-aligned pixel jellyfish styles that sync with themes and the macOS menu bar."}
-              </p>
-            </div>
-            <div className="bento-jelly-gallery">
-              {JELLY_STYLE_LIST.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  className={`jelly-gallery-tile ${jellyStyle === st.id ? "active" : ""}`}
-                  onClick={() => {
-                    sfx.click();
-                    onChangeJellyStyle(st.id);
-                  }}
-                >
-                  <JellyfishAvatar mood={liveMood} styleMode={st.id} size={36} trackCursor={false} />
-                  <strong>{zh ? st.labelZh : st.labelEn}</strong>
-                  <span className="mono">{st.grid}</span>
-                </button>
-              ))}
+              <em><Lock size={11} /> AES-GCM</em>
+              <span>Windows 11</span>
             </div>
           </div>
         </div>

@@ -1,3 +1,5 @@
+#[cfg_attr(not(windows), path = "card_layer_unsupported.rs")]
+mod card_layer;
 pub(crate) mod overlay;
 
 use std::{thread, time::Duration};

@@ -1,3 +1,4 @@
+export { ACTIVATION_KINDS, SCHEDULE_LIMIT_MINUTES, activationOf, parseActivation } from "./activation.mjs";
 export * from "./manifest.mjs";
 export * from "./names.mjs";
 export * from "./package.mjs";

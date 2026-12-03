@@ -191,7 +191,7 @@
   white-space: nowrap;
 }
 
-.agent-session--completed:not(.agent-session--unseen) .agent-v__title,
+.agent-session--completed:not(.agent-session--unseen, .agent-v--light-working) .agent-v__title,
 .agent-session--failed:not(.agent-session--unseen) .agent-v__title {
   color: var(--text-2);
   font-weight: 450;
@@ -358,6 +358,25 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.agent-session__background {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  color: var(--mint-text, var(--color-light-working));
+  background: color-mix(in srgb, var(--color-light-working) 12%, transparent);
+  border-radius: var(--radius-pill);
+  line-height: 17px;
+}
+
+.agent-session__background-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-light-working);
 }
 
 .agent-focused__section {

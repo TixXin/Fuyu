@@ -237,6 +237,14 @@ pub(crate) fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static 
     (old.todos != new.todos || old.scheduled != new.scheduled || old.active_todo_id != new.active_todo_id).then_some("update")
 }
 
+pub(crate) fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
+    new.todos
+        .iter()
+        .filter(|todo| todo.completed && old.todos.iter().any(|before| before.id == todo.id && !before.completed))
+        .map(|todo| todo.id.clone())
+        .collect()
+}
+
 pub(crate) fn new_todo_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| format!("Could not make a todo id: {error}"))?;

@@ -6,18 +6,21 @@ fn visible_main_is_preferred_and_login_windows_are_not_restored() {
     let windows = [
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 1,
             main_sized: true,
             visible: false,
         },
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 2,
             main_sized: false,
             visible: true,
         },
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 3,
             main_sized: true,
             visible: true,
@@ -58,12 +61,12 @@ fn repeated_flashes_create_one_reminder_and_activation_acknowledges_it() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
     let generation = state.generation;
-    assert!(state.apply(generation, ReminderSignal::Attention, 1000));
-    assert!(!state.apply(generation, ReminderSignal::Attention, 2000));
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 1000));
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 2000));
     assert_eq!(state.snapshot.last_attention_at, Some(1000));
-    assert!(state.apply(generation, ReminderSignal::Activated, 3000));
+    assert!(state.apply(generation, ReminderSignal::Activated, None, 3000));
     assert!(!state.snapshot.pending);
-    assert!(state.apply(generation, ReminderSignal::Attention, 4000));
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 4000));
 }
 
 #[test]
@@ -71,11 +74,11 @@ fn clearing_the_list_also_ends_the_pending_reminder() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
     let generation = state.generation;
-    assert!(state.apply(generation, ReminderSignal::Attention, 1000));
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 1000));
     assert!(state.clear());
     assert!(!state.snapshot.pending && state.snapshot.items.is_empty());
     assert!(!state.clear(), "clearing twice changes nothing");
-    assert!(state.apply(generation, ReminderSignal::Attention, 2000), "the next flash is news again");
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 2000), "the next flash is news again");
 }
 
 #[test]
@@ -83,13 +86,13 @@ fn disabling_clears_pending_state_and_rejects_old_listener_events() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
     let old = state.generation;
-    state.apply(old, ReminderSignal::Attention, 1000);
+    state.apply(old, ReminderSignal::Attention, None, 1000);
     state.set_enabled(false);
     assert!(!state.snapshot.pending);
-    assert!(!state.apply(old, ReminderSignal::Attention, 2000));
+    assert!(!state.apply(old, ReminderSignal::Attention, None, 2000));
     state.set_enabled(true);
-    assert!(!state.apply(old, ReminderSignal::Attention, 3000));
-    assert!(state.apply(state.generation, ReminderSignal::Attention, 4000));
+    assert!(!state.apply(old, ReminderSignal::Attention, None, 3000));
+    assert!(state.apply(state.generation, ReminderSignal::Attention, None, 4000));
 }
 
 #[test]
@@ -103,21 +106,22 @@ fn activating_wechat_forgets_only_what_arrived_before_it_when_auto_clear_is_on()
         preview: "hi".into(),
         unread: None,
         at,
+        account: None,
     };
     assert!(state.receive(generation, message("a", 1000)));
-    assert!(state.apply(generation, ReminderSignal::Activated, 2000));
+    assert!(state.apply(generation, ReminderSignal::Activated, None, 2000));
     assert_eq!(state.snapshot.items.len(), 1, "nothing is forgotten while auto clear is off");
     state.auto_clear = true;
     assert!(state.receive(generation, message("b", 3000)));
-    assert!(state.apply(generation, ReminderSignal::Activated, 2500));
+    assert!(state.apply(generation, ReminderSignal::Activated, None, 2500));
     let left: Vec<_> = state.snapshot.items.iter().map(|item| item.at).collect();
     assert_eq!(left, [3000], "a message that arrived after the activation stays");
-    assert!(!state.apply(generation, ReminderSignal::ActivatedElsewhere, 4000));
+    assert!(!state.apply(generation, ReminderSignal::ActivatedElsewhere, None, 4000));
     assert_eq!(state.snapshot.items.len(), 1, "another app coming forward is not a sign of reading");
-    assert!(!state.forget_seen(2999));
-    assert!(state.forget_seen(3000));
+    assert!(!state.forget_seen(2999, None));
+    assert!(state.forget_seen(3000, None));
     assert!(state.snapshot.items.is_empty());
-    assert!(!state.forget_seen(5000));
+    assert!(!state.forget_seen(5000, None));
 }
 
 #[test]
@@ -125,8 +129,8 @@ fn redraws_and_window_creation_are_not_messages() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
     let generation = state.generation;
-    assert!(!state.apply(generation, ReminderSignal::Redraw, 1000));
-    assert!(!state.apply(generation, ReminderSignal::WindowCreated, 2000));
+    assert!(!state.apply(generation, ReminderSignal::Redraw, None, 1000));
+    assert!(!state.apply(generation, ReminderSignal::WindowCreated, None, 2000));
     assert!(!state.snapshot.pending);
 }
 
@@ -135,12 +139,14 @@ fn opening_wechat_prefers_main_window_over_an_older_login_window() {
     let windows = [
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 10,
             main_sized: false,
             visible: true,
         },
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 20,
             main_sized: true,
             visible: true,
@@ -154,12 +160,14 @@ fn opening_wechat_reuses_the_older_main_window_instead_of_a_new_instance() {
     let windows = [
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 20,
             main_sized: true,
             visible: true,
         },
         WeChatWindow {
             handle: HWND::default(),
+            process_id: 0,
             started_at: 10,
             main_sized: true,
             visible: true,
@@ -190,6 +198,7 @@ fn every_message_read_from_the_list_is_published_while_the_reminder_is_pending()
         preview: "hi".into(),
         unread: Some(1),
         at,
+        account: None,
     };
     assert!(state.receive(generation, message("a", 1000)));
     assert!(state.receive(generation, message("b", 1001)));
@@ -212,12 +221,13 @@ fn the_list_keeps_each_message_and_one_row_per_plain_reminder() {
         preview: "hi".into(),
         unread: None,
         at,
+        account: None,
     };
-    assert!(state.remind(generation, 1000, Some(PlainReason::Tray)));
-    assert!(!state.remind(generation, 2000, Some(PlainReason::Tray)));
+    assert!(state.remind(generation, 1000, Some(PlainReason::Tray), None));
+    assert!(!state.remind(generation, 2000, Some(PlainReason::Tray), None));
     assert!(state.receive(generation, message("a", 3000)));
-    assert!(state.apply(generation, ReminderSignal::Activated, 4000));
-    assert!(state.apply(generation, ReminderSignal::Attention, 5000));
+    assert!(state.apply(generation, ReminderSignal::Activated, None, 4000));
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 5000));
     let rows: Vec<_> = state
         .snapshot
         .items
@@ -413,4 +423,183 @@ fn a_chat_row_is_clicked_only_after_two_matching_sightings() {
     assert_eq!(Sighting::Unreadable.reason(), "the chat list is not readable");
     assert_eq!(Sighting::Missing.reason(), "the chat is not in the list");
     assert_eq!(Sighting::OutOfView.reason(), "the chat is scrolled out of view");
+}
+
+fn running(process_id: u32, account: &str) -> instances::Running {
+    instances::Running {
+        process_id,
+        account: account.into(),
+    }
+}
+
+type ReadLog = std::rc::Rc<std::cell::RefCell<Vec<u32>>>;
+
+fn two_wechats() -> (instances::Instances<impl FnMut(u32) -> instances::Look>, ReadLog) {
+    use std::{cell::RefCell, rc::Rc};
+    let reads = Rc::new(RefCell::new(Vec::new()));
+    let log = reads.clone();
+    let mut instances = instances::Instances::new(
+        move |process_id| {
+            let log = log.clone();
+            Box::new(move || {
+                log.borrow_mut().push(process_id);
+                Listing::Rows(vec![chat(&format!("c{process_id}"), "hi", 0)])
+            }) as instances::Look
+        },
+        true,
+    );
+    assert!(instances.sync(&[running(7, "甲"), running(9, "乙")]));
+    reads.borrow_mut().clear();
+    (instances, reads)
+}
+
+#[test]
+fn a_flash_reads_only_the_wechat_whose_window_flashed() {
+    let (mut instances, reads) = two_wechats();
+    let start = Instant::now();
+    assert_eq!(instances.signal(ReminderSignal::Attention, 9, start), None);
+    let later = start + Duration::from_secs(5);
+    let outcome: Vec<_> = (0..3).flat_map(|step| instances.tick(later + Duration::from_secs(step))).collect();
+    assert!(outcome.iter().all(|(account, _)| account.as_deref() == Some("乙")));
+    assert!(!outcome.is_empty());
+    assert!(reads.borrow().iter().all(|process_id| *process_id == 9));
+}
+
+#[test]
+fn a_flash_from_an_unknown_window_reads_every_wechat() {
+    let (mut instances, reads) = two_wechats();
+    let start = Instant::now();
+    instances.signal(ReminderSignal::Attention, 0, start);
+    let later = start + Duration::from_secs(5);
+    let accounts: Vec<_> = (0..3)
+        .flat_map(|step| instances.tick(later + Duration::from_secs(step)))
+        .filter_map(|(account, _)| account)
+        .collect();
+    assert!(accounts.contains(&"甲".to_string()) && accounts.contains(&"乙".to_string()));
+    assert!(reads.borrow().contains(&7) && reads.borrow().contains(&9));
+}
+
+#[test]
+fn activating_one_wechat_names_its_account_and_a_closed_wechat_is_dropped() {
+    let (mut instances, _) = two_wechats();
+    let now = Instant::now();
+    assert_eq!(instances.signal(ReminderSignal::Activated, 7, now), Some("甲".into()));
+    assert_eq!(instances.signal(ReminderSignal::Activated, 42, now), None);
+    assert!(instances.sync(&[running(9, "乙")]));
+    assert!(!instances.knows(7) && instances.knows(9));
+    assert!(!instances.sync(&[running(9, "乙")]), "nothing changed");
+    assert!(instances.sync(&[]));
+    instances.signal(ReminderSignal::Attention, 9, now);
+    assert_eq!(
+        instances.tick(now),
+        vec![(None, Flash::Plain(Some(PlainReason::Unreadable)))],
+        "with no WeChat window found a flash still reminds, as before"
+    );
+}
+
+#[test]
+fn accounts_are_named_by_nickname_or_start_order_and_same_names_are_told_apart() {
+    let labels = |names: &[Option<&str>]| -> Vec<String> {
+        let names: Vec<Option<String>> = names.iter().map(|name| name.map(str::to_string)).collect();
+        let processes: Vec<u32> = (1..=names.len() as u32).collect();
+        account::labels(&processes, &names)
+            .into_iter()
+            .map(|running| running.account)
+            .collect()
+    };
+    assert_eq!(labels(&[Some("小林")]), ["小林"]);
+    assert_eq!(labels(&[Some("小林"), None]), ["小林", "#2"]);
+    assert_eq!(labels(&[Some("阿明"), Some("阿明")]), ["阿明 #1", "阿明 #2"]);
+    let mut names = account::Names::default();
+    let start = Instant::now();
+    let reads = std::cell::Cell::new(0);
+    let read = |process_id: u32| {
+        reads.set(reads.get() + 1);
+        (process_id == 5).then(|| "大号".to_string())
+    };
+    let first = names.label(&[5, 6], start, read);
+    assert_eq!(first, vec![running(5, "大号"), running(6, "#2")]);
+    names.label(&[5, 6], start + Duration::from_secs(1), read);
+    assert_eq!(reads.get(), 2, "an unreadable name is not asked again right away");
+    names.label(&[6], start + Duration::from_secs(11), read);
+    assert_eq!(reads.get(), 3);
+}
+
+#[test]
+fn every_wechat_process_contributes_its_main_window_in_start_order() {
+    let window = |process_id, started_at, main_sized, visible| WeChatWindow {
+        handle: HWND(process_id as usize as *mut _),
+        process_id,
+        started_at,
+        main_sized,
+        visible,
+    };
+    let found = main_window::per_process(&[
+        window(30, 300, true, true),
+        window(10, 100, false, true),
+        window(20, 200, true, false),
+        window(10, 100, true, true),
+    ]);
+    let processes: Vec<u32> = found.iter().map(|(process_id, _)| *process_id).collect();
+    assert_eq!(processes, [10, 20, 30]);
+    assert!(main_window::per_process(&[window(40, 1, false, true)]).is_empty());
+}
+
+#[test]
+fn the_gate_marker_keeps_a_list_and_still_reads_the_old_single_pid() {
+    use serde_json::json;
+    assert_eq!(gate::read_marker(&json!({ "pid": 12, "address": 4096 })), [(12, 4096)]);
+    let entries = [(12, 4096), (34, 8192)];
+    assert_eq!(gate::read_marker(&gate::marker_value(&entries)), entries);
+    assert!(gate::read_marker(&json!({})).is_empty());
+    assert!(gate::read_marker(&json!({ "gates": [{ "pid": 1 }] })).is_empty());
+}
+
+#[test]
+fn one_wechat_that_cannot_be_exposed_shows_its_error_over_the_others() {
+    let on = || UserError::new("wechat.exposeOn", "on");
+    let broken = UserError::new("wechat.exposeNoDll", "no dll");
+    assert_eq!(gate::worst_status(vec![on(), on()]).map(|status| status.code().to_string()), Some("wechat.exposeOn".into()));
+    assert_eq!(gate::worst_status(vec![on(), broken.clone()]), Some(broken));
+    assert_eq!(gate::worst_status(Vec::new()), None);
+}
+
+#[test]
+fn another_wechat_in_front_does_not_hide_a_flash() {
+    use source::Owners;
+    let path = Some(r"C:\Tencent\Weixin\Weixin.exe");
+    let same = Owners { target: 7, foreground: 7 };
+    let other = Owners { target: 7, foreground: 9 };
+    assert_eq!(shell_hub::scoped_foreground(true, path, same), path);
+    assert_eq!(shell_hub::scoped_foreground(true, path, other), None);
+    assert_eq!(shell_hub::scoped_foreground(false, path, other), path, "other sources keep matching by path");
+}
+
+#[test]
+fn reading_one_wechat_clears_only_its_own_reminders() {
+    let mut state = ReminderState::default();
+    state.set_enabled(true);
+    state.auto_clear = true;
+    let generation = state.generation;
+    let message = |chat: &str, at, account: Option<&str>| ChatMessage {
+        chat: chat.into(),
+        contact: "同名群".into(),
+        preview: "hi".into(),
+        unread: Some(1),
+        at,
+        account: account.map(str::to_string),
+    };
+    assert!(state.receive(generation, message("g", 1000, Some("甲"))));
+    assert!(state.receive(generation, message("g", 1001, Some("乙"))));
+    assert!(state.receive(generation, message("old", 900, None)));
+    assert!(state.apply(generation, ReminderSignal::Activated, Some("甲"), 2000));
+    let left: Vec<_> = state.snapshot.items.iter().map(|item| item.account.as_deref()).collect();
+    assert_eq!(left, [Some("乙")], "a reminder from before accounts were known goes with any WeChat");
+    assert!(state.set_accounts(2));
+    assert!(!state.set_accounts(2));
+    let shown = serde_json::to_value(&state.snapshot).unwrap();
+    assert_eq!(shown["accounts"], 2);
+    assert_eq!(shown["items"][0]["message"]["account"], "乙");
+    assert!(state.forget_seen(3000, None));
+    assert!(state.snapshot.items.is_empty());
 }

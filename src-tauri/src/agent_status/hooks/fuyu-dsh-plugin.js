@@ -1,5 +1,5 @@
 import { request as httpRequest } from "node:http";
-import { readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const FUYU_DIR = "__FUYU_DIR__";
@@ -7,6 +7,7 @@ const RUNNING_FILE = join(FUYU_DIR, "agent-dsh-running.flag");
 const HOLD_FILE = join(FUYU_DIR, "agent-dsh-running-hold.flag");
 const STATUS_FILE = join(FUYU_DIR, "agent-status.json");
 const CONFIG_FILE = join(FUYU_DIR, "agent-approval.json");
+const NOTES_DIR = join(FUYU_DIR, "agent-notifications");
 const ROUTE = "/dsh/permission";
 const WAIT_MS = 140000;
 const MIN_VISIBLE_MS = 800;
@@ -67,6 +68,25 @@ async function markFinished(phase) {
     state.dsh = { phase, updatedAt: now };
     state.updatedAt = now;
     await writeAtomic(STATUS_FILE, JSON.stringify(state, null, 2));
+  } catch {}
+}
+
+function questionFile(key) {
+  return join(NOTES_DIR, `dsh-question-${key.replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
+}
+
+function asksApproval(req) {
+  return Array.isArray(req?.questions) && req.questions.some((question) => question?.intent?.kind === "approval");
+}
+
+async function noteQuestion(file, sessionId, approval) {
+  try {
+    if (!(await fuyuDirExists())) return;
+    await mkdir(NOTES_DIR, { recursive: true });
+    const waiting = approval
+      ? { hook_event_name: "PermissionRequest" }
+      : { hook_event_name: "Notification", notification_type: "ask_user_question" };
+    await writeFile(file, JSON.stringify({ ...waiting, session_id: sessionId }), "utf8");
   } catch {}
 }
 
@@ -181,8 +201,22 @@ export function apply(ctx) {
   }
   const lifetime = new AbortController();
   const open = new Map();
+  const questions = new Map();
   const recentCalls = new Map();
   let seq = 0;
+
+  const closeQuestion = (key) => {
+    const entry = questions.get(key);
+    if (!entry) return;
+    questions.delete(key);
+    void entry.written.then(() => rm(entry.file, { force: true })).catch(() => {});
+  };
+
+  const closeQuestions = (sessionId) => {
+    for (const [key, entry] of questions) {
+      if (!sessionId || entry.sessionId === sessionId) closeQuestion(key);
+    }
+  };
 
   const settle = (key) => {
     const entry = open.get(key);
@@ -221,6 +255,7 @@ export function apply(ctx) {
       }
       if (type === "turn/end") {
         settleSession(sessionIdOf(session, null));
+        closeQuestions(sessionIdOf(session, null));
         const rawReason = event?.data?.reason;
         const kind = text(rawReason && typeof rawReason === "object" ? rawReason.kind : rawReason, 80).toLowerCase();
         void markFinished(kind === "error" ? "failed" : "completed");
@@ -232,7 +267,29 @@ export function apply(ctx) {
     "session/disposed",
     safely((session) => {
       settleSession(sessionIdOf(session, null));
+      closeQuestions(sessionIdOf(session, null));
     }),
+  );
+
+  ctx.on(
+    "user-questions/request",
+    async (req, next) => {
+      if (lifetime.signal.aborted || req?.signal?.aborted) return next();
+      const sessionId = sessionIdOf(req?.agent?.session, req?.agent);
+      const key = `${text(req?.wait?.callId, 200) || "ask"}-${++seq}`;
+      const file = questionFile(key);
+      questions.set(key, { sessionId, file, written: noteQuestion(file, sessionId, asksApproval(req)) });
+      const onAbort = () => closeQuestion(key);
+      const signal = req?.signal && typeof req.signal.addEventListener === "function" ? req.signal : null;
+      signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        return await next();
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
+        closeQuestion(key);
+      }
+    },
+    { prepend: true },
   );
 
   ctx.inject(["approval"], (approvalCtx) => {
@@ -293,6 +350,7 @@ export function apply(ctx) {
   ctx.effect(() => () => {
     lifetime.abort();
     for (const key of [...open.keys()]) settle(key);
+    closeQuestions(null);
     recentCalls.clear();
   }, "fuyu-island disposal");
 }

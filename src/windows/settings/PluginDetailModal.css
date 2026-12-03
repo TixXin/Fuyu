@@ -98,3 +98,12 @@
 @media (prefers-reduced-motion: reduce) {
   .plugin-dialog { animation: none; }
 }
+
+.plugin-access-record { display: grid; gap: 8px; margin-top: 14px; }
+.plugin-access { display: grid; gap: 12px; padding: 12px 14px; }
+.plugin-access__group { display: grid; gap: 6px; min-width: 0; }
+.plugin-access__kind { color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.plugin-access__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.plugin-access__entry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.plugin-access__name { overflow-wrap: anywhere; color: var(--text-1); font-size: 12px; }
+.plugin-access__meta, .plugin-access__off { color: var(--text-3); font-size: 11.5px; }

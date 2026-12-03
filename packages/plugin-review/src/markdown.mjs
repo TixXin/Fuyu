@@ -14,6 +14,7 @@ const CHECK_TITLES = {
   obfuscation: "混淆迹象",
   files: "文件",
   size: "改动量",
+  dryRun: "试运行",
 };
 const MAX_FINDINGS = 80;
 
@@ -64,7 +65,14 @@ export function renderMarkdown(report) {
   out.push(`| 提供 / 替换的服务 | ${list(summary.manifest.provides)} / ${list(summary.manifest.replaces)} |`);
   out.push(`| 实验接口 | ${list(summary.manifest.experimental)} |`);
   out.push(`| 改动 | 新增 ${summary.files.added.length}、修改 ${summary.files.changed.length}、删除 ${summary.files.removed.length} 个文件，+${summary.lines.added} / -${summary.lines.removed} 行（超过 ${summary.lines.threshold} 行算黄档） |`);
-  out.push(`| 构建产物 | ${summary.built ? "已一起检查" : "没有提供"} |`, "");
+  out.push(`| 构建产物 | ${summary.built ? "已一起检查" : "没有提供"} |`);
+  const run = summary.dryRun;
+  if (run) {
+    const changed = run.compared ? "新出现" : "访问了";
+    const picked = run.compared ? run.added : run.used;
+    out.push(`| 试运行 | ${code(run.state)}${run.lazy ? "（按需启动，试运行时唤醒）" : ""}，apply ${run.applyMs === null ? "—" : `${run.applyMs} ms`}；${changed}：地址 ${list(picked.network)}，文件 ${list(picked.files)}，程序 ${list(picked.programs)}；调过的服务 ${list(run.used.services)} |`);
+  }
+  out.push("");
 
   const visible = report.findings.filter((f) => f.tier !== "info");
   if (!visible.length) {

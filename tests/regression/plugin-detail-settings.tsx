@@ -8,6 +8,8 @@ import "../../src/styles/base.css";
 import "../../src/windows/settings/SettingsWindow.css";
 import "../../src/windows/settings/PluginPage.css";
 import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../src/i18n";
+import type { AccessReader } from "../../src/windows/settings/PluginAccessRecord";
+import { normalizeAccess } from "../../src/windows/settings/pluginAccess";
 import type { InstalledEntry } from "../../src/windows/settings/pluginEntries";
 import type { PluginDetailTab } from "../../src/windows/settings/pluginPageHandoff";
 import type { PluginStatus } from "../../src/windows/settings/usePluginHostStatus";
@@ -30,6 +32,25 @@ const { windowSlots } = await import("../../src/features/plugin-kernel/slots");
 const { PluginDetailModal } = await import("../../src/windows/settings/PluginDetailModal");
 
 const t = TRANSLATIONS[locale].settings.pluginHost.page.detail;
+const ta = t.access;
+const readAccess: AccessReader = (plugin) =>
+  Promise.resolve(
+    normalizeAccess(plugin, {
+      version: "1.2.0",
+      since: Date.UTC(2026, 11, 1),
+      previousVersion: "1.1.0",
+      recording: { services: true, network: true, files: true, programs: false },
+      kinds: {
+        services: [{ name: "timers/v1", detail: ["start"], count: 3, first: 1, last: 2, fresh: false }],
+        network: [{ name: "evil.example.net", count: 1, first: 3, last: 3, detail: [], fresh: true, undeclared: true }, { name: "api.example.com", count: 9, first: 1, last: 2, detail: [], fresh: false, undeclared: false }],
+        files: [{ name: "~/Documents/notes.txt", count: 1, first: 2, last: 2, detail: ["read"], fresh: true }],
+        programs: [],
+      },
+      dropped: { network: 2 },
+    }),
+  );
+const emptyAccess: AccessReader = (plugin) => Promise.resolve(normalizeAccess(plugin, { version: "1.0.0", since: 1, previousVersion: null, recording: { services: true, network: true, files: true, programs: true }, kinds: {}, dropped: {} }));
+const failingAccess: AccessReader = () => Promise.reject(new Error("host gone"));
 const loc = (zh: string, en: string) => ({ "zh-CN": zh, en });
 const CLOCK = "@someone/clock";
 
@@ -115,7 +136,7 @@ const stage = document.getElementById("stage")!;
 const results = document.getElementById("results")!;
 let root: Root | null = null;
 
-async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false) {
+async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false, access?: AccessReader) {
   if (root) await act(async () => root!.unmount());
   const host = document.createElement("div");
   stage.replaceChildren(host);
@@ -124,7 +145,7 @@ async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false) {
     root!.render(
       <StrictMode>
         <I18nProvider>
-          <PluginDetailModal entry={item} initialTab={tab} stale={stale} onClose={() => undefined} onAction={() => undefined} onOpenShortcuts={() => undefined} />
+          <PluginDetailModal entry={item} initialTab={tab} stale={stale} readAccess={access} onClose={() => undefined} onAction={() => undefined} onOpenShortcuts={() => undefined} />
         </I18nProvider>
       </StrictMode>,
     );
@@ -180,6 +201,24 @@ try {
   const before = runs.length;
   await click(runButton(dialog, "sync"));
   check(runs.length === before, "A locked Run button does not call commands.run");
+
+  dialog = await show(clock, "activity", false, readAccess);
+  const record = dialog.querySelector("[data-access-record]");
+  const network = record?.querySelector("[data-access-kind='network']");
+  check(record?.querySelector(".plugin-page__heading-meta")?.textContent?.startsWith("1.2.0"), "Activity: the access record names the version it covers");
+  check(network?.querySelector("[data-access-entry='evil.example.net'] [data-access-undeclared]") && network.querySelector("[data-access-entry='evil.example.net'] [data-access-fresh]"), "An address the plugin did not declare, new in this version, carries both marks");
+  check(!network?.querySelector("[data-access-entry='api.example.com'] [data-access-fresh]") && !network?.querySelector("[data-access-entry='api.example.com'] [data-access-undeclared]"), "A declared address it already used last version carries neither");
+  check(network?.textContent?.includes(ta.dropped(2)), "It says how many more addresses were not recorded");
+  check(record?.querySelector("[data-access-kind='services']")?.textContent?.includes("start"), "Services list the methods it called");
+  check(record?.querySelector("[data-access-entry='~/Documents/notes.txt']")?.textContent?.includes(ta.modes.read), "Files say whether they were read or written");
+  check(record?.querySelector("[data-access-kind='programs'] [data-access-not-recorded]")?.textContent === ta.notRecorded, "A kind this Node cannot record says so instead of looking empty");
+  check(record?.querySelector(".plugin-foot")?.textContent?.includes(ta.freshSince("1.1.0")), "The note says what New is measured against");
+  dialog = await show(clock, "activity", false, emptyAccess);
+  check(dialog.querySelector("[data-access-empty]")?.textContent === ta.empty, "A version with nothing seen yet says so");
+  dialog = await show(clock, "activity", false, failingAccess);
+  check(dialog.querySelector("[data-access-failed]")?.textContent === ta.failed, "A record that cannot be read says so");
+  dialog = await show(clock, "activity", true, readAccess);
+  check(dialog.querySelector("[data-access-offline]")?.textContent === ta.offline, "With the plugin process not connected the record says it is not available");
 
   dialog = await show(clock, "settings");
   check(dialog.querySelector("[data-plugin-sections='@someone/clock']"), "Ends on the plugin's settings for the snapshot");

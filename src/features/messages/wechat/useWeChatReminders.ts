@@ -126,8 +126,8 @@ export function useWeChatReminders(canPreview: boolean) {
     setPreviewReceivedAt(null);
   }), [acceptSnapshot, run]);
 
-  const openWeChat = useCallback((chat?: string | null) => run(async () => {
-    await launchWeChat(chat);
+  const openWeChat = useCallback((chat?: string | null, account?: string | null) => run(async () => {
+    await launchWeChat(chat, account);
     setPreviewReceivedAt(null);
   }), [run]);
 

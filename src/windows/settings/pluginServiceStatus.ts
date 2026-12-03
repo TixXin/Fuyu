@@ -2,7 +2,7 @@ import type { BuiltinPlugin } from "../../features/plugin-kernel/api";
 import type { BuiltinPluginName, PluginHostState, SettingsPluginHostText } from "../../i18n/sections/settings/pluginHost";
 import type { PluginStatus } from "./usePluginHostStatus";
 
-const STATES: readonly PluginHostState[] = ["running", "waiting", "failed", "disabled", "auto-disabled", "safe-mode", "bisect", "loading", "stopped", "unloading"];
+const STATES: readonly PluginHostState[] = ["running", "waiting", "failed", "disabled", "auto-disabled", "safe-mode", "bisect", "loading", "stopped", "unloading", "dormant"];
 
 export function stateOf(plugin: PluginStatus): PluginHostState {
   return (STATES as readonly string[]).includes(plugin.state) ? (plugin.state as PluginHostState) : "loading";

@@ -1,0 +1,219 @@
+name: Node compatibility
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: node-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: host on Node ${{ matrix.node }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        node: ['22.15.0', '22', '24', '26']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Bundle the host and the built-in plugins
+        run: |
+          node scripts/plugins-v3/bundle-host.mjs
+          node scripts/plugins-v3/build-builtins.mjs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Run the packaged host with every built-in plugin
+        run: node scripts/plugins-v3/node-compat.mjs
+
+  managers:
+    name: find Node from ${{ matrix.manager }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        manager: [nvm, fnm, volta, user-dir]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_WANTED: '22.15.0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Bundle the host and the built-in plugins
+        run: |
+          node scripts/plugins-v3/bundle-host.mjs
+          node scripts/plugins-v3/build-builtins.mjs
+
+      - name: Build the probe that runs the app's own Node search
+        run: |
+          probe="$RUNNER_TEMP/node-probe"
+          mkdir -p "$probe/src"
+          crate="${GITHUB_WORKSPACE//\\//}/src-tauri/crates/plugin-base"
+          printf '%s\n' '[package]' 'name = "node-probe"' 'version = "0.0.0"' 'edition = "2021"' 'publish = false' '' '[dependencies]' "plugin-base = { path = \"$crate\" }" '' '[workspace]' > "$probe/Cargo.toml"
+          printf '%s\n' \
+            'fn main() {' \
+            '    let search = plugin_base::NodeSearch::from_env();' \
+            '    match plugin_base::find_node(&search, plugin_base::MINIMUM_NODE) {' \
+            '        Ok(found) => println!("{}", found.path.display()),' \
+            '        Err(tried) => {' \
+            '            eprintln!("{}", plugin_base::node::describe_failure(&tried, plugin_base::MINIMUM_NODE));' \
+            '            std::process::exit(1);' \
+            '        }' \
+            '    }' \
+            '}' > "$probe/src/main.rs"
+          cargo build --quiet --release --manifest-path "$probe/Cargo.toml"
+          suffix=""
+          if [ "$RUNNER_OS" = Windows ]; then suffix=".exe"; fi
+          echo "PROBE=$probe/target/release/node-probe$suffix" >> "$GITHUB_ENV"
+
+      - name: Hide every other Node
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -Command 'if (Test-Path "C:\Program Files\nodejs") { Rename-Item "C:\Program Files\nodejs" "nodejs-hidden" }'
+          else
+            for file in /opt/homebrew/bin/node /usr/local/bin/node; do
+              if [ -e "$file" ]; then sudo mv "$file" "$file-hidden"; fi
+            done
+          fi
+
+      - name: Install Node with nvm
+        if: matrix.manager == 'nvm' && runner.os == 'macOS'
+        run: |
+          export NVM_DIR="$HOME/.nvm"
+          git clone --quiet --depth 1 --branch v0.40.3 https://github.com/nvm-sh/nvm.git "$NVM_DIR"
+          set +e
+          . "$NVM_DIR/nvm.sh"
+          set -e
+          nvm install "$NODE_WANTED"
+          echo "EXPECT=.nvm/versions/node/v$NODE_WANTED/bin/node" >> "$GITHUB_ENV"
+
+      - name: Install Node with nvm-windows
+        if: matrix.manager == 'nvm' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nvm = "C:\nvm"
+          $link = "C:\nvm4w\nodejs"
+          New-Item -ItemType Directory -Force -Path $nvm | Out-Null
+          Invoke-WebRequest https://github.com/coreybutler/nvm-windows/releases/download/1.2.2/nvm-noinstall.zip -OutFile "$env:RUNNER_TEMP\nvm.zip"
+          Expand-Archive "$env:RUNNER_TEMP\nvm.zip" -DestinationPath $nvm -Force
+          Set-Content -Path "$nvm\settings.txt" -Value "root: $nvm`npath: $link`n"
+          $env:NVM_HOME = $nvm
+          $env:NVM_SYMLINK = $link
+          & "$nvm\nvm.exe" install $env:NODE_WANTED
+          & "$nvm\nvm.exe" use $env:NODE_WANTED
+          "NVM_SYMLINK=$link" >> $env:GITHUB_ENV
+          "EXPECT=nvm4w\nodejs\node.exe" >> $env:GITHUB_ENV
+
+      - name: Install Node with fnm
+        if: matrix.manager == 'fnm'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            choco install fnm --yes --no-progress
+            fnm="/c/ProgramData/chocolatey/bin/fnm.exe"
+            echo "EXPECT=fnm\\aliases\\default\\node.exe" >> "$GITHUB_ENV"
+          else
+            brew install fnm
+            fnm="$(brew --prefix)/bin/fnm"
+            echo "EXPECT=fnm/aliases/default/bin/node" >> "$GITHUB_ENV"
+          fi
+          "$fnm" install "$NODE_WANTED"
+          "$fnm" default "$NODE_WANTED"
+
+      - name: Install Node with Volta
+        if: matrix.manager == 'volta'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            choco install volta --yes --no-progress
+            "/c/Program Files/Volta/volta.exe" install "node@$NODE_WANTED"
+            echo "EXPECT=Volta\\bin\\node.exe" >> "$GITHUB_ENV"
+          else
+            curl -sSfL https://get.volta.sh | bash -s -- --skip-setup
+            "$HOME/.volta/bin/volta" install "node@$NODE_WANTED"
+            echo "EXPECT=.volta/bin/node" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Node only in the user folder
+        if: matrix.manager == 'user-dir'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -Command '
+              $zip = "$env:RUNNER_TEMP\node.zip"
+              Invoke-WebRequest "https://nodejs.org/dist/v$env:NODE_WANTED/node-v$env:NODE_WANTED-win-x64.zip" -OutFile $zip
+              Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP -Force
+              New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\Programs" | Out-Null
+              Move-Item "$env:RUNNER_TEMP\node-v$env:NODE_WANTED-win-x64" "$env:LOCALAPPDATA\Programs\nodejs"'
+            echo "EXPECT=Programs\\nodejs\\node.exe" >> "$GITHUB_ENV"
+          else
+            curl -sSfL "https://nodejs.org/dist/v$NODE_WANTED/node-v$NODE_WANTED-darwin-arm64.tar.gz" | tar -xz -C "$HOME"
+            mkdir -p "$HOME/.local/bin"
+            ln -s "$HOME/node-v$NODE_WANTED-darwin-arm64/bin/node" "$HOME/.local/bin/node"
+            echo "EXPECT=.local/bin/node" >> "$GITHUB_ENV"
+          fi
+
+      - name: Search the way the app does when started from the desktop
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            found="$(env -i PATH='/c/Windows/System32' SystemRoot="$SYSTEMROOT" USERPROFILE="$USERPROFILE" LOCALAPPDATA="$LOCALAPPDATA" APPDATA="$APPDATA" ProgramFiles="$PROGRAMFILES" NVM_SYMLINK="${NVM_SYMLINK:-}" "$PROBE")"
+          else
+            found="$(env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$PROBE")"
+          fi
+          echo "found: $found"
+          case "$found" in
+            *"$EXPECT") ;;
+            *) echo "expected a path ending in $EXPECT"; exit 1 ;;
+          esac
+          echo "FOUND=$found" >> "$GITHUB_ENV"
+
+      - name: Run the packaged host on the Node that was found
+        run: |
+          "$FOUND" --version
+          "$FOUND" scripts/plugins-v3/node-compat.mjs --node "$FOUND"
+
+  download:
+    name: download Node (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Placeholder frontend
+        shell: bash
+        run: mkdir -p dist
+
+      - name: The official site and both mirrors serve the pinned Node, and a bad or broken download is refused
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p plugin-base --test download -- --include-ignored

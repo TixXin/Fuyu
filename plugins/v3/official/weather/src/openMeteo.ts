@@ -1,8 +1,9 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import { coordsId, type TemperatureUnit } from "./config.ts";
-import type { WeatherAirQuality, WeatherForecast, WeatherPlace } from "./types.ts";
+import type { WeatherAirQuality, WeatherDay, WeatherForecast, WeatherHour, WeatherPlace } from "./types.ts";
 
 export const REQUEST_TIMEOUT_MS = 12_000;
+export const FORECAST_DAYS = 7;
 
 interface GeoResult {
   name?: string;
@@ -18,36 +19,36 @@ interface GeoResult {
 interface ForecastResponse {
   current?: {
     time?: string;
-    temperature_2m?: number;
-    apparent_temperature?: number;
-    relative_humidity_2m?: number;
-    weather_code?: number;
-    is_day?: number;
-    wind_speed_10m?: number;
-    precipitation?: number;
+    temperature_2m?: number | null;
+    apparent_temperature?: number | null;
+    relative_humidity_2m?: number | null;
+    weather_code?: number | null;
+    is_day?: number | null;
+    wind_speed_10m?: number | null;
+    precipitation?: number | null;
   };
   hourly?: {
     time?: string[];
-    temperature_2m?: number[];
-    precipitation_probability?: number[];
-    weather_code?: number[];
-    is_day?: number[];
-    wind_speed_10m?: number[];
-    uv_index?: number[];
+    temperature_2m?: Array<number | null>;
+    precipitation_probability?: Array<number | null>;
+    weather_code?: Array<number | null>;
+    is_day?: Array<number | null>;
+    wind_speed_10m?: Array<number | null>;
+    uv_index?: Array<number | null>;
   };
   daily?: {
     time?: string[];
-    weather_code?: number[];
-    temperature_2m_max?: number[];
-    temperature_2m_min?: number[];
-    precipitation_probability_max?: number[];
+    weather_code?: Array<number | null>;
+    temperature_2m_max?: Array<number | null>;
+    temperature_2m_min?: Array<number | null>;
+    precipitation_probability_max?: Array<number | null>;
     sunrise?: string[];
     sunset?: string[];
-    uv_index_max?: number[];
+    uv_index_max?: Array<number | null>;
   };
   minutely_15?: {
     time?: string[];
-    precipitation?: number[];
+    precipitation?: Array<number | null>;
   };
 }
 
@@ -159,9 +160,12 @@ function selectAfter(times: string[], from: string): number {
   return times.length;
 }
 
-function optNumber(list: number[] | undefined, index: number): number | undefined {
-  const val = list?.[index];
+function finite(val: unknown): number | undefined {
   return typeof val === "number" && Number.isFinite(val) ? val : undefined;
+}
+
+function optNumber(list: Array<number | null> | undefined, index: number): number | undefined {
+  return finite(list?.[index]);
 }
 
 export async function fetchOpenMeteo(
@@ -172,7 +176,7 @@ export async function fetchOpenMeteo(
 ): Promise<WeatherForecast> {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("timezone", "auto");
-  url.searchParams.set("forecast_days", "7");
+  url.searchParams.set("forecast_days", String(FORECAST_DAYS));
   url.searchParams.set("forecast_minutely_15", "8");
   url.searchParams.set("latitude", String(place.latitude));
   url.searchParams.set("longitude", String(place.longitude));
@@ -198,33 +202,40 @@ export async function fetchOpenMeteo(
 
   const hTimes = raw.hourly?.time ?? [];
   const firstHour = selectAfter(hTimes, hourStart);
-  const hourly = [];
-  for (let i = firstHour; i < Math.min(firstHour + 24, hTimes.length); i += 1) {
+  const hourly: WeatherHour[] = [];
+  for (let i = firstHour; i < hTimes.length && hourly.length < 24; i += 1) {
+    const temp = optNumber(raw.hourly?.temperature_2m, i);
+    const code = optNumber(raw.hourly?.weather_code, i);
+    if (temp === undefined || code === undefined) continue;
     const wind = optNumber(raw.hourly?.wind_speed_10m, i);
     const uv = optNumber(raw.hourly?.uv_index, i);
     hourly.push({
       time: String(hTimes[i]),
-      temp: Number(raw.hourly?.temperature_2m?.[i] ?? 0),
-      pop: Number(raw.hourly?.precipitation_probability?.[i] ?? 0),
-      code: Number(raw.hourly?.weather_code?.[i] ?? 0),
-      day: Number(raw.hourly?.is_day?.[i] ?? 1),
+      temp,
+      pop: optNumber(raw.hourly?.precipitation_probability, i) ?? 0,
+      code,
+      day: optNumber(raw.hourly?.is_day, i) ?? 1,
       ...(wind !== undefined ? { wind } : {}),
       ...(uv !== undefined ? { uv } : {}),
     });
   }
 
   const dTimes = raw.daily?.time ?? [];
-  const daily = [];
+  const daily: WeatherDay[] = [];
   for (let i = 0; i < dTimes.length; i += 1) {
+    const code = optNumber(raw.daily?.weather_code, i);
+    const max = optNumber(raw.daily?.temperature_2m_max, i);
+    const min = optNumber(raw.daily?.temperature_2m_min, i);
+    if (code === undefined || max === undefined || min === undefined) continue;
     const sunrise = raw.daily?.sunrise?.[i];
     const sunset = raw.daily?.sunset?.[i];
     const uvMax = optNumber(raw.daily?.uv_index_max, i);
     daily.push({
       date: String(dTimes[i]),
-      code: Number(raw.daily?.weather_code?.[i] ?? 0),
-      max: Number(raw.daily?.temperature_2m_max?.[i] ?? 0),
-      min: Number(raw.daily?.temperature_2m_min?.[i] ?? 0),
-      pop: Number(raw.daily?.precipitation_probability_max?.[i] ?? 0),
+      code,
+      max,
+      min,
+      pop: optNumber(raw.daily?.precipitation_probability_max, i) ?? 0,
       ...(typeof sunrise === "string" ? { sunrise } : {}),
       ...(typeof sunset === "string" ? { sunset } : {}),
       ...(uvMax !== undefined ? { uvMax } : {}),
@@ -235,23 +246,27 @@ export async function fetchOpenMeteo(
   const firstSoon = selectAfter(mTimes, now);
   const soon = [];
   for (let i = firstSoon; i < Math.min(firstSoon + 8, mTimes.length); i += 1) {
-    soon.push({
-      time: String(mTimes[i]),
-      mm: Number(raw.minutely_15?.precipitation?.[i] ?? 0),
-    });
+    const mm = optNumber(raw.minutely_15?.precipitation, i);
+    if (mm === undefined) continue;
+    soon.push({ time: String(mTimes[i]), mm });
   }
 
   const currentUv = hourly[0]?.uv;
+  const temp = finite(raw.current?.temperature_2m);
+  const code = finite(raw.current?.weather_code) ?? hourly[0]?.code;
+  if (temp === undefined || code === undefined) {
+    throw new Error("No current weather data");
+  }
 
   return {
     now,
     current: {
-      temp: Number(raw.current?.temperature_2m ?? 0),
-      feels: Number(raw.current?.apparent_temperature ?? 0),
+      temp,
+      feels: finite(raw.current?.apparent_temperature) ?? temp,
       humidity: Number(raw.current?.relative_humidity_2m ?? 0),
       wind: Number(raw.current?.wind_speed_10m ?? 0),
-      code: Number(raw.current?.weather_code ?? 0),
-      day: Number(raw.current?.is_day ?? 1),
+      code,
+      day: finite(raw.current?.is_day) ?? hourly[0]?.day ?? 1,
       mm: Number(raw.current?.precipitation ?? 0),
       ...(currentUv !== undefined ? { uv: currentUv } : {}),
     },
@@ -259,6 +274,65 @@ export async function fetchOpenMeteo(
     daily,
     soon,
   };
+}
+
+export function fillForecastGaps(primary: WeatherForecast, aux: WeatherForecast): WeatherForecast {
+  const auxDays = new Map(aux.daily.map((day) => [day.date, day]));
+  const ownDates = new Set(primary.daily.map((day) => day.date));
+  const today = primary.daily[0]?.date ?? aux.daily[0]?.date ?? "";
+  const daily = [
+    ...primary.daily.map((day) => {
+      const extra = auxDays.get(day.date);
+      if (!extra) return day;
+      return {
+        ...day,
+        pop: day.pop || extra.pop,
+        ...(day.uvMax === undefined && extra.uvMax !== undefined ? { uvMax: extra.uvMax } : {}),
+        ...(day.sunrise === undefined && extra.sunrise !== undefined ? { sunrise: extra.sunrise } : {}),
+        ...(day.sunset === undefined && extra.sunset !== undefined ? { sunset: extra.sunset } : {}),
+      };
+    }),
+    ...aux.daily.filter((day) => !ownDates.has(day.date) && day.date >= today),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
+  const auxHours = new Map(aux.hourly.map((hour) => [hour.time, hour]));
+  const lastOwn = primary.hourly[primary.hourly.length - 1]?.time ?? "";
+  const hourly = [
+    ...primary.hourly.map((hour) => {
+      const extra = auxHours.get(hour.time);
+      if (!extra) return hour;
+      return {
+        ...hour,
+        pop: hour.pop || extra.pop,
+        ...(hour.uv === undefined && extra.uv !== undefined ? { uv: extra.uv } : {}),
+      };
+    }),
+    ...aux.hourly.filter((hour) => hour.time > lastOwn),
+  ].slice(0, 24);
+
+  const currentUv = primary.current.uv ?? hourly[0]?.uv;
+  return {
+    ...primary,
+    current: { ...primary.current, ...(currentUv !== undefined ? { uv: currentUv } : {}) },
+    hourly,
+    daily,
+    soon: primary.soon.length > 0 ? primary.soon : aux.soon,
+  };
+}
+
+export async function fetchOpenMeteoCma(
+  place: WeatherPlace,
+  units: TemperatureUnit,
+  fetcher: HttpFetch = defaultFetch,
+): Promise<WeatherForecast> {
+  const cma = await fetchOpenMeteo(place, units, "cma_grapes_global", fetcher);
+  if (cma.daily.length >= FORECAST_DAYS && cma.hourly.length >= 24) return cma;
+  try {
+    const aux = await fetchOpenMeteo(place, units, "best_match", fetcher);
+    return fillForecastGaps(cma, aux);
+  } catch {
+    return cma;
+  }
 }
 
 export async function fetchForecast(

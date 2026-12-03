@@ -115,6 +115,7 @@ try {
   windows = await openWindowSocket({
     origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
     snapshot: (caller) => {
+      if (!caller?.plugin) void host.activation.forWindow(caller?.window);
       if (caller?.plugin) {
         return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
       }
@@ -136,6 +137,7 @@ try {
       if (method === "status") return host.status();
       if (method === "host") return host.info();
       if (method === "bisect") return host.bisect(params?.off);
+      if (method === "access") return host.access(typeof params?.plugin === "string" ? params.plugin : "");
       if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
       const handled = extensionCall(method, params, window, null);
       if (handled) return handled.value;

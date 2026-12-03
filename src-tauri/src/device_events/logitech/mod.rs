@@ -167,7 +167,44 @@ fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(
     }
 }
 
+#[cfg(target_os = "macos")]
+static HID_ON_MAIN_THREAD: OnceLock<bool> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+const MAIN_THREAD_WAIT: Duration = Duration::from_secs(5);
+
+#[cfg(target_os = "macos")]
+pub(super) fn prepare(app: &tauri::AppHandle) {
+    if HID_ON_MAIN_THREAD.get().is_some() {
+        return;
+    }
+    let (done, finished) = std::sync::mpsc::channel();
+    let queued = app.run_on_main_thread(move || {
+        let _ = HID_ON_MAIN_THREAD.set(HidApi::new().is_ok());
+        let _ = done.send(());
+    });
+    if queued.is_ok() {
+        let _ = finished.recv_timeout(MAIN_THREAD_WAIT);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn prepare(_app: &tauri::AppHandle) {}
+
+#[cfg(target_os = "macos")]
+fn hid_ready() -> bool {
+    HID_ON_MAIN_THREAD.get() == Some(&true)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hid_ready() -> bool {
+    true
+}
+
 pub(super) fn read_peripherals() -> Vec<Peripheral> {
+    if !hid_ready() {
+        return Vec::new();
+    }
     let Ok(api) = HidApi::new() else {
         return Vec::new();
     };

@@ -6,6 +6,7 @@ import { windowServices } from "../../features/plugin-kernel/services";
 import type { InstalledEntry } from "./pluginEntries";
 import { milliseconds } from "./pluginDisplay";
 import { marketClient } from "./pluginMarketActions";
+import { PluginAccessRecord, type AccessReader } from "./PluginAccessRecord";
 import { PluginCapabilities } from "./PluginCapabilities";
 import { PluginCommandRow, type RunBlock } from "./PluginCommandRow";
 import { PluginSchemaForm } from "./PluginSchemaForm";
@@ -90,7 +91,7 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
   );
 }
 
-export function PluginActivityTab({ entry, onRestart, restartDisabled }: { entry: InstalledEntry; onRestart: () => void; restartDisabled: boolean }) {
+export function PluginActivityTab({ entry, readAccess, onRestart, restartDisabled }: { entry: InstalledEntry; readAccess?: AccessReader; onRestart: () => void; restartDisabled: boolean }) {
   const t = useTranslation().settings.pluginHost;
   const text = t.page.detail;
   const { locale } = useLocale();
@@ -140,6 +141,7 @@ export function PluginActivityTab({ entry, onRestart, restartDisabled }: { entry
         <p className="plugin-callout">{text.noErrors}</p>
       )}
       <p className="plugin-foot">{text.activityNote}</p>
+      <PluginAccessRecord plugin={entry.id} read={readAccess} />
     </>
   );
 }

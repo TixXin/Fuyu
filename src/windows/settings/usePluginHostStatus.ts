@@ -4,6 +4,8 @@ import type { ServiceEntry } from "@fuyu/plugin-base/services";
 import { getPluginHostConnection, getPluginHostMemory, type HostMemory, type HostSafeMode } from "../../features/plugin-kernel/api";
 import { windowServices } from "../../features/plugin-kernel/services";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import type { AccessReader } from "./PluginAccessRecord";
+import { normalizeAccess } from "./pluginAccess";
 import { publishPluginStatuses } from "./pluginSetupStore";
 
 export type PluginKind = "essential" | "builtin" | "third-party";
@@ -76,6 +78,7 @@ export interface PluginHostView {
   memory: HostMemory | null;
   safeMode: HostSafeMode | null;
   bisect?: (off: readonly string[]) => Promise<{ off: string[]; unknown: string[] }>;
+  access?: AccessReader;
 }
 
 async function target() {
@@ -152,7 +155,8 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
           return { off: res?.off ?? [...off], unknown: res?.unknown ?? [] };
         }
       : undefined;
-    setView((current) => ({ ...current, bisect: runBisect }));
+    const readAccess: AccessReader | undefined = attached ? async (plugin) => normalizeAccess(plugin, await connection.call!("access", { plugin })) : undefined;
+    setView((current) => ({ ...current, bisect: runBisect, access: readAccess }));
     return () => {
       detach?.();
       connection.close();

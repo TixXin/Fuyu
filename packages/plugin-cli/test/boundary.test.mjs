@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const PACKAGES = ["@fuyu/plugin-manifest", "@fuyu/plugin-market", "@fuyu/plugin-review"];
 const allowedPackage = (specifier) => PACKAGES.some((name) => specifier === name || specifier.startsWith(`${name}/`)) || specifier === "@fuyu/plugin-base/protocol";
 const ALLOWED = [/^node:/, /^\.\.?\//, { test: allowedPackage }, /^esbuild$/];
-const HARNESS = "src/shots/harness.mjs";
+const HARNESS = new Set(["src/shots/harness.mjs", "src/shots/core.mjs", "src/shots/try.mjs"]);
 const HARNESS_ALLOWED = [/^react$/, /^react-dom\/client$/, /^fuyu-shots:/];
 
 function files(dir) {
@@ -25,7 +25,7 @@ test("@fuyu/plugin-cli imports nothing from the app, only Node and the allowed p
     const text = readFileSync(file, "utf8");
     for (const [, specifier] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
       const outside = specifier.startsWith(".") && relative(root, join(file, "..", specifier)).startsWith("..");
-      const allowed = relative(root, file).split("\\").join("/") === HARNESS ? [...ALLOWED, ...HARNESS_ALLOWED] : ALLOWED;
+      const allowed = HARNESS.has(relative(root, file).split("\\").join("/")) ? [...ALLOWED, ...HARNESS_ALLOWED] : ALLOWED;
       if (outside || !allowed.some((pattern) => pattern.test(specifier))) strays.push(`${relative(root, file)}: ${specifier}`);
     }
   }

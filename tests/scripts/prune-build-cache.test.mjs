@@ -52,6 +52,11 @@ test("a target folder loses old caches, old builds of the app and leftover lane 
     for (const [hash, days] of [["0001", 30], ["0002", 2], ["0003", 1], ["0004", 0]]) {
       touch(at("debug", "deps", `fuyu_lib-${hash}.rlib`), days);
       touch(at("debug", "deps", `fuyu_lib-${hash}.d`), days);
+      touch(at("debug", "deps", `libfuyu_lib-${hash}.rlib`), days);
+    }
+    for (const [hash, days] of [["0101", 30], ["0102", 20], ["0103", 10], ["0104", 5]]) {
+      touch(at("agents", "x86_64-pc-windows-gnu", "debug", "deps", `libfuyu_lib-${hash}.rmeta`), days);
+      touch(at("agents", "x86_64-pc-windows-gnu", "debug", "deps", `fuyu_cli-${hash}`), days);
     }
     touch(at("debug", "deps", "fuyu-0009.d"), 40);
     touch(at("debug", "deps", "serde-0010.rlib"), 90, "a dependency");
@@ -65,9 +70,12 @@ test("a target folder loses old caches, old builds of the app and leftover lane 
     const options = { now: NOW, pressure: false };
     const planned = plan(target, options).items.map((item) => path.relative(target, item.path)).sort();
     assert.deepEqual(planned, [
+      path.join("agents", "x86_64-pc-windows-gnu", "debug", "deps", "fuyu_cli-0101"),
+      path.join("agents", "x86_64-pc-windows-gnu", "debug", "deps", "libfuyu_lib-0101.rmeta"),
       path.join("debug", "deps", ".tmpAbC.temp-archive"),
       path.join("debug", "deps", "fuyu_lib-0001.d"),
       path.join("debug", "deps", "fuyu_lib-0001.rlib"),
+      path.join("debug", "deps", "libfuyu_lib-0001.rlib"),
       path.join("debug", "incremental", "fuyu_lib-aaa"),
       path.join("debug", "incremental", "fuyu_lib-bbb"),
       "lane-7",
@@ -76,17 +84,18 @@ test("a target folder loses old caches, old builds of the app and leftover lane 
     assert.ok(planned.every((item) => !item.includes("fuyu-0009")), "a crate's only build is its newest, so it stays");
 
     const dry = prune(target, { ...options, dryRun: true });
-    assert.equal(dry.bytes, 7, "one byte in each of the seven planned files");
+    assert.equal(dry.bytes, 10, "one byte in each of the ten planned files");
     assert.ok(existsSync(at("lane-7")), "a dry run deletes nothing");
 
     const result = prune(target, options);
-    assert.deepEqual(result.counts, { incremental: 2, own: 2, temp: 1, lane: 2 });
+    assert.deepEqual(result.counts, { incremental: 2, own: 5, temp: 1, lane: 2 });
     assert.equal(existsSync(at("lane-7")), false);
     assert.equal(existsSync(at("lane-build")), false);
     assert.equal(existsSync(at("debug", "incremental", "fuyu_lib-aaa")), false);
     for (const kept of [
       at("debug", "incremental", "fuyu_lib-ccc"), at("debug", "deps", "serde-0010.rlib"),
       at("agents", "debug", "deps", "fuyu_lib-0005.rlib"), at("agents-d16"),
+      at("debug", "deps", "libfuyu_lib-0002.rlib"), at("agents", "x86_64-pc-windows-gnu", "debug", "deps", "libfuyu_lib-0102.rmeta"),
     ]) assert.ok(existsSync(kept), kept);
     assert.deepEqual(result.unknown, [{ name: "agents-d16", days: 6 }]);
     assert.match(summary(result), /^freed 0\.0 GB: .*not managed here: agents-d16 \(unused 6 d\)$/);
