@@ -292,6 +292,12 @@ fn session_tails_give_the_permission_mode_and_running_subagents() {
     assert_eq!(parse_codex_tail(&context("never", "danger-full-access")).permission_mode, Some("bypass"));
     assert_eq!(parse_codex_tail(&context("never", "workspace-write")).permission_mode, Some("auto"));
     assert_eq!(parse_codex_tail(&context("on-request", "workspace-write")).permission_mode, Some("default"));
+    let reviewed = |reviewer: &str, sandbox: &str| {
+        line(json!({ "type": "turn_context", "payload": { "approval_policy": "on-request", "approvals_reviewer": reviewer, "sandbox_policy": { "type": sandbox } } }))
+    };
+    assert_eq!(parse_codex_tail(&reviewed("auto_review", "workspace-write")).permission_mode, Some("auto"));
+    assert_eq!(parse_codex_tail(&reviewed("auto_review", "danger-full-access")).permission_mode, Some("bypass"));
+    assert_eq!(parse_codex_tail(&reviewed("user", "workspace-write")).permission_mode, Some("default"));
 }
 
 #[test]

@@ -526,6 +526,17 @@ fn read_first_line(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&line).into_owned())
 }
 
+pub(super) fn cached_permission_mode(provider: &str, session_id: &str) -> Option<&'static str> {
+    let cache = SESSION_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    cache
+        .sessions
+        .as_ref()?
+        .values()
+        .filter(|cached| cached.summary.provider == provider && cached.summary.session_id == session_id)
+        .max_by_key(|cached| cached.last_seen_ms)
+        .and_then(|cached| cached.summary.permission_mode)
+}
+
 pub(super) fn read_tail(path: &Path) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
