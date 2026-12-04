@@ -1,4 +1,4 @@
-import { unwatchFile, watchFile } from "node:fs";
+import { existsSync, unwatchFile, utimesSync, watchFile } from "node:fs";
 import { join, resolve } from "node:path";
 import { SOURCE } from "./sources.mjs";
 
@@ -16,6 +16,20 @@ export function devFiles(ctx, dir) {
     for (const file of [join(root, "package.json"), ...entryFiles]) files.set(file, root);
   }
   return files;
+}
+
+export function touchDevPlugin(ctx, dir, id) {
+  const entry = [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === id && item.options.source === "dev");
+  if (!entry || typeof entry.options.path !== "string") return 0;
+  const root = resolve(dir, entry.options.path);
+  const now = new Date();
+  let touched = 0;
+  for (const [file, owner] of devFiles(ctx, dir)) {
+    if (owner !== root || !existsSync(file)) continue;
+    utimesSync(file, now, now);
+    touched += 1;
+  }
+  return touched;
 }
 
 export function watchDevBuilds(ctx, { dir, include, pollMs = DEV_POLL_MS, settleMs = DEV_SETTLE_MS, onReload } = {}) {

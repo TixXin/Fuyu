@@ -177,6 +177,12 @@ try {
         if (method === "bisect") return host.bisect(params?.off);
         if (method === "access") return host.access(typeof params?.plugin === "string" ? params.plugin : "");
         if (method === "devlog.write") return host.devLog?.windowRecords(params?.plugin, window, params?.records) ?? 0;
+        if (method === "devlog.read") return host.devLog?.recent(params?.plugin, params?.lines) ?? null;
+        if (method === "devlog.clear") return host.devLog?.clear(params?.plugin) ?? false;
+        if (method === "dev.reload") {
+          if (host.reloadDev(params?.plugin) > 0) return true;
+          throw Object.assign(new Error(`${params?.plugin} is not a development plugin with a build to reload`), { code: "not-dev" });
+        }
         if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
         const handled = extensionCall(method, params, window, null);
         if (handled) return handled.value;

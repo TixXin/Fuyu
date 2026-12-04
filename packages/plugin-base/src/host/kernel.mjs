@@ -20,7 +20,7 @@ import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import { DevLog } from "./dev-log.mjs";
-import { watchDevBuilds } from "./dev-reload.mjs";
+import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
@@ -216,7 +216,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     undeclaredCommands: (plugin) => commands.undeclaredOf(plugin),
     undeclaredNetwork: (plugin) => http.undeclaredOf(plugin),
     statusExtra: (plugin, state) => {
-      const parts = [activation.status(plugin), ...instances.map((instance) => instance.statusOf?.(plugin, state))].filter(Boolean);
+      const parts = [activation.status(plugin), devLog?.statusOf(plugin), ...instances.map((instance) => instance.statusOf?.(plugin, state))].filter(Boolean);
       return parts.length > 0 ? Object.assign({}, ...parts) : null;
     },
     subscribe: (listener) => [
@@ -237,6 +237,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     builtins: () => catalog?.plugins.map(({ id, kind }) => ({ id, kind })) ?? [],
     fault,
     devLog,
+    reloadDev: (plugin) => touchDevPlugin(ctx, dir, plugin),
     bisect: (off) => gate.bisect(off),
     clients: (window) => ctx.clients.list(window),
     clientRoots: (entries) => ctx.clients.roots(entries),
