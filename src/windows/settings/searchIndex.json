@@ -907,7 +907,7 @@
           "Off"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.2"
     },
     {
       "page": "appearance",
@@ -921,7 +921,7 @@
         "title": "Show width while dragging",
         "description": "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges."
       },
-      "since": "next"
+      "since": "0.3.16-beta.2"
     },
     {
       "page": "appearance",
