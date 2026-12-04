@@ -75,6 +75,7 @@ export type SettingsPluginPageText = {
     paused: (errors: number, seconds: number) => string;
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
+    waitingDown: (name: string) => string;
     waitingNobody: string;
     requires: (plugins: string) => string;
     requiresItem: (id: string, range: string, found: string | null, off: boolean) => string;
@@ -100,6 +101,7 @@ export type SettingsPluginPageText = {
     review: string;
     reviewUpdate: string;
     turnOn: (name: string) => string;
+    diagnostics: string;
     uninstall: string;
     remove: string;
     settings: string;
@@ -378,7 +380,8 @@ export const zhCN: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，先停到下次启动浮屿`,
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
-    waitingStarting: (name) => `在等「${name}」准备好`,
+    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到运行诊断里看看「${name}」怎么了`,
+    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在运行诊断里`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
     requires: (plugins) => `缺 ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
@@ -404,6 +407,7 @@ export const zhCN: SettingsPluginPageText = {
     review: "查看",
     reviewUpdate: "看看再更新",
     turnOn: (name) => `打开「${name}」`,
+    diagnostics: "看运行诊断",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
@@ -682,7 +686,8 @@ export const en: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${errors} errors within ${seconds} s; paused until Fuyu restarts`,
     waitingOff: (name) => `Needs ${name}, which is turned off`,
-    waitingStarting: (name) => `Waiting for ${name} to be ready`,
+    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in diagnostics`,
+    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; diagnostics shows why`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
     requires: (plugins) => `Needs ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
@@ -708,6 +713,7 @@ export const en: SettingsPluginPageText = {
     review: "Review",
     reviewUpdate: "Review update",
     turnOn: (name) => `Turn on ${name}`,
+    diagnostics: "Diagnostics",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",

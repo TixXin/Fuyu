@@ -15,7 +15,7 @@ import { versionStanding } from "./pluginReach";
 import type { RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
 
-export type RowAction = "restart" | "log" | "turnOnProvider" | "uninstall" | "review" | "update" | "whatsNew";
+export type RowAction = "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
@@ -44,10 +44,12 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
     case "paused":
       return { text: page.notes.paused(note.errors, note.seconds), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.turnBackOn, false], ["log", page.actions.viewLog, false]] };
     case "waiting":
+      if (!providerName) return { text: page.notes.waitingNobody, icon: <Info size={13} strokeWidth={2.2} />, actions: [] };
+      if (note.providerState === "off") return { text: page.notes.waitingOff(providerName), icon: <Info size={13} strokeWidth={2.2} />, actions: [["turnOnProvider", page.actions.turnOn(providerName), false]] };
       return {
-        text: providerName ? (note.providerOff ? page.notes.waitingOff(providerName) : page.notes.waitingStarting(providerName)) : page.notes.waitingNobody,
-        icon: <Info size={13} strokeWidth={2.2} />,
-        actions: providerName && note.providerOff ? [["turnOnProvider", page.actions.turnOn(providerName), false]] : [],
+        text: note.providerState === "down" ? page.notes.waitingDown(providerName) : page.notes.waitingStarting(providerName),
+        icon: note.providerState === "down" ? <AlertCircle size={13} strokeWidth={2.2} /> : <Info size={13} strokeWidth={2.2} />,
+        actions: [["diagnostics", page.actions.diagnostics, false]],
       };
     case "requires":
       return {

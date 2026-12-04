@@ -31,9 +31,11 @@ const safeHost = { ...HOST, safe: "third-party" as const };
 const SETUP_HINT = { "zh-CN": "选一个城市", en: "Pick a city" };
 const COUNTDOWN_HINT = { "zh-CN": "添加一个日子", en: "Add a date" };
 const NEEDS_SETUP: PluginStatus[] = [{ ...PLUGIN.weather, setup: { hint: SETUP_HINT } }, { ...PLUGIN.local, setup: {} }, PLUGIN.clock, { ...PLUGIN.gadget, setup: { hint: "off" } }];
+const TODOS_DOWN: PluginStatus = { id: "todos", name: "todos", state: "auto-disabled", kind: "builtin", source: "builtin", blocked: { by: "errors", errors: 5, windowMs: 60000 } };
+const TODOS_ON = ipc.builtins.map((item) => ({ ...item, enabled: true }));
 const COUNTDOWN: PluginStatus = { id: "@fuyu/countdown", name: "Countdown", state: "running", kind: "third-party", source: "market" };
 
-interface Stage { key: string; title: string; view: PluginHostView; node?: HostNodeStatus | null; hostOff?: boolean; detail?: PluginDetailRequest; migration?: boolean; narrow?: boolean; head?: boolean; bar?: BarUsageView }
+interface Stage { key: string; title: string; view: PluginHostView; builtins?: typeof ipc.builtins; node?: HostNodeStatus | null; hostOff?: boolean; detail?: PluginDetailRequest; migration?: boolean; narrow?: boolean; head?: boolean; bar?: BarUsageView }
 const STAGES: Stage[] = [
   { key: "settings", title: "插件设置 / Plugin settings", view: open(NORMAL), detail: { id: "@fuyu/weather", tab: "settings" } },
   { key: "normal", title: "已安装若干 / Installed", view: open([...NORMAL, PLUGIN.hello]), head: true },
@@ -43,6 +45,7 @@ const STAGES: Stage[] = [
   { key: "update", title: "有可更新 / Update", view: open([...NORMAL, PLUGIN.pomodoro]) },
   { key: "error", title: "出错 / Error", view: open([...NORMAL, PLUGIN.feeds, PLUGIN.flaky, PLUGIN.linked]) },
   { key: "attention", title: "等依赖 / Attention", view: open([...NORMAL, PLUGIN.todoSync, PLUGIN.shady]) },
+  { key: "providerDown", title: "依赖的功能停了 / Provider stopped", view: open([...NORMAL, PLUGIN.todoSync, TODOS_DOWN]), builtins: TODOS_ON },
   { key: "revocation", title: "撤销与等确认 / Revoked and held", view: open(REVOCATION) },
   { key: "migration", title: "旧插件迁移 / Migration", view: open(NORMAL), migration: true },
   { key: "nodeDl", title: "运行环境下载中 / Runtime downloading", view: { ...open(null), connection: "connecting", host: null }, node: { state: "downloading", downloaded: 12 * MB, total: 30 * MB } },
@@ -55,6 +58,7 @@ const STAGES: Stage[] = [
   { key: "loading", title: "加载中 / Loading", view: { connection: "connecting", plugins: null, host: null, memory: null, safeMode: null } },
   { key: "narrow-error", title: "窄窗口 / Narrow", view: open([...NORMAL, PLUGIN.feeds, PLUGIN.flaky]), narrow: true },
   { key: "narrow-attention", title: "窄窗口 / Narrow", view: open([...NORMAL, PLUGIN.todoSync, PLUGIN.shady, PLUGIN.pomodoro]), narrow: true },
+  { key: "narrow-providerDown", title: "窄窗口 / Narrow", view: open([...NORMAL, PLUGIN.todoSync, TODOS_DOWN]), builtins: TODOS_ON, narrow: true },
   { key: "narrow-revocation", title: "窄窗口 / Narrow", view: open(REVOCATION), narrow: true },
   { key: "setup", title: "待设置 / Needs setup", view: open(NEEDS_SETUP) },
   { key: "narrow-setup", title: "窄窗口 / Narrow", view: open(NEEDS_SETUP), narrow: true },
@@ -95,7 +99,7 @@ function LiveStage({ item }: { item: Stage }) {
   useEffect(() => {
     liveViews.set(item.key, setView);
   }, [item.key]);
-  return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={ipc.builtins} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
+  return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={item.builtins ?? ipc.builtins} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
 }
 const showView = (key: string, view: PluginHostView) => act(async () => liveViews.get(key)!(view));
 
@@ -296,6 +300,11 @@ try {
   await click(rowAction("attention", "@someone/todo-sync", "turnOnProvider"));
   await settle();
   check(ipc.calls.includes("builtin:todos=true"), "A plugin waiting on a switched-off feature offers to turn that feature on");
+  const downNote = row("providerDown", "@someone/todo-sync")?.querySelector("[data-note='waiting']");
+  const [stopped, starting] = locale === "en" ? ["To-dos stopped after an error", "to be ready"] : ["「待办」出错停下了", "准备好"];
+  check(downNote?.textContent?.includes(stopped) && !downNote.textContent.includes(starting) && !rowAction("providerDown", "@someone/todo-sync", "turnOnProvider"), "A plugin waiting on a built-in feature that stopped after errors says it stopped, not that it is getting ready (issue #1423)");
+  await click(rowAction("providerDown", "@someone/todo-sync", "diagnostics"));
+  check(opened.includes("providerDown:pluginDiagnostics"), "and leads to diagnostics");
   await click(within("attention", "[data-action='only-attention']"));
   check(all("attention", ".plugin-row").length === 2 && within("attention", "[data-filter='attention']")?.getAttribute("aria-pressed") === "true", "Show only these filters the list to the plugins that need attention");
 
