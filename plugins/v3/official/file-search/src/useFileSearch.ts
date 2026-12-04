@@ -81,7 +81,7 @@ export function useFileSearch(ctx: Context, query: string, scopeKey: string) {
       return undefined;
     }
     setLoading(true);
-    // eslint-disable-next-line no-restricted-globals
+    // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
     const timer = setTimeout(() => {
       ctx.host
         .call<SearchResult>(METHODS.search, { query: trimmed })

@@ -1,3 +1,4 @@
+// eslint-disable-next-line fuyu/review-sensitive -- opens a result with the system file manager and starts Everything
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -67,6 +68,7 @@ function saveSettings(dir: string, settings: FileSearchSettings): void {
 export function apply(ctx: Context) {
   const platform = process.platform;
   const backend = backendFor(platform);
+  // eslint-disable-next-line fuyu/review-sensitive -- recent files and search scopes are folders under the user's home
   const home = homedir();
   const known = new Map<string, FileHit>();
   const openedRecent: FileHit[] = [];

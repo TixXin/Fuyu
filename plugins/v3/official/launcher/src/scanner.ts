@@ -1,3 +1,4 @@
+// eslint-disable-next-line fuyu/review-sensitive -- starts the chosen app with open -a or explorer.exe
 import { spawn, type SpawnOptions } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,6 +18,7 @@ export interface LaunchSpec {
 export function defaultAppRoots(
   platform: string = process.platform,
   env: Record<string, string | undefined> = process.env,
+  // eslint-disable-next-line fuyu/review-sensitive -- ~/Applications is one of the app folders on macOS
   home: string = homedir(),
 ): string[] {
   const override = env.FUYU_LAUNCHER_APP_DIRS;
@@ -53,6 +55,7 @@ export function extensionsForPlatform(platform: string = process.platform, extra
   return [];
 }
 
+// eslint-disable-next-line fuyu/review-sensitive -- expands ~ in the app folders the user adds
 export function expandHome(dir: string, home: string = homedir()): string {
   const trimmed = dir.trim();
   if (trimmed === "~") return home;

@@ -45,6 +45,7 @@ export function CitySearch({ cities, invoke, inline = false, autoFocus = false, 
         disabled={full}
         autoFocus={autoFocus}
         onFocus={() => setOpen(true)}
+        // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; a one-shot 150 ms delay lets a click on a suggestion land before the list closes
         onBlur={() => setTimeout(close, 150)}
         onChange={(e) => {
           setQuery(e.target.value);

@@ -40,6 +40,7 @@ export function useNow(seconds: boolean): number {
     const tick = () => {
       const at = Date.now();
       setNow(at);
+      // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
       timer = setTimeout(tick, msUntilNextTick(at, seconds));
     };
     tick();

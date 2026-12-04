@@ -26,7 +26,8 @@
     "build": "fuyu-plugin build",
     "check": "fuyu-plugin check --market",
     "package": "fuyu-plugin pack",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "lint": "eslint ."
   },
   "fuyu": {
     "manifest": 1,
