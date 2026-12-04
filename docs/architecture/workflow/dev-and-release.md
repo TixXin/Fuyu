@@ -2,6 +2,8 @@
 
 [开发与合入流程](../workflow.md) 的细则：开发版的独立身份、数据和凭据的副本、Mac 上开发版的签名、Agent 状态怎么读、两个岛抢快捷键和端口时谁让谁。
 
+Mac 上平时用 `pnpm dev:app`（`tauri dev --no-watch`）起开发版：前端照样热更新，Rust 改了不自动重编，要看 Rust 改动时自己停了再起。主工作区里十几个会话一直在改 `src-tauri/`，开着文件监视时每改一个 `.rs` 文件就在本机重编一次（2026-12-04 起，见 [mac-zero-local-build.md](../../research/mac-zero-local-build.md)）。
+
 `pnpm tauri dev` 起的开发版和安装的正式版可以同时开着（F38、F39）。调试构建默认用独立身份 `com.tixxin.fuyu.lane-1`（`src-tauri/src/dev_lane.rs`），单实例锁、数据目录、WebView2 的数据目录和进程组、凭据都和正式版分开：
 
 - 启动前只停本仓库 `src-tauri/target/debug/` 里的 `fuyu.exe`（`scripts/stop-running-island.mjs` 按可执行文件路径判断），安装的正式版和别处的岛屿不动。

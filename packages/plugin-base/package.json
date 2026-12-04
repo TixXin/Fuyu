@@ -43,6 +43,10 @@
       "types": "./src/services.d.mts",
       "default": "./src/services.mjs"
     },
+    "./testing": {
+      "types": "./src/testing/index.d.mts",
+      "default": "./src/testing/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {

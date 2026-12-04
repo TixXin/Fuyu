@@ -36,13 +36,15 @@
 | `plugin-base/src/app/host.mjs` | `APP_HOST_EXTENSIONS`：设置窗口（`settingsOpener`）和岛（`islandControl`）两个宿主扩展，以及它们的常量 | `startHost({ extensions })` 的默认值。每个扩展 `{ name, create() }` 造出一个实例：`install(ctx)` 装上注入项，`attach(rpc)`、`attachWindows(windows)` 接 Rust 和窗口，`windowCall(method, params, window, plugin)` 认领窗口调用（返回 `{ value }`，不认领返回 `undefined`），`statusOf(plugin, state)` 往插件状态里加字段，`watch(listener)` 在这些字段变化时通知。实例挂在宿主对象上，键是 `name` |
 | `plugin-base/src/app/client.mjs` | `APP_CLIENT_SERVICES`：窗口里的 `ctx.settings`、`ctx.island` | `createLoader({ appServices })` 的默认值。每项 `{ name, service, options(loaderOptions) }`，装进每个插件的上下文并加进 `inject` |
 | `plugin-base/src/app/protocol.mjs` | `APP_CTX_MEMBERS`：只有浮屿才有的 ctx 成员（`activities`、`island`、`mcp`、`settings`） | `protocol.mjs` 的 `CTX_MEMBERS` 是通用成员加上这几个再排序；tauri-cordis 里是空列表，`plugin-cli check` 不认这几个名字 |
-| `plugin-base/src/app/*.d.mts` | `AppContext`（`ctx.settings`、`ctx.island` 的类型）、`AppHost`、`AppPluginStatus`、`AppLoaderOptions` | 通用类型 `extends` 它们 |
+| `plugin-base/src/app/testing.mjs` | `APP_TESTING`：测试宿主（`@fuyu/plugin-base/testing`）里浮屿专有的假东西：`messages/v1` 的默认假实现和记下的通知（`notifications`、`expectNotified`），活动（`activities`、`pressActivity`） | `createTestHost` 调 `APP_TESTING.create()` 拿默认假服务、给假 Rust 补答的方法、并到测试宿主上的成员；tauri-cordis 里三样都是空的。导出后 tauri-cordis 的 `package.json` 要手动加 `./testing` 子路径 |
+| `plugin-base/src/app/*.d.mts` | `AppContext`（`ctx.settings`、`ctx.island` 的类型）、`AppHost`、`AppPluginStatus`、`AppLoaderOptions`、`AppTestHost` | 通用类型 `extends` 它们 |
 
 | `plugin-cli/src/app/commands.mjs` | `APP_COMMANDS`：`mcp` 命令（本机 Local API 的 MCP 服务） | `cli.mjs` 把它并进命令表、选项和帮助 |
+| `plugin-cli/src/app/engines.mjs` | 转出 `plugin-manifest/src/app/engines.mjs` 的 `APP_ENGINE`（脚手架写的 `engines.fuyu`）和 `APP_LATEST_VERSION`（SDK 知道的最新浮屿：仓库里读根 `package.json`，打 npm 包时由 `pack-npm-sdk.mjs` 写成常量） | `check` 在 `engines` 范围不含最新浮屿时报 `engines`；tauri-cordis 里两个都是 `null`，不查 |
 | `plugin-review/src/app/data.mjs` | `APP_DATA`：浮屿数据目录（`com.tixxin.fuyu`、`.fuyu`）的匹配规则 | 审核扫描插件是否读写宿主数据目录 |
 | `plugin-review/src/app/services.mjs` | `APP_SERVICES`：浮屿内置服务的定义（取自 `@fuyu/plugin-services`） | 试运行时给插件要的、宿主又没提供的服务挂空实现；tauri-cordis 里是空列表 |
 
-浮屿专有、只测这一层的测试（`island-control`、`settings-*`、`app-routing`、`mcp`、`activities`、`mcp-tools`）也列在 `fuyuOnly`。依赖浮屿内置服务的断言按 `APP_SERVICES` 判断（例如试运行里给 `timers/v1` 挂空实现的那条，tauri-cordis 里跳过）。
+浮屿专有、只测这一层的测试（`island-control`、`settings-*`、`app-routing`、`mcp`、`activities`、`mcp-tools`、`testing-app`）也列在 `fuyuOnly`。依赖浮屿内置服务的断言按 `APP_SERVICES` 判断（例如试运行里给 `timers/v1` 挂空实现的那条，tauri-cordis 里跳过）。
 
 ## 来历（E79，已完成）
 

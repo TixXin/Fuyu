@@ -94,7 +94,7 @@ function checkPackage(pkg, check, options) {
   else if (!parseRepository(pkg.repository)) error("repository", "repository", "repository must name a source repository, e.g. github:owner/name");
   if (!isObject(pkg.engines) || pkg.engines[appKey] === undefined) error(`engines.${appKey}`, "required", `engines.${appKey} is required`);
   else if (!isText(pkg.engines[appKey]) || !isValidRange(pkg.engines[appKey])) {
-    error(`engines.${appKey}`, "range", `engines.${appKey} must be a semver range such as ">=0.4.0"`);
+    error(`engines.${appKey}`, "range", `engines.${appKey} must be a semver range such as ">=0.3.11"`);
   } else if (options.appVersion !== undefined && !satisfies(options.appVersion, pkg.engines[appKey], { includePrerelease: true })) {
     error(`engines.${appKey}`, "engine", `needs ${appKey} ${pkg.engines[appKey]}, this is ${options.appVersion}`);
   }

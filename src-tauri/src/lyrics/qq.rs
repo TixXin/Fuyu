@@ -1,26 +1,67 @@
 use serde_json::{json, Value};
 
 use super::found::{browser_client, from_lines, lrc_lines, FoundLyrics};
-use super::matching::same_track;
+use super::matching::{base_title, title_key, track_rank};
 use super::qrc;
 
-const SEARCH: &str = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp";
+const SMARTBOX: &str = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg";
 const MUSICU: &str = "https://u.y.qq.com/cgi-bin/musicu.fcg";
 const REFERER: &str = "https://y.qq.com/";
+const MAX_CANDIDATES: usize = 3;
 
+fn valid_mid(mid: &str) -> bool {
+    !mid.is_empty() && mid.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+pub(super) fn ranked_songs(search: &Value, title: &str, artist: &str, duration_ms: i64, allow_title_fallback: bool) -> Vec<String> {
+    let mut ranked: Vec<((u8, bool, i64, usize), String)> = Vec::new();
+    if let Some(items) = search["data"]["song"]["itemlist"].as_array() {
+        for (index, song) in items.iter().enumerate() {
+            let Some(name) = song["name"].as_str() else { continue };
+            let singer = song["singer"].as_str().unwrap_or_default();
+            let Some(mid) = song["mid"].as_str().filter(|mid| valid_mid(mid)) else { continue };
+            if let Some(rank) = track_rank((title, artist, duration_ms), (name, singer, 0), allow_title_fallback) {
+                ranked.push(((rank.0, rank.1, rank.2, index), mid.to_string()));
+            }
+        }
+    }
+    if ranked.is_empty() {
+        if let Some(list) = search["data"]["song"]["list"].as_array() {
+            for (index, song) in list.iter().enumerate() {
+                let Some(name) = song["songname"].as_str() else { continue };
+                let Some(singers_raw) = song["singer"].as_array() else { continue };
+                let singers: Vec<&str> = singers_raw.iter().filter_map(|singer| singer["name"].as_str()).collect();
+                let length = song["interval"].as_i64().unwrap_or(0) * 1000;
+                let Some(mid) = song["songmid"].as_str().filter(|mid| valid_mid(mid)) else { continue };
+                if let Some(rank) = track_rank((title, artist, duration_ms), (name, &singers.join(", "), length), allow_title_fallback) {
+                    ranked.push(((rank.0, rank.1, rank.2, index), mid.to_string()));
+                }
+            }
+        }
+    }
+    ranked.sort_by_key(|(key, _)| *key);
+    let mut mids = Vec::new();
+    for (_, mid) in ranked {
+        if !mids.contains(&mid) {
+            mids.push(mid);
+            if mids.len() >= MAX_CANDIDATES {
+                break;
+            }
+        }
+    }
+    mids
+}
+
+#[cfg(test)]
 pub(super) fn best_song(search: &Value, title: &str, artist: &str, duration_ms: i64) -> Option<String> {
-    search["data"]["song"]["list"]
-        .as_array()?
-        .iter()
-        .filter_map(|song| {
-            let singers: Vec<&str> = song["singer"].as_array()?.iter().filter_map(|singer| singer["name"].as_str()).collect();
-            let length = song["interval"].as_i64().unwrap_or(0) * 1000;
-            let mid = song["songmid"].as_str().filter(|mid| !mid.is_empty() && mid.bytes().all(|byte| byte.is_ascii_alphanumeric()))?;
-            same_track((title, artist, duration_ms), (song["songname"].as_str()?, &singers.join(", "), length)).then(|| (mid.to_string(), length))
-        })
-        .enumerate()
-        .min_by_key(|(index, (_, length))| if duration_ms > 0 { (duration_ms - length).abs() } else { *index as i64 })
-        .map(|(_, (mid, _))| mid)
+    ranked_songs(search, title, artist, duration_ms, false).into_iter().next()
+}
+
+pub(super) fn check_search(search: &Value) -> Result<(), String> {
+    match search["code"].as_i64() {
+        Some(0) | None => Ok(()),
+        Some(code) => Err(format!("QQ Music search refused ({code})")),
+    }
 }
 
 fn lyric_request(mid: &str) -> String {
@@ -69,18 +110,53 @@ async fn get_json(client: &reqwest::Client, url: &str, query: &[(&str, String)])
     response.json().await.map_err(|error| format!("QQ Music sent something unexpected: {error}"))
 }
 
-pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64) -> Result<Option<FoundLyrics>, String> {
+async fn search_mids(
+    client: &reqwest::Client,
+    keyword: &str,
+    title: &str,
+    artist: &str,
+    duration_ms: i64,
+    allow_title_fallback: bool,
+) -> Result<Vec<String>, String> {
+    let search = get_json(client, SMARTBOX, &[("key", keyword.to_string()), ("format", "json".into())]).await?;
+    check_search(&search)?;
+    Ok(ranked_songs(&search, title, artist, duration_ms, allow_title_fallback))
+}
+
+pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, allow_title_fallback: bool) -> Result<Option<FoundLyrics>, String> {
     let client = browser_client()?;
-    let keyword = format!("{title} {artist}").trim().to_string();
-    let search = get_json(&client, SEARCH, &[("w", keyword), ("format", "json".into()), ("p", "1".into()), ("n", "20".into())]).await?;
-    let Some(mid) = best_song(&search, title, artist, duration_ms) else {
-        return Ok(None);
+    let keyword = if allow_title_fallback {
+        base_title(title)
+    } else {
+        format!("{title} {artist}").trim().to_string()
     };
-    let answer = get_json(&client, MUSICU, &[("data", lyric_request(&mid))]).await?;
-    if answer["req"]["code"].as_i64() != Some(0) {
-        return Err(format!("QQ Music refused the lyrics request ({})", answer["req"]["code"]));
+    let mut mids = search_mids(&client, &keyword, title, artist, duration_ms, allow_title_fallback).await?;
+    if mids.is_empty() && !allow_title_fallback {
+        let base = base_title(title);
+        if !base.is_empty() && base != title_key(title) {
+            let relaxed = format!("{base} {artist}").trim().to_string();
+            mids = search_mids(&client, &relaxed, title, artist, duration_ms, false).await?;
+        }
     }
-    Ok(lyrics_of(&answer["req"]["data"], title))
+    let mut last_error = None;
+    for mid in mids {
+        match get_json(&client, MUSICU, &[("data", lyric_request(&mid))]).await {
+            Ok(answer) => {
+                if answer["req"]["code"].as_i64() != Some(0) {
+                    last_error = Some(format!("QQ Music refused the lyrics request ({})", answer["req"]["code"]));
+                    continue;
+                }
+                if let Some(found) = lyrics_of(&answer["req"]["data"], title) {
+                    return Ok(Some(found));
+                }
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+    match last_error {
+        Some(error) => Err(error),
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]
@@ -113,5 +189,22 @@ mod tests {
         assert_eq!(lines_only.lrc, "[00:01.00]故事的小黄花 从出生那年就飘着\n");
         assert_eq!(lyrics_of(&json!({ "lyric": "not hex" }), "晴天"), None);
         assert_eq!(lyrics_of(&json!({ "lyric": "" }), "晴天"), None);
+    }
+
+    #[test]
+    fn smartbox_items_rank_exact_artist_first_and_reject_error_codes() {
+        let smartbox = json!({ "code": 0, "data": { "song": { "itemlist": [
+            { "mid": "003dj", "name": "半生半醉半愚昧", "singer": "DJ鬼鬼于航" },
+            { "mid": "003child", "name": "半生半醉半愚昧 (童声版)", "singer": "江小六" },
+            { "mid": "003plain", "name": "半生半醉半愚昧", "singer": "张小健" },
+        ] } } });
+        assert!(check_search(&smartbox).is_ok());
+        assert!(check_search(&json!({ "code": 2001 })).is_err());
+        assert!(ranked_songs(&smartbox, "半生半醉半愚昧", "泽桐", 184_000, false).is_empty());
+        assert_eq!(ranked_songs(&smartbox, "半生半醉半愚昧", "泽桐", 184_000, true), ["003plain", "003dj"]);
+        let same_artist_box = json!({ "code": 0, "data": { "song": { "itemlist": [
+            { "mid": "002B0nRE23Fl3a", "name": "听雨的声音", "singer": "李大吨" },
+        ] } } });
+        assert_eq!(ranked_songs(&same_artist_box, "听雨的声音(司凤版)", "李大吨", 140_000, false), ["002B0nRE23Fl3a"]);
     }
 }

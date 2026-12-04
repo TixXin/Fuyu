@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use found::{has_word_times, FoundLyrics};
 pub use inflink::InflinkState;
-use matching::{cache_key, named_in_simplified, stable_hash, traditional_chars};
+use matching::{cache_key, named_in_simplified, stable_hash, title_fallback_eligible, traditional_chars};
 use crate::user_error::UserError;
 #[cfg(windows)]
 use crate::win32::chinese::to_simplified;
@@ -37,7 +37,8 @@ fn to_simplified(_text: &str) -> Option<String> {
 }
 
 const CACHE_DIR_NAME: &str = "lyrics-cache";
-const MISSING_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const CACHE_MATCHER_VERSION: u8 = 2;
 const MAX_CACHED: usize = 2000;
 const CHINESE_KEY: &str = "\u{1f}cn";
 const APPLE_KEY: &str = "\u{1f}am";
@@ -94,6 +95,8 @@ struct CacheEntry {
     word_times: bool,
     #[serde(default)]
     words_first: bool,
+    #[serde(default)]
+    matcher_version: u8,
     fetched_at: u64,
 }
 
@@ -130,7 +133,7 @@ fn read_cache(dir: &Path, key: &str, now: u64) -> Option<Option<Answer>> {
             let source = source_name(entry.source.as_deref().unwrap_or_default());
             Some(Some((source, FoundLyrics { lrc, translation: entry.translation })))
         }
-        None if now.saturating_sub(entry.fetched_at) < MISSING_TTL.as_secs() => Some(None),
+        None if entry.matcher_version >= CACHE_MATCHER_VERSION && now.saturating_sub(entry.fetched_at) < MISSING_TTL.as_secs() => Some(None),
         None => None,
     }
 }
@@ -146,6 +149,7 @@ fn write_cache(dir: &Path, key: &str, answer: Option<&Answer>, now: u64) {
         translation: answer.and_then(|(_, found)| found.translation.clone()),
         word_times: true,
         words_first: true,
+        matcher_version: CACHE_MATCHER_VERSION,
         fetched_at: now,
     };
     if let Ok(text) = serde_json::to_string(&entry) {
@@ -212,23 +216,34 @@ fn lyrics_cache_key(query: &LyricsQuery, apple: bool) -> String {
     key
 }
 
-async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<(Option<Answer>, bool), String> {
+fn should_cache_outcome(found: bool, apple_failed: bool, had_errors: bool) -> bool {
+    if found {
+        !apple_failed
+    } else {
+        !apple_failed && !had_errors
+    }
+}
+
+async fn fetch_from_source(source: &'static str, query: &LyricsQuery, apple_token: Option<&str>, allow_title_fallback: bool) -> Result<Option<FoundLyrics>, String> {
     let (title, artist) = (query.title.as_str(), query.artist.as_str());
+    match source {
+        APPLE_SOURCE => applemusic::fetch(title, artist, query.duration_ms, apple_token.unwrap_or_default()).await,
+        "kugou" => kugou::fetch(title, artist, query.duration_ms, allow_title_fallback).await,
+        "qq" => qq::fetch(title, artist, query.duration_ms, allow_title_fallback).await,
+        "netease" => netease::fetch(title, artist, query.duration_ms, query.track_id.as_deref(), allow_title_fallback).await,
+        _ => lrclib::fetch(title, artist, &query.album, query.duration_ms, allow_title_fallback)
+            .await
+            .map(|lrc| lrc.map(|lrc| FoundLyrics { lrc, translation: None })),
+    }
+}
+
+async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<(Option<Answer>, bool), String> {
     let mut errors = Vec::new();
     let mut apple_failed = false;
     let mut answered = false;
     let mut line_timed = None;
     for source in source_order(query, apple_token.is_some()) {
-        let result = match source {
-            APPLE_SOURCE => applemusic::fetch(title, artist, query.duration_ms, apple_token.unwrap_or_default()).await,
-            "kugou" => kugou::fetch(title, artist, query.duration_ms).await,
-            "qq" => qq::fetch(title, artist, query.duration_ms).await,
-            "netease" => netease::fetch(title, artist, query.duration_ms, query.track_id.as_deref()).await,
-            _ => lrclib::fetch(title, artist, &query.album, query.duration_ms)
-                .await
-                .map(|lrc| lrc.map(|lrc| FoundLyrics { lrc, translation: None })),
-        };
-        match result {
+        match fetch_from_source(source, query, apple_token, false).await {
             Ok(Some(found)) if !query.chinese || has_word_times(&found.lrc) => return Ok((Some((source, found)), !apple_failed)),
             Ok(Some(found)) => {
                 line_timed.get_or_insert((source, found));
@@ -240,8 +255,24 @@ async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<
             }
         }
     }
+    if line_timed.is_some() {
+        return Ok((line_timed, !apple_failed));
+    }
+    if !query.artist.trim().is_empty() && title_fallback_eligible(&query.title) {
+        for source in source_order(query, false) {
+            match fetch_from_source(source, query, None, true).await {
+                Ok(Some(found)) if !query.chinese || has_word_times(&found.lrc) => return Ok((Some((source, found)), !apple_failed)),
+                Ok(Some(found)) => {
+                    line_timed.get_or_insert((source, found));
+                }
+                Ok(None) => answered = true,
+                Err(error) => errors.push(error),
+            }
+        }
+    }
     if line_timed.is_some() || answered {
-        Ok((line_timed, !apple_failed))
+        let keep = should_cache_outcome(line_timed.is_some(), apple_failed, !errors.is_empty());
+        Ok((line_timed, keep))
     } else {
         Err(errors.join("; "))
     }
@@ -373,6 +404,12 @@ mod tests {
         assert_eq!(read_cache(&dir, "t", now).unwrap().unwrap().0, "netease");
         write_cache(&dir, "q", Some(&("qq", found("[00:01.00]q", None))), now);
         assert_eq!(read_cache(&dir, "q", now), Some(Some(("qq", found("[00:01.00]q", None)))));
+        fs::write(cache_path(&dir, "stale-miss"), format!(r#"{{"key":"stale-miss","lrc":null,"wordTimes":true,"wordsFirst":true,"fetchedAt":{now}}}"#)).unwrap();
+        assert_eq!(read_cache(&dir, "stale-miss", now + 10), None);
+        assert!(should_cache_outcome(true, false, true));
+        assert!(!should_cache_outcome(false, false, true));
+        assert!(should_cache_outcome(false, false, false));
+        assert!(!should_cache_outcome(false, true, false));
         fs::remove_dir_all(&dir).unwrap();
     }
 

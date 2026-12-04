@@ -94,7 +94,7 @@ function hostInfo(startedAt, safe, dev) {
   return { pid: process.pid, node: process.versions.node, startedAt, safe, dev, rssBytes: memory.rss, heapUsedBytes: memory.heapUsed, cpuMs: Math.round((cpu.user + cpu.system) / 1000) };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, tier = "all", remote = null } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
   const restricted = tier === "restricted";
@@ -120,7 +120,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   };
   const usage = new Usage(fault);
   usage.install(ctx);
-  const timers = new Timers(usage);
+  const timers = new Timers(usage, clock);
   timers.install(ctx);
   const dataRoot = dataDir ?? join(dir, DATA_DIR);
   installDataDir(ctx, dataRoot);

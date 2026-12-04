@@ -26,12 +26,12 @@
 - **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
-- **只在用户说要推时提 PR**（用户定）：用户未明确要求「推一下 / 提 PR / 合进去」前不跑 `pnpm mq:land`，汇报里提一句未推提交数（`pnpm mq:pending`）。开工前、land 前各 `pnpm mq:sync` 一次。用户说要推时，先 `pnpm mq:verify`，全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
+- **会话完成后自动提 PR**（用户定）：独立会话完成任务并提交后，不等用户再催，主动 `pnpm mq:sync`，先 `pnpm mq:verify`（仅文档免验），全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成（被主 agent 派来的子会话不自己 land，交由主 agent 统一推；用户明确说先不推的除外）。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。
 
 ## 验证
 
-- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 攒到推 PR 时一起跑，除非用户点名。
+- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 留到会话完成推 PR 前一起跑，除非用户点名。
 - **例外：提交前跑 `pnpm test:changed`**（用户定）：按覆盖率表 / import 关系只跑碰到的回归页、单元测试与 Rust 模块；挂了当场修，断言随新行为改的写进提交说明。
 - **推 PR 前在固定提交上验**：`pnpm mq:verify` 在 `../Fuyu-verify` 并行跑 `pnpm verify`、回归页、`build:exe` 与 try CI（无网时 `--no-ci`）；挂了在主工作区修好提交后再验（可 `--only <项>`、`--pages <词…>` 重跑挂项），全过后 `pnpm mq:land --yes --upto <验过的提交>`（仅文档免验，用户同意不验加 `--unverified`）。纯搬迁重构提交同样要验。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。

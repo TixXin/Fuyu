@@ -15,11 +15,11 @@ export interface ShotSpec {
   height?: number;
 }
 
-/** What a sample's functions get to act like the host part while `fuyu-plugin preview` runs the island page. */
+/** What a sample's functions get to act like the host part while `fuyu-plugin preview` runs the island page and the settings sections. */
 export interface SampleDemo {
-  /** Send an event to `ctx.host.on(topic, …)` in the island, as the host part's `ctx.clients.publish` would. */
+  /** Send an event to `ctx.host.on(topic, …)` in the island and the settings sections, as the host part's `ctx.clients.publish` would. */
   publish(topic: string, data: unknown): void;
-  /** Send an event to `ctx.services.get(definition).on(event, …)` in the island. */
+  /** Send an event to `ctx.services.get(definition).on(event, …)` in the island and the settings sections. */
   serviceEvent(service: string, event: string, data: unknown): void;
   /** Run `run` every `ms` milliseconds while the preview is open; does nothing in `shots`. Returns a function that stops it. */
   every(ms: number, run: () => void): () => void;
@@ -28,7 +28,7 @@ export interface SampleDemo {
 /** An answer in the sample: the data, or a function of the call's params that returns it (or a Promise of it). */
 export type SampleAnswer = unknown | ((params: any, demo: SampleDemo) => unknown);
 
-/** The default export of `shots/sample.ts`: what the island part is fed in `fuyu-plugin preview` and `fuyu-plugin shots`. */
+/** The default export of `shots/sample.ts`: what the island part and the settings sections are fed in `fuyu-plugin preview` and `fuyu-plugin shots`. */
 export interface ShotsSample {
   /** The moment the page starts at: `Date.now()` and `new Date()` are frozen there in `shots` and run on from it in `preview`. */
   now?: string | number;
@@ -38,7 +38,7 @@ export interface ShotsSample {
     /** Sent to `ctx.host.on(topic, …)` once the component is mounted. */
     events?: { topic: string; data: unknown }[];
   };
-  /** Answers to services the island uses itself through `ctx.services.get(definition)`, by service name such as `"todos/v1"`. */
+  /** Answers to services the window code uses itself through `ctx.services.get(definition)`, by service name such as `"todos/v1"`. */
   services?: Record<string, { calls?: Record<string, SampleAnswer>; events?: { event: string; data: unknown }[] }>;
   /** Runs once the preview has mounted the island part, to keep it moving (a clock, a countdown); not called by `shots`. */
   live?: (demo: SampleDemo) => void;
@@ -91,7 +91,60 @@ export declare function planShots(
 ): Required<ShotSpec>[];
 export declare function findSample(dir: string): string | null;
 export declare function findBrowser(env?: Record<string, string | undefined>): string;
-export declare function bundleShots(input: { dir: string; client: string; sample: string | null; target?: string; mode?: "shots" | "try" }): Promise<{ js: string; css: string; warnings: Issue[] }>;
+/**
+ * Bundle a page that runs the plugin's window code on its sample. `shots` is the screenshot page and `try` the market's
+ * try package (both the island page and collapsed item only); `preview` and `matrix` also run the alerts, notices and
+ * the settings entry given as `settings`, with time running in `preview` and frozen in `matrix`.
+ */
+export declare function bundleShots(input: { dir: string; client: string | null; settings?: string | null; sample: string | null; target?: string; mode?: "shots" | "try" | "preview" | "matrix" }): Promise<{ js: string; css: string; warnings: Issue[] }>;
+
+export type MatrixTheme = "dark" | "light";
+export type MatrixLocale = "zh-CN" | "en";
+/** `wide`: the default island panel (792) and plugin details dialog (720); `narrow`: the narrowest panel (480) and the dialog in the narrowest settings window (532). */
+export type MatrixSize = "wide" | "narrow";
+
+export interface MatrixCell {
+  theme: MatrixTheme;
+  locale: MatrixLocale;
+  size: MatrixSize;
+  /** `<theme>-<locale>-<size>.png`, such as `dark-zh-CN-wide.png`. */
+  file: string;
+}
+
+export interface MatrixOptions {
+  /** Output folder, `build/shots-matrix/` in the plugin by default; never the listing's `screenshots/`. */
+  outDir?: string;
+  /** A sample file to use instead of `shots/sample.*`. */
+  sample?: string;
+  /** Only this theme, language or width; all of them by default (8 images). */
+  theme?: MatrixTheme;
+  locale?: MatrixLocale;
+  size?: MatrixSize;
+  /** Pixels per point: 1, 2 (default) or 3. */
+  scale?: number;
+  env?: Record<string, string | undefined>;
+  appKey?: string;
+}
+
+export interface MatrixResult {
+  dir: string;
+  outDir: string;
+  sample: string | null;
+  /** One image per cell: everything `preview` shows (collapsed items, alerts, notices, island pages, settings sections) in that theme, language and width. */
+  files: (Omit<MatrixCell, "file"> & { file: string; slots: string[]; width: number; height: number })[];
+  warnings: Issue[];
+}
+
+export declare const DEFAULT_MATRIX_DIR: "build/shots-matrix";
+export declare const MATRIX_THEMES: readonly MatrixTheme[];
+export declare const MATRIX_LOCALES: readonly MatrixLocale[];
+export declare const MATRIX_SIZES: readonly MatrixSize[];
+export declare function planMatrix(options?: { theme?: MatrixTheme; locale?: MatrixLocale; size?: MatrixSize }): MatrixCell[];
+/**
+ * `fuyu-plugin shots --matrix`: capture the whole preview board in every theme, language and width with the sample
+ * frozen at its `now`, to check for overflow and unreadable text. Writes nothing into `screenshots/` and no cover.
+ */
+export declare function shotsMatrix(dir: string, options?: MatrixOptions): Promise<MatrixResult>;
 
 /** The files of a try package: a page with no inline script or style, its script and its styles. */
 export declare const TRY_PACKAGE_FILES: Readonly<{ page: "index.html"; script: "try.js"; style: "try.css" }>;

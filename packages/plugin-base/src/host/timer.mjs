@@ -5,9 +5,10 @@ function owner(ctx) {
 }
 
 export class Timers {
-  constructor(usage = null) {
+  constructor(usage = null, clock = globalThis) {
     this.live = new Map();
     this.usage = usage;
+    this.clock = clock;
   }
 
   timed(owner, callback) {
@@ -37,7 +38,7 @@ export class Timers {
     const run = this.timed(id, callback);
     const dispose = ctx.effect(() => {
       let done = false;
-      const handle = setTimeout(() => {
+      const handle = this.clock.setTimeout(() => {
         done = true;
         this.track(id, -1);
         void dispose();
@@ -47,7 +48,7 @@ export class Timers {
       return () => {
         if (done) return;
         done = true;
-        clearTimeout(handle);
+        this.clock.clearTimeout(handle);
         this.track(id, -1);
       };
     }, "ctx.setTimeout()");
@@ -58,10 +59,10 @@ export class Timers {
     const id = owner(ctx);
     const run = this.timed(id, callback);
     return ctx.effect(() => {
-      const handle = setInterval(run, ms, ...args);
+      const handle = this.clock.setInterval(run, ms, ...args);
       this.track(id, 1);
       return () => {
-        clearInterval(handle);
+        this.clock.clearInterval(handle);
         this.track(id, -1);
       };
     }, "ctx.setInterval()");

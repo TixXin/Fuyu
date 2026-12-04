@@ -1,6 +1,8 @@
 import { resolve } from "node:path";
 import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
+import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
 import { lintListing } from "./lint.mjs";
@@ -138,6 +140,19 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
+function checkEngines(pkg, appKey) {
+  const range = pkg?.engines?.[appKey];
+  if (!APP_LATEST_VERSION || typeof range !== "string" || !isValidRange(range)) return [];
+  if (satisfies(APP_LATEST_VERSION, range, { includePrerelease: true })) return [];
+  return [
+    {
+      path: `engines.${appKey}`,
+      code: "engines",
+      message: `"${range}" leaves out Fuyu ${APP_LATEST_VERSION}, the newest Fuyu this fuyu-plugin knows, so people on it cannot install this version: write "${APP_ENGINE}" (what create-fuyu-plugin writes) or the oldest Fuyu that has every interface you use; if a newer Fuyu is out, update fuyu-plugin first`,
+    },
+  ];
+}
+
 export async function check(dir, options = {}) {
   const root = resolve(dir);
   const appKey = options.appKey ?? "fuyu";
@@ -160,7 +175,7 @@ export async function check(dir, options = {}) {
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental));
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey));
     warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));

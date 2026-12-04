@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { expandVars, heavyGate } from "../../scripts/heavy/gate.mjs";
 
-const env = {};
+const env = { FUYU_HEAVY_REMOTE: "off" };
 
 test("light commands pass", () => {
   for (const command of ["git status", "pnpm check", "cargo fmt", "cargo metadata --format-version 1", "pnpm build:exe", "pnpm test:regression settings", "pnpm verify"]) {
@@ -38,4 +38,16 @@ test("the gate can be switched off", () => {
 
 test("variables set in the same command are expanded", () => {
   assert.equal(expandVars("S=/tmp/a; cd $S/src && ls ${S}"), "S=/tmp/a; cd /tmp/a/src && ls /tmp/a");
+});
+
+test("with a remote runner configured, tests and type checks typed straight into the shell are sent there", () => {
+  const remote = () => ({ host: "winrel" });
+  for (const command of ["node --test test/**/*.test.mjs", "cd packages/plugin-base && node --test test/a.test.mjs", "node --test-isolation=none --test x.test.mjs", "pnpm test", "pnpm -C packages/plugin-base test", "pnpm --filter x run test", "pnpm check", "pnpm lint", "pnpm exec tsc -p tests/tsconfig.json", "npx tsc --noEmit", "./node_modules/.bin/tsc"]) {
+    assert.match(heavyGate(command, {}, remote), /pnpm test:changed/, command);
+  }
+  for (const command of ["pnpm test:changed", "pnpm test:regression settings", "pnpm check:size", "pnpm tests next", "node --check x.mjs", "cat tsconfig.json", "pnpm heavy -- node --test a.test.mjs", "pnpm heavy -- pnpm exec tsc -p tests/tsconfig.json"]) {
+    assert.equal(heavyGate(command, {}, remote), null, command);
+  }
+  assert.equal(heavyGate("node --test a.test.mjs", {}, () => null), null, "without a remote runner local tests are the only tests");
+  assert.equal(heavyGate("pnpm check", { FUYU_HEAVY_REMOTE: "off" }), null, "a session told to stay local runs its checks here");
 });

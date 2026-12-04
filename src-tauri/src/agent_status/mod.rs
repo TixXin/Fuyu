@@ -25,6 +25,7 @@ mod markers;
 pub(crate) mod mcp_config;
 mod notifications;
 mod orca;
+mod orca_focus;
 pub(crate) mod reply_marker;
 mod reply_text;
 pub(crate) mod remote_fetch;

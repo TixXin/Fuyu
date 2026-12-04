@@ -14,6 +14,10 @@
       "types": "./src/names.d.mts",
       "default": "./src/names.mjs"
     },
+    "./app": {
+      "types": "./src/app/engines.d.mts",
+      "default": "./src/app/engines.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {

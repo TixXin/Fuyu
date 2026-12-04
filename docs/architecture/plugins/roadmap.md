@@ -75,4 +75,4 @@
 
 ## 提交和合入
 
-照仓库规则：每条线做完一个能验证的单元就提交，提交前跑 `pnpm test:changed`；会话自己不 land，提交号交回派它的会话，用户说要推时再统一 `pnpm mq:verify` 和 `pnpm mq:land`。
+照仓库规则：每条线做完一个能验证的单元就提交，提交前跑 `pnpm test:changed`；被派出去的子会话自己不 land，提交号交回派它的会话，由主会话统一 `pnpm mq:verify` 和 `pnpm mq:land`。

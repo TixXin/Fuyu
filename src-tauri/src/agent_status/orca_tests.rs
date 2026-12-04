@@ -59,3 +59,162 @@ fn a_session_finds_the_orca_chat_its_hook_ran_in() {
     assert_eq!(terminal_handle_for(&app_dir, "s1"), None);
     let _ = fs::remove_dir_all(&app_dir);
 }
+
+#[test]
+fn agent_show_parses_open_local_chat_and_ignores_closed_or_remote() {
+    let open = r#"{
+        "ok": true,
+        "result": {
+            "orcaSessionId": "e11360bf-cf4d-4308-8f7c-f0d004bb2d92",
+            "kind": "chat",
+            "places": [
+                {
+                    "orcaSessionId": "e11360bf-cf4d-4308-8f7c-f0d004bb2d92",
+                    "kind": "chat",
+                    "agent": "claude",
+                    "worktreeId": "ed34cf05::/Users/a/projects/Fuxi",
+                    "repo": "Fuxi",
+                    "hostId": "local",
+                    "title": "反馈自动触发agy审查并提PR发beta"
+                }
+            ]
+        }
+    }"#;
+    assert_eq!(
+        parse_chat_place(open),
+        Some(ChatPlace {
+            session_id: "e11360bf-cf4d-4308-8f7c-f0d004bb2d92".to_string(),
+            worktree_id: "ed34cf05::/Users/a/projects/Fuxi".to_string(),
+            title: "反馈自动触发agy审查并提PR发beta".to_string(),
+            repo: Some("Fuxi".to_string()),
+        })
+    );
+
+    let closed = r#"{"ok":true,"result":{"orcaSessionId":"e11360bf","kind":"chat","places":[]}}"#;
+    assert_eq!(parse_chat_place(closed), None);
+
+    let remote_only = r#"{
+        "ok": true,
+        "result": {
+            "orcaSessionId": "e11360bf",
+            "kind": "chat",
+            "places": [
+                {
+                    "orcaSessionId": "e11360bf",
+                    "kind": "chat",
+                    "worktreeId": "r1::/srv/app",
+                    "hostId": "ssh:box",
+                    "title": "remote"
+                }
+            ]
+        }
+    }"#;
+    assert_eq!(parse_chat_place(remote_only), None);
+}
+
+#[test]
+fn agent_list_finds_a_unique_local_chat_by_folder_or_title() {
+    let list = r#"{
+        "ok": true,
+        "result": {
+            "agents": [
+                {
+                    "orcaSessionId": "e11360bf-cf4d-4308-8f7c-f0d004bb2d92",
+                    "kind": "chat",
+                    "agent": "claude",
+                    "worktreeId": "ed34cf05::/Users/a/projects/Fuxi",
+                    "repo": "Fuxi",
+                    "hostId": "local",
+                    "title": "反馈自动触发agy审查并提PR发beta"
+                },
+                {
+                    "orcaSessionId": "b6147fa1-a352-4f25-9eed-8e309afc87e9",
+                    "kind": "chat",
+                    "agent": "antigravity",
+                    "worktreeId": "ed34cf05::/Users/a/projects/Fuxi",
+                    "repo": "Fuxi",
+                    "hostId": "local",
+                    "title": "这里回复错误信息是什么原因"
+                },
+                {
+                    "orcaSessionId": "4b04cd84-15fd-4ea6-90d3-d73a49741837",
+                    "kind": "chat",
+                    "agent": "antigravity",
+                    "worktreeId": "84d4bfc6::/Users/a/projects/Fuyu",
+                    "repo": "Fuyu",
+                    "hostId": "local",
+                    "title": "看下 #1423"
+                },
+                {
+                    "orcaSessionId": "cddc30a2-305d-4729-8daf-b462047177bc",
+                    "kind": "chat",
+                    "agent": "antigravity",
+                    "worktreeId": "84d4bfc6::/Users/a/projects/Fuyu",
+                    "repo": "Fuyu",
+                    "hostId": "local",
+                    "title": "问题 无法跳转到 orca 到指定会话"
+                },
+                {
+                    "orcaSessionId": "16f74d9d-8bb0-46ed-b771-3328b57e0fb9",
+                    "kind": "chat",
+                    "agent": "antigravity",
+                    "worktreeId": "folder:61af1dcd",
+                    "hostId": "local",
+                    "title": "tixxinblog"
+                }
+            ]
+        }
+    }"#;
+
+    assert_eq!(
+        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuxi"), Some("其他标题"))
+            .map(|place| place.session_id),
+        Some("b6147fa1-a352-4f25-9eed-8e309afc87e9".to_string())
+    );
+    assert_eq!(
+        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuyu"), Some("看下 #1423"))
+            .map(|place| place.session_id),
+        Some("4b04cd84-15fd-4ea6-90d3-d73a49741837".to_string())
+    );
+    assert_eq!(
+        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuyu"), Some("Review Issue 1423")),
+        None
+    );
+    assert_eq!(
+        find_chat_in_list(list, "antigravity", None, Some("tixxinblog"))
+            .map(|place| place.session_id),
+        Some("16f74d9d-8bb0-46ed-b771-3328b57e0fb9".to_string())
+    );
+    assert_eq!(
+        find_chat_in_list(list, "codex", Some("/Users/a/projects/Fuxi"), None),
+        None
+    );
+}
+
+#[test]
+fn worktree_and_project_dom_ids_match_encoded_orca_sidebar_options() {
+    let fuxi_dom = "worktree-list-option-project%3Agithub%3Atixxin%2Ffuxi%3Alocal%7Ced34cf05-bfa8-43da-9ecd-e9611a1d2b0d%3A%3A%2FUsers%2Fa%2Fprojects%2FFuxi";
+    assert!(worktree_dom_id_matches(fuxi_dom, "ed34cf05-bfa8-43da-9ecd-e9611a1d2b0d::/Users/a/projects/Fuxi"));
+    assert!(worktree_dom_id_matches(fuxi_dom, "ed34cf05-bfa8-43da-9ecd-e9611a1d2b0d::\\Users\\a\\projects\\fuxi\\"));
+    assert!(!worktree_dom_id_matches(fuxi_dom, "other::/Users/a/projects/Fuxi"));
+    assert!(!worktree_dom_id_matches("worktree-list-option-project%3Agithub%3Atixxin%2Ffuxi", "ed34cf05::/Users/a/projects/Fuxi"));
+
+    let folder_dom = "worktree-list-option-folder%3Alocal%7Cfolder%3A61af1dcd";
+    assert!(worktree_dom_id_matches(folder_dom, "folder:61af1dcd"));
+    assert!(!is_activatable_worktree_id("folder:61af1dcd"));
+    assert!(is_activatable_worktree_id("ed34cf05::/Users/a/projects/Fuxi"));
+
+    let project_dom = "worktree-list-option-project%3Agithub%3Atixxin%2Ftixxinblog";
+    assert!(project_dom_id_matches(project_dom, "TixXinBlog TixXinBlog 的项目操作", "TixXinBlog"));
+    assert!(!project_dom_id_matches(fuxi_dom, "Fuxi", "Fuxi"));
+    assert!(!project_dom_id_matches(project_dom, "TixXinBlog", "Fuxi"));
+}
+
+#[test]
+fn tab_titles_prefer_exact_match_and_accept_truncated_fallback() {
+    let texts = vec!["反馈自动触发agy审查并提PR发beta".to_string()];
+    assert!(tab_title_matches_exact(&texts, "反馈自动触发agy审查并提PR发beta"));
+    assert!(!tab_title_matches_exact(&texts, "反馈自动触发agy审查…"));
+    assert!(tab_title_matches_fuzzy(&texts, "反馈自动触发agy审查…"));
+    assert!(!tab_title_matches_fuzzy(&texts, "完全不相关的标题"));
+}
