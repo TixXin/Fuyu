@@ -107,6 +107,10 @@ async function loadWindow(): Promise<ReactNode> {
       const { PluginWindowApp } = await import("./windows/plugin-window/PluginWindowApp");
       return <PluginWindowApp />;
     }
+    case "plugin-try": {
+      const { PluginTryWindow } = await import("./windows/plugin-try/PluginTryWindow");
+      return <PluginTryWindow />;
+    }
     case "taskbar-lyrics": {
       const { TaskbarLyricsWindow } = await import("./windows/taskbar-lyrics/TaskbarLyricsWindow");
       return <TaskbarLyricsWindow />;

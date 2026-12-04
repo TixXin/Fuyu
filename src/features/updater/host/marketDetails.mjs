@@ -324,7 +324,7 @@ export async function getMarketPluginDetails(params, context) {
     readme,
     changelog,
     screenshots: resolveScreenshots({ versionEntry: latestEntry, entryManifest, localFuyu, rawBase }),
-    try: official && tryEntryOf(latestEntry) !== null,
+    try: tryEntryOf(latestEntry) !== null,
     commands: normalizeCommands(entryManifest?.commands ?? localFuyu?.commands),
     slots: normalizeStringArray(entryManifest?.slots ?? localFuyu?.slots),
     provides: normalizeStringArray(entryManifest?.provides ?? localFuyu?.provides),

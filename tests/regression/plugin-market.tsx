@@ -74,6 +74,7 @@ const cards = (stage: ParentNode, section: string) => [...stage.querySelectorAll
 market.details["@fuyu/rss"] = RSS_DETAILS;
 const TRY_ID = "ab".repeat(32);
 market.tries["@fuyu/rss"] = { id: TRY_ID, version: "1.5.0" };
+market.details["@someone/clock"] = { ...RSS_DETAILS, name: "@someone/clock", official: false };
 market.media[REMOTE_ICON] = ICON_SVG;
 
 try {
@@ -220,13 +221,12 @@ try {
   check(!detail.stage.querySelector("[data-market-viewer]") && detail.stage.querySelector("[data-market-detail-modal='@fuyu/rss']"), "Escape closes the large view and leaves the detail open");
   check(!market.calls.includes("try:@fuyu/rss") && !rss.querySelector(".market-try"), "Opening the detail downloads no try package");
   await click(rss.querySelector("[data-market-try-open]"));
-  const tryFrame = await waitFor(() => rss.querySelector<HTMLIFrameElement>(".market-try__frame"), "the try frame");
-  check(tryFrame.getAttribute("sandbox") === "allow-scripts" && market.calls.includes("try:@fuyu/rss"), "「试用」 downloads the try package only on a click and runs it in a frame sandboxed to scripts alone");
-  check(new URL(tryFrame.src).pathname === `/try/${TRY_ID}/index.html` && new URLSearchParams(new URL(tryFrame.src).hash.slice(1)).get("theme") === "dark", "The frame opens the cached package by its hash on the protocol's try route, dark by default");
-  await click(rss.querySelector("[data-try-theme='light']"));
-  check(new URLSearchParams(new URL(rss.querySelector<HTMLIFrameElement>(".market-try__frame")!.src).hash.slice(1)).get("theme") === "light", "and the light button reloads it light");
+  await waitFor(() => rss.querySelector(".market-try[data-market-try='open']"), "the try window opened");
+  check(market.calls.includes("try:@fuyu/rss") && !rss.querySelector("iframe"), "「试用」 downloads the try package only on a click and puts no frame in the settings window");
+  const tryWindow = ipc.calls.find((call) => call.startsWith("try-window:") && call !== "try-window:close") ?? "";
+  check(tryWindow.startsWith(`try-window:${TRY_ID}:dark:`) && tryWindow.length > `try-window:${TRY_ID}:dark:`.length, "It opens the cached package by its hash in the separate try window, dark by default, titled with the plugin");
   await click(rss.querySelector(".market-try .plugin-icon-btn"));
-  check(!rss.querySelector(".market-try") && rss.querySelector("[data-market-try-open]")?.getAttribute("aria-pressed") === "false", "Closing the try removes the frame");
+  check(!rss.querySelector(".market-try") && rss.querySelector("[data-market-try-open]")?.getAttribute("aria-pressed") === "false" && ipc.calls.includes("try-window:close"), "Closing the try removes the status and closes the try window");
 
   const narrowDetail = await view("detail-narrow", zh ? "插件详情（窄窗口）" : "Plugin detail (narrow window)", { initialDetail: "@fuyu/rss" }, true);
   await waitFor(() => narrowDetail.stage.querySelector("[data-market-detail-modal] .market-markdown"), "the narrow readme");
@@ -307,6 +307,10 @@ try {
   check(!weather.querySelector("[data-market-try-open]"), "A version without a try package shows no 「试用」");
   await press(weather, "Escape");
   check(!document.querySelector("[data-market-detail-modal='@fuyu/weather']"), "Escape closes the detail");
+  await click(card(live.stage, "@someone/clock"));
+  const clock = await modal("[data-market-detail-modal='@someone/clock']");
+  check(Boolean(await waitFor(() => clock.querySelector("[data-market-try-open]"), "the third-party 「试用」")), "A third-party plugin with a try package shows 「试用」 too");
+  await press(clock, "Escape");
 
   await type(live.stage.querySelector<HTMLInputElement>(".market-toolbar input")!, "stocks");
   await click(card(live.stage, "@someone/stocks")?.querySelector("[data-action='market-install']"));

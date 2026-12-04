@@ -35,7 +35,7 @@ export function tryEntryOf(versionEntry) {
 export const tryPackageId = (files) => createHash("sha256").update(TRY_FILES.map((key) => files[key].sha256).join("\n")).digest("hex");
 
 export function tryVersionOf(plugin, { version, appVersion, platform, now, revocations }) {
-  if (plugin?.publisher?.official !== true || !Array.isArray(plugin.versions)) return null;
+  if (!Array.isArray(plugin?.versions)) return null;
   if (typeof version === "string") return plugin.versions.find((entry) => entry?.version === version) ?? null;
   const selected = selectVersions(plugin, { fuyuVersion: appVersion, platform, now, installed: null, revocations });
   return selected?.manual?.entry ?? selected?.install?.entry ?? [...plugin.versions].sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;

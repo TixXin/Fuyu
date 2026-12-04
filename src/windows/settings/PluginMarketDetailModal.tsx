@@ -88,7 +88,7 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
           <span className="plugin-dialog__sub" title={plugin.name}>{sub}</span>
         </div>
         <div className="plugin-dialog__head-actions">
-          {details?.try && plugin.official ? (
+          {details?.try ? (
             <button className="plugin-btn plugin-btn--ghost plugin-btn--sm" type="button" aria-pressed={trying} title={copy.try.openTitle} data-market-try-open onClick={() => setTrying((value) => !value)}>
               <Play size={12} strokeWidth={2.2} aria-hidden="true" />
               {copy.try.open}

@@ -79,7 +79,7 @@ export type SettingsPluginMarketText = {
     viewer: { label: string; prev: string; next: string; close: string; position: (index: number, total: number) => string };
     platforms: Record<string, string>;
     close: string;
-    try: { open: string; openTitle: string; title: string; loading: string; none: string; close: string; note: string; theme: { dark: string; light: string }; frameTitle: (name: string) => string };
+    try: { open: string; openTitle: string; title: string; loading: string; opened: string; none: string; close: string; note: string; theme: { dark: string; light: string }; frameTitle: (name: string) => string };
   };
   capabilities: {
     heading: string;
@@ -282,9 +282,10 @@ export const zhCN: SettingsPluginMarketText = {
     close: "关闭",
     try: {
       open: "试用",
-      openTitle: "不安装，用示例数据点开它的岛上页面",
+      openTitle: "不安装，在单独的试用窗口里用示例数据点开它的岛上页面",
       title: "试用 · 示例数据",
       loading: "正在下载试用包…",
+      opened: "已在单独的试用窗口里打开。试用页卡住时只卡那个窗口，关掉它就行。",
       none: "这个版本没有试用包。",
       close: "关闭试用",
       note: "这是插件的岛上页面在示例数据上运行，和装上后的样子可能有出入。试用页不联网，碰不到你的数据和浮屿的设置；点了示例没接住的操作会提示一句。",
@@ -500,9 +501,10 @@ export const en: SettingsPluginMarketText = {
     close: "Close",
     try: {
       open: "Try",
-      openTitle: "Open its island page on sample data, without installing it",
+      openTitle: "Open its island page on sample data in a separate try window, without installing it",
       title: "Try · sample data",
       loading: "Downloading the try package…",
+      opened: "Opened in a separate try window. If the try page hangs, only that window does; just close it.",
       none: "This version has no try package.",
       close: "Close the try",
       note: "This is the plugin's island page running on sample data; once installed it may look a little different. The try page has no network access and cannot reach your data or Fuyu's settings; a click the sample does not answer shows a note.",

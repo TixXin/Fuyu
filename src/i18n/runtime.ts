@@ -65,7 +65,7 @@ function subscribeLoaded(listener: () => void) {
 }
 
 function needsSettingsSlice(windowKind: string | null): boolean {
-  if (windowKind === "settings" || windowKind === "onboarding") return true;
+  if (windowKind === "settings" || windowKind === "onboarding" || windowKind === "plugin-try") return true;
   for (const entry of loaded.values()) {
     if (entry.hasSettings) return true;
   }

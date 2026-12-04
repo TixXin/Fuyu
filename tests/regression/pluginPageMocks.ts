@@ -65,6 +65,8 @@ mockIPC((command, payload) => {
     ipc.pendingMarketInstall = null;
     return taken;
   }
+  if (command === "open_plugin_try_window") return (ipc.calls.push(`try-window:${String(args.id)}:${String(args.theme)}:${String(args.title)}`), "plugin-try-1");
+  if (command === "close_plugin_try_window") return (ipc.calls.push("try-window:close"), null);
   if (command === "plugin:opener|open_url") return (ipc.calls.push(`open:${String(args.url)}`), null);
   if (command === "plugin:event|emit_to") return (ipc.calls.push(`emit:${String(args.event)}:${JSON.stringify(args.payload)}`), null);
   return null;
