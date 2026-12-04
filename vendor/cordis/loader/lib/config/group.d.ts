@@ -8,8 +8,10 @@ export declare class EntryGroup {
     data: EntryOptions[];
     constructor(ctx: Context, tree: EntryTree);
     get context(): Context;
-    create(options: Omit<EntryOptions, 'id'>): Promise<string>;
-    getOuterStack(id: string): string[];
+    create(options: Omit<EntryOptions, 'id'> & {
+        id?: string;
+    }): Promise<string>;
+    getStack(id: string): string[];
     private _reject;
     unlink(options: EntryOptions): void;
     remove(id: string, isDispose?: boolean): void;

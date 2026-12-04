@@ -1,7 +1,7 @@
 {
   "name": "@cordisjs/fs",
   "description": "File system service for Cordis",
-  "version": "2.0.0-rc.0",
+  "version": "2.0.0-rc.1",
   "sideEffects": false,
   "type": "module",
   "main": "lib/index.js",
@@ -14,7 +14,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cordiverse/cordis.git",
-    "directory": "packages/fs"
+    "directory": "packages/fs/core"
   },
   "bugs": {
     "url": "https://github.com/cordiverse/cordis/issues"
@@ -30,14 +30,15 @@
   "cordis": {
     "service": {
       "implements": [
-        "fs"
+        "std:fs"
       ]
     }
   },
   "peerDependencies": {
-    "cordis": "^4.0.0-rc.13"
+    "cordis": "^4.0.0-rc.14"
   },
   "dependencies": {
-    "cosmokit": "^1.8.1"
+    "cosmokit": "^1.8.1",
+    "picomatch": "^4.0.3"
   }
 }

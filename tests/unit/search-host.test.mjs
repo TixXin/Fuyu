@@ -201,7 +201,7 @@ test("the search plugin lists plugin commands and third-party sources, runs them
     Object.entries(host.ctx.events._hooks)
       .filter(([name]) => name.startsWith("service:"))
       .flatMap(([, list]) => list)
-      .filter((hook) => hook.ctx?.fiber?.entry?.options?.id === "search").length;
+      .filter((hook) => hook.ctx?.[Symbol.for("cordis.entry")]?.options?.id === "search").length;
   assert.equal(searchHooks(), 1);
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "search").update({ disabled: true });
   assert.ok(await until(() => searchHooks() === 0), "search left a service listener behind");

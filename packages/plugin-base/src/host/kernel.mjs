@@ -46,7 +46,7 @@ const ACTIVE = 2;
 async function watchConfig(ctx, id) {
   const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
   if (!include?.filename) throw new Error("the plugin configuration did not load, so it cannot be watched");
-  const watcher = ctx.fs.watch(pathToFileURL(include.filename));
+  const watcher = ctx.std.fs.watch(pathToFileURL(include.filename));
   let pending = [];
   let idle = Promise.resolve();
   let release = null;
@@ -112,7 +112,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   });
   if (devLog) ctx.effect(() => devLog.install(), "development logs");
   ctx.baseUrl = pathToFileURL(dir.endsWith(sep) ? dir : dir + sep).href;
-  await ctx.use(Fs);
+  await ctx.use(Fs, { baseUrl: ctx.baseUrl });
   await ctx.use(NodeFs);
   const fault = (plugin, error) => {
     devLog?.fault(plugin, error);

@@ -15,7 +15,7 @@
 | 第三方提供服务 | `ctx.services.provide` 对第三方开放（除了内置的必需服务），但消费方拿不到对方的服务定义，没有命名规则，也没有版本检查 | `host/services.mjs` |
 | 独立窗口插槽 | `plugin-window.view/v1` 标着 `experimental`，要声明 `windows/v1`；两个系统的真岛验收还没做 | `src/protocol.mjs`、[platforms.md](../platforms.md) |
 | 托盘菜单、右键菜单 | 托盘菜单是 `tray-menu` 窗口里写死的卡片列表，没有插槽 | `src/windows/tray-menu/builtinEntries.ts` |
-| Cordis | `vendor/cordis` 是 `4.0.0-rc.13`，npm 上 `latest` 已是 `rc.14` | `vendor/README.md` |
+| Cordis | `vendor/cordis` 2026-12-03 从 `4.0.0-rc.13` 升到 `rc.14`（E88.3.5），`tauri-cordis` 还没跟着发版 | `vendor/README.md` |
 
 **Node 的权限模型能「只记不拦」**（本机 Node 26.12 实测）：用 `--permission-audit` 启动，越界的文件读写、子进程、worker、联网照常执行，同时同步发到 `diagnostics_channel` 的 `node:permission-model:fs|child|worker|net|…`（内容是 `{ permission, resource }`，例如 `FileSystemRead` 和完整路径、`ChildProcess` 和命令名、`Net` 和域名再加 IP）。发布是同步的，`AsyncLocalStorage` 在订阅回调里能拿到当时是哪个插件。`--permission` 是真拦（抛 `ERR_ACCESS_DENIED`），同样会发到这些通道。两个同时写时，Node 文档说以 `--permission` 为准，Node 26 实测却是只记不拦，所以只记时只写 `--permission-audit`。
 

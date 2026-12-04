@@ -25,6 +25,7 @@ export declare class Include extends EntryTree {
     config: Include.Config;
     static inject: string[];
     filename: string;
+    private url;
     private type;
     /** The last file state we read or wrote. */
     private cache?;

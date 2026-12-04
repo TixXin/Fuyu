@@ -2,11 +2,10 @@ var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
 // src/index.ts
-import { EntryTree, isJsExpr } from "@cordisjs/loader";
+import { Entry, EntryTree, isJsExpr } from "@cordisjs/loader";
 import { Context, Service } from "cordis";
 import { deepEqual as deepEqual2 } from "cosmokit";
 import { basename, dirname, extname, join } from "node:path";
-import { access, constants, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -18,7 +17,9 @@ import {
   LineCounter,
   parseDocument,
   Scalar,
-  stringify
+  stringify,
+  visit,
+  YAMLParseError
 } from "yaml";
 import { stringifyString } from "yaml/util";
 
@@ -140,7 +141,7 @@ function applyJournal(data, journal, filter = () => true, warn = () => {
     if (record2.parent !== void 0 && flat.parent !== record2.parent) {
       detach(data, id);
       if (!place(data, flat.options, record2.parent, record2.position)) {
-        warn("cannot move entry %C: group %C not found", id, record2.parent);
+        warn("cannot transfer entry %C: group %C not found", id, record2.parent);
         place(data, flat.options, flat.parent, flat.position);
       }
     }
@@ -180,11 +181,11 @@ function reconcile(journal, base, theirs, fileOwned) {
       delete record2.changes[key];
     }
     if (record2.parent !== void 0 && b && t.parent !== b.parent && t.parent !== record2.parent) {
-      conflicts.push({ id, reason: "moved both in file and at runtime" });
+      conflicts.push({ id, reason: "transferred both in file and at runtime" });
       record2.parent = void 0;
     }
-    const moved = record2.parent !== void 0 && record2.parent !== t.parent;
-    if (!Object.keys(record2.changes).length && !moved) {
+    const transferred = record2.parent !== void 0 && record2.parent !== t.parent;
+    if (!Object.keys(record2.changes).length && !transferred) {
       journal.delete(id);
     }
   }
@@ -379,7 +380,7 @@ function routeJournal(journal, data, patches, warn) {
 __name(routeJournal, "routeJournal");
 
 // src/index.ts
-var driveLetter = /^[A-Za-z]:[\\/]/;
+import { FsError } from "@cordisjs/fs";
 var JsExpr = {
   tag: "tag:yaml.org,2002:js",
   identify: isJsExpr,
@@ -405,6 +406,23 @@ function parseSyntax(content) {
   return { document, lines };
 }
 __name(parseSyntax, "parseSyntax");
+function unresolvedAliases(document) {
+  const anchors = /* @__PURE__ */ new Set();
+  const unresolved = [];
+  visit(document, (_, node) => {
+    if (isAlias(node)) {
+      if (!anchors.has(node.source)) unresolved.push(node);
+    } else if (isNode(node) && node.anchor) {
+      anchors.add(node.anchor);
+    }
+  });
+  return unresolved.map((node) => {
+    const [start, end] = node.range;
+    const message = anchors.has(node.source) ? `Alias *${node.source} must follow its anchor` : `Unresolved alias: *${node.source}`;
+    return new YAMLParseError([start, end], "BAD_ALIAS", message);
+  });
+}
+__name(unresolvedAliases, "unresolvedAliases");
 var jsonPosition = /\s+at position (\d+)(?: \(line \d+ column \d+\))?$/;
 var ConfigFileError = class extends Error {
   constructor(stage, path, cause, issues = []) {
@@ -427,15 +445,14 @@ var StaleWriteError = class extends Error {
   }
   name = "StaleWriteError";
 };
-function isENOENT(error) {
-  return error?.code === "ENOENT";
+function isNotFound(error) {
+  return error instanceof FsError && error.code === "NotFound";
 }
-__name(isENOENT, "isENOENT");
+__name(isNotFound, "isNotFound");
 var RENAME_RETRIES = 10;
 var RENAME_BACKOFF = 20;
 function isTransientRenameError(error) {
-  const code = error?.code;
-  return code === "EACCES" || code === "EPERM" || code === "EBUSY";
+  return error instanceof FsError && error.code === "Busy";
 }
 __name(isTransientRenameError, "isTransientRenameError");
 function findEntry(entries, id) {
@@ -575,16 +592,18 @@ function seekExpr(content, document, path, expr, offset) {
 __name(seekExpr, "seekExpr");
 var Include = class extends EntryTree {
   constructor(ctx, config) {
-    super(ctx);
+    const filename = fileURLToPath(ctx.std.fs.resolve(config.path));
+    const url = pathToFileURL(filename);
+    super(ctx.intercept("std:fs", { baseUrl: new URL(".", url).href }));
     this.config = config;
-    this.enableLogs = config.enableLogs ?? ctx.fiber.entry?.parent.tree.enableLogs ?? false;
-    this.filename = fileURLToPath(process.platform === "win32" && driveLetter.test(this.config.path) ? pathToFileURL(this.config.path) : new URL(this.config.path, this.ctx.baseUrl));
+    this.filename = filename;
+    this.url = url;
+    this.enableLogs = config.enableLogs ?? ctx[Entry.key]?.parent.tree.enableLogs ?? false;
     const ext = extname(this.filename);
     if (!types[ext]) {
       throw new Error(`extension "${ext}" not supported`);
     }
     this.type = types[ext];
-    this.ctx.baseUrl = new URL(".", pathToFileURL(this.filename)).href;
     ensureInsertIds(config.patches, (id) => !!this.store[id]);
     ctx.on("internal/update", (config2, next) => {
       if (config2.path !== this.config.path || !config2.watch !== !this.config.watch) return next();
@@ -594,17 +613,16 @@ var Include = class extends EntryTree {
       return this._applyTask;
     });
     if (config.watch) {
-      ctx.inject(["fs"], (ctx2) => {
-        ctx2.fs.watch(pathToFileURL(this.filename)).on("change", () => this.refresh());
-      });
+      ctx.std.fs.watch(this.url).on("change", () => this.refresh());
     }
   }
   config;
   static {
     __name(this, "Include");
   }
-  static inject = ["loader"];
+  static inject = ["loader", "std:fs"];
   filename;
+  url;
   type;
   /** The last file state we read or wrote. */
   cache;
@@ -630,7 +648,7 @@ var Include = class extends EntryTree {
       await this._read();
     } catch (error) {
       const cause = error instanceof ConfigFileError && error.stage === "read" ? error.cause : void 0;
-      if (!isENOENT(cause)) throw error;
+      if (!isNotFound(cause)) throw error;
       if (!this.config.initial) {
         throw new Error(`config file not found: ${this.filename}`);
       }
@@ -671,7 +689,7 @@ var Include = class extends EntryTree {
   /** Called synchronously by the loader once a tree-side change is in place. */
   commit(change) {
     this.context.emit("loader/config-update");
-    const parent = change.group === this.root ? null : change.group.ctx.fiber.entry.options.id;
+    const parent = change.group === this.root ? null : change.group.ctx[Entry.key].options.id;
     record(this.journal, change, parent);
     this.dirtyWrite = true;
     this._drain();
@@ -707,7 +725,7 @@ var Include = class extends EntryTree {
   async _read() {
     let content;
     try {
-      content = await readFile(this.filename, "utf8");
+      content = await this.ctx.std.fs.file(this.url).text();
     } catch (error) {
       throw new ConfigFileError("read", this.filename, error);
     }
@@ -717,7 +735,7 @@ var Include = class extends EntryTree {
     if (this.type === "application/yaml") {
       syntax = parseSyntax(content);
       const { document, lines } = syntax;
-      const errors = [...document.errors, ...document.warnings];
+      const errors = [...document.errors, ...document.warnings, ...unresolvedAliases(document)];
       if (errors.length) {
         const issues = errors.map((error) => ({ message: error.message, location: this._locate(lines, error.pos[0]) }));
         throw new ConfigFileError("parse", this.filename, void 0, issues);
@@ -764,8 +782,8 @@ var Include = class extends EntryTree {
   }
   async _write() {
     if (!this.cache || !this.journal.size) return;
-    const current = await readFile(this.filename, "utf8").catch((error) => {
-      if (isENOENT(error)) return void 0;
+    const current = await this.ctx.std.fs.file(this.url).text().catch((error) => {
+      if (isNotFound(error)) return void 0;
       throw error;
     });
     if (current === void 0) {
@@ -787,7 +805,7 @@ var Include = class extends EntryTree {
     const patches = structuredClone(this.config.patches ?? []);
     if (routeJournal(batch, data, patches, this.warn)) {
       this.config = { ...this.config, patches };
-      if (this.ctx.fiber.entry) {
+      if (this.ctx[Entry.key]) {
         try {
           Promise.resolve(this.ctx.fiber.update(this.config)).catch((error) => {
             this.ctx.logger.error(error);
@@ -805,7 +823,7 @@ var Include = class extends EntryTree {
     }
     const text = this.dump(data);
     try {
-      await access(this.filename, constants.W_OK);
+      await this.ctx.std.fs.access(this.url, "write");
     } catch {
       restore();
       this.ctx.logger.warn("config file %C is read-only, %d pending change(s) kept in memory", this.filename, this.journal.size);
@@ -832,19 +850,19 @@ var Include = class extends EntryTree {
    * it) only goes ahead while the file still holds that content.
    */
   async _writeText(text, expected) {
-    const tmp = join(dirname(this.filename), `.${basename(this.filename)}.${process.pid}.${this._seq++}.tmp`);
+    const tmp = pathToFileURL(join(dirname(this.filename), `.${basename(this.filename)}.${process.pid}.${this._seq++}.tmp`));
     try {
-      await writeFile(tmp, text);
+      await this.ctx.std.fs.file(tmp).write(text);
       for (let attempt = 0; ; attempt++) {
         if (expected !== void 0) {
-          const current = await readFile(this.filename, "utf8").catch((error) => {
-            if (isENOENT(error)) return void 0;
+          const current = await this.ctx.std.fs.file(this.url).text().catch((error) => {
+            if (isNotFound(error)) return void 0;
             throw error;
           });
           if (current !== expected) throw new StaleWriteError();
         }
         try {
-          await rename(tmp, this.filename);
+          await this.ctx.std.fs.rename(tmp, this.url);
           return;
         } catch (error) {
           if (attempt >= RENAME_RETRIES || !isTransientRenameError(error)) throw error;
@@ -852,7 +870,7 @@ var Include = class extends EntryTree {
         await sleep(RENAME_BACKOFF * (attempt + 1));
       }
     } catch (error) {
-      await rm(tmp, { force: true }).catch(() => {
+      await this.ctx.std.fs.remove(tmp, { force: true }).catch(() => {
       });
       throw error;
     }
@@ -882,7 +900,7 @@ var Include = class extends EntryTree {
     if (record2?.kind === "remove") return;
     if (path.length && record2 && String(path[0]) in record2.changes) return;
     const owner = path.length ? this.index.key(id, String(path[0])) : this.index.entry(id);
-    const { entry } = this.ctx.fiber;
+    const entry = this.ctx[Entry.key];
     if (owner.type === "patch") {
       if (!entry) return;
       return { entry, path: ["config", "patches", owner.index, ...path] };

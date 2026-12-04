@@ -1,7 +1,7 @@
 {
   "name": "@cordisjs/hmr",
   "description": "Hot module replacement for Cordis",
-  "version": "2.0.0-rc.0",
+  "version": "2.0.0-rc.1",
   "sideEffects": false,
   "type": "module",
   "main": "lib/index.js",
@@ -39,18 +39,14 @@
   "cordis": {
     "description": {
       "en": "Hot Module Replacement",
-      "zh": "\u6a21\u5757\u70ed\u66ff\u6362"
+      "zh": "模块热替换"
     }
   },
   "peerDependencies": {
-    "@cordisjs/fs": "^2.0.0-rc.0",
-    "cordis": "^4.0.0-rc.13"
+    "@cordisjs/fs": "^2.0.0-rc.1",
+    "cordis": "^4.0.0-rc.14"
   },
-  "peerDependenciesMeta": {
-    "@cordisjs/fs": {
-      "optional": true
-    }
-  },
+  "peerDependenciesMeta": {},
   "dependencies": {
     "@babel/code-frame": "^7.29.0",
     "schemastery": "^3.18.0"

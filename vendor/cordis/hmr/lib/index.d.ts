@@ -2,13 +2,14 @@ import { Context, Fiber, Service } from 'cordis';
 import z from 'schemastery';
 declare module 'cordis' {
     interface Context {
-        hmr: Hmr;
+        'std:hmr': Hmr;
     }
 }
 type Awaitable<T> = T | Promise<T>;
 declare class Hmr extends Service {
     config: Hmr.Config;
-    /** The resolved `base`. `watch.files` and logged paths are relative to it. */
+    static inject: string[];
+    /** The local path of `ctx.std.fs.baseUrl`. `watch.files` and logged paths are relative to it. */
     baseDir: string;
     /** Node's internal ESM loader. */
     private _loader;
@@ -128,7 +129,6 @@ declare namespace Hmr {
         debounce: number;
     }
     interface Config {
-        base?: string;
         watch: WatchConfig;
     }
     const Config: z<Config>;

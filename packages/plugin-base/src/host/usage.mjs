@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { runAs } from "./access.mjs";
-import { ownerOf } from "./owner.mjs";
+import { fiberEntry, ownerOf } from "./owner.mjs";
 
 function round(ms) {
   return Math.round(ms * 100) / 100;
@@ -73,7 +73,8 @@ export class Usage {
     runner.timed = true;
     runner.execute = function () {
       const id = ownerOf(fiber);
-      const top = fiber.entry && fiber.parent.fiber?.entry !== fiber.entry;
+      const entry = fiberEntry(fiber);
+      const top = entry && fiberEntry(fiber.parent.fiber) !== entry;
       const start = performance.now();
       const done = () => top && usage.applyMs.set(id, round(performance.now() - start));
       let result;

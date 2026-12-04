@@ -1,3 +1,4 @@
+import { entryOf } from "./owner.mjs";
 import { PEER_GONE, RpcError } from "./rpc.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -14,16 +15,6 @@ function checkName(kind, name) {
   if (typeof name !== "string" || !NAME.test(name)) throw rustError("bad-params", `${String(name)} is not the name of a Rust ${kind}`);
 }
 
-function entryOf(ctx) {
-  let fiber = ctx?.fiber;
-  while (fiber) {
-    if (fiber.entry) return fiber.entry;
-    const next = fiber.parent?.fiber;
-    if (!next || next === fiber) return null;
-    fiber = next;
-  }
-  return null;
-}
 
 function rustCaller(ctx) {
   const entry = entryOf(ctx);

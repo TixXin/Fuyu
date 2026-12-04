@@ -2,21 +2,21 @@ var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
 // src/index.ts
-import { Context as Context5, FiberState as FiberState2, Service as Service2, ValidationError as ValidationError2 } from "cordis";
+import { Context as Context5, Service as Service2 } from "cordis";
 import { defineProperty } from "cosmokit";
 
 // src/config/entry.ts
-import { Context as Context3, FiberState, Inject, ValidationError } from "cordis";
+import { Context as Context4, FiberState, Inject, ValidationError } from "cordis";
 import { deepEqual, isNullable as isNullable2 } from "cosmokit";
+
+// src/config/group.ts
+import { Service } from "cordis";
+import { isNullable } from "cosmokit";
 
 // src/config/tree.ts
 import { composeError } from "cordis";
 import { isNonNullable } from "cosmokit";
 import { fileURLToPath as fileURLToPath2, pathToFileURL as pathToFileURL2 } from "node:url";
-
-// src/config/group.ts
-import { Service } from "cordis";
-import { isNullable } from "cosmokit";
 
 // src/config/utils.ts
 import { valueMap } from "cosmokit";
@@ -72,7 +72,7 @@ function toOffset(source, line, column) {
 __name(toOffset, "toOffset");
 function traceEvaluation(error, expr, marker, trace) {
   if (typeof error?.stack !== "string") return;
-  const outer2 = trace.getOuterStack();
+  const outer2 = trace.getStack();
   const start = trace.locate(expr, 0);
   if (!outer2.length && !start) return;
   const lines = error.stack.split("\n");
@@ -193,111 +193,6 @@ function validateOptions(options, sep, deep = false) {
   return issues;
 }
 __name(validateOptions, "validateOptions");
-
-// src/config/group.ts
-var EntryGroup = class {
-  constructor(ctx, tree) {
-    this.ctx = ctx;
-    this.tree = tree;
-    const entry = ctx.fiber.entry;
-    if (entry) entry.subgroup = this;
-  }
-  ctx;
-  tree;
-  static {
-    __name(this, "EntryGroup");
-  }
-  static key = /* @__PURE__ */ Symbol.for("cordis.group");
-  data = [];
-  get context() {
-    return this.ctx;
-  }
-  async create(options) {
-    const issues = validateOptions(options, EntryTree.sep);
-    if (issues.length) throw this._reject(options, issues);
-    const id = this.tree.ensureId(options);
-    const entry = this.tree.store[id] ??= new Entry(this.ctx.loader);
-    entry.parent = this;
-    await entry.update(options, true, true);
-    return entry.id;
-  }
-  getOuterStack(id) {
-    const location = this.tree.getLocation(id, []);
-    const frames = location ? [`    at ${id} (${formatLocation(location)})`] : [];
-    return [...frames, ...this.ctx.fiber.entry?.getOuterStack() ?? []];
-  }
-  _reject(options, issues) {
-    const error = new EntryValidationError(issues);
-    const id = options?.id;
-    if (isNullable(id)) return error;
-    const entry = this.tree.store[id];
-    if (entry) {
-      delete this.tree.store[id];
-      entry.dispose();
-      this.context.emit("loader/partial-dispose", entry, entry.options, false);
-    }
-    const frames = this.getOuterStack(id);
-    if (!frames.length) return error;
-    const locate = /* @__PURE__ */ __name((path) => this.tree.getLocation(id, path), "locate");
-    relocate(error, formatIssues("invalid entry options", issues, locate), frames);
-    return error;
-  }
-  unlink(options) {
-    const config = this.data;
-    const index = config.indexOf(options);
-    if (index >= 0) config.splice(index, 1);
-  }
-  remove(id, isDispose = false) {
-    const entry = this.tree.store[id];
-    if (!entry || entry.parent !== this) return;
-    delete this.tree.store[id];
-    entry.dispose();
-    if (!isDispose) {
-      this.unlink(entry.options);
-    }
-    this.context.emit("loader/partial-dispose", entry, entry.options, false);
-  }
-  async update(config) {
-    const oldConfig = this.data;
-    this.data = config;
-    const oldMap = Object.fromEntries(oldConfig.map((options) => [options?.id, options]));
-    const newMap = Object.fromEntries(config.map((options) => [options?.id ?? /* @__PURE__ */ Symbol("anonymous"), options]));
-    const ids = Reflect.ownKeys({ ...oldMap, ...newMap });
-    await Promise.all(ids.map(async (id) => {
-      if (newMap[id]) {
-        await this.create(newMap[id]).catch((error) => {
-          this.ctx.logger.error(error);
-        });
-      } else {
-        this.remove(id);
-      }
-    }));
-  }
-  stop() {
-    for (const options of this.data) {
-      this.remove(options.id, true);
-    }
-  }
-};
-var Group = class extends EntryGroup {
-  constructor(ctx, config) {
-    super(ctx, ctx.fiber.entry.parent.tree);
-    this.ctx = ctx;
-    this.config = config;
-    ctx.on("internal/update", (config2) => this.update(config2));
-  }
-  ctx;
-  config;
-  static {
-    __name(this, "Group");
-  }
-  static initial = [];
-  static [EntryGroup.key] = true;
-  async *[Service.init]() {
-    yield () => this.stop();
-    await this.update(this.config);
-  }
-};
 
 // src/resolve.ts
 import { existsSync } from "node:fs";
@@ -437,9 +332,9 @@ var EntryTree = class _EntryTree {
   root;
   store = /* @__PURE__ */ Object.create(null);
   constructor(ctx) {
-    this.ctx = ctx.extend({ baseUrl: ctx.baseUrl });
+    this.ctx = ctx;
     this.root = new EntryGroup(this.ctx, this);
-    const entry = this.ctx.fiber.entry;
+    const entry = this.ctx[Entry.key];
     if (entry) entry.subtree = this;
   }
   get context() {
@@ -453,7 +348,7 @@ var EntryTree = class _EntryTree {
     }
   }
   getTasks() {
-    return [...this.entries()].flatMap((entry) => entry._initTask || [entry.outerFiber?.inertia, entry.innerFiber?.inertia]).filter(isNonNullable);
+    return [...this.entries()].flatMap((entry) => entry["_initTask"] || [entry.outerFiber?.inertia, entry.innerFiber?.inertia]).filter(isNonNullable);
   }
   async await() {
     while (true) {
@@ -512,15 +407,15 @@ var EntryTree = class _EntryTree {
     if (issues.length) throw new EntryValidationError(issues);
     if (parent !== void 0) {
       const target = this.resolveGroup(parent);
-      const moved = target.tree === source.tree ? [] : members(entry);
-      for (const member of moved) {
+      const transferred = target.tree === source.tree ? [] : members(entry);
+      for (const member of transferred) {
         const { id: id2 } = member.options;
         if (target.tree.store[id2]) throw new Error(`entry ${id2} already exists in the target tree`);
       }
       source.unlink(entry.options);
       target.data.splice(position ?? Infinity, 0, entry.options);
       entry.parent = target;
-      for (const member of moved) {
+      for (const member of transferred) {
         delete source.tree.store[member.options.id];
         target.tree.store[member.options.id] = member;
         if (member.subgroup?.tree === source.tree) member.subgroup.tree = target.tree;
@@ -536,7 +431,7 @@ var EntryTree = class _EntryTree {
     }
     return task;
   }
-  import(name, getOuterStack) {
+  import(name, getStack) {
     if (process.platform === "win32" && driveLetter.test(name)) {
       name = pathToFileURL2(name).href;
     }
@@ -544,17 +439,18 @@ var EntryTree = class _EntryTree {
     let unresolved;
     return composeError(async (info) => {
       info.offset += 3;
+      const baseUrl = this.ctx.get("std:fs")?.baseUrl?.href;
       if (this.ctx.loader.internal) {
-        parent = this.ctx.baseUrl;
+        parent = baseUrl;
         return await this.ctx.loader.internal.import(name, parent, {});
       } else if (name.startsWith(".")) {
         parent = import.meta.url;
         return await import(
           /* @vite-ignore */
-          new URL(name, this.ctx.baseUrl).href
+          new URL(name, baseUrl).href
         );
       } else {
-        const resolve = await createResolve(this.ctx.baseUrl);
+        const resolve = await createResolve(baseUrl);
         let url = name;
         if (resolve) {
           try {
@@ -570,12 +466,12 @@ var EntryTree = class _EntryTree {
           url
         );
       }
-    }, getOuterStack).catch((error) => {
+    }, getStack).catch((error) => {
       const notFound = parseNotFound(error);
       if (!notFound) throw error;
       if (error !== unresolved && (!parent || notFound.parent !== toPath(parent))) throw error;
       const result = new ModuleNotFoundError(name, [notFound.description, ...notFound.hints].join("\n"));
-      const frames = getOuterStack?.() ?? [];
+      const frames = getStack?.() ?? [];
       if (frames.length) result.stack = [`${result.name}: ${result.message}`, ...frames].join("\n");
       throw result;
     });
@@ -591,6 +487,192 @@ var EntryTree = class _EntryTree {
     return void 0;
   }
 };
+
+// src/config/group.ts
+var EntryGroup = class {
+  constructor(ctx, tree) {
+    this.ctx = ctx;
+    this.tree = tree;
+    const entry = ctx[Entry.key];
+    if (entry) entry.subgroup = this;
+  }
+  ctx;
+  tree;
+  static {
+    __name(this, "EntryGroup");
+  }
+  static key = /* @__PURE__ */ Symbol.for("cordis.group");
+  data = [];
+  get context() {
+    return this.ctx;
+  }
+  async create(options) {
+    const issues = validateOptions(options, EntryTree.sep);
+    if (issues.length) throw this._reject(options, issues);
+    const id = this.tree.ensureId(options);
+    const entry = this.tree.store[id] ??= new Entry(this.ctx.loader);
+    entry.parent = this;
+    await entry.update(options, true, true);
+    return entry.id;
+  }
+  getStack(id) {
+    const location = this.tree.getLocation(id, []);
+    const frames = location ? [`    at ${id} (${formatLocation(location)})`] : [];
+    return [...frames, ...this.ctx[Entry.key]?.getStack() ?? []];
+  }
+  _reject(options, issues) {
+    const error = new EntryValidationError(issues);
+    const id = options?.id;
+    if (isNullable(id)) return error;
+    const entry = this.tree.store[id];
+    if (entry) {
+      delete this.tree.store[id];
+      entry.dispose();
+      this.context.emit("loader/partial-dispose", entry, entry.options, false);
+    }
+    const frames = this.getStack(id);
+    if (!frames.length) return error;
+    const locate = /* @__PURE__ */ __name((path) => this.tree.getLocation(id, path), "locate");
+    relocate(error, formatIssues("invalid entry options", issues, locate), frames);
+    return error;
+  }
+  unlink(options) {
+    const config = this.data;
+    const index = config.indexOf(options);
+    if (index >= 0) config.splice(index, 1);
+  }
+  remove(id, isDispose = false) {
+    const entry = this.tree.store[id];
+    if (!entry || entry.parent !== this) return;
+    delete this.tree.store[id];
+    entry.dispose();
+    if (!isDispose) {
+      this.unlink(entry.options);
+    }
+    this.context.emit("loader/partial-dispose", entry, entry.options, false);
+  }
+  async update(config) {
+    const oldConfig = this.data;
+    this.data = config;
+    const oldMap = Object.fromEntries(oldConfig.map((options) => [options?.id, options]));
+    const newMap = Object.fromEntries(config.map((options) => [options?.id ?? /* @__PURE__ */ Symbol("anonymous"), options]));
+    const ids = Reflect.ownKeys({ ...oldMap, ...newMap });
+    await Promise.all(ids.map(async (id) => {
+      if (newMap[id]) {
+        await this.create(newMap[id]).catch((error) => {
+          this.ctx.logger.error(error);
+        });
+      } else {
+        this.remove(id);
+      }
+    }));
+  }
+  stop() {
+    for (const options of this.data) {
+      this.remove(options.id, true);
+    }
+  }
+};
+var Group = class extends EntryGroup {
+  constructor(ctx, config) {
+    super(ctx, ctx[Entry.key].parent.tree);
+    this.ctx = ctx;
+    this.config = config;
+    ctx.on("internal/update", (config2) => this.update(config2));
+  }
+  ctx;
+  config;
+  static {
+    __name(this, "Group");
+  }
+  static initial = [];
+  static [EntryGroup.key] = true;
+  async *[Service.init]() {
+    yield () => this.stop();
+    await this.update(this.config);
+  }
+};
+
+// src/config/isolate.ts
+import { Context as Context3 } from "cordis";
+var LocalRealm = class {
+  constructor(entry) {
+    this.entry = entry;
+  }
+  entry;
+  static {
+    __name(this, "LocalRealm");
+  }
+  store = /* @__PURE__ */ Object.create(null);
+  access(key) {
+    return this.store[key] ??= /* @__PURE__ */ Symbol(`${key}#${this.entry.options.id}`);
+  }
+};
+function quote(value) {
+  return /^\w*$/.test(value) ? value : JSON.stringify(value);
+}
+__name(quote, "quote");
+function accessGlobal(key, label) {
+  return /* @__PURE__ */ Symbol.for(`cordis.isolate.${quote(key)}@${quote(label)}`);
+}
+__name(accessGlobal, "accessGlobal");
+function within(table, boundary, name) {
+  while (table) {
+    if (table === boundary) return true;
+    if (Object.hasOwn(table, name)) return false;
+    table = Object.getPrototypeOf(table);
+  }
+  return false;
+}
+__name(within, "within");
+async function patchIsolate(entry, next) {
+  const newMap = Object.create(entry.parent.ctx[Context3.isolate]);
+  for (const [name, label] of Object.entries(entry.options.isolate ?? {})) {
+    newMap[name] = label === true ? (entry.realm ??= new LocalRealm(entry)).access(name) : accessGlobal(name, label);
+  }
+  const diff = /* @__PURE__ */ Object.create(null);
+  const oldMap = entry.ctx[Context3.isolate];
+  const names = /* @__PURE__ */ new Set();
+  for (const name in oldMap) names.add(name);
+  for (const name in newMap) names.add(name);
+  for (const name of names) {
+    if (newMap[name] === oldMap[name]) continue;
+    for (const symbol of [oldMap[name], newMap[name]]) {
+      const impl = symbol && entry.ctx.reflect.store[symbol];
+      if (!impl) continue;
+      if (!impl.ctx.fiber) {
+        entry.ctx.logger.warn(new Error(`expected service ${name} to be implemented`));
+        continue;
+      }
+      const inside = within(impl.ctx[Context3.isolate], oldMap, name);
+      diff[name] = [oldMap[name], newMap[name], inside];
+      if (!inside) break;
+    }
+  }
+  Object.setPrototypeOf(entry.ctx[Context3.isolate], entry.parent.ctx[Context3.isolate]);
+  swap(entry.ctx[Context3.isolate], newMap);
+  await next();
+  for (const [symbol1, symbol2, inside] of Object.values(diff)) {
+    const impl = entry.ctx.reflect.store[symbol1];
+    if (inside && impl && !entry.ctx.reflect.store[symbol2]) {
+      entry.ctx.reflect.store[symbol2] = impl;
+      delete entry.ctx.reflect.store[symbol1];
+      impl.isolate = symbol2;
+    }
+  }
+  for (const side of [0, 1]) {
+    let notifier = entry.ctx;
+    for (const [name, symbols] of Object.entries(diff)) {
+      if (symbols[side]) notifier = notifier.isolate(name, symbols[side]);
+    }
+    notifier.reflect.notify(Object.keys(diff), (ctx, name) => {
+      const [, , inside] = diff[name];
+      const symbol = diff[name][side];
+      return !!symbol && ctx[Context3.isolate][name] === symbol && within(ctx[Context3.isolate], oldMap, name) !== inside;
+    });
+  }
+}
+__name(patchIsolate, "patchIsolate");
 
 // src/config/entry.ts
 function takeEntries(object, keys) {
@@ -614,16 +696,18 @@ var outer = {
   name: "loader:outer",
   async *apply(ctx) {
     const entry = ctx[Entry.key];
-    const exports = await entry._import();
+    const exports = await entry["_import"]();
     yield () => {
+      if (entry.outerFiber?.ctx.fiber === ctx.fiber) entry["_verdict"] = void 0;
     };
-    if (exports) entry._start(ctx, exports.component);
+    if (exports) entry["_start"](ctx, exports.component);
   }
 };
 var Entry = class _Entry {
   constructor(loader) {
     this.loader = loader;
     this.ctx = loader.ctx.extend({ [_Entry.key]: this });
+    this.ctx[Context4.isolate] = Object.create(this.ctx[Context4.isolate]);
     this.context.emit("loader/entry-init", this);
   }
   loader;
@@ -647,6 +731,12 @@ var Entry = class _Entry {
   _disposing = false;
   _verdict;
   _intercept = /* @__PURE__ */ Object.create(null);
+  /**
+   * The registration of the outermost fiber of the entry on the fiber that
+   * disposes it with its own unload, i.e. the fiber of the group that holds
+   * the entry.
+   */
+  _holder;
   static merge(target, options) {
     for (const [key, value] of Object.entries(options)) {
       if (isNullable2(value)) {
@@ -661,11 +751,8 @@ var Entry = class _Entry {
     return this.ctx;
   }
   get id() {
-    let id = this.options.id;
-    if (this.parent.tree.ctx.fiber.entry) {
-      id = this.parent.tree.ctx.fiber.entry.id + EntryTree.sep + id;
-    }
-    return id;
+    const owner = this.parent.tree.ctx[_Entry.key];
+    return owner ? owner.id + EntryTree.sep + this.options.id : this.options.id;
   }
   // undefined while the outer fiber is pending
   _evaluationContext() {
@@ -683,13 +770,21 @@ var Entry = class _Entry {
   }
   get disabled() {
     if (this.options.group) return false;
-    return this._verdict !== false || this._parentDisabled();
+    return !this._enabled() || this._parentDisabled();
+  }
+  /**
+   * Whether the verdict enables the entry. A verdict evaluated with the services
+   * of the outer fiber does not hold once the fiber starts to unload, e.g. on
+   * a dependency loss; the verdict itself is cleared when the unload finishes.
+   */
+  _enabled() {
+    return this._verdict === false && this.outerFiber?.state !== FiberState.UNLOADING;
   }
   _parentDisabled() {
-    let entry = this.parent.ctx.fiber.entry;
+    let entry = this.parent.ctx[_Entry.key];
     while (entry) {
-      if (entry._verdict !== false) return true;
-      entry = entry.parent.ctx.fiber.entry;
+      if (!entry._enabled()) return true;
+      entry = entry.parent.ctx[_Entry.key];
     }
     return false;
   }
@@ -738,9 +833,10 @@ var Entry = class _Entry {
     }
   }
   async _patchContext(diff) {
-    await this.context.waterfall("loader/patch-context", this, async () => {
+    await patchIsolate(this, async () => {
       Object.setPrototypeOf(this.ctx, this.parent.ctx);
-      Object.setPrototypeOf(this._intercept, this.parent.ctx[Context3.intercept]);
+      Object.setPrototypeOf(this._intercept, this.parent.ctx[Context4.intercept]);
+      if (this._holder) this._hold(this._holder.fiber);
       if (this.outerFiber) {
         if (this.outerFiber.state !== FiberState.ACTIVE) return;
         await this._reconcile(this.outerFiber.ctx, diff);
@@ -760,6 +856,10 @@ var Entry = class _Entry {
       return;
     }
     if (diff.includes("config") || this.options.group) {
+      const { prototype } = this.innerFiber.runtime.callback;
+      if (!(prototype instanceof EntryGroup || prototype instanceof EntryTree)) {
+        this.loader.showLog(this, "reload");
+      }
       await this.innerFiber.update(this.options.config, true);
     }
   }
@@ -809,20 +909,48 @@ var Entry = class _Entry {
       this._disposing = false;
     }
   }
+  /**
+   * Register the outermost fiber of the entry on the fiber of the group that
+   * holds the entry, which then disposes the entry with its own unload. Called
+   * when the fiber is created, and when the entry is transferred to another group.
+   */
+  _hold(fiber) {
+    const owner = this.ctx.fiber;
+    const previous = this._holder;
+    if (previous?.owner === owner) return;
+    if (owner.uid === null) return;
+    const holder = { fiber, owner, release: void 0 };
+    holder.release = owner.effect(() => () => {
+      if (this._holder === holder) return fiber.dispose();
+    }, "entry");
+    if (previous) {
+      previous.owner.leak(previous.release);
+    } else {
+      owner.leak(fiber.dispose);
+    }
+    this._holder = holder;
+  }
+  /** Called when a fiber of the entry starts to be disposed, for whatever reason. */
+  _release(fiber) {
+    const holder = this._holder;
+    if (holder?.fiber.ctx.fiber !== fiber) return;
+    holder.owner.leak(holder.release);
+    this._holder = void 0;
+  }
   getLocation(path = []) {
     return this.parent.tree.getLocation(this.options.id, path);
   }
   locateExpr(path, expr, offset) {
     return this.parent.tree.locateExpr(this.options.id, path, expr, offset);
   }
-  getOuterStack = /* @__PURE__ */ __name(() => this.parent.getOuterStack(this.options.id), "getOuterStack");
+  getStack = /* @__PURE__ */ __name(() => this.parent.getStack(this.options.id), "getStack");
   trace = /* @__PURE__ */ __name((path) => ({
     label: path.map(String).join("."),
     locate: /* @__PURE__ */ __name((expr, offset) => this.locateExpr(path, expr, offset), "locate"),
-    getOuterStack: this.getOuterStack
+    getStack: this.getStack
   }), "trace");
   traceValidation(error) {
-    const frames = this.getOuterStack();
+    const frames = this.getStack();
     if (!frames.length) return;
     const issues = error.issues.map(({ message, path }) => ({ message, path: ValidationError.normalizePath(path) }));
     const locate = /* @__PURE__ */ __name((path) => this.getLocation(["config", ...path]), "locate");
@@ -833,7 +961,7 @@ var Entry = class _Entry {
       const location = this.getLocation(["name"]);
       if (location) {
         const [first, ...hints] = error.message.split("\n");
-        relocate(error, [`${first} (at name, ${formatLocation(location)})`, ...hints].join("\n"), this.getOuterStack());
+        relocate(error, [`${first} (at name, ${formatLocation(location)})`, ...hints].join("\n"), this.getStack());
       }
     }
     this.ctx.logger.error(error);
@@ -853,7 +981,7 @@ var Entry = class _Entry {
   }
   async _import() {
     try {
-      const exports = await this.parent.tree.import(this.options.name, this.getOuterStack);
+      const exports = await this.parent.tree.import(this.options.name, this.getStack);
       return { component: this.loader.unwrapExports(exports) };
     } catch (error) {
       this._reportImport(error);
@@ -872,7 +1000,14 @@ var Entry = class _Entry {
     if (!this._registered() || this._blocked()) return;
     this._initTask = void 0;
     if (this._hasOuter()) {
-      this.outerFiber = this.ctx.registry.use({ ...outer, inject: this.inject }, void 0, this.getOuterStack);
+      const entry = this;
+      this.outerFiber = this.ctx.registry.use({ ...outer, inject: this.inject }, void 0, {
+        getStack: this.getStack,
+        dispose() {
+          entry._release(this);
+        }
+      });
+      this._hold(this.outerFiber);
     } else {
       this._start(this.ctx, exports.component);
     }
@@ -885,141 +1020,46 @@ var Entry = class _Entry {
     this._resolveDisabled(ctx);
     if (this.disabled || !this._applyIntercept(ctx)) return;
     this.loader.showLog(this, "apply");
-    const innerContext = ctx.extend({ [Context3.intercept]: this._intercept });
-    this.innerFiber = innerContext.registry.use(component, this.options.config, this.getOuterStack);
-  }
-};
-
-// src/config/isolate.ts
-import { Context as Context4 } from "cordis";
-var Realm = class {
-  static {
-    __name(this, "Realm");
-  }
-  store = /* @__PURE__ */ Object.create(null);
-  access(key, create = false) {
-    if (create) {
-      return this.store[key] ??= /* @__PURE__ */ Symbol(`${key}${this.suffix}`);
-    } else {
-      return this.store[key] ?? /* @__PURE__ */ Symbol(`${key}${this.suffix}`);
-    }
-  }
-  delete(key) {
-    delete this.store[key];
-  }
-  get size() {
-    return Object.keys(this.store).length;
-  }
-};
-var LocalRealm = class extends Realm {
-  constructor(entry) {
-    super();
-    this.entry = entry;
-  }
-  entry;
-  static {
-    __name(this, "LocalRealm");
-  }
-  get suffix() {
-    return "#" + this.entry.options.id;
-  }
-};
-var GlobalRealm = class extends Realm {
-  constructor(label) {
-    super();
-    this.label = label;
-  }
-  label;
-  static {
-    __name(this, "GlobalRealm");
-  }
-  get suffix() {
-    return "@" + this.label;
-  }
-};
-function isolate(ctx) {
-  const realms = /* @__PURE__ */ Object.create(null);
-  const delims = /* @__PURE__ */ Object.create(null);
-  function access(entry, name, create = false) {
-    let realm;
-    const label = entry.options.isolate?.[name];
-    if (label === void 0) return;
-    if (label === true) {
-      realm = entry.realm ??= new LocalRealm(entry);
-    } else if (create) {
-      realm = realms[label] ??= new GlobalRealm(label);
-    } else {
-      realm = realms[label];
-    }
-    return realm?.access(name, create);
-  }
-  __name(access, "access");
-  ctx.on("loader/entry-init", (entry) => {
-    entry.ctx[Context4.isolate] = Object.create(entry.ctx[Context4.isolate]);
-  });
-  ctx.on("loader/patch-context", async (entry, next) => {
-    const newMap = Object.create(entry.parent.ctx[Context4.isolate]);
-    for (const name of Object.keys(entry.options.isolate ?? {})) {
-      newMap[name] = access(entry, name, true);
-    }
-    const diff = /* @__PURE__ */ Object.create(null);
-    const oldMap = entry.ctx[Context4.isolate];
-    for (const name in { ...newMap, ...delims }) {
-      if (newMap[name] === oldMap[name]) continue;
-      const delim = delims[name] ??= /* @__PURE__ */ Symbol(`delim:${name}`);
-      entry.ctx[delim] = /* @__PURE__ */ Symbol(`${name}#${entry.id}`);
-      for (const symbol of [oldMap[name], newMap[name]]) {
-        const impl = symbol && entry.ctx.reflect.store[symbol];
-        if (!impl) continue;
-        const fiber = impl.ctx.fiber;
-        if (!fiber) {
-          entry.ctx.logger.warn(new Error(`expected service ${name} to be implemented`));
-          continue;
+    const innerContext = ctx.extend({ [Context4.intercept]: this._intercept });
+    const entry = this;
+    this.innerFiber = innerContext.registry.use(component, this.options.config, {
+      getStack: this.getStack,
+      config(config, resolve) {
+        try {
+          if (this.runtime.callback[EntryGroup.key]) return resolve(config);
+          return resolve(interpolate(this.ctx, config, entry.trace, ["config"]));
+        } catch (error) {
+          if (ValidationError.is(error) && config === entry.options.config) entry.traceValidation(error);
+          throw error;
         }
-        diff[name] = [oldMap[name], newMap[name], entry.ctx[delim], fiber.ctx[delim]];
-        if (entry.ctx[delim] !== fiber.ctx[delim]) break;
+      },
+      commit(config) {
+        const unparse = this.runtime?.Config?.["simplify"];
+        const legacy = { ...entry.options };
+        entry.options.config = unparse ? unparse(config) : config;
+        entry.parent.tree.commit({ id: entry.options.id, group: entry.parent, options: entry.options, legacy });
+      },
+      dispose() {
+        entry._release(this);
+        entry._onDispose(this);
       }
-    }
-    Object.setPrototypeOf(entry.ctx[Context4.isolate], entry.parent.ctx[Context4.isolate]);
-    swap(entry.ctx[Context4.isolate], newMap);
-    await next();
-    for (const [symbol1, symbol2, flag1, flag2] of Object.values(diff)) {
-      const impl = entry.ctx.reflect.store[symbol1];
-      if (flag1 === flag2 && impl && !entry.ctx.reflect.store[symbol2]) {
-        entry.ctx.reflect.store[symbol2] = impl;
-        delete entry.ctx.reflect.store[symbol1];
-        impl.isolate = symbol2;
-      }
-    }
-    ctx.reflect.notify(Object.keys(diff), (ctx2, name) => {
-      const [symbol1, symbol2, flag1, flag2] = diff[name];
-      const symbol3 = ctx2[Context4.isolate][name];
-      const flag3 = ctx2[delims[name]];
-      return (symbol1 === symbol3 || symbol2 === symbol3) && flag1 === flag3 !== (flag1 === flag2);
     });
-    for (const name in delims) {
-      if (!Reflect.ownKeys(newMap).includes(name)) {
-        delete entry.ctx[delims[name]];
-      }
-    }
-  });
-  ctx.on("loader/partial-dispose", (entry, legacy, active) => {
-    for (const [name, label] of Object.entries(legacy.isolate ?? {})) {
-      if (label === true) continue;
-      if (active && entry.options.isolate?.[name] === label) continue;
-      const realm = realms[label];
-      if (!realm) continue;
-      for (const entry2 of ctx.loader.entries()) {
-        if (entry2.options.isolate?.[name] === realm.label) return;
-      }
-      realm.delete(name);
-      if (!realm.size) {
-        delete realms[realm.label];
-      }
-    }
-  });
-}
-__name(isolate, "isolate");
+    if (ctx === this.ctx) this._hold(this.innerFiber);
+  }
+  /** Called when the inner fiber starts to be disposed. */
+  _onDispose(fiber) {
+    if (!this.parent.tree.ctx.fiber.uid) return;
+    this.loader.showLog(this, "unload");
+    if (fiber.parent.fiber.state === FiberState.UNLOADING) return;
+    if (!this._registered()) return;
+    if (this._disposing) return;
+    const legacy = { ...this.options };
+    this.options.disabled = true;
+    this._verdict = true;
+    this.parent.tree.commit({ id: this.options.id, group: this.parent, options: this.options, legacy });
+    if (this.outerFiber) this.dispose();
+  }
+};
 
 // src/internal.ts
 import { createRequire } from "node:module";
@@ -1053,84 +1093,21 @@ __name(unwrapExports, "unwrapExports");
 
 // src/index.ts
 var Loader = class extends EntryTree {
-  constructor(ctx, config = {}) {
-    super(ctx);
-    this.config = config;
-    if (config.baseUrl) {
-      this.ctx.baseUrl = config.baseUrl;
-    }
-    const self = this;
-    defineProperty(this, Service2.tracker, {
-      associate: "loader",
-      property: "ctx",
-      noShadow: true
-    });
-    ctx.reflect.provide("loader", this, this[Service2.check]);
-    const sources = /* @__PURE__ */ new WeakMap();
-    ctx.on("internal/config", (fiber, next) => {
-      if (!fiber.entry || fiber.parent.fiber?.entry === fiber.entry) return next();
-      try {
-        return next();
-      } catch (error) {
-        if (ValidationError2.is(error) && sources.get(fiber) === fiber.entry.options.config) {
-          fiber.entry.traceValidation(error);
-        }
-        throw error;
-      }
-    }, { prepend: true });
-    ctx.on("internal/config", (fiber, next) => {
-      const config2 = next();
-      if (!fiber.entry || fiber.parent.fiber?.entry === fiber.entry) return config2;
-      sources.set(fiber, config2);
-      if (fiber.runtime.callback[EntryGroup.key]) return config2;
-      return interpolate(fiber.ctx, config2, fiber.entry.trace, ["config"]);
-    });
-    ctx.on("internal/commit", (fiber, config2) => {
-      if (!fiber.entry || fiber.parent.fiber?.entry === fiber.entry) return;
-      const unparse = fiber.runtime?.Config?.["simplify"];
-      const { entry } = fiber;
-      const legacy = { ...entry.options };
-      entry.options.config = unparse ? unparse(config2) : config2;
-      entry.parent.tree.commit({ id: entry.options.id, group: entry.parent, options: entry.options, legacy });
-    });
-    ctx.on("internal/update", function(config2, next) {
-      if (!this.entry || this.parent.fiber?.entry === this.entry) return next();
-      self.showLog(this.entry, "reload");
-      return next();
-    }, { global: true });
-    ctx.on("internal/status", (fiber) => {
-      if (!Entry.isOuter(fiber) || fiber.state !== FiberState2.UNLOADING) return;
-      const entry = fiber.parent[Entry.key];
-      if (entry.outerFiber?.uid === fiber.uid) entry._verdict = void 0;
-    });
-    ctx.on("internal/plugin", (fiber) => {
-      if (fiber.parent[Entry.key] && !fiber.entry && !Entry.isOuter(fiber)) {
-        fiber.entry = fiber.parent[Entry.key];
-      }
-      if (fiber.uid) return;
-      if (!fiber.entry) return;
-      if (fiber.parent.fiber?.entry === fiber.entry) return;
-      if (!fiber.entry.parent.tree.ctx.fiber.uid) return;
-      const { entry } = fiber;
-      this.showLog(entry, "unload");
-      if (fiber.parent.fiber.state === FiberState2.UNLOADING) return;
-      if (entry.parent.tree.store[entry.options.id] !== entry) return;
-      if (entry._disposing) return;
-      const legacy = { ...entry.options };
-      entry.options.disabled = true;
-      entry._verdict = true;
-      entry.parent.tree.commit({ id: entry.options.id, group: entry.parent, options: entry.options, legacy });
-      if (entry.outerFiber) entry.dispose();
-    });
-    ctx.use(isolate);
-  }
-  config;
   static {
     __name(this, "Loader");
   }
   envData = process.env.CORDIS_SHARED ? JSON.parse(process.env.CORDIS_SHARED) : { startTime: Date.now() };
   name = "loader";
   internal = getInternalLoader();
+  constructor(ctx) {
+    super(ctx);
+    defineProperty(this, Service2.tracker, {
+      associate: "loader",
+      property: "ctx",
+      noShadow: true
+    });
+    ctx.reflect.provide("loader", this, this[Service2.check]);
+  }
   commit(_change) {
   }
   [Service2.check]() {
@@ -1143,12 +1120,7 @@ var Loader = class extends EntryTree {
     this.ctx[Context5.root].logger?.("loader").info("%s component %C", type, entry.options.name);
   }
   locate(fiber = this.ctx.fiber) {
-    while (1) {
-      if (fiber.entry) return fiber.entry.id;
-      const next = fiber.parent.fiber;
-      if (fiber === next) return;
-      fiber = next;
-    }
+    return fiber.ctx[Entry.key]?.id;
   }
   unwrapExports(exports) {
     return unwrapExports(exports);
@@ -1160,12 +1132,11 @@ export {
   EntryGroup,
   EntryTree,
   EntryValidationError,
-  GlobalRealm,
   Group,
   Loader,
   LocalRealm,
   ModuleNotFoundError,
-  Realm,
+  accessGlobal,
   index_default as default,
   evaluate,
   formatIssue,
@@ -1173,6 +1144,7 @@ export {
   formatLocation,
   interpolate,
   isJsExpr,
+  patchIsolate,
   relocate,
   swap,
   validateOptions
