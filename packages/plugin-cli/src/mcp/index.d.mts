@@ -19,7 +19,7 @@ export interface DevMcpTarget {
   /** The plugin host data directory holding plugins.yml and dev-logs/. */
   dataDir: string;
   alive?: (pid: number) => boolean;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: (input: any, init?: any) => Promise<any>;
   env?: Record<string, string | undefined>;
 }
 export type McpMessage = { jsonrpc?: "2.0"; id?: string | number | null; method: string; params?: any };
