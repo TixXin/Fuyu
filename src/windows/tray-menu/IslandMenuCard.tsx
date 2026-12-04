@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import { ArrowDownUp, Play, Scaling } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import type { IslandMenuRow } from "./api";
-import { handleCardKeys } from "./cardKeys";
+import { handleCardKeys, markCardPointer } from "./cardKeys";
 import { TraySwitch } from "./TraySwitch";
 import "./TrayMenuCard.css";
 import "./TrayCardParts.css";
@@ -39,6 +39,7 @@ export function IslandMenuCard({
       className={`tray-card tray-card--island${light ? " tray-card--light" : ""}${mac ? " tray-card--mac" : ""}`}
       role="dialog"
       aria-label={text.islandMenu}
+      onPointerDown={markCardPointer}
       onKeyDown={(event) => handleCardKeys(event, handlers.onClose)}
     >
       {items.length > 0 ? (
@@ -51,17 +52,17 @@ export function IslandMenuCard({
       ) : null}
       <div className={items.length > 0 ? "tray-card__menu" : "tray-card__menu tray-card__menu--alone"}>
         {commands.map((row) => (
-          <button key={row.id} type="button" className="tray-card__menu-row" data-plugin-command={row.id} onClick={() => handlers.onCommand(row.id)}>
-            <Play size={16} aria-hidden="true" />
+          <button key={row.id} type="button" className="tray-card__menu-row" data-plugin-command={row.id} title={row.name} onClick={() => handlers.onCommand(row.id)}>
+            <Play size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
             <span>{row.name}</span>
           </button>
         ))}
         <button type="button" className="tray-card__menu-row" onClick={handlers.onArrange}>
-          <ArrowDownUp size={16} aria-hidden="true" />
+          <ArrowDownUp size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           <span>{t.island.arrangeItems}</span>
         </button>
         <button type="button" className="tray-card__menu-row" onClick={handlers.onResize}>
-          <Scaling size={16} aria-hidden="true" />
+          <Scaling size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           <span>{t.island.resize.menu}</span>
         </button>
       </div>

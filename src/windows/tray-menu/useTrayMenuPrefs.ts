@@ -5,13 +5,13 @@ import { TRAY_MENU_LAYOUT_KEY, loadTrayMenuLayout } from "./storage";
 
 export function useTrayMenuPrefs() {
   const [layout, setLayout] = useState(loadTrayMenuLayout);
-  const [dnd, setDnd] = useState(() => loadSettings().gameDoNotDisturb);
+  const [settings, setSettings] = useState(loadSettings);
   const [autostart, setAutostart] = useState(false);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === TRAY_MENU_LAYOUT_KEY || event.key === null) setLayout(loadTrayMenuLayout());
-      if (event.key === STORAGE_KEY || event.key === null) setDnd(loadSettings().gameDoNotDisturb);
+      if (event.key === STORAGE_KEY || event.key === null) setSettings(loadSettings());
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -19,7 +19,7 @@ export function useTrayMenuPrefs() {
 
   const reload = useCallback(async () => {
     setLayout(loadTrayMenuLayout());
-    setDnd(loadSettings().gameDoNotDisturb);
+    setSettings(loadSettings());
     try {
       setAutostart(await readLaunchAtStartup());
     } catch (error) {
@@ -28,10 +28,10 @@ export function useTrayMenuPrefs() {
   }, []);
 
   const toggleDnd = useCallback(() => {
-    const settings = loadSettings();
-    const next = !settings.gameDoNotDisturb;
-    saveSettings({ ...settings, gameDoNotDisturb: next });
-    setDnd(next);
+    const current = loadSettings();
+    const next = { ...current, gameDoNotDisturb: !current.gameDoNotDisturb };
+    saveSettings(next);
+    setSettings(next);
   }, []);
 
   const toggleAutostart = useCallback(async () => {
@@ -45,5 +45,5 @@ export function useTrayMenuPrefs() {
     }
   }, [autostart]);
 
-  return { layout, dnd, autostart, reload, toggleDnd, toggleAutostart };
+  return { layout, settings, dnd: settings.gameDoNotDisturb, autostart, reload, toggleDnd, toggleAutostart };
 }

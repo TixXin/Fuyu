@@ -10,7 +10,7 @@ import { TrayMenuWindow } from "../../src/windows/tray-menu/TrayMenuWindow";
 import { TRAY_MENU_LAYOUTS, TRAY_MENU_LAYOUT_KEY } from "../../src/windows/tray-menu/storage";
 import type { TrayMenuState } from "../../src/windows/tray-menu/api";
 import type { TrayCardData, TrayCardHandlers } from "../../src/windows/tray-menu/types";
-import { STORAGE_KEY, loadSettings } from "../../src/lib/settings/storage";
+import { STORAGE_KEY, loadSettings, saveSettings } from "../../src/lib/settings/storage";
 import { trayCardFixtures } from "./trayMenuFixtures";
 
 const params = new URLSearchParams(location.search);
@@ -26,16 +26,35 @@ window.addEventListener("pagehide", restoreStorage);
 localStorage.clear();
 localStorage.setItem(LOCALE_STORAGE_KEY, english ? "en" : "zh-CN");
 const realMatchMedia = window.matchMedia.bind(window);
-window.matchMedia = (query: string) => (query.includes("prefers-color-scheme: dark") ? { ...realMatchMedia(query), matches: true, addEventListener: () => {}, removeEventListener: () => {} } : realMatchMedia(query));
+let systemDarkMatches = true;
+const darkListeners = new Set<() => void>();
+window.matchMedia = (query: string) => {
+  if (!query.includes("prefers-color-scheme: dark")) return realMatchMedia(query);
+  const base = realMatchMedia(query);
+  return {
+    media: base.media,
+    onchange: null,
+    get matches() { return systemDarkMatches; },
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      if (typeof listener === "function") darkListeners.add(() => listener(new MediaQueryListEvent("change", { matches: systemDarkMatches })));
+    },
+    removeEventListener: () => {},
+    dispatchEvent: () => true,
+  } as MediaQueryList;
+};
 
 const fx = trayCardFixtures();
 Date.now = () => fx.now;
 let windowState: TrayMenuState = fx.state;
+let islandNotch: { width: number; height: number; simulated: boolean } | null = null;
 const calls: string[] = [];
 mockIPC((command, args) => {
   calls.push(`${command}:${JSON.stringify(args ?? {})}`);
   switch (command) {
     case "tray_menu_state": return windowState;
+    case "get_island_notch": return islandNotch;
     case "get_launch_at_startup": return true;
     case "get_clipboard_history": return { settings: { shortcut: "Ctrl+Shift+W", shortcutEnabled: true }, items: [] };
     case "get_media_state": return fx.mediaState;
@@ -96,6 +115,14 @@ const key = (target: Element, name: string) => act(async () => {
 const setLayout = (layout: string) => act(async () => {
   localStorage.setItem(TRAY_MENU_LAYOUT_KEY, layout);
   window.dispatchEvent(new StorageEvent("storage", { key: TRAY_MENU_LAYOUT_KEY }));
+});
+const setSystemDark = (dark: boolean) => act(async () => {
+  systemDarkMatches = dark;
+  darkListeners.forEach((listener) => listener());
+});
+const updateIslandSettings = (patch: Partial<ReturnType<typeof loadSettings>>) => act(async () => {
+  saveSettings({ ...loadSettings(), ...patch });
+  window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
 });
 const openCard = () => act(async () => { await emit("tray-menu-open"); });
 const actions = () => calls.filter((call) => call.startsWith("tray_menu_action"));
@@ -203,16 +230,65 @@ async function runChecks() {
     check(actions().slice(-1)[0] === 'tray_menu_action:{"action":"raise_island","arg":null}' && islandButton().getAttribute("aria-pressed") === "true", "这时点岛按钮是叫回最前，不是隐藏");
     windowState = fx.state;
 
+    const savedSettingsBeforeIslandMenu = localStorage.getItem(STORAGE_KEY);
     const islandRows = [
       { id: "mail", name: english ? "New mail notifications from every account" : "新邮件提醒", shown: true },
       { id: "music", name: english ? "Music" : "音乐", shown: false },
       { id: "@ann/weather\nrefresh", name: english ? "Refresh the weather for every saved city now" : "现在刷新天气", shown: false, command: true },
     ];
+    await setSystemDark(false);
+    await updateIslandSettings({ themeMode: "dark", collapsedDark: false, islandForm: "top" });
+    await act(async () => { await emit("tray-menu-open", null); });
+    await settle();
+    check(card().classList.contains("tray-card--light"), "浅色系统下托盘卡片跟随系统用浅色");
     await act(async () => { await emit("tray-menu-open", islandRows); });
     await settle();
     const islandCard = () => $("#window .tray-card--island");
     const rowSwitches = () => $$("[role=switch]", islandCard()!);
     check(islandCard() && rowSwitches().map((sw) => sw.getAttribute("aria-checked")).join() === "true,false", "带行打开时显示岛屿菜单，开关对上每项显不显示");
+    check(!islandCard()!.classList.contains("tray-card--light") && !document.documentElement.classList.contains("island-light"), "浅色系统 + 默认深色岛下，岛屿右键菜单保持深色");
+    check(document.activeElement === rowSwitches()[0] && document.documentElement.dataset.inputModality === "pointer" && getComputedStyle(rowSwitches()[0]).outlineStyle === "none", "鼠标打开岛屿菜单时不显示首项焦点框");
+    await key(rowSwitches()[0], "ArrowDown");
+    check(document.activeElement === rowSwitches()[1] && document.documentElement.dataset.inputModality === "keyboard" && (!rowSwitches()[1].matches(":focus") || getComputedStyle(rowSwitches()[1]).outlineStyle === "solid"), "按方向键导航时切换到键盘焦点模式");
+    await act(async () => {
+      islandCard()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    check(document.documentElement.dataset.inputModality === "pointer" && getComputedStyle(rowSwitches()[1]).outlineStyle === "none", "再用鼠标按下时隐藏焦点框");
+    await key(rowSwitches()[1], "Tab");
+    check(document.documentElement.dataset.inputModality === "keyboard", "按 Tab 导航时恢复键盘焦点框");
+    await updateIslandSettings({ themeMode: "light", collapsedDark: false });
+    await settle();
+    check(islandCard()!.classList.contains("tray-card--light") && document.documentElement.classList.contains("island-light"), "浅色岛屿模式下岛屿右键菜单切换为浅色");
+    const trackBox = $(".tray-card__track", islandCard()!)!.getBoundingClientRect();
+    const channel = (value: number) => {
+      const normalized = value / 255;
+      return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const parseRgba = (css: string) => {
+      const [r = 0, g = 0, b = 0, a = 1] = (css.match(/[\d.]+/g) ?? []).map(Number);
+      return { r, g, b, a };
+    };
+    const cardBg = parseRgba(getComputedStyle(islandCard()!).backgroundColor);
+    const labelFg = parseRgba(getComputedStyle($(".tray-card__switch-label", rowSwitches()[1])!).color);
+    const blended = {
+      r: labelFg.r * labelFg.a + cardBg.r * (1 - labelFg.a),
+      g: labelFg.g * labelFg.a + cardBg.g * (1 - labelFg.a),
+      b: labelFg.b * labelFg.a + cardBg.b * (1 - labelFg.a),
+    };
+    const luminance = (rgb: { r: number; g: number; b: number }) => 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+    const [bright, dim] = [luminance(cardBg), luminance(blended)].sort((a, b) => b - a);
+    check(trackBox.width < 30 && (bright + 0.05) / (dim + 0.05) >= 4.5, "岛屿右键菜单采用紧凑小号开关，浅色模式下文字对比度达标");
+    await updateIslandSettings({ collapsedDark: true });
+    await settle();
+    check(!islandCard()!.classList.contains("tray-card--light"), "开启收起小岛保持深色后，岛屿右键菜单回到深色");
+    islandNotch = { width: 200, height: 32, simulated: false };
+    await updateIslandSettings({ collapsedDark: false, islandForm: "auto" });
+    await act(async () => { await emit("tray-menu-open", islandRows); });
+    await settle();
+    check(!islandCard()!.classList.contains("tray-card--light"), "刘海形态恒深，岛屿右键菜单保持深色");
+    islandNotch = null;
+    await setSystemDark(true);
+    await updateIslandSettings({ themeMode: "dark", collapsedDark: false });
     check(overflowing(islandCard()!).length === 0, `岛屿菜单：${english ? "英文" : "中文"}长名字不溢出卡片`);
     await act(async () => rowSwitches()[1].click());
     check(rowSwitches()[1].getAttribute("aria-checked") === "true" && calls.slice(-1)[0] === 'island_menu_action:{"action":"toggle","id":"music"}', "点一行就切换并发 island_menu_action toggle，不关菜单");
@@ -222,6 +298,9 @@ async function runChecks() {
     check(calls.slice(-1)[0] === 'island_menu_action:{"action":"command","id":"@ann/weather\\nrefresh"}', "点插件命令发 island_menu_action command，带插件和命令");
     await act(async () => $$<HTMLButtonElement>(".tray-card__menu-row", islandCard()!)[2].click());
     check(calls.slice(-1)[0] === 'island_menu_action:{"action":"resize","id":null}', "调整大小走 island_menu_action");
+    if (savedSettingsBeforeIslandMenu === null) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, savedSettingsBeforeIslandMenu);
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
     await act(async () => { await emit("tray-menu-open", null); });
     await settle();
     check(!islandCard() && card()?.dataset.layout === "entry", "再从托盘打开时换回托盘卡片");

@@ -4,9 +4,10 @@ import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugin
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { shownStatus } from "./builtinEntries";
-import { getIslandMenuRows, getTrayMenuState, listenTrayMenuOpen, listenTrayMenuState, trayMenuAction, type IslandMenuRow, type TrayMenuAction, type TrayMenuState } from "./api";
+import { getIslandMenuRows, getTrayMenuState, hasIslandNotch, listenTrayMenuOpen, listenTrayMenuState, trayMenuAction, type IslandMenuRow, type TrayMenuAction, type TrayMenuState } from "./api";
 import { IslandMenuCard } from "./IslandMenuCard";
 import { useIslandMenuHandlers } from "./useIslandMenuHandlers";
+import { islandMenuLight } from "./trayCard";
 import { TrayMenuCard } from "./TrayMenuCard";
 import { loadTrayMenuLayout } from "./storage";
 import type { TrayCardHandlers } from "./types";
@@ -21,28 +22,32 @@ function send(action: TrayMenuAction, arg?: string) {
 }
 
 export function TrayMenuWindow() {
-  const light = !useSystemDark();
-  useWindowAccent();
+  const systemDark = useSystemDark();
   const cardRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<TrayMenuState | null>(null);
   const [islandRows, setIslandRows] = useState<IslandMenuRow[] | null>(null);
+  const [notch, setNotch] = useState(false);
   const [opened, setOpened] = useState(0);
   const [settled, setSettled] = useState(0);
   const ready = useRef(false);
-  const { layout, dnd, autostart, reload, toggleDnd, toggleAutostart } = useTrayMenuPrefs();
+  const { layout, settings, dnd, autostart, reload, toggleDnd, toggleAutostart } = useTrayMenuPrefs();
+  useWindowAccent(settings);
   const { shortcuts, refresh: refreshShortcuts } = useTrayShortcuts();
   const { status, refresh, media, join } = useTrayMenuStatus();
   const statusLayout = layout === "status";
   const plugins = useBuiltinPlugins();
   const off = useMemo(() => new Set(disabledBuiltinIds(plugins)), [plugins]);
+  const systemLight = !systemDark;
+  const islandLight = useMemo(() => islandMenuLight(settings, systemDark, notch), [notch, settings, systemDark]);
+  const activeLight = islandRows ? islandLight : systemLight;
 
   useEffect(() => {
     if (statusLayout) void refresh();
   }, [refresh, statusLayout]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("island-light", light);
-  }, [light]);
+    document.documentElement.classList.toggle("island-light", activeLight);
+  }, [activeLight]);
 
   const open = useCallback(async (rows?: IslandMenuRow[] | null) => {
     if (rows !== undefined) setIslandRows(rows);
@@ -55,6 +60,7 @@ export function TrayMenuWindow() {
       refreshShortcuts(),
       loadTrayMenuLayout() === "status" ? refresh() : null,
       rows === undefined ? getIslandMenuRows().then(setIslandRows, (error: unknown) => console.error("Failed to read the island menu", error)) : null,
+      hasIslandNotch().then(setNotch),
     ]);
     const stale = ready.current;
     if (stale) setOpened((count) => count + 1);
@@ -105,14 +111,14 @@ export function TrayMenuWindow() {
   if (islandRows) {
     return (
       <div className="tray-menu-window">
-        <IslandMenuCard ref={cardRef} rows={islandRows} light={light} mac={state.platform === "macos"} handlers={islandHandlers} />
+        <IslandMenuCard ref={cardRef} rows={islandRows} light={islandLight} mac={state.platform === "macos"} handlers={islandHandlers} />
       </div>
     );
   }
   const live = statusLayout ? shownStatus(status, off) : { media: null, meeting: null, agents: null, now: status.now };
   return (
     <div className="tray-menu-window">
-      <TrayMenuCard ref={cardRef} layout={layout} light={light} data={{ state, shortcuts, off, dnd, autostart, ...live }} handlers={handlers} />
+      <TrayMenuCard ref={cardRef} layout={layout} light={systemLight} data={{ state, shortcuts, off, dnd, autostart, ...live }} handlers={handlers} />
     </div>
   );
 }
