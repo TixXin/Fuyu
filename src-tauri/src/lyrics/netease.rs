@@ -3,27 +3,55 @@ use serde_json::Value;
 use super::amll;
 use super::found::{browser_client, from_lines, lrc_lines, FoundLyrics};
 use super::krc::{KrcLine, KrcWord};
-use super::matching::same_track;
+use super::matching::{base_title, title_key, track_rank};
 
-const SEARCH: &str = "http://music.163.com/api/search/get/web";
+const CLOUD_SEARCH: &str = "https://music.163.com/api/cloudsearch/pc";
+const WEB_SEARCH: &str = "https://music.163.com/api/search/get/web";
 const WORD_LYRIC: &str = "https://music.163.com/api/song/lyric/v1";
 const LYRIC: &str = "https://music.163.com/api/song/lyric";
 const REFERER: &str = "https://music.163.com/";
+const MAX_CANDIDATES: usize = 3;
 
-pub(super) fn best_song(search: &Value, title: &str, artist: &str, duration_ms: i64) -> Option<u64> {
-    search["result"]["songs"]
-        .as_array()?
+pub(super) fn check_response(answer: &Value, label: &str) -> Result<(), String> {
+    match answer["code"].as_i64() {
+        Some(200) | None => Ok(()),
+        Some(code) => Err(format!("NetEase {label} refused ({code})")),
+    }
+}
+
+pub(super) fn ranked_songs(search: &Value, title: &str, artist: &str, duration_ms: i64, allow_title_fallback: bool) -> Vec<u64> {
+    let Some(songs) = search["result"]["songs"].as_array() else {
+        return Vec::new();
+    };
+    let mut ranked: Vec<((u8, bool, i64, usize), u64)> = songs
         .iter()
-        .filter_map(|song| {
-            let artists: Vec<&str> = song["artists"].as_array()?.iter().filter_map(|artist| artist["name"].as_str()).collect();
-            let length = song["duration"].as_i64().unwrap_or(0);
-            let found = (song["name"].as_str()?, artists.join(", "), length);
-            same_track((title, artist, duration_ms), (found.0, &found.1, found.2)).then(|| (song["id"].as_u64(), length))
-        })
-        .filter_map(|(id, length)| Some((id?, length)))
         .enumerate()
-        .min_by_key(|(index, (_, length))| if duration_ms > 0 { (duration_ms - length).abs() } else { *index as i64 })
-        .map(|(_, (id, _))| id)
+        .filter_map(|(index, song)| {
+            let name = song["name"].as_str()?;
+            let raw_artists = song["ar"].as_array().or_else(|| song["artists"].as_array())?;
+            let artists: Vec<&str> = raw_artists.iter().filter_map(|artist| artist["name"].as_str()).collect();
+            let length = song["dt"].as_i64().or_else(|| song["duration"].as_i64()).unwrap_or(0);
+            let id = song["id"].as_u64()?;
+            let rank = track_rank((title, artist, duration_ms), (name, &artists.join(", "), length), allow_title_fallback)?;
+            Some(((rank.0, rank.1, rank.2, index), id))
+        })
+        .collect();
+    ranked.sort_by_key(|(key, _)| *key);
+    let mut ids = Vec::new();
+    for (_, id) in ranked {
+        if !ids.contains(&id) {
+            ids.push(id);
+            if ids.len() >= MAX_CANDIDATES {
+                break;
+            }
+        }
+    }
+    ids
+}
+
+#[cfg(test)]
+pub(super) fn best_song(search: &Value, title: &str, artist: &str, duration_ms: i64) -> Option<u64> {
+    ranked_songs(search, title, artist, duration_ms, false).into_iter().next()
 }
 
 pub(super) fn track_id(player_id: Option<&str>) -> Option<u64> {
@@ -84,20 +112,25 @@ pub(super) fn lyrics_of(answer: &Value, title: &str) -> Option<FoundLyrics> {
     from_lines(&lines, has_translation.then_some(translations.as_slice()), title)
 }
 
-pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id: Option<&str>) -> Result<Option<FoundLyrics>, String> {
-    let client = browser_client()?;
-    let id = match track_id(player_id) {
-        Some(id) => id,
-        None => {
-            let keyword = format!("{title} {artist}").trim().to_string();
-            let query = [("s", keyword), ("type", "1".into()), ("offset", "0".into()), ("limit", "20".into())];
-            let search = get_json(&client, SEARCH, &query).await?;
-            let Some(id) = best_song(&search, title, artist, duration_ms) else {
-                return Ok(None);
-            };
-            id
-        }
+async fn search_songs(client: &reqwest::Client, keyword: &str) -> Result<Value, String> {
+    let query = [("s", keyword.to_string()), ("type", "1".into()), ("offset", "0".into()), ("limit", "20".into())];
+    let first = match get_json(client, CLOUD_SEARCH, &query).await {
+        Ok(answer) => match check_response(&answer, "search") {
+            Ok(()) => return Ok(answer),
+            Err(error) => error,
+        },
+        Err(error) => error,
     };
+    match get_json(client, WEB_SEARCH, &query).await {
+        Ok(answer) => {
+            check_response(&answer, "search")?;
+            Ok(answer)
+        }
+        Err(_) => Err(first),
+    }
+}
+
+async fn fetch_by_id(client: &reqwest::Client, id: u64, title: &str) -> Result<Option<FoundLyrics>, String> {
     let word_timed = tauri::async_runtime::spawn(amll::fetch(id));
     let query = [
         ("id", id.to_string()),
@@ -108,11 +141,50 @@ pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id
         ("ytv", "-1".into()),
         ("yrv", "-1".into()),
     ];
-    let answer = match get_json(&client, WORD_LYRIC, &query).await {
-        Ok(answer) => Ok(answer),
-        Err(_) => get_json(&client, LYRIC, &query[..4]).await,
+    let answer = match get_json(client, WORD_LYRIC, &query).await {
+        Ok(answer) if check_response(&answer, "lyric").is_ok() => Ok(answer),
+        _ => get_json(client, LYRIC, &query[..4]).await.and_then(|answer| {
+            check_response(&answer, "lyric")?;
+            Ok(answer)
+        }),
     };
     prefer_word_timed(word_timed.await.ok().flatten(), answer, title)
+}
+
+pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id: Option<&str>, allow_title_fallback: bool) -> Result<Option<FoundLyrics>, String> {
+    let client = browser_client()?;
+    if !allow_title_fallback {
+        if let Some(id) = track_id(player_id) {
+            return fetch_by_id(&client, id, title).await;
+        }
+    }
+    let keyword = if allow_title_fallback {
+        base_title(title)
+    } else {
+        format!("{title} {artist}").trim().to_string()
+    };
+    let search = search_songs(&client, &keyword).await?;
+    let mut ids = ranked_songs(&search, title, artist, duration_ms, allow_title_fallback);
+    if ids.is_empty() && !allow_title_fallback {
+        let base = base_title(title);
+        if !base.is_empty() && base != title_key(title) {
+            let relaxed = format!("{base} {artist}").trim().to_string();
+            let search = search_songs(&client, &relaxed).await?;
+            ids = ranked_songs(&search, title, artist, duration_ms, false);
+        }
+    }
+    let mut last_error = None;
+    for id in ids {
+        match fetch_by_id(&client, id, title).await {
+            Ok(Some(found)) => return Ok(Some(found)),
+            Ok(None) => {}
+            Err(error) => last_error = Some(error),
+        }
+    }
+    match last_error {
+        Some(error) => Err(error),
+        None => Ok(None),
+    }
 }
 
 fn prefer_word_timed(word_timed: Option<FoundLyrics>, answer: Result<Value, String>, title: &str) -> Result<Option<FoundLyrics>, String> {
@@ -178,5 +250,21 @@ mod tests {
         assert_eq!(prefer_word_timed(Some(amll.clone()), Ok(line.clone()), "A"), Ok(Some(amll)));
         assert_eq!(prefer_word_timed(None, Ok(line), "A").unwrap().unwrap().lrc, "[00:17.51]Oh I believe\n");
         assert_eq!(prefer_word_timed(None, Err("offline".into()), "A"), Err("offline".into()));
+    }
+
+    #[test]
+    fn cloudsearch_parses_ar_dt_and_rejects_rate_limit_codes() {
+        assert!(check_response(&json!({ "code": 200 }), "search").is_ok());
+        assert!(check_response(&json!({ "code": 406, "msg": "操作频繁" }), "search").is_err());
+        let cloud = json!({ "code": 200, "result": { "songs": [
+            { "id": 10, "name": "听雨的声音(司凤版)", "ar": [{ "name": "李大吨" }], "dt": 139_272 },
+            { "id": 11, "name": "听雨的声音", "ar": [{ "name": "李大吨" }], "dt": 140_000 },
+        ] } });
+        assert_eq!(ranked_songs(&cloud, "听雨的声音 (司凤版)", "李大吨", 140_000, false), [10, 11]);
+        let fallback = json!({ "code": 200, "result": { "songs": [
+            { "id": 21, "name": "半生半醉半愚昧", "ar": [{ "name": "DJ大大怪" }], "dt": 201_090 },
+            { "id": 22, "name": "半生半醉半愚昧", "ar": [{ "name": "DJ大大怪" }], "dt": 172_695 },
+        ] } });
+        assert_eq!(ranked_songs(&fallback, "半生半醉半愚昧", "泽桐", 184_000, true), [22]);
     }
 }

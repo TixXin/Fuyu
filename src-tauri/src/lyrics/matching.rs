@@ -1,6 +1,9 @@
 pub(super) const DURATION_TOLERANCE_MS: i64 = 3000;
+pub(super) const RELAXED_DURATION_TOLERANCE_MS: i64 = 6000;
+pub(super) const FALLBACK_DURATION_TOLERANCE_MS: i64 = 15_000;
 
 const VERSION_WORDS: &[&str] = &["live", "remaster", "remastered", "version", "edit", "mix", "mono", "stereo", "伴奏", "现场"];
+const VARIANT_MARKERS: &[&str] = &["dj", "remix", "伴奏", "纯音乐", "instrumental", "karaoke", "童声", "加快", "加速", "降调", "慢摇", "sped up", "slowed", "nightcore"];
 
 pub(super) fn fold(text: &str) -> String {
     let folded: String = text
@@ -38,6 +41,135 @@ pub(super) fn clean_title(title: &str) -> String {
     text.trim().to_string()
 }
 
+pub(super) fn title_key(title: &str) -> String {
+    let cleaned = clean_title(title);
+    let mut out = String::with_capacity(cleaned.len());
+    let mut after_open = false;
+    for ch in cleaned.chars() {
+        let mapped = match ch {
+            '（' => '(',
+            '）' => ')',
+            '【' => '[',
+            '】' => ']',
+            _ => ch,
+        };
+        if mapped == '(' || mapped == '[' {
+            while out.ends_with(' ') {
+                out.pop();
+            }
+            out.push(mapped);
+            after_open = true;
+        } else if mapped == ')' || mapped == ']' {
+            while out.ends_with(' ') {
+                out.pop();
+            }
+            out.push(mapped);
+            after_open = false;
+        } else if mapped == ' ' && after_open {
+            continue;
+        } else {
+            out.push(mapped);
+            after_open = false;
+        }
+    }
+    out.trim().to_string()
+}
+
+pub(super) fn base_title(title: &str) -> String {
+    let key = title_key(title);
+    let mut current = key.as_str();
+    loop {
+        let stripped = if let Some(rest) = current.strip_suffix(')') {
+            rest.rfind('(').map(|at| rest[..at].trim())
+        } else if let Some(rest) = current.strip_suffix(']') {
+            rest.rfind('[').map(|at| rest[..at].trim())
+        } else {
+            None
+        };
+        match stripped {
+            Some(next) if !next.is_empty() => current = next,
+            _ => break,
+        }
+    }
+    current.to_string()
+}
+
+fn contains_marker(haystack: &str, marker: &str) -> bool {
+    if !marker.is_ascii() {
+        return haystack.contains(marker);
+    }
+    let bytes = haystack.as_bytes();
+    let mlen = marker.len();
+    let mut offset = 0;
+    while let Some(pos) = haystack[offset..].find(marker) {
+        let start = offset + pos;
+        let end = start + mlen;
+        let left_ok = start == 0 || !bytes[start - 1].is_ascii_alphabetic();
+        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if left_ok && right_ok {
+            return true;
+        }
+        offset = start + 1;
+    }
+    false
+}
+
+fn variant_conflict(playing: &str, found: &str) -> bool {
+    let playing = fold(playing);
+    let found = fold(found);
+    VARIANT_MARKERS.iter().any(|marker| contains_marker(&found, marker) && !contains_marker(&playing, marker))
+}
+
+fn artist_looks_like_dj(artist: &str) -> bool {
+    let artist = fold(artist);
+    contains_marker(&artist, "dj") || artist.contains("remix")
+}
+
+pub(super) fn title_fallback_eligible(title: &str) -> bool {
+    let base = base_title(title);
+    let chars: Vec<char> = base.chars().filter(|c| !c.is_whitespace()).collect();
+    let has_cjk = chars.iter().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(c));
+    if has_cjk {
+        chars.len() >= 2
+    } else {
+        chars.len() >= 4
+    }
+}
+
+fn close_within(playing_ms: i64, found_ms: i64, tolerance_ms: i64) -> bool {
+    playing_ms <= 0 || found_ms <= 0 || (playing_ms - found_ms).abs() <= tolerance_ms
+}
+
+pub(super) fn track_rank(playing: (&str, &str, i64), found: (&str, &str, i64), allow_title_fallback: bool) -> Option<(u8, bool, i64)> {
+    let simple = |text: &str| super::to_simplified(text).unwrap_or_else(|| text.to_string());
+    let playing_title = simple(playing.0);
+    let found_title = simple(found.0);
+    let playing_artist = simple(playing.1);
+    let found_artist = simple(found.1);
+    let exact_title = title_key(&found_title) == title_key(&playing_title);
+    let same_base = exact_title || base_title(&found_title) == base_title(&playing_title);
+    if !same_base {
+        return None;
+    }
+    let artist_match = same_artist(&found_artist, &playing_artist);
+    let known_diff = if playing.2 > 0 && found.2 > 0 { Some((playing.2 - found.2).abs()) } else { None };
+    if exact_title && artist_match && close_within(playing.2, found.2, DURATION_TOLERANCE_MS) {
+        return Some((0, false, known_diff.unwrap_or(0)));
+    }
+    if artist_match && !variant_conflict(&playing_title, &found_title) && close_within(playing.2, found.2, RELAXED_DURATION_TOLERANCE_MS) {
+        return Some((1, false, known_diff.unwrap_or(RELAXED_DURATION_TOLERANCE_MS)));
+    }
+    if !allow_title_fallback || !title_fallback_eligible(&playing_title) {
+        return None;
+    }
+    if variant_conflict(&playing_title, &found_title) || !close_within(playing.2, found.2, FALLBACK_DURATION_TOLERANCE_MS) {
+        return None;
+    }
+    let tier = if exact_title { 2 } else { 3 };
+    let dj_penalty = !artist_looks_like_dj(&playing_artist) && artist_looks_like_dj(&found_artist);
+    Some((tier, dj_penalty, known_diff.unwrap_or(FALLBACK_DURATION_TOLERANCE_MS)))
+}
+
 fn artist_names(artists: &str) -> Vec<String> {
     let folded = fold(artists).replace(" feat. ", ",").replace(" ft. ", ",").replace(" & ", ",");
     folded
@@ -55,13 +187,13 @@ pub(super) fn same_artist(a: &str, b: &str) -> bool {
 
 pub(super) fn same_track(playing: (&str, &str, i64), found: (&str, &str, i64)) -> bool {
     let simple = |text: &str| super::to_simplified(text).unwrap_or_else(|| text.to_string());
-    clean_title(&simple(found.0)) == clean_title(&simple(playing.0))
+    title_key(&simple(found.0)) == title_key(&simple(playing.0))
         && same_artist(&simple(found.1), &simple(playing.1))
         && close_duration(playing.2, found.2)
 }
 
 pub(super) fn close_duration(playing_ms: i64, found_ms: i64) -> bool {
-    playing_ms <= 0 || found_ms <= 0 || (playing_ms - found_ms).abs() <= DURATION_TOLERANCE_MS
+    close_within(playing_ms, found_ms, DURATION_TOLERANCE_MS)
 }
 
 const TRADITIONAL_ONLY: &str = "們個這來時對說會為國與過還見裡開關點嗎聽買門問題經從後兩學頭電話車長際愛夢錯風雲讓將歲憶淚離間遠應聲樣無給隨盡難燈繼續萬髮臉憂鬱戀輕遙燒飄縷劃鎖鑰塵撣髒談顛飽滄調養記暫詳邊楊歡樂謝閃覺寫們歌語書紅綠藍誰變處張帶塊";
@@ -128,5 +260,26 @@ mod tests {
         assert_eq!(cache_key("晴天 (Live)", "周杰伦", 269_000), cache_key("晴天", "周杰伦", 269_400));
         assert_ne!(cache_key("晴天", "周杰伦", 269_000), cache_key("晴天", "周杰伦", 300_000));
         assert_eq!(stable_hash("abc"), 0xe71f_a219_0541_574b);
+    }
+
+    #[test]
+    fn bracket_spacing_and_version_suffixes_match_without_accepting_dj_variants() {
+        assert!(same_track(("听雨的声音(司凤版)", "李大吨", 140_000), ("听雨的声音 (司凤版)", "李大吨", 139_000)));
+        assert!(same_track(("听雨的声音(司凤版)", "李大吨", 140_000), ("听雨的声音（司凤版）", "李大吨", 139_000)));
+        assert_eq!(base_title("听雨的声音 (司凤版)"), "听雨的声音");
+        assert_eq!(base_title("(Intro)"), "(intro)");
+        assert_eq!(track_rank(("听雨的声音(司凤版)", "李大吨", 140_000), ("听雨的声音", "李大吨", 139_000), false), Some((1, false, 1000)));
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 174_000), false), None);
+        let plain = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 174_000), true);
+        let dj_artist = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "DJ鬼鬼于航", 174_000), true);
+        assert!(plain.is_some() && dj_artist.is_some() && plain < dj_artist);
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (童声版)", "江小六", 176_000), true), None);
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (DJ版)", "灿哥", 172_000), true), None);
+        assert!(track_rank(("松花", "悟莫", 212_000), ("松花", "浮萍草、东北宣传队", 212_000), true).is_some());
+        assert!(!title_fallback_eligible("你"));
+        assert!(!title_fallback_eligible("Go"));
+        assert!(title_fallback_eligible("松花"));
+        assert!(title_fallback_eligible("Adjust"));
+        assert!(track_rank(("Adjust", "Artist A", 180_000), ("Adjust", "Artist B", 180_000), true).is_some());
     }
 }
