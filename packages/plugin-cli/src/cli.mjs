@@ -24,8 +24,9 @@ import { shots } from "./shots.mjs";
 import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 import { TEST_COMMAND } from "./testing/command.mjs";
+import { UPGRADE_COMMAND } from "./upgrade/command.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, upgrade: UPGRADE_COMMAND, ...APP_ONLY };
 
 Object.assign(APP_COMMANDS, { call: CALL_COMMAND, emit: EMIT_COMMAND, trigger: TRIGGER_COMMAND });
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]

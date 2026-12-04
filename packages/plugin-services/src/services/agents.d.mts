@@ -26,4 +26,5 @@ export type AgentsMethods = {
 
 export type AgentsEvents = { changed: { count: number }; nextWaiting: Record<string, never> };
 
+/** @since 0.3.11 */
 export const agentsV1: ServiceDefinition<AgentsMethods, AgentsEvents, {}>;

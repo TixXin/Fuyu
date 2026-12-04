@@ -41,4 +41,5 @@ export type TranslatorProgress = {
   rewrite: { piece: string };
 };
 
+/** @since 0.3.11 */
 export const translatorV1: ServiceDefinition<TranslatorMethods, TranslatorEvents, TranslatorProgress>;

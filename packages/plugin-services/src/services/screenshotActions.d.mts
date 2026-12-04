@@ -36,4 +36,5 @@ export type ScreenshotActionsEvents = { changed: { actions: ScreenshotActionEntr
 
 export type ScreenshotActionsErrorCode = "bad-params" | "not-found" | "disabled" | "conflict";
 
+/** @since 0.3.12-beta.2 */
 export const screenshotActionsV1: ServiceDefinition<ScreenshotActionsMethods, ScreenshotActionsEvents, {}>;

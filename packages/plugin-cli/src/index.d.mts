@@ -126,20 +126,9 @@ export declare const ISSUE_CODES: Readonly<Record<string, string>>;
 export declare function explainIssue<T extends Issue>(issue: T): T;
 /** The link to the code's section on the errors page of the plugin docs site. */
 export declare function issueDocsUrl(code: string): string;
-export declare const AGENT_RULES_BEGIN: "<!-- BEGIN:fuyu-plugin-agent-rules -->";
-export declare const AGENT_RULES_END: "<!-- END:fuyu-plugin-agent-rules -->";
-/** Put this anywhere in AGENTS.md and `dev` and `check` leave the file alone. */
-export declare const AGENT_RULES_OFF: "<!-- fuyu-plugin-agent-rules: off -->";
-/** The block `dev` and `check` keep in AGENTS.md, markers included, pointing at `docs` (default node_modules/fuyu-plugin/docs). */
-export declare function agentRules(options?: { docs?: string }): string;
-/** Where the project's AGENTS.md block points: the docs of the fuyu-plugin it installs, or of the Fuyu checkout it links. */
-export declare function agentDocsPath(dir: string): string;
-/**
- * Brings the block in the project's AGENTS.md up to date and leaves the rest of the file as it is: appends the block
- * to a file without one, and does nothing when there is no AGENTS.md, when it holds AGENT_RULES_OFF, or when its
- * markers are broken ("damaged").
- */
-export declare function syncAgentRules(dir: string): { file: string; status: "missing" | "off" | "added" | "current" | "updated" | "damaged" };
+export { AGENT_RULES_BEGIN, AGENT_RULES_END, AGENT_RULES_OFF, agentDocsPath, agentRules, syncAgentRules } from "./agent-rules.mjs";
+export * from "./compat.mjs";
+export * from "./upgrade/index.mjs";
 export * from "./preview.mjs";
 export * from "./publish.mjs";
 export interface IconOptions {

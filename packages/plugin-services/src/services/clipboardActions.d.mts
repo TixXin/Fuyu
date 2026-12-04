@@ -29,4 +29,5 @@ export type ClipboardActionsEvents = { changed: {} };
 
 export type ClipboardActionsErrorCode = "bad-params" | "not-found" | "failed";
 
+/** @since 0.3.15-beta.3 */
 export const clipboardActionsV1: ServiceDefinition<ClipboardActionsMethods, ClipboardActionsEvents, {}>;

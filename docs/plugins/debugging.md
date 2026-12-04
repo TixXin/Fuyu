@@ -130,6 +130,7 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 | `service-not-provided` | 提供方在运行，却没提供（`provide` 出错，或插件页里这项服务被关了） | 看提供方的日志和服务开关 |
 | `required-plugin-missing` / `-off` / `-version` | `fuyu.requires` 里的插件没装 / 停用了 / 版本不对 | 安装、打开或更新那个插件 |
 | `engine-mismatch` | `engines.fuyu` 不包含当前浮屿 | 升级浮屿，或把下限改成插件用到的接口都有的最早版本 |
+| `dev-engine-mismatch` | 开发中的插件 `engines.fuyu` 不包含当前浮屿（告警）：开发插件照常加载，打包后在这一版上装不上 | 跑 `fuyu-plugin check`，按 `engines`、`engines-too-low` 的提示改范围 |
 | `manifest-invalid`、`load-rejected`、`package-missing` | `package.json` 没通过检查、文件被改坏、包或开发文件夹不见了 | `fuyu-plugin check`，重新安装或重新 `dev` |
 | `import-failed`、`start-failed` | 代码没加载起来、`apply` 里抛了错 | 看 `logs` 里的完整堆栈 |
 | `config-invalid`、`config-ignored` | 配置不符合插件的 `Config`；保存的设置里有不合格式的值（这几项改用默认值） | 在插件设置里改正或重置 |

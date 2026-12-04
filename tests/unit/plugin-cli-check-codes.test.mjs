@@ -36,16 +36,16 @@ function capture(cwd) {
 
 function troubled() {
   return hello((pkg) => {
-    pkg.engines.fuyu = ">=99.0.0";
+    pkg.engines.fuyu = ">=99.0.0 || <0.3.12";
     pkg.description = "Greets you";
     pkg.fuyu.slots.push("island.nope/v1", "island.nada/v1");
-    pkg.fuyu.inject.required.push("Timers");
+    pkg.fuyu.inject.required.push("Timers", "activities");
     pkg.fuyu.experimental = ["ui/v1"];
     pkg.fuyu.colour = "teal";
   });
 }
 
-const PLANTED = ["engines", "unknown-slot", "service-name", "not-experimental", "unknown", "listing:screenshots", "listing:description-mismatch"];
+const PLANTED = ["engines", "engines-too-low", "unknown-slot", "service-name", "not-experimental", "unknown", "listing:screenshots", "listing:description-mismatch"];
 
 test("the errors page has one section per documented code, and each code's link lands on it", () => {
   const page = readFileSync(ERRORS_PAGE, "utf8").replaceAll("\r\n", "\n");

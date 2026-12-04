@@ -9,4 +9,5 @@ export type ClipboardMethods = {
   pasteText(params: { text: string; enter?: boolean }): { ok: true };
 };
 
+/** @since 0.3.11 */
 export const clipboardV1: ServiceDefinition<ClipboardMethods, {}, {}>;

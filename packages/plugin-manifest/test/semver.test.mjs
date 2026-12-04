@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVersions, isValidRange, isValidVersion, satisfies } from "@fuyu/plugin-manifest";
+import { compareVersions, isValidRange, isValidVersion, minVersion, satisfies } from "@fuyu/plugin-manifest";
 
 test("versions are strict semver", () => {
   for (const good of ["0.0.1", "1.2.3", "1.2.3-beta.1", "1.2.3+build.5"]) assert.equal(isValidVersion(good), true, good);
@@ -43,4 +43,18 @@ test("a caller can let a prerelease take part in a range by ordering", () => {
 test("bad ranges are rejected", () => {
   for (const bad of ["", "abc", ">=1.x.2", "1.2.3.4", "^", "latest", null]) assert.equal(isValidRange(bad), false, String(bad));
   assert.equal(satisfies("1.0.0", "nonsense"), false);
+});
+
+test("minVersion is the oldest version a range admits, counting prereleases as the host does", () => {
+  const cases = [
+    [">=0.3.11", "0.3.11"], ["^0.3.12", "0.3.12"], ["~0.3.14", "0.3.14"], ["0.3.x", "0.3.0"], ["1.0.0 - 2.0.0", "1.0.0"],
+    [">=0.3.16-beta.1", "0.3.16-beta.1"], [">0.3.15", "0.3.16-0"], [">0.3.16-beta.1", "0.3.16-beta.1.0"],
+    ["*", "0.0.0-0"], ["<0.4.0", "0.0.0-0"], [">=99.0.0 || <0.3.12", "0.0.0-0"], ["^1.2.3 || >=0.5.0 <0.6", "0.5.0"],
+  ];
+  for (const [range, expected] of cases) {
+    assert.equal(minVersion(range), expected, range);
+    assert.equal(satisfies(expected, range, { includePrerelease: true }), true, range);
+  }
+  assert.equal(minVersion(">=1.0.0 <1.0.0"), null);
+  assert.equal(minVersion("latest"), null);
 });

@@ -32,4 +32,5 @@ export type AiProgress = {
   ask: { piece: string };
 };
 
+/** @since 0.3.15-beta.3 */
 export const aiV1: ServiceDefinition<AiMethods, Record<string, never>, AiProgress>;

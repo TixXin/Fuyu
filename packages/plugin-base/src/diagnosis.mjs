@@ -38,6 +38,11 @@ export const DIAGNOSIS = Object.freeze({
     { message: "Needs Fuyu {range}; this is Fuyu {current}.", fix: "Update Fuyu, or install a version of the plugin whose engines.fuyu allows {current}. Authors: set the lower bound of engines.fuyu to the oldest Fuyu that has every interface the plugin uses." },
     { message: "需要浮屿 {range}，当前是 {current}。", fix: "升级浮屿，或安装 engines.fuyu 包含 {current} 的插件版本。作者：把 engines.fuyu 的下限改成插件用到的接口都已具备的最早版本。" },
   ),
+  "dev-engine-mismatch": code(
+    "warning",
+    { message: "engines.fuyu is {range}, which leaves out this Fuyu ({current}): it runs because it is a development plugin, but a packed version will not install here.", fix: "Run fuyu-plugin check: it says how high the lower bound must be for the interfaces the plugin uses. Usually write what create-fuyu-plugin writes." },
+    { message: "engines.fuyu 是 {range}，不包括这一版浮屿（{current}）：开发插件照常运行，打包后在这一版上装不上。", fix: "运行 fuyu-plugin check，它会说用到的接口要求下限至少多高；一般写脚手架写的那个范围。" },
+  ),
   "manifest-invalid": code(
     "error",
     { message: "Its package.json does not pass the check: {errors}", fix: "Run fuyu-plugin check in the plugin folder, fix what it lists and build again." },

@@ -54,6 +54,7 @@ npx fuyu-plugin pack
 | \`review\` | Compare two versions the way the market review does |
 | \`keygen\`, \`sign\` | Create your signing key once; sign a commit or a package |
 | \`publish\` | Check, sign and open the market pull request |
+| \`upgrade\` | Bring a project up to this SDK: raise the \`fuyu-plugin\` dependency, refresh the \`AGENTS.md\` block and run the migrations (\`--dry-run\` lists them); run it as \`npx fuyu-plugin@latest upgrade\` |
 | \`mcp\` | Serve Fuyu's Local API over stdio as an MCP server |
 
 \`npx fuyu-plugin help\` lists every option; \`docs/cli.md\`, \`docs/debugging.md\` and \`docs/testing.md\` in this package explain them.

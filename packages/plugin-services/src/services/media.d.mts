@@ -15,4 +15,5 @@ export type MediaEvents = {
   changed: NowPlaying;
 };
 
+/** @since 0.3.11 */
 export const mediaV1: ServiceDefinition<MediaMethods, MediaEvents, {}>;

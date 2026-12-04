@@ -38,4 +38,5 @@ export type MessagesEvents = {
   action: { pluginId: string; source: MessageSourceId; action: string };
 };
 
+/** @since 0.3.11 */
 export const messagesV1: ServiceDefinition<MessagesMethods, MessagesEvents, {}>;

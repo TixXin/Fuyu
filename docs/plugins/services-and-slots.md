@@ -485,3 +485,22 @@ export default function apply(ctx) {
 | `bad-params` | 参数不对 | 照上表改 |
 
 类型 `OAuthProvider`、`AccountStatus`、`AccountRequest`、`AccountResponse` 从 `fuyu-plugin/services` 导入。
+
+---
+
+## 各接口从哪版浮屿开始有
+
+`engines.fuyu` 的下限要不低于插件用到的每个接口出现的那一版，否则装在老版本浮屿上的插件会一直「等待」或加载失败。`fuyu-plugin check` 按下面这张表核对：必需注入的服务和 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的 `fuyu-plugin/ui`，有一项比下限新就报 `engines-too-low`，并写出该改成的范围；`fuyu.inject.optional` 里的不算（老版本上没有时插件照常运行）。服务的类型声明里也有同样的 `@since`，编辑器悬停就能看到。
+
+表里没列的服务、插槽、`ctx` 成员和接缝，0.3.11 起就有（0.3.11 之前的浮屿装不了第 3 版插件，所以从这一版算起）。版本号是第一个带它的发布，含测试版；之前当实验接口发过的，算转正的那一版，也就是不用写进 `fuyu.experimental` 就能用的那一版。
+
+| 浮屿版本 | 服务 | 插槽 | `ctx` 成员、接缝和模块 |
+|---|---|---|---|
+| 0.3.12-beta.2 | `screenshot.actions/v1`、`secrets/v1` | `island.widget/v1` | |
+| 0.3.14-beta.3 | | | `locale` |
+| 0.3.15-beta.2 | | `side-dock.action/v1` | |
+| 0.3.15-beta.3 | `actions/v1`、`ai/v1`、`ask/v1`、`clipboard.actions/v1`、`search/v1`、`text-actions/v1` | | `activities`、`mcp`、`search.sources` |
+| 0.3.16-beta.1 | `accounts/v1` | | |
+| 0.3.16-beta.2 | `system-context/v1`（0.3.16-beta.1 起是实验接口） | `plugin-window.view/v1`（0.3.11 起是实验接口） | `windows`（同左）、`ui/v1`（`fuyu-plugin/ui`，0.3.16-beta.1 起是实验接口） |
+
+弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

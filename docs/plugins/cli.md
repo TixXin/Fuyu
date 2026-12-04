@@ -139,7 +139,7 @@ fuyu-plugin check [文件夹] [--market] [--strict] [--json] [--config <文件>]
 
 不运行插件，把市场会拦的东西提前报出来：
 
-1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。
+1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。反过来，必需注入的服务和 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的 `fuyu-plugin/ui`，有一项比 `engines.fuyu` 的下限新时报 `engines-too-low`，报错里写好该改成的范围（每个接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)；`fuyu.inject.optional` 里的不算）；用了弃用的接口给告警 `deprecated`，写着换成什么。
 2. 对源码和产物跑审核分析器的单版本扫描。红档的（混淆、可执行程序、原生扩展）算错误；实验接口（`fuyu.experimental` 不为空）只在加 `--market` 时算错误，开发时可以用；黄档里对作者有用的（敏感调用、没声明的域名、有依赖却没有锁文件、依赖的安装脚本、新的脚本和二进制文件）算告警。只对首次上架有意义的项不报。
 
 3. 上架信息的检查（代码以 `listing:` 开头），是用户在市场卡片和插件页上会看到的问题。只给告警，市场不会因此拒收；加 `--strict` 当错误。
@@ -510,6 +510,27 @@ fuyu-plugin publish [文件夹] [--commit <提交>] [--dry-run] [--out <文件>]
 ```
 
 2.2.0 起。一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
+
+## upgrade
+
+```bash
+npx fuyu-plugin@latest upgrade [文件夹] [--dry-run] [--force]
+```
+
+把老项目跟上这个 `fuyu-plugin`，按顺序做三件事：
+
+1. `devDependencies`（或 `dependencies`）里的 `fuyu-plugin` 改成 `^<这个 SDK 的版本>`。只往上升；链接到浮屿检出的项目（`@fuyu/plugin-cli: file:…`）、写成 `file:` 或标签的不动，打一行 `note:` 说明。
+2. 刷新 `AGENTS.md` 的受管区块（同 [dev](#agentsmd-里的受管区块)）。
+3. 按顺序跑迁移，每个迁移自己判断要不要改，已经改过的项目跑多少遍都一样：
+
+| 迁移 | 改什么 |
+|---|---|
+| `engines-floor` | `engines.fuyu` 的下限比这个 SDK 知道的最新浮屿还高（2.0.0 到 2.2.0 的脚手架写的 `>=0.4.0` 就是这样，哪一版浮屿都装不上），改成 `package.json` 里用到的接口都具备的最早版本，只用老接口的就是脚手架写的 `>=0.3.11`。下限是真实发过的浮屿版本的，算作者自己的选择，不动 |
+| `graduated-experimental` | 把已经转正的名字从 `fuyu.experimental` 删掉（列表空了就删掉这个字段），市场不收这里写了东西的版本 |
+
+改的只有这几处，别的文件不碰。项目在 git 里、而且没有没提交的改动时才动手，这样改了什么一目了然、不满意能整个退回；有没提交的改动或不在 git 里就停下，`--force` 照样做。`--dry-run` 只列出会改什么，不写文件，也不管有没有没提交的改动。
+
+做完按提示 `npm install`（依赖版本变了时）、`npm run check`，看一遍改动再提交。用 `npx fuyu-plugin@latest` 跑，才是拿最新的 SDK 来升；用项目里装的那个 `fuyu-plugin` 跑，只会刷新区块、跑它知道的迁移。
 
 ## 在代码里用
 

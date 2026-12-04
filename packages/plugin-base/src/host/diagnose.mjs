@@ -1,3 +1,4 @@
+import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { DIAGNOSIS } from "../diagnosis.mjs";
 import { entryOf } from "./owner.mjs";
 import { TIER } from "./peer.mjs";
@@ -197,6 +198,12 @@ function warnings(status, uses, ignored) {
   return found;
 }
 
+function devEngineProblems(entry, appVersion) {
+  const meta = entry?.options?.[SOURCE];
+  if (meta?.source !== "dev" || typeof meta.engines !== "string" || typeof appVersion !== "string" || !isValidRange(meta.engines)) return [];
+  return satisfies(appVersion, meta.engines, { includePrerelease: true }) ? [] : [problem("dev-engine-mismatch", { range: meta.engines, current: appVersion })];
+}
+
 export function diagnose(ctx, statusList, { appVersion = null, ignoredConfig = null } = {}) {
   const entries = entriesOf(ctx);
   const plugins = statusList.filter((status) => typeof status?.id === "string" && entries.has(status.id));
@@ -212,7 +219,7 @@ export function diagnose(ctx, statusList, { appVersion = null, ignoredConfig = n
       ...graph.flatMap((other) => other.uses.filter((use) => use.provider === status.id).map((use) => ({ plugin: other.status.id, service: use.service, required: use.required }))),
       ...graph.flatMap((other) => other.requires.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range }))),
     ];
-    const problems = [...stateProblems(status, entry, uses, context), ...warnings(status, uses, ignoredConfig?.(status.id) ?? [])];
+    const problems = [...stateProblems(status, entry, uses, context), ...warnings(status, uses, ignoredConfig?.(status.id) ?? []), ...devEngineProblems(entry, appVersion)];
     const result = { id: status.id, state: status.state, problems, uses: [...uses, ...requires], usedBy };
     for (const key of ["kind", "source", "displayName"]) if (status[key] !== undefined) result[key] = status[key];
     const version = entry?.options?.[SOURCE]?.version;

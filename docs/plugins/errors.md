@@ -199,6 +199,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿都不包括，这样的版本上架后用最新浮屿的人装不上。改成脚手架写的范围（现在是 `>=0.3.11`），或用到的接口都已具备的最早那一版；如果新的浮屿已经发了，先升级 `fuyu-plugin`。
 
+### `engines-too-low`
+
+插件用到的接口比 `engines.fuyu` 的下限新：必需注入的服务或 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的共享模块（如 `fuyu-plugin/ui`），有一项是在下限之后的浮屿才有的，下限那一版装上以后插件会一直「等待」或加载失败。把下限改成报错里写的版本（各接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)）；注入的服务和 `ctx` 成员也可以挪进 `fuyu.inject.optional`，代码里用前判断它在不在，这样老版本上插件照常运行，只是没有这项功能。下限低于 0.3.11 的不算：0.3.11 之前的浮屿装不了第 3 版插件。
+
+### `deprecated`
+
+插件用到的接口已经弃用（告警）。报错里写了从哪版起弃用、换成什么；趁它还在，照着换掉。
+
 ### `unknown-slot`
 
 `fuyu.slots` 里的插槽不存在。从[服务、接缝与插槽](services-and-slots.md)的插槽表里挑，注意拼写和末尾的 `/v1`。编出来的插槽名会让插件加载失败。

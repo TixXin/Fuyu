@@ -84,6 +84,7 @@ export function readManifest(root, options) {
   return {
     package: pkg.name,
     version: pkg.version,
+    engines: typeof pkg.engines?.fuyu === "string" ? pkg.engines.fuyu : null,
     displayName: app.displayName ?? null,
     icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : null,
     host,

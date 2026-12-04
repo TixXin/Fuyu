@@ -257,6 +257,18 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.equal(readFileSync(join(projectDir, "AGENTS.md"), "utf8"), agents, "the packed check finds the block create-fuyu-plugin wrote current");
   assert.match(checkRes.output, /\n {2}docs: https:\/\/tixxin\.github\.io\/Fuyu\/errors#listingscreenshots\n/);
 
+  const upgradeFresh = runNode(projectDir, cliBin, ["upgrade", "--dry-run"]);
+  assert.equal(upgradeFresh.status, 0, upgradeFresh.output);
+  assert.match(upgradeFresh.stdout, /is up to date with fuyu-plugin 2\.0\.0/, "a project the same SDK scaffolded needs nothing");
+  const projectPkg = join(projectDir, "package.json");
+  const freshPkg = readFileSync(projectPkg, "utf8");
+  writeFileSync(projectPkg, JSON.stringify({ ...generatedPkg, engines: { fuyu: ">=99.0.0" }, devDependencies: { ...generatedPkg.devDependencies, "fuyu-plugin": "^1.0.0" } }, null, 2));
+  const upgradeOld = runNode(projectDir, cliBin, ["upgrade", "--dry-run"]);
+  writeFileSync(projectPkg, freshPkg);
+  assert.equal(upgradeOld.status, 0, upgradeOld.output);
+  assert.match(upgradeOld.stdout, /devDependencies\.fuyu-plugin "\^1\.0\.0" -> "\^2\.0\.0" \(sdk\)/);
+  assert.ok(upgradeOld.stdout.includes(`engines.fuyu ">=99.0.0" -> "${APP_ENGINE}"`), upgradeOld.stdout);
+
   const testRes = runNode(projectDir, cliBin, ["test"]);
   assert.equal(testRes.status, 0, testRes.output);
   assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);

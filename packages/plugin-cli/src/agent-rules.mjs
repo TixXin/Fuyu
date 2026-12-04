@@ -56,7 +56,7 @@ function same(a, b) {
   return a.replaceAll("\r\n", "\n") === b.replaceAll("\r\n", "\n");
 }
 
-export function syncAgentRules(dir) {
+export function syncAgentRules(dir, { dryRun = false } = {}) {
   const file = join(resolve(dir), AGENT_RULES_FILE);
   if (!existsSync(file)) return { file, status: "missing" };
   const text = readFileSync(file, "utf8");
@@ -67,7 +67,7 @@ export function syncAgentRules(dir) {
   const ends = count(text, AGENT_RULES_END);
   if (begins === 0 && ends === 0) {
     const gap = text === "" ? "" : text.endsWith("\n") ? eol : `${eol}${eol}`;
-    writeFileSync(file, `${text}${gap}${block}${eol}`);
+    if (!dryRun) writeFileSync(file, `${text}${gap}${block}${eol}`);
     return { file, status: "added" };
   }
   const start = text.indexOf(AGENT_RULES_BEGIN);
@@ -75,7 +75,7 @@ export function syncAgentRules(dir) {
   if (begins !== 1 || ends !== 1 || stop < start) return { file, status: "damaged" };
   const end = stop + AGENT_RULES_END.length;
   if (same(text.slice(start, end), block)) return { file, status: "current" };
-  writeFileSync(file, `${text.slice(0, start)}${block}${text.slice(end)}`);
+  if (!dryRun) writeFileSync(file, `${text.slice(0, start)}${block}${text.slice(end)}`);
   return { file, status: "updated" };
 }
 

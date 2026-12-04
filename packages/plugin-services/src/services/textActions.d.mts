@@ -33,4 +33,5 @@ export type TextActionsEvents = {
 
 export type TextActionsErrorCode = "bad-params" | "not-found" | "failed";
 
+/** @since 0.3.15-beta.3 */
 export const textActionsV1: ServiceDefinition<TextActionsMethods, TextActionsEvents, {}>;

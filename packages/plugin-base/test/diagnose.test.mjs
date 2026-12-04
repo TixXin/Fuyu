@@ -139,6 +139,28 @@ test("with a development plugin registered the host writes every plugin's diagno
   assert.equal(existsSync(file), false, "a stopped host takes its diagnosis away");
 });
 
+test("a development plugin whose engines leave out this Fuyu still runs, and its diagnosis and development log warn about it", async () => {
+  const { host, data } = await open(
+    {
+      "data/plugins.yml": `- id: "@ann/dev"\n  source: dev\n  path: ../dev\n${market("@ann/fits", "")}`,
+      "dev/package.json": manifest("@ann/dev", {}, ">=0.9.0"),
+      "dev/dist/host.js": user([]),
+      ...installed("@ann/fits", user([]), {}, ">=0.5.0"),
+    },
+    { watch: true },
+  );
+  const diagnosis = host.diagnose("@ann/dev");
+  assert.equal(diagnosis.state, "running");
+  assert.deepEqual(codes(diagnosis), [{ code: "dev-engine-mismatch", range: ">=0.9.0", current: "0.6.0" }]);
+  assert.equal(diagnosis.problems[0].level, "warning");
+  assert.deepEqual(host.diagnose("@ann/fits").problems, [], "only development plugins get it; installed ones are refused instead");
+  const records = () => readFileSync(devLogFile(data, "@ann/dev"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.ok(await until(() => existsSync(devLogFile(data, "@ann/dev")) && records().some((record) => record.kind === "diagnosis")));
+  const logged = records().find((record) => record.kind === "diagnosis");
+  assert.equal(logged.level, "warn");
+  assert.deepEqual(logged.problems.map((problem) => problem.code), ["dev-engine-mismatch"]);
+});
+
 test("without a development plugin nothing is written to disk", async () => {
   const { host, data } = await open({ "data/plugins.yml": market("@ann/user"), ...installed("@ann/user", user(["bob.calendar/v1"])) }, { watch: true });
   assert.equal(host.diagnose("@ann/user").problems[0].code, "service-missing");

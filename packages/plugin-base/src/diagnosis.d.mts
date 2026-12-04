@@ -10,6 +10,7 @@ export type DiagnosisCode =
   | "optional-service-missing"
   | "package-missing"
   | "engine-mismatch"
+  | "dev-engine-mismatch"
   | "manifest-invalid"
   | "load-rejected"
   | "required-plugin-missing"

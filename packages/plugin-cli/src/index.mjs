@@ -28,6 +28,8 @@ export { OUTPUT_DIR, SOURCE_DIR, SOURCE_EXTENSIONS, planEntries, sourceFor } fro
 export { BuildError } from "./errors.mjs";
 export { ISSUE_CODES, explainIssue, issueDocsUrl } from "./issue-codes.mjs";
 export { AGENT_RULES_BEGIN, AGENT_RULES_END, AGENT_RULES_OFF, agentDocsPath, agentRules, syncAgentRules } from "./agent-rules.mjs";
+export { checkCompat, engineFloor, interfaceUses, neededVersion, stableNames } from "./compat.mjs";
+export { MIGRATIONS, SDK_PACKAGE, UpgradeRefused, uncommitted, upgrade } from "./upgrade/index.mjs";
 export { DEFAULT_FILES, selectFiles } from "./files.mjs";
 export { DEFAULT_ICON_FILE, icon, renderIcon } from "./icon.mjs";
 export { findGlyph, glyphFromSvg, searchGlyphs } from "./icon/glyphs.mjs";
