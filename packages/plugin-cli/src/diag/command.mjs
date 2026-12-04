@@ -7,7 +7,7 @@ import { diagnosisFile, lastLogged, readLiveDiagnosis, withMarket } from "./read
 
 const LOCALES = ["en", "zh-CN"];
 
-function targetOf(arg, cwd) {
+export function targetOf(arg, cwd) {
   if (arg === undefined) return existsSync(join(cwd, "package.json")) ? String(readManifest(cwd).name ?? "") || null : null;
   const folder = resolve(cwd, arg);
   return existsSync(join(folder, "package.json")) ? String(readManifest(folder).name ?? arg) : arg;

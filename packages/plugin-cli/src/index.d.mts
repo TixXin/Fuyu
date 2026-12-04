@@ -253,6 +253,7 @@ export type DevLogRecord =
   | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
   | { at: number; kind: "reload"; level: "info" }
   | { at: number; kind: "diagnosis"; level: "error" | "warn"; problems: DiagnosisProblem[] }
+  | { at: number; kind: "call"; level: "debug" | "warn"; service: string; method: string; ms: number; ok: boolean; params?: string; code?: string; error?: string; from?: string; skipped?: number }
   | { at: number; kind: "perf"; type: "startup"; level: "info"; ms: number; importMs: number; waitMs: number; applyMs: number; text: string }
   | { at: number; kind: "perf"; type: "slow"; level: "warn"; label: string; ms: number; thresholdMs: number; where?: string; text: string }
   | { at: number; kind: "perf"; type: "lag"; level: "warn"; ms: number; suspects: { plugin: string; label: string; ms: number }[]; text: string };

@@ -47,6 +47,7 @@ npx fuyu-plugin pack
 | \`logs\` | Read the log Fuyu writes for the plugin under development (\`--follow\`, \`--json\`) |
 | \`data\` | List the data, settings and secret names Fuyu keeps for the plugin; \`--reset\` starts it fresh |
 | \`diag\` | Why a plugin waits or failed: each reason with a code and a fix, what it depends on and who depends on it |
+| \`call\`, \`emit\`, \`trigger\` | Call a service as the plugin under development, send it a service event, or send an event Fuyu sends (an agent session changing, the screen locking, a timer due…) with sample data; \`logs --calls\` shows its service calls |
 | \`preview\` | Run the island page, collapsed item, alerts and settings sections in a browser with sample data (dark or light, Chinese or English, wide or narrow), and draw the market card |
 | \`shots\` | Screenshot the island page and collapsed item, and make a cover; \`--matrix\` captures all of the preview in every theme, language and width |
 | \`icon\` | Draw \`assets/icon.svg\` in the style of the official plugins |

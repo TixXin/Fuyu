@@ -12,6 +12,7 @@
 | 插件启动慢、让浮屿一卡一卡的，想知道慢在哪 | `npm run dev` 终端里的 `start`、`slow`、`lag` 行，`dev --inspect` 后录 CPU profile、拍堆快照，见[找出慢在哪](#找出慢在哪) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
+| 不真去锁屏、等计时到点，直接看插件怎么反应；以插件的身份调服务；看插件调了哪些服务 | `npx fuyu-plugin trigger`、`emit`、`call`，`npm run dev -- --calls`，见[手动触发事件和调服务](#手动触发事件和调服务) |
 | 用单独一份数据开发，不碰平时用的待办、剪贴板和设置 | 用 `FUYU_HOME` 另开一份浮屿，`dev --data-dir` 指过去，见[用单独一份数据开发](#用单独一份数据开发) |
 | 在 Mac 上调另一台电脑（比如 Windows）上浮屿里的插件 | `ssh -L 9229:127.0.0.1:9229` 转发调试口，见[调另一台电脑上的浮屿](#调另一台电脑上的浮屿) |
 | 看插件实际用了哪些服务、连了哪些网址、读写了哪些文件 | 浮屿 设置 → 插件 → 这个插件的详情 |
@@ -243,6 +244,41 @@ npx fuyu-plugin preview --watch --open
 示例数据就是模拟数据：想看空状态、出错、数据很多的样子，改 `shots/sample.ts` 的应答就行，写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下会提示。
 
 界面在浏览器里对了，再用 `npm run dev` 到浮屿里看真实数据。
+
+## 手动触发事件和调服务
+
+想看插件对「Agent 会话变了」「锁屏」「计时到点」「通知上的按钮被按了」怎么反应，不用真去做一遍。浮屿开着、插件在 `npm run dev` 下时：
+
+```bash
+npx fuyu-plugin trigger --list                       # 能发的场景，* 标出插件在听的
+npx fuyu-plugin trigger timer-due                    # 这个插件开的倒计时到点了
+npx fuyu-plugin trigger battery-low --set percent=5  # 改数据里的字段，--set 可以写多个
+npx fuyu-plugin emit timers/v1.changed --data '{"timers":[],"at":0}'   # 自己写事件和数据
+npx fuyu-plugin call clipboard/v1.history --json '{"limit":3}'         # 以插件的身份调服务
+```
+
+- `trigger` 的场景都是浮屿真会发给插件的事件，数据照真的格式：Agent 会话变化（`agents/v1`），换前台应用、空闲、锁屏、睡眠、电量、网络、显示器（`system-context/v1`），计时、待办、播放、日历，消息通知和通知上的按钮（`messages/v1`），还有活动上的按钮（`ctx.activities.onPress`）。浮屿没有给插件的「剪贴板变了」和「岛展开收起」事件，所以也没有这两个场景：剪贴板内容用 `call clipboard/v1.history` 看；岛上页面是展开到它时才挂载的，用 [`preview`](#调界面) 调。
+- 事件只发给这个插件**宿主代码**里的监听：别的插件、浮屿自己的窗口都收不到，不会被假数据弄乱；插件窗口代码里的监听也收不到。插件没在听这个事件时，命令列出它在听什么，退出码 1。
+- `call` 和插件里 `ctx.services.get(…)` 再调方法一样：服务那头看到的调用方就是这个插件，实验接口照样要写进 `fuyu.experimental`。返回值以 JSON 打到标准输出，可以接 `jq`；失败时打出错误码，退出码 1。会改数据的方法（比如 `todos/v1.add`）是真的改。
+- 只对开发中的插件（`source: dev`）有效，市场装的、手动装的插件一律拒绝。浮屿登记着开发中的插件时才在 `127.0.0.1` 上开这个口子，端口和每次启动新生成的令牌写在 `plugins-v3/dev-logs/console.json`，只有你自己的账户读得到；没有开发中的插件了就关掉。
+
+选项见[命令行](cli.md#call)。
+
+### 看插件调了哪些服务
+
+```bash
+npm run dev -- --calls
+npx fuyu-plugin logs --calls
+```
+
+```text
+21:10:03 call   timers/v1.list -> 1.2 ms
+21:10:04 call   todos/v1.add {"title":"buy milk"} -> failed after 0.4 ms: bad-params: …
+21:10:05 call   (window island) timers/v1.start {"kind":"countdown","durationMs":300000} -> 2.1 ms
+21:10:07 call   (console) clipboard/v1.history {"limit":3} -> 8.7 ms
+```
+
+一行是一次服务调用：服务.方法、参数摘要、耗时，失败时是错误码和原因。括号里是调用方：没有括号是插件的宿主代码，`window island` 是它在岛上的页面，`console` 是 `fuyu-plugin call`；别的插件调你提供的服务时，括号里是那个插件。参数只记摘要：字符串截到 40 个字，看着像密码、令牌的字段和 `secrets/v1`、`accounts/v1` 的参数只记长度。每个插件每秒最多记 20 次，多出来的只记个数。不加 `--calls` 时不显示，设置里的日志也不显示。
 
 ## 看和重置插件的数据
 

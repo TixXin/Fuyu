@@ -35,7 +35,7 @@ function checkDefinition(definition) {
   checkName(definition.name);
 }
 
-const eventKey = (name, event) => `service:${name}:${event}`;
+export const eventKey = (name, event) => `service:${name}:${event}`;
 const declared = (table, member) => typeof member === "string" && Object.hasOwn(table, member);
 
 function undeclaredEvent(provider, event) {

@@ -1,4 +1,5 @@
 import { explainProblem } from "@fuyu/plugin-base/diagnosis";
+import { callBody } from "./calls.mjs";
 import { perfBody, perfTag } from "./perf.mjs";
 
 const QUIET_STATES = new Set(["pending", "loading", "unloading", "stopped"]);
@@ -28,6 +29,7 @@ function body(record) {
   if (record.kind === "status") return stateText(record);
   if (record.kind === "reload") return "reloaded the new build";
   if (record.kind === "perf") return perfBody(record);
+  if (record.kind === "call") return callBody(record);
   if (record.kind === "log" && record.source === "logger" && record.name) return `[${record.name}] ${record.text ?? ""}`;
   return record.text ?? "";
 }

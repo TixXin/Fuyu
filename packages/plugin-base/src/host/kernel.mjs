@@ -20,6 +20,8 @@ import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import { DevLog } from "./dev-log.mjs";
+import { recordCalls } from "./dev-calls.mjs";
+import { DevConsole } from "./dev-console.mjs";
 import { diagnose } from "./diagnose.mjs";
 import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
@@ -146,6 +148,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
   };
   services.install(ctx);
+  if (devLog) ctx.effect(() => recordCalls(services, devLog), "development call records");
   const rust = new RustBridge(usage);
   rust.install(ctx);
   if (rpc) rust.attach(rpc);
@@ -235,7 +238,12 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const status = () => (peer ? peer.merge(pluginStatus(ctx, logs, extras)) : pluginStatus(ctx, logs, extras));
   const diagnoseAll = () => diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) });
   if (devLog) {
-    const writeDiagnosis = () => devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
+    const devConsole = watch ? new DevConsole({ dir, devLog, services, activities: Object.fromEntries(added).pluginActivities ?? null }) : null;
+    if (devConsole) ctx.effect(() => () => devConsole.close(), "development console");
+    const writeDiagnosis = () => {
+      devConsole?.sync();
+      devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
+    };
     ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
     writeDiagnosis();
   }

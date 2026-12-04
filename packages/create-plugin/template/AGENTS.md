@@ -269,7 +269,14 @@ npx fuyu-plugin logs --lines 100   # the same log after the fact; --json for one
 npx fuyu-plugin diag               # why it waits or failed: each reason with a code and a fix, what it depends on
 npx fuyu-plugin data               # the data folder, config.json and secret names Fuyu keeps for the plugin
 npx fuyu-plugin data --reset --yes # wipe data and settings, as if just installed (ask the user first)
+npx fuyu-plugin trigger --list     # events Fuyu sends to plugins; trigger <name> sends one to this plugin
+npx fuyu-plugin call todos/v1.list # call a service as the plugin (--json '<params>') and print the answer
+npx fuyu-plugin logs --calls       # the log with the plugin's service calls: parameters, time, errors
 ```
+
+To see how the plugin reacts to an event (an agent session changing, the screen locking, a timer due, a notice
+button pressed), send it with `trigger` or `emit` instead of asking the user to cause it: it reaches only this
+plugin's host code.
 
 `npx fuyu-plugin dev --inspect` opens a Node debugger for breakpoints in the host part; that is for the user at
 Chrome or VS Code, not for you. No log line within 10 seconds of `npm run dev` means Fuyu is not running or is too

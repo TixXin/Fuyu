@@ -5,6 +5,7 @@ import { publicKeyOf } from "@fuyu/plugin-market";
 import { keepAgentRules } from "./agent-rules.mjs";
 import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
+import { CALL_COMMAND, EMIT_COMMAND, TRIGGER_COMMAND } from "./console/commands.mjs";
 import { dev } from "./dev.mjs";
 import { DATA_COMMAND } from "./data/command.mjs";
 import { DIAG_COMMAND } from "./diag/command.mjs";
@@ -26,6 +27,7 @@ import { TEST_COMMAND } from "./testing/command.mjs";
 
 const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, ...APP_ONLY };
 
+Object.assign(APP_COMMANDS, { call: CALL_COMMAND, emit: EMIT_COMMAND, trigger: TRIGGER_COMMAND });
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
 Commands:
@@ -94,6 +96,7 @@ Commands:
     --once               build and register once without watching
     --inspect            open the plugin host's Node inspector for breakpoints (127.0.0.1:9229)
     --slow-ms <ms>       log plugin code that blocks Fuyu for longer than this (default 50)
+    --calls              also print the plugin's service calls (see call, emit, trigger)
     --clean              remove the dev entry from plugins.yml
 ${Object.values(APP_COMMANDS).flatMap((command) => command.help.map((line) => `${line}\n`)).join("")}  version, help
 
@@ -120,7 +123,7 @@ const OPTIONS = {
   },
   keygen: { key: { type: "string" } },
   sign: { key: { type: "string" }, out: { type: "string" }, commit: { type: "string" }, repository: { type: "string" } },
-  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" }, "slow-ms": { type: "string" } },
+  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" }, "slow-ms": { type: "string" }, calls: { type: "boolean" } },
   ...Object.fromEntries(Object.entries(APP_COMMANDS).map(([name, command]) => [name, command.options])),
 };
 const CONFIG_KEYS = ["shared", "hostExternal", "appModules", "packageDepth", "nodeTarget", "browserTarget"];
@@ -326,7 +329,7 @@ const commands = {
     });
     session.result.warnings.forEach(out.warn);
     out.out(`dev ${session.id} -> ${out.show(session.result.outDir)} (registered in ${out.show(session.ymlFile)})`);
-    if (!values.once) showDevLog({ dataDir, id: session.id, io, out });
+    if (!values.once) showDevLog({ dataDir, id: session.id, io, out, calls: Boolean(values.calls) });
     if (values.inspect) await inspectHost(dataDir, out);
     return 0;
   },

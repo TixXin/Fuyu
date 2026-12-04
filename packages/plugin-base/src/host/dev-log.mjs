@@ -14,6 +14,7 @@ const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const WINDOW_TEXT_LIMIT = 8000;
 export const WINDOW_BATCH_LIMIT = 200;
 export const RECENT_LINES = 200;
+export const CONSOLE_ONLY_KINDS = new Set(["call"]);
 
 export function devLogFile(dataDir, id) {
   return join(dataDir, DEV_LOG_DIR, `${encodeURIComponent(id)}.jsonl`);
@@ -137,7 +138,7 @@ export class DevLog {
     });
     const limit = Number.isInteger(lines) && lines > 0 ? Math.min(lines, 2000) : RECENT_LINES;
     this.unseen.delete(id);
-    return { file, records: records.slice(-limit) };
+    return { file, records: records.filter((record) => !CONSOLE_ONLY_KINDS.has(record.kind)).slice(-limit) };
   }
 
   clear(id) {

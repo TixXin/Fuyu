@@ -30,6 +30,9 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
 | [`diag [文件夹或插件]`](#diag) | 插件为什么没启动：状态、每条原因和修法、它依赖谁、谁依赖它 |
 | [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
+| [`call <服务.方法>`](#call) | 以开发中的插件的身份调服务，打出返回值或错误 |
+| [`emit <服务.事件>`](#emit) | 把服务事件只发给开发中的插件 |
+| [`trigger <场景>`](#trigger) | 发浮屿真会发的事件（Agent 会话变化、锁屏、计时到点、通知按钮……），带示例数据，`--set` 改字段 |
 | [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
@@ -293,6 +296,7 @@ fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once
 - `plugins.yml` 默认在 `~/.fuyu/plugins-v3/`；浮屿的家目录不在默认位置时，用 `--data-dir` 或环境变量 `FUYU_PLUGINS_V3_DIR` 指过去。
 - `--once`：构建、登记一次就退出，不盯改动。
 - `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。
+- `--calls`：终端里也打出插件的服务调用（`call` 行），见[看插件调了哪些服务](debugging.md#看插件调了哪些服务)。
 - `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
 - `--slow-ms <毫秒>`：插件的一次回调同步跑多久算慢，默认 50，可填 1 到 60000；写进 `plugins.yml` 里这个插件那一项（`slowMs`），下次不带就回到默认。见[找出慢在哪](debugging.md#找出慢在哪)。
 
@@ -318,7 +322,7 @@ fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once
 ## logs
 
 ```bash
-fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文件夹>]
+fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--calls] [--data-dir <文件夹>]
 ```
 
 打出浮屿给这个插件写的开发日志，只有开发中的插件（`source: dev`）有。文件在插件数据目录的 `dev-logs/<编码后的插件名>.jsonl`，一行一个 JSON；超过 1 MB 时旧的挪成 `.old`，`logs` 两个一起读。
@@ -328,6 +332,7 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--follow`（`-f`） | 打完接着等新的，Ctrl+C 停 |
 | `--lines <n>` | 最近几行，默认 50，`0` 是全部 |
 | `--json` | 原样一行一个 JSON，给脚本用 |
+| `--calls` | 也打出服务调用记录（`kind: "call"`），不加时连 `--json` 也不出，`--lines` 只数打出来的 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
 一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`、`perf`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法；`perf` 有 `type`、`ms`（毫秒）和 `text`（一句英文说明）：`startup` 另有 `importMs`、`waitMs`、`applyMs`，`slow` 另有 `label`（哪个回调，如 `ctx.on("clipboard/changed")`、`apply`）、`thresholdMs` 和 `where`（注册它的那一行），`lag` 另有 `suspects`（同一时刻慢了的别的回调：`plugin`、`label`、`ms`）。`logs` 不合并 `perf`，每条都打。类型是 `DevLogRecord`。
@@ -379,6 +384,56 @@ fuyu-plugin data [文件夹] [--reset] [--yes] [--json] [--data-dir <文件夹>]
 | `--yes`（`-y`） | `--reset` 不再问 |
 | `--json` | 原样一个 JSON |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+## call
+
+```bash
+fuyu-plugin call <服务.方法> [--json <参数>] [--timeout <毫秒>] [--raw] [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+```
+
+以开发中的插件的身份调一个服务，和插件代码里 `ctx.services.get(…)` 再调方法一样：服务那头看到的调用方是这个插件，实验接口要写进 `fuyu.experimental`。服务名和方法用最后一个点分开，如 `clipboard/v1.history`、`acme.weather/v1.now`。返回值以 JSON 打到标准输出，耗时写到标准错误；失败时打出错误码、原因和附带的数据，退出码 1。
+
+| 选项 | 作用 |
+|---|---|
+| `--json <参数>` | 方法的参数，一段 JSON；不写就不传 |
+| `--timeout <毫秒>` | 比方法自己的时限更早放弃 |
+| `--raw` | 原样打出 `{ ok, result 或 error, ms }` |
+| `--plugin <文件夹或插件名>` | 哪个开发中的插件，默认是当前文件夹的 |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+`call`、`emit`、`trigger` 要浮屿正开着、插件登记成开发中的（`source: dev`）：浮屿这时在 `127.0.0.1` 上开一个只给开发用的口子，端口和令牌写在 `dev-logs/console.json`，三个命令从那里读；别的插件一律拒绝。
+
+浮屿还给开发中的插件记下每次服务调用，`dev --calls`、`logs --calls` 打出来（见[看插件调了哪些服务](debugging.md#看插件调了哪些服务)）。开发日志里是 `kind: "call"`：`service`、`method`、`ms`（毫秒）、`ok`、`params`（参数摘要，一段截短的 JSON 文本），失败时有 `code` 和 `error`；不是插件宿主代码调的有 `from`（`console`、`window <窗口名>` 或调你服务的插件），前一秒超过 20 次没记下的有 `skipped`。
+
+## emit
+
+```bash
+fuyu-plugin emit <服务.事件> [--data <json>] [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+```
+
+把一个服务事件只发给开发中的插件宿主代码里的监听（`ctx.services.get(…).on(事件, …)`），别的插件和浮屿的窗口收不到。`--data` 是事件数据，默认 `{}`。插件没在听这个事件时什么也不发，列出它在听的，退出码 1。
+
+## trigger
+
+```bash
+fuyu-plugin trigger <场景> [--set <路径=值>]… [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+fuyu-plugin trigger --list [--json]
+```
+
+发浮屿真会发给插件的事件，带一份示例数据：
+
+| 场景 | 事件 |
+|---|---|
+| `agent-changed`、`agent-next-waiting` | `agents/v1` 的 `changed`（Agent 会话开始、换阶段、结束）、`nextWaiting`（按了跳到下一个等回复的快捷键） |
+| `app-switched`、`idle`、`active`、`lock`、`unlock`、`sleep`、`wake`、`battery-low`、`plugged-in`、`offline`、`online`、`displays-changed` | `system-context/v1` 的 `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` |
+| `timer-due`、`timers-changed` | `timers/v1` 的 `due`、`changed`（计时器的 `owner` 是这个插件） |
+| `todos-changed`、`media-playing`、`media-paused`、`calendar-changed` | `todos/v1`、`media/v1`、`calendar/v1` 的 `changed` |
+| `notice-arrived`、`notice-action` | `messages/v1` 的 `arrived`、`action`（按了这个插件发的通知上的按钮） |
+| `activity-press` | `ctx.activities.onPress`：按了这个插件的活动上的按钮 |
+
+- `--set <路径=值>`：改数据里的一个字段，路径用点分开，值能当 JSON 读就按 JSON（`5`、`true`、`null`），否则是字符串；可以写多个。路径不在示例数据里时照样加上，并提醒一句。
+- `--list`：列出场景，浮屿开着时用 `*` 标出插件在听的；`--json` 出 JSON。
+- 和 `emit` 一样只发给这个插件的宿主代码，它没在听时退出码 1。
 
 ## test
 

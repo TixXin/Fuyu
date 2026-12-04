@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { readManifest, realPath } from "../build.mjs";
 import { DEV_DIR_ENV, defaultDataDir } from "../dev.mjs";
+import { keepRecord } from "./calls.mjs";
 import { formatRecord, isProblem, shownRecord } from "./format.mjs";
 import { isAlive, openInspector, readHostInfo } from "./inspect.mjs";
 import { throttlePerf } from "./perf.mjs";
@@ -21,18 +22,18 @@ export function dataDirOf(values, io) {
   return resolve(io.env?.[DEV_DIR_ENV] ?? defaultDataDir());
 }
 
-function printer(io) {
+function printer(io, { calls = false } = {}) {
   const color = (stream) => Boolean(stream.isTTY) && !io.env?.NO_COLOR;
   return (record, json = false) => {
-    if (!json && !shownRecord(record)) return;
+    if (!keepRecord(record, { calls }) || (!json && !shownRecord(record))) return;
     const stream = isProblem(record) ? io.stderr : io.stdout;
     stream.write(`${json ? JSON.stringify(record) : formatRecord(record, { color: color(stream) })}\n`);
   };
 }
 
-export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS, perfWindowMs }) {
+export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS, perfWindowMs, calls = false }) {
   const file = devLogFile(dataDir, id);
-  const perf = throttlePerf(printer(io), { windowMs: perfWindowMs });
+  const perf = throttlePerf(printer(io, { calls }), { windowMs: perfWindowMs });
   const print = (record) => perf.push(record);
   let heard = false;
   const host = readHostInfo(dataDir);
@@ -84,9 +85,10 @@ export const LOGS_COMMAND = Object.freeze({
     "    --follow             keep printing new lines",
     "    --lines <n>          how many recent lines (default 50; 0 for all)",
     "    --json               one JSON object per line",
+    "    --calls              also the plugin's service calls (call lines)",
     "    --data-dir <folder>  plugin host data directory containing plugins.yml",
   ],
-  options: { follow: { type: "boolean", short: "f" }, lines: { type: "string" }, json: { type: "boolean" }, "data-dir": { type: "string" } },
+  options: { follow: { type: "boolean", short: "f" }, lines: { type: "string" }, json: { type: "boolean" }, calls: { type: "boolean" }, "data-dir": { type: "string" } },
   run({ values, positionals }, io, out) {
     const root = realPath(resolve(io.cwd, positionals[0] ?? "."));
     const id = String(readManifest(root).name ?? "");
@@ -94,8 +96,9 @@ export const LOGS_COMMAND = Object.freeze({
     if (!Number.isInteger(lines) || lines < 0) throw new Error("--lines takes a whole number");
     const dataDir = dataDirOf(values, io);
     const file = devLogFile(dataDir, id);
-    const print = printer(io);
-    const records = readDevLog(file, { lines });
+    const print = printer(io, { calls: values.calls });
+    const listed = readDevLog(file).filter((record) => keepRecord(record, values) && (values.json || shownRecord(record)));
+    const records = lines > 0 ? listed.slice(-lines) : listed;
     if (records.length === 0 && !values.follow) out.out(`no development log for ${id} in ${out.show(file)}`);
     for (const record of records) print(record, values.json);
     if (!values.follow) return 0;
