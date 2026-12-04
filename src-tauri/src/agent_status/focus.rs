@@ -127,13 +127,17 @@ fn orca_chat(
     {
         return None;
     }
-    let agent = orca::agent_name_for_provider(lookup.provider)?;
+    let agents = orca::agent_names_for_provider(lookup.provider);
+    if agents.is_empty() {
+        return None;
+    }
     let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
     let Some(list) = orca::list_agents(Path::new(&orca_exe)) else {
         log.note("chat=orca-list-failed");
         return None;
     };
-    let place = orca::find_chat_in_list(&list, agent, lookup.cwd, lookup.title)?;
+    let last_message = lookup.session_id.and_then(orca::session_reply);
+    let place = orca::find_chat_in_list(&list, agents, lookup.cwd, lookup.title, last_message.as_deref())?;
     log.note("chat=orca-list");
     Some(ResolvedChat { id: place.session_id.clone(), place: Some(place) })
 }
@@ -306,6 +310,49 @@ fn console_host_window(_chain: &[u32], _log: &mut Attempt) -> Option<window_focu
     None
 }
 
+fn chat_outcome_note(outcome: orca_focus::ChatFocusOutcome) -> &'static str {
+    match outcome {
+        orca_focus::ChatFocusOutcome::Selected => "chat=selected",
+        orca_focus::ChatFocusOutcome::WorktreeActivatedOnly => "chat=worktree",
+        orca_focus::ChatFocusOutcome::NotFound => "chat=not-found",
+    }
+}
+
+fn select_orca_workspace_chat(
+    focused: &window_focus::FocusedWindow,
+    orca_path: Option<&Path>,
+    resolved: ResolvedChat,
+    log: &mut Attempt,
+) -> bool {
+    if let Some(place) = resolved.place {
+        let outcome = orca_focus::select_chat(focused, orca_path, &place);
+        let selected = outcome == orca_focus::ChatFocusOutcome::Selected;
+        if selected {
+            orca::remember_chat_place(&resolved.id, &place);
+        }
+        log.note(chat_outcome_note(outcome));
+        return selected;
+    }
+    if let Some(cached) = orca::cached_chat_place(&resolved.id) {
+        if orca_focus::select_chat(focused, orca_path, &cached) == orca_focus::ChatFocusOutcome::Selected {
+            log.note("chat=selected-cached");
+            return true;
+        }
+        orca::forget_chat_place(&resolved.id);
+    }
+    let Some(place) = orca_path.and_then(|exe| orca::chat_place(exe, &resolved.id)) else {
+        log.note("chat=closed");
+        return false;
+    };
+    let outcome = orca_focus::select_chat(focused, orca_path, &place);
+    let selected = outcome == orca_focus::ChatFocusOutcome::Selected;
+    if selected {
+        orca::remember_chat_place(&resolved.id, &place);
+    }
+    log.note(chat_outcome_note(outcome));
+    selected
+}
+
 pub(super) fn focus_session(
     app_dir: Option<&Path>,
     provider: &str,
@@ -411,21 +458,7 @@ pub(super) fn focus_session(
             log.note(if steps.orca_switched { "bot-chat=sent" } else { "bot-chat=failed" });
         } else if let Some(resolved) = chat {
             let orca_path = focused_exe.as_deref().map(Path::new);
-            let place = resolved
-                .place
-                .or_else(|| orca_path.and_then(|exe| orca::chat_place(exe, &resolved.id)));
-            match place {
-                Some(place) => {
-                    let outcome = orca_focus::select_chat(&focused, orca_path, &place);
-                    steps.orca_switched = outcome == orca_focus::ChatFocusOutcome::Selected;
-                    log.note(match outcome {
-                        orca_focus::ChatFocusOutcome::Selected => "chat=selected",
-                        orca_focus::ChatFocusOutcome::WorktreeActivatedOnly => "chat=worktree",
-                        orca_focus::ChatFocusOutcome::NotFound => "chat=not-found",
-                    });
-                }
-                None => log.note("chat=closed"),
-            }
+            steps.orca_switched = select_orca_workspace_chat(&focused, orca_path, resolved, &mut log);
         } else {
             log.note("chat=window");
         }
@@ -507,12 +540,31 @@ pub struct SessionRef {
     session_id: String,
 }
 
+pub(super) fn session_belongs_to_orca_record(
+    record: Option<&SessionRecord>,
+    seen: Option<&SeenSession>,
+    in_orca_chats: bool,
+) -> bool {
+    in_orca_chats
+        || record.is_some_and(|record| record.orca_chat().is_some() || record.orca_handle().is_some())
+        || seen.is_some_and(|seen| {
+            seen.orca_chat.as_deref().is_some_and(orca::is_chat_id)
+                || seen.orca_handle.as_deref().is_some_and(orca::is_terminal_handle)
+                || seen.host_exe.as_deref().is_some_and(|exe| app_name(exe) == orca::ORCA_APP)
+        })
+}
+
 pub(super) fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef]) -> Vec<String> {
     let front = foreground_process_id();
     let front_app = platform::process::image_path(front).map(|path| app_name(&path));
-    if front == 0 || front_app.is_none_or(|app| window_focus::NOT_SESSION_HOSTS.contains(&app.as_str())) {
+    if front == 0 || front_app.as_deref().is_none_or(|app| window_focus::NOT_SESSION_HOSTS.contains(&app)) {
         return Vec::new();
     }
+    let front_is_orca = front_app.as_deref() == Some(orca::ORCA_APP);
+    let orca_chats = front_is_orca
+        .then(|| app_dir.map(orca::chat_records_map))
+        .flatten()
+        .unwrap_or_default();
     sessions
         .iter()
         .filter(|session| {
@@ -520,7 +572,17 @@ pub(super) fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef])
             let mut log = Attempt::new(&session.provider, Some(id));
             let seen = session_memory::get(app_dir, id);
             let record = app_dir.and_then(|dir| session_records::read(dir, id));
-            process_chain(session.provider == "codex", Some(id), record.as_ref(), seen.as_ref(), &mut log).contains(&front)
+            let chain = process_chain(session.provider == "codex", Some(id), record.as_ref(), seen.as_ref(), &mut log);
+            if chain.contains(&front) {
+                return true;
+            }
+            if !front_is_orca {
+                return false;
+            }
+            session_belongs_to_orca_record(record.as_ref(), seen.as_ref(), orca_chats.contains_key(id))
+                || chain.first().is_some_and(|&pid| {
+                    orca::chat_of_process(pid).is_some() || orca::terminal_handle_of_process(pid).is_some()
+                })
         })
         .map(|session| session.session_id.clone())
         .collect()
@@ -528,7 +590,8 @@ pub(super) fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef])
 
 #[cfg(test)]
 mod tests {
-    use super::{is_exact_focus, FocusSteps};
+    use super::{is_exact_focus, session_belongs_to_orca_record, FocusSteps};
+    use super::super::{session_memory::SeenSession, session_records::SessionRecord};
 
     #[test]
     fn distinguishes_exact_tab_focus_from_window_only_focus() {
@@ -547,5 +610,31 @@ mod tests {
         assert!(is_exact_focus("workbuddy ai", &FocusSteps { app_link_sent: true, ..FocusSteps::default() }));
         assert!(is_exact_focus("pwsh", &FocusSteps { has_chain: true, ..FocusSteps::default() }));
         assert!(!is_exact_focus("pwsh", &FocusSteps::default()));
+    }
+
+    #[test]
+    fn recognizes_orca_sessions_when_orca_is_in_front() {
+        assert!(!session_belongs_to_orca_record(None, None, false));
+        assert!(session_belongs_to_orca_record(None, None, true));
+        let with_chat = SessionRecord { orca_chat: Some("e11360bf".to_string()), ..SessionRecord::default() };
+        assert!(session_belongs_to_orca_record(Some(&with_chat), None, false));
+        let seen_orca = SeenSession {
+            pid: 1,
+            started: None,
+            host_exe: Some("/Applications/Orca.app/Contents/MacOS/Orca".to_string()),
+            orca_handle: None,
+            orca_chat: None,
+            seen_at: 0,
+        };
+        assert!(session_belongs_to_orca_record(None, Some(&seen_orca), false));
+        let seen_other = SeenSession {
+            pid: 1,
+            started: None,
+            host_exe: Some("/Applications/Claude.app/Contents/MacOS/Claude".to_string()),
+            orca_handle: None,
+            orca_chat: None,
+            seen_at: 0,
+        };
+        assert!(!session_belongs_to_orca_record(None, Some(&seen_other), false));
     }
 }
