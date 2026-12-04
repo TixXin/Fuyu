@@ -390,7 +390,7 @@ export function apply(ctx) {
 - 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
 - 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。
 
-## 九、界面组件（`fuyu-plugin/ui`，实验）
+## 九、界面组件（`fuyu-plugin/ui`）
 
 浮屿把自己的八个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
 
