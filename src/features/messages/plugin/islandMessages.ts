@@ -46,6 +46,25 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
     list.push({ kind: "side", item: "unread", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "side.badge" });
   }
   if (mail.preview !== null) list.push({ kind: "side", item: "mail", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "messages.mail" });
+  const totalUnread = qq.snapshot.items.length + (wechat.snapshot.pending ? 1 : 0) + (mail.preview !== null ? 1 : 0) + extraUnread;
+  if (totalUnread > 0) {
+    const latestTitle = preview
+      ? messagePreviewText(preview, t.messages)
+      : mail.preview?.subject?.trim()
+        || qq.snapshot.items[0]?.title?.trim()
+        || t.island.hoverPreviewCard.unreadCount(totalUnread);
+    list.push({
+      kind: "hoverCard",
+      id: "messages:unread",
+      category: "unread",
+      priority: 58,
+      page: "qq",
+      title: latestTitle,
+      subtitle: t.island.hoverPreviewCard.unreadCount(totalUnread),
+      badge: String(totalUnread),
+      chips: "mail",
+    });
+  }
   if (flags.hold) list.push({ kind: "hold", reason: "messages" });
   if (flags.arrivalsHeight !== null) list.push({ kind: "popup", page: "qq", height: messageArrivalsPanelHeight(flags.arrivalsHeight, flags.maxPanelHeight), open: true, ...flags.arrivalsHeading });
   list.push({ kind: "page", page: "qq", enabled: flags.pages.qq }, { kind: "page", page: "wechat", enabled: flags.pages.wechat });

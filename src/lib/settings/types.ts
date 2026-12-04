@@ -1,6 +1,7 @@
 import type { AgentSettingValues } from "./agentSettings";
 import type { CalendarSettingValues } from "./calendarSettings";
 import type { GlassSettingValues } from "./glassSettings";
+import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
@@ -22,6 +23,7 @@ export type IslandMonitor = "primary" | "cursor" | "foreground";
 export type MenuBarPlacement = "notch" | "below";
 export type IslandForm = "auto" | "top" | "pill" | "notch";
 export type ExpandTrigger = "click" | "hover" | "preview";
+export type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource };
 export type MinimizeAction = "tray" | "tuck";
 export type TuckedHoverAction = "reveal" | "expand";
 export type TuckStyle = "edge" | "line" | "hidden";
@@ -43,6 +45,7 @@ export type ShelfDoubleClick = "open" | "reveal";
 
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
+  HoverPreviewSettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {

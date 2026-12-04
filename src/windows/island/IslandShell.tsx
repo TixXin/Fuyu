@@ -87,9 +87,13 @@ export type IslandShellProps = {
   hoverSwitchPage: boolean;
   hoverSwitchDelayMs: number;
   wheelSwitchPage?: boolean;
-  preview?: boolean;
-  previewWidth?: number;
-  previewContent?: ReactNode;
+  hoverPreview?: {
+    open: boolean;
+    chipContext: boolean;
+    width: number;
+    height: number;
+    content: ReactNode;
+  };
   fuyuTabIcon?: boolean;
   overlay?: ReactNode;
   resize?: ReactNode;
@@ -188,9 +192,7 @@ export function IslandShell({
   hoverSwitchPage,
   hoverSwitchDelayMs,
   wheelSwitchPage = false,
-  preview = false,
-  previewWidth,
-  previewContent,
+  hoverPreview,
   fuyuTabIcon = false,
   overlay,
   resize,
@@ -224,12 +226,14 @@ export function IslandShell({
   const sideBubble = side && !isExpanded && !isTucked && Boolean(contributed.preview || activeAlert);
   useEffect(() => setPanelAwake(isExpanded), [isExpanded]);
   useShellMotionGuard(shellRef, mode);
+  const preview = hoverPreview?.open === true;
   useHoverGrow(shellRef, !isExpanded && !preview && !side && !isTucked && !isDimmed && !(isLiquidGlass && nativeGlassState === "active"), hoverGrow, hoverBounce);
   const narrowTuck = isTucked && !side && !notch && !isExpanded && tuckLipWidth > 0;
   const className = [
     "island",
     `island--${mode}`,
     preview && !isExpanded ? "island--preview" : "",
+    hoverPreview?.chipContext && !isExpanded ? "island--preview-chip-context" : "",
     `island--${page}`,
     `island--appearance-${appearanceMode}`,
     isPreparing && !isExpanded ? "island--preparing" : "",
@@ -264,7 +268,7 @@ export function IslandShell({
           ...ISLAND_OUTLINE_STYLE,
           ...(side ? { "--island-side-column-height": `${sideLayout.height}px` } : {}),
           ...(narrowTuck ? { "--island-tuck-width": `${tuckLipWidth}px` } : {}),
-          ...(previewWidth ? { "--preview-island-width": `${previewWidth}px` } : {}),
+          ...(hoverPreview ? { "--preview-island-width": `${hoverPreview.width}px`, "--preview-island-height": `${hoverPreview.height}px` } : {}),
         } as CSSProperties}
         aria-label={collapsedLabel}
         onClick={(event) => {
@@ -327,7 +331,7 @@ export function IslandShell({
             onWindowDragStart={onWindowDragStart}
             onTuck={onTuck}
           />}
-          {part !== "panel" && preview && !isExpanded && previewContent}
+          {part !== "panel" && !isExpanded && hoverPreview?.content}
 
           {part !== "bar" && <div
             id="island-panel"

@@ -1,4 +1,4 @@
-import type { IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
+import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
 
 export type TuckHold = "todo" | "agent" | "music" | "messages";
 
@@ -11,6 +11,21 @@ export type SettingsExpandText = {
   previewAutoExpand: string;
   previewAutoExpandHint: string;
   previewAutoExpandOff: string;
+  previewSources: string;
+  previewSourcesHint: string;
+  previewSourceNames: Record<HoverPreviewSource, string>;
+  previewMoveUp: string;
+  previewMoveDown: string;
+  previewEmptyAction: string;
+  previewEmptyActionHint: string;
+  previewEmptyActions: Record<HoverPreviewEmptyAction, string>;
+  previewLayout: string;
+  previewLayoutHint: string;
+  previewLayouts: Record<HoverPreviewLayout, string>;
+  previewRotate: string;
+  previewRotateHint: string;
+  previewChipContext: string;
+  previewChipContextHint: string;
   clickCollapseOnLeave: string;
   clickCollapseOnLeaveHint: string;
   hoverDelay: string;
@@ -135,6 +150,36 @@ export const zhCN: SettingsExpandText = {
   previewAutoExpand: "预览时继续停留自动展开",
   previewAutoExpandHint: "默认关闭；开启后，鼠标继续停在预览卡上满设定时间后自动展开完整面板",
   previewAutoExpandOff: "关闭",
+  previewSources: "预览显示内容",
+  previewSourcesHint: "勾选参与悬停预览的卡片，并用上下按钮调整优先顺序",
+  previewSourceNames: {
+    agent: "AI 代理",
+    music: "正在播放",
+    meeting: "日程与会议",
+    todo: "待办任务",
+    unread: "未读消息",
+    timer: "计时器",
+    clock: "时间与日期",
+  },
+  previewMoveUp: "上移",
+  previewMoveDown: "下移",
+  previewEmptyAction: "没有活跃内容时",
+  previewEmptyActionHint: "勾选的卡片都没有活跃数据时，悬停预览显示什么",
+  previewEmptyActions: {
+    summary: "今日概览",
+    clock: "显示时间",
+    hide: "不弹出预览",
+  },
+  previewLayout: "预览布局",
+  previewLayoutHint: "单卡更紧凑；双卡并排可在有多个活跃项时一次看两条",
+  previewLayouts: {
+    single: "单卡",
+    dual: "双卡并排",
+  },
+  previewRotate: "多卡自动轮播",
+  previewRotateHint: "有多个预览项时每隔几秒自动切换；鼠标停在预览卡上时自动暂停",
+  previewChipContext: "悬停芯片显示详情",
+  previewChipContextHint: "鼠标停在收起条上的图标或插件（如 CPU、天气、Agent 计数）时，在预览区直接显示其详情，不再弹出遮挡气泡",
   clickCollapseOnLeave: "鼠标移开后自动收起",
   clickCollapseOnLeaveHint: "点开面板看完后，鼠标移出就自动收起，不用再点外部",
   hoverDelay: "悬停多久后展开",
@@ -317,6 +362,36 @@ export const en: SettingsExpandText = {
   previewAutoExpand: "Auto-open while hovering preview",
   previewAutoExpandHint: "Off by default; when enabled, resting on the preview card expands the full panel after the chosen time",
   previewAutoExpandOff: "Off",
+  previewSources: "Preview content",
+  previewSourcesHint: "Choose which cards appear in hover preview and reorder their priority",
+  previewSourceNames: {
+    agent: "AI Agent",
+    music: "Now Playing",
+    meeting: "Calendar & meetings",
+    todo: "Tasks",
+    unread: "Unread messages",
+    timer: "Timers",
+    clock: "Clock & date",
+  },
+  previewMoveUp: "Move up",
+  previewMoveDown: "Move down",
+  previewEmptyAction: "When nothing is active",
+  previewEmptyActionHint: "What hover preview shows when none of the selected items are active",
+  previewEmptyActions: {
+    summary: "Today overview",
+    clock: "Clock & date",
+    hide: "Stay closed",
+  },
+  previewLayout: "Preview layout",
+  previewLayoutHint: "Single card stays compact; side-by-side shows two cards when multiple items are active",
+  previewLayouts: {
+    single: "Single card",
+    dual: "Side by side",
+  },
+  previewRotate: "Auto-rotate cards",
+  previewRotateHint: "Cycles through multiple preview cards automatically; pauses while hovered",
+  previewChipContext: "Preview hovered bar item",
+  previewChipContextHint: "Hovering a collapsed bar icon or plugin (CPU, weather, agent badge) shows its details in the preview drawer instead of an overlapping tooltip",
   clickCollapseOnLeave: "Close when pointer leaves",
   clickCollapseOnLeaveHint: "Closes the panel after the pointer leaves, without clicking outside",
   hoverDelay: "Hover time before opening",

@@ -95,9 +95,28 @@ function CalendarRunner({ barText, settings, openIslandPage }: RunnerProps) {
   const ranks = useTextRanks(settings.lyricsIslandPriority);
   const lineContributions = useMeetingContributions(meeting, barText, ranks.meeting);
   const contributions = useMemo<IslandContribution[]>(() => {
-    if (!banner) return lineContributions;
-    return [...lineContributions, { kind: "notice", item: "calendar.banner" }, { kind: "reveal", reveal: "allowed" }];
-  }, [banner, lineContributions]);
+    const next: IslandContribution[] = [...lineContributions];
+    if (meeting) {
+      const minutes = meeting.upcoming.minutes;
+      const urgent = minutes <= 5;
+      const title = meeting.showTitle ? (meeting.upcoming.event.title.trim() || t.island.calendar) : t.island.calendar;
+      const subtitle = minutes <= 0 ? t.islandWidgets.content.meetingNow : t.islandWidgets.content.meetingIn(minutes);
+      next.push({
+        kind: "hoverCard",
+        id: `meeting:${meeting.upcoming.event.uid}`,
+        category: "meeting",
+        priority: urgent ? 85 : 60,
+        urgent,
+        page: "calendar",
+        title,
+        subtitle,
+      });
+    }
+    if (banner) {
+      next.push({ kind: "notice", item: "calendar.banner" }, { kind: "reveal", reveal: "allowed" });
+    }
+    return next;
+  }, [banner, lineContributions, meeting, t]);
   useIslandContributions(OWNER, "calendar.meeting", contributions);
   return null;
 }

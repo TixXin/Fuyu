@@ -38,6 +38,14 @@ export type IslandPageContribution = { kind: "page"; page: string; enabled: bool
 export type IslandBadgeContribution = { kind: "badge"; target: string; label: string; action?: string };
 export type IslandGlowContribution = { kind: "glow"; color: string; priority: number; reason: string; pulse?: boolean };
 export type IslandPlaybackContribution = { kind: "playback"; startedAt: number; durationMs: number };
+export type IslandHoverCardCategory = "agent" | "music" | "meeting" | "todo" | "unread" | "timer" | "plugin";
+export type IslandHoverCardActionIcon = "play" | "pause" | "next" | "open";
+export type IslandHoverCardContribution = {
+  kind: "hoverCard"; id: string; category: IslandHoverCardCategory; priority: number; urgent?: boolean;
+  page: string; title: string; subtitle: string; badge?: string; cover?: string | null; chips?: string;
+  actionId?: string; actionLabel?: string; actionIcon?: IslandHoverCardActionIcon;
+  secondaryActionId?: string; secondaryActionLabel?: string; secondaryActionIcon?: IslandHoverCardActionIcon;
+};
 export type IslandGlow = Omit<IslandGlowContribution, "kind">;
 export type IslandPlayback = Omit<IslandPlaybackContribution, "kind">;
 
@@ -59,7 +67,8 @@ export type IslandContribution =
   | IslandPageContribution
   | IslandBadgeContribution
   | IslandGlowContribution
-  | IslandPlaybackContribution;
+  | IslandPlaybackContribution
+  | IslandHoverCardContribution;
 
 export type IslandContributed = {
   lines: readonly IslandLineContribution[];
@@ -81,6 +90,7 @@ export type IslandContributed = {
   badges: ReadonlyMap<string, IslandBadgeContribution>;
   glow: IslandGlow | null;
   playback: IslandPlayback | null;
+  hoverCards: readonly IslandHoverCardContribution[];
   settled: boolean;
 };
 
@@ -172,6 +182,7 @@ export function aggregateContributions(
   let busy = false;
   let glow: IslandGlow | null = null;
   let playback: IslandPlayback | null = null;
+  const hoverCards: IslandHoverCardContribution[] = [];
   for (const list of lists) {
     for (const item of list) {
       switch (item.kind) {
@@ -209,12 +220,14 @@ export function aggregateContributions(
           if (!glow || item.priority > glow.priority) glow = { color: item.color, priority: item.priority, reason: item.reason, ...(item.pulse && { pulse: true }) };
           break;
         case "playback": playback ??= { startedAt: item.startedAt, durationMs: item.durationMs }; break;
+        case "hoverCard": hoverCards.push(item); break;
       }
     }
   }
   lines.sort((a, b) => b.priority - a.priority);
+  hoverCards.sort((a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)) || b.priority - a.priority);
   if (!prev) {
-    return { lines, trails, alerts, notices, preview, summary, summaryGrow, reveal, hold, side, status, popups, style: { vars, classNames, tint }, busy, hints, pages, badges, glow, playback, settled };
+    return { lines, trails, alerts, notices, preview, summary, summaryGrow, reveal, hold, side, status, popups, style: { vars, classNames, tint }, busy, hints, pages, badges, glow, playback, hoverCards, settled };
   }
   const nextLines = sameArray(lines, prev.lines, sameRecord) ? prev.lines : lines;
   const nextTrails = sameArray(trails, prev.trails) ? prev.trails : trails;
@@ -231,6 +244,7 @@ export function aggregateContributions(
   const nextStatus = status && prev.status && sameRecord(status, prev.status) ? prev.status : status;
   const nextGlow = glow && prev.glow && sameRecord(glow, prev.glow) ? prev.glow : glow;
   const nextPlayback = playback && prev.playback && sameRecord(playback, prev.playback) ? prev.playback : playback;
+  const nextHoverCards = sameArray(hoverCards, prev.hoverCards, sameRecord) ? prev.hoverCards : hoverCards;
   const nextVars = sameRecord(vars, prev.style.vars) ? prev.style.vars : vars;
   const nextClassNames = sameArray(classNames, prev.style.classNames) ? prev.style.classNames : classNames;
   const nextStyle = nextVars === prev.style.vars && nextClassNames === prev.style.classNames && tint === prev.style.tint
@@ -256,6 +270,7 @@ export function aggregateContributions(
     badges: nextBadges,
     glow: nextGlow,
     playback: nextPlayback,
+    hoverCards: nextHoverCards,
     settled,
   };
   return sameRecord(next, prev) ? prev : next;

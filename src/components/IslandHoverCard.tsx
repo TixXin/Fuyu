@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CARD_OFFSET, cardLeft } from "./hoverCardPlacement";
+import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
 export type HoverCardLine = { text: string; color?: string; muted?: boolean };
@@ -59,6 +60,7 @@ export function IslandHoverCard({
   const show = () => {
     const anchor = anchorRef.current;
     if (!anchor) return;
+    if (anchor.closest(".island--preview") || anchor.closest(".island--preview-chip-context .island__collapsed")) return;
     cancelMove();
     cardWidthRef.current = null;
     const rect = (anchor.closest(alignTo) ?? anchor).getBoundingClientRect();
@@ -107,9 +109,20 @@ export function IslandHoverCard({
     cardWidthRef.current = null;
     setPlace(null);
   }, [suppressed]);
-  useEffect(() => () => {
-    window.clearTimeout(timerRef.current);
-    cancelMove();
+  useEffect(() => {
+    const onHide = () => {
+      window.clearTimeout(timerRef.current);
+      cancelMove();
+      cardWidthRef.current = null;
+      pointerRef.current = null;
+      setPlace(null);
+    };
+    window.addEventListener(HIDE_TOOLTIP_EVENT, onHide);
+    return () => {
+      window.removeEventListener(HIDE_TOOLTIP_EVENT, onHide);
+      window.clearTimeout(timerRef.current);
+      cancelMove();
+    };
   }, []);
 
   useLayoutEffect(() => {

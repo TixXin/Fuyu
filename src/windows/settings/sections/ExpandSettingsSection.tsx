@@ -1,5 +1,4 @@
 import { useTranslation } from "../../../i18n";
-import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsChoiceCards } from "../../../components/settings/SettingsChoiceCards";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -18,6 +17,7 @@ import {
   MIN_HOVER_SWITCH_DELAY_MS,
 } from "../../../lib/settings/settings";
 import { IslandGlyph } from "../../../components/settings/IslandGlyph";
+import { HoverPreviewSettings } from "./HoverPreviewSettings";
 import { IslandMotionRow } from "./IslandMotionRow";
 import { IslandHoverRow } from "./IslandHoverRow";
 import { WidgetEntranceRow } from "./WidgetEntranceRow";
@@ -69,24 +69,7 @@ export function ExpandSettingsSection({
           />
         )}
         {settings.expandTrigger === "preview" && (
-          <SettingsRow
-            indent
-            title={expand.previewAutoExpand}
-            description={expand.previewAutoExpandHint}
-            control={
-              <SettingsChoice<string>
-                value={String(settings.previewAutoExpandMs)}
-                ariaLabel={expand.previewAutoExpand}
-                options={[
-                  { value: "0", label: expand.previewAutoExpandOff },
-                  { value: "1000", label: layout.seconds(1) },
-                  { value: "1500", label: layout.seconds(1.5) },
-                  { value: "2500", label: layout.seconds(2.5) },
-                ]}
-                onChange={(value) => update({ previewAutoExpandMs: Number(value) })}
-              />
-            }
-          />
+          <HoverPreviewSettings settings={settings} onChange={update} />
         )}
         {(settings.expandTrigger === "click" || settings.expandTrigger === "preview") && (
           <SettingsToggleRow

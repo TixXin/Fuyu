@@ -2,6 +2,7 @@ import { DEFAULT_AGENT_SETTINGS, LEGACY_AGENT_FALLBACKS } from "./agentSettings.
 import { DEFAULT_LYRICS_SETTINGS } from "./lyricsSettings.ts";
 import { DEFAULT_CALENDAR_SETTINGS } from "./calendarSettings.ts";
 import { DEFAULT_GLASS_SETTINGS } from "./glassSettings.ts";
+import { DEFAULT_HOVER_PREVIEW_SETTINGS } from "./hoverPreviewSettings.ts";
 import { DEFAULT_NOTCH_RIM_SETTINGS } from "./notchRimSettings.ts";
 import { DEFAULT_NOTCH_RING_SETTINGS } from "./notchRingSettings.ts";
 import { DEFAULT_PAGE_DIGIT_MODIFIERS, DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT } from "./pageShortcuts.ts";
@@ -89,6 +90,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   messagePanelSeconds: 8,
   expandTrigger: "hover",
   previewAutoExpandMs: 0,
+  ...DEFAULT_HOVER_PREVIEW_SETTINGS,
   clickCollapseOnLeave: false,
   hoverExpandDelayMs: DEFAULT_HOVER_EXPAND_DELAY_MS,
   hoverCollapseDelayMs: DEFAULT_HOVER_COLLAPSE_DELAY_MS,
