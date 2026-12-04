@@ -125,7 +125,7 @@ export default function apply(ctx: Context) {
 
     useEffect(() => {
       if (!rotate) return;
-      // eslint-disable-next-line no-restricted-globals
+      // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
       const timer = setTimeout(() => setIndex((value) => (value + 1) % count), settings.barSeconds * 1000);
       return () => clearTimeout(timer);
     }, [rotate, count, index, settings.barSeconds]);

@@ -14,6 +14,7 @@ export function useDragSort(ids: readonly string[], onMove: (id: string, to: num
 
   useEffect(() => {
     if (!settled) return;
+    // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
     const timer = setTimeout(() => setSettled(null), 2000);
     return () => clearTimeout(timer);
   }, [settled]);

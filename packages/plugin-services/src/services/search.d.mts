@@ -68,4 +68,5 @@ export type SearchEvents = {
 
 export type SearchErrorCode = "bad-params" | "not-found" | "timeout" | "failed";
 
+/** @since 0.3.15-beta.3 */
 export const searchV1: ServiceDefinition<SearchMethods, SearchEvents, {}>;

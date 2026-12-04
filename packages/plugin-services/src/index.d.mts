@@ -26,6 +26,7 @@ export * from "./services/todos.mjs";
 export * from "./services/translator.mjs";
 export * from "./generated/rust.mjs";
 export declare const SERVICES: readonly [
+  "accounts/v1",
   "actions/v1",
   "agents/v1",
   "ai/v1",
@@ -45,6 +46,7 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "system-context/v1",
   "text-actions/v1",
   "timers/v1",
   "todos/v1",

@@ -19,6 +19,7 @@ export function packageJson(options) {
       dev: "fuyu-plugin dev",
       build: "fuyu-plugin build",
       check: "fuyu-plugin check",
+      test: "fuyu-plugin test",
       package: "fuyu-plugin pack",
       typecheck: "tsc",
       lint: "eslint .",
@@ -40,6 +41,14 @@ export function packageJson(options) {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+const CI_NOTE = `
+## CI
+
+\`.github/workflows/ci.yml\` runs \`npm ci\`, then typecheck, lint, test and check on every pull request and push
+to \`main\`. Pushing a tag \`v<version>\` (the version in \`package.json\`) also packs the \`.fuyu\` as a build
+artifact and dry-runs \`fuyu-plugin publish\`. Commit \`package-lock.json\`: \`npm ci\` needs it.
+`;
+
 export function readme(options) {
   const checkoutNote = options.checkout
     ? `\n\`devDependencies\` link Fuyu's packages from a checkout of [TixXin/fuyu](https://github.com/TixXin/fuyu) (\`file:\` paths).\n`
@@ -57,8 +66,14 @@ It has the three parts a plugin usually has:
 | \`src/settings.tsx\` | the settings window | A section in the slot \`settings.section/v1\`: how many timers, dismiss the finished ones |
 
 \`AGENTS.md\` tells AI coding agents how to work on this plugin: what must be declared, every service and slot,
-where the reference is, and what to check before calling it done. \`CLAUDE.md\` points Claude Code at it, and the
-skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line request to a finished plugin.
+where the reference is, and what to check before calling it done. Its first block, between the
+\`fuyu-plugin-agent-rules\` markers, points at the docs of the installed SDK; \`fuyu-plugin dev\` and \`check\`
+rewrite it when the SDK changes, and leave the rest of the file to you. \`CLAUDE.md\` and \`GEMINI.md\` point Claude
+Code and Gemini CLI at \`AGENTS.md\`, and the skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line
+request to a finished plugin.
+
+\`tests/host.test.ts\` runs the host part in a plugin host in memory (\`createTestHost\` from
+\`fuyu-plugin/testing\`), with a fake timer service and a clock the test moves.
 
 \`shots/sample.ts\` is sample data for the island page: \`fuyu-plugin preview\` and \`fuyu-plugin shots\` render
 the page with it, without Fuyu.
@@ -77,20 +92,25 @@ npm run typecheck   # tsc
 npm run lint        # eslint, with the rules below
 npm run dev         # build, register in plugins.yml and rebuild on changes
 npm run check       # what the market would stop, without running the plugin
+npm test            # the tests in tests/, against a host in memory with fake services and network
 npx fuyu-plugin preview --open   # the market card and the island page with shots/sample.ts
 npm run package     # build a signed or unsigned .fuyu archive
 \`\`\`
 
 ## Rules
 
-Everything a plugin adds must go away when it stops, so the lint rules send you to the managed versions:
+Everything a plugin adds must go away when it stops, so the lint rules (\`fuyu.configs.recommended\` from
+\`${options.checkout === null ? "fuyu-plugin/eslint" : "@fuyu/plugin-cli/eslint"}\`; tests are left out) send you to the managed versions:
 
 - No \`setTimeout\` / \`setInterval\`: use \`ctx.setTimeout\`, \`ctx.setInterval\` or \`ctx.sleep\` in the host part.
   Windows get their updates from the host (\`ctx.host.on\`).
 - No \`addEventListener\`: use \`ctx.host.on\`, a service's \`on()\`, or React's event props.
 - No \`<style>\`, \`document.head\` or \`adoptedStyleSheets\`: \`import "./styles.css"\` and the build does it.
 - Colors, fonts and radius come from the slot's variables (\`--fuyu-plugin-text\`, \`--fuyu-plugin-accent\`, ...).
-`;
+
+\`fuyu/review-sensitive\` warns about what the market review shows a maintainer (\`eval\`, \`child_process\`, the home
+folder, ...): allowed, but say why in the pull request.
+${options.checkout === null ? CI_NOTE : ""}`;
 }
 
 export function license(options) {

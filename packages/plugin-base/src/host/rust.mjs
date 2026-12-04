@@ -96,7 +96,7 @@ export class RustBridge {
     checkName("event", event);
     if (typeof listener !== "function") throw rustError("bad-params", `ctx.rust.on(${event}) needs a listener`);
     const owner = entryOf(ctx).options.id;
-    const run = this.usage ? this.usage.wrap(owner, listener) : listener;
+    const run = this.usage ? this.usage.wrap(owner, listener, `ctx.rust.on(${event})`) : listener;
     return ctx.effect(() => {
       const hook = { ctx, owner, run, removed: false };
       const hooks = this.listeners.get(event) ?? new Set();

@@ -9,6 +9,11 @@ const TARGETS = "[title], [data-tooltip], button, [role='button'], [role='switch
 
 type Tip = { element: HTMLElement; text: string; pointerX: number | null };
 
+function tooltipSuppressed(element: HTMLElement): boolean {
+  return element.closest(".island--preview") !== null
+    || element.closest(".island--preview-chip-context .island__collapsed") !== null;
+}
+
 export function tooltipTarget(target: EventTarget | null): { element: HTMLElement; text: string } | null {
   if (!(target instanceof Element)) return null;
   const element = target.closest<HTMLElement>(TARGETS);
@@ -18,6 +23,7 @@ export function tooltipTarget(target: EventTarget | null): { element: HTMLElemen
     element.removeAttribute("title");
     if (title.trim()) element.dataset.tooltip = title;
   }
+  if (tooltipSuppressed(element)) return null;
   const text = element.dataset.tooltip
     ?? (/^[\d+]*$/.test(element.textContent?.trim() ?? "") ? element.getAttribute("aria-label") : null);
   return text ? { element, text } : null;
@@ -54,7 +60,7 @@ export function IconButtonTooltip({ scope = ".island", delay = DELAY_MS }: { sco
       hide();
       currentRef.current = found.element;
       timerRef.current = window.setTimeout(() => {
-        if (targetVisible(found.element)) setTip({ ...found, pointerX: event.clientX });
+        if (targetVisible(found.element) && !tooltipSuppressed(found.element)) setTip({ ...found, pointerX: event.clientX });
         else currentRef.current = null;
       }, delay);
     };
@@ -105,7 +111,7 @@ export function IconButtonTooltip({ scope = ".island", delay = DELAY_MS }: { sco
     const card = cardRef.current;
     if (!tip || !card) { setPlace(null); return; }
     const measure = () => {
-      if (!targetVisible(tip.element)) { currentRef.current = null; setTip(null); return; }
+      if (!targetVisible(tip.element) || tooltipSuppressed(tip.element)) { currentRef.current = null; setTip(null); return; }
       const rect = tip.element.getBoundingClientRect();
       const size = card.getBoundingClientRect();
       const bottom = tip.element.closest(scope)?.getBoundingClientRect().bottom ?? window.innerHeight;

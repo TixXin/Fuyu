@@ -84,7 +84,7 @@ export function CityManager({
       return;
     }
     if (!shouldAutoSearch(trimmed)) return;
-    // eslint-disable-next-line no-restricted-globals
+    // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
       void runSearch(trimmed);

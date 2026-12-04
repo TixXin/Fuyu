@@ -28,7 +28,14 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架（2.2.0 起） |
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
+| [`diag [文件夹或插件]`](#diag) | 插件为什么没启动：状态、每条原因和修法、它依赖谁、谁依赖它 |
 | [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
+| [`call <服务.方法>`](#call) | 以开发中的插件的身份调服务，打出返回值或错误 |
+| [`emit <服务.事件>`](#emit) | 把服务事件只发给开发中的插件 |
+| [`trigger <场景>`](#trigger) | 发浮屿真会发的事件（Agent 会话变化、锁屏、计时到点、通知按钮……），带示例数据，`--set` 改字段 |
+| [`reload [文件夹]`](#reload) | 构建，让正开着的浮屿加载新构建（没登记就先登记），等到插件运行或失败，打出状态、原因和这期间的日志 |
+| [`dev-mcp [文件夹]`](#dev-mcp) | 把调试命令做成 MCP 服务器交给 AI：重新加载、日志、诊断、截图、调服务、发事件、看数据 |
+| [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
@@ -134,7 +141,7 @@ fuyu-plugin check [文件夹] [--market] [--strict] [--json] [--config <文件>]
 
 不运行插件，把市场会拦的东西提前报出来：
 
-1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。
+1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。反过来，必需注入的服务和 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的 `fuyu-plugin/ui`，有一项比 `engines.fuyu` 的下限新时报 `engines-too-low`，报错里写好该改成的范围（每个接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)；`fuyu.inject.optional` 里的不算）；用了弃用的接口给告警 `deprecated`，写着换成什么。
 2. 对源码和产物跑审核分析器的单版本扫描。红档的（混淆、可执行程序、原生扩展）算错误；实验接口（`fuyu.experimental` 不为空）只在加 `--market` 时算错误，开发时可以用；黄档里对作者有用的（敏感调用、没声明的域名、有依赖却没有锁文件、依赖的安装脚本、新的脚本和二进制文件）算告警。只对首次上架有意义的项不报。
 
 3. 上架信息的检查（代码以 `listing:` 开头），是用户在市场卡片和插件页上会看到的问题。只给告警，市场不会因此拒收；加 `--strict` 当错误。
@@ -155,10 +162,12 @@ fuyu-plugin check [文件夹] [--market] [--strict] [--json] [--config <文件>]
 |---|---|
 | `--market` | 按市场的规则查：`fuyu.experimental` 不为空就报错（清单校验和审核分析器各报一条） |
 | `--strict` | 上架信息的告警当错误。官方插件按这个标准，见[官方插件标准](official-quality.md) |
-| `--json` | 输出 `{ ok, errors, warnings }` |
+| `--json` | 输出 `{ ok, errors, warnings }`；每条有 `code`，编号登记过的还有 `fix`（英文修法）和 `docs`（[报错编号](errors.md)里那一节的网址） |
 | `--config`、`--official` | 同 `build` |
 
 有错误时退出码是 1。提交市场前建议跑 `check --market`。
+
+每条错误和告警末尾方括号里是编号，例如 `[engines]`；同一编号第一次出现时，下面跟一行 `fix:`（英文修法）和一行 `docs:`（文档网址）。每个编号的意思和改法见[报错编号](errors.md)，别的命令报的编号也在那一页。`check` 跑完还会按需更新 `AGENTS.md` 的受管区块，见下面的 [AGENTS.md 里的受管区块](#agentsmd-里的受管区块)。
 
 ## icon
 
@@ -214,7 +223,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 
 不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上界面和设置分节，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和插件界面都嵌在文件里，可以直接发给别人）。
 
-**插件界面**（2.2.0 起，设置分节、提醒和宽窄开关是下一版起）：把插件的岛上入口、设置入口（`fuyu.client.settings`）和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行。框里从上到下是收起条（`island.collapsed/v1`）、提醒（`island.alert/v1`，收起条上的那种和刘海两翼的那种各画一条）、通知横条（`island.notice/v1`，内容加按钮）、岛上页面（`island.page/v1`），最后是设置窗口里插件详情「设置」标签里的设置分节（`settings.section/v1`）；插件没注册的就不画。页面上方三组开关同时作用于整块：深色 / 浅色、中文 / English、宽 / 窄，另有「重新开始」。
+**插件界面**（2.2.0 起，设置分节、提醒和宽窄开关是 2.3.0 起）：把插件的岛上入口、设置入口（`fuyu.client.settings`）和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行。框里从上到下是收起条（`island.collapsed/v1`）、提醒（`island.alert/v1`，收起条上的那种和刘海两翼的那种各画一条）、通知横条（`island.notice/v1`，内容加按钮）、岛上页面（`island.page/v1`），最后是设置窗口里插件详情「设置」标签里的设置分节（`settings.section/v1`）；插件没注册的就不画。页面上方三组开关同时作用于整块：深色 / 浅色、中文 / English、宽 / 窄，另有「重新开始」。
 
 - 宽是默认的展开页（792px）和插件详情弹窗（720px）；窄是最窄的展开页（480px，外观里能调到的下限）和设置窗口拉到最窄（580px）时的弹窗（532px）。
 - 组件、样式、文字是插件真的。外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码；设置分节外面那层用的是浮屿自己的样式（设置窗口的底、插件详情弹窗、`.plugin-slot` 和主题变量，见下面「和真的市场差在哪」），和真的设置窗口一样。
@@ -279,24 +288,43 @@ fuyu-plugin review <旧> <新> [--repo <文件夹>] [--path <文件夹>] [--old-
 ## dev
 
 ```bash
-fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean] [--inspect]
+fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean] [--inspect] [--slow-ms <毫秒>]
 ```
 
 开发时用：先构建（允许实验接口），再把构建产物登记进浮屿的插件列表 `plugins.yml`（标成 `source: dev`），然后盯着 `src/` 和清单，改了自动重新构建。正在运行的浮屿读到 `plugins.yml` 的变化就加载它，之后构建产物一变就重新加载。脚手架生成的项目里 `npm run dev` 就是它。
 
-登记之后，终端里接着打出浮屿那边这个插件的日志：宿主代码的 `console.*`、没接住的错误、状态变化（运行中、启动失败和原因、在等服务）、重新加载。`warn`、`error` 写到标准错误。10 秒没有任何日志会提示浮屿可能没在运行或版本太旧。怎么读见[调试插件](debugging.md#看日志)。
+登记之后，终端里接着打出浮屿那边这个插件的日志：宿主代码的 `console.*`、没接住的错误、状态变化（运行中、启动失败和原因、在等服务）、重新加载，以及每次加载用了多久（`start`）、卡住插件进程的回调（`slow`）和查不到是谁的卡顿（`lag`），同一个回调反复变慢时 5 秒合成一行。`warn`、`error` 写到标准错误。10 秒没有任何日志会提示浮屿可能没在运行或版本太旧。怎么读见[调试插件](debugging.md#看日志)。
 
 - `plugins.yml` 默认在 `~/.fuyu/plugins-v3/`；浮屿的家目录不在默认位置时，用 `--data-dir` 或环境变量 `FUYU_PLUGINS_V3_DIR` 指过去。
 - `--once`：构建、登记一次就退出，不盯改动。
 - `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。
+- `--calls`：终端里也打出插件的服务调用（`call` 行），见[看插件调了哪些服务](debugging.md#看插件调了哪些服务)。
 - `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
+- `--slow-ms <毫秒>`：插件的一次回调同步跑多久算慢，默认 50，可填 1 到 60000；写进 `plugins.yml` 里这个插件那一项（`slowMs`），下次不带就回到默认。见[找出慢在哪](debugging.md#找出慢在哪)。
 
 0.3.15 及更早的浮屿不会在重新构建后重新加载开发中的插件，也不写开发日志：改了代码要重启浮屿，终端里也看不到插件的日志。
+
+### AGENTS.md 里的受管区块
+
+脚手架生成的 `AGENTS.md` 顶上有一段夹在 `<!-- BEGIN:fuyu-plugin-agent-rules -->` 和 `<!-- END:fuyu-plugin-agent-rules -->` 之间的区块：几条要点，加上指向装的这一版 SDK 自带文档（`node_modules/fuyu-plugin/docs/`）的路径，让 AI 照装的版本写代码，不照它记得的旧接口。区块外是作者自己的。
+
+`dev` 启动时和 `check` 跑完后会看一眼插件文件夹里的 `AGENTS.md`（2.2.0 之后的 `fuyu-plugin`）：
+
+| `AGENTS.md` 的样子 | 做什么 |
+|---|---|
+| 有区块，和装的 SDK 一致 | 不动 |
+| 有区块，内容旧了（升级了 `fuyu-plugin`） | 只换掉两个标记之间的内容，打一行 `updated the fuyu-plugin block …` |
+| 没有区块（2.2.0 及更早的脚手架建的项目） | 在文件末尾追加区块，原来的内容一字不动，打一行 `added the fuyu-plugin block …` |
+| 标记不成对、重复或顺序反了 | 不动，提示怎么修：把剩下的半截删掉，下次会补上新的 |
+| 文件里有 `<!-- fuyu-plugin-agent-rules: off -->` | 不动，想自己管这个文件时加这一行 |
+| 没有 `AGENTS.md` | 不新建 |
+
+区块里的文档路径跟着项目装的 SDK 走：装 npm 上的 `fuyu-plugin` 是 `node_modules/fuyu-plugin/docs`；用浮屿仓库里的包（`file:` 链接，`create-fuyu-plugin --fuyu <仓库>` 建的项目）是仓库的 `docs/plugins`。区块变了就和代码一起提交，不然每次 `dev` 都会把它改回来。`CLAUDE.md`（`@AGENTS.md`）和 `GEMINI.md`（`@./AGENTS.md`）只引用 `AGENTS.md`，Claude Code 和 Gemini CLI 读到的是同一份。
 
 ## logs
 
 ```bash
-fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文件夹>]
+fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--calls] [--data-dir <文件夹>]
 ```
 
 打出浮屿给这个插件写的开发日志，只有开发中的插件（`source: dev`）有。文件在插件数据目录的 `dev-logs/<编码后的插件名>.jsonl`，一行一个 JSON；超过 1 MB 时旧的挪成 `.old`，`logs` 两个一起读。
@@ -306,9 +334,29 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--follow`（`-f`） | 打完接着等新的，Ctrl+C 停 |
 | `--lines <n>` | 最近几行，默认 50，`0` 是全部 |
 | `--json` | 原样一行一个 JSON，给脚本用 |
+| `--calls` | 也打出服务调用记录（`kind: "call"`），不加时连 `--json` 也不出，`--lines` 只数打出来的 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
-一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`、`perf`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法；`perf` 有 `type`、`ms`（毫秒）和 `text`（一句英文说明）：`startup` 另有 `importMs`、`waitMs`、`applyMs`，`slow` 另有 `label`（哪个回调，如 `ctx.on("clipboard/changed")`、`apply`）、`thresholdMs` 和 `where`（注册它的那一行），`lag` 另有 `suspects`（同一时刻慢了的别的回调：`plugin`、`label`、`ms`）。`logs` 不合并 `perf`，每条都打。类型是 `DevLogRecord`。
+
+## diag
+
+```bash
+fuyu-plugin diag [文件夹或插件名] [--all] [--json] [--locale <en|zh-CN>] [--data-dir <文件夹>]
+```
+
+说清一个插件为什么没在运行：缺哪个服务、谁能提供（停用了、没启动和原因、自己也在等、没装，没装时再查市场里有没有）、`engines` 不满足、清单不合格、配置不合格、权限被拒，每条一个固定编号和修法；再列出它依赖的服务（谁提供、什么状态）和依赖它的插件。不给参数时看当前文件夹的插件，给插件名（如 `@fuyu/weather`）可以看别的插件。编号的含义见[调试插件](debugging.md#插件为什么没启动)。
+
+读的是浮屿写的 `dev-logs/diagnosis.json`：浮屿登记着开发中的插件时才写，写的是全部插件，浮屿退出时删掉。浮屿没在运行时，开发中的插件退回开发日志里最后记下的状态和原因。
+
+| 选项 | 作用 |
+|---|---|
+| `--all` | 所有插件，一行一个：状态和最要紧的那条原因 |
+| `--json` | 一个 JSON：`live`（浮屿在不在运行）、`appVersion`、`plugin`（或 `--all` 时的 `plugins`），每条原因带 `code`、`level`、参数、`message`、`fix`；开发中的插件还有 `devLog`（日志里最后的状态） |
+| `--locale <en\|zh-CN>` | 原因和修法的语言，默认英文 |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+退出码：有 `error` 级的原因、找不到插件或浮屿没在运行时是 1，否则 0。编程接口 `readDiagnosis({ dataDir, id, locale })` 返回和 `--json` 一样的内容（类型 `DiagnosisReport`）；原因的编号表和中英文案是 `DIAGNOSIS`，`explainProblem(problem, locale)` 给出 `{ code, level, message, fix }`。
 
 ## data
 
@@ -338,6 +386,92 @@ fuyu-plugin data [文件夹] [--reset] [--yes] [--json] [--data-dir <文件夹>]
 | `--yes`（`-y`） | `--reset` 不再问 |
 | `--json` | 原样一个 JSON |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+## call
+
+```bash
+fuyu-plugin call <服务.方法> [--json <参数>] [--timeout <毫秒>] [--raw] [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+```
+
+以开发中的插件的身份调一个服务，和插件代码里 `ctx.services.get(…)` 再调方法一样：服务那头看到的调用方是这个插件，实验接口要写进 `fuyu.experimental`。服务名和方法用最后一个点分开，如 `clipboard/v1.history`、`acme.weather/v1.now`。返回值以 JSON 打到标准输出，耗时写到标准错误；失败时打出错误码、原因和附带的数据，退出码 1。
+
+| 选项 | 作用 |
+|---|---|
+| `--json <参数>` | 方法的参数，一段 JSON；不写就不传 |
+| `--timeout <毫秒>` | 比方法自己的时限更早放弃 |
+| `--raw` | 原样打出 `{ ok, result 或 error, ms }` |
+| `--plugin <文件夹或插件名>` | 哪个开发中的插件，默认是当前文件夹的 |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+`call`、`emit`、`trigger` 要浮屿正开着、插件登记成开发中的（`source: dev`）：浮屿这时在 `127.0.0.1` 上开一个只给开发用的口子，端口和令牌写在 `dev-logs/console.json`，三个命令从那里读；别的插件一律拒绝。
+
+浮屿还给开发中的插件记下每次服务调用，`dev --calls`、`logs --calls` 打出来（见[看插件调了哪些服务](debugging.md#看插件调了哪些服务)）。开发日志里是 `kind: "call"`：`service`、`method`、`ms`（毫秒）、`ok`、`params`（参数摘要，一段截短的 JSON 文本），失败时有 `code` 和 `error`；不是插件宿主代码调的有 `from`（`console`、`window <窗口名>` 或调你服务的插件），前一秒超过 20 次没记下的有 `skipped`。
+
+## emit
+
+```bash
+fuyu-plugin emit <服务.事件> [--data <json>] [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+```
+
+把一个服务事件只发给开发中的插件宿主代码里的监听（`ctx.services.get(…).on(事件, …)`），别的插件和浮屿的窗口收不到。`--data` 是事件数据，默认 `{}`。插件没在听这个事件时什么也不发，列出它在听的，退出码 1。
+
+## trigger
+
+```bash
+fuyu-plugin trigger <场景> [--set <路径=值>]… [--plugin <文件夹或插件名>] [--data-dir <文件夹>]
+fuyu-plugin trigger --list [--json]
+```
+
+发浮屿真会发给插件的事件，带一份示例数据：
+
+| 场景 | 事件 |
+|---|---|
+| `agent-changed`、`agent-next-waiting` | `agents/v1` 的 `changed`（Agent 会话开始、换阶段、结束）、`nextWaiting`（按了跳到下一个等回复的快捷键） |
+| `app-switched`、`idle`、`active`、`lock`、`unlock`、`sleep`、`wake`、`battery-low`、`plugged-in`、`offline`、`online`、`displays-changed` | `system-context/v1` 的 `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` |
+| `timer-due`、`timers-changed` | `timers/v1` 的 `due`、`changed`（计时器的 `owner` 是这个插件） |
+| `todos-changed`、`media-playing`、`media-paused`、`calendar-changed` | `todos/v1`、`media/v1`、`calendar/v1` 的 `changed` |
+| `notice-arrived`、`notice-action` | `messages/v1` 的 `arrived`、`action`（按了这个插件发的通知上的按钮） |
+| `activity-press` | `ctx.activities.onPress`：按了这个插件的活动上的按钮 |
+
+- `--set <路径=值>`：改数据里的一个字段，路径用点分开，值能当 JSON 读就按 JSON（`5`、`true`、`null`），否则是字符串；可以写多个。路径不在示例数据里时照样加上，并提醒一句。
+- `--list`：列出场景，浮屿开着时用 `*` 标出插件在听的；`--json` 出 JSON。
+- 和 `emit` 一样只发给这个插件的宿主代码，它没在听时退出码 1。
+
+## reload
+
+```bash
+fuyu-plugin reload [文件夹] [--no-build] [--timeout <毫秒>] [--json] [--data-dir <文件夹>]
+```
+
+改完代码后一步做完「构建、让浮屿换上新构建、看它跑起来没有」：先像 `dev` 一样构建到 `build/package/`；插件已经登记成开发中的就让浮屿重新加载，没登记（或登记的是别的文件夹、被停用了）就登记进 `plugins.yml`；然后等浮屿报出插件在运行、启动失败、停用，或一直在等服务，最多等 `--timeout`（默认 20000 毫秒）。打出状态、没跑起来的原因和修法，以及这期间插件写的日志。在运行时退出码 0，否则 1。
+
+- `--no-build`：不构建，让浮屿重新加载上次的构建。
+- `--json`：出 `{ plugin, state, settled, built, registered, outDir, ms, problems, lines, warnings }`，`problems` 每条有 `message`、`fix`、`docs`。
+- 浮屿没开时报错退出；插件登记好了，浮屿下次启动会加载它。
+- 不用一直开着 `dev`，给 AI 用正合适；开着 `dev` 也不冲突。
+
+## dev-mcp
+
+```bash
+fuyu-plugin dev-mcp [文件夹] [--data-dir <文件夹>]
+```
+
+在标准输入输出上跑一个 MCP 服务器（一行一个 JSON-RPC 消息），工具只作用于这个文件夹里开发中的插件：`reload`、`logs`、`diag`、`shots`、`call`、`emit`、`trigger`、`data`、`reset_data`，每个对应一条命令。Claude Code、Codex 怎么配、每个工具做什么，见[让 AI 接上调试工具](debugging.md#让-ai-接上调试工具)。`fuyu-plugin mcp` 是另一个：本机接口的 MCP，给 AI 用浮屿自己的数据。
+
+## test
+
+```bash
+fuyu-plugin test [文件夹] [测试文件…] [--name <模式>] [--reporter <名字>] [--config <文件>] [--official]
+```
+
+跑插件自己的测试：先像 `build` 一样构建到 `build/test/package/`（不碰 `dev` 用的 `build/package/`），再用 esbuild 把 `tests/` 下的 `*.test.ts`（`.tsx`、`.mts`、`.js`、`.mjs` 也行）编到 `build/test/tests/`，交给 Node 自带的测试运行器，每个文件一个进程，报错的行号指回源文件。测试里用 `fuyu-plugin/testing` 的 `createTestHost()` 起测试宿主，装的就是这次构建的插件。怎么写测试见[测试插件](testing.md)。
+
+- 后面写了测试文件就只跑这几个。
+- `--name <模式>`：只跑名字匹配的测试（Node 的 `--test-name-pattern`）。
+- `--reporter <名字>`：Node 的测试报告格式，默认 `spec`；CI 里可以用 `tap`、`junit`。
+- `--config`、`--official` 和 `build` 一样。
+
+测试全过退出码是 0，有没过的、编译失败的是 1。
 
 ## 密钥
 
@@ -400,6 +534,27 @@ fuyu-plugin publish [文件夹] [--commit <提交>] [--dry-run] [--out <文件>]
 
 2.2.0 起。一条命令上架：没提交的改动就停 → `check --market` → 确认提交在 GitHub 上 → 签名 → 在市场的 `plugins/v3/<作用域>/<名字>.json` 末尾加这个版本 → 开 PR。要装好并登录 [`gh`](https://cli.github.com/)，没有时把提交文件写到 `build/<名字>.json` 让你自己开 PR。每一步和选项见[发布](publish.md#一条命令上架)。
 
+## upgrade
+
+```bash
+npx fuyu-plugin@latest upgrade [文件夹] [--dry-run] [--force]
+```
+
+把老项目跟上这个 `fuyu-plugin`，按顺序做三件事：
+
+1. `devDependencies`（或 `dependencies`）里的 `fuyu-plugin` 改成 `^<这个 SDK 的版本>`。只往上升；链接到浮屿检出的项目（`@fuyu/plugin-cli: file:…`）、写成 `file:` 或标签的不动，打一行 `note:` 说明。
+2. 刷新 `AGENTS.md` 的受管区块（同 [dev](#agentsmd-里的受管区块)）。
+3. 按顺序跑迁移，每个迁移自己判断要不要改，已经改过的项目跑多少遍都一样：
+
+| 迁移 | 改什么 |
+|---|---|
+| `engines-floor` | `engines.fuyu` 的下限比这个 SDK 知道的最新浮屿还高（2.0.0 到 2.2.0 的脚手架写的 `>=0.4.0` 就是这样，哪一版浮屿都装不上），改成 `package.json` 里用到的接口都具备的最早版本，只用老接口的就是脚手架写的 `>=0.3.11`。下限是真实发过的浮屿版本的，算作者自己的选择，不动 |
+| `graduated-experimental` | 把已经转正的名字从 `fuyu.experimental` 删掉（列表空了就删掉这个字段），市场不收这里写了东西的版本 |
+
+改的只有这几处，别的文件不碰。项目在 git 里、而且没有没提交的改动时才动手，这样改了什么一目了然、不满意能整个退回；有没提交的改动或不在 git 里就停下，`--force` 照样做。`--dry-run` 只列出会改什么，不写文件，也不管有没有没提交的改动。
+
+做完按提示 `npm install`（依赖版本变了时）、`npm run check`，看一遍改动再提交。用 `npx fuyu-plugin@latest` 跑，才是拿最新的 SDK 来升；用项目里装的那个 `fuyu-plugin` 跑，只会刷新区块、跑它知道的迁移。
+
 ## 在代码里用
 
 命令也能当函数调用，类型声明在 `packages/plugin-cli/src/index.d.mts`：
@@ -412,6 +567,8 @@ const packed = await pack("path/to/plugin", { signingKey });
 const { ok, errors, warnings } = await check("path/to/plugin", { allowExperimental: false });
 const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().privateKey });
 ```
+
+给 AI 的调试工具也能调：`await reloadPlugin("path/to/plugin", { dataDir })` 构建、登记、等结果，`reloadReport(result, { dataDir })` 拼成 `reload --json` 的样子；`devMcpServer({ dir, dataDir })` 返回处理单条 MCP 消息的函数，`callDevTool(name, args, { dir, dataDir })` 直接调一个工具，`DEV_TOOLS` 是工具清单。
 
 截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await shotsMatrix("path/to/plugin", { theme: "light" })`（`planMatrix()` 列出 8 种组合）、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
 

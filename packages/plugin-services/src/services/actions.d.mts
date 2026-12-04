@@ -140,4 +140,5 @@ export type ActionsEvents = {
 
 export type ActionsErrorCode = "bad-params" | "not-found" | "invalid" | "busy";
 
+/** @since 0.3.15-beta.3 */
 export const actionsV1: ServiceDefinition<ActionsMethods, ActionsEvents, {}>;

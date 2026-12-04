@@ -125,6 +125,22 @@ export class PluginConfig {
     return valid;
   }
 
+  ignoredKeys(id) {
+    const schema = this.schemaOf(id);
+    if (!schema) return [];
+    let file;
+    let raw;
+    try {
+      file = this.configFileOf(id);
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return [];
+    }
+    if (!isPlainObject(raw)) return [];
+    const valid = this.readValidOverrides(file, schema);
+    return Object.keys(raw).filter((key) => !Object.hasOwn(valid, key));
+  }
+
   list() {
     const items = [];
     for (const entry of this.ctx?.loader?.entries() ?? []) {
@@ -184,7 +200,7 @@ export class PluginConfig {
 
   onChange(ctx, id, listener) {
     if (typeof listener !== "function") throw new TypeError("ctx.config.onChange needs a listener function");
-    const run = this.usage ? this.usage.wrap(id, listener) : listener;
+    const run = this.usage ? this.usage.wrap(id, listener, "ctx.config.onChange()") : listener;
     return ctx.effect(() => {
       let set = this.listeners.get(id);
       if (!set) this.listeners.set(id, (set = new Set()));

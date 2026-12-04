@@ -36,7 +36,7 @@ test("every placeholder is filled, and display names are escaped inside the code
   for (const [path, text] of files) assert.doesNotMatch(text, /\{\{\w+\}\}/, path);
   assert.match(files.get("src/text.ts"), /title: "Say \\"hi\\" \\\\ now"/);
   assert.match(files.get("src/styles.css"), /^\.fuyu-pomodoro \{/);
-  assert.deepEqual([...files.keys()], [".claude/skills/fuyu-plugin/SKILL.md", ".gitignore", "AGENTS.md", "assets/icon.svg", "CLAUDE.md", "eslint.config.mjs", "LICENSE", "package.json", "README.md", "shots/sample.ts", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tsconfig.json"]);
+  assert.deepEqual([...files.keys()], [".claude/skills/fuyu-plugin/SKILL.md", ".gitignore", "AGENTS.md", "assets/icon.svg", "CLAUDE.md", "eslint.config.mjs", "GEMINI.md", "LICENSE", "package.json", "README.md", "shots/sample.ts", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tests/host.test.ts", "tsconfig.json"]);
 });
 
 test("the AI instructions name every service and slot, and point at reference docs that exist", () => {
@@ -109,14 +109,14 @@ test("services-and-slots.md documents every service in @fuyu/plugin-services and
 });
 
 test("standalone npm mode depends on fuyu-plugin and rewrites @fuyu/* imports in source files", () => {
-  assert.equal(SDK_VERSION, "^2.2.0");
+  assert.equal(SDK_VERSION, "^2.3.0");
   assert.equal(findCheckout(undefined, { standalone: true }), null);
-  assert.deepEqual(devDependencies(null), Object.fromEntries([["fuyu-plugin", "^2.2.0"], ...Object.entries(TOOLS)].sort(([a], [b]) => a.localeCompare(b))));
+  assert.deepEqual(devDependencies(null), Object.fromEntries([["fuyu-plugin", "^2.3.0"], ...Object.entries(TOOLS)].sort(([a], [b]) => a.localeCompare(b))));
   const options = normalizeOptions({ ...OPTIONS, standalone: true, dir: "x" });
   assert.equal(options.checkout, null);
   const files = projectFiles(options);
   const pkg = JSON.parse(files.get("package.json"));
-  assert.equal(pkg.devDependencies["fuyu-plugin"], "^2.2.0");
+  assert.equal(pkg.devDependencies["fuyu-plugin"], "^2.3.0");
   for (const name of Object.keys(FUYU_PACKAGES)) assert.equal(pkg.devDependencies[name], undefined);
   for (const [path, text] of files) {
     if (!path.startsWith("src/")) continue;

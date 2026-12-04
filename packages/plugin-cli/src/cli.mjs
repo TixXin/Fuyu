@@ -2,15 +2,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publicKeyOf } from "@fuyu/plugin-market";
+import { keepAgentRules } from "./agent-rules.mjs";
 import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
+import { CALL_COMMAND, EMIT_COMMAND, TRIGGER_COMMAND } from "./console/commands.mjs";
 import { dev } from "./dev.mjs";
 import { DATA_COMMAND } from "./data/command.mjs";
-import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
-import { BuildError, formatIssue } from "./errors.mjs";
+import { DIAG_COMMAND } from "./diag/command.mjs";
+import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog, slowMsOption } from "./devlog/commands.mjs";
+import { BuildError, issuePrinter } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
 import { KEY_ENV, generateSigningKey, loadSigningKey } from "./keys.mjs";
+import { DEV_MCP_COMMAND, RELOAD_COMMAND } from "./mcp/commands.mjs";
 import { APP_COMMANDS as APP_ONLY } from "./app/commands.mjs";
 import { PUBLISH_COMMAND } from "./publish/command.mjs";
 import { pack } from "./pack.mjs";
@@ -20,9 +24,13 @@ import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
+import { TEST_COMMAND } from "./testing/command.mjs";
+import { UPGRADE_COMMAND } from "./upgrade/command.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, upgrade: UPGRADE_COMMAND, ...APP_ONLY };
 
+Object.assign(APP_COMMANDS, { call: CALL_COMMAND, emit: EMIT_COMMAND, trigger: TRIGGER_COMMAND });
+Object.assign(APP_COMMANDS, { reload: RELOAD_COMMAND, "dev-mcp": DEV_MCP_COMMAND });
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
 Commands:
@@ -90,6 +98,8 @@ Commands:
     --data-dir <folder>  plugin host data directory containing plugins.yml
     --once               build and register once without watching
     --inspect            open the plugin host's Node inspector for breakpoints (127.0.0.1:9229)
+    --slow-ms <ms>       log plugin code that blocks Fuyu for longer than this (default 50)
+    --calls              also print the plugin's service calls (see call, emit, trigger)
     --clean              remove the dev entry from plugins.yml
 ${Object.values(APP_COMMANDS).flatMap((command) => command.help.map((line) => `${line}\n`)).join("")}  version, help
 
@@ -116,7 +126,7 @@ const OPTIONS = {
   },
   keygen: { key: { type: "string" } },
   sign: { key: { type: "string" }, out: { type: "string" }, commit: { type: "string" }, repository: { type: "string" } },
-  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" } },
+  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" }, "slow-ms": { type: "string" }, calls: { type: "boolean" } },
   ...Object.fromEntries(Object.entries(APP_COMMANDS).map(([name, command]) => [name, command.options])),
 };
 const CONFIG_KEYS = ["shared", "hostExternal", "appModules", "packageDepth", "nodeTarget", "browserTarget"];
@@ -134,6 +144,7 @@ function readConfig(file, cwd) {
 
 function createOutput(io, cwd) {
   const base = realPath(cwd);
+  const issueText = issuePrinter();
   const show = (path) => {
     const rel = relative(base, realPath(path));
     return rel && !rel.startsWith("..") ? rel : path;
@@ -141,8 +152,8 @@ function createOutput(io, cwd) {
   return {
     show,
     out: (text) => io.stdout.write(`${text}\n`),
-    warn: (issue) => io.stderr.write(`warning: ${formatIssue(issue)}\n`),
-    error: (issue) => io.stderr.write(`error: ${typeof issue === "string" ? issue : formatIssue(issue)}\n`),
+    warn: (issue) => io.stderr.write(`warning: ${issueText(issue)}\n`),
+    error: (issue) => io.stderr.write(`error: ${typeof issue === "string" ? issue : issueText(issue)}\n`),
   };
 }
 
@@ -177,6 +188,7 @@ const commands = {
 
   async check({ values, positionals }, io, out) {
     const result = await check(resolve(io.cwd, positionals[0] ?? "."), { ...buildOptions(values, io.cwd), allowExperimental: !values.market, listing: values.strict ? "error" : "warn" });
+    keepAgentRules(resolve(io.cwd, positionals[0] ?? "."), (text) => io.stderr.write(text));
     if (values.json) {
       out.out(JSON.stringify({ ok: result.ok, errors: result.errors, warnings: result.warnings }, null, 2));
       return result.ok ? 0 : 1;
@@ -308,17 +320,19 @@ const commands = {
       out.out(`removed dev entry ${cleaned.id} from ${out.show(cleaned.ymlFile)}`);
       return 0;
     }
+    keepAgentRules(dir, (text) => io.stderr.write(text));
     const session = await dev(dir, {
       ...buildOptions(values, io.cwd),
       outDir: values.out ? resolve(io.cwd, values.out) : undefined,
       dataDir,
+      slowMs: slowMsOption(values["slow-ms"]),
       once: Boolean(values.once),
       onRebuild: (res) => out.out(`rebuilt ${res.manifest.name} ${res.manifest.version}`),
       onError: (err) => out.error(err instanceof Error ? err.message : String(err)),
     });
     session.result.warnings.forEach(out.warn);
     out.out(`dev ${session.id} -> ${out.show(session.result.outDir)} (registered in ${out.show(session.ymlFile)})`);
-    if (!values.once) showDevLog({ dataDir, id: session.id, io, out });
+    if (!values.once) showDevLog({ dataDir, id: session.id, io, out, calls: Boolean(values.calls) });
     if (values.inspect) await inspectHost(dataDir, out);
     return 0;
   },

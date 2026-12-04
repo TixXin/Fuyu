@@ -94,12 +94,14 @@ export default function apply(ctx: Context) {
 
     useEffect(() => {
       if (!locked) return;
+      // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
       const timer = setTimeout(() => setLocked(false), UNDO_MS);
       return () => clearTimeout(timer);
     }, [locked]);
 
     useEffect(() => {
       if (!undo) return;
+      // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
       const timer = setTimeout(() => setUndo(null), UNDO_MS);
       return () => clearTimeout(timer);
     }, [undo]);

@@ -114,7 +114,8 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   );
   const line = agentLineContribution(lineSession, lineSession !== null && lineSession === agentInterjection, iconWidth, lineSession ? t.island.agentSession(lineSession.label, lineSession.title) : "", ranks, lineWaiting);
   const waiting = agentSessions.some((session) => session.phase === "waiting");
-  const busy = agentSessions.some((session) => session.phase === "running" || session.phase === "waiting");
+  const running = agentSessions.some((session) => session.phase === "running");
+  const busy = running || waiting;
   const glow = useAgentGlow(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active);
   const list: IslandContribution[] = [
     { kind: "status", state: agentVisualState, label: agentStatusLabel },
@@ -128,6 +129,33 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   if (settings.agentStatusEnabled && activeAgentSessionCount > 0) list.push({ kind: "hint", key: "agent" });
   if (busy) list.push({ kind: "hint", key: "agents.busy" });
   if (glow) list.push(glow);
+  if (features.agents && settings.agentStatusEnabled && (activeAgentSessionCount > 0 || waiting || approvals.current !== null)) {
+    const topSession =
+      agentSessions.find((session) => session.phase === "waiting")
+      ?? agentSessions.find((session) => session.phase === "running")
+      ?? listedAgentSessions[0]
+      ?? null;
+    const count = Math.max(activeAgentSessionCount, agentSessions.filter((session) => session.phase === "running" || session.phase === "waiting").length, topSession ? 1 : 0);
+    const title = topSession ? sessionName(topSession).title : t.island.sideDock.pageNames.agents;
+    const isUrgent = waiting || approvals.current !== null;
+    const subtitle = isUrgent
+      ? t.island.hoverPreviewCard.agentWaiting(count)
+      : running
+        ? t.island.hoverPreviewCard.agentRunning(count)
+        : t.island.hoverPreviewCard.agentActive(count);
+    list.push({
+      kind: "hoverCard",
+      id: "agent:status",
+      category: "agent",
+      priority: isUrgent ? 90 : 70,
+      urgent: isUrgent,
+      page: "agents",
+      title,
+      subtitle,
+      badge: count > 0 ? String(count) : undefined,
+      chips: "session-count",
+    });
+  }
   useIslandContributions(OWNER, "agent-status.island", list);
   return null;
 }

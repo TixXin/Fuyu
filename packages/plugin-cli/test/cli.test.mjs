@@ -96,7 +96,10 @@ test("window code that imports fuyu-plugin/ui keeps it shared, and check no long
       writeFiles(root, {
         "src/island.tsx": `import { Button } from "fuyu-plugin/ui";\nexport default function apply(ctx: any) {\n  ctx.slots.add("island.dev/v1", { id: "hello", component: () => <Button variant="primary">Hi</Button> });\n}\n`,
       });
-      if (list) editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = list));
+      editJson(join(root, "package.json"), (pkg) => {
+        pkg.engines.fuyu = ">=0.3.16-beta.2";
+        if (list) pkg.fuyu.experimental = list;
+      });
     });
   const built = await build(usesUi(null));
   assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"].sort());
@@ -176,6 +179,7 @@ test("check rejects unknown slot names, allows experimental slots in dev mode, a
 test("check validates service names in provides, replaces and inject while allowing custom versioned services and seams", async () => {
   const validCustom = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
+      pkg.engines.fuyu = ">=0.3.15-beta.3";
       pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
@@ -266,6 +270,7 @@ test("plugin-window.view/v1 and the windows inject graduated: check takes them w
     editJson(join(root, "package.json"), (pkg) => {
       pkg.fuyu.slots = ["plugin-window.view/v1"];
       pkg.fuyu.inject = { required: ["windows"] };
+      pkg.engines.fuyu = ">=0.3.16-beta.2";
       if (experimental) pkg.fuyu.experimental = experimental;
     });
   });

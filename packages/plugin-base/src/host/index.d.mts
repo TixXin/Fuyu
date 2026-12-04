@@ -3,8 +3,10 @@ import type { ManifestIssue, ValidateManifestOptions } from "@fuyu/plugin-manife
 import type { LocaleId, LocalizedText, ServiceCallName } from "../protocol.mjs";
 import type { ServiceEntry } from "../services.mjs";
 import type { AppHost, AppPluginStatus } from "../app/host.mjs";
+import type { DiagnosisProblem, PluginDiagnosis } from "../diagnosis.mjs";
 
 export * from "../app/host.mjs";
+export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "../diagnosis.mjs";
 
 export interface LogEntry {
   at: number;
@@ -205,6 +207,8 @@ export interface Host extends AppHost {
   ctx: Context;
   logs: LogEntry[];
   status(): PluginStatus[];
+  diagnose(): PluginDiagnosis[];
+  diagnose(plugin: string): PluginDiagnosis | null;
   watchStatus(onChange: (status: PluginStatus[]) => void, tickMs?: number): () => void;
   info(): HostInfo;
   builtins(): { id: string; kind: Exclude<PluginKind, "third-party"> }[];
@@ -230,6 +234,9 @@ export interface Host extends AppHost {
 
 export function startHost(options: HostOptions): Promise<Host>;
 export function pluginStatus(ctx: Context, logs?: LogEntry[]): PluginStatus[];
+export function diagnose(ctx: Context, statuses: PluginStatus[], options?: { appVersion?: string | null; ignoredConfig?: ((plugin: string) => string[]) | null }): PluginDiagnosis[];
+export function classifyFailure(error: unknown, text: string, ctx?: Context | null): DiagnosisProblem;
+export declare const HOST_PROVIDER: "host";
 export const FAULT_LIMIT: FaultLimit;
 export const KINDS: readonly PluginKind[];
 export const SAFE_MODES: Record<SafeMode, readonly PluginKind[]>;

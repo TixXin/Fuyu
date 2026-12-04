@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ALLOWED = [/^node:/, /^\.\.?\//, /^@fuyu\/plugin-manifest(\/|$)/];
-const TEMPLATE_ALLOWED = [/^\.\.?\//, /^react$/, /^typescript-eslint$/, /^@fuyu\/plugin-(base|services|cli)$/];
+const TEMPLATE_ALLOWED = [/^\.\.?\//, /^react$/, /^typescript-eslint$/, /^@fuyu\/plugin-(base|services|cli)$/, /^@fuyu\/plugin-base\/testing$/, /^@fuyu\/plugin-cli\/eslint$/];
 
 function files(dir, pattern) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

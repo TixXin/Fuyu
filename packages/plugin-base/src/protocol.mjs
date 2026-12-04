@@ -1,5 +1,6 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
+import { APP_INTERFACES } from "./app/interfaces.mjs";
 import { APP_CTX_MEMBERS } from "./app/protocol.mjs";
 
 export const HOST_PROTOCOL = 2;
@@ -20,7 +21,9 @@ export const SERVICE_TIMEOUT_MS = 30_000;
 
 export const WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 export const PEER_ORIGIN = "fuyu-plugin-host://restricted";
-export const EXPERIMENTAL_SERVICES = Object.freeze([]);
+export const INTERFACES = APP_INTERFACES;
+const experimentalOf = (kind) => Object.entries(INTERFACES).filter(([, item]) => item.kind === kind && item.experimental === true);
+export const EXPERIMENTAL_SERVICES = Object.freeze(experimentalOf("service").map(([name]) => name));
 export const CTX_MEMBERS = Object.freeze(["clients", "commands", "config", "http", "locale", "windows", ...APP_CTX_MEMBERS].sort());
 export const EXTENSION_POINTS = Object.freeze(["translator.engines", "lyrics.sources", "calendar.sources", "agents.sources", "clipboard.actions", "screenshot.actions", "messages.sources", "search.sources"]);
 export const INJECTABLE = Object.freeze([...CTX_MEMBERS, ...EXTENSION_POINTS]);
@@ -47,7 +50,7 @@ export const SHARED_MODULES = {
   "fuyu-plugin/ui": "__shared/ui.js",
 };
 
-export const EXPERIMENTAL_MODULES = Object.freeze({});
+export const EXPERIMENTAL_MODULES = Object.freeze(Object.fromEntries(experimentalOf("module").map(([name, item]) => [item.module, name])));
 
 export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 

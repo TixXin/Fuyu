@@ -55,6 +55,9 @@ importers:
         specifier: ^19.1.0
         version: 19.2.7(react@19.2.7)
     devDependencies:
+      '@fuyu/plugin-cli':
+        specifier: workspace:*
+        version: link:packages/plugin-cli
       '@tauri-apps/cli':
         specifier: ^2.12.4
         version: 2.12.4

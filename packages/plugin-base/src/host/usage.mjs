@@ -2,6 +2,8 @@ import { performance } from "node:perf_hooks";
 import { runAs } from "./access.mjs";
 import { fiberEntry, ownerOf } from "./owner.mjs";
 
+const APPLY = Object.freeze({ label: "apply", where: null });
+
 function round(ms) {
   return Math.round(ms * 100) / 100;
 }
@@ -12,6 +14,7 @@ export class Usage {
     this.cpu = new Map();
     this.applyMs = new Map();
     this.frames = [];
+    this.perf = null;
   }
 
   slot(id) {
@@ -20,7 +23,7 @@ export class Usage {
     return slot;
   }
 
-  time(id, fn, thisArg, args) {
+  time(id, fn, thisArg, args, site = null) {
     if (!id) return Reflect.apply(fn, thisArg, args);
     const frame = { child: 0 };
     this.frames.push(frame);
@@ -33,18 +36,21 @@ export class Usage {
     } finally {
       const elapsed = performance.now() - start;
       this.frames.pop();
+      const own = Math.max(0, elapsed - frame.child);
       const slot = this.slot(id);
-      slot.cpuMs += Math.max(0, elapsed - frame.child);
+      slot.cpuMs += own;
       slot.calls += 1;
       const parent = this.frames.at(-1);
       if (parent) parent.child += elapsed;
+      if (this.perf !== null && own >= this.perf.floorMs) this.perf.slow(id, own, site);
     }
   }
 
-  wrap(id, fn) {
+  wrap(id, fn, label = null) {
     const usage = this;
+    const site = { label, where: this.perf?.where(id) ?? null };
     return function (...args) {
-      return usage.time(id, fn, this, args);
+      return usage.time(id, fn, this, args, site);
     };
   }
 
@@ -56,7 +62,7 @@ export class Usage {
         const id = ownerOf(this.fiber);
         if (!id) return;
         const label = `ctx.on(${typeof name === "string" ? JSON.stringify(name) : name.toString()})`;
-        return this.events.register(label, name, usage.wrap(id, listener), options);
+        return this.events.register(label, name, usage.wrap(id, listener, label), options);
       }),
       ctx.on("internal/plugin", (fiber) => {
         if (!fiber.uid || !fiber.runtime || fiber._runner.timed) return;
@@ -76,16 +82,20 @@ export class Usage {
       const entry = fiberEntry(fiber);
       const top = entry && fiberEntry(fiber.parent.fiber) !== entry;
       const start = performance.now();
-      const done = () => top && usage.applyMs.set(id, round(performance.now() - start));
+      const done = (ok) => {
+        if (!top) return;
+        usage.applyMs.set(id, round(performance.now() - start));
+        usage.perf?.applied(entry, id, start, ok);
+      };
       let result;
       try {
-        result = usage.time(id, execute, this, []);
+        result = usage.time(id, execute, this, [], APPLY);
       } catch (error) {
-        done();
+        done(false);
         throw error;
       }
-      if (result && typeof result.then === "function") result.then(done, done);
-      else done();
+      if (result && typeof result.then === "function") result.then(() => done(true), () => done(false));
+      else done(true);
       return result;
     };
   }

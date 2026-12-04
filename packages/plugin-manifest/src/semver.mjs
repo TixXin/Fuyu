@@ -115,3 +115,25 @@ export function satisfies(versionText, rangeText, options = {}) {
     return set.some((comparator) => !comparator.version.synthetic && comparator.version.pre.length > 0 && sameTuple(comparator.version, version));
   });
 }
+
+const formatVersion = (v) => `${v.major}.${v.minor}.${v.patch}${v.pre.length ? `-${v.pre.join(".")}` : ""}`;
+
+function above(version) {
+  return version.pre.length ? at(version.major, version.minor, version.patch, [...version.pre, "0"]) : at(version.major, version.minor, version.patch + 1, ["0"]);
+}
+
+function lowestOf(set) {
+  let lowest = at(0, 0, 0, ["0"]);
+  for (const comparator of set) {
+    const candidate = comparator.op === ">" ? above(comparator.version) : ["=", ">="].includes(comparator.op) ? comparator.version : null;
+    if (candidate && compareVersions(candidate, lowest) > 0) lowest = candidate;
+  }
+  return set.every((comparator) => test(comparator, lowest)) ? lowest : null;
+}
+
+export function minVersion(rangeText) {
+  const range = parseRange(rangeText);
+  if (!range) return null;
+  const found = range.map(lowestOf).filter(Boolean).sort(compareVersions)[0];
+  return found ? formatVersion(found) : null;
+}

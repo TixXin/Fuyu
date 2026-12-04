@@ -4,15 +4,16 @@ import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { build, readManifest } from "./build.mjs";
+import { checkCompat, stableNames } from "./compat.mjs";
 import { BuildError } from "./errors.mjs";
+import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
-const GRADUATED = Object.freeze(["accounts/v1", "system-context/v1", "ui/v1", "windows", "windows/v1"]);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
-const STABLE_NAMES = new Set([...GRADUATED, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
+const STABLE_NAMES = new Set([...stableNames(), ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
@@ -175,8 +176,9 @@ export async function check(dir, options = {}) {
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey));
-    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey));
+    const compat = checkCompat(source, { appKey, modules: sharedModules });
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });
@@ -194,7 +196,7 @@ export async function check(dir, options = {}) {
       if (finding.tier === "red") errors.push(fromFinding(finding));
       else if (finding.tier === "yellow") warnings.push(fromFinding(finding));
     }
-    return { ok: errors.length === 0, errors, warnings, findings, manifest };
+    return { ok: errors.length === 0, errors: errors.map(explainIssue), warnings: warnings.map(explainIssue), findings, manifest };
   } finally {
     scratch.dispose();
   }

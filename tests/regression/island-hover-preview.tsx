@@ -43,7 +43,7 @@ const unmount = () => act(async () => {
   root = null;
 });
 const hover = (inside: boolean) => act(async () => { await emit(ISLAND_HOVER_CHANGED_EVENT, inside); });
-const preview = () => document.querySelector<HTMLElement>("#root .island-preview");
+const openPreview = () => document.querySelector<HTMLElement>("#root .island--preview .island-hover-preview");
 
 const results = document.getElementById("results")!;
 const messages: string[] = [];
@@ -60,12 +60,30 @@ async function hoverCheck(locale: LocaleCode, label: string) {
   await mount();
   check(await until(() => document.querySelector("#root .island--collapsed"), 3000), `${locale}: the island starts collapsed`);
   await hover(true);
-  await until(() => preview() || crash, 3000);
+  await until(() => openPreview() || crash, 3000);
   check(!crash, `${locale}: hovering the island does not crash it${crash ? ` (${(crash as Error).message})` : ""}`);
-  check(preview() && preview()!.querySelector(".island-preview__title")?.textContent, `${locale}: hovering the island opens the preview card`);
-  check(preview()!.getAttribute("aria-label") === label, `${locale}: the preview card is labelled "${label}"`);
+  check(openPreview() && openPreview()!.querySelector(".island-hover-preview__title")?.textContent, `${locale}: hovering the island opens the preview card`);
+  check(openPreview()!.getAttribute("aria-label") === label, `${locale}: the preview card is labelled "${label}"`);
   await hover(false);
-  check(await until(() => !preview(), 2000), `${locale}: leaving the island closes the preview card`);
+  check(await until(() => !openPreview(), 2000), `${locale}: leaving the island closes the preview card`);
+  await unmount();
+}
+
+async function emptyHideCheck() {
+  crash = null;
+  localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
+  localStorage.setItem("fuyu-settings", JSON.stringify({
+    expandTrigger: "preview",
+    hoverExpandDelayMs: 60,
+    previewSources: ["agent"],
+    previewEmptyAction: "hide",
+  }));
+  await mount();
+  check(await until(() => document.querySelector("#root .island--collapsed"), 3000), "empty hide: island starts collapsed");
+  await hover(true);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  check(!openPreview(), "empty hide: stays closed when no configured source is active");
+  await hover(false);
   await unmount();
 }
 
@@ -73,6 +91,7 @@ try {
   await switchOff([]);
   await hoverCheck("zh-CN", "悬停预览");
   await hoverCheck("en", "Hover preview");
+  await emptyHideCheck();
   results.textContent = `${messages.join("\n")}\nALL PASS`;
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

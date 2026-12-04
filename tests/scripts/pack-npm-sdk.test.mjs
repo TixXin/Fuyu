@@ -36,7 +36,9 @@ const SDK_TYPE_PROBE = `import {
   type Context,
 } from "fuyu-plugin";
 import { startHost } from "fuyu-plugin/host";
+import { assert as check2, createTestHost, json, test as testCase, type TestHost } from "fuyu-plugin/testing";
 import { SLOTS, SLOT_THEME } from "fuyu-plugin/protocol";
+import fuyuEslint from "fuyu-plugin/eslint";
 import {
   commandsV1,
   marketV1,
@@ -75,8 +77,14 @@ export function verifyTypes(ctx: Context) {
     pack,
     isServiceDefinition,
     startHost,
+    check2,
+    createTestHost,
+    json,
+    testCase,
+    probeHost: (host: TestHost) => host.expectNotified({ title: /done/ }).body,
     SLOTS,
     SLOT_THEME,
+    lintRules: fuyuEslint.configs.recommended.map((config) => Object.keys(config.rules)),
     off1,
     off2,
     slept,
@@ -149,13 +157,16 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.match(readFileSync(join(packed.fuyuDir, "LICENSE-lucide"), "utf8"), /^ISC License\s+Copyright \(c\) \d+ Lucide Icons and Contributors/);
   assert.ok(fuyuPkg.files.includes("docs"));
   const docs = readdirSync(join(packed.fuyuDir, "docs"));
-  for (const name of ["services-and-slots.md", "package.md", "cli.md", "screenshots.md", "publish.md"]) assert.ok(docs.includes(name), name);
+  for (const name of ["services-and-slots.md", "package.md", "cli.md", "screenshots.md", "publish.md", "testing.md"]) assert.ok(docs.includes(name), name);
   for (const name of docs) assert.doesNotMatch(readFileSync(join(packed.fuyuDir, "docs", name), "utf8"), /\]\((?:\.\.\/|\/)/, name);
   assert.equal(createPkg.dependencies, undefined);
   assert.ok(existsSync(join(packed.fuyuDir, "LICENSE")));
   assert.ok(existsSync(join(packed.fuyuDir, "README.md")));
   assert.deepEqual(fuyuPkg.exports["./ui"], { types: "./types/ui.d.mts", default: "./dist/ui.mjs" });
+  assert.deepEqual(fuyuPkg.exports["./testing"], { types: "./types/testing.d.mts", default: "./dist/testing.mjs" });
   for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
+  assert.deepEqual(fuyuPkg.exports["./eslint"], { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" });
+  assert.equal(Object.keys(fuyuPkg.dependencies).includes("eslint"), false, "eslint stays the plugin project's own devDependency");
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));
   assert.ok(existsSync(join(packed.createDir, "README.md")));
 
@@ -228,6 +239,13 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
 
   const eslintRes = runNode(projectDir, join(projectDir, "node_modules", "eslint", "bin", "eslint.js"), ["."]);
   assert.equal(eslintRes.status, 0, eslintRes.output);
+  const leak = join(projectDir, "src", "leak.ts");
+  writeFileSync(leak, "export const leak = setTimeout(() => {}, 1000);\n");
+  const leakRes = runNode(projectDir, join(projectDir, "node_modules", "eslint", "bin", "eslint.js"), ["."]);
+  unlinkSync(leak);
+  assert.equal(leakRes.status, 1, leakRes.output);
+  assert.match(leakRes.output, /fuyu\/no-unmanaged-timer/);
+  assert.ok(existsSync(join(projectDir, ".github", "workflows", "ci.yml")), "the packed template keeps .github/");
 
   const cliBin = join(projectDir, "node_modules", "fuyu-plugin", "bin", "fuyu-plugin.mjs");
   const versionRes = runNode(projectDir, cliBin, ["version"]);
@@ -236,6 +254,24 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
 
   const checkRes = runNode(projectDir, cliBin, ["check", "--market"]);
   assert.equal(checkRes.status, 0, checkRes.output);
+  assert.equal(readFileSync(join(projectDir, "AGENTS.md"), "utf8"), agents, "the packed check finds the block create-fuyu-plugin wrote current");
+  assert.match(checkRes.output, /\n {2}docs: https:\/\/tixxin\.github\.io\/Fuyu\/errors#listingscreenshots\n/);
+
+  const upgradeFresh = runNode(projectDir, cliBin, ["upgrade", "--dry-run"]);
+  assert.equal(upgradeFresh.status, 0, upgradeFresh.output);
+  assert.match(upgradeFresh.stdout, /is up to date with fuyu-plugin 2\.0\.0/, "a project the same SDK scaffolded needs nothing");
+  const projectPkg = join(projectDir, "package.json");
+  const freshPkg = readFileSync(projectPkg, "utf8");
+  writeFileSync(projectPkg, JSON.stringify({ ...generatedPkg, engines: { fuyu: ">=99.0.0" }, devDependencies: { ...generatedPkg.devDependencies, "fuyu-plugin": "^1.0.0" } }, null, 2));
+  const upgradeOld = runNode(projectDir, cliBin, ["upgrade", "--dry-run"]);
+  writeFileSync(projectPkg, freshPkg);
+  assert.equal(upgradeOld.status, 0, upgradeOld.output);
+  assert.match(upgradeOld.stdout, /devDependencies\.fuyu-plugin "\^1\.0\.0" -> "\^2\.0\.0" \(sdk\)/);
+  assert.ok(upgradeOld.stdout.includes(`engines.fuyu ">=99.0.0" -> "${APP_ENGINE}"`), upgradeOld.stdout);
+
+  const testRes = runNode(projectDir, cliBin, ["test"]);
+  assert.equal(testRes.status, 0, testRes.output);
+  assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);
 
   const packRes = runNode(projectDir, cliBin, ["pack"]);
   assert.equal(packRes.status, 0, packRes.output);

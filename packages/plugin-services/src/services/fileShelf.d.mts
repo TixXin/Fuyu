@@ -8,4 +8,5 @@ export type FileShelfMethods = {
   add(params: { paths: string[] }): FileShelfSnapshot;
 };
 
+/** @since 0.3.11 */
 export const fileShelfV1: ServiceDefinition<FileShelfMethods, {}, {}>;

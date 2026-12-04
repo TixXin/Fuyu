@@ -20,6 +20,7 @@ export async function searchSpotlight(
   const limit = options.limit ?? RESULT_LIMIT;
   const result = emptyResult(query, "spotlight");
   if (!query) return result;
+  // eslint-disable-next-line fuyu/review-sensitive -- mdfind searches under the user's home by default
   const dirs = scopeDirs(options.scope ?? "home", homedir());
   const outcome = await runLines("mdfind", mdfindArgs(query, dirs), { ...run, maxLines: limit + 1 });
   if (outcome.missing) {

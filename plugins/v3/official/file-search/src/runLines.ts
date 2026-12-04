@@ -1,3 +1,4 @@
+// eslint-disable-next-line fuyu/review-sensitive -- runs the search tools: Everything's es.exe, mdfind, and winget to install Everything
 import { spawn } from "node:child_process";
 
 export interface RunOutcome {

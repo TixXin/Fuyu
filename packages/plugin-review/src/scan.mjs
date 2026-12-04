@@ -1,6 +1,7 @@
 import { builtinModules } from "node:module";
 import { lex, lineAt, lineStarts } from "./lexer.mjs";
 import { APP_DATA } from "./app/data.mjs";
+import { HOME_ENV, HOME_ENV_PREFIXES, PROCESS_INTERNALS, SENSITIVE_CALLS, STRING_CODE_CALLS, sensitiveModule } from "./rules.mjs";
 
 const BUILTINS = new Set(builtinModules.filter((name) => !name.startsWith("_")).map((name) => name.split("/")[0]));
 const FILE_EXTENSIONS = new Set(["js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx", "json", "css", "html", "htm", "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "md", "txt", "map", "node", "wasm", "lock", "yaml", "yml", "toml", "xml", "zip", "fuyu", "log", "csv", "py", "rs", "sh", "ps1", "exe", "dll", "mp3", "wav", "ogg", "woff", "woff2", "ttf"]);
@@ -100,14 +101,21 @@ function entropy(value) {
   return bits;
 }
 
+const anyOf = (names) => names.map((name) => name.replace(/\$/g, "\\$")).join("|");
+function callPattern(kind) {
+  const { names, member, indirect } = SENSITIVE_CALLS[kind];
+  const direct = `(?<![\\w$${member ? "" : "."}])(?:${anyOf(names)})\\s*\\(`;
+  return [kind, new RegExp(indirect ? `${direct}|\\(\\s*0\\s*,\\s*(?:${anyOf(names)})\\s*\\)` : direct, "g")];
+}
 const SENSITIVE_CODE = [
-  ["eval", /(?<![\w$])eval\s*\(|\(\s*0\s*,\s*eval\s*\)/g],
-  ["function-constructor", /(?<![\w$.])(?:new\s+)?Function\s*\(/g],
-  ["eval", /(?<![\w$.])set(?:Timeout|Interval|Immediate)\s*\(\s*["'`]/g],
-  ["native-binding", /\bprocess\s*\.\s*(?:binding|_linkedBinding|dlopen)\s*\(/g],
-  ["home-dir", /\b(?:homedir|tmpdir|userInfo)\s*\(/g],
+  callPattern("eval"),
+  callPattern("function-constructor"),
+  ["eval", new RegExp(`(?<![\\w$.])(?:${anyOf(STRING_CODE_CALLS)})\\s*\\(\\s*["'\`]`, "g")],
+  ["native-binding", new RegExp(`\\bprocess\\s*\\.\\s*(?:${anyOf(PROCESS_INTERNALS)})\\s*\\(`, "g")],
+  callPattern("home-dir"),
 ];
-const SENSITIVE_STRIPPED = [["home-dir", /\bprocess\s*\.\s*env\s*(?:\.\s*|\[\s*["'`])(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|TEMP|TMP|TMPDIR|XDG_[A-Z_]+)\b/g]];
+const HOME_NAMES = [anyOf(HOME_ENV), ...HOME_ENV_PREFIXES.map((prefix) => `${prefix}[A-Z_]+`)].join("|");
+const SENSITIVE_STRIPPED = [["home-dir", new RegExp(`\\bprocess\\s*\\.\\s*env\\s*(?:\\.\\s*|\\[\\s*["'\`])(?:${HOME_NAMES})\\b`, "g")]];
 const ABSOLUTE_PATH = /^(?:\/(?:Users|home|etc|var|tmp|private|Library|System|usr|opt|root|Applications|Volumes)(?:\/|$)|[A-Za-z]:[\\/]|\\\\[^\\]|~[\\/])/;
 const HOME_IN_STRING = /(?:^|[\s"'=:])~[\\/]|\$HOME\b|%(?:USERPROFILE|APPDATA|LOCALAPPDATA)%|(?:^|[\\/])\.ssh(?:[\\/]|$)/i;
 const PARENT_PATH = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
@@ -131,8 +139,8 @@ export function scanCode(text) {
     const name = builtinName(specifier);
     if (!name) continue;
     modules.push({ name, specifier, line: at(start) });
-    if (name === "child_process") push("child-process", start, specifier);
-    if (name === "vm") push("vm", start, specifier);
+    const kind = sensitiveModule(name);
+    if (kind) push(kind, start, specifier);
   }
 
   dynamicLoads(masked, strings, push);

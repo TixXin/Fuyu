@@ -8,7 +8,7 @@ const child = fileURLToPath(new URL("./churn-child.mjs", import.meta.url));
 test("in a host process, 1000 loads and unloads of a plugin leave the handles, timers and heap as they were", () => {
   const run = spawnSync(process.execPath, ["--expose-gc", "--disallow-code-generation-from-strings", child, "1000"], { encoding: "utf8", timeout: 60000 });
   assert.equal(run.status, 0, run.stderr);
-  const { applied, cleaned, live, before, after, stopped } = JSON.parse(run.stdout);
+  const { applied, cleaned, live, baseline, before, after, stopped } = JSON.parse(run.stdout);
   assert.equal(applied, 1051);
   assert.equal(cleaned, 1050);
   assert.equal(live, 1);
@@ -18,5 +18,5 @@ test("in a host process, 1000 loads and unloads of a plugin leave the handles, t
   assert.ok(heap < 2, `the heap grew by ${heap.toFixed(2)} MB`);
   assert.ok(external < 1, `external memory grew by ${external.toFixed(2)} MB`);
   assert.equal(stopped.live, 0);
-  assert.deepEqual(stopped.resources, {}, "nothing is left once the host stops");
+  assert.deepEqual(stopped.resources, baseline, "nothing is left once the host stops");
 });

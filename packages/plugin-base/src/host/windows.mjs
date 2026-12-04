@@ -273,7 +273,7 @@ export class PluginWindows {
   onEvent(ctx, listener) {
     if (typeof listener !== "function") throw new TypeError("ctx.windows.onEvent needs a listener function");
     const owner = pluginId(ctx);
-    const run = this.usage ? this.usage.wrap(owner, listener) : listener;
+    const run = this.usage ? this.usage.wrap(owner, listener, "ctx.windows.onEvent()") : listener;
     return ctx.effect(() => {
       let set = this.listeners.get(owner);
       if (!set) this.listeners.set(owner, (set = new Set()));

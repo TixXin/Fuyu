@@ -39,7 +39,9 @@ npm run typecheck && npm run lint && npm run check
 npx fuyu-plugin preview --open
 ```
 
-- Fix every error and rerun until all three are clean. `ok with N warning(s)` is a pass while developing.
+- Fix every error and rerun until all three are clean. `ok with N warning(s)` is a pass while developing. Each
+  problem `check` prints ends with a code in brackets, such as `[engines]`, and the first of each code has a `fix:`
+  line under it; `errors.md` in the SDK docs explains every code.
 - `preview` builds `build/preview.html`: the island page, collapsed bar and settings section running on
   `shots/sample.ts` (clickable, with dark/light, 中文/English and wide/narrow switches), then the market card. Without
   a browser to look at it, run `npx fuyu-plugin shots --matrix` and read the 8 PNGs in `build/shots-matrix/`: fix
@@ -52,9 +54,13 @@ npx fuyu-plugin preview --open
 
 Only when Fuyu is running on this computer: `npm run dev` in the background. Its output is the plugin's log from
 Fuyu, host part and windows. After each change read it, or `npx fuyu-plugin logs --lines 100`, and fix every `error`
-and `failed:` line before going on; `waiting for <service>` means nothing provides a service named in `fuyu.inject`.
-`npx fuyu-plugin data` shows what the plugin stored. More in "Work loop" in `AGENTS.md` and in `debugging.md` of the
-SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
+and `failed:` line before going on; for `waiting for <service>` or `failed:`, `npx fuyu-plugin diag` says why and how
+to fix it.
+`npx fuyu-plugin data` shows what the plugin stored; `npx fuyu-plugin trigger <event>` (`--list` names them) sends
+the plugin an event such as a timer due, so you can watch it react in the log. Without `npm run dev`,
+`npx fuyu-plugin reload` after each change builds, loads it in Fuyu and prints whether it runs; with the
+`fuyu-plugin dev-mcp` MCP server connected, call its `reload`, `logs` and `diag` tools instead. More in "Work loop"
+in `AGENTS.md` and in `debugging.md` of the SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
 
 ## 5. Report
 

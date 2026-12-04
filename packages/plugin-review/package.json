@@ -12,6 +12,7 @@
     },
     "./cli": "./src/cli.mjs",
     "./dry-run": "./src/dry-run/run.mjs",
+    "./rules": "./src/rules.mjs",
     "./package.json": "./package.json"
   },
   "engines": {

@@ -20,9 +20,13 @@ import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import { DevLog } from "./dev-log.mjs";
+import { recordCalls } from "./dev-calls.mjs";
+import { DevConsole } from "./dev-console.mjs";
+import { diagnose } from "./diagnose.mjs";
 import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
+import { DevPerf } from "./perf.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
 import { RustBridge } from "./rust.mjs";
@@ -42,6 +46,7 @@ export const PLUGINS_FILE = new URL("./plugins-file.mjs", import.meta.url).href;
 export const HMR = import.meta.resolve("@cordisjs/hmr");
 const REREAD_AFTER_MS = [50, 400];
 const ACTIVE = 2;
+const DIAGNOSIS_DELAY_MS = 100;
 
 async function watchConfig(ctx, id) {
   const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
@@ -143,6 +148,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
   };
   services.install(ctx);
+  if (devLog) ctx.effect(() => recordCalls(services, devLog), "development call records");
   const rust = new RustBridge(usage);
   rust.install(ctx);
   if (rpc) rust.attach(rpc);
@@ -189,6 +195,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   }
   await ctx.use(Loader);
   trackImportErrors(ctx);
+  if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
   gate.install(ctx);
   activation.install(ctx);
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
@@ -228,10 +235,23 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
       http.watch(listener),
     ],
   };
+  const status = () => (peer ? peer.merge(pluginStatus(ctx, logs, extras)) : pluginStatus(ctx, logs, extras));
+  const diagnoseAll = () => diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) });
+  if (devLog) {
+    const devConsole = watch ? new DevConsole({ dir, devLog, services, activities: Object.fromEntries(added).pluginActivities ?? null }) : null;
+    if (devConsole) ctx.effect(() => () => devConsole.close(), "development console");
+    const writeDiagnosis = () => {
+      devConsole?.sync();
+      devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
+    };
+    ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
+    writeDiagnosis();
+  }
   return {
     ctx,
     logs,
-    status: () => (peer ? peer.merge(pluginStatus(ctx, logs, extras)) : pluginStatus(ctx, logs, extras)),
+    status,
+    diagnose: (plugin) => (typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
     watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(peer ? peer.merge(list) : list), { ...extras, tickMs }),
     info: () => hostInfo(startedAt, safe, dev),
     builtins: () => catalog?.plugins.map(({ id, kind }) => ({ id, kind })) ?? [],

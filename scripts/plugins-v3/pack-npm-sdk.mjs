@@ -30,6 +30,7 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-base/services": "packages/plugin-base/src/services.mjs",
   "@fuyu/plugin-base/protocol": "packages/plugin-base/src/protocol.mjs",
   "@fuyu/plugin-base/host": "packages/plugin-base/src/host/index.mjs",
+  "@fuyu/plugin-base/diagnosis": "packages/plugin-base/src/diagnosis.mjs",
   "@fuyu/plugin-services": "packages/plugin-services/src/index.mjs",
   "@fuyu/plugin-cli": "packages/plugin-cli/src/index.mjs",
   "@fuyu/plugin-manifest": "packages/plugin-manifest/src/index.mjs",
@@ -37,6 +38,7 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-manifest/app": "packages/plugin-manifest/src/app/engines.mjs",
   "@fuyu/plugin-market": "packages/plugin-market/src/index.mjs",
   "@fuyu/plugin-review": "packages/plugin-review/src/index.mjs",
+  "@fuyu/plugin-review/rules": "packages/plugin-review/src/rules.mjs",
 };
 
 const TYPE_PACKAGE_TARGETS = {
@@ -46,6 +48,7 @@ const TYPE_PACKAGE_TARGETS = {
   "@fuyu/plugin-market": "internal/plugin-market/index.mjs",
   "@fuyu/plugin-review": "internal/plugin-review/index.mjs",
   "@fuyu/plugin-base/services": "internal/plugin-base/services.mjs",
+  "@fuyu/plugin-base/diagnosis": "internal/plugin-base/diagnosis.mjs",
 };
 
 const COSMOKIT_TYPES = `export type Dict<T = any, K extends keyof any = string> = { [P in K]: T };
@@ -195,9 +198,11 @@ function buildTypes(typesDir) {
 
   writeText(join(typesDir, "index.d.mts"), 'export * from "./internal/plugin-base/index.mjs";\nexport * from "./internal/plugin-cli/index.mjs";\n');
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
+  writeText(join(typesDir, "eslint.d.mts"), 'export { default } from "./internal/plugin-cli/eslint/index.mjs";\nexport * from "./internal/plugin-cli/eslint/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
   copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
+  writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
 
   for (const file of walkDts(typesDir)) {
     const text = readFileSync(file, "utf8");
@@ -221,10 +226,12 @@ function fuyuPluginManifest(version) {
     exports: {
       ".": { types: "./types/index.d.mts", default: "./dist/index.mjs" },
       "./services": { types: "./types/services.d.mts", default: "./dist/services.mjs" },
+      "./eslint": { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" },
       "./protocol": { types: "./types/protocol.d.mts", default: "./dist/protocol.mjs" },
       "./ui": { types: "./types/ui.d.mts", default: "./dist/ui.mjs" },
       "./ui.css": "./dist/ui.css",
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
+      "./testing": { types: "./types/testing.d.mts", default: "./dist/testing.mjs" },
       "./package.json": "./package.json",
     },
     files: ["bin", "dist", "types", "docs", "README.md", "LICENSE", "LICENSE-lucide"],
@@ -276,10 +283,12 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       { out: "index", in: "virtual:fuyu-plugin-index" },
       { out: "protocol", in: "./src/protocol.mjs" },
       { out: "host", in: "./src/host/index.mjs" },
+      { out: "testing", in: "./src/testing/index.mjs" },
       { out: "host-main", in: "./src/host/main.mjs" },
       { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
       { out: "client-only", in: "./src/host/client-only.mjs" },
       { out: "hmr", in: "@cordisjs/hmr" },
+      { out: "eslint", in: join(ROOT, "packages", "plugin-cli", "src", "eslint", "index.mjs") },
     ],
     outdir: join(fuyuDir, "dist"),
     bundle: true,

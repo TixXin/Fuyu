@@ -199,6 +199,16 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           startUninstall={detail.uninstall}
           stale={stale}
           readAccess={live ? view.access : undefined}
+          diagnosis={{
+            read: live ? view.diagnose : undefined,
+            plugins: entries,
+            market: catalog.snapshot,
+            onOpenPlugin: (id) => setDetail({ id, tab: "diagnosis", uninstall: false }),
+            onOpenMarket: (name) => {
+              setDetail(null);
+              openMarket({ detail: name });
+            },
+          }}
           onClose={() => setDetail(null)}
           onAction={(action) => act(selected, action)}
           onOpenShortcuts={onOpenPage ? () => onOpenPage("shortcuts") : undefined}

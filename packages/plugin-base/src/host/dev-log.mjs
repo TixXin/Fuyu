@@ -5,6 +5,7 @@ import { blame } from "./blame.mjs";
 
 export const DEV_LOG_DIR = "dev-logs";
 export const DEV_LOG_HOST = "host.json";
+export const DEV_LOG_DIAGNOSIS = "diagnosis.json";
 export const DEV_LOG_LIMIT = 1024 * 1024;
 const CONSOLE = { log: "info", info: "info", debug: "debug", trace: "debug", warn: "warn", error: "error" };
 const LEVELS = new Set(["error", "warn", "info", "debug"]);
@@ -13,6 +14,7 @@ const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const WINDOW_TEXT_LIMIT = 8000;
 export const WINDOW_BATCH_LIMIT = 200;
 export const RECENT_LINES = 200;
+export const CONSOLE_ONLY_KINDS = new Set(["call"]);
 
 export function devLogFile(dataDir, id) {
   return join(dataDir, DEV_LOG_DIR, `${encodeURIComponent(id)}.jsonl`);
@@ -62,7 +64,9 @@ export class DevLog {
     this.seen = new WeakSet();
     this.faults = new Map();
     this.unseen = new Map();
+    this.problems = new Map();
     this.hostWritten = false;
+    this.diagnosisText = null;
   }
 
   entries() {
@@ -134,7 +138,7 @@ export class DevLog {
     });
     const limit = Number.isInteger(lines) && lines > 0 ? Math.min(lines, 2000) : RECENT_LINES;
     this.unseen.delete(id);
-    return { file, records: records.slice(-limit) };
+    return { file, records: records.filter((record) => !CONSOLE_ONLY_KINDS.has(record.kind)).slice(-limit) };
   }
 
   clear(id) {
@@ -201,12 +205,37 @@ export class DevLog {
     }
   }
 
+  diagnosis(list, extra = {}) {
+    const dev = new Set(this.devIds());
+    for (const item of list) {
+      if (!dev.has(item.id)) continue;
+      const shown = item.problems.filter((entry) => entry.level !== "info");
+      const key = JSON.stringify(shown);
+      if (this.problems.get(item.id) === key) continue;
+      this.problems.set(item.id, key);
+      if (shown.length > 0) this.write(item.id, { kind: "diagnosis", level: shown.some((entry) => entry.level === "error") ? "error" : "warn", problems: shown });
+    }
+    const file = join(this.folder, DEV_LOG_DIAGNOSIS);
+    const text = dev.size > 0 ? JSON.stringify(list) : null;
+    if (text === this.diagnosisText) return;
+    this.diagnosisText = text;
+    try {
+      if (text === null) return void rmSync(file, { force: true });
+      mkdirSync(this.folder, { recursive: true });
+      writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...this.info(), ...extra, at: Date.now(), plugins: list }, null, 2)}\n`);
+      renameSync(`${file}.tmp`, file);
+    } catch {
+      this.diagnosisText = null;
+    }
+  }
+
   reloaded(roots) {
     const wanted = new Set(roots);
     for (const entry of this.entries()) {
       const { source, path, id } = entry.options;
       if (source !== "dev" || typeof path !== "string" || !wanted.has(resolve(this.dir, path))) continue;
       this.states.delete(id);
+      this.problems.delete(id);
       this.write(id, { kind: "reload", level: "info" });
     }
   }
@@ -219,6 +248,7 @@ export class DevLog {
       sinks.delete(sink);
       unpatchConsole();
       if (this.hostWritten) rmSync(join(this.folder, DEV_LOG_HOST), { force: true });
+      if (this.diagnosisText !== null) rmSync(join(this.folder, DEV_LOG_DIAGNOSIS), { force: true });
     };
   }
 }

@@ -64,4 +64,5 @@ export type SystemContextEvents = {
 
 export declare const SYSTEM_CONTEXT_EVENTS: readonly SystemContextEvent[];
 export declare const IDLE_AFTER_SECONDS: number;
+/** @since 0.3.16-beta.2 */
 export const systemContextV1: ServiceDefinition<SystemContextMethods, SystemContextEvents, {}>;

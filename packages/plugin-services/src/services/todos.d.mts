@@ -76,4 +76,5 @@ export type TodosMethods = {
 
 export type TodosEvents = { changed: { date: string } };
 
+/** @since 0.3.11 */
 export const todosV1: ServiceDefinition<TodosMethods, TodosEvents, {}>;

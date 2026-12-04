@@ -284,4 +284,5 @@ export type MarketEvents = {
   changed: {};
 };
 
+/** @since 0.3.11 */
 export const marketV1: ServiceDefinition<MarketMethods, MarketEvents, {}>;

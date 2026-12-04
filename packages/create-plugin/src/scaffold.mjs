@@ -85,12 +85,13 @@ export function fillTemplate(text, options) {
 
 function rewriteStandaloneImports(text, standalone) {
   if (!standalone) return text;
-  return text.replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-cli"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
+  return text.replaceAll('"@fuyu/plugin-base/testing"', '"fuyu-plugin/testing"').replaceAll('"@fuyu/plugin-cli/eslint"', '"fuyu-plugin/eslint"').replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-cli"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
 }
 
 export function projectFiles(options) {
   const standalone = options.checkout === null;
-  const files = new Map(templateFiles().map(([path, text]) => [path, rewriteStandaloneImports(fillTemplate(text, options), standalone)]));
+  const templates = templateFiles().filter(([path]) => standalone || !path.startsWith(".github/"));
+  const files = new Map(templates.map(([path, text]) => [path, rewriteStandaloneImports(fillTemplate(text, options), standalone)]));
   files.set("package.json", packageJson(options));
   files.set("README.md", readme(options));
   files.set("LICENSE", license(options));
