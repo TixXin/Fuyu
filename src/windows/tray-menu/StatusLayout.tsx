@@ -8,6 +8,7 @@ import { MediaBlock } from "./MediaBlock";
 import { MeetingBlock } from "./MeetingBlock";
 import { TrayCardFooter } from "./TrayCardFooter";
 import { TrayCardHeader } from "./TrayCardHeader";
+import { TrayCommands } from "./TrayCommands";
 import { TraySwitch } from "./TraySwitch";
 import type { TrayCardProps } from "./types";
 
@@ -37,6 +38,7 @@ export function StatusLayout(props: TrayCardProps) {
         <IslandButton variant="pill" {...props} />
         {features.map((feature) => <FeatureButton key={feature} feature={feature} variant="pill" showShortcut={false} {...props} />)}
       </div>
+      <TrayCommands data={data} handlers={handlers} />
       <TrayCardFooter handlers={handlers} lead={<TraySwitch label={text.dnd} checked={data.dnd} onToggle={handlers.onDnd} />} />
     </>
   );

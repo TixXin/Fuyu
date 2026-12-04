@@ -368,7 +368,9 @@
 }
 
 .fuyu-ui-segmented {
-  display: flex;
+  display: grid;
+  grid-auto-columns: minmax(0, auto);
+  grid-auto-flow: column;
   gap: 2px;
   min-width: 0;
   max-width: 100%;
@@ -380,7 +382,6 @@
 
 .fuyu-ui-segmented__item {
   display: inline-flex;
-  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 4px;

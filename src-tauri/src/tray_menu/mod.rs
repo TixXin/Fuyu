@@ -1,3 +1,4 @@
+pub(crate) mod commands;
 pub(crate) mod island_menu;
 mod place;
 mod window;
@@ -27,6 +28,7 @@ pub struct TrayMenuState {
     version: String,
     update_available: Option<String>,
     platform: &'static str,
+    commands: Vec<commands::TrayCommand>,
 }
 
 static LAST_PUSHED: Mutex<Option<TrayMenuState>> = Mutex::new(None);
@@ -48,6 +50,7 @@ fn current(app: &AppHandle) -> TrayMenuState {
         version: app.package_info().version.to_string(),
         update_available: update_available(),
         platform: if cfg!(target_os = "macos") { "macos" } else { "windows" },
+        commands: commands::listed(),
     }
 }
 
@@ -64,7 +67,7 @@ pub(crate) fn push_state(app: &AppHandle) {
     *last = Some(next);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Action {
     ToggleIsland,
     RaiseIsland,
@@ -79,6 +82,7 @@ enum Action {
     Restart,
     Quit,
     Close,
+    Command(String),
 }
 
 fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
@@ -111,11 +115,15 @@ fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
         "restart" => Action::Restart,
         "quit" => Action::Quit,
         "close" => Action::Close,
+        "command" => {
+            let id = arg.filter(|id| !id.trim().is_empty()).ok_or_else(|| "Running a tray card command needs its id.".to_string())?;
+            Action::Command(id.to_string())
+        }
         other => return Err(format!("Unknown tray card action: {other}")),
     })
 }
 
-fn keeps_card_open(action: Action) -> bool {
+fn keeps_card_open(action: &Action) -> bool {
     matches!(action, Action::ToggleIsland | Action::RaiseIsland | Action::ToggleClipboardPause)
 }
 
@@ -132,7 +140,7 @@ fn open_settings(app: &AppHandle, section: Option<&str>) {
 }
 
 fn run(app: &AppHandle, action: Action) {
-    if !keeps_card_open(action) {
+    if !keeps_card_open(&action) {
         hide(app);
     }
     match action {
@@ -161,6 +169,7 @@ fn run(app: &AppHandle, action: Action) {
             app.exit(0);
         }
         Action::Close => {}
+        Action::Command(id) => commands::run(app, &id),
     }
 }
 
@@ -174,6 +183,11 @@ pub async fn tray_menu_state(app: AppHandle) -> TrayMenuState {
 #[tauri::command]
 pub async fn tray_menu_action(app: AppHandle, action: String, arg: Option<String>) -> Result<(), String> {
     let action = parse_action(&action, arg.as_deref())?;
+    if let Action::Command(id) = &action {
+        if !commands::knows(id) {
+            return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
+        }
+    }
     run(&app, action);
     Ok(())
 }
@@ -189,6 +203,7 @@ macro_rules! tauri_commands {
             crate::tray_menu::tray_menu_state,
             crate::tray_menu::tray_menu_action,
             crate::tray_menu::tray_menu_resize,
+            crate::tray_menu::commands::tray_menu_set_commands,
             crate::tray_menu::island_menu::island_menu_open,
             crate::tray_menu::island_menu::island_menu_rows,
             crate::tray_menu::island_menu::island_menu_action,
@@ -214,15 +229,18 @@ mod tests {
         assert!(parse_action("open_page", None).is_err());
         assert!(parse_action("format_disk", None).is_err());
         assert_eq!(parse_action("close", Some("ignored")), Ok(Action::Close));
+        assert_eq!(parse_action("command", Some("@ann/give\nrefresh")), Ok(Action::Command("@ann/give\nrefresh".to_string())));
+        assert!(parse_action("command", None).is_err());
+        assert!(parse_action("command", Some(" ")).is_err());
     }
 
     #[test]
     fn only_switches_keep_the_card_open() {
-        assert!(keeps_card_open(Action::ToggleIsland));
-        assert!(keeps_card_open(Action::RaiseIsland));
-        assert!(keeps_card_open(Action::ToggleClipboardPause));
-        for action in [Action::Screenshot, Action::Translate, Action::Clipboard, Action::OpenSettings, Action::Update, Action::Restart, Action::Quit, Action::Close] {
-            assert!(!keeps_card_open(action));
+        assert!(keeps_card_open(&Action::ToggleIsland));
+        assert!(keeps_card_open(&Action::RaiseIsland));
+        assert!(keeps_card_open(&Action::ToggleClipboardPause));
+        for action in [Action::Screenshot, Action::Translate, Action::Clipboard, Action::OpenSettings, Action::Update, Action::Restart, Action::Quit, Action::Close, Action::Command("@ann/give\nrefresh".to_string())] {
+            assert!(!keeps_card_open(&action));
         }
     }
 }

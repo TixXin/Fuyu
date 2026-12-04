@@ -25,6 +25,13 @@ const UNITS = [
   { value: "long", label: LONG },
 ];
 
+const SPEEDS = [
+  { value: "kmh", label: "km/h" },
+  { value: "ms", label: "m/s" },
+  { value: "system", label: "跟随系统" },
+  { value: "level", label: "级" },
+];
+
 function Kit({ tone }: { tone: "dark" | "light" }) {
   const [on, setOn] = useState(false);
   const [text, setText] = useState("");
@@ -33,6 +40,7 @@ function Kit({ tone }: { tone: "dark" | "light" }) {
   const [source, setSource] = useState("auto");
   const [every, setEvery] = useState("30");
   const [unit, setUnit] = useState("c");
+  const [speed, setSpeed] = useState("kmh");
   return (
     <div className={tone === "light" ? "tone island-light" : "tone"} data-tone={tone}>
       <div className="plugin-slot">
@@ -53,6 +61,12 @@ function Kit({ tone }: { tone: "dark" | "light" }) {
         <Select label="天气数据源" className="source-field" value={source} options={SOURCES} onChange={(value) => (setSource(value), picked.push(`${tone}:source:${value}`))} />
         <Select ariaLabel="刷新间隔" size="sm" className="every-field" value={every} options={[{ value: "15", label: "15 分钟" }, { value: "30", label: "30 分钟" }]} onChange={setEvery} />
         <SegmentedControl ariaLabel="温度单位" value={unit} options={UNITS} onChange={(value) => (setUnit(value), picked.push(`${tone}:unit:${value}`))} />
+        <div className="speed-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ color: "var(--fuyu-plugin-text)" }}>风速单位</span>
+          <span style={{ display: "inline-flex" }}>
+            <SegmentedControl ariaLabel="风速单位" size="sm" value={speed} options={SPEEDS} onChange={setSpeed} />
+          </span>
+        </div>
         <EmptyState title="还没有城市" description="加一个城市，岛上就会显示那里的天气。" action={<Button size="sm">添加城市</Button>} />
         <Spinner label="正在加载" />
       </div>
@@ -86,6 +100,14 @@ async function run() {
     check(getComputedStyle($(".fuyu-ui-select__control", root)!).colorScheme === name, `${name}：下拉框按${name === "dark" ? "深" : "浅"}色画系统的弹出列表`);
     const on = $(".fuyu-ui-segmented__item--on", root);
     check(color(on) !== color(on, "background-color") && color(on, "background-color") !== color($(".fuyu-ui-segmented__item:not(.fuyu-ui-segmented__item--on)", root), "background-color"), `${name}：分段选择里选中的那段看得出来，字和底色分得开`);
+    const fitted = $$<HTMLElement>(".speed-row .fuyu-ui-segmented__item", root);
+    const cut = fitted.filter((item) => { const text = item.querySelector<HTMLElement>(".fuyu-ui-segmented__text")!; return text.scrollWidth > text.clientWidth; }).map((item) => item.textContent);
+    const row = $(".speed-row", root)!.getBoundingClientRect();
+    const group = $(".speed-row .fuyu-ui-segmented", root)!.getBoundingClientRect();
+    check(fitted.length === 4 && cut.length === 0 && group.right <= row.right + 0.5, `${name}：放在按内容收缩的设置行右边时，短文字不截断、不伸出这一行（截断的：${cut.join("、") || "无"}）`);
+    const squeezed = $$<HTMLElement>(".fuyu-ui-segmented:not(.fuyu-ui-segmented--sm) .fuyu-ui-segmented__text", root);
+    const longText = squeezed.find((text) => text.textContent === LONG)!;
+    check(longText.scrollWidth > longText.clientWidth && squeezed.filter((text) => text !== longText).every((text) => text.scrollWidth <= text.clientWidth) && $(".fuyu-ui-segmented:not(.fuyu-ui-segmented--sm)", root)!.getBoundingClientRect().right <= root.getBoundingClientRect().right, `${name}：挤不下时只有长的那段收成省略号，整组不撑破卡片`);
   }
   check(color($(".fuyu-ui-row__title", tone("dark"))) !== color($(".fuyu-ui-row__title", tone("light"))), "深浅两套主题下文字颜色跟着变");
   check(color($(".fuyu-ui-input", tone("dark")), "background-color") !== color($(".fuyu-ui-input", tone("light")), "background-color"), "输入框底色跟着深浅变");

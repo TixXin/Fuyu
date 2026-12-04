@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { APP_HOST_EXTENSIONS, startHost } from "@fuyu/plugin-base/host";
-import * as catalog from "@fuyu/plugin-services";
+import { APP_SERVICES } from "../app/services.mjs";
 
 const [dir, id, seconds, out] = process.argv.slice(2);
 
@@ -39,7 +39,7 @@ const stubs = {
   name: "dry-run-stubs",
   create: ({ services }) => ({
     install(ctx) {
-      for (const definition of Object.values(catalog).filter((value) => catalog.isServiceDefinition(value))) {
+      for (const definition of APP_SERVICES) {
         if (taken.has(definition.name) || services.builtins.has(definition.name) || services.providers.has(definition.name)) continue;
         services.provideBuiltin(ctx, definition, Object.fromEntries(Object.keys(definition.methods).map((method) => [method, () => empty()])));
       }

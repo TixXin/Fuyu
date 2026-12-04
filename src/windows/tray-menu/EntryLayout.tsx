@@ -6,6 +6,7 @@ import { FeatureButton } from "./FeatureButton";
 import { IslandButton } from "./IslandButton";
 import { TrayCardFooter } from "./TrayCardFooter";
 import { TrayCardHeader } from "./TrayCardHeader";
+import { TrayCommands } from "./TrayCommands";
 import { TraySwitch } from "./TraySwitch";
 import type { TrayCardProps } from "./types";
 
@@ -64,6 +65,7 @@ export function EntryLayout(props: TrayCardProps) {
           onToggle={handlers.onAutostart}
         />
       </div>
+      <TrayCommands data={data} handlers={handlers} />
       <TrayCardFooter handlers={handlers} />
     </>
   );

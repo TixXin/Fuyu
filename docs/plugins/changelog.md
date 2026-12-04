@@ -9,7 +9,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `fuyu-plugin dev` 在终端里实时打出浮屿那边插件的日志、报错和状态（要新版浮屿）；新的 `--inspect` 打开插件进程的 Node 调试口，用 Chrome 或 VS Code 打断点。新命令 `fuyu-plugin logs [--follow]` 读同一份日志。新版浮屿在 `dev` 重新构建后自动重新加载插件，以前要关开一次或重启浮屿。编程接口 `devLogFile`、`readDevLog`、`followDevLog`、`formatRecord`、`openInspector`，类型 `DevLogRecord`。见 [调试插件](debugging.md)。
 - 插件自己提供的服务，名字要以包名的作用域开头：`@someone/fuyu-weather` 只能在 `fuyu.provides` 里写 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务。`fuyu-plugin check` 对不合规的报 `service-scope` 并给出该叫什么；替换内置服务照旧写在 `replaces` 里，不查作用域。市场上现有的插件都没有提供服务，不受影响。见 [package.json 清单](package.md)。
 - `fuyu-plugin check` 认的 `inject` 名单（`ctx` 上的成员和 8 个扩展接缝）改为直接取自 `fuyu-plugin/protocol` 的 `INJECTABLE`，和浮屿宿主同一份，不会再漏。
-- 命令能出现在岛的右键菜单里：`fuyu.commands` 的条目加 `"menus": ["island"]`，这条命令就列在岛折叠条的右键菜单里，排在「整理」上面，点了执行。现在只有 `island`，写别的 `check` 报错；`commands/v1` 的 `list()` 条目带 `menus`（类型 `CommandItem.menus`）。见 [package.json 清单](package.md)。
+- 命令能出现在岛的右键菜单和托盘卡片里：`fuyu.commands` 的条目加 `"menus": ["island"]`，这条命令就列在岛折叠条的右键菜单里，排在「整理」上面，点了执行。写 `"tray"` 列在托盘卡片里（最多 8 条），两处都要就写 `["island", "tray"]`；写别的 `check` 报错；`commands/v1` 的 `list()` 条目带 `menus`（类型 `CommandItem.menus`）。见 [package.json 清单](package.md)。
 - 新的实验接口 `fuyu-plugin/ui`：浮屿自己的按钮、列表行、开关、输入框、下拉框、分段选择、空状态和加载中，窗口代码直接用，和 React 一样共用一份、不进插件包。要在 `fuyu.experimental` 里写 `"ui/v1"`，没写时 `check` 报 `experimental`；`preview`、`shots` 和试用包会把组件和样式一起打进页面。见 [服务、接缝与插槽参考](services-and-slots.md)「九、界面组件」。
 - `build()` 的返回值多了 `sharedModules`：窗口代码用到的共享模块。
 - `fuyu-plugin/ui`：`Button` 多了 `ariaLabel`、`pressed`（开关式按钮），`TextInput` 多了 `ariaLabel`、`onCompositionStart`、`onCompositionEnd`，`onChange` 的第二个参数 `{ composing }` 说输入法还在不在选字；`Switch` 的长标签会折行。
