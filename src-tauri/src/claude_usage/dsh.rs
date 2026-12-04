@@ -218,23 +218,25 @@ pub(super) fn locate_credential(roots: &[PathBuf]) -> Result<DshCredential, Usag
         .max_by_key(|(at, _, _)| *at);
 
     if let Some((_, root, route)) = newest {
-        if !matches!(route.as_str(), "deepseek-official" | "deepseek-account") {
-            return Err(error(
-                UsageErrorKind::CustomEndpoint,
-                "The active DSH session uses a custom model provider.",
-            ));
-        }
         if !dsh_credentials::route_is_official(root) {
             return Err(error(
                 UsageErrorKind::CustomEndpoint,
                 "DSH is configured with a custom gateway endpoint.",
             ));
         }
-        return dsh_credentials::read_credential(root, &route).ok_or_else(|| {
-            error(
-                UsageErrorKind::NoCredentials,
-                "No DeepSeek credential found in DSH's .credentials.yaml.",
-            )
+        let official = matches!(route.as_str(), "deepseek-official" | "deepseek-account");
+        return dsh_credentials::read_credential(root, route == "deepseek-account").ok_or_else(|| {
+            if official {
+                error(
+                    UsageErrorKind::NoCredentials,
+                    "No DeepSeek credential found in DSH's .credentials.yaml.",
+                )
+            } else {
+                error(
+                    UsageErrorKind::CustomEndpoint,
+                    "The active DSH session uses a custom model provider.",
+                )
+            }
         });
     }
 
@@ -245,10 +247,8 @@ pub(super) fn locate_credential(roots: &[PathBuf]) -> Result<DshCredential, Usag
                 "DSH is configured with a custom gateway endpoint.",
             ));
         }
-        for route in ["deepseek-official", "deepseek-account"] {
-            if let Some(cred) = dsh_credentials::read_credential(root, route) {
-                return Ok(cred);
-            }
+        if let Some(cred) = dsh_credentials::read_credential(root, false) {
+            return Ok(cred);
         }
     }
 

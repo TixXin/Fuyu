@@ -39,9 +39,13 @@ fn parses_api_and_account_wallets_with_exact_decimals() {
 #[test]
 fn parses_credentials_yaml_and_rejects_custom_gateways() {
     let yaml = "\u{feff}version: 1\nrecords:\n  - ignored-list-item\n  deepseek-account-platform/default:\n    kind: grant\n    payload:\n      version: 1\n      token: tok_abc123\n      issuer: https://platform.deepseek.com\nrefs:\n  DEEPSEEK_API_KEY: \"sk-test-999\"\n";
-    assert!(matches!(parse_credentials_yaml(yaml, "deepseek-official"), Some(DshCredential::ApiKey(k)) if k == "sk-test-999"));
-    assert!(matches!(parse_credentials_yaml(yaml, "deepseek-account"), Some(DshCredential::AccountToken(t)) if t == "tok_abc123"));
-    assert!(parse_credentials_yaml(yaml, "custom-openai").is_none());
+    assert!(matches!(parse_credentials_yaml(yaml, false), Some(DshCredential::ApiKey(k)) if k == "sk-test-999"));
+    assert!(matches!(parse_credentials_yaml(yaml, true), Some(DshCredential::AccountToken(t)) if t == "tok_abc123"));
+    let account_only = yaml.replace("refs:\n  DEEPSEEK_API_KEY: \"sk-test-999\"\n", "");
+    assert!(matches!(parse_credentials_yaml(&account_only, false), Some(DshCredential::AccountToken(_))));
+    let key_only = "version: 1\nrefs:\n  DEEPSEEK_API_KEY: sk-only\n";
+    assert!(matches!(parse_credentials_yaml(key_only, true), Some(DshCredential::ApiKey(_))));
+    assert!(parse_credentials_yaml(&yaml.replace("platform.deepseek.com", "example.invalid").replace("sk-test-999", ""), false).is_none());
 
     assert!(config_uses_default_endpoints("baseURL: https://api.deepseek.com/\napiKeyEnv: DEEPSEEK_API_KEY\n"));
     assert!(!config_uses_default_endpoints("baseURL: https://my-proxy.example.com\n"));
@@ -72,6 +76,18 @@ fn locates_newest_store_and_distinguishes_missing_and_custom_routes() {
         locate_credential(std::slice::from_ref(&root)).err().map(|e| e.kind),
         Some(UsageErrorKind::CustomEndpoint)
     );
+    fs::write(root.join(".credentials.yaml"), "version: 1\nrefs:\n  DEEPSEEK_API_KEY: sk-third-party-1\n").unwrap();
+    assert!(matches!(
+        locate_credential(std::slice::from_ref(&root)),
+        Ok(DshCredential::ApiKey(k)) if k == "sk-third-party-1"
+    ));
+    fs::write(root.join("cordis.patch.yml"), "baseURL: https://custom.gateway.local\n").unwrap();
+    assert_eq!(
+        locate_credential(std::slice::from_ref(&root)).err().map(|e| e.kind),
+        Some(UsageErrorKind::CustomEndpoint)
+    );
+    fs::remove_file(root.join("cordis.patch.yml")).unwrap();
+    fs::remove_file(root.join(".credentials.yaml")).unwrap();
 
     let official_cp = serde_json::json!({
         "version": 7,

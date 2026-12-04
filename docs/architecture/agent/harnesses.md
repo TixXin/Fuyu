@@ -133,7 +133,7 @@ DeepSeek Harness（DSH），id `dsh`。代码在 `dsh.rs`、`dsh_hooks.rs`。做
 | 岛上审批 | 插件在 DSH 的 `approval/request` 瀑布上前置一个监听（`ctx.inject(['approval'], ...)`），只在 DSH 真要审批时触发（不靠猜工具名），并配上前面 `tool/call` 的参数，卡片上同时显示命令或文件路径和 DSH 给的理由。POST 到 `/dsh/permission`（旧的 `/dsh/pre-tool-use` 仍收）：允许回 `'allowed-once'`，拒绝回 `'rejected'`；交回终端、2 分钟超时、岛上审批关着或浮屿没开时调 `next()`，交给 DSH 自己的审批框。在 DSH 里取消这一轮（`req.signal` 中止）会马上断开挂起的请求并关掉卡片。卡片等着时会话算等你（`agent-notifications/dsh-approval-<id>.json`） |
 | SSH 远程 | 拉取时也找服务器的 `~/.dsh`、`~/.dsh-beta` 和 `$DSH_HOME`（只认绝对路径，而且要 ssh 的非交互 shell 看得到，例如写在 `~/.bashrc` 开头或 `~/.ssh/environment` 里；只在交互 shell 里 export 的看不到）。会话还有 `session.v3.jsonl.zstd` 或 `session.v4.jsonl.zstd` 日志的检查点整份拉回，`$DSH_HOME` 的放在镜像的 `.dsh-home/` 下。远程会话和本机一样显示运行中、等你和完成；没有远程钩子和审批，没在服务器上跑过（#179） |
 | 点会话跳过去 | ◐ 到在跑的 DSH 桌面版窗口（`DeepSeek Harness.exe`、`DSH Desktop.exe`、`DSH NEXT.exe` 等），没有打开具体对话的链接；dshed 和别的第三方客户端的窗口还认不出 |
-| 用量（B25） | 设置 → AI Agent → 用量环里打开 DeepSeek Harness（默认关）后，在 Rust 内存里读当前 DSH 存储的 `.credentials.yaml`（`cordis*.yml` 改过默认 DeepSeek 端点的存储不读），最多每分钟一次查 `api.deepseek.com/user/balance`（`deepseek-official`）或 `platform.deepseek.com/api/v0/users/get_user_summary`（`deepseek-account`），把钱包余额写进悬停卡片，不画百分比圆环 |
+| 用量（B25） | 设置 → AI Agent → 用量环里打开 DeepSeek Harness（默认关）后，在 Rust 内存里读当前 DSH 存储的 `.credentials.yaml`（`cordis*.yml` 改过默认 DeepSeek 端点的存储不读），最多每分钟一次查 `api.deepseek.com/user/balance`（`deepseek-official`）或 `platform.deepseek.com/api/v0/users/get_user_summary`（`deepseek-account`），把钱包余额写进悬停卡片，不画百分比圆环。凭据不看最近一次会话用的模型（B105）：有 API Key 用 API Key，没有再用账号授权，最近一次用的是账号登录时先用账号授权；最近一次用第三方模型又没有官方凭据时，仍提示自定义端点 |
 | 没做 | 分不出会话属于哪个桌面版 |
 
 ## opencode（B30、B34）
