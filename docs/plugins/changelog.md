@@ -14,9 +14,9 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - 新接口 `fuyu-plugin/ui`：浮屿自己的按钮、列表行、开关、输入框、下拉框、分段选择、空状态和加载中，窗口代码直接用，和 React 一样共用一份、不进插件包，市场照收用它的插件。不用写进 `fuyu.experimental`，写了 `"ui/v1"` 的 `check` 提醒 `not-experimental`；`preview`、`shots` 和试用包会把组件和样式一起打进页面。见 [服务、接缝与插槽参考](services-and-slots.md)「九、界面组件」。
 - `build()` 的返回值多了 `sharedModules`：窗口代码用到的共享模块。
 - `fuyu-plugin/ui`：`Button` 多了 `ariaLabel`、`pressed`（开关式按钮），`TextInput` 多了 `ariaLabel`、`onCompositionStart`、`onCompositionEnd`，`onChange` 的第二个参数 `{ composing }` 说输入法还在不在选字；`Switch` 的长标签会折行。
-- 实验服务 `system-context/v1` 的 `sleep` 事件多了 `since`：睡前最后一次看到电脑醒着的时刻。
+- 新服务 `system-context/v1`（导出 `systemContextV1`）：`snapshot()` 读前台应用（只给程序名）、空闲、锁屏、电源、网络和显示器的当前状态，事件在它们变化和电脑醒来时发；醒来的 `sleep` 事件带 `since`，是睡前最后一次看到电脑醒着的时刻。不用写进 `fuyu.experimental`，市场照收。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - 新服务 `accounts/v1`（导出 `accountsV1`）：宿主代码用系统浏览器登录用户在某个网站的账号（授权码加 PKCE），凭据留在系统凭据里不交给插件，调接口用 `request()` 由浮屿带上授权发出去。用到的主机都写进 `fuyu.network`，`check` 在 `fuyu.network` 是空的时候提醒 `accounts-network`。它还没在真实服务上验证过，欢迎反馈。见 [服务、接缝与插槽参考](services-and-slots.md)「十、登录账号」。
-- `fuyu-plugin check` 遇到 `fuyu.experimental` 里写了已经不是实验接口的名字（如 `accounts/v1`、`ui/v1`、正式的插槽）时提醒 `not-experimental`，让你删掉：市场不收 `fuyu.experimental` 不为空的版本。
+- `fuyu-plugin check` 遇到 `fuyu.experimental` 里写了已经不是实验接口的名字（如 `accounts/v1`、`ui/v1`、`system-context/v1`、正式的插槽）时提醒 `not-experimental`，让你删掉：市场不收 `fuyu.experimental` 不为空的版本。
 
 ## 2.2.0
 
