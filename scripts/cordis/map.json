@@ -19,6 +19,8 @@
     "packages/plugin-base/test/settings-setup.test.mjs",
     "packages/plugin-base/test/services.test.mjs",
     "packages/plugin-base/test/protocol-rust.test.mjs",
+    "packages/plugin-base/test/activities.test.mjs",
+    "packages/plugin-base/test/mcp-tools.test.mjs",
     "packages/plugin-cli/src/app/",
     "packages/plugin-cli/test/mcp.test.mjs",
     "packages/plugin-cli/test/build-services.test.mjs",
@@ -59,8 +61,10 @@
     "packages/tauri-cordis/src/app/client.mjs": "scripts/cordis/app/plugin-base/client.mjs",
     "packages/tauri-cordis/src/app/client.d.mts": "scripts/cordis/app/plugin-base/client.d.mts",
     "packages/tauri-cordis/src/app/context.d.mts": "scripts/cordis/app/plugin-base/context.d.mts",
+    "packages/tauri-cordis/src/app/protocol.mjs": "scripts/cordis/app/plugin-base/protocol.mjs",
     "packages/cli/src/app/commands.mjs": "scripts/cordis/app/plugin-cli/commands.mjs",
-    "packages/review/src/app/data.mjs": "scripts/cordis/app/plugin-review/data.mjs"
+    "packages/review/src/app/data.mjs": "scripts/cordis/app/plugin-review/data.mjs",
+    "packages/review/src/app/services.mjs": "scripts/cordis/app/plugin-review/services.mjs"
   },
   "namesAllowedIn": ["/test/fixtures/"]
 }

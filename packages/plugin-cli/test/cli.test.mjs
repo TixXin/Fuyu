@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { CTX_MEMBERS } from "@fuyu/plugin-base/protocol";
 import { VERSION, build, check, dev, run } from "../src/index.mjs";
 import { REVIEW_FIXTURES, capture, copyFixture, editJson, tempDir, writeFiles } from "./helpers.mjs";
 
@@ -98,7 +99,7 @@ test("window code that imports fuyu-plugin/ui keeps it shared, and check asks fo
       if (list) editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = list));
     });
   const built = await build(usesUi(null));
-  assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"]);
+  assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"].sort());
   assert.match(readFileSync(join(built.outDir, "dist", "island.js"), "utf8"), /from "\/__shared\/ui\.js";/);
   const missing = await check(usesUi(null));
   assert.equal(missing.ok, false);
@@ -180,8 +181,8 @@ test("check validates service names in provides, replaces and inject while allow
       pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
-        required: ["clients", "commands", "config", "http", "island", "settings", "translator.engines", "someone.weather/v1"],
-        optional: ["reminders/v1", "clipboard.actions", "locale", "activities", "mcp"],
+        required: [...CTX_MEMBERS.filter((name) => name !== "windows"), "translator.engines", "someone.weather/v1"],
+        optional: ["reminders/v1", "clipboard.actions"],
       };
     });
   });
