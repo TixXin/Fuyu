@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::plan::PlanProvider;
 
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
-const ZAI_QUOTA_URL: &str = "https://api.z.ai/api/monitor/usage/quota/limit";
+pub(super) const ZAI_QUOTA_URL: &str = "https://api.z.ai/api/monitor/usage/quota/limit";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ConfigKey {

@@ -1086,12 +1086,12 @@
       "zh-CN": {
         "group": "",
         "title": "GLM",
-        "description": "每分钟最多一次直连 open.bigmodel.cn（z.ai 的 Key 查 api.z.ai）查询 GLM Coding Plan 的 5 小时、每周和 MCP 月度额度。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给智谱，不回到界面。"
+        "description": "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。"
       },
       "en": {
         "group": "",
         "title": "GLM",
-        "description": "Asks open.bigmodel.cn directly (api.z.ai for a z.ai key), at most once a minute, for the GLM Coding Plan's 5-hour, weekly and monthly MCP limits. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to Zhipu only and never back to the window."
+        "description": "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window."
       }
     },
     {

@@ -25,12 +25,16 @@ export function getHoverUsage(provider: HoverProviderId, refresh = false) {
   return invoke<HoverUsage>("get_hover_usage", { provider, refresh });
 }
 
-export function setPlanKey(provider: PlanProvider, key: string) {
-  return invoke<boolean>("set_plan_key", { provider, key });
+export type GlmPlatform = "bigmodel" | "zai";
+
+export type PlanKeyState = { saved: boolean; platform: GlmPlatform | null };
+
+export function setPlanKey(provider: PlanProvider, key: string, platform: GlmPlatform | null = null) {
+  return invoke<boolean>("set_plan_key", { provider, key, platform });
 }
 
-export function hasPlanKey(provider: PlanProvider) {
-  return invoke<boolean>("has_plan_key", { provider });
+export function getPlanKey(provider: PlanProvider) {
+  return invoke<PlanKeyState>("get_plan_key", { provider });
 }
 
 export function hasPlanConfigKey(provider: PlanProvider) {
