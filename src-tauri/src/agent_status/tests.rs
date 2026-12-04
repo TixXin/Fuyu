@@ -1850,6 +1850,53 @@ fn hooks_from_before_the_rename_count_as_outdated_and_are_replaced() {
 }
 
 #[test]
+fn codex_trust_records_inside_the_block_survive_check_and_repair() {
+    use super::codex_hooks::{build_codex_hook_block, install_codex_status_hooks, uninstall_codex_status_hooks};
+    use super::hooks_state::{codex_hooks_state, HookInstallState};
+
+    let dir = std::env::temp_dir().join(format!("fuyu-codex-trust-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    let running = dir.join("fuyu-agent-running.sh");
+    let status = dir.join("fuyu-agent-status.sh");
+    let end = "# END Fuyu Agent Status Hooks";
+    let key = |event: &str| format!("[hooks.state.\"{}:{event}\"]", config_path.display());
+    let trust = format!(
+        "[hooks.state]\n\n{}\ntrusted_hash = \"sha256:5c1d62\"\n\n{}\ntrusted_hash = \"sha256:36bf66\"\n\n",
+        key("permission_request:0:0"),
+        key("stop:0:0"),
+    );
+    let block = build_codex_hook_block(&running, &status, false);
+    let trusted = format!("model = \"gpt-5\"\n\n{}", block.replace(end, &format!("{trust}{end}")));
+    assert!(trusted.find("trusted_hash") < trusted.find(end));
+    assert_eq!(codex_hooks_state(Some(&trusted), &running, &status, Some(false)), HookInstallState::Current);
+    assert_eq!(
+        codex_hooks_state(Some(&trusted.replace('\n', "\r\n")), &running, &status, Some(false)),
+        HookInstallState::Current
+    );
+    let edited = trusted.replace("timeout = 5\n", "timeout = 6\n");
+    assert_eq!(codex_hooks_state(Some(&edited), &running, &status, Some(false)), HookInstallState::Outdated);
+
+    fs::write(&config_path, &edited).unwrap();
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    let repaired = fs::read_to_string(&config_path).unwrap();
+    assert_eq!(repaired, trusted);
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), trusted);
+
+    let outside = format!("{trust}model = \"gpt-5\"\n");
+    fs::write(&config_path, format!("{outside}\n{block}")).unwrap();
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    let installed = fs::read_to_string(&config_path).unwrap();
+    assert_eq!(installed.matches("trusted_hash").count(), 2, "{installed}");
+
+    fs::write(&config_path, &trusted).unwrap();
+    uninstall_codex_status_hooks(&config_path).unwrap();
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), "model = \"gpt-5\"\n");
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_rename_wins_over_the_agent_title_and_the_newest_one_counts() {
     use super::session_scan::pick_title;
     use super::sessions::parse_claude_tail;

@@ -18,6 +18,8 @@ For release users and source builds, use the in-app installer:
 4. Restart Codex and any VSCode terminal running Claude Code.
 5. For Codex, review and trust the new hooks when Codex prompts you, or use `/hooks`.
 
+   Codex keeps that trust as `[hooks.state."<config.toml path>:<event>:<i>:<j>"]` tables with a `trusted_hash` of each hook. It writes them into `config.toml` right after the last table of `hooks`, which puts them inside Fuyu's block, just before `# END Fuyu Agent Status Hooks` (checked on 2026-12-03 with codex-cli 0.173.0, trusting through its app server the way the desktop app does). Since then (B107, #1408) the up-to-date check leaves out the `hooks.state` tables, and Install/repair, including the automatic repair every 10 minutes, puts the ones found in the old block back into the new one before `# END`; removing the hooks removes them with the block. Before, a trusted install read as outdated and every repair deleted the trust, so Codex asked to trust the hooks again. The hash covers only the hook itself, so a kept record stays valid as long as the repair writes the same hook.
+
 The installer writes the hook scripts to the current user's app data directory:
 
 ```text

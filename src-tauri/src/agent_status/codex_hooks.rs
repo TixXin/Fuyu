@@ -16,8 +16,12 @@ pub(super) fn install_codex_status_hooks(
     async_session_start: bool,
 ) -> Result<(), String> {
     let content = fs::read_to_string(config_path).unwrap_or_default();
+    let trust = codex_hook_trust_in_block(&content);
     let content = remove_managed_codex_hook_block(&content);
-    let block = build_codex_hook_block(running_script_path, status_script_path, async_session_start);
+    let block = with_codex_hook_trust(
+        build_codex_hook_block(running_script_path, status_script_path, async_session_start),
+        &trust,
+    );
     let mut next_content = content.trim_end().to_string();
     if !next_content.is_empty() {
         next_content.push_str("\n\n");
@@ -119,6 +123,66 @@ timeout = {approval_timeout}
         approval_command = toml_basic_string(&approval_command),
         approval_timeout = APPROVAL_HOOK_TIMEOUT_SECONDS,
     )
+}
+
+fn is_codex_hook_trust_header(line: &str) -> bool {
+    let line = line.trim();
+    line == "[hooks.state]" || line.starts_with("[hooks.state.")
+}
+
+fn ends_codex_hook_trust(line: &str) -> bool {
+    let line = line.trim();
+    line.starts_with('[') || line == ISLAND_HOOK_BLOCK_BEGIN || line == ISLAND_HOOK_BLOCK_END
+}
+
+pub(super) fn without_codex_hook_trust(content: &str) -> String {
+    let mut kept = String::with_capacity(content.len());
+    let mut in_trust = false;
+    for line in content.split_inclusive('\n') {
+        if is_codex_hook_trust_header(line) {
+            in_trust = true;
+            continue;
+        }
+        if in_trust && !ends_codex_hook_trust(line) {
+            continue;
+        }
+        in_trust = false;
+        kept.push_str(line);
+    }
+    kept
+}
+
+pub(super) fn codex_hook_trust_in_block(content: &str) -> Vec<String> {
+    let Some(start) = content.find(ISLAND_HOOK_BLOCK_BEGIN) else {
+        return Vec::new();
+    };
+    let block = &content[start + ISLAND_HOOK_BLOCK_BEGIN.len()..];
+    let block = block.find(ISLAND_HOOK_BLOCK_END).map_or(block, |end| &block[..end]);
+    let mut tables: Vec<Vec<&str>> = Vec::new();
+    let mut in_trust = false;
+    for line in block.lines() {
+        if is_codex_hook_trust_header(line) {
+            in_trust = true;
+            tables.push(vec![line.trim_end()]);
+        } else if in_trust && !ends_codex_hook_trust(line) {
+            if let Some(table) = tables.last_mut() {
+                table.push(line.trim_end());
+            }
+        } else {
+            in_trust = false;
+        }
+    }
+    tables
+        .into_iter()
+        .map(|table| table.join("\n").trim_end().to_string())
+        .collect()
+}
+
+pub(super) fn with_codex_hook_trust(block: String, trust: &[String]) -> String {
+    match block.strip_suffix(ISLAND_HOOK_BLOCK_END) {
+        Some(head) if !trust.is_empty() => format!("{head}{}\n\n{ISLAND_HOOK_BLOCK_END}", trust.join("\n\n")),
+        _ => block,
+    }
 }
 
 pub(super) fn remove_managed_codex_hook_block(content: &str) -> String {
