@@ -125,8 +125,8 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 
 | 编号 | 什么情况 | 怎么修 |
 |---|---|---|
-| `service-missing` | 等的服务（`<scope>.<名字>/v1`）没有已装的插件提供；`diag` 和设置页会再查市场里有没有 | 装上提供它的插件；插件没有它也能跑就把它注入成 `{ required: false }` |
-| `app-service-missing` | 等的是浮屿自己的服务（名字里没有 `.`），这一版浮屿没有 | 升级浮屿；作者把 `engines.fuyu` 提到加入这项服务的那一版 |
+| `service-missing` | 等的服务（`<scope>.<名字>/v1`）没有已装的插件提供；`diag` 和设置页会再查市场里有没有 | 装上提供它的插件；插件没有它也能跑就两处都改成可选：代码的 `inject` 里写 `{ required: false }`，`package.json` 里挪进 `fuyu.inject.optional` |
+| `app-service-missing` | 等的是浮屿自己的服务（名字里没有 `.`），这一版浮屿没有 | 升级浮屿；作者把 `engines.fuyu` 提到加入这项服务的那一版，或像上一行一样两处都改成可选 |
 | `service-provider-off` / `-failed` / `-waiting` / `-not-running` | 有插件提供这项服务，但它停用了 / 没启动（附原因）/ 自己也在等 / 没在运行 | 先处理提供方，`diag <提供方>` 看它的原因 |
 | `service-not-provided` | 提供方在运行，却没提供（`provide` 出错，或插件页里这项服务被关了） | 看提供方的日志和服务开关 |
 | `required-plugin-missing` / `-off` / `-version` | `fuyu.requires` 里的插件没装 / 停用了 / 版本不对 | 安装、打开或更新那个插件 |
@@ -136,8 +136,8 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 | `import-failed`、`start-failed` | 代码没加载起来、`apply` 里抛了错 | 看 `logs` 里的完整堆栈 |
 | `config-invalid`、`config-ignored` | 配置不符合插件的 `Config`；保存的设置里有不合格式的值（这几项改用默认值） | 在插件设置里改正或重置 |
 | `permission-restricted`、`permission-denied` | 手动安装的插件受限运行、用了不能用的 `ctx.*`；插件进程拒绝了一次文件或程序访问 | 从市场安装或信任它；文件放在 `ctx.dataDir` 下 |
-| `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段 |
-| `service-conflict`、`service-name-not-allowed` | 服务已经由别的插件提供；服务名不在插件的 scope 下 | 停用其中一个；按 `<scope>.<名字>/v1` 命名，替换内置服务写进 `fuyu.replaces` |
+| `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段，再重新构建 |
+| `service-conflict`、`service-name-not-allowed` | 服务已经由别的插件提供；服务名不在插件的 scope 下 | 停用其中一个；按 `<scope>.<名字>/v1` 改名（`defineService()` 和 `fuyu.provides` 一起改），替换内置服务写进 `fuyu.replaces` |
 | `paused-errors` | 短时间内反复报错被暂停 | 修好后在详情页重启插件 |
 | `turned-off`、`dormant`、`safe-mode`、`bisect-off`、`optional-service-missing` | 说明，不是错：停用了、用到时才启动、安全模式或插件二分关了它、可选服务暂时没有 | 按需处理 |
 
