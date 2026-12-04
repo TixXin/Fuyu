@@ -11,8 +11,8 @@ export class Timers {
     this.clock = clock;
   }
 
-  timed(owner, callback) {
-    return this.usage ? this.usage.wrap(owner, callback) : callback;
+  timed(owner, callback, label) {
+    return this.usage ? this.usage.wrap(owner, callback, label) : callback;
   }
 
   install(ctx) {
@@ -35,7 +35,7 @@ export class Timers {
 
   setTimeout(ctx, callback, ms = 0, ...args) {
     const id = owner(ctx);
-    const run = this.timed(id, callback);
+    const run = this.timed(id, callback, "ctx.setTimeout()");
     const dispose = ctx.effect(() => {
       let done = false;
       const handle = this.clock.setTimeout(() => {
@@ -57,7 +57,7 @@ export class Timers {
 
   setInterval(ctx, callback, ms, ...args) {
     const id = owner(ctx);
-    const run = this.timed(id, callback);
+    const run = this.timed(id, callback, "ctx.setInterval()");
     return ctx.effect(() => {
       const handle = this.clock.setInterval(run, ms, ...args);
       this.track(id, 1);

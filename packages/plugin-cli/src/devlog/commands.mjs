@@ -3,9 +3,18 @@ import { readManifest, realPath } from "../build.mjs";
 import { DEV_DIR_ENV, defaultDataDir } from "../dev.mjs";
 import { formatRecord, isProblem, shownRecord } from "./format.mjs";
 import { isAlive, openInspector, readHostInfo } from "./inspect.mjs";
+import { throttlePerf } from "./perf.mjs";
 import { devLogFile, followDevLog, readDevLog } from "./read.mjs";
 
 export const QUIET_AFTER_MS = 10_000;
+export const SLOW_MS_LIMIT = 60_000;
+
+export function slowMsOption(value) {
+  if (value === undefined) return null;
+  const slowMs = Number(value);
+  if (!Number.isInteger(slowMs) || slowMs < 1 || slowMs > SLOW_MS_LIMIT) throw new Error(`--slow-ms takes a whole number of milliseconds from 1 to ${SLOW_MS_LIMIT}`);
+  return slowMs;
+}
 
 export function dataDirOf(values, io) {
   if (values["data-dir"]) return resolve(io.cwd, values["data-dir"]);
@@ -21,9 +30,10 @@ function printer(io) {
   };
 }
 
-export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS }) {
+export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS, perfWindowMs }) {
   const file = devLogFile(dataDir, id);
-  const print = printer(io);
+  const perf = throttlePerf(printer(io), { windowMs: perfWindowMs });
+  const print = (record) => perf.push(record);
   let heard = false;
   const host = readHostInfo(dataDir);
   if (Number.isInteger(host?.pid) && isAlive(host.pid)) {
@@ -47,6 +57,7 @@ export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS
     close: () => {
       clearTimeout(quiet);
       follower.close();
+      perf.close();
     },
   };
 }

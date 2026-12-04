@@ -200,7 +200,7 @@ export class PluginConfig {
 
   onChange(ctx, id, listener) {
     if (typeof listener !== "function") throw new TypeError("ctx.config.onChange needs a listener function");
-    const run = this.usage ? this.usage.wrap(id, listener) : listener;
+    const run = this.usage ? this.usage.wrap(id, listener, "ctx.config.onChange()") : listener;
     return ctx.effect(() => {
       let set = this.listeners.get(id);
       if (!set) this.listeners.set(id, (set = new Set()));

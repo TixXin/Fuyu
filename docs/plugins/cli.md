@@ -283,17 +283,18 @@ fuyu-plugin review <旧> <新> [--repo <文件夹>] [--path <文件夹>] [--old-
 ## dev
 
 ```bash
-fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean] [--inspect]
+fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean] [--inspect] [--slow-ms <毫秒>]
 ```
 
 开发时用：先构建（允许实验接口），再把构建产物登记进浮屿的插件列表 `plugins.yml`（标成 `source: dev`），然后盯着 `src/` 和清单，改了自动重新构建。正在运行的浮屿读到 `plugins.yml` 的变化就加载它，之后构建产物一变就重新加载。脚手架生成的项目里 `npm run dev` 就是它。
 
-登记之后，终端里接着打出浮屿那边这个插件的日志：宿主代码的 `console.*`、没接住的错误、状态变化（运行中、启动失败和原因、在等服务）、重新加载。`warn`、`error` 写到标准错误。10 秒没有任何日志会提示浮屿可能没在运行或版本太旧。怎么读见[调试插件](debugging.md#看日志)。
+登记之后，终端里接着打出浮屿那边这个插件的日志：宿主代码的 `console.*`、没接住的错误、状态变化（运行中、启动失败和原因、在等服务）、重新加载，以及每次加载用了多久（`start`）、卡住插件进程的回调（`slow`）和查不到是谁的卡顿（`lag`），同一个回调反复变慢时 5 秒合成一行。`warn`、`error` 写到标准错误。10 秒没有任何日志会提示浮屿可能没在运行或版本太旧。怎么读见[调试插件](debugging.md#看日志)。
 
 - `plugins.yml` 默认在 `~/.fuyu/plugins-v3/`；浮屿的家目录不在默认位置时，用 `--data-dir` 或环境变量 `FUYU_PLUGINS_V3_DIR` 指过去。
 - `--once`：构建、登记一次就退出，不盯改动。
 - `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。
 - `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
+- `--slow-ms <毫秒>`：插件的一次回调同步跑多久算慢，默认 50，可填 1 到 60000；写进 `plugins.yml` 里这个插件那一项（`slowMs`），下次不带就回到默认。见[找出慢在哪](debugging.md#找出慢在哪)。
 
 0.3.15 及更早的浮屿不会在重新构建后重新加载开发中的插件，也不写开发日志：改了代码要重启浮屿，终端里也看不到插件的日志。
 
@@ -329,7 +330,7 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--json` | 原样一行一个 JSON，给脚本用 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
-一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法。类型是 `DevLogRecord`。
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`、`perf`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法；`perf` 有 `type`、`ms`（毫秒）和 `text`（一句英文说明）：`startup` 另有 `importMs`、`waitMs`、`applyMs`，`slow` 另有 `label`（哪个回调，如 `ctx.on("clipboard/changed")`、`apply`）、`thresholdMs` 和 `where`（注册它的那一行），`lag` 另有 `suspects`（同一时刻慢了的别的回调：`plugin`、`label`、`ms`）。`logs` 不合并 `perf`，每条都打。类型是 `DevLogRecord`。
 
 ## diag
 

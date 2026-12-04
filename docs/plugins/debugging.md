@@ -9,6 +9,7 @@
 | 不开终端，在浮屿里看日志、重新加载 | 设置 → 插件，开发中的插件那一行的「日志」「重新加载」，见[在设置里看](#在设置里看) |
 | 插件一直 `waiting`、启动失败，想知道为什么、怎么修，谁依赖谁 | `npx fuyu-plugin diag`，或 设置 → 插件 → 详情的「诊断」，见[插件为什么没启动](#插件为什么没启动) |
 | 在宿主代码里打断点 | `npx fuyu-plugin dev --inspect`，见[打断点](#打断点) |
+| 插件启动慢、让浮屿一卡一卡的，想知道慢在哪 | `npm run dev` 终端里的 `start`、`slow`、`lag` 行，`dev --inspect` 后录 CPU profile、拍堆快照，见[找出慢在哪](#找出慢在哪) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
 | 用单独一份数据开发，不碰平时用的待办、剪贴板和设置 | 用 `FUYU_HOME` 另开一份浮屿，`dev --data-dir` 指过去，见[用单独一份数据开发](#用单独一份数据开发) |
@@ -51,6 +52,7 @@ dev @someone/fuyu-water -> build/package (registered in ~/.fuyu/plugins-v3/plugi
 | `error` 后跟堆栈 | 宿主代码里没接住的错误：事件回调、定时器、服务方法里抛出来的 |
 | `status` | 插件的状态：`running` 运行中，`failed: …` 启动失败和原因，`waiting for …` 在等别的插件提供服务，`disabled` 被关掉了 |
 | `reload` | 浮屿加载了新构建的版本 |
+| `start`、`slow`、`lag` | 加载用了多久、卡住插件进程的回调、查不到是谁的卡顿，见[找出慢在哪](#找出慢在哪) |
 
 窗口部分（岛上页面、收起条、设置页、插件窗口）的 `console.*`、没接住的错误和 Promise 拒绝、窗口代码没加载起来的原因也进同一份日志，前面用括号标出是哪个窗口：
 
@@ -170,6 +172,58 @@ npx fuyu-plugin dev --inspect
 - 调试口一直开到浮屿退出，而且整个插件进程（包括别的插件）都能被连上的调试器读写。调完退出浮屿再打开，调试口就关了。
 - 9229 被别的程序占了时打不开，浮屿的日志里会写原因；先关掉占着它的程序。
 - 每次重新加载，插件的代码换成新地址（`?fuyu-v=…`），之前打在旧文件里的断点要在新文件里再打一次。
+
+## 找出慢在哪
+
+所有插件的宿主部分跑在浮屿的同一个插件进程、同一个线程里：一个回调同步跑 200 毫秒，这 200 毫秒里别的插件、浮屿窗口发来的请求都得等，用户看到的就是岛和插件一起卡一下。`npm run dev` 的终端会把这几种情况打出来：
+
+```text
+21:04:12 start  started in 48.2 ms (import 31 ms, apply 17.2 ms)
+21:04:30 slow   ctx.on("clipboard/changed") at dist/host.js:41:9 blocked the plugin host for 212 ms (limit 50 ms)
+21:04:35 slow   ctx.on("clipboard/changed") blocked 3 more times in the last 5 s, up to 230 ms
+21:05:02 lag    event loop blocked 304.9 ms, not inside a timed callback (…): profile it with --inspect
+```
+
+| 一行开头 | 是什么 |
+|---|---|
+| `start` | 每次加载（包括改了代码后的重新加载）从开始导入到 `apply` 跑完用了多久：`import` 是读入模块并执行顶层代码，`waiting for services` 是等 `inject` 里的服务，`apply` 是 `apply` 或构造函数（`async` 的算到它返回的 Promise 完成） |
+| `slow` | 插件的一次回调同步跑超过 50 毫秒：写着是哪个回调（`apply`、`ctx.on("事件")`、`ctx.setTimeout()`、`ctx.setInterval()`、`command <命令>`、`ctx.config.onChange()` 这类）和注册它的那一行（构建产物 `dist/host.js` 里的行号、列号）。同一个回调 5 秒内又慢了，不再一行一行打，攒成一行「N more times … up to …」 |
+| `lag` | 插件进程卡住超过 100 毫秒，但不是哪个计时的回调造成的，见下面 |
+
+- 只算同步的部分：`await` 之前那一段。回调里 `await fetch(…)` 等网络不算慢，它不挡别人。
+- 默认 50 毫秒，`npm run dev -- --slow-ms 100` 调；它写进 `plugins.yml` 里这个插件那一项，下次不带就回到 50。`lag` 从 100 毫秒起报，`--slow-ms` 大于 100 时跟着它。
+- `slow` 和 `lag` 是 `warn`：写到标准错误、标黄，设置 → 插件 → 日志 里也有。`logs` 不合并，每条都打，`--json` 看全部字段（见[命令行](cli.md#logs)）。
+- 只有登记着开发中的插件（`npm run dev`）时浮屿才开这些计时，只给开发中的插件写；平时用的浮屿不多花开销。设置 → 插件 → 详情里的累计 CPU、`apply` 耗时、计时器和监听器个数是另一回事：所有插件都有，看的是总量。
+
+**`lag` 为什么归不到某个插件。** 浮屿能计时的是插件「被叫到」的那一下：`apply`、事件回调、`ctx.setTimeout` / `ctx.setInterval`、命令、设置变化这类。下面这些跑在计时之外，卡住了只量得出进程卡了多久，量不出是谁：
+
+- `await` 之后的代码、`.then()` 里的回调（Promise 接着跑的那一段）；
+- 直接用的全局 `setTimeout` / `setInterval`、Node 的流和事件（这也是要用 `ctx.setTimeout` 的原因之一）；
+- 加载模块、浮屿自己的工作、垃圾回收。
+
+这时 `lag` 写进每个开发中的插件的日志。同一时刻别的插件（比如从市场装的）有回调慢了，会列在 `slow at that moment:` 后面，那多半就是它；同一时刻自己的插件已经有一条 `slow` 能解释这次卡顿时，不再重复记 `lag`。要找到 `lag` 是哪段代码，录一份 CPU profile。
+
+### 录 CPU profile
+
+1. `npm run dev -- --inspect`，Chrome 打开 `chrome://inspect` 连上插件进程（同[打断点](#打断点)）。先在 Sources 里点「Deactivate breakpoints」把断点停用，免得录到一半停住。
+2. 打开 **Performance** 面板（旧版 Chrome 叫 **Profiler**），点录制，在浮屿里把卡的操作做一遍，停止。
+3. 看长条：火焰图里最宽的那段就是卡住的那次，点它看是哪个函数、哪个文件的哪一行；下面的 **Bottom-Up** 按自身耗时排，最上面的就是最花时间的函数。
+
+插件进程里混着所有插件和浮屿自己的代码（`plugin-base`、Node 内部），profile 里也全在。只看自己的：
+
+- 每个函数后面写着它来自哪个文件。开发中的插件的文件是 `…/build/package/dist/host.js?fuyu-v=…`，从市场装的插件是 `…/plugins-v3/packages/@作者/插件名/dist/host.js`。
+- **Bottom-Up** 或 **Call Tree** 的分组选「Group by URL」，自己那份 `dist/host.js` 一组就是自己插件花的时间；上面的过滤框输入插件文件夹名，只留匹配的行。
+- 想把别的插件排除干净，用[单独一份数据](#用单独一份数据开发)、里面只装自己的插件再录。
+
+### 看内存
+
+1. 连上插件进程后打开 **Memory** 面板，选「Heap snapshot」，拍一张。
+2. 在浮屿里把怀疑漏内存的操作反复做几遍（比如重新加载几次、开关几次窗口），再拍一张。
+3. 第二张的视图选「Comparison」和第一张比，按「# Delta」或「Size Delta」排，看哪类对象一直在涨；点开一个对象，下面的 **Retainers** 说明是谁拿着它不放。
+
+堆快照也是整个进程的：所有插件的对象混在一起，浮屿分不出一个对象属于哪个插件。上面的「Class filter」输入自己代码里的类名过滤，所以给要找的数据结构写成 `class`，比一堆字面量 `{}`（显示成 `Object`）好找；重新加载以后旧版本的类还在快照里，多半是有计时器、监听器或全局变量没在插件停下时清掉。
+
+调完退出浮屿再打开，调试口就关了。
 
 ## 调界面
 

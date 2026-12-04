@@ -15,7 +15,7 @@ function escapeYaml(text) {
   return JSON.stringify(String(text));
 }
 
-export function registerDevEntry(ymlFile, id, devOutDir, { disabled = false } = {}) {
+export function registerDevEntry(ymlFile, id, devOutDir, { disabled = false, slowMs = null } = {}) {
   mkdirSync(dirname(ymlFile), { recursive: true });
   const raw = existsSync(ymlFile) ? readFileSync(ymlFile, "utf8").replace(/\r\n/g, "\n") : "";
   const trimmed = raw.trim();
@@ -27,6 +27,7 @@ export function registerDevEntry(ymlFile, id, devOutDir, { disabled = false } = 
     `  source: dev`,
     `  path: ${escapeYaml(devOutDir)}`,
     ...(disabled ? ["  disabled: true"] : []),
+    ...(Number.isInteger(slowMs) ? [`  slowMs: ${slowMs}`] : []),
   ];
   const next = [...baseLines, ...entryLines].join("\n") + "\n";
   writeFileSync(ymlFile, next, "utf8");
@@ -55,7 +56,7 @@ export async function dev(dir, options = {}) {
     outDir: options.outDir,
   };
   let latest = await build(root, buildOpts);
-  registerDevEntry(ymlFile, latest.manifest.name, latest.outDir);
+  registerDevEntry(ymlFile, latest.manifest.name, latest.outDir, { slowMs: options.slowMs ?? null });
 
   if (options.once) {
     return {

@@ -8,7 +8,7 @@ import { check } from "./check.mjs";
 import { dev } from "./dev.mjs";
 import { DATA_COMMAND } from "./data/command.mjs";
 import { DIAG_COMMAND } from "./diag/command.mjs";
-import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
+import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog, slowMsOption } from "./devlog/commands.mjs";
 import { BuildError, issuePrinter } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
@@ -93,6 +93,7 @@ Commands:
     --data-dir <folder>  plugin host data directory containing plugins.yml
     --once               build and register once without watching
     --inspect            open the plugin host's Node inspector for breakpoints (127.0.0.1:9229)
+    --slow-ms <ms>       log plugin code that blocks Fuyu for longer than this (default 50)
     --clean              remove the dev entry from plugins.yml
 ${Object.values(APP_COMMANDS).flatMap((command) => command.help.map((line) => `${line}\n`)).join("")}  version, help
 
@@ -119,7 +120,7 @@ const OPTIONS = {
   },
   keygen: { key: { type: "string" } },
   sign: { key: { type: "string" }, out: { type: "string" }, commit: { type: "string" }, repository: { type: "string" } },
-  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" } },
+  dev: { ...BUILD, out: { type: "string" }, "data-dir": { type: "string" }, once: { type: "boolean" }, clean: { type: "boolean" }, inspect: { type: "boolean" }, "slow-ms": { type: "string" } },
   ...Object.fromEntries(Object.entries(APP_COMMANDS).map(([name, command]) => [name, command.options])),
 };
 const CONFIG_KEYS = ["shared", "hostExternal", "appModules", "packageDepth", "nodeTarget", "browserTarget"];
@@ -318,6 +319,7 @@ const commands = {
       ...buildOptions(values, io.cwd),
       outDir: values.out ? resolve(io.cwd, values.out) : undefined,
       dataDir,
+      slowMs: slowMsOption(values["slow-ms"]),
       once: Boolean(values.once),
       onRebuild: (res) => out.out(`rebuilt ${res.manifest.name} ${res.manifest.version}`),
       onError: (err) => out.error(err instanceof Error ? err.message : String(err)),

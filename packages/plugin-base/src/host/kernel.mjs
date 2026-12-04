@@ -24,6 +24,7 @@ import { diagnose } from "./diagnose.mjs";
 import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
+import { DevPerf } from "./perf.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
 import { RustBridge } from "./rust.mjs";
@@ -191,6 +192,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   }
   await ctx.use(Loader);
   trackImportErrors(ctx);
+  if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
   gate.install(ctx);
   activation.install(ctx);
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);

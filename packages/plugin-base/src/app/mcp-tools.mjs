@@ -95,7 +95,7 @@ export class PluginMcpTools {
     if (typeof handler !== "function") throw new TypeError(`ctx.mcp.tool(${name}) needs a handler function`);
     const plugin = pluginId(caller);
     if (typeof plugin !== "string" || plugin === "") throw new TypeError(`ctx.mcp.tool(${name}) needs the id of the calling plugin`);
-    const run = this.usage ? this.usage.wrap(plugin, handler) : handler;
+    const run = this.usage ? this.usage.wrap(plugin, handler, `ctx.mcp.tool(${name})`) : handler;
     return caller.effect(() => {
       let bucket = this.tools.get(plugin);
       if (!bucket) this.tools.set(plugin, (bucket = new Map()));

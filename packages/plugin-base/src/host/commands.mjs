@@ -94,7 +94,7 @@ export class Commands {
     }
     const entry = entryOf(ctx);
     const id = entry?.options?.id ?? pluginId(ctx);
-    const run = this.usage ? this.usage.wrap(id, handler) : handler;
+    const run = this.usage ? this.usage.wrap(id, handler, `command ${commandId}`) : handler;
     const declared = entry?.options?.[SOURCE]?.declared;
     const isUndeclared = Boolean(declared && !(declared.commands ?? []).includes(commandId));
     return ctx.effect(() => {

@@ -227,6 +227,7 @@ export interface DevOptions extends BuildOptions {
   once?: boolean;
   cleanOnly?: boolean;
   debounceMs?: number;
+  slowMs?: number | null;
   onRebuild?: (result: BuildResult) => void;
   onError?: (error: unknown) => void;
 }
@@ -242,7 +243,7 @@ export interface DevSession {
 
 export declare const DEV_DIR_ENV: "FUYU_PLUGINS_V3_DIR";
 export declare function defaultDataDir(home?: string): string;
-export declare function registerDevEntry(ymlFile: string, id: string, devOutDir: string): string;
+export declare function registerDevEntry(ymlFile: string, id: string, devOutDir: string, options?: { disabled?: boolean; slowMs?: number | null }): string;
 export declare function unregisterDevEntry(ymlFile: string, id: string): boolean;
 export declare function dev(dir: string, options?: DevOptions): Promise<DevSession>;
 
@@ -251,7 +252,10 @@ export type DevLogRecord =
   | { at: number; kind: "error"; level: "error"; source?: "error" | "rejection" | "load"; window?: string; text: string }
   | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
   | { at: number; kind: "reload"; level: "info" }
-  | { at: number; kind: "diagnosis"; level: "error" | "warn"; problems: DiagnosisProblem[] };
+  | { at: number; kind: "diagnosis"; level: "error" | "warn"; problems: DiagnosisProblem[] }
+  | { at: number; kind: "perf"; type: "startup"; level: "info"; ms: number; importMs: number; waitMs: number; applyMs: number; text: string }
+  | { at: number; kind: "perf"; type: "slow"; level: "warn"; label: string; ms: number; thresholdMs: number; where?: string; text: string }
+  | { at: number; kind: "perf"; type: "lag"; level: "warn"; ms: number; suspects: { plugin: string; label: string; ms: number }[]; text: string };
 
 export declare const DEV_LOG_DIR: "dev-logs";
 export declare const DEV_LOG_HOST: "host.json";
