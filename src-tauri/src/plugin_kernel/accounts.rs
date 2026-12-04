@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    future::Future,
     io::{BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
     sync::{
@@ -292,17 +293,27 @@ fn status(plugin: String, account: Option<String>) -> Result<SignInStatus, Serve
     Ok(status_of(&account, load(&SystemVault, &plugin, &account)?.as_ref()))
 }
 
-async fn usable(plugin: &str, account: &str) -> Result<Stored, ServeError> {
-    let stored = load(&SystemVault, plugin, account)?.ok_or_else(|| ServeError::new("signed-out", format!("accounts/v1: {account} is not signed in")))?;
-    if !needs_refresh(&stored, now_ms()) {
+pub(super) async fn usable<V, P, F>(vault: &V, plugin: &str, account: &str, now: u64, post: P) -> Result<Stored, ServeError>
+where
+    V: Vault,
+    P: FnOnce(String, String) -> F,
+    F: Future<Output = Result<Value, String>>,
+{
+    let stored = load(vault, plugin, account)?.ok_or_else(|| ServeError::new("signed-out", format!("accounts/v1: {account} is not signed in")))?;
+    if !needs_refresh(&stored, now) {
         return Ok(stored);
     }
     let refresh = stored.refresh_token.clone().ok_or_else(|| expired(account, "the access token ran out and the provider gave no way to renew it"))?;
     let body = form(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &stored.client_id)]);
-    let answer = post_form(&stored.exchange_url, body).await.map_err(|error| expired(account, &error))?;
-    let renewed = stored_from(&answer, now_ms(), &stored.exchange_url, &stored.client_id, Some(&stored), &stored.scopes).map_err(|error| expired(account, &error))?;
-    save(&SystemVault, plugin, account, &renewed)?;
+    let answer = post(stored.exchange_url.clone(), body).await.map_err(|error| expired(account, &error))?;
+    let renewed = stored_from(&answer, now, &stored.exchange_url, &stored.client_id, Some(&stored), &stored.scopes).map_err(|error| expired(account, &error))?;
+    save(vault, plugin, account, &renewed)?;
     Ok(renewed)
+}
+
+pub(super) fn forget(vault: &dyn Vault, plugin: &str, account: &str) -> Result<SignInStatus, ServeError> {
+    vault.delete(&vault_service(plugin), account).map_err(|why| ServeError::new("failed", format!("accounts/v1: the credential store failed: {why}")))?;
+    Ok(status_of(account, None))
 }
 
 pub(super) fn check_request(url: &str, method: &str) -> Result<reqwest::Method, ServeError> {
@@ -322,7 +333,7 @@ async fn request(plugin: String, account: Option<String>, url: String, method: O
     check_plugin(&plugin)?;
     let account = account_of(account)?;
     let method = check_request(&url, method.as_deref().unwrap_or("GET"))?;
-    let stored = usable(&plugin, &account).await?;
+    let stored = usable(&SystemVault, &plugin, &account, now_ms(), |url, body| async move { post_form(&url, body).await }).await?;
     let client = reqwest::Client::builder().timeout(Duration::from_secs(45)).build().map_err(|error| ServeError::new("failed", error.to_string()))?;
     let mut call = client.request(method, &url);
     for (name, value) in headers.unwrap_or_default() {
@@ -345,8 +356,7 @@ async fn request(plugin: String, account: Option<String>, url: String, method: O
 fn sign_out(plugin: String, account: Option<String>) -> Result<SignInStatus, ServeError> {
     check_plugin(&plugin)?;
     let account = account_of(account)?;
-    SystemVault.delete(&vault_service(&plugin), &account).map_err(|why| ServeError::new("failed", format!("accounts/v1: the credential store failed: {why}")))?;
-    Ok(status_of(&account, None))
+    forget(&SystemVault, &plugin, &account)
 }
 
 #[cfg(test)]
