@@ -3,7 +3,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use super::{app_from_path, changed, idle_of, wanted, woke};
+use super::{app_from_path, changed, idle_of, slept, wanted, woke};
 
 #[test]
 fn an_app_is_named_by_its_file_and_keeps_the_file_name_as_id() {
@@ -35,6 +35,13 @@ fn a_long_gap_between_two_ticks_means_the_computer_woke_up() {
     assert!(!woke(before, before + Duration::from_secs(3)));
     assert!(woke(before, before + Duration::from_secs(60)));
     assert!(!woke(before, before - Duration::from_secs(60)), "a clock set back is not a wake");
+}
+
+#[test]
+fn waking_up_says_when_the_computer_was_last_seen_awake() {
+    let before = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+    assert_eq!(slept(before, before + Duration::from_secs(60)), Some(serde_json::json!({ "asleep": false, "since": 1_000_000 })));
+    assert_eq!(slept(before, before + Duration::from_secs(3)), None);
 }
 
 #[test]
