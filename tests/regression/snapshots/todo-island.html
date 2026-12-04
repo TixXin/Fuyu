@@ -1352,6 +1352,128 @@
     </div>
     <div>
       <p class="caption">
+        重复的待办定在几点（C201）
+      </p>
+      <div class="frame" id="frame-time" style="--island-ink-rgb: 241, 240, 246">
+        <div>
+          <div style="height: 100%">
+            <section aria-label="任务清单" class="todo-island todo-island--today">
+              <div class="todo-island__header">
+                <div aria-label="待办页面" class="island-list-chips todo-island__tabs" role="tablist">
+                  <button aria-label="今天, 2 个未完成" aria-pressed="true" aria-selected="true" class="island-list-chip todo-island__tab" role="tab" type="button">
+                    今天
+                    <span class="todo-island__tab-count">
+                      2
+                    </span>
+                  </button>
+                  <button aria-pressed="false" aria-selected="false" class="island-list-chip todo-island__tab" role="tab" type="button">
+                    笔记
+                  </button>
+                  <button aria-pressed="false" aria-selected="false" class="island-list-chip todo-island__tab" role="tab" type="button">
+                    已安排
+                    <span class="todo-island__tab-count">
+                      1
+                    </span>
+                  </button>
+                  <button aria-pressed="false" aria-selected="false" class="island-list-chip todo-island__tab" role="tab" type="button">
+                    归档
+                  </button>
+                </div>
+                <span aria-label="今天完成 0/2" class="todo-island__progress">
+                  <span aria-hidden="true" class="todo-island__progress-track">
+                    <span style="transform: scaleX(0)"></span>
+                  </span>
+                  <span aria-hidden="true">
+                    今天完成 0/2
+                  </span>
+                </span>
+                <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="island-list-icon-button" title="更多操作" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+              </div>
+              <form class="island-list-search todo-island__composer">
+                <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                <input aria-label="Add a task, press Enter to save" placeholder="添加待办，回车保存" title="开头写 #项目名 加空格，就归到这个项目，例如「#论文 写引言」；没有的项目会新建" value="">
+                <button aria-expanded="false" aria-haspopup="menu" aria-label="新待办加到「临时」" class="todo-date-picker__button todo-island__project-pick" title="新待办加到「临时」" type="button">
+                  临时
+                </button>
+                <span class="todo-date-picker">
+                  <button aria-expanded="false" aria-haspopup="dialog" aria-label="选择日期: 今天" class="todo-date-picker__button" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      今天
+                    </span>
+                  </button>
+                </span>
+              </form>
+              <div aria-label="按项目筛选" class="todo-project-filter" role="group">
+                <button aria-pressed="true" class="todo-project-filter__chip" type="button">
+                  全部
+                </button>
+                <button aria-pressed="false" class="todo-project-filter__chip" type="button">
+                  临时
+                </button>
+                <button aria-label="新建项目" class="todo-project-filter__chip todo-project-filter__add" title="新建项目" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+              </div>
+              <div class="todo-list todo-island__list" role="list">
+                <div class="todo-island-row todo-island-row--reorderable" data-todo-id="r1" role="listitem">
+                  <button aria-label="拖动排序：09:00 晨会" class="todo-island-row__grip" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-grip-vertical" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                  <button aria-label="完成：09:00 晨会" aria-pressed="false" class="todo-island-row__check" type="button"></button>
+                  <span class="todo-island-row__text">
+                    <button class="todo-island-row__title todo-island-row__title--editable" type="button">
+                      09:00 晨会
+                    </button>
+                  </span>
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="「09:00 晨会」的优先级、颜色和重复" class="todo-tag-button todo-tag-button--set" title="「09:00 晨会」的优先级、颜色和重复" type="button">
+                    <span aria-hidden="true" class="todo-tag-marks">
+                      <svg aria-hidden="true" class="lucide lucide-repeat todo-tag-repeat" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                  </button>
+                  <span class="todo-island-row__actions">
+                    <button aria-label="开始：09:00 晨会" class="todo-island-row__action" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-play" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <button aria-label="删除：09:00 晨会" class="todo-island-row__action todo-island-row__action--delete" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
+                </div>
+                <div class="todo-island-row todo-island-row--reorderable" data-todo-id="r2" role="listitem">
+                  <button aria-label="拖动排序：背单词" class="todo-island-row__grip" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-grip-vertical" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                  <button aria-label="完成：背单词" aria-pressed="false" class="todo-island-row__check" type="button"></button>
+                  <span class="todo-island-row__text">
+                    <button class="todo-island-row__title todo-island-row__title--editable" type="button">
+                      背单词
+                    </button>
+                  </span>
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="「背单词」的优先级、颜色和重复" class="todo-tag-button todo-tag-button--set" title="「背单词」的优先级、颜色和重复" type="button">
+                    <span aria-hidden="true" class="todo-tag-marks">
+                      <svg aria-hidden="true" class="lucide lucide-repeat todo-tag-repeat" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                  </button>
+                  <span class="todo-island-row__actions">
+                    <button aria-label="开始：背单词" class="todo-island-row__action" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-play" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <button aria-label="删除：背单词" class="todo-island-row__action todo-island-row__action--delete" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="caption">
         优先级和颜色：浅色岛
       </p>
       <div class="frame frame--light" id="frame-tags-light" style="--island-ink-rgb: 28, 27, 31">

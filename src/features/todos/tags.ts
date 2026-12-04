@@ -1,3 +1,4 @@
+import { withLeadingTodoTime } from "./leadingTime.ts";
 import { readRecurrence } from "./recurrence.ts";
 import { isDateString } from "./schedule.ts";
 import type { TodoColor, TodoPriority, TodoRecurrence } from "./types.ts";
@@ -10,6 +11,7 @@ export type TodoTags = {
   color?: TodoColor;
   recurrence?: TodoRecurrence;
   deadline?: string;
+  time?: string;
 };
 
 export function readPriority(value: unknown): TodoPriority | undefined {
@@ -37,8 +39,11 @@ export function readTags(value: { priority?: unknown; color?: unknown; recurrenc
   };
 }
 
-export function withTags<T extends TodoTags>(todo: T, tags: TodoTags): T {
-  const next = { ...todo, ...tags };
+export function withTags<T extends TodoTags & { title: string }>(todo: T, tags: TodoTags): T {
+  const { time, ...rest } = tags;
+  const next = { ...todo, ...rest };
+  delete next.time;
+  if ("time" in tags) next.title = withLeadingTodoTime(todo.title, time);
   if (!readPriority(next.priority)) delete next.priority;
   if (!readColor(next.color)) delete next.color;
   const recurrence = readRecurrence(next.recurrence);

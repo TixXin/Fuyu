@@ -53,6 +53,11 @@ export type TodoIslandText = {
     deadline: string;
     changeDeadline: (date: string) => string;
     clearDeadline: string;
+    time: string;
+    changeTime: (time: string) => string;
+    clearTime: string;
+    customTime: string;
+    setTime: string;
     dueToday: string;
     dueTomorrow: string;
     dueOn: (dateText: string) => string;
@@ -138,6 +143,11 @@ export const zhCN: TodoIslandText = {
     deadline: "截止日…",
     changeDeadline: (date) => `更改截止日（${date}）`,
     clearDeadline: "清除截止日",
+    time: "定在几点…",
+    changeTime: (time) => `改时间（${time}）`,
+    clearTime: "清除时间",
+    customTime: "自定义时间",
+    setTime: "设定",
     dueToday: "今天截止",
     dueTomorrow: "明天截止",
     dueOn: (dateText) => `${dateText}截止`,
@@ -221,6 +231,11 @@ export const en: TodoIslandText = {
     deadline: "Deadline…",
     changeDeadline: (date) => `Change deadline (${date})`,
     clearDeadline: "Clear deadline",
+    time: "Set a time…",
+    changeTime: (time) => `Change time (${time})`,
+    clearTime: "Clear time",
+    customTime: "Custom time",
+    setTime: "Set",
     dueToday: "Due today",
     dueTomorrow: "Due tomorrow",
     dueOn: (dateText) => `Due ${dateText}`,

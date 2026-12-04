@@ -1,0 +1,88 @@
+.todo-time-panel {
+  display: grid;
+  gap: 6px;
+}
+
+.todo-time-panel__quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.todo-date-calendar .todo-time-panel__chip {
+  height: 26px;
+  color: rgba(var(--cal-ink), 0.86);
+  background: rgba(var(--cal-ink), 0.06);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-date-calendar .todo-time-panel__chip:hover {
+  color: rgba(var(--cal-ink), 0.96);
+  background: rgba(var(--cal-ink), 0.12);
+}
+
+.todo-date-calendar .todo-time-panel__chip[aria-pressed="true"] {
+  color: var(--color-on-accent);
+  background: var(--cal-accent);
+}
+
+.todo-time-panel__custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(var(--cal-ink), 0.1);
+}
+
+.todo-time-panel__custom input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  color: inherit;
+  background: rgba(var(--cal-ink), 0.06);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+.island-light .todo-time-panel__custom input {
+  color-scheme: light;
+}
+
+.todo-time-panel__custom input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.todo-time-panel__custom input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--cal-accent) 80%, transparent);
+  outline-offset: -2px;
+}
+
+.todo-date-calendar .todo-time-panel__set {
+  flex: none;
+  max-width: 50%;
+  height: 26px;
+  padding: 0 10px;
+  overflow: hidden;
+  color: var(--color-on-accent);
+  background: var(--cal-accent);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-date-calendar .todo-time-panel__set:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
