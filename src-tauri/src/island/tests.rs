@@ -573,6 +573,16 @@ fn shortcut_focus_survives_hover_release_and_restores_on_collapse() {
 }
 
 #[test]
+fn foreground_goes_back_only_to_a_visible_window_that_is_not_minimized() {
+    use super::focus_slots::hands_foreground_back;
+
+    assert!(hands_foreground_back(true, true, false));
+    assert!(!hands_foreground_back(true, true, true));
+    assert!(!hands_foreground_back(true, false, false));
+    assert!(!hands_foreground_back(false, true, false));
+}
+
+#[test]
 fn dimmed_passthrough_ignores_island_clicks_only_while_collapsed_and_untucked() {
     let mut current = state(IslandMode::Collapsed, 1.0, DEFAULT_EXPANDED_ISLAND_HEIGHT);
     assert!(!current.dimmed_passthrough());

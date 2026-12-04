@@ -5,6 +5,11 @@ pub(super) struct FocusSlots {
     expanded: AtomicIsize,
 }
 
+#[cfg(any(windows, test))]
+pub(super) fn hands_foreground_back(island_in_front: bool, previous_visible: bool, previous_minimized: bool) -> bool {
+    island_in_front && previous_visible && !previous_minimized
+}
+
 impl FocusSlots {
     pub(super) const fn new() -> Self {
         Self {
