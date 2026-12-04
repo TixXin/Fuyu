@@ -321,7 +321,7 @@ AI 改完插件代码，要自己知道插件跑起来没有、报了什么错�
 | `data` | 数据文件夹里的文件、存的设置、密钥的名字 | `fuyu-plugin data --json` |
 | `reset_data` | 清掉数据和设置，插件从头跑；必须传 `confirm: true`，工具说明要 AI 只在你要求时用 | `fuyu-plugin data --reset` |
 
-浮屿要开着。第一次 `reload` 会把插件登记进浮屿，之后 AI 每改一次代码调一次 `reload` 就行，`npm run dev` 开不开都可以。浮屿没开时，要浮屿的工具直接回「浮屿没在运行」和该怎么做；`logs`、`data` 照样读得到上次留下的。
+浮屿要开着。第一次 `reload` 会把插件登记进浮屿，之后 AI 每改一次代码调一次 `reload` 就行，`npm run dev` 开不开都可以。浮屿没开时，要浮屿的工具直接回「浮屿没在运行」和该怎么做；`logs`、`data` 照样读得到上次留下的。对应的命令退出码是 1 的情况（`call` 失败、`emit` / `trigger` 没有监听收到、`reload` 后插件没在运行、`diag` 有 `error` 级的原因），工具结果都标 `isError`，内容照样是完整的答复。
 
 **Claude Code**：在插件文件夹里跑一次，写进项目的 `.mcp.json`（提交后一起开发的人也有）：
 

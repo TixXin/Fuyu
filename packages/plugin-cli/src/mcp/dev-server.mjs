@@ -172,6 +172,19 @@ async function resetData(args, target) {
 
 const HANDLERS = { reload, logs, diag, shots, call, emit, trigger, data, reset_data: resetData };
 
+const FAILED = {
+  reload: (result) => typeof result.state === "string" && result.state !== "running",
+  diag: (result) => Array.isArray(result.problems) && result.problems.some((problem) => problem.level === "error"),
+  call: (result) => result.ok === false,
+  emit: (result) => result.delivered === 0,
+  trigger: (result) => result.delivered === 0,
+};
+
+async function answerOf(name, args, target) {
+  const result = await callDevTool(name, args, target);
+  return result && FAILED[name]?.(result) ? toolResult([textOf(result)], { isError: true }) : result;
+}
+
 export function callDevTool(name, args, target) {
   if (!Object.hasOwn(HANDLERS, name)) throw badParams(`Unknown tool: ${name}`);
   return HANDLERS[name](args ?? {}, target);
@@ -188,7 +201,7 @@ function instructions(target) {
 
 export function devMcpServer({ dir, dataDir, alive, fetchImpl, env = process.env }) {
   const target = { dir: resolve(dir), dataDir, alive, fetchImpl, env };
-  return mcpServer({ name: "fuyu-plugin-dev", version: "1", tools: DEV_TOOLS, call: (name, args) => callDevTool(name, args, target), instructions: () => instructions(target) });
+  return mcpServer({ name: "fuyu-plugin-dev", version: "1", tools: DEV_TOOLS, call: (name, args) => answerOf(name, args, target), instructions: () => instructions(target) });
 }
 
 export function runDevMcp({ dir, dataDir, input = process.stdin, output = process.stdout, alive, fetchImpl, env }) {

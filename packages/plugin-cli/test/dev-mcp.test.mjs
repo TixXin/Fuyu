@@ -260,24 +260,29 @@ describe("with a running Fuyu", () => {
       return answer.json?.state === "running" && answer;
     });
     assert.ok(report, "diag reached running");
+    assert.equal(report.isError, false, report.text);
     assert.equal(report.json.id, ID);
     assert.equal(report.json.appVersion, "0.6.0");
     assert.ok(Array.isArray(report.json.problems) && Array.isArray(report.json.uses));
   });
 
   test("call answers as the plugin, emit and trigger reach only its listeners, and trigger lists what it listens to", async () => {
-    assert.deepEqual((await call("call", { service: "ann.weather/v1", method: "now", params: { city: "Lhasa" } })).json.result, { temp: 21, city: "Lhasa", caller: ID });
-    const failed = (await call("call", { service: "ann.weather/v1", method: "fail" })).json;
-    assert.deepEqual([failed.ok, failed.error.code], [false, "not-found"]);
+    const answered = await call("call", { service: "ann.weather/v1", method: "now", params: { city: "Lhasa" } });
+    assert.deepEqual([answered.isError, answered.json.result], [false, { temp: 21, city: "Lhasa", caller: ID }]);
+    const failed = await call("call", { service: "ann.weather/v1", method: "fail" });
+    assert.deepEqual([failed.isError, failed.json.ok, failed.json.error.code], [true, false, "not-found"], "a failed call is a tool error, as fuyu-plugin call exits 1");
 
     const since = Date.now();
-    assert.equal((await call("emit", { service: "ann.weather/v1", event: "changed", data: { temp: 30 } })).json.delivered, 1);
-    const unheard = (await call("emit", { service: "todos/v1", event: "changed" })).json;
-    assert.equal(unheard.delivered, 0);
-    assert.match(unheard.note, /does not listen to todos\/v1 changed/);
+    const sent = await call("emit", { service: "ann.weather/v1", event: "changed", data: { temp: 30 } });
+    assert.deepEqual([sent.isError, sent.json.delivered], [false, 1]);
+    const unheard = await call("emit", { service: "todos/v1", event: "changed" });
+    assert.deepEqual([unheard.isError, unheard.json.delivered], [true, 0]);
+    assert.match(unheard.json.note, /does not listen to todos\/v1 changed/);
+    const unheardScenario = await call("trigger", { scenario: "lock" });
+    assert.deepEqual([unheardScenario.isError, unheardScenario.json.delivered], [true, 0]);
 
-    const due = (await call("trigger", { scenario: "timer-due", set: { "timer.durationMs": 5000 } })).json;
-    assert.deepEqual([due.delivered, due.data.timer.durationMs], [1, 5000]);
+    const due = await call("trigger", { scenario: "timer-due", set: { "timer.durationMs": 5000 } });
+    assert.deepEqual([due.isError, due.json.delivered, due.json.data.timer.durationMs], [false, 1, 5000]);
     const heard = (await call("logs", { kinds: ["log"], since })).json.lines;
     assert.ok(heard.some((line) => /weather \{"temp":30\}$/.test(line)) && heard.some((line) => /due 5000$/.test(line)), heard.join("\n"));
 
@@ -291,10 +296,12 @@ describe("with a running Fuyu", () => {
     const file = join(dir, "src", "host.ts");
     writeFileSync(file, HOST.replace('console.log("started", greeting("mcp", 0));', 'throw new Error("boom at start " + greeting("mcp", 0));'));
     const failed = await call("reload");
-    assert.equal(failed.json.state, "failed", failed.text);
+    assert.deepEqual([failed.isError, failed.json.state], [true, "failed"], failed.text);
     assert.ok(failed.json.lines.some((line) => /boom at start/.test(line)), failed.text);
     assert.ok(failed.json.problems.length > 0, failed.text);
     for (const problem of failed.json.problems) assert.deepEqual([typeof problem.message, typeof problem.fix, problem.docs], ["string", "string", DIAGNOSIS_DOCS]);
+    const diagnosed = await call("diag");
+    assert.deepEqual([diagnosed.isError, diagnosed.json.state], [true, "failed"], diagnosed.text);
 
     writeFileSync(file, HOST);
     assert.equal((await call("reload")).json.state, "running");
