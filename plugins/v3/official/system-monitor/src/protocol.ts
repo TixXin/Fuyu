@@ -90,6 +90,7 @@ export interface MonitorConfig {
   barMemory: boolean;
   barCpuTemperature: boolean;
   barGpuTemperature: boolean;
+  barNetwork: boolean;
   backgroundHistory: boolean;
   layout: Layout;
   locale: Locale;
@@ -141,6 +142,7 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   barMemory: true,
   barCpuTemperature: false,
   barGpuTemperature: false,
+  barNetwork: false,
   backgroundHistory: false,
   layout: "auto",
   locale: "zh-CN",

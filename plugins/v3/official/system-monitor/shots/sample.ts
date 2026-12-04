@@ -30,6 +30,7 @@ const state = {
     barMemory: true,
     barCpuTemperature: false,
     barGpuTemperature: false,
+    barNetwork: true,
     backgroundHistory: false,
     layout: "auto",
     locale: "zh-CN",

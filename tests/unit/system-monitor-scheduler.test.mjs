@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG } from "../../plugins/v3/official/system-monitor/src/protocol.ts";
+import { barCells } from "../../plugins/v3/official/system-monitor/src/ui/barCells.ts";
 import { Scheduler } from "../../plugins/v3/official/system-monitor/src/host/scheduler.ts";
 import { createMacSource, MAC_COMMANDS } from "../../plugins/v3/official/system-monitor/src/host/mac/source.ts";
 import { PowerShellHelper, HELPER_FILE } from "../../plugins/v3/official/system-monitor/src/host/win/helper.ts";
@@ -329,4 +330,38 @@ test("macOS: the page reads memory, network, battery, programs and GPU; CPU temp
   assert.equal(exec.runs.filter((run) => run.startsWith("/bin/ps")).length, 1, "programs are read every 3 s, not every second");
   await source.openTaskManager();
   assert.deepEqual(exec.launches, ["/usr/bin/open -b com.apple.ActivityMonitor"]);
+});
+
+test("Windows: the bar's network speed reads at the bar interval, and turning it off stops reading", async () => {
+  const bar = { barCpu: false, barMemory: false, barNetwork: true };
+  const { exec, scheduler, live, step, clock } = setup("windows", bar);
+  let received = 0;
+  exec.answer = (kind) => (kind === "net" ? { received: (received += 2 * 1024 ** 2), sent: 0 } : WINDOWS_ANSWERS[kind]?.());
+  assert.deepEqual(live(), [DEFAULT_CONFIG.intervalMs]);
+  await step(2000);
+  assert.equal(scheduler.sample.network.status, "pending");
+  await step(2000);
+  assert.deepEqual(scheduler.sample.network.value, { downBytesPerSec: 1024 ** 2, upBytesPerSec: 0 });
+  const view = () => ({ config: { ...DEFAULT_CONFIG, ...bar }, features: scheduler.features, sample: scheduler.sample });
+  assert.deepEqual(barCells(view(), "en").map((cell) => cell.value), ["↓1.0M ↑0B"]);
+
+  scheduler.watch("page", true);
+  await step(1000);
+  scheduler.watch("page", false);
+  await step(2000);
+  assert.equal(scheduler.sample.network.status, "ok", "closing the page keeps the baseline for the bar");
+
+  scheduler.setConfig({ ...DEFAULT_CONFIG, ...bar, barNetwork: false });
+  const asked = exec.children[0].lines.length;
+  for (let i = 0; i < 3; i += 1) await step(5000);
+  assert.equal(exec.children[0].lines.length, asked);
+  assert.equal(scheduler.sample.network.status, "pending");
+  clock.advance(61_000);
+  assert.equal(exec.children[0].killed, true, "the helper quits once nothing needs it");
+});
+
+test("Windows: the network cell reads nothing while the whole bar is hidden", async () => {
+  const { exec, step } = setup("windows", { showOnBar: false, barNetwork: true });
+  for (let i = 0; i < 3; i += 1) await step(5000);
+  assert.equal(exec.children.length, 0);
 });
