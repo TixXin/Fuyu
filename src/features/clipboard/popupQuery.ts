@@ -1,6 +1,7 @@
 import type { ClipboardHistoryItem } from "./api";
 import { matchesClipboardQuery } from "./clipboardSearch.ts";
 import { contentKind } from "./contentKind.ts";
+import { showsImage } from "./fileEntry.ts";
 import { isPinyinLoaded, loadedPinyin, loadPinyin, type PinyinOf } from "../../lib/pinyin/pinyin.ts";
 
 export type PopupQuery = { words: string[]; rules: QueryRule[] };
@@ -75,7 +76,7 @@ function ruleMatches(item: ClipboardHistoryItem, rule: QueryRule, now: number): 
     case "week":
       return item.copiedAt >= startOfDay(now) - 6 * DAY_MS;
     case "img":
-      return item.kind === "image";
+      return showsImage(item);
     case "file":
       return item.kind === "files";
     case "fav":

@@ -9,6 +9,9 @@ const ITEMS = [
   item("b", { favorite: true, tags: ["设置"] }),
   item("c", { kind: "image", preview: "770 x 148 image" }),
   item("d", { kind: "files", files: ["C:\a.md"], tags: ["x", "y"] }),
+  item("e", { kind: "files", files: ["C:\\WeChat\\pic.jpg"], fileImage: { width: 4, height: 3, byteSize: 9, thumbnailDataUrl: "data:," } }),
+  item("f", { kind: "files", files: ["C:\\a.png", "C:\\b.png"], fileImage: { width: 4, height: 3, byteSize: 9, thumbnailDataUrl: "data:," } }),
+  item("g", { kind: "files", files: ["C:\\gone.png"] }),
 ];
 
 test("the most used tags come first, at most three", () => {
@@ -28,10 +31,11 @@ test("Tab goes through the chips and wraps round; Shift+Tab goes back", () => {
 
 test("each chip keeps its kind of entry, and the search narrows it", () => {
   const ids = (filter, needle = "") => filterPopupItems(ITEMS, filter, parsePopupQuery(needle)).map((entry) => entry.id).join();
-  assert.equal(ids("all"), "a,b,c,d");
+  assert.equal(ids("all"), "a,b,c,d,e,f,g");
   assert.equal(ids("favorites"), "b");
-  assert.equal(ids("images"), "c");
-  assert.equal(ids("files"), "d");
+  assert.equal(ids("images"), "c,e");
+  assert.equal(ids("files"), "d,e,f,g");
+  assert.equal(ids("all", "/img"), "c,e");
   assert.equal(ids("#设置"), "a,b");
   assert.equal(ids("#x", "d"), "d");
 });

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ClipboardHistoryItem } from "./api";
 import { loadPinyin, matchesPopupQuery, parsePopupQuery } from "./popupQuery";
+import { showsImage } from "./fileEntry";
 import { MOTION_EASE } from "../../lib/theme/motionTokens";
 
 export type ClipboardView = "all" | "favorites" | "images" | "files";
@@ -13,7 +14,7 @@ export function topTags(items: ClipboardHistoryItem[], limit = 3): string[] {
 
 function inView(item: ClipboardHistoryItem, view: ClipboardView) {
   if (view === "favorites") return Boolean(item.favorite);
-  if (view === "images") return item.kind === "image";
+  if (view === "images") return showsImage(item);
   if (view === "files") return item.kind === "files";
   return true;
 }

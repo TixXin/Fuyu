@@ -1,5 +1,6 @@
 pub(crate) mod actions;
 mod background;
+mod bitmap;
 mod capture_pause;
 mod clipboard_io;
 mod command_text;
