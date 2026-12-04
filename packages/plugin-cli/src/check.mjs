@@ -1,6 +1,5 @@
 import { resolve } from "node:path";
 import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
-import * as kernelServices from "@fuyu/plugin-base/services";
 import { review } from "@fuyu/plugin-review";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
@@ -9,13 +8,9 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
+const GRADUATED_SERVICES = Object.freeze(["accounts/v1"]);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES), "windows/v1"]);
-const STABLE_NAMES = new Set(
-  [
-    ...Object.values(kernelServices).flatMap((value) => (value && typeof value === "object" && typeof value.name === "string" && SERVICE_NAME.test(value.name) ? [value.name] : [])),
-    ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true),
-  ].filter((name) => !STILL_EXPERIMENTAL.has(name)),
-);
+const STABLE_NAMES = new Set([...GRADUATED_SERVICES, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
