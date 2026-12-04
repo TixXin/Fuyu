@@ -94,6 +94,38 @@ export function apply(ctx) {
   assert.equal(existsSync(devLogFile(data, "@ann/heavy")), false, "an installed plugin's slow apply is not written anywhere");
 });
 
+test("a development plugin rebuilt while it waits for a service reports the new build's startup, not the old wait", async () => {
+  const withInject = (inject) => {
+    const pkg = JSON.parse(manifest("@ann/patient"));
+    if (inject) pkg.fuyu.inject = { required: [inject] };
+    return JSON.stringify(pkg);
+  };
+  const host = (inject) => `${inject ? `export const inject = ["${inject}"];\n` : ""}export const name = "patient";\nexport function apply() {}\n`;
+  const made = workspace({
+    "data/plugins.yml": `- id: "@ann/patient"\n  source: dev\n  path: ../patient\n`,
+    "patient/package.json": withInject("ann.absent/v1"),
+    "patient/dist/host.js": host("ann.absent/v1"),
+  });
+  cleanup.push(made.remove);
+  const data = join(made.dir, "data");
+  const started = await startHost({ dir: data, watch: true });
+  cleanup.push(() => started.stop());
+  await started.settle();
+  const records = () => readFileSync(devLogFile(data, "@ann/patient"), "utf8").replace(/\r\n/g, "\n").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  assert.ok(await until(() => existsSync(devLogFile(data, "@ann/patient")) && records().some((record) => record.kind === "status" && record.state === "waiting")));
+  const waitedFrom = performance.now();
+  assert.ok(await until(() => performance.now() - waitedFrom >= 500));
+
+  const startup = () => records().find((record) => record.kind === "perf" && record.type === "startup");
+  for (let round = 0; round < 16 && !startup(); round += 1) {
+    made.write({ "patient/dist/host.js": host(null), "patient/package.json": withInject(null) });
+    await until(() => Boolean(startup()), 500);
+  }
+  const record = startup();
+  assert.ok(record, "the rebuilt plugin logged its startup");
+  assert.ok(record.waitMs < 500, `the 500 ms the old build waited is not counted: ${JSON.stringify(record)}`);
+});
+
 function harness(entries) {
   const written = [];
   const histograms = [];

@@ -125,8 +125,8 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 
 | 编号 | 什么情况 | 怎么修 |
 |---|---|---|
-| `service-missing` | 等的服务（`<scope>.<名字>/v1`）没有已装的插件提供；`diag` 和设置页会再查市场里有没有 | 装上提供它的插件；插件没有它也能跑就把它注入成 `{ required: false }` |
-| `app-service-missing` | 等的是浮屿自己的服务（名字里没有 `.`），这一版浮屿没有 | 升级浮屿；作者把 `engines.fuyu` 提到加入这项服务的那一版 |
+| `service-missing` | 等的服务（`<scope>.<名字>/v1`）没有已装的插件提供；`diag` 和设置页会再查市场里有没有 | 装上提供它的插件；插件没有它也能跑就两处都改成可选：代码的 `inject` 里写 `{ required: false }`，`package.json` 里挪进 `fuyu.inject.optional` |
+| `app-service-missing` | 等的是浮屿自己的服务（名字里没有 `.`），这一版浮屿没有 | 升级浮屿；作者把 `engines.fuyu` 提到加入这项服务的那一版，或像上一行一样两处都改成可选 |
 | `service-provider-off` / `-failed` / `-waiting` / `-not-running` | 有插件提供这项服务，但它停用了 / 没启动（附原因）/ 自己也在等 / 没在运行 | 先处理提供方，`diag <提供方>` 看它的原因 |
 | `service-not-provided` | 提供方在运行，却没提供（`provide` 出错，或插件页里这项服务被关了） | 看提供方的日志和服务开关 |
 | `required-plugin-missing` / `-off` / `-version` | `fuyu.requires` 里的插件没装 / 停用了 / 版本不对 | 安装、打开或更新那个插件 |
@@ -136,8 +136,8 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 | `import-failed`、`start-failed` | 代码没加载起来、`apply` 里抛了错 | 看 `logs` 里的完整堆栈 |
 | `config-invalid`、`config-ignored` | 配置不符合插件的 `Config`；保存的设置里有不合格式的值（这几项改用默认值） | 在插件设置里改正或重置 |
 | `permission-restricted`、`permission-denied` | 手动安装的插件受限运行、用了不能用的 `ctx.*`；插件进程拒绝了一次文件或程序访问 | 从市场安装或信任它；文件放在 `ctx.dataDir` 下 |
-| `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段 |
-| `service-conflict`、`service-name-not-allowed` | 服务已经由别的插件提供；服务名不在插件的 scope 下 | 停用其中一个；按 `<scope>.<名字>/v1` 命名，替换内置服务写进 `fuyu.replaces` |
+| `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段，再重新构建 |
+| `service-conflict`、`service-name-not-allowed` | 服务已经由别的插件提供；服务名不在插件的 scope 下 | 停用其中一个；按 `<scope>.<名字>/v1` 改名（`defineService()` 和 `fuyu.provides` 一起改），替换内置服务写进 `fuyu.replaces` |
 | `paused-errors` | 短时间内反复报错被暂停 | 修好后在详情页重启插件 |
 | `turned-off`、`dormant`、`safe-mode`、`bisect-off`、`optional-service-missing` | 说明，不是错：停用了、用到时才启动、安全模式或插件二分关了它、可选服务暂时没有 | 按需处理 |
 
@@ -155,7 +155,7 @@ npx fuyu-plugin dev --inspect
 
 它让正在运行的插件进程打开 Node 的调试口 `127.0.0.1:9229`，然后照常盯着源码。接着用下面任一种连上去：
 
-- **Chrome 或 Edge**：地址栏打开 `chrome://inspect`（Edge 是 `edge://inspect`），「Remote Target」下面出现浮屿的插件进程，点 `inspect`。在 Sources 里按 Ctrl+P（Mac 上 ⌘P）搜 `host.js` 打开构建产物，点行号打断点。
+- **Chrome 或 Edge**：地址栏打开 `chrome://inspect`（Edge 是 `edge://inspect`），「Remote Target」下面出现浮屿的插件进程，点 `inspect`。在 Sources 里按 Ctrl+P（Mac 上 ⌘P）搜 `host.ts` 打开源码，点行号打断点。
 - **VS Code**：命令面板里运行「Debug: Attach to Node Process」，或者在 `.vscode/launch.json` 里加：
 
   ```json
@@ -168,7 +168,7 @@ npx fuyu-plugin dev --inspect
   }
   ```
 
-断点打在构建产物 `build/package/dist/host.js` 里：构建不压缩，变量名和代码结构跟源码一致，只是多个文件合成了一个。在控制台里能直接看变量、调函数。
+`dev` 的构建在宿主部分末尾内嵌了 source map，调试器按它把 `build/package/dist/host.js` 映回 `src/` 下的源码，断点直接打在源码里；`build`、`pack` 的产物不带。构建不压缩，打在 `dist/host.js` 里也行，变量名和代码结构跟源码一致，只是多个文件合成了一个。在控制台里能直接看变量、调函数。
 
 注意：
 
@@ -182,15 +182,15 @@ npx fuyu-plugin dev --inspect
 
 ```text
 21:04:12 start  started in 48.2 ms (import 31 ms, apply 17.2 ms)
-21:04:30 slow   ctx.on("clipboard/changed") at dist/host.js:41:9 blocked the plugin host for 212 ms (limit 50 ms)
-21:04:35 slow   ctx.on("clipboard/changed") blocked 3 more times in the last 5 s, up to 230 ms
+21:04:30 slow   clipboard/v1.on("changed") at src/host.ts:27:13 blocked the plugin host for 212 ms (limit 50 ms)
+21:04:35 slow   clipboard/v1.on("changed") blocked 3 more times in the last 5 s, up to 230 ms
 21:05:02 lag    event loop blocked 304.9 ms, not inside a timed callback (…): profile it with --inspect
 ```
 
 | 一行开头 | 是什么 |
 |---|---|
 | `start` | 每次加载（包括改了代码后的重新加载）从开始导入到 `apply` 跑完用了多久：`import` 是读入模块并执行顶层代码，`waiting for services` 是等 `inject` 里的服务，`apply` 是 `apply` 或构造函数（`async` 的算到它返回的 Promise 完成） |
-| `slow` | 插件的一次回调同步跑超过 50 毫秒：写着是哪个回调（`apply`、`ctx.on("事件")`、`ctx.setTimeout()`、`ctx.setInterval()`、`command <命令>`、`ctx.config.onChange()` 这类）和注册它的那一行（构建产物 `dist/host.js` 里的行号、列号）。同一个回调 5 秒内又慢了，不再一行一行打，攒成一行「N more times … up to …」 |
+| `slow` | 插件的一次回调同步跑超过 50 毫秒：写着是哪个回调（`apply`、服务事件的 `<服务>.on("事件")`、`ctx.on("事件")`、`ctx.setTimeout()`、`ctx.setInterval()`、`command <命令>`、`ctx.config.onChange()` 这类）和注册它的那一行（`dev` 的构建带 source map，写源码的文件、行号、列号；旧版 `fuyu-plugin` 构建的没有 source map，写构建产物 `dist/host.js` 里的）。同一个回调 5 秒内又慢了，不再一行一行打，攒成一行「N more times … up to …」 |
 | `lag` | 插件进程卡住超过 100 毫秒，但不是哪个计时的回调造成的，见下面 |
 
 - 只算同步的部分：`await` 之前那一段。回调里 `await fetch(…)` 等网络不算慢，它不挡别人。
@@ -321,7 +321,7 @@ AI 改完插件代码，要自己知道插件跑起来没有、报了什么错�
 | `data` | 数据文件夹里的文件、存的设置、密钥的名字 | `fuyu-plugin data --json` |
 | `reset_data` | 清掉数据和设置，插件从头跑；必须传 `confirm: true`，工具说明要 AI 只在你要求时用 | `fuyu-plugin data --reset` |
 
-浮屿要开着。第一次 `reload` 会把插件登记进浮屿，之后 AI 每改一次代码调一次 `reload` 就行，`npm run dev` 开不开都可以。浮屿没开时，要浮屿的工具直接回「浮屿没在运行」和该怎么做；`logs`、`data` 照样读得到上次留下的。
+浮屿要开着。第一次 `reload` 会把插件登记进浮屿，之后 AI 每改一次代码调一次 `reload` 就行，`npm run dev` 开不开都可以。浮屿没开时，要浮屿的工具直接回「浮屿没在运行」和该怎么做；`logs`、`data` 照样读得到上次留下的。对应的命令退出码是 1 的情况（`call` 失败、`emit` / `trigger` 没有监听收到、`reload` 后插件没在运行、`diag` 有 `error` 级的原因），工具结果都标 `isError`，内容照样是完整的答复。
 
 **Claude Code**：在插件文件夹里跑一次，写进项目的 `.mcp.json`（提交后一起开发的人也有）：
 

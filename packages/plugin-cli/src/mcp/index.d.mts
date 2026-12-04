@@ -26,7 +26,7 @@ export type McpMessage = { jsonrpc?: "2.0"; id?: string | number | null; method:
 export type McpAnswer = { jsonrpc: "2.0"; id: string | number | null; result?: any; error?: { code: number; message: string } } | null;
 /** Runs one dev tool by name and returns its answer; throws for unknown tools, bad arguments and when Fuyu is not running. */
 export declare function callDevTool(name: string, args: Record<string, unknown> | undefined, target: DevMcpTarget): Promise<unknown> | unknown;
-/** Answers one MCP JSON-RPC message (initialize, ping, tools/list, tools/call) for the dev tools; null for notifications. */
+/** Answers one MCP JSON-RPC message (initialize, ping, tools/list, tools/call) for the dev tools; null for notifications. A tool result has `isError: true` whenever the matching command would exit 1: a failed call, an event nobody listened to, a reload that did not end running, a diagnosis with an error. */
 export declare function devMcpServer(target: DevMcpTarget): (message: McpMessage) => Promise<McpAnswer>;
 /** Serves the dev tools over stdio, one JSON-RPC message per line, until the input ends. */
 export declare function runDevMcp(options: DevMcpTarget & { input?: AsyncIterable<string | Uint8Array>; output?: { write(text: string): unknown } }): Promise<0>;

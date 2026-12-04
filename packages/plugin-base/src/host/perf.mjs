@@ -1,6 +1,7 @@
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SourceMaps } from "./source-map.mjs";
 import { SOURCE } from "./sources.mjs";
 
 export const SLOW_MS = 50;
@@ -73,6 +74,7 @@ export class DevPerf {
     this.recent = [];
     this.histogram = null;
     this.timer = null;
+    this.maps = new SourceMaps();
   }
 
   refresh() {
@@ -95,6 +97,7 @@ export class DevPerf {
     if (this.usage.perf === this) this.usage.perf = null;
     this.dev = new Map();
     this.recent = [];
+    this.maps.clear();
     if (!this.histogram) return;
     this.histogram.disable();
     clearInterval(this.timer);
@@ -130,7 +133,7 @@ export class DevPerf {
     const thresholdMs = slowMsOf(entry.options);
     if (took < thresholdMs) return;
     const meta = entry.options[SOURCE];
-    const where = site?.where ?? (label === "apply" && meta?.root ? inside(meta.root, meta.host) : null);
+    const where = site?.where ? this.maps.original(meta?.root, site.where) : label === "apply" && meta?.root ? inside(meta.root, meta.host) : null;
     const text = `${label} blocked the plugin host for ${ms(took)}${where ? ` (${where})` : ""}`;
     this.devLog.write(id, { kind: "perf", type: "slow", level: "warn", label, ms: tenth(took), thresholdMs, ...(where ? { where } : {}), text });
   }
@@ -182,6 +185,11 @@ export class DevPerf {
     const perf = this;
     const off = ctx.on("loader/entry-init", (entry) => {
       const load = entry._import;
+      const init = entry._init;
+      entry._init = function (...args) {
+        this[STARTUP] = undefined;
+        return init.apply(this, args);
+      };
       entry._import = function () {
         return perf.importing(this, () => load.call(this));
       };

@@ -109,9 +109,9 @@ function hostSharedPlugin(names, dir) {
   };
 }
 
-export async function bundleHost({ dir, entry, output, external, target = "node22" }) {
+export async function bundleHost({ dir, entry, output, external, target = "node22", sourceMap = false }) {
   const plugins = [hostSharedPlugin(external, dir)];
-  const options = { ...common(dir, target), platform: "node", entryPoints: [entry], outfile: join(dir, output), plugins };
+  const options = { ...common(dir, target), platform: "node", entryPoints: [entry], outfile: join(dir, output), plugins, sourcemap: sourceMap ? "inline" : false };
   let { result, warnings } = await run(options, output);
   const imports = () => Object.entries(result.metafile.outputs).find(([path]) => path.endsWith(".js"))?.[1].imports ?? [];
   const usesRequire = imports().some((item) => item.external && REQUIRE_KINDS.has(item.kind));

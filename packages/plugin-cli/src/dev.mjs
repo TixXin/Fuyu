@@ -53,6 +53,7 @@ export async function dev(dir, options = {}) {
   const buildOpts = {
     ...options,
     allowExperimental: true,
+    sourceMap: true,
     outDir: options.outDir,
   };
   let latest = await build(root, buildOpts);

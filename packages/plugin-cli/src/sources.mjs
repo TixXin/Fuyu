@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DEFAULT_OUT_DIR } from "./build.mjs";
 import { isCommit, materialize, repoPrefix, resolveCommit } from "./git.mjs";
+import { TEST_OUT_DIR } from "./testing/run.mjs";
 
 const SKIP = new Set([".git", "node_modules"]);
+const OUTPUTS = [DEFAULT_OUT_DIR, join(TEST_OUT_DIR, "package")];
 
 function isDirectory(path) {
   try {
@@ -33,8 +35,7 @@ export function createScratch(prefix = "fuyu-plugin-") {
 }
 
 export function snapshotDirectory(dir, target) {
-  const output = join(dir, DEFAULT_OUT_DIR);
-  const outputs = existsSync(output) && builtBy(output) ? [dirname(output)] : [];
+  const outputs = OUTPUTS.map((path) => join(dir, path)).filter((output) => existsSync(output) && builtBy(output)).map((output) => dirname(output));
   cpSync(dir, target, {
     recursive: true,
     verbatimSymlinks: true,

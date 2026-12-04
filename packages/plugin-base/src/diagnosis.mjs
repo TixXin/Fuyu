@@ -70,13 +70,13 @@ export const DIAGNOSIS = Object.freeze({
   ),
   "service-missing": code(
     "error",
-    { message: "Waits for the service {service}, and no installed plugin provides it.", fix: "Install the plugin that provides {service} (a plugin named @{scope}/…). Authors: if the plugin can run without it, inject it as { required: false }." },
-    { message: "在等服务 {service}，已安装的插件里没有提供它的。", fix: "安装提供 {service} 的插件（名字是 @{scope}/…）。作者：插件没有它也能运行的话，把它注入成 { required: false }。" },
+    { message: "Waits for the service {service}, and no installed plugin provides it.", fix: 'Install the plugin that provides {service} (a plugin named @{scope}/…). Authors: if the plugin can run without it, make it optional in both places, "{service}": { required: false } in the inject of the host code and fuyu.inject.optional in package.json, and handle its calls failing while nothing provides it.' },
+    { message: "在等服务 {service}，已安装的插件里没有提供它的。", fix: "安装提供 {service} 的插件（名字是 @{scope}/…）。作者：插件没有它也能运行的话，两处都改成可选：宿主代码的 inject 里写 \"{service}\": { required: false }，package.json 里把它从 fuyu.inject.required 挪到 fuyu.inject.optional；没有提供方时对它的调用会失败，代码要接住。" },
   ),
   "app-service-missing": code(
     "error",
-    { message: "Waits for the service {service}, which this Fuyu ({current}) does not have.", fix: "Update Fuyu, or check how the name is spelled. Authors: raise engines.fuyu to the version that added {service}, or inject it as { required: false }." },
-    { message: "在等服务 {service}，这一版浮屿（{current}）没有它。", fix: "升级浮屿，或核对服务名的拼写。作者：把 engines.fuyu 提到加入 {service} 的那一版，或把它注入成 { required: false }。" },
+    { message: "Waits for the service {service}, which this Fuyu ({current}) does not have.", fix: 'Update Fuyu, or check how the name is spelled. Authors: raise engines.fuyu to the version that added {service}, or make it optional in both places, "{service}": { required: false } in the inject of the host code and fuyu.inject.optional in package.json, and have the code work without it.' },
+    { message: "在等服务 {service}，这一版浮屿（{current}）没有它。", fix: "升级浮屿，或核对服务名的拼写。作者：把 engines.fuyu 提到加入 {service} 的那一版；或者两处都改成可选：宿主代码的 inject 里写 \"{service}\": { required: false }，package.json 里把它挪到 fuyu.inject.optional，代码里处理它不在的情况。" },
   ),
   "service-provider-off": code(
     "error",
@@ -130,13 +130,13 @@ export const DIAGNOSIS = Object.freeze({
   ),
   "service-name-not-allowed": code(
     "error",
-    { message: "It may not provide the service {service}: {error}", fix: "Name its services after the plugin's scope (<scope>.<name>/v1); to replace a built-in service, list it in fuyu.replaces." },
-    { message: "它不能提供服务 {service}：{error}", fix: "服务按插件的 scope 命名（<scope>.<name>/v1）；要替换内置服务，把它写进 fuyu.replaces。" },
+    { message: "It may not provide the service {service}: {error}", fix: "Rename the service after the plugin's scope (<scope>.<name>/v1) in both defineService() and fuyu.provides; to replace a built-in service, list it in fuyu.replaces." },
+    { message: "它不能提供服务 {service}：{error}", fix: "按插件的 scope 给服务改名（<scope>.<name>/v1），defineService() 和 fuyu.provides 里都要改；要替换内置服务，把它写进 fuyu.replaces。" },
   ),
   "experimental-undeclared": code(
     "error",
-    { message: "It uses the experimental service {service} without declaring it.", fix: 'Add "{service}" to fuyu.experimental in package.json. The market does not take plugins that use experimental services.' },
-    { message: "它用了实验服务 {service}，但没有声明。", fix: "在 package.json 的 fuyu.experimental 里加上 \"{service}\"。市场不收用实验服务的插件。" },
+    { message: "It uses the experimental service {service} without declaring it.", fix: 'Add "{service}" to fuyu.experimental in package.json and build again. The market does not take plugins that use experimental services.' },
+    { message: "它用了实验服务 {service}，但没有声明。", fix: "在 package.json 的 fuyu.experimental 里加上 \"{service}\"，再重新构建。市场不收用实验服务的插件。" },
   ),
   "permission-restricted": code(
     "error",
@@ -155,8 +155,8 @@ export const DIAGNOSIS = Object.freeze({
   ),
   "manifest-undeclared": code(
     "warning",
-    { message: "It registers things package.json does not declare: {names}", fix: "Declare them in fuyu.provides, fuyu.client or fuyu.commands; the market review rejects undeclared ones." },
-    { message: "它注册了 package.json 没声明的东西：{names}", fix: "写进 fuyu.provides、fuyu.client 或 fuyu.commands；市场审核会拒绝没声明的。" },
+    { message: "It registers things package.json does not declare: {names}", fix: "Declare them in fuyu.provides, fuyu.client or fuyu.commands and build again; the market review rejects undeclared ones." },
+    { message: "它注册了 package.json 没声明的东西：{names}", fix: "写进 fuyu.provides、fuyu.client 或 fuyu.commands，再重新构建；市场审核会拒绝没声明的。" },
   ),
   "paused-errors": code(
     "error",

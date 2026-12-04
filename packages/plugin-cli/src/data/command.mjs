@@ -11,7 +11,13 @@ import { formatBytes, inspectPluginData } from "./inspect.mjs";
 export const STOP_WAIT_MS = 5000;
 
 function clock(at) {
-  return new Date(at).toISOString().slice(0, 16).replace("T", " ");
+  const time = new Date(at);
+  const two = (part) => String(part).padStart(2, "0");
+  return `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${two(time.getHours())}:${two(time.getMinutes())}`;
+}
+
+function fileCount(count) {
+  return `${count} file${count === 1 ? "" : "s"}`;
 }
 
 function printReport(report, out, ymlFile) {
@@ -19,7 +25,7 @@ function printReport(report, out, ymlFile) {
   out.out(`${report.id} (${where})`);
   if (!report.exists) out.out(`data folder  ${out.show(report.folder)} (empty: the plugin has not written anything)`);
   else {
-    out.out(`data folder  ${out.show(report.folder)} (${report.files.length} files, ${formatBytes(report.bytes)})`);
+    out.out(`data folder  ${out.show(report.folder)} (${fileCount(report.files.length)}, ${formatBytes(report.bytes)})`);
     const width = Math.max(...report.files.map((file) => file.path.length), 4);
     for (const file of report.files) out.out(`  ${file.path.padEnd(width)}  ${formatBytes(file.size).padStart(9)}  ${clock(file.modified)}`);
   }
@@ -101,7 +107,7 @@ export const DATA_COMMAND = Object.freeze({
       return 0;
     }
     if (!values.yes) {
-      const answer = await confirm(io, `Delete ${out.show(report.folder)} (${report.files.length} files, ${formatBytes(report.bytes)}) and reset ${id}'s settings? [y/N] `);
+      const answer = await confirm(io, `Delete ${out.show(report.folder)} (${fileCount(report.files.length)}, ${formatBytes(report.bytes)}) and reset ${id}'s settings? [y/N] `);
       if (answer === null) throw new Error("--reset deletes the plugin's data; run it in a terminal to confirm, or add --yes");
       if (!answer) {
         out.out("nothing deleted");

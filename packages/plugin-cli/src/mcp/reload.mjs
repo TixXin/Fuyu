@@ -77,7 +77,7 @@ export async function reloadPlugin(dir, { dataDir, build: rebuild = true, outDir
   let built = null;
   let target = realPath(resolve(root, outDir ?? DEFAULT_OUT_DIR));
   if (rebuild) {
-    built = await build(root, { allowExperimental: true, outDir: target });
+    built = await build(root, { allowExperimental: true, sourceMap: true, outDir: target });
     target = built.outDir;
     onBuilt?.(built);
   } else if (!existsSync(join(target, "package.json"))) {

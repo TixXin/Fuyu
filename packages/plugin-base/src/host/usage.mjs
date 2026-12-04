@@ -3,6 +3,13 @@ import { runAs } from "./access.mjs";
 import { fiberEntry, ownerOf } from "./owner.mjs";
 
 const APPLY = Object.freeze({ label: "apply", where: null });
+const SERVICE_EVENT = /^service:(.+):([^:]+)$/;
+
+function listenerLabel(name) {
+  if (typeof name !== "string") return `ctx.on(${name.toString()})`;
+  const service = SERVICE_EVENT.exec(name);
+  return service ? `${service[1]}.on(${JSON.stringify(service[2])})` : `ctx.on(${JSON.stringify(name)})`;
+}
 
 function round(ms) {
   return Math.round(ms * 100) / 100;
@@ -61,7 +68,7 @@ export class Usage {
         if (typeof name === "string" && name.startsWith("internal/")) return;
         const id = ownerOf(this.fiber);
         if (!id) return;
-        const label = `ctx.on(${typeof name === "string" ? JSON.stringify(name) : name.toString()})`;
+        const label = listenerLabel(name);
         return this.events.register(label, name, usage.wrap(id, listener, label), options);
       }),
       ctx.on("internal/plugin", (fiber) => {
