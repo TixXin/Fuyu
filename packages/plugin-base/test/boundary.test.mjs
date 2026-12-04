@@ -19,7 +19,7 @@ test("the base imports nothing but Node, the vendored kernel, ws, the plugin man
   const strays = [];
   for (const file of files(join(root, "src"))) {
     const text = readFileSync(file, "utf8");
-    for (const [, specifier] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+    for (const [, specifier] of text.matchAll(/(?<![\w"'.$])(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
       const outside = specifier.startsWith(".") && relative(root, join(file, "..", specifier)).startsWith("..");
       if (outside || !ALLOWED.some((pattern) => pattern.test(specifier))) strays.push(`${relative(root, file)}: ${specifier}`);
     }

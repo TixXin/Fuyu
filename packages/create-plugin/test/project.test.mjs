@@ -56,15 +56,15 @@ test("the styles only use the slot's theme variables", () => {
 });
 
 const VIOLATIONS = [
-  ["setTimeout(() => {}, 10);", "no-restricted-globals"],
-  ["setInterval(() => {}, 10);", "no-restricted-globals"],
-  ["window.setTimeout(() => {}, 10);", "no-restricted-properties"],
-  ["globalThis.setInterval(() => {}, 10);", "no-restricted-properties"],
-  ['document.addEventListener("keydown", () => {});', "no-restricted-properties"],
-  ['const style = document.createElement("style");', "no-restricted-syntax"],
-  ["document.head.append(style);", "no-restricted-properties"],
-  ["document.adoptedStyleSheets = [new CSSStyleSheet()];", "no-restricted-properties"],
-  ["document.adoptedStyleSheets[0]?.insertRule('.x { color: red }');", "no-restricted-properties"],
+  ["setTimeout(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["setInterval(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["window.setTimeout(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["globalThis.setInterval(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ['document.addEventListener("keydown", () => {});', "fuyu/no-unmanaged-listener"],
+  ['const style = document.createElement("style");', "fuyu/no-injected-style"],
+  ["document.head.append(style);", "fuyu/no-injected-style"],
+  ["document.adoptedStyleSheets = [new CSSStyleSheet()];", "fuyu/no-injected-style"],
+  ["document.adoptedStyleSheets[0]?.insertRule('.x { color: red }');", "fuyu/no-injected-style"],
 ];
 
 test("the lint rules stop raw timers, raw listeners and injected styles, and point to the managed versions", () => {
