@@ -1,3 +1,5 @@
+import { KEY_BINDING, pressKeys } from "./keys.mjs";
+
 export const PIPE_STDIO = ["ignore", "ignore", "pipe", "pipe", "pipe"];
 
 export function splitFrames(buffer) {
@@ -65,7 +67,12 @@ export async function connect(browser, browserLog, startMs) {
     errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
   });
   const send = (method, params = {}) => pipe.send(method, params, sessionId);
+  pipe.listeners.add((message) => {
+    if (message.sessionId !== sessionId || message.method !== "Runtime.bindingCalled" || message.params.name !== KEY_BINDING) return;
+    void pressKeys(send, message.params.payload);
+  });
   await send("Runtime.enable");
+  await send("Runtime.addBinding", { name: KEY_BINDING });
   await send("Page.enable");
   await send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: process.env.REGRESSION_REDUCED_MOTION ?? "no-preference" }],
