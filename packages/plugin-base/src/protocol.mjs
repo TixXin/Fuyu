@@ -47,7 +47,7 @@ export const SHARED_MODULES = {
   "fuyu-plugin/ui": "__shared/ui.js",
 };
 
-export const EXPERIMENTAL_MODULES = Object.freeze({ "fuyu-plugin/ui": "ui/v1" });
+export const EXPERIMENTAL_MODULES = Object.freeze({});
 
 export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 

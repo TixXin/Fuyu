@@ -74,9 +74,6 @@
       "island": "dist/island.js",
       "settings": "dist/settings.js"
     },
-    "experimental": [
-      "ui/v1"
-    ],
     "inject": {
       "required": [
         "commands",

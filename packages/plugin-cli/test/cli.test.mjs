@@ -90,7 +90,7 @@ test("check --market still refuses experimental interfaces, from the manifest an
   assert.ok(errors.some((issue) => issue.code === "review:manifest" && issue.message.includes("fuyu.experimental")), JSON.stringify(errors));
 });
 
-test("window code that imports fuyu-plugin/ui keeps it shared, and check asks for ui/v1 in fuyu.experimental", async () => {
+test("window code that imports fuyu-plugin/ui keeps it shared, and check no longer asks for ui/v1 since it graduated", async () => {
   const usesUi = (list) =>
     copyFixture("hello", (root) => {
       writeFiles(root, {
@@ -101,15 +101,13 @@ test("window code that imports fuyu-plugin/ui keeps it shared, and check asks fo
   const built = await build(usesUi(null));
   assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"].sort());
   assert.match(readFileSync(join(built.outDir, "dist", "island.js"), "utf8"), /from "\/__shared\/ui\.js";/);
-  const missing = await check(usesUi(null));
-  assert.equal(missing.ok, false);
-  const flagged = missing.errors.filter((issue) => issue.code === "experimental");
-  assert.deepEqual(flagged.map((issue) => issue.path), ["fuyu.experimental"]);
-  assert.match(flagged[0].message, /"fuyu-plugin\/ui".*"ui\/v1"/);
+  const bare = await check(usesUi(null));
+  assert.deepEqual(bare.errors, []);
+  const market = await check(usesUi(null), { allowExperimental: false });
+  assert.deepEqual(market.errors.filter((issue) => issue.code === "experimental"), [], "the market takes a plugin that uses the kit");
   const listed = await check(usesUi(["ui/v1"]));
   assert.deepEqual(listed.errors, []);
-  const market = await check(usesUi(null), { allowExperimental: false });
-  assert.ok(market.errors.some((issue) => issue.code === "experimental" && issue.path === "fuyu.experimental" && issue.message.includes("fuyu-plugin/ui")), JSON.stringify(market.errors));
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "not-experimental").map((issue) => issue.path), ["fuyu.experimental[0]"]);
 });
 
 test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.network", async () => {
@@ -136,7 +134,7 @@ test("check asks to drop names from fuyu.experimental that are no longer experim
   const result = await check(dir);
   assert.deepEqual(result.errors, []);
   const stale = result.warnings.filter((issue) => issue.code === "not-experimental");
-  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[2]"]);
+  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[2]", "fuyu.experimental[3]"]);
   assert.match(stale[0].message, /"accounts\/v1" is not experimental/);
 });
 

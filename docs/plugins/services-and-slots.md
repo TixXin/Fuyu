@@ -421,7 +421,7 @@ function Settings({ city, setCity, rain, setRain }) {
 
 - 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
 - 属性和说明以 `fuyu-plugin/ui` 的类型为准，编辑器里悬停能看到。
-- **实验接口**：用了它的插件要在 `package.json` 的 `fuyu.experimental` 里写 `"ui/v1"`，`fuyu-plugin check` 发现窗口代码引用了它却没写会报 `experimental`。市场暂时不收带实验接口的版本，转正后才能上架。
+- 2026-12-04 起是正式接口：不用在 `fuyu.experimental` 里写 `"ui/v1"`，写了的 `fuyu-plugin check` 会提示删掉，市场照收。
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
 - 宿主代码用不了，它只给窗口代码。
 

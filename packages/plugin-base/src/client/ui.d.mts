@@ -1,10 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
 /**
- * Fuyu's plugin UI kit (experimental `ui/v1`): controls drawn with the slot theme variables
- * (`--fuyu-plugin-*`), so they look right on the dark and the light island. The app shares one copy
- * with every plugin window; import them from `fuyu-plugin/ui` and add `"ui/v1"` to
- * `fuyu.experimental` in package.json.
+ * Fuyu's plugin UI kit (`ui/v1`): controls drawn with the slot theme variables (`--fuyu-plugin-*`),
+ * so they look right on the dark and the light island. The app shares one copy with every plugin
+ * window; import them from `fuyu-plugin/ui`.
  */
 
 export interface ButtonProps {
