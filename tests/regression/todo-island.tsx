@@ -141,7 +141,7 @@ try {
   const styleRules = (rules: CSSRuleList): CSSStyleRule[] => [...rules].flatMap((rule) => rule instanceof CSSStyleRule ? [rule] : rule instanceof CSSGroupingRule ? styleRules(rule.cssRules) : []);
   const forcedHover = document.createElement("style");
   forcedHover.textContent = [...document.styleSheets].flatMap((sheet) => styleRules(sheet.cssRules)).filter((rule) => rule.selectorText.includes(HOVER))
-    .map((rule) => rule.cssText.replaceAll(HOVER, ".todo-island-row__stop[data-forced-hover]")).join("\n");
+    .map((rule) => rule.cssText.split(HOVER).join(".todo-island-row__stop[data-forced-hover]")).join("\n");
   document.head.append(forcedHover);
   const stops = [...$$("today", ".todo-island-row__stop"), ...$$("multi", ".todo-island-row__stop")];
   const shown = (stop: HTMLElement, part: string) => getComputedStyle(stop.querySelector(`.todo-island-row__stop-${part}`)!).visibility === "visible" && getComputedStyle(stop.querySelector(`.todo-island-row__stop-${part}`)!).display !== "none";
