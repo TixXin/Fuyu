@@ -16,12 +16,13 @@ use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::notifications::{compacting_sessions, is_waiting, SavedNotifications, WaitingNotifications};
 use super::session_host::codex_host;
 use super::session_process::running_sessions_in;
+use super::session_files;
 use super::session_records;
 use super::sessions::{
     codex_originator, codex_user_prompt, parse_claude_tail, parse_codex_meta, parse_codex_tail, record_cwd,
     session_phase, AgentSessionSummary, SessionTail, TurnState,
 };
-use super::snapshot::{current_unix_millis, system_time_to_unix_millis};
+use super::snapshot::current_unix_millis;
 use super::title::{codex_thread_name, folder_title, user_prompt_in_record};
 use super::harness::{self, ScanRoots};
 use super::workbuddy;
@@ -213,69 +214,17 @@ fn left_registry(
 type SessionFile = (&'static str, PathBuf, i64);
 
 fn recent_session_files(home_dir: &Path, now: i64, window_ms: i64, threads: &[Thread]) -> Vec<SessionFile> {
-    let mut files = Vec::new();
-    let mut seen = HashSet::new();
-    let mut push_recent = |provider: &'static str, path: PathBuf, listed: Option<fs::Metadata>| {
-        if !seen.insert(path.clone()) {
-            return;
-        }
-        let modified = listed
-            .or_else(|| fs::metadata(&path).ok())
-            .filter(|metadata| metadata.is_file())
-            .and_then(|metadata| metadata.modified().ok())
-            .and_then(system_time_to_unix_millis);
-        if let Some(modified) = modified.filter(|modified| now - modified <= window_ms) {
-            files.push((provider, path, modified));
-        }
-    };
-
-    for project in read_dir_paths(&home_dir.join(".claude").join("projects")) {
-        for (path, listed) in jsonl_entries(&project) {
-            push_recent("claudeCode", path, listed);
-        }
-    }
-
-    for project in workbuddy::data_dirs(home_dir).iter().flat_map(|dir| read_dir_paths(&dir.join("projects"))) {
-        for (path, listed) in jsonl_entries(&project) {
-            push_recent(workbuddy::PROVIDER, path, listed);
-        }
-    }
-
+    let mut files = session_files::recent_session_files(home_dir, now, window_ms);
+    let mut seen: HashSet<PathBuf> = files.iter().map(|(_, path, _)| path.clone()).collect();
     for path in threads.iter().filter_map(|thread| thread.rollout.clone()) {
-        push_recent("codex", path, None);
-    }
-
-    let mut days = Vec::new();
-    for year in read_dir_paths(&home_dir.join(".codex").join("sessions")) {
-        for month in read_dir_paths(&year) {
-            days.extend(read_dir_paths(&month));
+        if !seen.insert(path.clone()) {
+            continue;
         }
-    }
-    days.sort();
-    for day in days.iter().rev().take(2) {
-        for (path, _) in jsonl_entries(day) {
-            push_recent("codex", path, None);
+        if let Some(modified) = session_files::modified_ms(&path, None).filter(|modified| now - modified <= window_ms) {
+            files.push(("codex", path, modified));
         }
     }
     files
-}
-
-fn read_dir_paths(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
-        .unwrap_or_default()
-}
-
-fn jsonl_entries(dir: &Path) -> Vec<(PathBuf, Option<fs::Metadata>)> {
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter(|entry| Path::new(&entry.file_name()).extension().is_some_and(|extension| extension == "jsonl"))
-                .map(|entry| (entry.path(), entry.metadata().ok().filter(|metadata| !metadata.file_type().is_symlink())))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 struct CachedSession {

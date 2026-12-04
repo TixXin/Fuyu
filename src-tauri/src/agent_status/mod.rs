@@ -36,6 +36,7 @@ mod focus_log;
 pub(crate) mod git_state;
 mod session_host;
 mod session_memory;
+mod session_files;
 mod session_mode;
 mod session_process;
 mod session_records;
