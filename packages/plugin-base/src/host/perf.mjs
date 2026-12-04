@@ -182,6 +182,11 @@ export class DevPerf {
     const perf = this;
     const off = ctx.on("loader/entry-init", (entry) => {
       const load = entry._import;
+      const init = entry._init;
+      entry._init = function (...args) {
+        this[STARTUP] = undefined;
+        return init.apply(this, args);
+      };
       entry._import = function () {
         return perf.importing(this, () => load.call(this));
       };
