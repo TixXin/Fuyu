@@ -36,6 +36,8 @@ export interface BuildOptions extends BuildSettings {
   official?: boolean;
   allowExperimental?: boolean;
   outDir?: string;
+  /** Inline a source map into the host bundle so Fuyu can point slow callbacks at source lines. `dev` and `reload` turn it on; `pack` always leaves it off. */
+  sourceMap?: boolean;
 }
 
 export interface BuildResult {

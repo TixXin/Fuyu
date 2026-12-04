@@ -88,7 +88,7 @@ fuyu-plugin build [文件夹] [--out <文件夹>] [--config <文件>] [--officia
   - **样式**：`import "./x.css"` 的样式合并后打进 JS。插件启用时插一个 `<style data-fuyu-plugin="<插件名>">`，停用时撤掉。
   - 图片、字体、音频按 `data:` 地址打进去。
 - **产物的 `package.json`**：源码清单加上 `fuyu.nodeApis` 和 `fuyu.builtWith`（这个命令行的版本），去掉只在构建时有用的字段（`scripts`、各种 `dependencies`、`overrides`、`workspaces`、`packageManager` 等，依赖已经打进 `dist/`）。构建前按源码清单、构建后按产物清单各校验一次，规则见[清单和安装包](package.md)。
-- **同样的输入，同样的输出**：同一份源码、同一版命令行，放在哪个文件夹里构建都得到逐字节相同的产物。为此不出 source map、不压缩、不读你的 `tsconfig.json`。不同系统之间不保证相同，所以市场只认自己构建的包。
+- **同样的输入，同样的输出**：同一份源码、同一版命令行，放在哪个文件夹里构建都得到逐字节相同的产物。为此不出 source map、不压缩、不读你的 `tsconfig.json`。只有 `dev`、`reload` 的构建在宿主部分末尾内嵌 source map，好让浮屿和调试器把位置映回源码；`pack` 总是重新构建，包里不带。不同系统之间不保证相同，所以市场只认自己构建的包。
 
 **声明和代码对照**：下面这些只给告警，不让构建失败，但市场审核时会看（见[审核看什么](review.md)）：
 

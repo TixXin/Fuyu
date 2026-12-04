@@ -155,7 +155,7 @@ npx fuyu-plugin dev --inspect
 
 它让正在运行的插件进程打开 Node 的调试口 `127.0.0.1:9229`，然后照常盯着源码。接着用下面任一种连上去：
 
-- **Chrome 或 Edge**：地址栏打开 `chrome://inspect`（Edge 是 `edge://inspect`），「Remote Target」下面出现浮屿的插件进程，点 `inspect`。在 Sources 里按 Ctrl+P（Mac 上 ⌘P）搜 `host.js` 打开构建产物，点行号打断点。
+- **Chrome 或 Edge**：地址栏打开 `chrome://inspect`（Edge 是 `edge://inspect`），「Remote Target」下面出现浮屿的插件进程，点 `inspect`。在 Sources 里按 Ctrl+P（Mac 上 ⌘P）搜 `host.ts` 打开源码，点行号打断点。
 - **VS Code**：命令面板里运行「Debug: Attach to Node Process」，或者在 `.vscode/launch.json` 里加：
 
   ```json
@@ -168,7 +168,7 @@ npx fuyu-plugin dev --inspect
   }
   ```
 
-断点打在构建产物 `build/package/dist/host.js` 里：构建不压缩，变量名和代码结构跟源码一致，只是多个文件合成了一个。在控制台里能直接看变量、调函数。
+`dev` 的构建在宿主部分末尾内嵌了 source map，调试器按它把 `build/package/dist/host.js` 映回 `src/` 下的源码，断点直接打在源码里；`build`、`pack` 的产物不带。构建不压缩，打在 `dist/host.js` 里也行，变量名和代码结构跟源码一致，只是多个文件合成了一个。在控制台里能直接看变量、调函数。
 
 注意：
 
@@ -182,15 +182,15 @@ npx fuyu-plugin dev --inspect
 
 ```text
 21:04:12 start  started in 48.2 ms (import 31 ms, apply 17.2 ms)
-21:04:30 slow   ctx.on("clipboard/changed") at dist/host.js:41:9 blocked the plugin host for 212 ms (limit 50 ms)
-21:04:35 slow   ctx.on("clipboard/changed") blocked 3 more times in the last 5 s, up to 230 ms
+21:04:30 slow   clipboard/v1.on("changed") at src/host.ts:27:13 blocked the plugin host for 212 ms (limit 50 ms)
+21:04:35 slow   clipboard/v1.on("changed") blocked 3 more times in the last 5 s, up to 230 ms
 21:05:02 lag    event loop blocked 304.9 ms, not inside a timed callback (…): profile it with --inspect
 ```
 
 | 一行开头 | 是什么 |
 |---|---|
 | `start` | 每次加载（包括改了代码后的重新加载）从开始导入到 `apply` 跑完用了多久：`import` 是读入模块并执行顶层代码，`waiting for services` 是等 `inject` 里的服务，`apply` 是 `apply` 或构造函数（`async` 的算到它返回的 Promise 完成） |
-| `slow` | 插件的一次回调同步跑超过 50 毫秒：写着是哪个回调（`apply`、`ctx.on("事件")`、`ctx.setTimeout()`、`ctx.setInterval()`、`command <命令>`、`ctx.config.onChange()` 这类）和注册它的那一行（构建产物 `dist/host.js` 里的行号、列号）。同一个回调 5 秒内又慢了，不再一行一行打，攒成一行「N more times … up to …」 |
+| `slow` | 插件的一次回调同步跑超过 50 毫秒：写着是哪个回调（`apply`、服务事件的 `<服务>.on("事件")`、`ctx.on("事件")`、`ctx.setTimeout()`、`ctx.setInterval()`、`command <命令>`、`ctx.config.onChange()` 这类）和注册它的那一行（`dev` 的构建带 source map，写源码的文件、行号、列号；旧版 `fuyu-plugin` 构建的没有 source map，写构建产物 `dist/host.js` 里的）。同一个回调 5 秒内又慢了，不再一行一行打，攒成一行「N more times … up to …」 |
 | `lag` | 插件进程卡住超过 100 毫秒，但不是哪个计时的回调造成的，见下面 |
 
 - 只算同步的部分：`await` 之前那一段。回调里 `await fetch(…)` 等网络不算慢，它不挡别人。
