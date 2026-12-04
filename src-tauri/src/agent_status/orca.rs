@@ -1,9 +1,11 @@
 use crate::system::CommandExt;
 use std::{
+    collections::HashMap,
     fs,
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{Mutex, PoisonError},
     thread,
     time::{Duration, Instant, SystemTime},
 };
@@ -22,8 +24,16 @@ const CHAT_VARIABLE: &str = "ORCA_AGENT_SESSION_ID";
 const WORKTREE_OPTION_PREFIX: &str = "worktree-list-option-";
 const PROJECT_OPTION_PREFIX: &str = "worktree-list-option-project";
 const SESSION_ID_FIELDS: [&str; 3] = ["session_id", "conversationId", "sessionId"];
+const SIDEBAR_TOGGLE_LABELS: [&str; 2] = ["Toggle Sidebar", "切换侧边栏"];
 const LIST_TIMEOUT: Duration = Duration::from_secs(6);
 const RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const CHAT_PLACE_CACHE_TTL: Duration = Duration::from_secs(30);
+const MAX_CACHED_PLACES: usize = 64;
+const MAX_CACHED_REPLIES: usize = 256;
+const MIN_REPLY_MATCH_CHARS: usize = 12;
+
+static CHAT_PLACE_CACHE: Mutex<Option<HashMap<String, (Instant, ChatPlace)>>> = Mutex::new(None);
+static SESSION_REPLY_CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ChatPlace {
@@ -57,6 +67,40 @@ pub(super) fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<St
 
 pub(super) fn chat_for(app_dir: &Path, session_id: &str) -> Option<String> {
     newest_record_for(&app_dir.join(CHATS_DIR_NAME), session_id, is_chat_id)
+}
+
+pub(super) fn chat_records_map(app_dir: &Path) -> HashMap<String, String> {
+    let dir = app_dir.join(CHATS_DIR_NAME);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return HashMap::new();
+    };
+    let now = SystemTime::now();
+    let mut best: HashMap<String, (SystemTime, String)> = HashMap::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(chat_id) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".json"))
+            .filter(|id| is_chat_id(id))
+        else {
+            continue;
+        };
+        let modified = entry.metadata().and_then(|metadata| metadata.modified()).unwrap_or(now);
+        if now.duration_since(modified).is_ok_and(|age| age > RECORD_MAX_AGE) {
+            continue;
+        }
+        let Some(session_id) = fs::read_to_string(&path)
+            .ok()
+            .and_then(|record| record_session_id(&record))
+        else {
+            continue;
+        };
+        if best.get(&session_id).is_none_or(|(newest, _)| modified > *newest) {
+            best.insert(session_id, (modified, chat_id.to_string()));
+        }
+    }
+    best.into_iter().map(|(session_id, (_, chat_id))| (session_id, chat_id)).collect()
 }
 
 fn newest_record_for(dir: &Path, session_id: &str, accepts: fn(&str) -> bool) -> Option<String> {
@@ -139,13 +183,102 @@ pub(super) fn agent_terminal_titled(list_json: &str, agent: &str, title: &str) -
     matches.next().is_none().then(|| first.to_string())
 }
 
-pub(super) fn agent_name_for_provider(provider: &str) -> Option<&'static str> {
+pub(super) fn agent_names_for_provider(provider: &str) -> &'static [&'static str] {
     match provider {
-        "claudeCode" => Some("claude"),
-        "codex" => Some("codex"),
-        "antigravity" => Some("antigravity"),
-        _ => None,
+        "claudeCode" => &["claude", "claude-agent-teams"],
+        "codex" => &["codex"],
+        "antigravity" => &["antigravity"],
+        "dsh" => &["dsh"],
+        "grok" => &["grok"],
+        "opencode" => &["opencode"],
+        "cursor" => &["cursor"],
+        "droid" => &["droid"],
+        "pi" => &["pi"],
+        "copilot" => &["copilot"],
+        "kimiCode" => &["kimi", "kimi-code"],
+        "qwen" => &["qwen", "qwen-code"],
+        "codebuddy" => &["codebuddy"],
+        "qoder" => &["qoder"],
+        _ => &[],
     }
+}
+
+pub(super) fn is_sidebar_toggle_label(label: &str) -> bool {
+    let trimmed = label.trim();
+    SIDEBAR_TOGGLE_LABELS
+        .iter()
+        .any(|known| trimmed.eq_ignore_ascii_case(known))
+}
+
+pub(super) fn cached_chat_place(chat_id: &str) -> Option<ChatPlace> {
+    let mut guard = CHAT_PLACE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = guard.get_or_insert_with(HashMap::new);
+    let (saved_at, place) = cache.get(chat_id)?;
+    if saved_at.elapsed() <= CHAT_PLACE_CACHE_TTL {
+        Some(place.clone())
+    } else {
+        cache.remove(chat_id);
+        None
+    }
+}
+
+pub(super) fn remember_chat_place(chat_id: &str, place: &ChatPlace) {
+    if !is_chat_id(chat_id) {
+        return;
+    }
+    let mut guard = CHAT_PLACE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = guard.get_or_insert_with(HashMap::new);
+    cache.retain(|_, (saved_at, _)| saved_at.elapsed() <= CHAT_PLACE_CACHE_TTL);
+    if cache.len() >= MAX_CACHED_PLACES {
+        cache.clear();
+    }
+    cache.insert(chat_id.to_string(), (Instant::now(), place.clone()));
+}
+
+pub(super) fn forget_chat_place(chat_id: &str) {
+    let mut guard = CHAT_PLACE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(cache) = guard.as_mut() {
+        cache.remove(chat_id);
+    }
+}
+
+pub(super) fn remember_session_replies<'a>(items: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) {
+    let mut guard = SESSION_REPLY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = guard.get_or_insert_with(HashMap::new);
+    for (session_id, reply) in items {
+        if let Some(text) = reply.map(str::trim).filter(|text| !text.is_empty()) {
+            if cache.len() >= MAX_CACHED_REPLIES && !cache.contains_key(session_id) {
+                cache.clear();
+            }
+            cache.insert(session_id.to_string(), text.to_string());
+        }
+    }
+}
+
+pub(super) fn session_reply(session_id: &str) -> Option<String> {
+    let guard = SESSION_REPLY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.as_ref()?.get(session_id).cloned()
+}
+
+fn reply_fingerprint(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .take(64)
+        .collect()
+}
+
+pub(super) fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bool {
+    let a = reply_fingerprint(orca_reply);
+    let b = reply_fingerprint(session_reply);
+    let min_len = a.chars().count().min(b.chars().count());
+    if min_len < MIN_REPLY_MATCH_CHARS {
+        return false;
+    }
+    let prefix_len = min_len.min(20);
+    let a_prefix: String = a.chars().take(prefix_len).collect();
+    let b_prefix: String = b.chars().take(prefix_len).collect();
+    a_prefix == b_prefix || a.contains(&b_prefix) || b.contains(&a_prefix)
 }
 
 pub(super) fn is_activatable_worktree_id(worktree_id: &str) -> bool {
@@ -277,45 +410,87 @@ fn only_match(mut iter: impl Iterator<Item = ChatPlace>) -> Option<ChatPlace> {
 
 pub(super) fn find_chat_in_list(
     list_json: &str,
-    agent: &str,
+    agents: &[&str],
     cwd: Option<&str>,
     title: Option<&str>,
+    last_message: Option<&str>,
 ) -> Option<ChatPlace> {
+    if agents.is_empty() {
+        return None;
+    }
     let payload: Value = serde_json::from_str(list_json).ok()?;
     if payload["ok"] != true {
         return None;
     }
-    let candidates: Vec<ChatPlace> = payload["result"]["agents"]
+    let candidates: Vec<(ChatPlace, Option<String>)> = payload["result"]["agents"]
         .as_array()?
         .iter()
-        .filter(|entry| entry["agent"].as_str() == Some(agent))
-        .filter_map(|entry| chat_place_from_value(entry, None))
+        .filter(|entry| entry["agent"].as_str().is_some_and(|agent| agents.contains(&agent)))
+        .filter_map(|entry| {
+            let place = chat_place_from_value(entry, None)?;
+            let reply = entry["lastAssistantMessage"]
+                .as_str()
+                .filter(|text| !text.trim().is_empty())
+                .map(str::to_string);
+            Some((place, reply))
+        })
         .collect();
+    let reply_hint = last_message.filter(|text| !text.trim().is_empty());
+    let title_hint = title.filter(|text| !text.trim().is_empty());
     if let Some(cwd) = cwd.filter(|cwd| !cwd.is_empty()) {
-        let in_folder: Vec<ChatPlace> = candidates
+        let in_folder: Vec<(ChatPlace, Option<String>)> = candidates
             .iter()
-            .filter(|place| worktree_path(&place.worktree_id).is_some_and(|path| same_folder(path, cwd)))
+            .filter(|(place, _)| worktree_path(&place.worktree_id).is_some_and(|path| same_folder(path, cwd)))
             .cloned()
             .collect();
-        if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
+        if let Some(title) = title_hint {
             if let Some(found) = only_match(
                 in_folder
                     .iter()
-                    .filter(|place| tab_shows_title(&place.title, title))
-                    .cloned(),
+                    .filter(|(place, _)| tab_shows_title(&place.title, title))
+                    .map(|(place, _)| place.clone()),
+            ) {
+                return Some(found);
+            }
+        }
+        if let Some(reply) = reply_hint {
+            if let Some(found) = only_match(
+                in_folder
+                    .iter()
+                    .filter(|(_, orca_reply)| {
+                        orca_reply
+                            .as_deref()
+                            .is_some_and(|text| reply_snippet_matches(text, reply))
+                    })
+                    .map(|(place, _)| place.clone()),
             ) {
                 return Some(found);
             }
         }
         if in_folder.len() == 1 {
-            return in_folder.into_iter().next();
+            return in_folder.into_iter().next().map(|(place, _)| place);
         }
     }
-    if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
+    if let Some(title) = title_hint {
+        if let Some(found) = only_match(
+            candidates
+                .iter()
+                .filter(|(place, _)| tab_shows_title(&place.title, title))
+                .map(|(place, _)| place.clone()),
+        ) {
+            return Some(found);
+        }
+    }
+    if let Some(reply) = reply_hint {
         return only_match(
             candidates
                 .into_iter()
-                .filter(|place| tab_shows_title(&place.title, title)),
+                .filter(|(_, orca_reply)| {
+                    orca_reply
+                        .as_deref()
+                        .is_some_and(|text| reply_snippet_matches(text, reply))
+                })
+                .map(|(place, _)| place),
         );
     }
     None

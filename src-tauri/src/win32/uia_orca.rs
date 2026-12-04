@@ -28,6 +28,17 @@ pub(crate) fn select_worktree(
     activate_worktree(window, &matches_worktree, &matches_project).unwrap_or(false)
 }
 
+pub(crate) fn toggle_sidebar(
+    window: HWND,
+    matches_toggle: impl Fn(&str) -> bool,
+) -> bool {
+    if window.is_invalid() {
+        return false;
+    }
+    let _com = ComApartment::multithreaded().ok();
+    invoke_sidebar_toggle(window, &matches_toggle).unwrap_or(false)
+}
+
 pub(crate) fn select_sortable_tab(
     window: HWND,
     matches_exact: impl Fn(&[String]) -> bool,
@@ -152,6 +163,35 @@ unsafe fn expand_matching_project(
         }
     }
     Ok(false)
+}
+
+fn invoke_sidebar_toggle(
+    window: HWND,
+    matches_toggle: &impl Fn(&str) -> bool,
+) -> windows::core::Result<bool> {
+    unsafe {
+        let automation = uia_list::automation()?;
+        let root = automation.ElementFromHandle(window)?;
+        let is_button = automation.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_ButtonControlTypeId.0),
+        )?;
+        let buttons = root.FindAll(TreeScope_Descendants, &is_button)?;
+        for index in 0..buttons.Length()? {
+            let button = buttons.GetElement(index)?;
+            let name = button.CurrentName().map(|name| name.to_string()).unwrap_or_default();
+            if !matches_toggle(&name) {
+                continue;
+            }
+            if let Ok(invoke) = button.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
+                if invoke.Invoke().is_ok() {
+                    std::thread::sleep(Duration::from_millis(120));
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
 }
 
 fn invoke_sortable_tab(

@@ -83,6 +83,47 @@ pub(super) fn select_chat(
         None
     }
 
+    fn find_sidebar_toggle(web: &Element) -> Option<Element> {
+        let mut queue = VecDeque::from([(web.clone(), 0usize)]);
+        let mut visited = 0usize;
+        while let Some((element, depth)) = queue.pop_front() {
+            visited += 1;
+            if visited > SIDEBAR_LOCATE_LIMIT {
+                break;
+            }
+            if element.text("AXRole").as_deref() == Some("AXButton") {
+                let title = element.text("AXTitle").unwrap_or_default();
+                let desc = element.text("AXDescription").unwrap_or_default();
+                if orca::is_sidebar_toggle_label(&title) || orca::is_sidebar_toggle_label(&desc) {
+                    return Some(element);
+                }
+            }
+            if depth < 10 {
+                for child in element.children() {
+                    queue.push_back((child, depth + 1));
+                }
+            }
+        }
+        None
+    }
+
+    fn select_worktree_in_sidebar(sidebar: &Element, place: &ChatPlace) -> bool {
+        if let Some(item) = find_worktree_item(sidebar, &place.worktree_id) {
+            return press_worktree_item(&item);
+        }
+        let Some(repo) = place.repo.as_deref() else {
+            return false;
+        };
+        let Some(project) = find_collapsed_project(sidebar, repo) else {
+            return false;
+        };
+        if !project.perform("AXPress") {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        find_worktree_item(sidebar, &place.worktree_id).is_some_and(|item| press_worktree_item(&item))
+    }
+
     fn find_worktree_item(sidebar: &Element, worktree_id: &str) -> Option<Element> {
         let mut queue = VecDeque::from([(sidebar.clone(), 0usize)]);
         let mut visited = 0usize;
@@ -261,21 +302,29 @@ pub(super) fn select_chat(
     for (window, web) in &pairs {
         let mut switched_here = false;
         if let Some(sidebar) = find_sidebar(web) {
-            if let Some(item) = find_worktree_item(&sidebar, &place.worktree_id) {
-                switched_here = press_worktree_item(&item);
-            } else if let Some(repo) = place.repo.as_deref() {
-                if let Some(project) = find_collapsed_project(&sidebar, repo) {
-                    if project.perform("AXPress") {
-                        std::thread::sleep(Duration::from_millis(100));
-                        if let Some(item) = find_worktree_item(&sidebar, &place.worktree_id) {
-                            switched_here = press_worktree_item(&item);
-                        }
-                    }
-                }
+            switched_here = select_worktree_in_sidebar(&sidebar, place);
+        } else if let Some(tab) = find_matching_tab(web, &place.title) {
+            let _ = window.raise_window();
+            let _ = apps::activate_main_window(pid);
+            if tab.perform("AXPress") {
+                return ChatFocusOutcome::Selected;
             }
         }
         if !switched_here && !worktree_switched {
             switched_here = orca_exe.is_some_and(|exe| orca::activate_worktree(exe, &place.worktree_id));
+        }
+        if !switched_here && find_sidebar(web).is_none() {
+            if let Some(toggle) = find_sidebar_toggle(web) {
+                if toggle.perform("AXPress") {
+                    for _ in 0..WEB_AREA_POLLS {
+                        std::thread::sleep(POLL_INTERVAL);
+                        if let Some(sidebar) = find_sidebar(web) {
+                            switched_here = select_worktree_in_sidebar(&sidebar, place);
+                            break;
+                        }
+                    }
+                }
+            }
         }
         worktree_switched |= switched_here;
 
@@ -321,6 +370,18 @@ pub(super) fn select_chat(
     );
     if !worktree_switched {
         worktree_switched = orca_exe.is_some_and(|exe| orca::activate_worktree(exe, &place.worktree_id));
+    }
+    if !worktree_switched && win32::uia_orca::toggle_sidebar(focused.window, orca::is_sidebar_toggle_label) {
+        worktree_switched = win32::uia_orca::select_worktree(
+            focused.window,
+            |dom_id| orca::worktree_dom_id_matches(dom_id, &place.worktree_id),
+            |dom_id, title| {
+                place
+                    .repo
+                    .as_deref()
+                    .is_some_and(|repo| orca::project_dom_id_matches(dom_id, title, repo))
+            },
+        );
     }
     let selected = win32::uia_orca::select_sortable_tab(
         focused.window,
