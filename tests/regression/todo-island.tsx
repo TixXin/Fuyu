@@ -137,6 +137,24 @@ try {
   check(extraLines > 0 && Math.abs(rows[1].getBoundingClientRect().height - rows[0].getBoundingClientRect().height - 19 * extraLines) < 1, "标题每多一行多 19px，和岛屿增高的行高一致");
   check(rows[0].classList.contains("todo-island-row--active") && $("today", ".todo-island-row__stop")?.textContent === "进行中结束", "进行中的待办有强调条和结束按钮");
   check(getComputedStyle(rows[2].querySelector(".todo-island-row__title")!).textDecorationLine === "line-through", "已完成的划掉");
+  const HOVER = ".todo-island-row__stop:hover";
+  const styleRules = (rules: CSSRuleList): CSSStyleRule[] => [...rules].flatMap((rule) => rule instanceof CSSStyleRule ? [rule] : rule instanceof CSSGroupingRule ? styleRules(rule.cssRules) : []);
+  const forcedHover = document.createElement("style");
+  forcedHover.textContent = [...document.styleSheets].flatMap((sheet) => styleRules(sheet.cssRules)).filter((rule) => rule.selectorText.includes(HOVER))
+    .map((rule) => rule.cssText.replaceAll(HOVER, ".todo-island-row__stop[data-forced-hover]")).join("\n");
+  document.head.append(forcedHover);
+  const stops = [...$$("today", ".todo-island-row__stop"), ...$$("multi", ".todo-island-row__stop")];
+  const shown = (stop: HTMLElement, part: string) => getComputedStyle(stop.querySelector(`.todo-island-row__stop-${part}`)!).visibility === "visible" && getComputedStyle(stop.querySelector(`.todo-island-row__stop-${part}`)!).display !== "none";
+  const resting = stops.map((stop) => stop.getBoundingClientRect());
+  const restingLabels = stops.every((stop) => shown(stop, "state") && !shown(stop, "action"));
+  stops.forEach((stop) => { stop.dataset.forcedHover = ""; });
+  const hovered = stops.map((stop) => stop.getBoundingClientRect());
+  const hoveredLabels = stops.every((stop) => !shown(stop, "state") && shown(stop, "action"));
+  stops.forEach((stop) => { delete stop.dataset.forcedHover; });
+  forcedHover.remove();
+  check(forcedHover.textContent.length > 0 && restingLabels && hoveredLabels, "结束按钮平时写进行中，悬停换成结束");
+  check(stops.length === 3 && resting.every((rect, i) => Math.abs(rect.left - hovered[i].left) < 0.5 && Math.abs(rect.width - hovered[i].width) < 0.5),
+    `悬停换字时结束按钮的位置和宽度不变，鼠标停在边上不会来回闪（issue #1423；平时 ${resting.map((r) => Math.round(r.width)).join("/")}px，悬停 ${hovered.map((r) => Math.round(r.width)).join("/")}px）`);
   const multi = $$("multi", ".todo-list [data-todo-id]");
   check(multi.map((row) => row.classList.contains("todo-island-row--active")).join() === "true,true,false" && $$("multi", ".todo-island-row__stop").length === 2, "两件同时进行中，各有自己的结束按钮");
   await click(multi[0].querySelector<HTMLElement>(".todo-island-row__stop"));
