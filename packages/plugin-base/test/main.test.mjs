@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -137,6 +140,56 @@ test("the host stops its plugins and exits when its stdin closes", async () => {
   child.stdin.end();
   assert.equal(await exited, 0);
   assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});
+
+test("the host exits soon after its stdin closes even when a window never answers the close", async () => {
+  const { child, next, exited } = launch([{ id: "counter", name: "./counter.mjs" }]);
+  const ready = await next((message) => message.method === "ready");
+  const socket = connect(ready.params.windows.port, "127.0.0.1");
+  cleanup.push(() => socket.destroy());
+  socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString("base64")}\r\nSec-WebSocket-Version: 13\r\nOrigin: tauri://localhost\r\n\r\n`);
+  const [answer] = await once(socket, "data");
+  assert.match(String(answer), /^HTTP\/1\.1 101/);
+  socket.pause();
+  const started = Date.now();
+  child.stdin.end();
+  assert.equal(await exited, 0);
+  assert.ok(Date.now() - started < 2500, `took ${Date.now() - started} ms`);
+});
+
+test("the host exits when the app that started it is gone, even if another process keeps its stdin open", { skip: process.platform === "win32" && "Windows ends the host with the app's job object" }, async () => {
+  const space = workspace({ ...PLUGINS, "plugins.yml": config([{ id: "counter", name: "./counter.mjs" }]) });
+  cleanup.push(space.remove);
+  const app = spawn(process.execPath, ["-e", `const child = require("node:child_process").spawn(process.execPath, [process.argv[1], "--dir", process.argv[2]], { stdio: [3, "inherit", "ignore"] });
+process.stdout.write(JSON.stringify({ hostPid: child.pid }) + "\\n");
+setInterval(() => {}, 1000);`, MAIN, space.dir], { stdio: ["ignore", "pipe", "inherit", "pipe"] });
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return error.code !== "ESRCH";
+    }
+  };
+  let hostPid = null;
+  cleanup.push(() => {
+    app.kill("SIGKILL");
+    if (hostPid && alive(hostPid)) process.kill(hostPid, "SIGKILL");
+  });
+  let ready = false;
+  await new Promise((resolve) => {
+    createInterface({ input: app.stdout }).on("line", (line) => {
+      const message = JSON.parse(line);
+      if (message.hostPid) hostPid = message.hostPid;
+      if (message.method === "ready") ready = true;
+      if (hostPid && ready) resolve();
+    });
+  });
+  app.kill("SIGKILL");
+  const deadline = Date.now() + 8000;
+  while (alive(hostPid) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(alive(hostPid), false, "the host noticed its parent was gone");
+  app.stdio[3].destroy();
 });
 
 test("the host exits when asked to stop", async () => {

@@ -88,8 +88,9 @@
 |---|---|---|---|
 | 23 | 宿主在内核和配置里的插件都加载完后发 `ready`，带协议版本、插件状态和窗口的端口、令牌；回答 `ping` 和 `status` | `main.test.mjs` › the host says it is ready with its plugins, and answers ping and status | 守住 |
 | 24 | 插件和内核打印的东西一律到标准错误，标准输出只给协议 | `main.test.mjs` › what plugins print goes to stderr, so the pipe to Rust stays clean | 守住 |
-| 25 | 宿主读到标准输入关闭时停掉插件、2 秒内退出 | `main.test.mjs` › the host stops its plugins and exits when its stdin closes | 守住 |
+| 25 | 宿主读到标准输入关闭时停掉插件、2 秒内退出；有窗口不回关闭握手时 1 秒后直接断开它，整个停止最多 3 秒 | `main.test.mjs` › the host stops its plugins and exits when its stdin closes；`main.test.mjs` › the host exits soon after its stdin closes even when a window never answers the close | 守住 |
 | 26 | 宿主收到 `stop` 后回答 `true`，然后以退出码 0 退出 | `main.test.mjs` › the host exits when asked to stop | 守住 |
+| 63 | 启动宿主的应用不在了，宿主 2 秒内发觉并退出，哪怕标准输入的写端还被别的进程留着（Windows 上宿主随应用的作业对象一起结束） | `main.test.mjs` › the host exits when the app that started it is gone, even if another process keeps its stdin open | 守住 |
 | 27 | 宿主在禁止从字符串生成代码（`--disallow-code-generation-from-strings`）时照常加载插件 | `host-flags.test.mjs` › the host runs with code generation from strings disallowed, as the release host does | 守住 |
 | 28 | 宿主不需要 `--expose-internals` 就能加载插件（只有热重载要它） | `host-flags.test.mjs` › the host loads plugins without --expose-internals, which only hot reload needs | 守住 |
 | 29 | 基座只依赖 Node、`vendor/` 里的内核、`ws` 和它自己 | `boundary.test.mjs` › the base imports nothing but Node, the vendored kernel, ws and itself | 守住 |
