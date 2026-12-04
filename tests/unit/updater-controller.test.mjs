@@ -29,6 +29,13 @@ test("deadlines use the last successful check and one shared startup buffer", ()
   assert.equal(nextUpdateCheckAt(schedule({ startedAt: hour, lastCheckedAt: hour * 2 }), 500), 500);
 });
 
+test("a launch at sign-in waits five minutes before the first check, a manual launch twenty seconds", () => {
+  assert.equal(nextUpdateCheckAt(schedule({ lastCheckedAt: null, launchedAtStartup: true }), hour), 1000 + 5 * 60_000);
+  assert.equal(nextUpdateCheckAt(schedule({ lastCheckedAt: null, launchedAtStartup: false }), hour), 21_000);
+  assert.equal(nextUpdateCheckAt(schedule({ launchedAtStartup: true }), hour), hour * 7);
+  assert.equal(nextUpdateCheckAt(schedule({ stage: "error", checkFailures: 1, launchedAtStartup: true }), hour), hour + 60_000);
+});
+
 test("disabled and busy schedules pause, while available and skipped versions keep checking", () => {
   for (const stage of ["disabled", "checking", "downloading", "installing", "done"]) assert.equal(nextUpdateCheckAt(schedule({ stage }), hour), null);
   assert.equal(nextUpdateCheckAt(schedule({ autoCheck: false }), hour), null);

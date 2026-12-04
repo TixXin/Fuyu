@@ -15,8 +15,11 @@ use super::title::tab_shows_title;
 use crate::system::CREATE_NO_WINDOW;
 
 pub(super) const AGENT_TERMINALS_DIR_NAME: &str = "agent-terminals";
+pub(super) const CHATS_DIR_NAME: &str = "agent-orca-chats";
 pub(super) const ORCA_APP: &str = "orca";
 const TERMINAL_HANDLE_VARIABLE: &str = "ORCA_TERMINAL_HANDLE";
+const CHAT_VARIABLE: &str = "ORCA_AGENT_SESSION_ID";
+const SESSION_ID_FIELDS: [&str; 3] = ["session_id", "conversationId", "sessionId"];
 const LIST_TIMEOUT: Duration = Duration::from_secs(6);
 const RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -26,16 +29,28 @@ pub(super) fn is_terminal_handle(handle: &str) -> bool {
         .is_some_and(|id| (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
 }
 
+pub(super) fn is_chat_id(id: &str) -> bool {
+    (1..=128).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 pub(super) fn record_session_id(record: &str) -> Option<String> {
     let input: Value = serde_json::from_str(record.trim_start_matches('\u{feff}')).ok()?;
-    input["session_id"]
-        .as_str()
-        .filter(|id| !id.is_empty())
+    SESSION_ID_FIELDS
+        .iter()
+        .find_map(|field| input[*field].as_str().filter(|id| !id.is_empty()))
         .map(str::to_string)
 }
 
 pub(super) fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<String> {
-    let entries = fs::read_dir(app_dir.join(AGENT_TERMINALS_DIR_NAME)).ok()?;
+    newest_record_for(&app_dir.join(AGENT_TERMINALS_DIR_NAME), session_id, is_terminal_handle)
+}
+
+pub(super) fn chat_for(app_dir: &Path, session_id: &str) -> Option<String> {
+    newest_record_for(&app_dir.join(CHATS_DIR_NAME), session_id, is_chat_id)
+}
+
+fn newest_record_for(dir: &Path, session_id: &str, accepts: fn(&str) -> bool) -> Option<String> {
+    let entries = fs::read_dir(dir).ok()?;
     let now = SystemTime::now();
     let mut best: Option<(SystemTime, String)> = None;
     for entry in entries.flatten() {
@@ -44,7 +59,7 @@ pub(super) fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<St
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(|name| name.strip_suffix(".json"))
-            .filter(|handle| is_terminal_handle(handle))
+            .filter(|handle| accepts(handle))
         else {
             continue;
         };
@@ -69,6 +84,18 @@ pub(super) fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<St
 pub(super) fn terminal_handle_of_process(process_id: u32) -> Option<String> {
     crate::platform::process_env::environment_variable(process_id, TERMINAL_HANDLE_VARIABLE)
         .filter(|handle| is_terminal_handle(handle))
+}
+
+pub(super) fn chat_of_process(process_id: u32) -> Option<String> {
+    crate::platform::process_env::environment_variable(process_id, CHAT_VARIABLE).filter(|id| is_chat_id(id))
+}
+
+pub(super) fn bot_of_folder(cwd: &str) -> Option<String> {
+    let parts: Vec<&str> = cwd.trim_end_matches(['/', '\\']).split(['/', '\\']).collect();
+    match parts.as_slice() {
+        [.., orca, bots, name] if *orca == ".orca" && *bots == "bots" && is_chat_id(name) => Some(name.to_string()),
+        _ => None,
+    }
 }
 
 fn same_folder(a: &str, b: &str) -> bool {
@@ -137,6 +164,14 @@ pub(super) fn list_terminals(orca_exe: &Path) -> Option<String> {
 }
 
 pub(super) fn cli_path(orca_exe: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        mac_cli_path(orca_exe)
+    } else {
+        windows_cli_path(orca_exe)
+    }
+}
+
+pub(super) fn windows_cli_path(orca_exe: &Path) -> PathBuf {
     orca_exe
         .parent()
         .unwrap_or(Path::new(""))
@@ -145,13 +180,30 @@ pub(super) fn cli_path(orca_exe: &Path) -> PathBuf {
         .join("orca.exe")
 }
 
+pub(super) fn mac_cli_path(orca_exe: &Path) -> PathBuf {
+    orca_exe
+        .ancestors()
+        .filter(|dir| dir.extension().is_some_and(|extension| extension == "app"))
+        .last()
+        .map(|bundle| bundle.join("Contents").join("Resources").join("bin").join("orca"))
+        .unwrap_or_default()
+}
+
 pub(super) fn switch_terminal(orca_exe: &Path, handle: &str) -> bool {
+    is_terminal_handle(handle) && run_cli(orca_exe, &["terminal", "switch", "--terminal", handle])
+}
+
+pub(super) fn open_bot_chat(orca_exe: &Path, bot: &str, chat: &str) -> bool {
+    is_chat_id(bot) && is_chat_id(chat) && run_cli(orca_exe, &["bot", "chats", "open", chat, "--bot", bot, "--focus"])
+}
+
+fn run_cli(orca_exe: &Path, args: &[&str]) -> bool {
     let cli = cli_path(orca_exe);
-    if !is_terminal_handle(handle) || !cli.is_file() {
+    if !cli.is_file() {
         return false;
     }
     Command::new(cli)
-        .args(["terminal", "switch", "--terminal", handle])
+        .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -159,3 +211,7 @@ pub(super) fn switch_terminal(orca_exe: &Path, handle: &str) -> bool {
         .spawn()
         .is_ok()
 }
+
+#[cfg(test)]
+#[path = "orca_tests.rs"]
+mod tests;

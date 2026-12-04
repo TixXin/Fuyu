@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -188,6 +190,17 @@ impl HookInput {
     pub(super) fn is_question(&self) -> bool {
         self.tool_name == QUESTION_TOOL
     }
+}
+
+pub(super) fn codex_reviews_its_own_approvals(input: &HookInput, body: &[u8]) -> bool {
+    let rollout = input
+        .remote_host
+        .is_none()
+        .then(|| serde_json::from_slice::<Value>(body).ok())
+        .flatten()
+        .and_then(|body| text_field(&body, "transcript_path"))
+        .map(PathBuf::from);
+    crate::agent_status::codex_reviews_its_own_approvals(&input.session_id, rollout.as_deref())
 }
 
 fn text_field(input: &Value, key: &str) -> Option<String> {

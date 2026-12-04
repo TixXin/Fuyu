@@ -39,6 +39,10 @@ export function itemFileKind(item: ClipboardHistoryItem): FileKind | null {
   return kinds.size === 1 ? [...kinds][0] : "other";
 }
 
+export function showsImage(item: ClipboardHistoryItem): boolean {
+  return item.kind === "image" || (item.kind === "files" && item.files?.length === 1 && Boolean(item.fileImage));
+}
+
 export function fileImageLabel(item: ClipboardHistoryItem, formatBytes: (bytes: number) => string): string | null {
   const image = item.kind === "files" ? item.fileImage : undefined;
   if (!image) return null;

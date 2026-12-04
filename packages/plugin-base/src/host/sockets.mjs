@@ -4,6 +4,7 @@ import { WebSocketServer } from "ws";
 import { CLOSE, PEER_ORIGIN, WINDOW_PROTOCOL } from "../protocol.mjs";
 
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+const CLOSE_GRACE_MS = 1000;
 
 function sameToken(given, token) {
   if (typeof given !== "string" || given.length !== token.length) return false;
@@ -134,7 +135,11 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
     windows: () => [...clients].filter((client) => client.plugin === undefined && !client.peer).map((client) => client.window),
     async close() {
       for (const client of clients) client.socket.close(CLOSE.stopping, "the host is stopping");
+      const late = setTimeout(() => {
+        for (const socket of server.clients) socket.terminate();
+      }, CLOSE_GRACE_MS);
       await new Promise((resolve) => server.close(() => resolve()));
+      clearTimeout(late);
     },
   };
 }

@@ -257,7 +257,7 @@ pub(super) fn passthrough_sleep_duration(visible: bool, active: bool) -> Duratio
 
 pub(super) static POSITION_ANIMATION_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RUNNING_SLIDE: Mutex<Option<(u64, (i32, i32))>> = Mutex::new(None);
-
+pub(super) fn sliding() -> bool { RUNNING_SLIDE.lock().unwrap_or_else(PoisonError::into_inner).is_some() }
 pub(super) fn continues_slide(running: Option<(u64, (i32, i32))>, current_generation: u64, target: (i32, i32), animate: bool) -> bool {
     !animate && running == Some((current_generation, target))
 }

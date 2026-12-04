@@ -92,7 +92,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const runtime = node?.state === "downloading" || node?.state === "checking" ? "downloading" : node?.state === "failed" ? "failed" : "ready";
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const sectionOwners = usePluginSectionOwners();
-  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins }, locale, sectionOwners);
+  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins }, locale, sectionOwners);
   const stale = !live;
   const selected = detail ? entries.find((entry) => entry.id === detail.id) ?? null : null;
 
@@ -115,6 +115,9 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         const provider = entry.status.note?.kind === "waiting" ? entry.status.note.provider : null;
         return void (provider ? setBuiltinPluginEnabled(provider, true).catch(fail) : undefined);
       }
+      case "diagnostics":
+        setDetail(null);
+        return onOpenPage?.("pluginDiagnostics");
       case "update":
         return entry.market ? install.offer(entry.market) : undefined;
       case "review":

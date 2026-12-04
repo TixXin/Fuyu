@@ -413,9 +413,10 @@
 
 .todo-island-row__stop {
   height: 24px;
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 5px;
+  column-gap: 5px;
   padding: 0 10px;
   color: var(--todo-accent);
   background: rgba(var(--todo-accent-rgb), 0.16);
@@ -430,13 +431,22 @@
   transition: color var(--motion-base) var(--motion-ease), background var(--motion-base) var(--motion-ease);
 }
 
+.todo-island-row__stop-state,
+.todo-island-row__stop-action {
+  grid-area: 1 / 2;
+}
+
+.todo-island-row__stop-action {
+  justify-self: center;
+}
+
 .todo-island-row__stop-action,
 .todo-island-row__stop:hover .todo-island-row__stop-state {
-  display: none;
+  visibility: hidden;
 }
 
 .todo-island-row__stop:hover .todo-island-row__stop-action {
-  display: inline;
+  visibility: visible;
 }
 
 .todo-island-row__stop:hover {

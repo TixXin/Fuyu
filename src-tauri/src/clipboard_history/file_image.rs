@@ -27,12 +27,24 @@ pub(super) fn single_image_file(item: &ClipboardHistoryItem) -> Option<&str> {
 }
 
 pub(super) fn read(path: &str) -> Option<ClipboardFileImage> {
+    let (image, byte_size) = decode(path)?;
+    describe(&image, byte_size)
+}
+
+pub(super) fn pixels(paths: &[String]) -> Option<RgbaImage> {
+    match paths {
+        [path] if is_image_file(path) => decode(path).map(|(image, _)| image),
+        _ => None,
+    }
+}
+
+fn decode(path: &str) -> Option<(RgbaImage, u64)> {
     let byte_size = std::fs::metadata(path).ok().filter(|meta| meta.is_file())?.len();
     if byte_size > MAX_FILE_BYTES {
         return None;
     }
     let image = ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?.to_rgba8();
-    describe(&image, byte_size)
+    Some((image, byte_size))
 }
 
 pub(super) fn from_pixels(path: &str, width: usize, height: usize, rgba: Vec<u8>) -> Option<ClipboardFileImage> {
@@ -75,6 +87,13 @@ mod tests {
         assert_eq!((found.width, found.height), (400, 200));
         assert!(found.thumbnail_data_url.starts_with("data:image/png;base64,"));
         assert!(read(&dir.join("missing.png").to_string_lossy()).is_none());
+        let one = |path: &std::path::Path| vec![path.to_string_lossy().into_owned()];
+        assert_eq!(super::pixels(&one(&path)).map(|image| image.dimensions()), Some((400, 200)));
+        assert!(super::pixels(&[one(&path), one(&path)].concat()).is_none());
+        let renamed = dir.join("wide.txt");
+        std::fs::copy(&path, &renamed).expect("copy");
+        assert!(super::pixels(&one(&renamed)).is_none());
+        assert!(super::pixels(&one(&dir.join("gone.png"))).is_none());
         let pasted = super::from_pixels(&dir.join("locked.jpg").to_string_lossy(), 2, 1, vec![0; 8]).expect("pixels");
         assert_eq!((pasted.width, pasted.height, pasted.byte_size), (2, 1, 0));
         let _ = std::fs::remove_dir_all(&dir);

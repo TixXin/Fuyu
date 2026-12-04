@@ -50,7 +50,7 @@ agent_pid() {
 if [ "$event" = start ]; then
   pid=$(agent_pid)
   [ -n "$pid" ] || pid=null
-  record="{\"provider\":\"$provider\",\"sessionId\":\"$session\",\"source\":$(field source),\"cwd\":$(field cwd),\"startedAt\":$now,\"pid\":$pid,\"pidStarted\":null,\"orcaHandle\":$(quoted "$ORCA_TERMINAL_HANDLE"),\"wtSession\":null,\"termProgram\":$(quoted "$TERM_PROGRAM")}"
+  record="{\"provider\":\"$provider\",\"sessionId\":\"$session\",\"source\":$(field source),\"cwd\":$(field cwd),\"startedAt\":$now,\"pid\":$pid,\"pidStarted\":null,\"orcaHandle\":$(quoted "$ORCA_TERMINAL_HANDLE"),\"orcaChat\":$(quoted "$ORCA_AGENT_SESSION_ID"),\"wtSession\":null,\"termProgram\":$(quoted "$TERM_PROGRAM")}"
   find "$dir" -name '*.json' -mtime +7 -delete 2>/dev/null
 else
   [ -f "$path" ] || exit 0

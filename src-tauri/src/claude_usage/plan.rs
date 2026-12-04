@@ -6,7 +6,9 @@ use std::{
 };
 
 use keyring::{Entry, Error as KeyringError};
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use super::plan_config::{self, ConfigKey};
 use super::{UsageError, UsageErrorKind};
@@ -19,6 +21,7 @@ const CACHE_MS: i64 = 60_000;
 const REFRESH_GAP_MS: i64 = 10_000;
 const MONTH: &str = "month";
 const MCP_MONTH: &str = "mcpMonth";
+const WEEKLY_AFTER_MS: i64 = 12 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PlanProvider {
@@ -44,7 +47,7 @@ impl PlanProvider {
 
     fn url(self) -> &'static str {
         match self {
-            Self::Glm => "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+            Self::Glm => GlmPlatform::Bigmodel.url(),
             Self::Kimi => "https://api.kimi.com/coding/v1/usages",
         }
     }
@@ -62,6 +65,55 @@ impl PlanProvider {
             Self::Kimi => UsageSource::Kimi,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GlmPlatform {
+    Bigmodel,
+    Zai,
+}
+
+impl GlmPlatform {
+    pub(super) fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "bigmodel" => Ok(Self::Bigmodel),
+            "zai" => Ok(Self::Zai),
+            _ => Err(format!("Unknown GLM platform {name}.")),
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Bigmodel => "bigmodel",
+            Self::Zai => "zai",
+        }
+    }
+
+    fn url(self) -> &'static str {
+        match self {
+            Self::Bigmodel => "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+            Self::Zai => plan_config::ZAI_QUOTA_URL,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) struct SavedKey {
+    key: String,
+    platform: Option<GlmPlatform>,
+}
+
+#[derive(Deserialize)]
+struct Stored {
+    key: String,
+    platform: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanKeyState {
+    pub saved: bool,
+    pub platform: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -84,10 +136,24 @@ fn number(value: &Value) -> Option<f64> {
     value.as_f64().or_else(|| value.as_str()?.trim().parse().ok()).filter(|number| number.is_finite())
 }
 
-pub(super) fn parse_glm(text: &str) -> Result<PlanWindows, UsageError> {
+fn integer(value: &Value) -> Option<i64> {
+    value.as_i64().or_else(|| value.as_str()?.trim().parse().ok())
+}
+
+fn percent(value: &Value) -> Option<f64> {
+    number(value).map(|used| if used > 0.0 && used < 1.0 { used * 100.0 } else { used })
+}
+
+fn keep_tightest(slot: &mut Option<UsageWindow>, candidate: UsageWindow) {
+    if slot.as_ref().is_none_or(|known| candidate.used > known.used) {
+        *slot = Some(candidate);
+    }
+}
+
+pub(super) fn parse_glm(text: &str, now: i64) -> Result<PlanWindows, UsageError> {
     let invalid = || error(UsageErrorKind::InvalidResponse, "GLM answered with something other than its usage.");
     let answer = serde_json::from_str::<Value>(text).map_err(|_| invalid())?;
-    let code = answer["code"].as_i64();
+    let code = integer(&answer["code"]);
     if answer["success"] == Value::Bool(false) || code.is_some_and(|code| code != 200 && code != 0) {
         let message = answer["msg"].as_str().unwrap_or("GLM refused the request.").to_string();
         return Err(error(UsageErrorKind::Forbidden, message));
@@ -98,12 +164,15 @@ pub(super) fn parse_glm(text: &str) -> Result<PlanWindows, UsageError> {
         ..PlanWindows::default()
     };
     for limit in limits {
-        let Some(used) = number(&limit["percentage"]) else { continue };
-        let resets_at = limit["nextResetTime"].as_i64();
-        match (limit["type"].as_str(), limit["unit"].as_i64(), limit["number"].as_i64()) {
-            (Some("TOKENS_LIMIT"), Some(3), Some(5)) => windows.five_hour = Some(window("", used, resets_at)),
-            (Some("TOKENS_LIMIT"), Some(6), Some(1)) => windows.seven_day = Some(window("", used, resets_at)),
-            (Some("TIME_LIMIT"), Some(5), Some(1)) => windows.models.push(window(MCP_MONTH, used, resets_at)),
+        let Some(used) = percent(&limit["percentage"]) else { continue };
+        let resets_at = integer(&limit["nextResetTime"]).filter(|at| *at > 0);
+        let weekly_by_reset = resets_at.is_some_and(|at| at.saturating_sub(now) > WEEKLY_AFTER_MS);
+        match (limit["type"].as_str(), integer(&limit["unit"])) {
+            (Some("TOKENS_LIMIT" | "CREDIT_LIMIT"), Some(3)) => keep_tightest(&mut windows.five_hour, window("", used, resets_at)),
+            (Some("TOKENS_LIMIT" | "CREDIT_LIMIT"), Some(6)) => keep_tightest(&mut windows.seven_day, window("", used, resets_at)),
+            (Some("TOKENS_LIMIT" | "CREDIT_LIMIT"), None) if weekly_by_reset => keep_tightest(&mut windows.seven_day, window("", used, resets_at)),
+            (Some("TOKENS_LIMIT" | "CREDIT_LIMIT"), None) => keep_tightest(&mut windows.five_hour, window("", used, resets_at)),
+            (Some("TIME_LIMIT"), Some(5)) => windows.models.push(window(MCP_MONTH, used, resets_at)),
             _ => {}
         }
     }
@@ -166,7 +235,7 @@ pub(super) fn status_error(provider: PlanProvider, status: u16) -> Option<UsageE
     }
 }
 
-async fn fetch(provider: PlanProvider, url: &str, key: &str) -> Result<PlanWindows, UsageError> {
+async fn fetch(provider: PlanProvider, url: &str, key: &str, now: i64) -> Result<PlanWindows, UsageError> {
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .no_proxy()
@@ -185,7 +254,7 @@ async fn fetch(provider: PlanProvider, url: &str, key: &str) -> Result<PlanWindo
     }
     let text = response.text().await.map_err(|failure| error(UsageErrorKind::Network, format!("Reading the answer failed: {failure}")))?;
     match provider {
-        PlanProvider::Glm => parse_glm(&text),
+        PlanProvider::Glm => parse_glm(&text, now),
         PlanProvider::Kimi => parse_kimi(&text),
     }
 }
@@ -194,48 +263,85 @@ fn entry(provider: PlanProvider) -> Result<Entry, UserError> {
     Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), provider.id()).map_err(credential::open)
 }
 
-fn read_key(provider: PlanProvider) -> Result<Option<String>, UserError> {
+pub(super) fn decode_saved(provider: PlanProvider, text: &str) -> Option<SavedKey> {
+    let saved = match serde_json::from_str::<Stored>(text) {
+        Ok(stored) => SavedKey { key: stored.key, platform: stored.platform.and_then(|name| GlmPlatform::parse(&name).ok()) },
+        Err(_) if !text.trim_start().starts_with('{') => SavedKey { key: text.to_string(), platform: None },
+        Err(_) => return None,
+    };
+    let platform = (provider == PlanProvider::Glm).then(|| saved.platform.unwrap_or(GlmPlatform::Bigmodel));
+    (!saved.key.trim().is_empty()).then_some(SavedKey { platform, ..saved })
+}
+
+fn encode_saved(provider: PlanProvider, key: &str, platform: Option<GlmPlatform>) -> String {
+    match provider {
+        PlanProvider::Glm => json!({ "key": key, "platform": platform.unwrap_or(GlmPlatform::Bigmodel).id() }).to_string(),
+        PlanProvider::Kimi => key.to_string(),
+    }
+}
+
+fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
     match entry(provider)?.get_password() {
-        Ok(key) => Ok(Some(key)),
+        Ok(text) => Ok(decode_saved(provider, &text)),
         Err(KeyringError::NoEntry) => Ok(None),
         Err(error) => Err(credential::read(error)),
     }
 }
 
-pub(super) fn save_key(provider: PlanProvider, key: &str) -> Result<bool, UserError> {
+pub(super) fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+    let platform = platform.map(GlmPlatform::parse).transpose()?;
     let key = key.trim();
     let entry = entry(provider)?;
-    if key.is_empty() {
-        match entry.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => {}
-            Err(error) => return Err(credential::delete(error)),
-        }
-    } else {
-        if key.chars().any(char::is_whitespace) || key.len() > 512 {
-            return Err(UserError::new("planUsage.key", "That does not look like an API key."));
-        }
-        entry.set_password(key).map_err(credential::save)?;
-    }
     cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
-    Ok(!key.is_empty())
+    if key.is_empty() {
+        if let (PlanProvider::Glm, Some(platform)) = (provider, platform) {
+            let Some(saved) = read_key(provider)? else { return Ok(false) };
+            entry.set_password(&encode_saved(provider, &saved.key, Some(platform))).map_err(credential::save)?;
+            return Ok(true);
+        }
+        return match entry.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(false),
+            Err(error) => Err(credential::delete(error)),
+        };
+    }
+    if key.chars().any(char::is_whitespace) || key.len() > 512 {
+        return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+    }
+    entry.set_password(&encode_saved(provider, key, platform)).map_err(credential::save)?;
+    Ok(true)
 }
 
 pub(super) fn has_key(provider: PlanProvider) -> Result<bool, UserError> {
     read_key(provider).map(|key| key.is_some())
 }
 
+pub(super) fn key_state(provider: PlanProvider) -> Result<PlanKeyState, UserError> {
+    let saved = read_key(provider)?;
+    Ok(PlanKeyState { saved: saved.is_some(), platform: saved.and_then(|saved| saved.platform).map(|platform| platform.id().to_string()) })
+}
+
 pub(super) fn has_config_key(provider: PlanProvider) -> bool {
     plan_config::find(provider).is_some()
 }
 
-fn choose(provider: PlanProvider, saved: Option<String>, found: impl FnOnce() -> Option<ConfigKey>) -> Option<(String, &'static str)> {
+fn choose(provider: PlanProvider, saved: Option<SavedKey>, found: impl FnOnce() -> Option<ConfigKey>) -> Option<(String, &'static str)> {
     saved
-        .map(|key| (key, provider.url()))
+        .map(|saved| (saved.key, saved.platform.map_or_else(|| provider.url(), GlmPlatform::url)))
         .or_else(|| found().map(|found| (found.key, found.url.unwrap_or_else(|| provider.url()))))
 }
 
-fn cache() -> &'static Mutex<HashMap<PlanProvider, (i64, AgentUsage)>> {
-    static CACHE: OnceLock<Mutex<HashMap<PlanProvider, (i64, AgentUsage)>>> = OnceLock::new();
+fn fingerprint(url: &str, key: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(url.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(key.as_bytes());
+    hasher.finalize().into()
+}
+
+type Cached = (i64, Option<[u8; 32]>, AgentUsage);
+
+fn cache() -> &'static Mutex<HashMap<PlanProvider, Cached>> {
+    static CACHE: OnceLock<Mutex<HashMap<PlanProvider, Cached>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -250,19 +356,22 @@ fn empty(provider: PlanProvider) -> AgentUsage {
 pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).get(&provider).cloned();
-    if let Some((asked_at, usage)) = &previous {
+    if let Some((asked_at, _, usage)) = &previous {
         if now - asked_at < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
             return usage.clone();
         }
     }
     let saved = read_key(provider);
     let failed = saved.as_ref().err().map(ToString::to_string);
-    let usage = match choose(provider, saved.ok().flatten(), || plan_config::find(provider)) {
+    let chosen = choose(provider, saved.ok().flatten(), || plan_config::find(provider));
+    let print = chosen.as_ref().map(|(key, url)| fingerprint(url, key));
+    let previous = previous.filter(|(_, previous_print, _)| *previous_print == print);
+    let usage = match chosen {
         None => {
             let message = failed.unwrap_or_else(|| "No API key saved or found in the Claude Code settings.".to_string());
             AgentUsage { error: Some(error(UsageErrorKind::NoCredentials, message)), ..empty(provider) }
         }
-        Some((key, url)) => match fetch(provider, url, &key).await {
+        Some((key, url)) => match fetch(provider, url, &key, now).await {
             Ok(windows) => AgentUsage {
                 updated_at: Some(now),
                 five_hour: windows.five_hour,
@@ -271,10 +380,10 @@ pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
                 plan: windows.plan,
                 ..empty(provider)
             },
-            Err(failure) => AgentUsage { error: Some(failure), ..previous.map(|(_, usage)| usage).unwrap_or_else(|| empty(provider)) },
+            Err(failure) => AgentUsage { error: Some(failure), ..previous.map(|(_, _, usage)| usage).unwrap_or_else(|| empty(provider)) },
         },
     };
-    cache().lock().unwrap_or_else(PoisonError::into_inner).insert(provider, (now, usage.clone()));
+    cache().lock().unwrap_or_else(PoisonError::into_inner).insert(provider, (now, print, usage.clone()));
     usage
 }
 
@@ -288,7 +397,7 @@ mod tests {
             {"type":"TIME_LIMIT","unit":5,"number":1,"usage":100,"currentValue":12,"percentage":12,"nextResetTime":1781345721976},
             {"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":41,"nextResetTime":1778753640304},
             {"type":"TOKENS_LIMIT","unit":6,"number":1,"percentage":7}]}}"#;
-        let windows = parse_glm(text).expect("usage");
+        let windows = parse_glm(text, 1_778_750_000_000).expect("usage");
         assert_eq!(windows.five_hour, Some(window("", 41.0, Some(1_778_753_640_304))));
         assert_eq!(windows.seven_day, Some(window("", 7.0, None)));
         assert_eq!(windows.models, vec![window(MCP_MONTH, 12.0, Some(1_781_345_721_976))]);
@@ -297,10 +406,56 @@ mod tests {
 
     #[test]
     fn glm_without_a_coding_plan_says_so() {
-        let failure = parse_glm(r#"{"code":500,"msg":"当前用户不存在coding plan","success":false}"#).expect_err("refused");
+        let failure = parse_glm(r#"{"code":500,"msg":"当前用户不存在coding plan","success":false}"#, 0).expect_err("refused");
         assert_eq!(failure.kind, UsageErrorKind::Forbidden);
         assert_eq!(failure.message, "当前用户不存在coding plan");
-        assert_eq!(parse_glm("<html>").expect_err("not json").kind, UsageErrorKind::InvalidResponse);
+        assert_eq!(parse_glm(r#"{"code":"1001","msg":"no plan"}"#, 0).expect_err("string code").kind, UsageErrorKind::Forbidden);
+        assert_eq!(parse_glm("<html>", 0).expect_err("not json").kind, UsageErrorKind::InvalidResponse);
+    }
+
+    #[test]
+    fn glm_accepts_string_numbers_fractions_credit_rows_and_missing_units() {
+        let now = 1_800_000_000_000_i64;
+        let text = format!(
+            r#"{{"code":"200","data":{{"limits":[
+            {{"type":"TOKENS_LIMIT","unit":"3","number":"5","percentage":"0.35","nextResetTime":"{five}"}},
+            {{"type":"CREDIT_LIMIT","unit":6,"percentage":0.2,"nextResetTime":{week}}},
+            {{"type":"TIME_LIMIT","unit":"5","percentage":"12"}}]}}}}"#,
+            five = now + 3_600_000,
+            week = now + 5 * 86_400_000
+        );
+        let windows = parse_glm(&text, now).expect("usage");
+        assert_eq!(windows.five_hour.as_ref().map(|w| (w.used.round(), w.resets_at)), Some((35.0, Some(now + 3_600_000))));
+        assert_eq!(windows.seven_day.as_ref().map(|w| w.used.round()), Some(20.0));
+        assert_eq!(windows.models, vec![window(MCP_MONTH, 12.0, None)]);
+
+        let no_unit = format!(
+            r#"{{"code":200,"data":{{"limits":[
+            {{"type":"TOKENS_LIMIT","percentage":40,"nextResetTime":{soon}}},
+            {{"type":"TOKENS_LIMIT","percentage":"0.6","nextResetTime":{later}}},
+            {{"type":"CREDIT_LIMIT","unit":3,"percentage":55}}]}}}}"#,
+            soon = now + 2 * 3_600_000,
+            later = now + 13 * 3_600_000
+        );
+        let windows = parse_glm(&no_unit, now).expect("usage");
+        assert_eq!(windows.five_hour.as_ref().map(|w| w.used), Some(55.0));
+        assert_eq!(windows.seven_day.as_ref().map(|w| w.used.round()), Some(60.0));
+        assert_eq!(windows.seven_day.and_then(|w| w.resets_at), Some(now + 13 * 3_600_000));
+    }
+
+    #[test]
+    fn saved_glm_keys_carry_their_platform_and_old_bare_keys_mean_bigmodel() {
+        let legacy = decode_saved(PlanProvider::Glm, "id.secret").expect("legacy");
+        assert_eq!(legacy, SavedKey { key: "id.secret".into(), platform: Some(GlmPlatform::Bigmodel) });
+        let zai = decode_saved(PlanProvider::Glm, &encode_saved(PlanProvider::Glm, "zai-key", Some(GlmPlatform::Zai))).expect("zai");
+        assert_eq!(zai, SavedKey { key: "zai-key".into(), platform: Some(GlmPlatform::Zai) });
+        assert_eq!(choose(PlanProvider::Glm, Some(zai), || None), Some(("zai-key".into(), plan_config::ZAI_QUOTA_URL)));
+        assert_eq!(choose(PlanProvider::Glm, Some(legacy), || None), Some(("id.secret".into(), GlmPlatform::Bigmodel.url())));
+        assert_eq!(encode_saved(PlanProvider::Kimi, "sk-kimi", None), "sk-kimi");
+        assert_eq!(decode_saved(PlanProvider::Kimi, "sk-kimi"), Some(SavedKey { key: "sk-kimi".into(), platform: None }));
+        assert_eq!(decode_saved(PlanProvider::Glm, r#"{"broken""#), None);
+        assert!(GlmPlatform::parse("openai").is_err());
+        assert_ne!(fingerprint(GlmPlatform::Zai.url(), "k"), fingerprint(GlmPlatform::Bigmodel.url(), "k"));
     }
 
     #[test]
@@ -340,7 +495,8 @@ mod tests {
     #[test]
     fn a_saved_key_wins_over_the_claude_code_settings() {
         let found = || Some(ConfigKey { key: "from-settings".into(), url: Some("https://api.z.ai/quota") });
-        assert_eq!(choose(PlanProvider::Glm, Some("saved".into()), found), Some(("saved".into(), PlanProvider::Glm.url())));
+        let saved = SavedKey { key: "saved".into(), platform: Some(GlmPlatform::Bigmodel) };
+        assert_eq!(choose(PlanProvider::Glm, Some(saved), found), Some(("saved".into(), PlanProvider::Glm.url())));
         assert_eq!(choose(PlanProvider::Glm, None, found), Some(("from-settings".into(), "https://api.z.ai/quota")));
         let kimi = || Some(ConfigKey { key: "sk".into(), url: None });
         assert_eq!(choose(PlanProvider::Kimi, None, kimi), Some(("sk".into(), PlanProvider::Kimi.url())));

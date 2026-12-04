@@ -7,6 +7,9 @@ use super::codex_hooks::{install_codex_status_hooks, uninstall_codex_status_hook
 use super::codex_version::codex_runs_async_hooks;
 use super::harness::{Harness, HookEnv, Hooks, RemoteFiles, StatusLight};
 use super::hooks_state::{codex_hooks_state, HookInstallState};
+use super::session_mode::hands_approvals_back;
+use super::session_scan::{cached_permission_mode, read_tail};
+use super::sessions::parse_codex_tail;
 use super::markers::{
     CODEX_RUNNING_HOLD_FILE_NAME, CODEX_RUNNING_MARKER_FILE_NAME, CODEX_SAVED_INPUT_FILE_NAMES,
 };
@@ -65,4 +68,11 @@ fn hooks_state(env: &HookEnv) -> HookInstallState {
         env.status_script,
         codex_runs_async_hooks(env.home_dir),
     )
+}
+
+pub(crate) fn reviews_its_own_approvals(session_id: &str, rollout: Option<&Path>) -> bool {
+    let from_rollout = rollout
+        .and_then(read_tail)
+        .and_then(|tail| parse_codex_tail(&tail).permission_mode);
+    hands_approvals_back(from_rollout.or_else(|| cached_permission_mode(PROVIDER, session_id)))
 }

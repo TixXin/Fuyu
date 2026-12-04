@@ -49,6 +49,7 @@ pub(crate) mod taskbar;
 pub(crate) mod taskbar_shell;
 pub(crate) mod taskbar_slot;
 pub(crate) mod taskbar_uia;
+pub(crate) mod tree_watch;
 pub(crate) mod uia_links;
 pub(crate) mod uia_list;
 pub(crate) mod wallpaper;

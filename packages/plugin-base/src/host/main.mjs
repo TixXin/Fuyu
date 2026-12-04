@@ -11,6 +11,8 @@ import { openWindowSocket } from "./sockets.mjs";
 const FORWARDED_LOGS = new Set(["error", "warn"]);
 const USAGE_TICK_MS = 2000;
 const HOST_TICK_MS = 5000;
+const STOP_WITHIN_MS = 3000;
+const PARENT_CHECK_MS = 2000;
 
 const write = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr);
@@ -47,6 +49,7 @@ let stopping = null;
 
 function stop(code) {
   stopping ??= (async () => {
+    setTimeout(() => process.exit(code), STOP_WITHIN_MS);
     try {
       link?.close();
       await windows?.close();
@@ -59,6 +62,17 @@ function stop(code) {
 }
 
 const rpc = connect({ input: process.stdin, write, onClose: () => stop(0) });
+
+const parent = process.ppid;
+if (parent > 1) {
+  setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch (error) {
+      if (error?.code === "ESRCH") void stop(0);
+    }
+  }, PARENT_CHECK_MS).unref();
+}
 
 function extensionCall(method, params, window, plugin) {
   for (const extension of host.extensions) {

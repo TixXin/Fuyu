@@ -72,7 +72,7 @@ pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<Clipb
                 let hash = hash_bytes([b"files:".as_slice(), paths.join("\n").as_bytes()].concat().as_slice());
                 let unreadable_image = matches!(paths.as_slice(), [path] if super::file_image::is_image_file(path) && std::fs::File::open(path).is_err());
                 let pixels = unreadable_image
-                    .then(|| clipboard.get_image().ok())
+                    .then(|| clipboard_image(&mut clipboard))
                     .flatten()
                     .map(|image| (image.width, image.height, image.bytes.into_owned()));
                 return Ok(Some(ClipboardCapture::Files { hash, preview: files_preview(&paths), paths, pixels }));
@@ -94,7 +94,7 @@ pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<Clipb
     }
 
     if kinds.images {
-        if let Ok(image) = clipboard.get_image() {
+        if let Some(image) = clipboard_image(&mut clipboard) {
             let mut hash_input = Vec::with_capacity(16 + image.bytes.len());
             hash_input.extend_from_slice(&image.width.to_le_bytes());
             hash_input.extend_from_slice(&image.height.to_le_bytes());
@@ -111,6 +111,10 @@ pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<Clipb
     }
 
     Ok(None)
+}
+
+fn clipboard_image(clipboard: &mut Clipboard) -> Option<ImageData<'static>> {
+    clipboard.get_image().ok().or_else(super::bitmap::read)
 }
 
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {

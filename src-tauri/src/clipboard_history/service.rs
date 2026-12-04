@@ -131,6 +131,9 @@ impl ClipboardHistoryService {
                     super::suspend_clipboard_capture(PATH_CAPTURE_PAUSE);
                     let quoted: Vec<String> = files.iter().map(|path| quoted_path(Path::new(path))).collect();
                     write_clipboard_text(&quoted.join(" "))?;
+                } else if let Some(rgba) = cfg!(windows).then(|| super::file_image::pixels(&files)).flatten() {
+                    write_clipboard_image(rgba.width() as usize, rgba.height() as usize, &rgba)?;
+                    write_clipboard_file(Path::new(&files[0]))?;
                 } else {
                     write_clipboard_files(&files)?;
                 }

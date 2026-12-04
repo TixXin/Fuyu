@@ -10,6 +10,7 @@ export function useLaunchAtStartup() {
       .then(setLaunchAtStartup)
       .catch((error) => {
         console.error("Failed to read launch at startup", error);
+        setError(error);
       });
   }, []);
 

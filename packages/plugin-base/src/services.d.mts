@@ -208,8 +208,8 @@ export type SecretsMethods = {
 export declare const secretsV1: ServiceDefinition<SecretsMethods, {}, {}>;
 
 /**
- * Experimental `accounts/v1`: OAuth 2.0 sign-in for a plugin's host part. List `"accounts/v1"` in
- * `fuyu.experimental` and the provider's hosts in `fuyu.network`.
+ * `accounts/v1`: OAuth 2.0 sign-in for a plugin's host part. List the provider's hosts and the API hosts in
+ * `fuyu.network`. It has not been tried against a real provider's accounts yet; please report what breaks.
  */
 /** Where an OAuth 2.0 provider signs users in. Both hosts must be listed in `fuyu.network`. */
 export interface OAuthProvider {

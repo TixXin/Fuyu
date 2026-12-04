@@ -10,6 +10,7 @@
 
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
+| `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表 |
 | `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
@@ -422,13 +423,12 @@ function Settings({ city, setCity, rain, setRain }) {
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
 - 宿主代码用不了，它只给窗口代码。
 
-## 十、登录账号（`accounts/v1`，实验）
+## 十、登录账号（`accounts/v1`）
 
-插件要用到用户在某个网站上的账号（日历、GitHub、Notion……）时，用 `accounts/v1` 在系统浏览器里登录，不用自己做登录流程（2026-12-03 起，E88.3.7）。登录得到的凭据存在系统凭据里，插件拿不到；要调那个网站的接口就用 `request()`，浮屿带上授权替插件发出去，只把回应交回来。
+插件要用到用户在某个网站上的账号（日历、GitHub、Notion……）时，用 `accounts/v1` 在系统浏览器里登录，不用自己做登录流程（2026-12-03 起，E88.3.7）。它还没在真实服务上验证过，欢迎反馈。登录得到的凭据存在系统凭据里，插件拿不到；要调那个网站的接口就用 `request()`，浮屿带上授权替插件发出去，只把回应交回来。
 
 ```json
 "fuyu": {
-  "experimental": ["accounts/v1"],
   "inject": { "optional": ["accounts/v1"] },
   "network": ["auth.example.com", "api.example.com"]
 }
@@ -467,7 +467,7 @@ export default function apply(ctx) {
 - `AccountStatus` 是 `{ account, signedIn, expiresAt, scopes }`：`expiresAt` 是要续期的时刻（毫秒），不知道时是 `null`。一个插件可以登几个账号，用 `account` 区分，不写就是 `"default"`。
 - 登录页、换凭据的地址和 `request` 的地址，它们的主机都要写进 `fuyu.network`（`*.example.com` 包括子域名），否则回 `forbidden`。`fuyu-plugin check` 在用了 `accounts/v1` 而 `fuyu.network` 是空的时候提醒 `accounts-network`；代码里写死的网址主机没列上的，照常提醒 `undeclared-domain`。
 - 只有宿主代码能用，窗口代码调用回 `forbidden`，要登录就让窗口去问自己的宿主部分。没有事件：别的插件不能知道谁登录了哪里。
-- **实验接口**：`fuyu.experimental` 里要写 `"accounts/v1"`，市场暂时不收带实验接口的版本。
+- 不用写进 `fuyu.experimental`：2026-12-03 起它不再是实验接口，市场照常收用它的插件。之前写了的要删掉，市场不收 `fuyu.experimental` 不为空的版本；`fuyu-plugin check` 遇到这种已经不是实验接口的名字会提醒 `not-experimental`。
 
 出错时的 `code`：
 

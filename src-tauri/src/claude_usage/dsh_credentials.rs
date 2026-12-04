@@ -44,7 +44,7 @@ fn unquote_scalar(raw: &str) -> Option<String> {
     (!value.is_empty() && !value.chars().any(char::is_control)).then_some(value)
 }
 
-pub(super) fn parse_credentials_yaml(text: &str, route: &str) -> Option<DshCredential> {
+pub(super) fn parse_credentials_yaml(text: &str, prefer_account: bool) -> Option<DshCredential> {
     let mut path_stack: Vec<(usize, String)> = Vec::new();
     let mut version_ok = false;
     let mut api_key: Option<String> = None;
@@ -79,13 +79,13 @@ pub(super) fn parse_credentials_yaml(text: &str, route: &str) -> Option<DshCrede
         let parents: Vec<&str> = path_stack.iter().map(|(_, name)| name.as_str()).collect();
         match (parents.as_slice(), key.as_str()) {
             ([], "version") => version_ok = raw_val.trim() == "1",
-            (["refs"], "DEEPSEEK_API_KEY") if route == "deepseek-official" => {
+            (["refs"], "DEEPSEEK_API_KEY") => {
                 api_key = unquote_scalar(raw_val);
             }
-            (["records", "deepseek-account-platform/default"], "kind") if route == "deepseek-account" => {
+            (["records", "deepseek-account-platform/default"], "kind") => {
                 grant_kind = unquote_scalar(raw_val).as_deref() == Some("grant");
             }
-            (["records", "deepseek-account-platform/default", "payload"], field) if route == "deepseek-account" => {
+            (["records", "deepseek-account-platform/default", "payload"], field) => {
                 if let Some(val) = unquote_scalar(raw_val) {
                     match field {
                         "version" => grant_version = val == "1",
@@ -103,22 +103,22 @@ pub(super) fn parse_credentials_yaml(text: &str, route: &str) -> Option<DshCrede
         return None;
     }
     let valid_ascii = |secret: &str| !secret.is_empty() && secret.bytes().all(|b| (0x21..=0x7e).contains(&b));
-    match route {
-        "deepseek-official" => api_key.filter(|k| valid_ascii(k)).map(DshCredential::ApiKey),
-        "deepseek-account"
-            if grant_kind
-                && grant_version
-                && grant_issuer.as_deref() == Some(OFFICIAL_PLATFORM_ORIGIN) =>
-        {
-            grant_token.filter(|t| valid_ascii(t)).map(DshCredential::AccountToken)
-        }
-        _ => None,
+    let api = api_key.filter(|k| valid_ascii(k)).map(DshCredential::ApiKey);
+    let account = (grant_kind && grant_version && grant_issuer.as_deref() == Some(OFFICIAL_PLATFORM_ORIGIN))
+        .then_some(grant_token)
+        .flatten()
+        .filter(|t| valid_ascii(t))
+        .map(DshCredential::AccountToken);
+    if prefer_account {
+        account.or(api)
+    } else {
+        api.or(account)
     }
 }
 
-pub(super) fn read_credential(root: &Path, route: &str) -> Option<DshCredential> {
+pub(super) fn read_credential(root: &Path, prefer_account: bool) -> Option<DshCredential> {
     let text = read_small_text(&root.join(".credentials.yaml"))?;
-    parse_credentials_yaml(&text, route)
+    parse_credentials_yaml(&text, prefer_account)
 }
 
 fn read_small_text(path: &Path) -> Option<String> {

@@ -315,7 +315,19 @@
           </button>
         </div>
       </div>
-      <input aria-label="GLM API Key" autocomplete="off" class="settings-input" data-plan-key="glm" placeholder="粘贴 API Key" spellcheck="false" type="password" value="">
+      <div class="plan-key__inputs">
+        <div class="settings-select">
+          <div class="select-control">
+            <button aria-controls="_id1_" aria-expanded="false" aria-haspopup="listbox" aria-label="平台" class="select-control__trigger" role="combobox" type="button">
+              <span>
+                Z.ai（国际版）
+              </span>
+              <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+          </div>
+        </div>
+        <input aria-label="GLM API Key" autocomplete="off" class="settings-input" data-plan-key="glm" placeholder="粘贴 API Key" spellcheck="false" type="password" value="">
+      </div>
     </div>
   </div>
   <div id="plan-keys-config">
@@ -337,7 +349,9 @@
           </button>
         </div>
       </div>
-      <input aria-label="Kimi API Key" autocomplete="off" class="settings-input" data-plan-key="kimi" placeholder="已从 Claude Code 读取；粘贴别的 Key 可改用它" spellcheck="false" type="password" value="">
+      <div class="plan-key__inputs">
+        <input aria-label="Kimi API Key" autocomplete="off" class="settings-input" data-plan-key="kimi" placeholder="已从 Claude Code 读取；粘贴别的 Key 可改用它" spellcheck="false" type="password" value="">
+      </div>
     </div>
   </div>
 </body>

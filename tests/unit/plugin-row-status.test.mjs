@@ -43,11 +43,24 @@ test("a plugin paused after repeated errors says how many and over how long", ()
 
 test("a plugin waiting for a switched-off built-in feature names that feature", () => {
   const status = pluginRowStatus(plugin({ state: "waiting", waitingFor: ["todos/v1"] }), undefined, live);
-  assert.deepEqual(status.note, { kind: "waiting", service: "todos/v1", provider: "todos", providerOff: true });
+  assert.deepEqual(status.note, { kind: "waiting", service: "todos/v1", provider: "todos", providerState: "off" });
   assert.equal(status.dot, "wait");
   assert.ok(status.attention);
   const unknown = pluginRowStatus(plugin({ state: "waiting", waitingFor: ["weather/v1"] }), undefined, live);
-  assert.deepEqual(unknown.note, { kind: "waiting", service: "weather/v1", provider: null, providerOff: false });
+  assert.deepEqual(unknown.note, { kind: "waiting", service: "weather/v1", provider: null, providerState: "starting" });
+});
+
+test("a plugin waiting for a built-in feature that stopped says it stopped, not that it is getting ready (issue #1423)", () => {
+  const waiting = plugin({ state: "waiting", waitingFor: ["todos/v1"] });
+  const on = { ...live, builtins: [{ id: "todos", enabled: true }] };
+  const provider = (state) => ({ id: "todos", name: "todos", state, kind: "builtin", source: "builtin" });
+  for (const state of ["failed", "auto-disabled", "safe-mode", "stopped"]) {
+    assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider(state)] }).note.providerState, "down", state);
+  }
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider("disabled")] }).note.providerState, "off", "the host has it switched off even when the switch list did not load");
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, builtins: null, hosted: [provider("disabled")] }).note.providerState, "off");
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider("loading")] }).note.providerState, "starting");
+  assert.equal(pluginRowStatus(waiting, undefined, on).note.providerState, "starting");
 });
 
 test("a switched-off plugin is grey and not something to fix, unless the market revoked it", () => {

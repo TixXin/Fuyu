@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { useErrorText, useTranslation } from "../../i18n";
-import { hasPlanConfigKey, hasPlanKey, setPlanKey, type PlanProvider } from "./api";
+import { getPlanKey, getPlanUsage, hasPlanConfigKey, setPlanKey, type GlmPlatform, type PlanProvider } from "./api";
 import type { UsageProvider } from "./usageRing";
+import "./PlanKeyFields.css";
 
 type PlanUsageProvider = UsageProvider & { id: PlanProvider };
 
@@ -13,17 +15,27 @@ export const isPlan = (provider: UsageProvider): provider is PlanUsageProvider =
 export function PlanKeyField({ provider }: { provider: PlanUsageProvider }) {
   const t = useTranslation();
   const text = t.claudeUsage.keys;
+  const planErrors = t.claudeUsage.planErrors;
   const errorText = useErrorText();
   const [saved, setSaved] = useState<boolean | null>(null);
+  const [platform, setPlatform] = useState<GlmPlatform>("bigmodel");
+  const [savedPlatform, setSavedPlatform] = useState<GlmPlatform | null>(null);
   const [fromConfig, setFromConfig] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [checked, setChecked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const isGlm = provider.id === "glm";
 
   useEffect(() => {
     let cancelled = false;
-    hasPlanKey(provider.id)
-      .then((has) => !cancelled && setSaved(has))
+    getPlanKey(provider.id)
+      .then((state) => {
+        if (cancelled) return;
+        setSaved(state.saved);
+        setSavedPlatform(state.platform);
+        if (state.platform) setPlatform(state.platform);
+      })
       .catch((failure: unknown) => !cancelled && setError(errorText(failure)));
     hasPlanConfigKey(provider.id)
       .then((found) => !cancelled && setFromConfig(found))
@@ -33,19 +45,32 @@ export function PlanKeyField({ provider }: { provider: PlanUsageProvider }) {
     };
   }, [provider.id, errorText]);
 
-  const save = (key: string) => {
+  const check = () =>
+    getPlanUsage(provider.id, true)
+      .then((usage) => {
+        const kind = usage.error?.kind;
+        setChecked(kind ? text.checkFailed(planErrors[kind], isGlm && (kind === "loginRequired" || kind === "forbidden")) : text.checked);
+      })
+      .catch(() => setChecked(null));
+
+  const save = (key: string, nextPlatform: GlmPlatform | null) => {
     setSaving(true);
     setError(null);
-    setPlanKey(provider.id, key)
+    setChecked(null);
+    setPlanKey(provider.id, key, nextPlatform)
       .then((has) => {
         setSaved(has);
         setDraft("");
+        setSavedPlatform(has ? nextPlatform : null);
+        return has ? check() : undefined;
       })
       .catch((failure: unknown) => setError(errorText(failure)))
       .finally(() => setSaving(false));
   };
+  const chosen = isGlm ? platform : null;
+  const ready = Boolean(draft.trim()) || (isGlm && Boolean(saved) && platform !== savedPlatform);
   const label = text.label(provider.name);
-  const status = error ?? (saved === null ? undefined : saved ? text.saved : fromConfig ? text.fromConfig : text.notSaved);
+  const status = error ?? checked ?? (saved === null ? undefined : saved ? text.saved : fromConfig ? text.fromConfig : text.notSaved);
 
   return (
     <SettingsRow
@@ -55,22 +80,36 @@ export function PlanKeyField({ provider }: { provider: PlanUsageProvider }) {
       description={status ? <span role="status" data-plan-key-status={provider.id}>{status}</span> : undefined}
       control={
         <>
-          <SettingsLinkButton disabled={saving || !draft.trim()} onClick={() => save(draft)}>{text.save}</SettingsLinkButton>
-          {saved ? <SettingsLinkButton tone="danger" disabled={saving} onClick={() => save("")}>{text.clear}</SettingsLinkButton> : null}
+          <SettingsLinkButton disabled={saving || !ready} onClick={() => save(draft, chosen)}>{text.save}</SettingsLinkButton>
+          {saved ? <SettingsLinkButton tone="danger" disabled={saving} onClick={() => save("", null)}>{text.clear}</SettingsLinkButton> : null}
         </>
       }
     >
-      <SettingsInput
-        type="password"
-        autoComplete="off"
-        aria-label={label}
-        data-plan-key={provider.id}
-        placeholder={saved ? text.savedPlaceholder : fromConfig ? text.configPlaceholder : text.emptyPlaceholder}
-        value={draft}
-        disabled={saving}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onKeyDown={(event) => event.key === "Enter" && draft.trim() && save(draft)}
-      />
+      <div className="plan-key__inputs">
+        {isGlm ? (
+          <SettingsSelect
+            value={platform}
+            ariaLabel={text.platform}
+            disabled={saving}
+            options={[
+              { value: "bigmodel", label: text.bigmodel },
+              { value: "zai", label: text.zai },
+            ]}
+            onChange={setPlatform}
+          />
+        ) : null}
+        <SettingsInput
+          type="password"
+          autoComplete="off"
+          aria-label={label}
+          data-plan-key={provider.id}
+          placeholder={saved ? text.savedPlaceholder : fromConfig ? text.configPlaceholder : text.emptyPlaceholder}
+          value={draft}
+          disabled={saving}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => event.key === "Enter" && ready && save(draft, chosen)}
+        />
+      </div>
     </SettingsRow>
   );
 }

@@ -1,8 +1,8 @@
 use windows::{
     core::{HSTRING, PWSTR},
     Win32::System::Registry::{
-        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, KEY_ENUMERATE_SUB_KEYS, RRF_RT_REG_DWORD,
-        RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
+        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, KEY_ENUMERATE_SUB_KEYS, RRF_RT_REG_BINARY,
+        RRF_RT_REG_DWORD, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
     },
 };
 
@@ -54,6 +54,17 @@ pub(crate) fn read_u64(root: HKEY, subkey: &str, value: &str) -> Option<u64> {
         RegGetValueW(root, &subkey, &value, RRF_RT_REG_QWORD, None, Some((&raw mut data).cast()), Some(&mut bytes))
     };
     result.is_ok().then_some(data)
+}
+
+pub(crate) fn read_binary(root: HKEY, subkey: &str, value: &str) -> Option<Vec<u8>> {
+    let subkey = HSTRING::from(subkey);
+    let value = HSTRING::from(value);
+    let mut data = [0u8; 64];
+    let mut bytes = data.len() as u32;
+    let result = unsafe {
+        RegGetValueW(root, &subkey, &value, RRF_RT_REG_BINARY, None, Some(data.as_mut_ptr().cast()), Some(&mut bytes))
+    };
+    result.is_ok().then(|| data[..(bytes as usize).min(data.len())].to_vec())
 }
 
 pub(crate) fn subkey_names(root: HKEY, subkey: &str) -> Vec<String> {
@@ -115,6 +126,8 @@ mod tests {
         assert!(subkey_names(HKEY_CURRENT_USER, r"Software\Fuyu\NoSuchKey").is_empty());
         assert!(read_u64(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "InstallTime").is_some_and(|time| time > 0));
         assert_eq!(read_u64(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "ProductName"), None);
+        assert_eq!(read_binary(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "ProductName"), None);
+        assert_eq!(read_binary(HKEY_CURRENT_USER, r"Software\Fuyu\NoSuchKey", "Value"), None);
     }
 
     #[test]

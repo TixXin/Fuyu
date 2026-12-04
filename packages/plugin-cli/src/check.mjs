@@ -8,6 +8,9 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
+const GRADUATED_SERVICES = Object.freeze(["accounts/v1"]);
+const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES), "windows/v1"]);
+const STABLE_NAMES = new Set([...GRADUATED_SERVICES, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
@@ -121,6 +124,16 @@ function checkModules(modules, pkg, appKey, allowExperimental) {
     }));
 }
 
+function checkStableExperimental(pkg, appKey) {
+  const list = pkg?.[appKey]?.experimental;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((name, index) =>
+    STABLE_NAMES.has(name)
+      ? [{ path: `${appKey}.experimental[${index}]`, code: "not-experimental", message: `"${name}" is not experimental: remove it from ${appKey}.experimental, since the market refuses a version that lists anything there` }]
+      : [],
+  );
+}
+
 function checkAccounts(pkg, appKey) {
   const app = pkg?.[appKey];
   const inject = app?.inject && typeof app.inject === "object" ? [app.inject.required, app.inject.optional].flatMap((list) => (Array.isArray(list) ? list : [])) : [];
@@ -157,7 +170,7 @@ export async function check(dir, options = {}) {
     }
     const source = manifest ?? safeReadManifest(root);
     errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental));
-    warnings.push(...checkAccounts(source, appKey));
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });

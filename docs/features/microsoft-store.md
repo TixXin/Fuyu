@@ -8,7 +8,7 @@
 |---|---|---|
 | 签名 | 没签（SignPath 申请中，D114） | 提交不签名的 MSIX，由商店签名 |
 | 更新 | 内置 updater 读 `latest.json` | `updater_configured` 返回 `false`，检查和下载在 Rust 里直接拒绝；关于页显示「由 Microsoft Store 更新」 |
-| 开机自启 | 写 `HKCU\…\Run` 的 `Fuyu` | 清单里的 `windows.startupTask`（`TaskId="FuyuStartup"`，默认关）；`get/set_launch_at_startup` 改读写它。在任务管理器里被关掉、被策略禁用或强制开启时，设置里那一行显示原因（错误码 `startup.disabledByUser` / `startup.disabledByPolicy` / `startup.enabledByPolicy`） |
+| 开机自启 | 写 `HKCU\…\Run` 的 `Fuyu` | 清单里的 `windows.startupTask`（`TaskId="FuyuStartup"`，默认关）；`get/set_launch_at_startup` 改读写它。在任务管理器里被关掉、被策略禁用或强制开启时，设置里那一行显示原因（安装版读 `StartupApproved\Run` 也显示「在任务管理器里被关掉」，D140；商店版没有 `--autostart` 参数，开机自启时首次查更新仍是 20 秒）（错误码 `startup.disabledByUser` / `startup.disabledByPolicy` / `startup.enabledByPolicy`） |
 | 改名迁移（D17） | 跑 | 不跑：商店版没有旧安装 |
 | 卸载清理 | NSIS 卸载时跑 `--uninstall-cleanup` | MSIX 卸载不能跑自定义程序，外部 AI 钩子留下；靠设置里的「移除钩子」和钩子命令的存在性守卫兜底 |
 | 数据 | 家目录 `%USERPROFILE%\.fuyu` | 同一个家目录（MSIX 只重定向 AppData 和 HKCU，不碰家目录），所以 AI 代理钩子照常工作；家目录的锁让两个版本不能同时运行。WebView2 的数据（`localStorage`）和应用数据目录 `%APPDATA%\com.tixxin.fuyu` 在商店版里被重定向到 `%LOCALAPPDATA%\Packages\<包族名>\LocalCache\`，和安装版不是一份 |
