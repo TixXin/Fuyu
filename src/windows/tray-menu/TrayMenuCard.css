@@ -67,9 +67,15 @@
   min-width: 0;
 }
 
-.tray-card button:focus-visible {
+.tray-card button:focus-visible,
+html[data-input-modality="keyboard"] .tray-card button:focus {
   outline: 2px solid var(--tray-accent);
   outline-offset: 2px;
+}
+
+html[data-input-modality="pointer"] .tray-card button:focus,
+html[data-input-modality="pointer"] .tray-card button:focus-visible {
+  outline: none;
 }
 
 .tray-card kbd {

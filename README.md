@@ -226,6 +226,10 @@ pnpm tauri build    # 打包安装程序
   </a>
 </p>
 
+## 友情链接
+
+- [LINUX DO](https://linux.do)
+
 ## 开源协议
 
 [AGPL-3.0](LICENSE)。插件作者可以自己选协议。第三方依赖和内置资源遵循各自的许可证：来源和声明见[第三方声明](docs/THIRD_PARTY_NOTICES.md)，内置字体见[字体说明](src/assets/fonts/README.md)。
