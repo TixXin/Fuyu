@@ -13,7 +13,10 @@ export type TrayMenuState = {
   version: string;
   updateAvailable: string | null;
   platform: "windows" | "macos";
+  commands: TrayCommand[];
 };
+
+export type TrayCommand = { id: string; name: string };
 
 export type IslandMenuRow = { id: string; name: string; shown: boolean; command?: boolean };
 
@@ -32,7 +35,8 @@ export type TrayMenuAction =
   | "update"
   | "restart"
   | "quit"
-  | "close";
+  | "close"
+  | "command";
 
 export function getTrayMenuState() {
   return invoke<TrayMenuState>("tray_menu_state");

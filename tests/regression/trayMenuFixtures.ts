@@ -24,6 +24,7 @@ export function trayCardFixtures() {
     version: "0.3.10-beta.2",
     updateAvailable: "0.3.10",
     platform: "windows",
+    commands: [],
   };
   const mediaState: MediaState = {
     available: true, audioActive: true, audioPeak: 0.4, playbackStatus: "playing",

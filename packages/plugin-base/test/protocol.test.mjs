@@ -7,7 +7,7 @@ import { CTX_MEMBERS, EXPERIMENTAL_MODULES, EXTENSION_POINTS, INJECTABLE, SHARED
 
 const shimsDir = fileURLToPath(new URL("../src/client/shims/", import.meta.url));
 test("SHARED_MODULES names react, react/jsx-runtime and the experimental UI kit", () => {
-  assert.deepEqual(Object.keys(SHARED_MODULES).sort(), ["fuyu-plugin/ui", "react", "react/jsx-runtime"]);
+  assert.deepEqual(Object.keys(SHARED_MODULES).sort(), ["fuyu-plugin/ui", "react", "react/jsx-runtime"].sort());
   assert.deepEqual(EXPERIMENTAL_MODULES, { "fuyu-plugin/ui": "ui/v1" });
 });
 

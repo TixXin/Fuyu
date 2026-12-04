@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { Switch } from "fuyu-plugin/ui";
+import { SegmentedControl, Select, Switch } from "fuyu-plugin/ui";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { HOUR_CHOICES, LEAD_CHOICES, REFRESH_CHOICES, WEATHER_SOURCES, type WeatherConfig, type WeatherSourceId } from "./config.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
@@ -72,20 +72,12 @@ function Choice({
 }) {
   return (
     <Row label={label}>
-      <div className="fuyu-weather-set__seg" role="radiogroup" aria-label={label}>
-        {options(copy)[name].map(([value, caption]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={config[name] === value}
-            className={config[name] === value ? "fuyu-weather-set__seg-item is-on" : "fuyu-weather-set__seg-item"}
-            onClick={() => patch({ [name]: value } as Partial<WeatherConfig>)}
-          >
-            {caption}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel={label}
+        value={config[name]}
+        options={options(copy)[name].map(([value, caption]) => ({ value, label: caption }))}
+        onChange={(value) => patch({ [name]: value } as Partial<WeatherConfig>)}
+      />
     </Row>
   );
 }
@@ -106,18 +98,12 @@ function NumberSelect({
   const list = choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
   return (
     <Row label={label}>
-      <select
-        className="fuyu-weather-set__input"
-        aria-label={label}
-        value={value}
-        onChange={(e) => onPick(Number(e.target.value))}
-      >
-        {list.map((n) => (
-          <option key={n} value={n}>
-            {caption(n)}
-          </option>
-        ))}
-      </select>
+      <Select
+        ariaLabel={label}
+        value={String(value)}
+        options={list.map((n) => ({ value: String(n), label: caption(n) }))}
+        onChange={(next) => onPick(Number(next))}
+      />
     </Row>
   );
 }
@@ -158,18 +144,12 @@ export default function apply(ctx: Context) {
             setPrimaryCity={setPrimaryCity}
           />
           <Row label={copy.sourceLabel}>
-            <select
-              className="fuyu-weather-set__input"
-              aria-label={copy.sourceLabel}
+            <Select
+              ariaLabel={copy.sourceLabel}
               value={config.weatherSource}
-              onChange={(e) => patch({ weatherSource: e.target.value as WeatherSourceId })}
-            >
-              {WEATHER_SOURCES.map((id) => (
-                <option key={id} value={id}>
-                  {copy.sourceNames[id]}
-                </option>
-              ))}
-            </select>
+              options={WEATHER_SOURCES.map((id) => ({ value: id, label: copy.sourceNames[id] }))}
+              onChange={(value) => patch({ weatherSource: value as WeatherSourceId })}
+            />
           </Row>
           <Flag
             label={copy.autoFallback}

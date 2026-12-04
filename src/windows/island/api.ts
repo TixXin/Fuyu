@@ -350,6 +350,14 @@ export function openIslandMenu(rows: { id: string; name: string; shown: boolean;
   return invoke("island_menu_open", { rows, bounds });
 }
 
+export function setTrayMenuCommands(commands: { id: string; name: string }[]) {
+  return invoke("tray_menu_set_commands", { commands });
+}
+
+export function listenTrayMenuCommand(handler: (id: string) => void) {
+  return listen<string>("tray-menu-command", ({ payload }) => handler(payload));
+}
+
 export function listenIslandMenuAction(handler: (payload: IslandMenuAction) => void) {
   return listen<IslandMenuAction>("island-menu-action", ({ payload }) => handler(payload));
 }

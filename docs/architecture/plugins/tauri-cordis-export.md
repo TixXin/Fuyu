@@ -35,12 +35,14 @@
 |---|---|---|
 | `plugin-base/src/app/host.mjs` | `APP_HOST_EXTENSIONS`：设置窗口（`settingsOpener`）和岛（`islandControl`）两个宿主扩展，以及它们的常量 | `startHost({ extensions })` 的默认值。每个扩展 `{ name, create() }` 造出一个实例：`install(ctx)` 装上注入项，`attach(rpc)`、`attachWindows(windows)` 接 Rust 和窗口，`windowCall(method, params, window, plugin)` 认领窗口调用（返回 `{ value }`，不认领返回 `undefined`），`statusOf(plugin, state)` 往插件状态里加字段，`watch(listener)` 在这些字段变化时通知。实例挂在宿主对象上，键是 `name` |
 | `plugin-base/src/app/client.mjs` | `APP_CLIENT_SERVICES`：窗口里的 `ctx.settings`、`ctx.island` | `createLoader({ appServices })` 的默认值。每项 `{ name, service, options(loaderOptions) }`，装进每个插件的上下文并加进 `inject` |
+| `plugin-base/src/app/protocol.mjs` | `APP_CTX_MEMBERS`：只有浮屿才有的 ctx 成员（`activities`、`island`、`mcp`、`settings`） | `protocol.mjs` 的 `CTX_MEMBERS` 是通用成员加上这几个再排序；tauri-cordis 里是空列表，`plugin-cli check` 不认这几个名字 |
 | `plugin-base/src/app/*.d.mts` | `AppContext`（`ctx.settings`、`ctx.island` 的类型）、`AppHost`、`AppPluginStatus`、`AppLoaderOptions` | 通用类型 `extends` 它们 |
 
 | `plugin-cli/src/app/commands.mjs` | `APP_COMMANDS`：`mcp` 命令（本机 Local API 的 MCP 服务） | `cli.mjs` 把它并进命令表、选项和帮助 |
 | `plugin-review/src/app/data.mjs` | `APP_DATA`：浮屿数据目录（`com.tixxin.fuyu`、`.fuyu`）的匹配规则 | 审核扫描插件是否读写宿主数据目录 |
+| `plugin-review/src/app/services.mjs` | `APP_SERVICES`：浮屿内置服务的定义（取自 `@fuyu/plugin-services`） | 试运行时给插件要的、宿主又没提供的服务挂空实现；tauri-cordis 里是空列表 |
 
-浮屿专有、只测这一层的测试（`island-control`、`settings-*`、`app-routing`、`mcp`）也列在 `fuyuOnly`。
+浮屿专有、只测这一层的测试（`island-control`、`settings-*`、`app-routing`、`mcp`、`activities`、`mcp-tools`）也列在 `fuyuOnly`。依赖浮屿内置服务的断言按 `APP_SERVICES` 判断（例如试运行里给 `timers/v1` 挂空实现的那条，tauri-cordis 里跳过）。
 
 ## 来历（E79，已完成）
 

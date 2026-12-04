@@ -162,7 +162,8 @@ start later when you can (any one condition starts it):
   `someone.weather/v1`, and `check` reports `service-scope` otherwise. Built-in services it replaces go in
   `replaces` unchanged.
 - Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`). To list a command in the
-  island's right-click menu, give its `fuyu.commands` entry `"menus": ["island"]` (the only menu for now).
+  island's right-click menu or on the tray card, give its `fuyu.commands` entry `"menus": ["island"]`, `["tray"]`
+  or both (the tray card shows up to 8).
 - Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
 - Must be there from the start (watches system events, keeps reminders): leave it out.
 

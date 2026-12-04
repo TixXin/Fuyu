@@ -39,7 +39,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
         items: {
           type: "object",
           required: ["id", "title"],
-          properties: { id: text, title: localized, keybinding: text, menus: { ...list({ enum: COMMAND_MENUS }), description: "Right-click menus that list this command; for now only the island's" } },
+          properties: { id: text, title: localized, keybinding: text, menus: { ...list({ enum: COMMAND_MENUS }), description: "Menus that list this command: island is the island's right-click menu, tray is the tray card" } },
         },
       },
       network: list({ type: "string", pattern: "^(?:\\*\\.)?[a-z0-9.-]+$" }),

@@ -8,7 +8,7 @@ export const MANIFEST_VERSION = 1;
 export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
-export const COMMAND_MENUS = ["island"];
+export const COMMAND_MENUS = ["island", "tray"];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
