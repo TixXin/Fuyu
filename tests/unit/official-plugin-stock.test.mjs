@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check } from "../../packages/plugin-cli/src/index.mjs";
-import { apply } from "../../plugins/v3/official/stock/src/host.ts";
+import { createTestHost } from "../../packages/plugin-base/src/testing/index.mjs";
+import { build, check } from "../../packages/plugin-cli/src/index.mjs";
 import { isSessionTime, looksLikeHoliday, nextOpenAt } from "../../plugins/v3/official/stock/src/market.ts";
 import { METHODS, displayCode, formatPercent, normalizeSettings } from "../../plugins/v3/official/stock/src/model.ts";
 import { parseEastmoney, parseSearch, parseTencent, tencentSymbol } from "../../plugins/v3/official/stock/src/sources.ts";
@@ -14,10 +14,8 @@ const PLUGIN_DIR = fileURLToPath(new URL("../../plugins/v3/official/stock", impo
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-stock-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-const realFetch = globalThis.fetch;
 const realNow = Date.now;
 afterEach(() => {
-  globalThis.fetch = realFetch;
   Date.now = realNow;
 });
 
@@ -135,59 +133,52 @@ test("settings keep valid stocks only, without duplicates, and fall back to defa
   assert.equal(normalizeSettings({}).layout, "split");
 });
 
-function fakeContext(dataDir) {
-  const handlers = new Map();
-  const timers = [];
-  const ctx = {
-    dataDir,
-    clients: { handle: (method, fn) => handlers.set(method, fn), publish: () => {} },
-    commands: { register: () => {} },
-    setTimeout: (fn, ms) => {
-      timers.push(ms);
-      return async () => {};
-    },
-  };
-  return { ctx, call: (method, params) => handlers.get(method)(params), timers };
-}
-
-test("offline keeps the last quotes and backs off; with every market closed nothing is scheduled until the open", async () => {
+test("offline keeps the last quotes and backs off; with every market closed nothing is scheduled until the open", async (t) => {
   Date.now = () => at("2026-11-26T10:00:00+08:00");
-  let requests = 0;
-  globalThis.fetch = async () => {
-    requests += 1;
-    return new Response(EASTMONEY_BODY, { status: 200 });
-  };
-  const { ctx, call, timers } = fakeContext(join(scratch, "offline"));
-  apply(ctx);
-  let state = await call(METHODS.getState);
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
+  const host = await createTestHost({ plugin: built.outDir, fetch: () => new Response(EASTMONEY_BODY, { status: 200 }) });
+  t.after(() => host.stop());
+  host.expectStatus("running");
+  const nextDelay = () => host.clock.timers().reduce((last, timer) => (timer.id > last.id ? timer : last)).delay;
+
+  let state = await host.call(METHODS.getState);
   assert.equal(state.settings.sample, true);
   assert.ok(state.settings.stocks.length > 0);
   for (const stock of [...state.settings.stocks]) {
-    if (stock.id !== "1.600519") await call(METHODS.removeStock, { id: stock.id });
+    if (stock.id !== "1.600519") await host.call(METHODS.removeStock, { id: stock.id });
   }
-  state = await call(METHODS.refresh);
+  state = await host.call(METHODS.refresh);
   assert.equal(state.settings.sample, false);
   assert.equal(state.status, "live");
   assert.equal(state.quotes["1.600519"].price, 1464.73);
-  assert.equal(timers.at(-1), 30_000);
+  assert.equal(nextDelay(), 30_000);
+  assert.equal(host.clock.pending(), 1, "a refresh replaces the scheduled one");
+  assert.ok(host.fetch.requests.every((request) => new URL(request.url).hostname.endsWith("eastmoney.com") || new URL(request.url).hostname.endsWith("gtimg.cn")));
 
-  const countBeforeOffline = requests;
-  globalThis.fetch = async () => {
+  await host.idle();
+  const countBeforeOffline = host.fetch.requests.length;
+  host.fetch.fallback(() => {
     throw new TypeError("fetch failed");
-  };
-  state = await call(METHODS.refresh);
-  assert.equal(state.status, "offline");
+  });
+  await host.clock.advance(30_000);
+  state = await host.call(METHODS.getState);
+  assert.equal(state.status, "offline", "the scheduled refresh ran on the fake clock and failed");
   assert.equal(state.quotes["1.600519"].price, 1464.73);
-  assert.equal(timers.at(-1), 60_000);
-  state = await call(METHODS.refresh);
-  assert.equal(timers.at(-1), 120_000);
+  assert.equal(nextDelay(), 60_000);
+  state = await host.call(METHODS.refresh);
+  assert.equal(nextDelay(), 120_000);
 
+  assert.ok(host.fetch.requests.length > countBeforeOffline, "the offline refreshes did try");
   Date.now = () => at("2026-11-27T15:30:00+08:00");
-  state = await call(METHODS.refresh);
+  state = await host.call(METHODS.refresh);
   assert.equal(state.status, "closed");
   assert.equal(state.quotes["1.600519"].price, 1464.73);
-  assert.equal(timers.at(-1), 6 * 60 * 60_000);
-  assert.equal(requests, countBeforeOffline);
+  assert.equal(nextDelay(), 6 * 60 * 60_000);
+  await host.idle();
+  const countWhenClosed = host.fetch.requests.length;
+  await host.clock.advance(6 * 60 * 60_000 - 1);
+  assert.equal(host.fetch.requests.length, countWhenClosed, "nothing is fetched until the next open");
+  assert.deepEqual(host.readJson("cache.json")?.quotes?.map((quote) => quote.id), ["1.600519"]);
 });
 
 test("the stock plugin passes the official market check with no warnings", async () => {
