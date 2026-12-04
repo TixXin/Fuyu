@@ -135,6 +135,6 @@ Weather and geocoding data by [NMC China](https://www.nmc.cn/), [Open-Meteo](htt
 - 服务：`commands`、`messages/v1`（必需），`http`、`settings`（可选）
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`island.widget/v1`、`settings.section/v1`
 - 命令：`refresh`
-- 界面组件：设置和空状态用 `fuyu-plugin/ui`（`ui/v1`），需要浮屿 0.3.16 或更新
+- 界面组件：设置和空状态用 `fuyu-plugin/ui`（`ui/v1`），需要浮屿 0.3.16-beta.2 或更新
 - 联网清单：`api.open-meteo.com`、`geocoding-api.open-meteo.com`、`air-quality-api.open-meteo.com`、`photon.komoot.io`、`www.nmc.cn`、`api.met.no`、`wttr.in`
 - 在本目录 `pnpm build` 构建、`pnpm dev` 调试；写插件看[插件文档](https://github.com/TixXin/fuyu/blob/main/docs/plugins/README.md)。

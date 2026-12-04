@@ -25,7 +25,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.16"
+    "fuyu": ">=0.3.16-beta.2"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
