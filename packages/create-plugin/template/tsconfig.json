@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src", "shots"]
+  "include": ["src", "shots", "tests"]
 }

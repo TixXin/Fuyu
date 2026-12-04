@@ -36,6 +36,16 @@ test("a generated project type-checks, passes its own lint rules, builds and pas
   assert.equal(market.ok, true);
 });
 
+test("npm test in a generated project runs its example tests against the built host part", () => {
+  const { options } = generate({ name: "tested" });
+  const pkg = JSON.parse(readFileSync(join(options.dir, "package.json"), "utf8"));
+  assert.equal(pkg.scripts.test, "fuyu-plugin test");
+  const result = run(options.dir, "@fuyu/plugin-cli/bin/fuyu-plugin.mjs", ["test"]);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.stdout, /✔ the start button on the island starts a 25 minute countdown/);
+  assert.match(result.stdout, /✔ while a timer runs the windows get it every second/);
+});
+
 test("the styles only use the slot's theme variables", () => {
   const { options } = generate({ name: "styles" });
   const css = readFileSync(join(options.dir, "src", "styles.css"), "utf8");

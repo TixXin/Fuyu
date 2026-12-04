@@ -85,7 +85,7 @@ export function fillTemplate(text, options) {
 
 function rewriteStandaloneImports(text, standalone) {
   if (!standalone) return text;
-  return text.replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-cli"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
+  return text.replaceAll('"@fuyu/plugin-base/testing"', '"fuyu-plugin/testing"').replaceAll('"@fuyu/plugin-base"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-cli"', '"fuyu-plugin"').replaceAll('"@fuyu/plugin-services"', '"fuyu-plugin/services"');
 }
 
 export function projectFiles(options) {

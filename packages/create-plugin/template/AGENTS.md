@@ -4,10 +4,10 @@ For AI coding agents working on this [Fuyu](https://github.com/TixXin/fuyu) plug
 example (a timer page); replace it with what the user asked for. A step-by-step procedure for turning a request into
 a finished plugin is in `.claude/skills/fuyu-plugin/SKILL.md`; any agent can follow it.
 
-**Done means:** `npm run typecheck`, `npm run lint` and `npm run check` finish without errors, the island page looks
-right in `npx fuyu-plugin preview` (or in the running Fuyu after `npm run dev`), and you have told the user what the
-plugin reads, writes and connects to. You cannot see the real island, so also tell the user where the plugin shows
-up and what to check there.
+**Done means:** `npm run typecheck`, `npm run lint`, `npm test` and `npm run check` finish without errors, the
+island page looks right in `npx fuyu-plugin preview` (or in the running Fuyu after `npm run dev`), and you have told
+the user what the plugin reads, writes and connects to. You cannot see the real island, so also tell the user where
+the plugin shows up and what to check there.
 
 ## A plugin has the same access as Fuyu
 
@@ -64,6 +64,7 @@ list every name; the details are in the reference that comes with the installed 
 | `first-plugin.md` | a worked example, from an empty project to a page that stores data |
 | `screenshots.md` | how to write `shots/sample.ts` and take screenshots |
 | `debugging.md` | the plugin's log from Fuyu, breakpoints, its stored data, a separate Fuyu for development |
+| `testing.md` | `npm test`: `fuyu-plugin/testing` runs the host part in a real in-memory host with fake network, clock and services |
 | `review.md`, `market-rules.md`, `publish.md`, `official-quality.md` | what the market checks, its rules, how to submit, the bar official plugins meet |
 
 Exact signatures are in the type declarations: follow the imports in `src/host.ts` into `node_modules`. The same
@@ -225,12 +226,13 @@ npm install
 npm run typecheck
 npm run lint
 npm run check                 # what the market would stop, without running the plugin
+npm test                      # tests/*.test.ts against the built host part, see testing.md
 npx fuyu-plugin preview --open  # island page, collapsed bar, settings section on shots/sample.ts; market card
 npx fuyu-plugin shots --matrix  # the same in dark/light x zh-CN/en x wide/narrow, 8 PNGs in build/shots-matrix/
 npm run dev                   # needs Fuyu running: builds, registers the plugin, rebuilds on every change
 ```
 
-Repeat the first four until they are clean. `npm run check` ends with `ok with N warning(s)` on a fresh project:
+Repeat the first five until they are clean. `npm run check` ends with `ok with N warning(s)` on a fresh project:
 that is a pass. Warnings starting with `review:` or `listing:` matter only when publishing to the market.
 
 `shots/sample.ts` stands in for the host part in `preview` and `shots`: `host.calls` answers every

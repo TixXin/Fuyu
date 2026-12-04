@@ -36,6 +36,7 @@ const SDK_TYPE_PROBE = `import {
   type Context,
 } from "fuyu-plugin";
 import { startHost } from "fuyu-plugin/host";
+import { assert as check2, createTestHost, json, test as testCase, type TestHost } from "fuyu-plugin/testing";
 import { SLOTS, SLOT_THEME } from "fuyu-plugin/protocol";
 import {
   commandsV1,
@@ -75,6 +76,11 @@ export function verifyTypes(ctx: Context) {
     pack,
     isServiceDefinition,
     startHost,
+    check2,
+    createTestHost,
+    json,
+    testCase,
+    probeHost: (host: TestHost) => host.expectNotified({ title: /done/ }).body,
     SLOTS,
     SLOT_THEME,
     off1,
@@ -149,12 +155,13 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.match(readFileSync(join(packed.fuyuDir, "LICENSE-lucide"), "utf8"), /^ISC License\s+Copyright \(c\) \d+ Lucide Icons and Contributors/);
   assert.ok(fuyuPkg.files.includes("docs"));
   const docs = readdirSync(join(packed.fuyuDir, "docs"));
-  for (const name of ["services-and-slots.md", "package.md", "cli.md", "screenshots.md", "publish.md"]) assert.ok(docs.includes(name), name);
+  for (const name of ["services-and-slots.md", "package.md", "cli.md", "screenshots.md", "publish.md", "testing.md"]) assert.ok(docs.includes(name), name);
   for (const name of docs) assert.doesNotMatch(readFileSync(join(packed.fuyuDir, "docs", name), "utf8"), /\]\((?:\.\.\/|\/)/, name);
   assert.equal(createPkg.dependencies, undefined);
   assert.ok(existsSync(join(packed.fuyuDir, "LICENSE")));
   assert.ok(existsSync(join(packed.fuyuDir, "README.md")));
   assert.deepEqual(fuyuPkg.exports["./ui"], { types: "./types/ui.d.mts", default: "./dist/ui.mjs" });
+  assert.deepEqual(fuyuPkg.exports["./testing"], { types: "./types/testing.d.mts", default: "./dist/testing.mjs" });
   for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));
   assert.ok(existsSync(join(packed.createDir, "README.md")));
@@ -236,6 +243,10 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
 
   const checkRes = runNode(projectDir, cliBin, ["check", "--market"]);
   assert.equal(checkRes.status, 0, checkRes.output);
+
+  const testRes = runNode(projectDir, cliBin, ["test"]);
+  assert.equal(testRes.status, 0, testRes.output);
+  assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);
 
   const packRes = runNode(projectDir, cliBin, ["pack"]);
   assert.equal(packRes.status, 0, packRes.output);

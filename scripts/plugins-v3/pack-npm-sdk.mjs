@@ -198,6 +198,7 @@ function buildTypes(typesDir) {
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
   copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
+  writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
 
   for (const file of walkDts(typesDir)) {
     const text = readFileSync(file, "utf8");
@@ -225,6 +226,7 @@ function fuyuPluginManifest(version) {
       "./ui": { types: "./types/ui.d.mts", default: "./dist/ui.mjs" },
       "./ui.css": "./dist/ui.css",
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
+      "./testing": { types: "./types/testing.d.mts", default: "./dist/testing.mjs" },
       "./package.json": "./package.json",
     },
     files: ["bin", "dist", "types", "docs", "README.md", "LICENSE", "LICENSE-lucide"],
@@ -276,6 +278,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       { out: "index", in: "virtual:fuyu-plugin-index" },
       { out: "protocol", in: "./src/protocol.mjs" },
       { out: "host", in: "./src/host/index.mjs" },
+      { out: "testing", in: "./src/testing/index.mjs" },
       { out: "host-main", in: "./src/host/main.mjs" },
       { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
       { out: "client-only", in: "./src/host/client-only.mjs" },

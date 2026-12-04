@@ -20,8 +20,9 @@ import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
+import { TEST_COMMAND } from "./testing/command.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, test: TEST_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 

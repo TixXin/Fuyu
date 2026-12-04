@@ -19,6 +19,7 @@ export function packageJson(options) {
       dev: "fuyu-plugin dev",
       build: "fuyu-plugin build",
       check: "fuyu-plugin check",
+      test: "fuyu-plugin test",
       package: "fuyu-plugin pack",
       typecheck: "tsc",
       lint: "eslint .",
@@ -60,6 +61,9 @@ It has the three parts a plugin usually has:
 where the reference is, and what to check before calling it done. \`CLAUDE.md\` points Claude Code at it, and the
 skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line request to a finished plugin.
 
+\`tests/host.test.ts\` runs the host part in a plugin host in memory (\`createTestHost\` from
+\`fuyu-plugin/testing\`), with a fake timer service and a clock the test moves.
+
 \`shots/sample.ts\` is sample data for the island page: \`fuyu-plugin preview\` and \`fuyu-plugin shots\` render
 the page with it, without Fuyu.
 
@@ -77,6 +81,7 @@ npm run typecheck   # tsc
 npm run lint        # eslint, with the rules below
 npm run dev         # build, register in plugins.yml and rebuild on changes
 npm run check       # what the market would stop, without running the plugin
+npm test            # the tests in tests/, against a host in memory with fake services and network
 npx fuyu-plugin preview --open   # the market card and the island page with shots/sample.ts
 npm run package     # build a signed or unsigned .fuyu archive
 \`\`\`

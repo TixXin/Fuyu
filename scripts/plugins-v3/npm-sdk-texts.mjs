@@ -41,6 +41,7 @@ npx fuyu-plugin pack
 |---|---|
 | \`build\` | Build the plugin into \`build/package/\` |
 | \`check\` | What the market would stop, without running the plugin (\`--market\`, \`--strict\`) |
+| \`test\` | Build the plugin and run the tests in \`tests/\` (TypeScript too) with Node's test runner; \`createTestHost\` loads that build |
 | \`pack\` | Build and write a \`.fuyu\` package |
 | \`dev\` | Build, register the plugin in Fuyu, rebuild on changes and print its log from Fuyu; \`--inspect\` opens a Node debugger |
 | \`logs\` | Read the log Fuyu writes for the plugin under development (\`--follow\`, \`--json\`) |
@@ -53,7 +54,7 @@ npx fuyu-plugin pack
 | \`publish\` | Check, sign and open the market pull request |
 | \`mcp\` | Serve Fuyu's Local API over stdio as an MCP server |
 
-\`npx fuyu-plugin help\` lists every option; \`docs/cli.md\` and \`docs/debugging.md\` in this package explain them.
+\`npx fuyu-plugin help\` lists every option; \`docs/cli.md\`, \`docs/debugging.md\` and \`docs/testing.md\` in this package explain them.
 
 ## Imports
 
@@ -61,7 +62,8 @@ npx fuyu-plugin pack
 - \`fuyu-plugin/services\`: built-in service definitions and types (\`timersV1\`, \`todosV1\`, \`commandsV1\`, \`pluginConfigV1\`, \`marketV1\`, ...)
 - \`fuyu-plugin/protocol\`: slot definitions, theme variables and protocol constants
 - \`fuyu-plugin/ui\`: Fuyu's buttons, list rows, switches, inputs, selects, segmented controls, empty states and spinners for plugin windows
-- \`fuyu-plugin/host\`: \`startHost\` for integration testing plugins in Node.js
+- \`fuyu-plugin/host\`: \`startHost\`, the plugin host Fuyu runs, for tools that embed it
+- \`fuyu-plugin/testing\`: \`createTestHost\` runs the plugin in a real host in memory with fake network, clock and app services, for \`fuyu-plugin test\`
 
 Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>, also in this package under \`docs/\` (in Chinese), matching this version.
 
