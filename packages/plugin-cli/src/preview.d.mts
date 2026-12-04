@@ -16,7 +16,10 @@ export interface PreviewOptions {
   open?: boolean;
   /** Show the official mark. Defaults to whether the package name is in the @fuyu scope. */
   official?: boolean;
-  /** Leave out the island page and collapsed item that run on `shots/sample.ts`; they are in by default when the plugin has an island part. */
+  /**
+   * Leave out the frame that runs the plugin's window code on `shots/sample.ts` (collapsed items, alerts, notices, island
+   * pages and settings sections); it is in by default when the plugin has an island or a settings part.
+   */
   island?: boolean;
   env?: Record<string, string | undefined>;
   appKey?: string;
@@ -31,7 +34,7 @@ export interface PreviewResult {
   warnings: Issue[];
   /** What the listing checks of `fuyu-plugin check` say about this plugin. */
   listing: Issue[];
-  /** Whether the page has the island part running on the sample. */
+  /** Whether the page has the island or settings part running on the sample. */
   island: boolean;
 }
 
@@ -49,8 +52,9 @@ export declare const PREVIEW_LOCALES: readonly PreviewLocale[];
  * Draw the plugin's market card and detail page from its manifest, icon, screenshots and README, in
  * one self-contained HTML file. An approximation: the styles are the market's own, the markup is
  * rebuilt, and what only the market knows (size, dates, likes, permissions, versions) is left out.
- * Above them, the plugin's island page and collapsed item run in a sandboxed frame with the sample in
- * `shots/sample.ts` answering their host and service calls.
+ * Above them, the plugin's collapsed items, alerts, notices, island pages and settings sections run in a
+ * sandboxed frame with the sample in `shots/sample.ts` answering their host and service calls, with
+ * switches for dark or light, Chinese or English, wide or narrow.
  */
 export declare function preview(dir: string, options?: PreviewOptions): Promise<PreviewResult>;
 /** Serve the preview on 127.0.0.1 and rebuild it whenever the plugin's sources, sample, assets or README change. */

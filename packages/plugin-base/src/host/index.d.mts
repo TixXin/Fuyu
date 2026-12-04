@@ -139,6 +139,13 @@ export interface HostExtension {
   create(context: { dir: string; dataRoot: string; services: ServiceHub; usage: unknown }): HostExtensionInstance;
 }
 
+export interface HostClock {
+  setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): unknown;
+  clearTimeout(handle: any): void;
+  setInterval(callback: (...args: any[]) => void, ms?: number, ...args: any[]): unknown;
+  clearInterval(handle: any): void;
+}
+
 export interface HostOptions {
   dir: string;
   config?: string;
@@ -156,6 +163,7 @@ export interface HostOptions {
   onLog?: (entry: LogEntry) => void;
   rpc?: HostRpc | null;
   fetchImpl?: (input: any, init?: any) => Promise<any>;
+  clock?: HostClock;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string): void } | null;

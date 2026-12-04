@@ -24,7 +24,7 @@ function pending() {
   const commits = pendingCommits();
   for (const { subject } of commits) console.log(`  ${subject}`);
   const { due, reason } = batchAdvice(commits);
-  console.log(due ? `[pending] ${reason}，汇报里建议用户推一下：一批越大，推的时候挂了越难对到是哪个提交（用户说推才 land）` : `[pending] ${reason}；用户说推时再 pnpm mq:verify、pnpm mq:land`);
+  console.log(due ? `[pending] ${reason}，一批越大推的时候挂了越难对到是哪个提交，请尽快 pnpm mq:verify、pnpm mq:land` : `[pending] ${reason}；会话完成后执行 pnpm mq:verify、pnpm mq:land`);
   return 0;
 }
 

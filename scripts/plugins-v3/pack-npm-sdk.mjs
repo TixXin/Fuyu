@@ -4,12 +4,14 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { APP_ENGINE, APP_LATEST_VERSION } from "../../packages/plugin-manifest/src/app/engines.mjs";
 import { CREATE_FUYU_PLUGIN_README, FUYU_PLUGIN_README, MIT_LICENSE } from "./npm-sdk-texts.mjs";
 import { copyPluginDocs } from "./sdk-docs.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HOST_SOURCES = join(ROOT, "packages", "plugin-base", "src", "host");
 const UI_KIT = join(ROOT, "packages", "plugin-base", "src", "client");
+const APP_ENGINES = join(ROOT, "packages", "plugin-manifest", "src", "app", "engines.mjs");
 export const DEFAULT_OUT_DIR = join(ROOT, "node_modules", ".cache", "npm-sdk");
 export const DEFAULT_VERSION = "2.0.0";
 
@@ -32,6 +34,7 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-cli": "packages/plugin-cli/src/index.mjs",
   "@fuyu/plugin-manifest": "packages/plugin-manifest/src/index.mjs",
   "@fuyu/plugin-manifest/names": "packages/plugin-manifest/src/names.mjs",
+  "@fuyu/plugin-manifest/app": "packages/plugin-manifest/src/app/engines.mjs",
   "@fuyu/plugin-market": "packages/plugin-market/src/index.mjs",
   "@fuyu/plugin-review": "packages/plugin-review/src/index.mjs",
 };
@@ -115,6 +118,18 @@ function rewriteHostUrlsPlugin() {
         let contents = readFileSync(args.path, "utf8");
         for (const [pattern, replacement] of HOST_URL_REWRITES) contents = contents.replace(pattern, replacement);
         return { contents, loader: "js" };
+      });
+    },
+  };
+}
+
+function appEnginesPlugin() {
+  return {
+    name: "fuyu-app-engines",
+    setup(build) {
+      build.onLoad({ filter: /engines\.mjs$/ }, (args) => {
+        if (resolve(args.path) !== APP_ENGINES) return undefined;
+        return { contents: `export const APP_ENGINE = ${JSON.stringify(APP_ENGINE)};\nexport const APP_LATEST_VERSION = ${JSON.stringify(APP_LATEST_VERSION)};\n`, loader: "js" };
       });
     },
   };
@@ -276,7 +291,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     chunkNames: "chunk-[hash]",
     banner: { js: BANNER },
     external: ["esbuild", "ws", "bufferutil", "utf-8-validate"],
-    plugins: [workspacePlugin(), rewriteHostUrlsPlugin()],
+    plugins: [workspacePlugin(), appEnginesPlugin(), rewriteHostUrlsPlugin()],
     legalComments: "none",
     logLevel: "warning",
   });
@@ -318,7 +333,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     format: "esm",
     platform: "node",
     target: "node22.15",
-    plugins: [workspacePlugin()],
+    plugins: [workspacePlugin(), appEnginesPlugin()],
     legalComments: "none",
     logLevel: "warning",
   });

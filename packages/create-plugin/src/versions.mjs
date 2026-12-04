@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { APP_ENGINE } from "@fuyu/plugin-manifest/app";
 
 const SELF = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
-export const ENGINE = ">=0.4.0";
+export const ENGINE = APP_ENGINE;
 export const SDK_VERSION = `^${SELF.version}`;
 
 export const TOOLS = Object.freeze({

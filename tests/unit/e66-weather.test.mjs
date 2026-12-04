@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../../packages/plugin-base/src/host/kernel.mjs";
 import { commandsV1 } from "../../packages/plugin-base/src/services.mjs";
-import { build, check, registerDevEntry } from "../../packages/plugin-cli/src/index.mjs";
-import { messagesV1 } from "../../packages/plugin-services/src/index.mjs";
+import { createTestHost } from "../../packages/plugin-base/src/testing/index.mjs";
+import { build, check } from "../../packages/plugin-cli/src/index.mjs";
 import {
   CONFIG_VERSION,
   DEFAULT_CONFIG,
@@ -135,7 +134,7 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
   assert.deepEqual(rainDecision(raining, config, at(14)), { kind: "raining" });
 });
 
-test("E66.9 weather host: built 1.6.0 runs in startHost with v1 config migration and refresh command", async () => {
+test("E66.9 weather host: built 1.6.0 runs in the test host with v1 config migration and refresh command", async (t) => {
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "ui/v1 graduated, so nothing keeps the market from taking it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
@@ -145,61 +144,43 @@ test("E66.9 weather host: built 1.6.0 runs in startHost with v1 config migration
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   assert.ok(built.manifest.fuyu.network.includes("air-quality-api.open-meteo.com"));
   assert.equal(built.manifest.description, built.manifest.fuyu.description.en);
-  const hostDir = join(scratch, "host");
-  mkdirSync(hostDir, { recursive: true });
-  registerDevEntry(join(hostDir, "plugins.yml"), "@fuyu/weather", built.outDir);
 
-  const dataDir = join(hostDir, "data", "@fuyu", "weather");
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ city: "Hangzhou", units: "celsius", showOnBar: true, rainAlert: false, refreshMinutes: 60, locale: "zh-CN" }));
   const place = { name: "Hangzhou", region: "Zhejiang", country: "China", latitude: 30.29, longitude: 120.16 };
-  writeFileSync(join(dataDir, "cache.json"), JSON.stringify({ city: "Hangzhou", units: "celsius", locale: "zh-CN", place, forecast: forecast(), fetchedAt: Date.now() }));
+  const host = await createTestHost({
+    plugin: built.outDir,
+    data: {
+      "config.json": { city: "Hangzhou", units: "celsius", showOnBar: true, rainAlert: false, refreshMinutes: 60, locale: "zh-CN" },
+      "cache.json": { city: "Hangzhou", units: "celsius", locale: "zh-CN", place, forecast: forecast(), fetchedAt: Date.now() },
+    },
+  });
+  t.after(() => host.stop());
+  host.expectStatus("running");
+  const call = (method, params) => host.call(method, params);
+  const setupMark = () => host.status().setup;
+  assert.equal(setupMark(), undefined, "a saved city leaves nothing to set up");
 
-  const host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
-  try {
-    host.ctx.services.provide(messagesV1, {
-      sources: async () => ({ sources: [] }),
-      notify: async () => ({ shown: true, receivedAt: Date.now() }),
-      clear: async () => ({ ok: true }),
-    });
-    await host.settle();
-    assert.equal(host.status().find((item) => item.id === "@fuyu/weather")?.state, "running");
-    const call = (method, params) => host.ctx.clients.call("@fuyu/weather", method, params);
+  const first = await call("getState");
+  assert.deepEqual([first.config.showOnBar, first.config.rainAlert, first.config.refreshMinutes], [true, false, 60]);
+  assert.equal(first.place.name, "Hangzhou");
+  assert.equal(first.primaryPlace.name, "Hangzhou");
+  assert.equal(first.forecast.hourly.length, 24);
+  assert.deepEqual(host.fetch.requests, [], "a fresh cache is shown without asking the network");
 
-    const setupMark = () => host.status().find((item) => item.id === "@fuyu/weather")?.setup;
-    assert.equal(setupMark(), undefined, "a saved city leaves nothing to set up");
+  const next = await call("setConfig", { windUnit: "bft", hours: 12, showHumidity: true });
+  assert.deepEqual([next.config.windUnit, next.config.hours, next.config.showHumidity, next.config.showOnBar], ["bft", 12, true, true]);
+  assert.ok(next.forecast);
+  const saved = host.readJson("config.json");
+  assert.deepEqual([saved.version, saved.windUnit, saved.showOnBar, saved.city], [CONFIG_VERSION, "bft", true, "Hangzhou"]);
+  assert.equal("locale" in saved, false);
 
-    const first = await call("getState");
-    assert.deepEqual([first.config.showOnBar, first.config.rainAlert, first.config.refreshMinutes], [true, false, 60]);
-    assert.equal(first.place.name, "Hangzhou");
-    assert.equal(first.primaryPlace.name, "Hangzhou");
-    assert.equal(first.forecast.hourly.length, 24);
+  const own = (await host.ctx.services.get(commandsV1).list()).items.filter((item) => item.pluginId === "@fuyu/weather");
+  assert.deepEqual(own.map((item) => [item.id, item.active]), [["refresh", true]]);
+  assert.equal(own[0].title["zh-CN"], "立即刷新天气");
 
-    const next = await call("setConfig", { windUnit: "bft", hours: 12, showHumidity: true });
-    assert.deepEqual([next.config.windUnit, next.config.hours, next.config.showHumidity, next.config.showOnBar], ["bft", 12, true, true]);
-    assert.ok(next.forecast);
-    const saved = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
-    assert.deepEqual([saved.version, saved.windUnit, saved.showOnBar, saved.city], [CONFIG_VERSION, "bft", true, "Hangzhou"]);
-    assert.equal("locale" in saved, false);
-
-    let commands;
-    await host.ctx.plugin({
-      name: "e66-weather-inspector",
-      apply(ctx) {
-        commands = ctx.services.get(commandsV1);
-      },
-    });
-    const own = (await commands.list()).items.filter((item) => item.pluginId === "@fuyu/weather");
-    assert.deepEqual(own.map((item) => [item.id, item.active]), [["refresh", true]]);
-    assert.equal(own[0].title["zh-CN"], "立即刷新天气");
-
-    const cleared = await call("setConfig", { city: "" });
-    assert.equal(cleared.forecast, null);
-    assert.equal(cleared.problem, null);
-    assert.deepEqual(setupMark(), { hint: { "zh-CN": "选一个城市", en: "Pick a city" } }, "without a city Fuyu is told a setting is missing");
-  } finally {
-    await host.stop();
-  }
+  const cleared = await call("setConfig", { city: "" });
+  assert.equal(cleared.forecast, null);
+  assert.equal(cleared.problem, null);
+  assert.deepEqual(setupMark(), { hint: { "zh-CN": "选一个城市", en: "Pick a city" } }, "without a city Fuyu is told a setting is missing");
 });
 
 test("weather host: tolerates older Fuyu without ctx.settings or ctx.http", async () => {

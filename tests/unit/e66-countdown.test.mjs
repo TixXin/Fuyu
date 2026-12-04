@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check } from "../../packages/plugin-cli/src/index.mjs";
+import { createTestHost } from "../../packages/plugin-base/src/testing/index.mjs";
+import { build, check } from "../../packages/plugin-cli/src/index.mjs";
 import { effectiveDate, readItem } from "../../plugins/v3/official/countdown/src/days.ts";
 import {
   DEFAULT_SETTINGS,
   MAX_ITEMS,
   METHODS,
+  TOPICS,
   barItem,
   moveItem,
   normalizeSettings,
@@ -18,7 +20,6 @@ import {
   togglePin,
 } from "../../plugins/v3/official/countdown/src/model.ts";
 import { dueReminders, markReminded } from "../../plugins/v3/official/countdown/src/reminders.ts";
-import { apply } from "../../plugins/v3/official/countdown/src/host.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../plugins/v3/official/countdown", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-e66-countdown-"));
@@ -137,91 +138,77 @@ test("countdown reminders: after 9:00, on the day and N days ahead, once a day",
   assert.deepEqual(dueReminders(items, { ...DEFAULT_SETTINGS, remindOnDay: false }, reminded, at(2026, 11, 19, 10)), []);
 });
 
-function fakeContext(dataDir, notices) {
-  const handlers = new Map();
-  const published = [];
-  const ctx = {
-    dataDir,
-    clients: {
-      handle: (method, fn) => handlers.set(method, fn),
-      publish: (topic, payload) => published.push({ topic, payload }),
-    },
-    services: { get: () => ({ notify: async (notice) => notices.push(notice) }) },
-    setTimeout: () => () => {},
-    setInterval: () => () => {},
-  };
-  return { ctx, call: (method, params) => handlers.get(method)(params), published };
+let built = null;
+async function openHost(t, options = {}) {
+  built ??= await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
+  const host = await createTestHost({ plugin: built.outDir, ...options });
+  t.after(() => host.stop());
+  host.expectStatus("running");
+  return host;
 }
 
-test("countdown host: backgrounds are fetched on demand, not broadcast; full list says so", () => {
-  const dataDir = join(scratch, "host");
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(
-    join(dataDir, "countdown.json"),
-    JSON.stringify({ showInBar: true, items: [{ id: "a", title: "Trip", date: "2026-12-01", pinned: true, backgroundDataUrl: "data:image/png;base64,AAAA" }] }),
-  );
-  const { ctx, call, published } = fakeContext(dataDir, []);
-  apply(ctx);
+test("countdown host: backgrounds are fetched on demand, not broadcast; full list says so", async (t) => {
+  const host = await openHost(t, {
+    data: { "countdown.json": { showInBar: true, items: [{ id: "a", title: "Trip", date: "2026-12-01", pinned: true, backgroundDataUrl: "data:image/png;base64,AAAA" }] } },
+  });
+  const call = (method, params) => host.call(method, params);
 
-  const snap = call(METHODS.snapshot);
+  const snap = await call(METHODS.snapshot);
   assert.equal(snap.items[0].bgRev, 1);
   assert.equal("backgroundDataUrl" in snap.items[0], false);
   assert.equal(JSON.stringify(snap).includes("base64"), false);
-  assert.deepEqual(call(METHODS.background, { id: "a" }), { dataUrl: "data:image/png;base64,AAAA" });
+  assert.deepEqual(await call(METHODS.background, { id: "a" }), { dataUrl: "data:image/png;base64,AAAA" });
 
-  const added = call(METHODS.add, { title: "Birthday", date: "1990-05-04", kind: "countdown", repeat: true });
+  const added = await call(METHODS.add, { title: "Birthday", date: "1990-05-04", kind: "countdown", repeat: true });
   assert.equal(added.items.length, 2);
   assert.equal(added.items[1].repeat, true);
-  assert.equal(published.every((entry) => !JSON.stringify(entry.payload).includes("base64")), true);
+  assert.deepEqual(host.expectPublished(TOPICS.snapshot).items.map((entry) => entry.title), ["Trip", "Birthday"]);
+  assert.equal(host.published.every((entry) => !JSON.stringify(entry.data).includes("base64")), true);
 
   const id = added.items[1].id;
-  const updated = call(METHODS.update, { id, title: "Mom's birthday", kind: "anniversary" });
+  const updated = await call(METHODS.update, { id, title: "Mom's birthday", kind: "anniversary" });
   assert.equal(updated.items[1].title, "Mom's birthday");
   assert.equal(updated.items[1].kind, "anniversary");
   assert.equal(updated.items[1].date, "1990-05-04");
 
-  const cleared = call(METHODS.setBackground, { id: "a", backgroundDataUrl: null });
+  const cleared = await call(METHODS.setBackground, { id: "a", backgroundDataUrl: null });
   assert.equal(cleared.items[0].bgRev, null);
-  assert.throws(() => call(METHODS.setBackground, { id: "a", backgroundDataUrl: "https://example.com/x.png" }));
+  await assert.rejects(call(METHODS.setBackground, { id: "a", backgroundDataUrl: "https://example.com/x.png" }));
 
-  call(METHODS.setSettings, { barStyle: "title", pageRows: 10 });
-  const saved = JSON.parse(readFileSync(join(dataDir, "countdown.json"), "utf8"));
+  await call(METHODS.setSettings, { barStyle: "title", pageRows: 10 });
+  const saved = host.readJson("countdown.json");
   assert.equal(saved.barStyle, "title");
   assert.equal(saved.pageRows, 10);
   assert.equal(saved.items.length, 2);
 
-  for (let i = saved.items.length; i < MAX_ITEMS; i += 1) call(METHODS.add, { title: `E${i}`, date: "2027-01-01" });
-  assert.throws(() => call(METHODS.add, { title: "One too many", date: "2027-01-01" }), /At most/);
+  for (let i = saved.items.length; i < MAX_ITEMS; i += 1) await call(METHODS.add, { title: `E${i}`, date: "2027-01-01" });
+  await assert.rejects(call(METHODS.add, { title: "One too many", date: "2027-01-01" }), /At most/);
 });
 
-test("countdown setup: a fresh install seeds sample dates, and deleting all asks for a date", () => {
-  const dataDir = join(scratch, "setup");
-  mkdirSync(dataDir, { recursive: true });
-  const { ctx, call } = fakeContext(dataDir, []);
-  const reports = [];
-  ctx.settings = { setup: async (state) => void reports.push(state) };
-  apply(ctx);
+test("countdown setup: a fresh install seeds sample dates, and deleting all asks for a date", async (t) => {
+  const host = await openHost(t);
+  const setup = () => host.status().setup;
 
-  const initial = call(METHODS.snapshot);
+  const initial = await host.call(METHODS.snapshot);
   assert.equal(initial.sample, true, "fresh install starts with sample dates");
   assert.ok(initial.items.length >= 2);
-  assert.equal(reports.at(-1)?.needed, false, "sample dates satisfy initial display");
+  assert.equal(setup(), undefined, "sample dates satisfy initial display");
 
-  for (const entry of [...initial.items]) {
-    call(METHODS.remove, { id: entry.id });
-  }
-  assert.equal(reports.at(-1).needed, true, "removing all dates asks for one");
-  assert.equal(Boolean(reports.at(-1).hint["zh-CN"] && reports.at(-1).hint.en), true);
+  for (const entry of initial.items) await host.call(METHODS.remove, { id: entry.id });
+  assert.equal(Boolean(setup()?.hint?.["zh-CN"] && setup()?.hint?.en), true, "removing all dates asks for one, in both languages");
 
-  const added = call(METHODS.add, { title: "Trip", date: "2026-12-01" });
+  const added = await host.call(METHODS.add, { title: "Trip", date: "2026-12-01" });
   assert.equal(added.sample, false);
-  assert.equal(reports.at(-1).needed, false, "a date was added");
+  assert.equal(setup(), undefined, "a date was added");
 
-  call(METHODS.remove, { id: added.items[0].id });
-  assert.equal(reports.at(-1).needed, true, "the last date was deleted");
+  await host.call(METHODS.remove, { id: added.items[0].id });
+  assert.ok(setup(), "the last date was deleted");
+  await host.disable();
+  await host.enable();
+  assert.ok(setup(), "a restart still asks for a date: the empty list was saved, the samples do not come back");
 });
 
-test("countdown lunar support: solar/lunar conversion, yearly lunar repeat, anniversary day N, and host persistence", () => {
+test("countdown lunar support: solar/lunar conversion, yearly lunar repeat, anniversary day N, and host persistence", async (t) => {
   const now = at(2026, 9, 20);
   const bday = {
     id: "lunar-bday",
@@ -250,12 +237,8 @@ test("countdown lunar support: solar/lunar conversion, yearly lunar repeat, anni
   assert.equal(effectiveDate(leapBday, at(2026, 1, 1)), "2026-07-18");
   assert.equal(readItem(leapBday, at(2026, 7, 18)).type, "day");
 
-  const dataDir = join(scratch, "lunar-host");
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, "countdown.json"), JSON.stringify({ items: [] }));
-  const { ctx, call } = fakeContext(dataDir, []);
-  apply(ctx);
-  const added = call(METHODS.add, {
+  const host = await openHost(t, { data: { "countdown.json": { items: [] } } });
+  const added = await host.call(METHODS.add, {
     title: "中秋团圆",
     calendar: "lunar",
     lunar: { year: 2026, month: 8, day: 15 },
@@ -267,7 +250,11 @@ test("countdown lunar support: solar/lunar conversion, yearly lunar repeat, anni
   assert.equal(added.items[0].date, "2026-09-25");
   assert.deepEqual(added.items[0].lunar, { year: 2026, month: 8, day: 15 });
 
-  const switched = call(METHODS.update, { id: added.items[0].id, calendar: "solar", date: "2026-10-01" });
+  await host.restart();
+  const reloaded = await host.call(METHODS.snapshot);
+  assert.deepEqual(reloaded.items[0].lunar, { year: 2026, month: 8, day: 15 }, "the lunar date is saved and read back");
+
+  const switched = await host.call(METHODS.update, { id: added.items[0].id, calendar: "solar", date: "2026-10-01" });
   assert.equal(switched.items[0].calendar, undefined);
   assert.equal(switched.items[0].lunar, undefined);
   assert.equal(switched.items[0].date, "2026-10-01");

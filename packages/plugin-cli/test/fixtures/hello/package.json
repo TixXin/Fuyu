@@ -5,7 +5,7 @@
   "description": "Says hello on the island",
   "license": "MIT",
   "repository": "github:someone/fuyu-hello",
-  "engines": { "fuyu": ">=0.4.0" },
+  "engines": { "fuyu": ">=0.3.11" },
   "fuyu": {
     "manifest": 1,
     "displayName": { "zh-CN": "你好", "en": "Hello" },

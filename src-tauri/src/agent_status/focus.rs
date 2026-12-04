@@ -3,6 +3,7 @@ use std::path::Path;
 use super::editor_terminal::{self, EditorTerminal};
 use super::focus_log::Attempt;
 use super::orca;
+use super::orca_focus;
 use super::session_host;
 use super::session_memory::{self, SeenSession};
 use super::session_process::{ancestor_chain, session_process_chain};
@@ -78,24 +79,63 @@ fn process_chain(
 struct Lookup<'a> {
     app_dir: Option<&'a Path>,
     record: Option<&'a SessionRecord>,
+    provider: &'a str,
     is_codex: bool,
     session_id: Option<&'a str>,
     cwd: Option<&'a str>,
     title: Option<&'a str>,
+    antigravity_product: Option<antigravity_focus::Product>,
 }
 
-fn orca_chat(lookup: &Lookup, chain: &[u32], log: &mut Attempt) -> Option<String> {
-    let (chat, source) = chain
+struct ResolvedChat {
+    id: String,
+    place: Option<orca::ChatPlace>,
+}
+
+fn orca_chat(
+    lookup: &Lookup,
+    chain: &[u32],
+    seen: Option<&SeenSession>,
+    log: &mut Attempt,
+) -> Option<ResolvedChat> {
+    let direct = chain
         .first()
         .and_then(|&pid| orca::chat_of_process(pid))
         .map(|chat| (chat, "process"))
         .or_else(|| lookup.record.and_then(SessionRecord::orca_chat).map(|chat| (chat, "hook")))
         .or_else(|| {
+            seen.and_then(|seen| seen.orca_chat.clone())
+                .filter(|chat| orca::is_chat_id(chat))
+                .map(|chat| (chat, "remembered"))
+        })
+        .or_else(|| {
             let record = lookup.session_id.zip(lookup.app_dir).and_then(|(id, app_dir)| orca::chat_for(app_dir, id));
             record.map(|chat| (chat, "hook-orca"))
-        })?;
-    log.note(format!("chat={source}"));
-    Some(chat)
+        });
+    if let Some((id, source)) = direct {
+        log.note(format!("chat={source}"));
+        return Some(ResolvedChat { id, place: None });
+    }
+    if !chain.is_empty() {
+        return None;
+    }
+    if lookup.provider == antigravity::PROVIDER
+        && matches!(
+            lookup.antigravity_product,
+            Some(antigravity_focus::Product::Desktop | antigravity_focus::Product::Ide)
+        )
+    {
+        return None;
+    }
+    let agent = orca::agent_name_for_provider(lookup.provider)?;
+    let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
+    let Some(list) = orca::list_agents(Path::new(&orca_exe)) else {
+        log.note("chat=orca-list-failed");
+        return None;
+    };
+    let place = orca::find_chat_in_list(&list, agent, lookup.cwd, lookup.title)?;
+    log.note("chat=orca-list");
+    Some(ResolvedChat { id: place.session_id.clone(), place: Some(place) })
 }
 
 fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_chat: bool, log: &mut Attempt) -> Option<String> {
@@ -118,7 +158,7 @@ fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_ch
     if let Some(handle) = found("hook-orca", record, log) {
         return Some(handle);
     }
-    if !chain.is_empty() || in_chat {
+    if !chain.is_empty() || in_chat || !matches!(lookup.provider, "claudeCode" | "codex") {
         return None;
     }
     let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
@@ -135,14 +175,17 @@ fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_ch
     found("orca-folder", by_folder, log)
 }
 
-fn provider_apps(provider: &str, app_dir: Option<&Path>, session_id: Option<&str>, log: &mut Attempt) -> Vec<String> {
+fn provider_apps(
+    provider: &str,
+    antigravity_product: Option<antigravity_focus::Product>,
+    log: &mut Attempt,
+) -> Vec<String> {
     match provider {
         antigravity::PROVIDER => {
-            let product = app_dir.zip(session_id).and_then(|(dir, id)| antigravity_focus::session_product(dir, id));
-            if let Some(product) = product {
+            if let Some(product) = antigravity_product {
                 log.note(format!("product={}", product.label()));
             }
-            antigravity_focus::apps_for(product)
+            antigravity_focus::apps_for(antigravity_product)
         }
         workbuddy::PROVIDER => workbuddy_focus::apps(workbuddy::running_app()),
         _ => match provider {
@@ -289,8 +332,20 @@ pub(super) fn focus_session(
         }
     }
     let tty = session_tty(&chain, tmux_target.as_ref());
-    let lookup = Lookup { app_dir, record: record.as_ref(), is_codex, session_id, cwd, title };
-    let chat = orca_chat(&lookup, &chain, &mut log);
+    let antigravity_product = (provider == antigravity::PROVIDER)
+        .then(|| app_dir.zip(session_id).and_then(|(dir, id)| antigravity_focus::session_product(dir, id)))
+        .flatten();
+    let lookup = Lookup {
+        app_dir,
+        record: record.as_ref(),
+        provider,
+        is_codex,
+        session_id,
+        cwd,
+        title,
+        antigravity_product,
+    };
+    let chat = orca_chat(&lookup, &chain, seen.as_ref(), &mut log);
     let orca_bot = cwd.and_then(orca::bot_of_folder);
     let handle = orca_handle(&lookup, &chain, seen.as_ref(), chat.is_some() || orca_bot.is_some(), &mut log);
     if provider == cursor::PROVIDER && open_cursor_session(!chain.is_empty() || handle.is_some(), session_id, &mut log) {
@@ -301,7 +356,7 @@ pub(super) fn focus_session(
     let remembered_app = seen.as_ref().and_then(|seen| seen.host_exe.as_deref()).map(app_name);
     let prefer_apps: Vec<String> = match if handle.is_some() || chat.is_some() || orca_bot.is_some() { Some(orca::ORCA_APP.to_string()) } else { remembered_app } {
         Some(app) => vec![app],
-        None => provider_apps(provider, app_dir, session_id, &mut log),
+        None => provider_apps(provider, antigravity_product, &mut log),
     };
     if !prefer_apps.is_empty() {
         log.note(format!("prefer={}", prefer_apps.join("|")));
@@ -349,15 +404,31 @@ pub(super) fn focus_session(
             .is_some_and(|orca_exe| orca::switch_terminal(Path::new(orca_exe), &handle));
         log.note(if steps.orca_switched { "switch=sent" } else { "switch=failed" });
     } else if focused.app == orca::ORCA_APP && (chat.is_some() || orca_bot.is_some()) {
-        let target = orca_bot.as_deref().zip(chat.as_deref());
-        steps.orca_switched = target
-            .zip(focused_exe.as_deref())
-            .is_some_and(|((bot, chat), orca_exe)| orca::open_bot_chat(Path::new(orca_exe), bot, chat));
-        log.note(match (target.is_some(), steps.orca_switched) {
-            (true, true) => "bot-chat=sent",
-            (true, false) => "bot-chat=failed",
-            _ => "chat=window",
-        });
+        if let Some((bot, chat_id)) = orca_bot.as_deref().zip(chat.as_ref().map(|chat| chat.id.as_str())) {
+            steps.orca_switched = focused_exe
+                .as_deref()
+                .is_some_and(|orca_exe| orca::open_bot_chat(Path::new(orca_exe), bot, chat_id));
+            log.note(if steps.orca_switched { "bot-chat=sent" } else { "bot-chat=failed" });
+        } else if let Some(resolved) = chat {
+            let orca_path = focused_exe.as_deref().map(Path::new);
+            let place = resolved
+                .place
+                .or_else(|| orca_path.and_then(|exe| orca::chat_place(exe, &resolved.id)));
+            match place {
+                Some(place) => {
+                    let outcome = orca_focus::select_chat(&focused, orca_path, &place);
+                    steps.orca_switched = outcome == orca_focus::ChatFocusOutcome::Selected;
+                    log.note(match outcome {
+                        orca_focus::ChatFocusOutcome::Selected => "chat=selected",
+                        orca_focus::ChatFocusOutcome::WorktreeActivatedOnly => "chat=worktree",
+                        orca_focus::ChatFocusOutcome::NotFound => "chat=not-found",
+                    });
+                }
+                None => log.note("chat=closed"),
+            }
+        } else {
+            log.note("chat=window");
+        }
     }
     if wezterm::is_app(&focused.app) && !steps.wezterm_selected {
         steps.wezterm_selected = wezterm::activate_pane(focused_exe.as_deref().map(Path::new), tty.as_deref(), title);

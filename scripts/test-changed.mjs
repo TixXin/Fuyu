@@ -2,6 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { HEAVY_ENV } from "./heavy/queue.mjs";
+import { remoteConfig } from "./heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./regression/builtins-off-pages.mjs";
 import { PAGES } from "./run-regression.mjs";
 import { selectByCoverage } from "./regression/coverageSelect.mjs";
@@ -173,7 +176,35 @@ export function lintGroups(files, exists = existsSync, root = ROOT) {
 
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
-function main(args) {
+export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
+export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust;
+
+function runPlan({ lint, tests, pages, rust }) {
+  let code = 0;
+  for (const [dir, files] of lint) {
+    const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+    code ||= status;
+  }
+  if (tests.length) code ||= spawnSync(process.execPath, ["--test", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
+  if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  return code;
+}
+
+function runRemotely(plan) {
+  console.log("[test:changed] 本机只挑要跑的，整条转到远程机器跑（FUYU_HEAVY_REMOTE=off 改回本机）。");
+  return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+}
+
+function report(code) {
+  console.log(code ? "\n[test:changed] 有没过的，见上面。" : "\n✓ [test:changed] 改到的部分都过了（全量等推 PR 时 pnpm mq:verify）。");
+  return code;
+}
+
+function main(args, env = process.env) {
+  const planAt = args.indexOf("--plan");
+  if (planAt >= 0) return report(runPlan(decodePlan(args[planAt + 1])));
   const at = args.indexOf("--since");
   const since = at >= 0 ? args[at + 1] : null;
   const dryRun = args.includes("--dry-run");
@@ -197,16 +228,10 @@ function main(args) {
   const linted = lintable(changed);
   if (linted.length) console.log(`[test:changed] ESLint 查改动的 ${linted.length} 个脚本文件`);
   if (dryRun) return 0;
-  let code = 0;
-  for (const [dir, files] of lintGroups(linted)) {
-    const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-    code ||= status;
-  }
-  if (tests.length) code ||= spawnSync(process.execPath, ["--test", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
-  if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages.map(pageWord)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  console.log(code ? "\n[test:changed] 有没过的，见上面。" : "\n✓ [test:changed] 改到的部分都过了（全量等推 PR 时 pnpm mq:verify）。");
-  return code;
+  const plan = { lint: [...lintGroups(linted)], tests, pages: pages.map(pageWord), rust };
+  if (planIsEmpty(plan)) return report(0);
+  if (env[HEAVY_ENV] !== "1" && remoteConfig(env)) return runRemotely(plan);
+  return report(runPlan(plan));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

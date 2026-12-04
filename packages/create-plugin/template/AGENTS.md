@@ -63,6 +63,7 @@ list every name; the details are in the reference that comes with the installed 
 | `cli.md` | every `fuyu-plugin` command and option |
 | `first-plugin.md` | a worked example, from an empty project to a page that stores data |
 | `screenshots.md` | how to write `shots/sample.ts` and take screenshots |
+| `debugging.md` | the plugin's log from Fuyu, breakpoints, its stored data, a separate Fuyu for development |
 | `review.md`, `market-rules.md`, `publish.md`, `official-quality.md` | what the market checks, its rules, how to submit, the bar official plugins meet |
 
 Exact signatures are in the type declarations: follow the imports in `src/host.ts` into `node_modules`. The same
@@ -224,7 +225,8 @@ npm install
 npm run typecheck
 npm run lint
 npm run check                 # what the market would stop, without running the plugin
-npx fuyu-plugin preview --open  # the island page and collapsed bar with shots/sample.ts, and the market card
+npx fuyu-plugin preview --open  # island page, collapsed bar, settings section on shots/sample.ts; market card
+npx fuyu-plugin shots --matrix  # the same in dark/light x zh-CN/en x wide/narrow, 8 PNGs in build/shots-matrix/
 npm run dev                   # needs Fuyu running: builds, registers the plugin, rebuilds on every change
 ```
 
@@ -232,14 +234,27 @@ Repeat the first four until they are clean. `npm run check` ends with `ok with N
 that is a pass. Warnings starting with `review:` or `listing:` matter only when publishing to the market.
 
 `shots/sample.ts` stands in for the host part in `preview` and `shots`: `host.calls` answers every
-`ctx.host.call` the island makes, keyed by method name; a function answer gets `(params, demo)` and can change the
-sample's state and send it with `demo.publish(topic, data)`, so clicks work in the preview; `live(demo)` can keep it
-moving with `demo.every(ms, run)`; `services` answers services the island calls itself. The template's sample does
-all of this. Keep it in step with the host's methods. `shots:unanswered` names a method the sample does not answer.
+`ctx.host.call` the island and the settings section make, keyed by method name; a function answer gets
+`(params, demo)` and can change the sample's state and send it with `demo.publish(topic, data)`, so clicks work in the
+preview; `live(demo)` can keep it moving with `demo.every(ms, run)`; `services` answers services the island calls
+itself. The template's sample does all of this. Keep it in step with the host's methods. `shots:unanswered` names a
+method the sample does not answer.
 
-`npm run dev` keeps running; start it in the background, and only when Fuyu is running. Errors are in Fuyu's
-Settings → Plugins, on the plugin's row. If you cannot run commands, give the user the files and these commands to
-run themselves.
+`npm run dev` keeps running; start it in the background, and only when Fuyu is running. Its output is the plugin's
+log from Fuyu: `console.*` and uncaught errors of the host part and of the windows (window lines start with the
+window, such as `(island)`), and status lines (`running`, `failed: <reason>`, `waiting for <service>`, `reload`).
+After each change, read it and fix every `error` and `failed:` line before going on:
+
+```sh
+npx fuyu-plugin logs --lines 100   # the same log after the fact; --json for one record per line
+npx fuyu-plugin data               # the data folder, config.json and secret names Fuyu keeps for the plugin
+npx fuyu-plugin data --reset --yes # wipe data and settings, as if just installed (ask the user first)
+```
+
+`npx fuyu-plugin dev --inspect` opens a Node debugger for breakpoints in the host part; that is for the user at
+Chrome or VS Code, not for you. No log line within 10 seconds of `npm run dev` means Fuyu is not running or is too
+old to write the log. The details are in `{{docs}}/debugging.md`. If you cannot run commands, give the user the files
+and these commands to run themselves.
 
 ## Getting it into the market
 

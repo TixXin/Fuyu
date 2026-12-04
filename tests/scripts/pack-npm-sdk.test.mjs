@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { APP_ENGINE } from "../../packages/plugin-manifest/src/app/engines.mjs";
 import { packNpmSdk } from "../../scripts/plugins-v3/pack-npm-sdk.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -178,6 +179,7 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   const generatedPkgRaw = readFileSync(join(projectDir, "package.json"), "utf8");
   const generatedPkg = JSON.parse(generatedPkgRaw);
   assert.equal(generatedPkg.devDependencies["fuyu-plugin"], "^2.0.0");
+  assert.equal(generatedPkg.engines.fuyu, APP_ENGINE);
   assert.doesNotMatch(generatedPkgRaw, /@fuyu\/|file:/);
   assert.match(readFileSync(join(projectDir, "src", "host.ts"), "utf8"), /from "fuyu-plugin"/);
   assert.match(readFileSync(join(projectDir, "src", "host.ts"), "utf8"), /from "fuyu-plugin\/services"/);
@@ -295,4 +297,13 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   linkDir(join(CLI_PKG_MODULES, "esbuild"), join(packed.fuyuDir, "node_modules", "esbuild"));
   const bareCheck = runNode(bareDir, join(packed.fuyuDir, "bin", "fuyu-plugin.mjs"), ["check", "--market"]);
   assert.equal(bareCheck.status, 0, bareCheck.output);
+
+  const fuyuVersion = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+  const barePkg = join(bareDir, "package.json");
+  writeFileSync(barePkg, JSON.stringify({ ...JSON.parse(readFileSync(barePkg, "utf8")), engines: { fuyu: `>${fuyuVersion}` } }));
+  const tooNew = runNode(bareDir, join(packed.fuyuDir, "bin", "fuyu-plugin.mjs"), ["check", "--json"]);
+  assert.equal(tooNew.status, 1, tooNew.output);
+  const engines = JSON.parse(tooNew.stdout).errors.filter((issue) => issue.code === "engines");
+  assert.equal(engines.length, 1, tooNew.stdout);
+  assert.ok(engines[0].message.includes(`Fuyu ${fuyuVersion}`), engines[0].message);
 });

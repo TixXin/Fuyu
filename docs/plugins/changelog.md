@@ -6,6 +6,8 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版（未发布）
 
+- `create-fuyu-plugin` 新建项目的 `engines.fuyu` 改成 `>=0.3.11`（第 3 版插件平台对所有人默认打开的那一版）。以前写的 `>=0.4.0` 现在没有一版浮屿满足，打包上架后谁都装不上，而 `dev` 时浮屿不查开发中插件的 `engines`，开发时看不出来；用 2.2.0 及更早的脚手架建的项目请把 `package.json` 里的 `engines.fuyu` 改成 `>=0.3.11`。`fuyu-plugin check` 在 `engines.fuyu` 连它知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`。见 [package.json 清单](package.md)。
+- `create-fuyu-plugin` 新项目的 `AGENTS.md` 和 `.claude/skills/fuyu-plugin/SKILL.md` 让 AI 在 `npm run dev` 之后读插件日志（`logs`）、看存的数据（`data`），参考文档的表里加上 [调试插件](debugging.md)；它多了两节：用单独一份数据开发、在 Mac 上用 `ssh -L` 调另一台电脑上的浮屿。npm 包页的 README 列出全部命令。
 - 新命令 `fuyu-plugin data`：列出浮屿为插件存的数据文件夹、设置（`config.json`）和密钥的名字（不打值）；`--reset` 把开发中的插件关掉、清空数据和设置、再打开，回到刚装好的样子。编程接口 `inspectPluginData`、`resetPluginData`、`pluginDataFolder`，类型 `PluginDataReport`。见 [命令行](cli.md#data)。
 - `fuyu-plugin dev` 在终端里实时打出浮屿那边插件的日志、报错和状态（要新版浮屿）；新的 `--inspect` 打开插件进程的 Node 调试口，用 Chrome 或 VS Code 打断点。新命令 `fuyu-plugin logs [--follow]` 读同一份日志。新版浮屿在 `dev` 重新构建后自动重新加载插件，以前要关开一次或重启浮屿。编程接口 `devLogFile`、`readDevLog`、`followDevLog`、`formatRecord`、`openInspector`，类型 `DevLogRecord`。见 [调试插件](debugging.md)。 窗口部分的 `console.*`、没接住的错误和窗口代码加载失败也进这份日志，带窗口名（`DevLogRecord` 多了 `window`，`error` 多了 `source`）。
 - 插件自己提供的服务，名字要以包名的作用域开头：`@someone/fuyu-weather` 只能在 `fuyu.provides` 里写 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务。`fuyu-plugin check` 对不合规的报 `service-scope` 并给出该叫什么；替换内置服务照旧写在 `replaces` 里，不查作用域。市场上现有的插件都没有提供服务，不受影响。见 [package.json 清单](package.md)。
@@ -18,6 +20,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - 新服务 `accounts/v1`（导出 `accountsV1`）：宿主代码用系统浏览器登录用户在某个网站的账号（授权码加 PKCE），凭据留在系统凭据里不交给插件，调接口用 `request()` 由浮屿带上授权发出去。用到的主机都写进 `fuyu.network`，`check` 在 `fuyu.network` 是空的时候提醒 `accounts-network`。它还没在真实服务上验证过，欢迎反馈。见 [服务、接缝与插槽参考](services-and-slots.md)「十、登录账号」。
 - 插件独立窗口转正：宿主代码用 `ctx.windows` 打开窗口、窗口代码往 `plugin-window.view/v1` 插槽放内容，不用再在 `fuyu.experimental` 里写 `"windows/v1"`，市场照收；`plugin-windows/v1` 的护栏规则照旧。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `fuyu-plugin check` 遇到 `fuyu.experimental` 里写了已经不是实验接口的名字（如 `accounts/v1`、`ui/v1`、`system-context/v1`、`windows/v1`、正式的插槽）时提醒 `not-experimental`，让你删掉：市场不收 `fuyu.experimental` 不为空的版本。
+- `fuyu-plugin preview` 能看设置分节和提醒了：设置入口（`fuyu.client.settings`）和岛上入口共用一份 `shots/sample.ts`，设置分节画在浮屿自己样式的插件详情弹窗里、能点，提醒（`island.alert/v1`）和通知横条（`island.notice/v1`）画在收起条上；页面上的开关多了一组宽 / 窄（展开页 792 / 480，详情弹窗 720 / 532），和深浅、中英一起作用于整块。新的 `fuyu-plugin shots --matrix` 把这一整块按深浅 × 中英 × 宽窄截 8 张到 `build/shots-matrix/`，查溢出用，不碰 `screenshots/` 和封面。编程接口 `shotsMatrix`、`planMatrix`，`bundleShots` 多了 `settings` 和 `preview`、`matrix` 两种模式。见 [截图和封面](screenshots.md#外观矩阵)。
 
 ## 2.2.0
 

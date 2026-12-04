@@ -18,6 +18,7 @@ import { reviewSources } from "./review.mjs";
 import { openInBrowser, preview } from "./preview.mjs";
 import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
+import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 
 const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, ...APP_ONLY };
@@ -46,8 +47,10 @@ Commands:
     --color <#rrggbb>    the plugin's colour
     --out <file>         write somewhere else (default: the manifest's icon, else assets/icon.svg)
     --search <word>      list lucide icon names that contain the word, then exit
-  preview [folder]     One HTML page with the island page and collapsed item running on the
-                       sample in shots/sample.ts (clickable), and the market card and detail page
+  preview [folder]     One HTML page with the island page, collapsed item, alerts, notices and
+                       settings sections running on the sample in shots/sample.ts (clickable,
+                       dark or light, Chinese or English, wide or narrow), and the market card and
+                       detail page
     --out <file>         where the page goes (default: build/preview.html)
     --theme <dark|light> --locale <zh-CN|en>
                          only this theme or language (default: both)
@@ -64,6 +67,8 @@ Commands:
     --color <#rrggbb>    the cover's colour (default: the icon's tile colour)
     --no-cover           skip cover.png
     --scale <1|2|3>      pixels per point (default 2)
+    --matrix             instead, capture everything preview shows in each theme, language and
+                         width (8 images) into build/shots-matrix/ (--out to change it)
   review <old> <new>   Compare two versions like the market review. Each side is a folder or a
                        git commit; the old side is - for a first release
     --repo <folder>      git repository for commits (default: the current folder)
@@ -99,7 +104,7 @@ const OPTIONS = {
   check: { ...BUILD, market: { type: "boolean" }, strict: { type: "boolean" }, json: { type: "boolean" } },
   icon: { glyph: { type: "string" }, color: { type: "string" }, out: { type: "string" }, search: { type: "string" } },
   preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, port: { type: "string" } },
-  shots: { out: { type: "string" }, sample: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, color: { type: "string" }, "no-cover": { type: "boolean" }, scale: { type: "string" } },
+  shots: { out: { type: "string" }, sample: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, color: { type: "string" }, "no-cover": { type: "boolean" }, scale: { type: "string" }, matrix: { type: "boolean" } },
   review: {
     repo: { type: "string" },
     path: { type: "string" },
@@ -229,6 +234,7 @@ const commands = {
   },
 
   async shots({ values, positionals }, io, out) {
+    if (values.matrix) return matrixCommand(values, positionals, io, out);
     const result = await shots(resolve(io.cwd, positionals[0] ?? "."), {
       outDir: values.out ? resolve(io.cwd, values.out) : undefined,
       sample: values.sample ? resolve(io.cwd, values.sample) : undefined,
