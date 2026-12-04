@@ -73,6 +73,8 @@
 .fuyu-ui-button:focus-visible,
 .fuyu-ui-row:focus-visible,
 .fuyu-ui-switch:focus-visible,
+.fuyu-ui-select__control:focus-visible,
+.fuyu-ui-segmented__item:focus-visible,
 .fuyu-ui-input:focus-visible {
   outline: 2px solid var(--fuyu-plugin-accent);
   outline-offset: 2px;
@@ -304,6 +306,133 @@
   to {
     transform: rotate(1turn);
   }
+}
+
+.fuyu-ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fuyu-ui-select__control {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text);
+  font: inherit;
+  font-family: var(--fuyu-plugin-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.fuyu-ui-select--md .fuyu-ui-select__control {
+  height: 30px;
+  padding: 0 28px 0 10px;
+  font-size: 13px;
+}
+
+.fuyu-ui-select--sm .fuyu-ui-select__control {
+  height: 24px;
+  padding: 0 24px 0 8px;
+  font-size: 12px;
+}
+
+.fuyu-ui-select__control:hover:not(:disabled) {
+  background: var(--fuyu-plugin-surface-hover);
+}
+
+.fuyu-ui-select__control:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.fuyu-ui-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border-right: 1.5px solid var(--fuyu-plugin-text-secondary);
+  border-bottom: 1.5px solid var(--fuyu-plugin-text-secondary);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.fuyu-ui-segmented {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+}
+
+.fuyu-ui-segmented__item {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  border: 0;
+  border-radius: max(0px, calc(var(--fuyu-plugin-radius) - 2px));
+  background: transparent;
+  color: var(--fuyu-plugin-text-secondary);
+  font: inherit;
+  font-family: var(--fuyu-plugin-font);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+
+.fuyu-ui-segmented--md .fuyu-ui-segmented__item {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.fuyu-ui-segmented--sm .fuyu-ui-segmented__item {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.fuyu-ui-segmented__item:hover:not(:disabled):not(.fuyu-ui-segmented__item--on) {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-ui-segmented__item--on {
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+}
+
+.fuyu-ui-segmented__item:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.fuyu-ui-segmented__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.fuyu-ui-segmented__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

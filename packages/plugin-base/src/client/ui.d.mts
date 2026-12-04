@@ -70,6 +70,55 @@ export interface TextInputProps {
 }
 export declare function TextInput(props: TextInputProps): ReactElement;
 
+export interface SelectOption {
+  value: string;
+  /** Plain text, since the system draws the list; the value is shown when it is left out. */
+  label?: string;
+  disabled?: boolean;
+}
+
+export interface SelectProps {
+  value: string;
+  options: SelectOption[];
+  onChange?: (value: string) => void;
+  label?: ReactNode;
+  /** What a screen reader says for the list when it has no visible `label`. */
+  ariaLabel?: string;
+  size?: "sm" | "md";
+  disabled?: boolean;
+  className?: string;
+}
+/**
+ * A native `<select>`: the system draws the open list, so a small slot does not cut it off, it follows the
+ * slot's light or dark scheme, and the keyboard and screen readers work as they do everywhere else.
+ */
+export declare function Select(props: SelectProps): ReactElement;
+
+export interface SegmentedOption {
+  value: string;
+  label?: ReactNode;
+  icon?: ReactNode;
+  /** What a screen reader says for an option that only shows an icon. */
+  ariaLabel?: string;
+  disabled?: boolean;
+}
+
+export interface SegmentedControlProps {
+  value: string;
+  options: SegmentedOption[];
+  onChange?: (value: string) => void;
+  /** What a screen reader says for the whole group. */
+  ariaLabel?: string;
+  size?: "sm" | "md";
+  disabled?: boolean;
+  className?: string;
+}
+/**
+ * A `role="radiogroup"` for two to five short choices. The arrow keys, Home and End move the choice, only
+ * the chosen option is in the Tab order, and a label too long for its share of the width ends in an ellipsis.
+ */
+export declare function SegmentedControl(props: SegmentedControlProps): ReactElement;
+
 export interface EmptyStateProps {
   icon?: ReactNode;
   title: ReactNode;
@@ -88,4 +137,4 @@ export interface SpinnerProps {
 /** Turns while something loads; with reduced motion it stands still. */
 export declare function Spinner(props: SpinnerProps): ReactElement;
 
-export declare const UI_COMPONENTS: readonly ["Button", "ListRow", "Switch", "TextInput", "EmptyState", "Spinner"];
+export declare const UI_COMPONENTS: readonly ["Button", "ListRow", "Switch", "TextInput", "Select", "SegmentedControl", "EmptyState", "Spinner"];

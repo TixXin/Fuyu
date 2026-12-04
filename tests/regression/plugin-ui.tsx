@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/styles/tokens.css";
 import "../../src/features/plugin-kernel/PluginSlot.css";
 import "../../packages/plugin-base/src/client/ui.css";
-import { Button, EmptyState, ListRow, Spinner, Switch, TextInput } from "../../packages/plugin-base/src/client/ui.mjs";
+import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "../../packages/plugin-base/src/client/ui.mjs";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -11,12 +11,28 @@ const LONG = "一个很长很长的插件按钮名字，长到一行放不下也
 const submitted: string[] = [];
 const typed: string[] = [];
 const composed: string[] = [];
+const picked: string[] = [];
+const SOURCES = [
+  { value: "auto", label: "自动（按所在地区选数据源）" },
+  { value: "open-meteo", label: "Open-Meteo" },
+  { value: "long", label: LONG },
+  { value: "off", label: "停用的数据源", disabled: true },
+];
+const UNITS = [
+  { value: "c", label: "摄氏" },
+  { value: "f", label: "华氏" },
+  { value: "k", label: "开尔文", disabled: true },
+  { value: "long", label: LONG },
+];
 
 function Kit({ tone }: { tone: "dark" | "light" }) {
   const [on, setOn] = useState(false);
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [starred, setStarred] = useState(false);
+  const [source, setSource] = useState("auto");
+  const [every, setEvery] = useState("30");
+  const [unit, setUnit] = useState("c");
   return (
     <div className={tone === "light" ? "tone island-light" : "tone"} data-tone={tone}>
       <div className="plugin-slot">
@@ -34,6 +50,9 @@ function Kit({ tone }: { tone: "dark" | "light" }) {
         <Switch checked={false} label={LONG} className="long-switch" />
         <TextInput label="城市" value={text} onChange={setText} onSubmit={(value) => submitted.push(`${tone}:${value}`)} placeholder="输入城市名" />
         <TextInput ariaLabel="搜索城市" className="search-field" value={query} onChange={(value, state) => (setQuery(value), typed.push(`${tone}:${value}:${state.composing}`))} onCompositionEnd={(value) => composed.push(`${tone}:${value}`)} placeholder="搜索" />
+        <Select label="天气数据源" className="source-field" value={source} options={SOURCES} onChange={(value) => (setSource(value), picked.push(`${tone}:source:${value}`))} />
+        <Select ariaLabel="刷新间隔" size="sm" className="every-field" value={every} options={[{ value: "15", label: "15 分钟" }, { value: "30", label: "30 分钟" }]} onChange={setEvery} />
+        <SegmentedControl ariaLabel="温度单位" value={unit} options={UNITS} onChange={(value) => (setUnit(value), picked.push(`${tone}:unit:${value}`))} />
         <EmptyState title="还没有城市" description="加一个城市，岛上就会显示那里的天气。" action={<Button size="sm">添加城市</Button>} />
         <Spinner label="正在加载" />
       </div>
@@ -58,15 +77,19 @@ async function run() {
   await act(async () => createRoot(stage).render(<><Kit tone="dark" /><Kit tone="light" /></>));
   for (const name of ["dark", "light"]) {
     const root = tone(name);
-    check($$(".fuyu-ui-button", root).length === 7 && $(".fuyu-ui-row", root) && $("[role=switch]", root) && $(".fuyu-ui-input", root) && $(".fuyu-ui-empty", root) && $("[role=status].fuyu-ui-spinner", root), `${name}：六种组件都画出来了`);
+    check($$(".fuyu-ui-button", root).length === 7 && $(".fuyu-ui-row", root) && $("[role=switch]", root) && $(".fuyu-ui-input", root) && $(".fuyu-ui-empty", root) && $("[role=status].fuyu-ui-spinner", root) && $("select.fuyu-ui-select__control", root) && $("[role=radiogroup].fuyu-ui-segmented", root), `${name}：八种组件都画出来了`);
     check(overflowing(root).length === 0, `${name}：长按钮名和长行字都收在卡片里`);
     const primary = $(".fuyu-ui-button--primary", root);
     check(color(primary) !== color(primary, "background-color"), `${name}：主按钮的字和底色分得开`);
     check($<HTMLButtonElement>(".fuyu-ui-button--danger", root)!.disabled && $(".fuyu-ui-row--action", root)?.tagName === "BUTTON" && $(".fuyu-ui-row:not(.fuyu-ui-row--action)", root)?.tagName === "DIV", `${name}：停用的按钮按不了，能点的行是按钮、只看的行不是`);
     check(getComputedStyle($(".fuyu-ui-spinner__ring", root)!).animationName === "fuyu-ui-spin", `${name}：加载中在转`);
+    check(getComputedStyle($(".fuyu-ui-select__control", root)!).colorScheme === name, `${name}：下拉框按${name === "dark" ? "深" : "浅"}色画系统的弹出列表`);
+    const on = $(".fuyu-ui-segmented__item--on", root);
+    check(color(on) !== color(on, "background-color") && color(on, "background-color") !== color($(".fuyu-ui-segmented__item:not(.fuyu-ui-segmented__item--on)", root), "background-color"), `${name}：分段选择里选中的那段看得出来，字和底色分得开`);
   }
   check(color($(".fuyu-ui-row__title", tone("dark"))) !== color($(".fuyu-ui-row__title", tone("light"))), "深浅两套主题下文字颜色跟着变");
   check(color($(".fuyu-ui-input", tone("dark")), "background-color") !== color($(".fuyu-ui-input", tone("light")), "background-color"), "输入框底色跟着深浅变");
+  check(color($(".fuyu-ui-select__control", tone("dark"))) !== color($(".fuyu-ui-select__control", tone("light"))), "下拉框的字跟着深浅变");
 
   const root = tone("dark");
   const toggle = $<HTMLButtonElement>("[role=switch]", root)!;
@@ -109,8 +132,32 @@ async function run() {
   });
   await typeInto("东京", false);
   check(typed.join() === "dark:dong:true,dark:东京:false" && composed.join() === "dark:东京", "输入法拼字时 onChange 标着 composing，拼完交出最后的字");
-  const tabbable = $$<HTMLElement>("button:not(:disabled), input:not(:disabled)", root);
-  check(tabbable.every((element) => element.tabIndex === 0), "能用的按钮、行、开关和输入框都在 Tab 顺序里");
+  const source = $<HTMLSelectElement>(".source-field select", root)!;
+  check($<HTMLLabelElement>(".source-field .fuyu-ui-field__label", root)!.htmlFor === source.id && source.id !== "", "下拉框的标题和下拉框连着");
+  check($(".every-field select", root)!.getAttribute("aria-label") === "刷新间隔" && !$(".every-field .fuyu-ui-field__label", root), "没有可见标题的下拉框有读屏标签");
+  check(source.options[3].disabled && source.options[2].textContent === LONG, "停用的选项选不了，长选项照原文给系统列表");
+  await act(async () => {
+    source.value = "open-meteo";
+    source.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  check(source.value === "open-meteo" && picked.join() === "dark:source:open-meteo", "选了下拉框的一项就交出它的值");
+  const group = $("[role=radiogroup]", root)!;
+  const radios = $$<HTMLButtonElement>("[role=radio]", group);
+  check(group.getAttribute("aria-label") === "温度单位" && radios.length === 4 && radios[0].getAttribute("aria-checked") === "true", "分段选择是有读屏标签的一组单选，选中的那段标着 aria-checked");
+  check(radios.map((radio) => radio.tabIndex).join() === "0,-1,-1,-1" && radios[2].disabled, "分段选择只有选中的那段在 Tab 顺序里，停用的那段按不了");
+  const press = async (key: string) => {
+    const focused = document.activeElement as HTMLElement;
+    await act(async () => focused.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+    return `${radios.findIndex((radio) => radio === document.activeElement)}:${radios.findIndex((radio) => radio.getAttribute("aria-checked") === "true")}`;
+  };
+  radios[0].focus();
+  const moves = [await press("ArrowRight"), await press("ArrowRight"), await press("ArrowRight"), await press("End"), await press("Home"), await press("ArrowLeft")];
+  check(moves.join() === "1:1,3:3,0:0,3:3,0:0,3:3", `方向键、Home、End 换选中的那段，焦点跟着走，跳过停用的、首尾相接（${moves.join()}）`);
+  check(radios.map((radio) => radio.tabIndex).join() === "-1,-1,-1,0", "换了以后 Tab 顺序里的是新选中的那段");
+  await act(async () => radios[1].click());
+  check(radios[1].getAttribute("aria-checked") === "true" && picked[picked.length - 1] === "dark:unit:f", "点一段就选中它");
+  const tabbable = $$<HTMLElement>("button:not(:disabled):not([role=radio]), input:not(:disabled), select:not(:disabled)", root);
+  check(tabbable.every((element) => element.tabIndex === 0), "能用的按钮、行、开关、输入框和下拉框都在 Tab 顺序里");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
