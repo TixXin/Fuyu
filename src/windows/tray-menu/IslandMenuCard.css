@@ -1,8 +1,38 @@
 .tray-card--island {
-  width: 248px;
-  padding: 6px;
+  --tray-bg: rgba(16, 16, 20, 0.96);
+  --tray-tile: rgba(255, 255, 255, 0.08);
+  --tray-line: rgba(255, 255, 255, 0.08);
+  --tray-border: rgba(255, 255, 255, 0.1);
+  --tray-track: rgba(255, 255, 255, 0.16);
+  width: 228px;
+  padding: 5px;
   gap: 4px;
-  border-radius: 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+
+.tray-card--island.tray-card--light {
+  --tray-bg: rgba(246, 246, 249, 0.97);
+  --tray-tile: rgba(24, 24, 30, 0.06);
+  --tray-line: rgba(24, 24, 30, 0.08);
+  --tray-border: rgba(24, 24, 30, 0.1);
+  --tray-track: rgba(24, 24, 30, 0.16);
+}
+
+.tray-card--island button:focus-visible,
+html[data-input-modality="keyboard"] .tray-card--island button:focus {
+  outline: 1.5px solid var(--color-focus-ring-soft, var(--tray-accent));
+  outline-offset: -1.5px;
+}
+
+html[data-input-modality="keyboard"] .tray-card--island button:focus,
+html:not([data-input-modality="pointer"]) .tray-card--island button:focus-visible {
+  background: var(--tray-tile);
+}
+
+html[data-input-modality="pointer"] .tray-card--island button:focus,
+html[data-input-modality="pointer"] .tray-card--island button:focus-visible {
+  outline: none;
 }
 
 .tray-card__island-items {
@@ -12,19 +42,48 @@
 }
 
 .tray-card__island-title {
-  padding: 4px 8px 2px;
-  font-size: 11.5px;
+  padding: 3px 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--tray-fg3);
 }
 
-.tray-card .tray-card__island-row {
-  padding: 5px 8px;
+.tray-card .tray-card__island-row,
+.tray-card--island .tray-card__menu-row {
+  min-height: 28px;
+  padding: 4px 8px;
+  gap: 8px;
+  border-radius: 8px;
 }
 
-.tray-card__island-row .tray-card__switch-label {
+.tray-card__island-row[aria-checked="false"] .tray-card__switch-label {
+  color: var(--tray-fg2);
+}
+
+.tray-card__island-row:hover .tray-card__switch-label {
+  color: var(--tray-fg);
+}
+
+.tray-card__island-row .tray-card__switch-label,
+.tray-card--island .tray-card__menu-row > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tray-card--island .tray-card__track {
+  width: 26px;
+  height: 15px;
+}
+
+.tray-card--island .tray-card__knob {
+  width: 11px;
+  height: 11px;
+}
+
+.tray-card--island .tray-card__switch[aria-checked="true"] .tray-card__knob {
+  transform: translateX(11px);
 }
 
 .tray-card--island .tray-card__menu {
