@@ -1,5 +1,7 @@
 use super::*;
 
+const NOW: i64 = 1_794_873_600_000;
+
 #[test]
 fn parses_quota_summary_buckets_and_plan() {
     let raw = r#"{
@@ -22,7 +24,7 @@ fn parses_quota_summary_buckets_and_plan() {
             ]
         }
     }"#;
-    let parsed = parse_quota_summary(raw).expect("quota summary");
+    let parsed = parse_quota_summary(raw, NOW).expect("quota summary");
     assert_eq!(parsed.five_hour.as_ref().map(|w| w.used.round()), Some(35.0));
     assert_eq!(parsed.seven_day.as_ref().map(|w| w.used.round()), Some(18.0));
     assert_eq!(
@@ -36,8 +38,8 @@ fn parses_quota_summary_buckets_and_plan() {
     assert_eq!(parse_user_plan(ultra).as_deref(), Some("Google AI Ultra"));
     let blank_tier = r#"{"userStatus":{"userTier":{"name":"  "},"planStatus":{"planInfo":{"planName":"Pro"}}}}"#;
     assert_eq!(parse_user_plan(blank_tier).as_deref(), Some("Pro"));
-    assert!(parse_quota_summary(r#"{"unexpected":true}"#).is_none());
-    assert!(parse_quota_summary("<html>404</html>").is_none());
+    assert!(parse_quota_summary(r#"{"unexpected":true}"#, NOW).is_none());
+    assert!(parse_quota_summary("<html>404</html>", NOW).is_none());
 }
 
 #[test]
@@ -49,7 +51,7 @@ fn parses_cloud_models_and_user_status_fallbacks() {
             "claude-sonnet": {"displayName": "Claude Sonnet 4.6", "quotaInfo": {"remainingFraction": 0.6, "resetTime": "2026-11-18T02:49:11Z"}}
         }
     }"#;
-    let parsed = parse_cloud_models(cloud).expect("cloud models");
+    let parsed = parse_cloud_models(cloud, NOW).expect("cloud models");
     assert_eq!(parsed.five_hour.as_ref().map(|w| w.used.round()), Some(20.0));
     assert_eq!(parsed.models.len(), 1);
     assert_eq!((parsed.models[0].name.as_str(), parsed.models[0].used.round()), ("3p5h", 40.0));
@@ -57,8 +59,59 @@ fn parses_cloud_models_and_user_status_fallbacks() {
     let status = r#"{"userStatus":{"cascadeModelConfigData":{"clientModelConfigs":[
         {"label":"Gemini 4 Carbon (High)","quotaInfo":{"remainingFraction":0.9,"resetTime":"2026-11-18T02:34:49Z"}}
     ]}}}"#;
-    let from_status = parse_user_status(status).expect("user status");
+    let from_status = parse_user_status(status, NOW).expect("user status");
     assert_eq!(from_status.five_hour.as_ref().map(|w| w.used.round()), Some(10.0));
+}
+
+#[test]
+fn keeps_exhausted_windows_and_skips_disabled_or_expired_buckets() {
+    let raw = r#"{"response":{"groups":[
+        {"buckets":[
+            {"bucketId":"gemini-5h","window":"5h","resetTime":"2026-11-17T03:00:00Z"},
+            {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.1,"disabled":true,"resetTime":"2026-11-20T00:00:00Z"},
+            {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7,"resetTime":"2026-11-20T00:00:00Z"}
+        ]},
+        {"buckets":[
+            {"bucketId":"3p-5h","window":"5h","remainingFraction":0.2,"resetTime":"2026-11-16T23:00:00Z"},
+            {"bucketId":"3p-weekly","window":"weekly"},
+            {"window":"5h","remainingFraction":"0.4","resetTime":"2026-11-17T04:00:00Z"}
+        ]}
+    ]}}"#;
+    let parsed = parse_quota_summary(raw, NOW).expect("quota summary");
+    let five = parsed.five_hour.expect("exhausted 5h window stays");
+    assert_eq!(five.used, 100.0);
+    assert_eq!(five.resets_at, parse_timestamp_ms("2026-11-17T03:00:00Z"));
+    assert_eq!(parsed.seven_day.map(|w| w.used.round()), Some(30.0));
+    assert!(parsed.models.is_empty());
+}
+
+#[test]
+fn keeps_the_tightest_bucket_when_one_window_has_several() {
+    let raw = r#"{"groups":[{"buckets":[
+        {"window":"5h","remainingFraction":0.8,"resetTime":"2026-11-17T03:00:00Z"},
+        {"window":"5h","remainingFraction":0.3,"resetTime":"2026-11-17T04:00:00Z"},
+        {"window":"5h","remainingFraction":0.6,"resetTime":"2026-11-17T05:00:00Z"},
+        {"bucketId":"3p-weekly","window":"weekly","remainingFraction":0.9,"resetTime":"2026-11-20T00:00:00Z"},
+        {"bucketId":"3p-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"2026-11-21T00:00:00Z"}
+    ]}]}"#;
+    let parsed = parse_quota_summary(raw, NOW).expect("quota summary");
+    let five = parsed.five_hour.expect("5h");
+    assert_eq!(five.used.round(), 70.0);
+    assert_eq!(five.resets_at, parse_timestamp_ms("2026-11-17T04:00:00Z"));
+    assert_eq!(
+        parsed.models.iter().map(|w| (w.name.as_str(), w.used.round())).collect::<Vec<_>>(),
+        vec![("3p7d", 50.0)]
+    );
+
+    let cloud = r#"{"models":{
+        "gemini-pro":{"displayName":"Gemini Pro","quotaInfo":{"resetTime":"2026-11-17T06:00:00Z"}},
+        "claude":{"displayName":"Claude Sonnet","quotaInfo":{"remainingFraction":0.4,"disabled":true}},
+        "gpt":{"displayName":"GPT","quotaInfo":{"remainingFraction":0.1,"resetTime":"2026-11-16T00:00:00Z"}}
+    }}"#;
+    let pooled = parse_cloud_models(cloud, NOW).expect("cloud models");
+    assert_eq!(pooled.five_hour.map(|w| w.used), Some(100.0));
+    assert!(pooled.models.is_empty());
+    assert!(parse_cloud_models(r#"{"models":{"m":{"displayName":"Gemini","quotaInfo":{}}}}"#, NOW).is_none());
 }
 
 #[test]
