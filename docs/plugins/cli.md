@@ -26,7 +26,8 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`sign [文件夹]`](#sign) | 给提交号签名，输出市场提交要的内容 |
 | [`sign <文件.fuyu>`](#sign) | 给包加作者签名 |
 | [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架（2.2.0 起） |
-| [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建 |
+| [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
+| [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
@@ -271,14 +272,36 @@ fuyu-plugin review <旧> <新> [--repo <文件夹>] [--path <文件夹>] [--old-
 ## dev
 
 ```bash
-fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean]
+fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once] [--clean] [--inspect]
 ```
 
-开发时用：先构建（允许实验接口），再把构建产物登记进浮屿的插件列表 `plugins.yml`（标成 `source: dev`），然后盯着 `src/` 和清单，改了自动重新构建。正在运行的浮屿读到 `plugins.yml` 的变化就加载它。脚手架生成的项目里 `npm run dev` 就是它。
+开发时用：先构建（允许实验接口），再把构建产物登记进浮屿的插件列表 `plugins.yml`（标成 `source: dev`），然后盯着 `src/` 和清单，改了自动重新构建。正在运行的浮屿读到 `plugins.yml` 的变化就加载它，之后构建产物一变就重新加载。脚手架生成的项目里 `npm run dev` 就是它。
+
+登记之后，终端里接着打出浮屿那边这个插件的日志：宿主代码的 `console.*`、没接住的错误、状态变化（运行中、启动失败和原因、在等服务）、重新加载。`warn`、`error` 写到标准错误。10 秒没有任何日志会提示浮屿可能没在运行或版本太旧。怎么读见[调试插件](debugging.md#看日志)。
 
 - `plugins.yml` 默认在 `~/.fuyu/plugins-v3/`；浮屿的家目录不在默认位置时，用 `--data-dir` 或环境变量 `FUYU_PLUGINS_V3_DIR` 指过去。
 - `--once`：构建、登记一次就退出，不盯改动。
 - `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。
+- `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
+
+0.3.15 及更早的浮屿不会在重新构建后重新加载开发中的插件，也不写开发日志：改了代码要重启浮屿，终端里也看不到插件的日志。
+
+## logs
+
+```bash
+fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文件夹>]
+```
+
+打出浮屿给这个插件写的开发日志，只有开发中的插件（`source: dev`）有。文件在插件数据目录的 `dev-logs/<编码后的插件名>.jsonl`，一行一个 JSON；超过 1 MB 时旧的挪成 `.old`，`logs` 两个一起读。
+
+| 选项 | 作用 |
+|---|---|
+| `--follow`（`-f`） | 打完接着等新的，Ctrl+C 停 |
+| `--lines <n>` | 最近几行，默认 50，`0` 是全部 |
+| `--json` | 原样一行一个 JSON，给脚本用 |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈），`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
 
 ## 密钥
 
@@ -362,5 +385,5 @@ const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().p
 
 ## 待补
 
-- `dev`：看插件的占用。
+- `dev`：看插件的占用；窗口部分的日志（[#1419](https://github.com/TixXin/fuyu/issues/1419)）。
 - 换密钥：用旧密钥给新密钥签证明（旧版 1.x 是 `keys rotate`）。

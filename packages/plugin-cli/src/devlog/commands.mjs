@@ -1,0 +1,101 @@
+import { resolve } from "node:path";
+import { readManifest, realPath } from "../build.mjs";
+import { DEV_DIR_ENV, defaultDataDir } from "../dev.mjs";
+import { formatRecord, isProblem, shownRecord } from "./format.mjs";
+import { isAlive, openInspector, readHostInfo } from "./inspect.mjs";
+import { devLogFile, followDevLog, readDevLog } from "./read.mjs";
+
+export const QUIET_AFTER_MS = 10_000;
+
+export function dataDirOf(values, io) {
+  if (values["data-dir"]) return resolve(io.cwd, values["data-dir"]);
+  return resolve(io.env?.[DEV_DIR_ENV] ?? defaultDataDir());
+}
+
+function printer(io) {
+  const color = (stream) => Boolean(stream.isTTY) && !io.env?.NO_COLOR;
+  return (record, json = false) => {
+    if (!json && !shownRecord(record)) return;
+    const stream = isProblem(record) ? io.stderr : io.stdout;
+    stream.write(`${json ? JSON.stringify(record) : formatRecord(record, { color: color(stream) })}\n`);
+  };
+}
+
+export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS }) {
+  const file = devLogFile(dataDir, id);
+  const print = printer(io);
+  let heard = false;
+  const host = readHostInfo(dataDir);
+  if (Number.isInteger(host?.pid) && isAlive(host.pid)) {
+    const last = readDevLog(file).filter((record) => record.kind === "status" && shownRecord(record) && record.at >= (host.startedAt ?? 0)).at(-1);
+    if (last) {
+      heard = true;
+      print(last);
+    }
+  }
+  const follower = followDevLog(file, (record) => {
+    heard = true;
+    print(record);
+  });
+  const quiet = setTimeout(() => {
+    if (!heard) out.out(`no log from Fuyu yet (${out.show(file)}): Fuyu is not running, or it is older than the versions that write development logs`);
+  }, quietAfterMs);
+  quiet.unref?.();
+  return {
+    file,
+    tick: follower.tick,
+    close: () => {
+      clearTimeout(quiet);
+      follower.close();
+    },
+  };
+}
+
+export async function inspectHost(dataDir, out, { waitMs = 5000, pollMs = 200, ...options } = {}) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      const opened = openInspector(dataDir, options);
+      out.out(`opened the Node inspector of the plugin host (process ${opened.pid}) on 127.0.0.1:${opened.port}`);
+      out.out('  Chrome: open chrome://inspect and pick the target; VS Code: run "Debug: Attach to Node Process" or attach to that port');
+      out.out("  it stays open, for every plugin in that host, until Fuyu quits: restart Fuyu when you are done");
+      return opened;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await new Promise((done) => setTimeout(done, pollMs));
+    }
+  }
+}
+
+export const LOGS_COMMAND = Object.freeze({
+  help: [
+    "  logs [folder]        Show the development log Fuyu writes for this plugin (source: dev)",
+    "    --follow             keep printing new lines",
+    "    --lines <n>          how many recent lines (default 50; 0 for all)",
+    "    --json               one JSON object per line",
+    "    --data-dir <folder>  plugin host data directory containing plugins.yml",
+  ],
+  options: { follow: { type: "boolean", short: "f" }, lines: { type: "string" }, json: { type: "boolean" }, "data-dir": { type: "string" } },
+  run({ values, positionals }, io, out) {
+    const root = realPath(resolve(io.cwd, positionals[0] ?? "."));
+    const id = String(readManifest(root).name ?? "");
+    const lines = values.lines === undefined ? 50 : Number(values.lines);
+    if (!Number.isInteger(lines) || lines < 0) throw new Error("--lines takes a whole number");
+    const dataDir = dataDirOf(values, io);
+    const file = devLogFile(dataDir, id);
+    const print = printer(io);
+    const records = readDevLog(file, { lines });
+    if (records.length === 0 && !values.follow) out.out(`no development log for ${id} in ${out.show(file)}`);
+    for (const record of records) print(record, values.json);
+    if (!values.follow) return 0;
+    const follower = followDevLog(file, (record) => print(record, values.json), { keepAlive: true });
+    return new Promise((done) => {
+      const stop = () => {
+        follower.close();
+        done(0);
+      };
+      process.once("SIGINT", stop);
+      io.signal?.addEventListener?.("abort", stop, { once: true });
+    });
+  },
+});

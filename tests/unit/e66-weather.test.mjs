@@ -6,7 +6,7 @@ import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../packages/plugin-base/src/host/kernel.mjs";
 import { commandsV1 } from "../../packages/plugin-base/src/services.mjs";
-import { installPackage, pack } from "../../packages/plugin-cli/src/index.mjs";
+import { build, check, registerDevEntry } from "../../packages/plugin-cli/src/index.mjs";
 import { messagesV1 } from "../../packages/plugin-services/src/index.mjs";
 import {
   CONFIG_VERSION,
@@ -135,16 +135,19 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
   assert.deepEqual(rainDecision(raining, config, at(14)), { kind: "raining" });
 });
 
-test("E66.9 weather host: packed 1.5.2 runs in startHost with v1 config migration and refresh command", async () => {
-  const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.equal(packed.manifest.version, "1.5.2");
-  assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["refresh"]);
-  assert.ok(packed.manifest.fuyu.slots.includes("island.widget/v1"));
-  assert.ok(packed.manifest.fuyu.network.includes("air-quality-api.open-meteo.com"));
-  assert.equal(packed.manifest.description, packed.manifest.fuyu.description.en);
+test("E66.9 weather host: built 1.6.0 runs in startHost with v1 config migration and refresh command", async () => {
+  const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
+  assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), "until ui/v1 leaves experimental the market does not take it");
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
+  assert.equal(built.manifest.version, "1.6.0");
+  assert.deepEqual(built.manifest.fuyu.experimental, ["ui/v1"]);
+  assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["refresh"]);
+  assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
+  assert.ok(built.manifest.fuyu.network.includes("air-quality-api.open-meteo.com"));
+  assert.equal(built.manifest.description, built.manifest.fuyu.description.en);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
-  installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
+  registerDevEntry(join(hostDir, "plugins.yml"), "@fuyu/weather", built.outDir);
 
   const dataDir = join(hostDir, "data", "@fuyu", "weather");
   mkdirSync(dataDir, { recursive: true });

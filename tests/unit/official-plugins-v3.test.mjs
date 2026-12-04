@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../packages/plugin-base/src/host/kernel.mjs";
 import { SLOT_THEME } from "../../packages/plugin-base/src/protocol.mjs";
-import { check, installPackage, pack } from "../../packages/plugin-cli/src/index.mjs";
+import { check, installPackage, pack, registerDevEntry } from "../../packages/plugin-cli/src/index.mjs";
 import { review } from "../../packages/plugin-review/src/index.mjs";
 import { mediaV1, messagesV1, timersV1, todosV1 } from "../../packages/plugin-services/src/index.mjs";
 import { filterApps, rankApps, recordAppLaunch } from "../../plugins/v3/official/launcher/src/model.ts";
@@ -25,6 +25,7 @@ const OFFICIAL_PLUGINS = [
   "calculator",
   "file-search",
 ];
+const EXPERIMENTAL = { pomodoro: ["system-context/v1"], weather: ["ui/v1"] };
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-plugins-v3-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -69,7 +70,10 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     assert.equal(existsSync(join(dir, "dist")), false, `${expectedId} source directory must not keep dist/`);
     assert.equal(existsSync(join(dir, "build")), false, `${expectedId} source directory must not keep build/`);
 
-    const checkResult = await check(dir, { official: true, allowExperimental: false });
+    const experimental = Object.hasOwn(EXPERIMENTAL, slug);
+    const market = experimental ? await check(dir, { official: true, allowExperimental: false }) : null;
+    if (market) assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), `${expectedId} uses ${EXPERIMENTAL[slug]} and stays out of the market until it leaves experimental`);
+    const checkResult = await check(dir, { official: true, allowExperimental: experimental });
     assert.equal(checkResult.ok, true, `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
     assert.deepEqual(checkResult.errors, [], `${expectedId} check errors must be empty`);
     if (slug === "launcher" || slug === "system-monitor" || slug === "file-search") {
@@ -85,7 +89,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const packDir = join(scratch, "packed", slug);
     const packed = await pack(dir, {
       official: true,
-      allowExperimental: false,
+      allowExperimental: experimental,
       outDir,
       packDir,
     });
@@ -105,8 +109,9 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
       newDir: dir,
       newBuilt: packed.outDir,
     });
-    assert.notEqual(report.tier, "red", `${expectedId} review tier must not be red`);
-    const redFindings = report.findings.filter((item) => item.tier === "red");
+    const experimentalFinding = (item) => experimental && item.check === "manifest" && item.message.includes("fuyu.experimental");
+    if (!experimental) assert.notEqual(report.tier, "red", `${expectedId} review tier must not be red`);
+    const redFindings = report.findings.filter((item) => item.tier === "red" && !experimentalFinding(item));
     assert.deepEqual(redFindings, [], `${expectedId} review must have zero red findings`);
     assert.deepEqual(report.summary.network.undeclared, [], `${expectedId} must have zero undeclared network hosts`);
 
@@ -148,12 +153,11 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
   const hostDir = join(scratch, "host-data");
   mkdirSync(hostDir, { recursive: true });
   for (const [expectedId, packed] of packedById) {
-    const installed = installPackage(packed.file, {
-      dir: hostDir,
-      source: "market",
-      official: true,
-      expectedSha256: packed.sha256,
-    });
+    if (Object.hasOwn(EXPERIMENTAL, expectedId.slice("@fuyu/".length))) {
+      registerDevEntry(join(hostDir, "plugins.yml"), expectedId, packed.outDir);
+      continue;
+    }
+    const installed = installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
     assert.equal(installed.id, expectedId);
   }
 
@@ -225,7 +229,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
       const status = statuses.find((entry) => entry.id === id);
       assert.ok(status, `${id} must appear in host.status()`);
       assert.equal(status.state, "running", `${id} expected running, got ${JSON.stringify(status)}`);
-      assert.equal(status.source, "market");
+      assert.equal(status.source, Object.hasOwn(EXPERIMENTAL, slug) ? "dev" : "market");
       assert.equal(status.undeclared, undefined, `${id} must have no undeclared capabilities: ${JSON.stringify(status.undeclared)}`);
     }
 

@@ -1,6 +1,5 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { activationOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { versionedUrl } from "./versioned.mjs";
@@ -139,7 +138,6 @@ export function sourceOf(options, { dir, appVersion }) {
 
 function hostUrl(meta) {
   if (!meta.host) return CLIENT_ONLY;
-  if (!INSTALLED_SOURCES.includes(meta.source)) return pathToFileURL(meta.host).href;
   return versionedUrl(meta.root, meta.host, meta.version);
 }
 

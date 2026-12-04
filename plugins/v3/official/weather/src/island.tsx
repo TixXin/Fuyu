@@ -1,4 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
+import { Button, EmptyState, Spinner } from "fuyu-plugin/ui";
 import { useSyncExternalStore } from "react";
 import { conditionKind, conditionLabel } from "./conditions.ts";
 import {
@@ -68,20 +69,24 @@ export default function apply(ctx: Context) {
     if (!hasCity) {
       return (
         <div className="fuyu-weather">
-          <div className="fuyu-weather__empty">
-            <strong className="fuyu-weather__title">{copy.emptyTitle}</strong>
-            <p className="fuyu-weather__note">{openSettings ? copy.emptyBody : copy.emptyNoButton}</p>
-            <div className="fuyu-weather__empty-actions">
-              {openSettings && (
-                <button type="button" className="fuyu-weather__button" onClick={openSettings}>
-                  {copy.goSettings}
-                </button>
-              )}
-              <button type="button" className="fuyu-weather__secondary" onClick={restoreSample}>
-                {copy.loadSample}
-              </button>
-            </div>
-          </div>
+          <EmptyState
+            className="fuyu-weather__empty"
+            icon={<WeatherIcon size={22} />}
+            title={copy.emptyTitle}
+            description={openSettings ? copy.emptyBody : copy.emptyNoButton}
+            action={
+              <span className="fuyu-weather__empty-actions">
+                {openSettings && (
+                  <Button variant="primary" size="sm" onClick={openSettings}>
+                    {copy.goSettings}
+                  </Button>
+                )}
+                <Button size="sm" onClick={restoreSample}>
+                  {copy.loadSample}
+                </Button>
+              </span>
+            }
+          />
         </div>
       );
     }
@@ -132,7 +137,7 @@ export default function apply(ctx: Context) {
               {place?.name ?? config.city}
             </h3>
             <span className={stale ? "fuyu-weather__sub is-stale" : "fuyu-weather__sub"}>
-              {loading ? copy.loading : stale ? copy.stale : updated ? copy.updatedAt(updated) : ""}
+              {loading ? <Spinner size="sm" label={copy.loading} /> : stale ? copy.stale : updated ? copy.updatedAt(updated) : ""}
             </span>
           </div>
           <div className="fuyu-weather__actions">

@@ -1,40 +1,33 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, timersV1, todosV1, type Timer } from "@fuyu/plugin-services";
+import { Heartbeat, WAKE_WAIT_MS, watchAway, type Beat } from "./away.ts";
 import {
   METHODS,
   TOPICS,
+  formatMs,
   isPaused,
   isTicking,
   msUntilNextDay,
   nextBreak,
   applySettings,
-  normalizeStored,
   phaseMinutes,
   remainingMs,
   settingsOf,
   todayKey,
+  type AwayReason,
   type BreakKind,
   type OpenTodoItem,
   type Phase,
   type PomodoroSettings,
   type PomodoroSnapshot,
-  type StoredPomodoro,
 } from "./model.ts";
 import { bindLocale } from "./locale.ts";
+import { readStored, writeStored } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
 export const name = "@fuyu/pomodoro";
 export const inject = ["clients", "commands", "timers/v1", "todos/v1", "messages/v1"];
-
-function readStored(file: string): StoredPomodoro {
-  try {
-    return normalizeStored(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return normalizeStored(null);
-  }
-}
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
@@ -49,6 +42,15 @@ export function apply(ctx: Context) {
   let stopTick: (() => Promise<void>) | null = null;
   let completing = false;
   let starting = 0;
+  let deferred: string | null = null;
+  let backNoticed = false;
+  let awayQueue: Promise<unknown> = Promise.resolve();
+  const heart = new Heartbeat();
+  const away = watchAway(ctx, heart, {
+    away: (reason, from) => queueAway(() => pauseForAway(reason, from)),
+    back: () => queueAway(comeBack),
+    availability: () => publish(),
+  });
 
   function rollDay() {
     const today = todayKey();
@@ -61,10 +63,7 @@ export function apply(ctx: Context) {
 
   function save() {
     rollDay();
-    try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+    writeStored(stateFile, stored);
   }
 
   function snapshot(at = Date.now()): PomodoroSnapshot {
@@ -80,13 +79,20 @@ export function apply(ctx: Context) {
       openTodos,
       settings: settingsOf(stored),
       timersHidden: stored.timersHidden,
+      plannedMs: stored.activeTimerId ? stored.plannedMs : null,
+      awayPaused: stored.activeTimerId ? stored.awayPaused : null,
+      awayWatch: away.available(),
     };
   }
 
   function syncTicker(at: number) {
     const ticking = isTicking(activeTimer, at);
     if (ticking && !stopTick) {
-      stopTick = ctx.setInterval(() => ctx.clients.publish(TOPICS.snapshot, snapshot()), 1000);
+      stopTick = ctx.setInterval(() => {
+        const now = Date.now();
+        if (activeTimer) heart.beat(now, remainingMs(activeTimer, now));
+        ctx.clients.publish(TOPICS.snapshot, snapshot(now));
+      }, 1000);
     } else if (!ticking && stopTick) {
       void stopTick();
       stopTick = null;
@@ -95,6 +101,7 @@ export function apply(ctx: Context) {
 
   function publish(at = Date.now()): PomodoroSnapshot {
     syncTicker(at);
+    away.setWatching(stored.pauseWhenAway && stored.phase === "focus" && stored.activeTimerId !== null);
     const next = snapshot(at);
     ctx.clients.publish(TOPICS.snapshot, next);
     return next;
@@ -105,7 +112,10 @@ export function apply(ctx: Context) {
     stored.activeTimerId = null;
     stored.activeTodoId = null;
     stored.activeLabel = "";
+    stored.plannedMs = null;
+    stored.awayPaused = null;
     activeTimer = null;
+    heart.reset();
   }
 
   async function removeActive() {
@@ -137,27 +147,33 @@ export function apply(ctx: Context) {
     return match ?? null;
   }
 
+  async function startHidden(durationMs: number): Promise<Timer> {
+    starting += 1;
+    try {
+      return (await timers.start({ kind: "countdown", durationMs, hidden: true })).timer;
+    } finally {
+      starting -= 1;
+    }
+  }
+
   async function startPhase(phase: Phase, todoId: unknown = null): Promise<PomodoroSnapshot> {
     await removeActive();
     rollDay();
     const todo = phase === "focus" ? await findTodo(todoId) : null;
     const durationMs = phaseMinutes(phase, stored) * 60_000;
-    starting += 1;
-    let started: { timer: Timer };
-    try {
-      started = await timers.start({ kind: "countdown", durationMs, hidden: true });
-    } finally {
-      starting -= 1;
-    }
-    stored.timersHidden = started.timer.hidden === true;
+    const timer = await startHidden(durationMs);
+    stored.timersHidden = timer.hidden === true;
     stored.phase = phase;
-    stored.activeTimerId = started.timer.id;
+    stored.activeTimerId = timer.id;
     stored.activeTodoId = todo?.id ?? null;
     stored.activeLabel = todo?.title ?? "";
     stored.breakDue = null;
+    stored.plannedMs = durationMs;
+    stored.awayPaused = null;
+    heart.reset();
     if (phase === "focus") stored.lastTodoId = todo?.id ?? null;
     if (phase === "long") stored.streak = 0;
-    activeTimer = started.timer;
+    activeTimer = timer;
     save();
     return publish();
   }
@@ -173,7 +189,46 @@ export function apply(ctx: Context) {
       const result = await (paused ? timers.pause({ id }) : timers.resume({ id }));
       activeTimer = result.timer;
     }
+    if (!paused) {
+      heart.reset();
+      if (stored.awayPaused) {
+        stored.awayPaused = null;
+        save();
+      }
+    }
     return publish();
+  }
+
+  function queueAway(step: () => Promise<void> | void) {
+    awayQueue = awayQueue.then(step).catch(() => {});
+  }
+
+  async function pauseForAway(reason: AwayReason, from: Beat | null) {
+    const id = stored.activeTimerId;
+    const timer = activeTimer;
+    if (!stored.pauseWhenAway || stored.phase !== "focus" || !id || !timer) return;
+    const ticking = isTicking(timer, Date.now());
+    if (from && (timer.runningSince !== null || timer.alerted)) {
+      const next = await startHidden(Math.max(1000, from.left));
+      stored.activeTimerId = next.id;
+      activeTimer = next;
+      await timers.remove({ id }).catch(() => {});
+      activeTimer = (await timers.pause({ id: next.id })).timer;
+    } else if (ticking) activeTimer = (await timers.pause({ id })).timer;
+    else return;
+    heart.reset();
+    stored.awayPaused = reason;
+    backNoticed = false;
+    save();
+    publish();
+  }
+
+  async function comeBack() {
+    const reason = stored.awayPaused;
+    const at = Date.now();
+    if (!reason || backNoticed || !activeTimer || !isPaused(activeTimer, at)) return;
+    backNoticed = true;
+    await notify(text.notice.awayTitle(reason), text.notice.awayBody(stored.activeLabel, formatMs(remainingMs(activeTimer, at))), [text.notice.resume]);
   }
 
   async function stop(): Promise<PomodoroSnapshot> {
@@ -226,15 +281,24 @@ export function apply(ctx: Context) {
     await notify(text.notice.breakDone, countText(), [text.notice.again]);
   }
 
-  async function completePhase(timerId: string) {
+  async function completePhase(timerId: string, waited = false) {
     if (completing || stored.activeTimerId !== timerId) return;
+    if (!waited && stored.phase === "focus" && stored.pauseWhenAway && away.available() !== false && heart.sleptFrom(Date.now())) {
+      if (deferred === timerId) return;
+      deferred = timerId;
+      ctx.setTimeout(() => {
+        deferred = null;
+        void completePhase(timerId, true);
+      }, WAKE_WAIT_MS);
+      return;
+    }
     completing = true;
     try {
       rollDay();
       const phase = stored.phase ?? "focus";
       const label = stored.activeLabel;
       const todoId = stored.activeTodoId;
-      const focusedMs = activeTimer?.id === timerId ? activeTimer.durationMs : phaseMinutes("focus", stored) * 60_000;
+      const focusedMs = stored.plannedMs ?? (activeTimer?.id === timerId ? activeTimer.durationMs : phaseMinutes("focus", stored) * 60_000);
       clearActive();
       await timers.remove({ id: timerId }).catch(() => {});
       if (stored.sound) ctx.clients.publish(TOPICS.chime, { at: Date.now() });
@@ -296,6 +360,7 @@ export function apply(ctx: Context) {
     if (pluginId !== name) return;
     if (NOTICE_ACTIONS.again.includes(action)) void startPhase("focus", stored.lastTodoId).catch(() => {});
     else if (NOTICE_ACTIONS.takeBreak.includes(action)) void startBreak().catch(() => {});
+    else if (NOTICE_ACTIONS.resume.includes(action)) void setPaused(false).catch(() => {});
   });
 
   void timers.list().then(handleTimers, () => {});
