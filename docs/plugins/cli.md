@@ -29,6 +29,7 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
 | [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
+| [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
@@ -338,6 +339,21 @@ fuyu-plugin data [文件夹] [--reset] [--yes] [--json] [--data-dir <文件夹>]
 | `--yes`（`-y`） | `--reset` 不再问 |
 | `--json` | 原样一个 JSON |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+## test
+
+```bash
+fuyu-plugin test [文件夹] [测试文件…] [--name <模式>] [--reporter <名字>] [--config <文件>] [--official]
+```
+
+跑插件自己的测试：先像 `build` 一样构建到 `build/test/package/`（不碰 `dev` 用的 `build/package/`），再用 esbuild 把 `tests/` 下的 `*.test.ts`（`.tsx`、`.mts`、`.js`、`.mjs` 也行）编到 `build/test/tests/`，交给 Node 自带的测试运行器，每个文件一个进程，报错的行号指回源文件。测试里用 `fuyu-plugin/testing` 的 `createTestHost()` 起测试宿主，装的就是这次构建的插件。怎么写测试见[测试插件](testing.md)。
+
+- 后面写了测试文件就只跑这几个。
+- `--name <模式>`：只跑名字匹配的测试（Node 的 `--test-name-pattern`）。
+- `--reporter <名字>`：Node 的测试报告格式，默认 `spec`；CI 里可以用 `tap`、`junit`。
+- `--config`、`--official` 和 `build` 一样。
+
+测试全过退出码是 0，有没过的、编译失败的是 1。
 
 ## 密钥
 

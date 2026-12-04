@@ -40,7 +40,7 @@ export default {
     ],
     sidebar: [
       { text: "开始", items: [page("插件是什么", ""), page("从零做一个插件", "first-plugin")] },
-      { text: "参考", items: [page("清单和安装包", "package"), page("命令行", "cli"), page("调试插件", "debugging"), page("服务、接缝与插槽", "services-and-slots"), page("截图、封面和示例数据", "screenshots")] },
+      { text: "参考", items: [page("清单和安装包", "package"), page("命令行", "cli"), page("调试插件", "debugging"), page("测试插件", "testing"), page("服务、接缝与插槽", "services-and-slots"), page("截图、封面和示例数据", "screenshots")] },
       { text: "上架", items: [page("发布", "publish"), page("市场规则", "market-rules"), page("审核看什么", "review"), page("官方插件标准", "official-quality"), page("上架一个动作", "actions")] },
       { text: "其他", items: [page("想要的插件", "ideas"), page("从旧版插件迁移", "migrate-from-v2"), page("SDK 更新日志", "changelog")] },
     ],

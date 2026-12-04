@@ -21,6 +21,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - 插件独立窗口转正：宿主代码用 `ctx.windows` 打开窗口、窗口代码往 `plugin-window.view/v1` 插槽放内容，不用再在 `fuyu.experimental` 里写 `"windows/v1"`，市场照收；`plugin-windows/v1` 的护栏规则照旧。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `fuyu-plugin check` 遇到 `fuyu.experimental` 里写了已经不是实验接口的名字（如 `accounts/v1`、`ui/v1`、`system-context/v1`、`windows/v1`、正式的插槽）时提醒 `not-experimental`，让你删掉：市场不收 `fuyu.experimental` 不为空的版本。
 - `fuyu-plugin preview` 能看设置分节和提醒了：设置入口（`fuyu.client.settings`）和岛上入口共用一份 `shots/sample.ts`，设置分节画在浮屿自己样式的插件详情弹窗里、能点，提醒（`island.alert/v1`）和通知横条（`island.notice/v1`）画在收起条上；页面上的开关多了一组宽 / 窄（展开页 792 / 480，详情弹窗 720 / 532），和深浅、中英一起作用于整块。新的 `fuyu-plugin shots --matrix` 把这一整块按深浅 × 中英 × 宽窄截 8 张到 `build/shots-matrix/`，查溢出用，不碰 `screenshots/` 和封面。编程接口 `shotsMatrix`、`planMatrix`，`bundleShots` 多了 `settings` 和 `preview`、`matrix` 两种模式。见 [截图和封面](screenshots.md#外观矩阵)。
+- 新命令 `fuyu-plugin test` 和新入口 `fuyu-plugin/testing`：`test` 把插件构建到 `build/test/`、用 esbuild 编译 `tests/` 下的测试（TypeScript 也行）、交给 Node 自带的测试运行器；测试里 `createTestHost()` 在进程里起一个真的插件宿主、装上这次构建，网络（`host.fetch`）、`ctx` 计时器的时钟（`host.clock`）、钥匙串、独立窗口、活动和通知换成假的，`await host.idle()` 等异步收尾，`expectStatus`、`expectPublished`、`expectCalled`、`expectNotified` 失败时说清插件在等什么、发过什么。另导出 `test`、`describe`、`assert`，写测试不用装 `@types/node`。`create-fuyu-plugin` 新项目带示例测试 `tests/host.test.ts` 和 `npm test`。`startHost` 多了 `clock` 选项。见 [测试插件](testing.md)。
 
 ## 2.2.0
 
