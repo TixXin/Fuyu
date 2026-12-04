@@ -79,6 +79,7 @@
 
 .fuyu-weather-set__city {
   width: 210px;
+  max-width: 100%;
 }
 
 .fuyu-weather-set__candidates {
@@ -126,29 +127,19 @@
   white-space: nowrap;
 }
 
-.fuyu-weather-set__icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+.fuyu-weather-set__saved-actions .fuyu-weather-set__icon {
   width: 24px;
-  height: 24px;
   padding: 0;
-  border: none;
-  border-radius: var(--fuyu-plugin-radius);
-  background: transparent;
   color: var(--fuyu-plugin-text-secondary);
-  cursor: pointer;
 }
 
-.fuyu-weather-set__icon:hover:not(:disabled) {
-  background: var(--fuyu-plugin-surface-hover);
+.fuyu-weather-set__saved-actions .fuyu-weather-set__icon:hover:not(:disabled) {
   color: var(--fuyu-plugin-text);
 }
 
-.fuyu-weather-set__icon.is-on {
+.fuyu-weather-set__saved-actions .fuyu-weather-set__icon.is-on:disabled {
   color: var(--fuyu-plugin-accent);
-  cursor: default;
+  opacity: 1;
 }
 
 .fuyu-weather-set__seg {

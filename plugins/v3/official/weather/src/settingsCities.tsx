@@ -1,4 +1,4 @@
-import { Button, ListRow, Spinner } from "fuyu-plugin/ui";
+import { Button, ListRow, Spinner, TextInput } from "fuyu-plugin/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_CITIES, coordsId, type SavedCity } from "./config.ts";
 import { placeDetail } from "./format.ts";
@@ -108,29 +108,26 @@ export function CityManager({
       <div className="fuyu-weather-set__row">
         <span className="fuyu-weather-set__label">{copy.cityLabel}</span>
         <div className="fuyu-weather-set__search">
-          <input
-            type="text"
-            className="fuyu-weather-set__input fuyu-weather-set__city"
-            aria-label={copy.cityLabel}
+          <TextInput
+            className="fuyu-weather-set__city"
+            ariaLabel={copy.cityLabel}
             value={draft}
             disabled={atLimit}
             placeholder={atLimit ? copy.cityLimit(MAX_CITIES) : copy.cityPlaceholder}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={(e) => {
-              setComposing(false);
-              setDraft(e.currentTarget.value);
+            onChange={(value, state) => {
+              setComposing(state.composing);
+              setDraft(value);
             }}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !composing && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                clearDebounce();
-                void runSearch(draft);
-              }
+            onCompositionEnd={(value) => {
+              setComposing(false);
+              setDraft(value);
+            }}
+            onSubmit={(value) => {
+              clearDebounce();
+              void runSearch(value);
             }}
           />
           <Button
-            size="sm"
             disabled={atLimit || searching || !draft.trim()}
             onClick={() => {
               clearDebounce();
@@ -183,27 +180,27 @@ export function CityManager({
                     <span className="fuyu-weather-set__saved-actions">
                       {primary && cities.length > 1 && <span className="fuyu-weather-set__tag">{copy.primaryTag}</span>}
                       {cities.length > 1 && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           className={primary ? "fuyu-weather-set__icon is-on" : "fuyu-weather-set__icon"}
+                          icon={<StarIcon filled={primary} />}
                           title={primary ? copy.primaryTag : copy.setPrimary}
-                          aria-label={copy.setPrimary}
-                          aria-pressed={primary}
+                          ariaLabel={copy.setPrimary}
+                          pressed={primary}
                           disabled={primary}
                           onClick={() => setPrimaryCity(city.id)}
-                        >
-                          <StarIcon filled={primary} />
-                        </button>
+                        />
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         className="fuyu-weather-set__icon"
+                        icon={<XIcon />}
                         title={copy.removeCity}
-                        aria-label={copy.removeCity}
+                        ariaLabel={copy.removeCity}
                         onClick={() => removeCity(city.id)}
-                      >
-                        <XIcon />
-                      </button>
+                      />
                     </span>
                   }
                 />
