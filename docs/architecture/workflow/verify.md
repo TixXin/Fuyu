@@ -2,7 +2,7 @@
 
 [开发与合入流程](../workflow.md) 的细则：推 PR 前的 `pnpm mq:verify`、提交前的 `pnpm test:changed`、回归页和快照。必须遵守的几条在根 `AGENTS.md`「验证」。
 
-- 开发过程中不跑下面这些的全量，推 PR 前一起跑（根 `AGENTS.md`「验证」，2026-11-20 起，用户定）。例外是改到哪就跑哪：提交前跑改到的界面那几页 `pnpm test:regression <页面名中的词>` 和对应的单元测试文件 `node --test <文件>`。
+- 开发过程中不跑下面这些的全量，推 PR 前一起跑（根 `AGENTS.md`「验证」，2026-11-20 起，用户定）。例外是改到哪就跑哪：提交前跑改到的界面那几页 `pnpm test:regression <页面名中的词>` 和对应的单元测试文件 `node --test <文件>`（配了远程机器的 Mac 上写成 `pnpm heavy -- node --test <文件>`，直接跑会被钩子拦，见 [rust-build.md](rust-build.md)「钩子」）。
 - **推 PR 前在固定提交上验证：`pnpm mq:verify`**（2026-11-20 起，用户定）。验证要几十分钟，这期间主工作区里别的会话还在提交和改文件：在会动的代码上跑，挂了分不清是谁的，回归页还会被 Vite 热更新打断（报 `Snapshot capture failed`），只能一遍遍重跑。
   - `pnpm mq:verify [提交号]` 在验证目录（主工作区旁的 `<仓库名>-verify`，第一次自动建）切到这个提交（默认本地 `main`）、装依赖，并行跑 `pnpm verify`、`pnpm test:regression --jobs 3`、`pnpm build:exe`，各自经 heavy 排队（回归页排浏览器队，见 [rust-build.md](rust-build.md) 的「回归页单独一条队」）。
   - 同时跑第四项 `ci`（D121.3）：用 `mq:try` 的做法把这个提交（在仓库内部合上 `origin/main`）推到本机的 `try/` 分支，每 30 秒查一次这次推送的 run，Windows 的 frontend、rust、回归页都在里面，Mac 上查不出的问题不用等开了 PR 才挂。有 job 挂了当场报 `✗ ci` 和挂的 job、run 的链接，不等 run 跑完；run 全部跑完的删掉 try 分支，还在跑的留着，跑完后 `pnpm mq:try --clean` 删。3 分钟内没看到 run、或者 90 分钟还没跑完都算没过。它和 `mq:try` 用同一个分支名，两个同时推会取消先推的那一轮，所以验证期间不另跑 `mq:try`。没网时加 `--no-ci` 只跑本机三项，land 照样要求 `ci` 过：有网后 `--only ci` 补上（不用装依赖，不碰验证目录），用户同意不等 CI 时 land 加 `--unverified`。日志在 `.git/fuyu-verify-logs/`，结果记在 `.git/fuyu-verify.json`，主工作区读得到。Rust 的构建目录按主工作区算（`scripts/build-dirs.mjs` 的 `mainCheckout`），不会从零编译。
