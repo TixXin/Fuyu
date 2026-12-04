@@ -55,7 +55,9 @@ async function running() {
   await host.settle();
   const written = () => {
     try {
-      return JSON.parse(readFileSync(diagnosisFile(data), "utf8")).plugins.find((item) => item.id === "@ann/dev")?.problems.length === 2;
+      const diagnosed = JSON.parse(readFileSync(diagnosisFile(data), "utf8")).plugins.find((item) => item.id === "@ann/dev")?.problems.length === 2;
+      const logged = readFileSync(devLogFile(data, "@ann/dev"), "utf8").split("\n").some((line) => line.includes('"kind":"status"') && line.includes('"state":"waiting"'));
+      return diagnosed && logged;
     } catch {
       return false;
     }
