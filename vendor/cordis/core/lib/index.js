@@ -605,6 +605,7 @@ var Fiber = class {
     for (const name of Object.keys(this.inject)) {
       const impl = this._store[name];
       if (!impl) {
+        if (this.inject[name]?.required === false) continue;
         epoch = INACTIVE;
         break;
       }

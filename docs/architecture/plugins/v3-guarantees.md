@@ -13,6 +13,7 @@
 |---|---|---|---|
 | 1 | 插件需要的服务没人提供时不启动，状态是 `waiting`，并写明在等哪个服务 | `guarantees.test.mjs` › a plugin does not start until the services it needs are provided, and says which one it waits for | 守住 |
 | 2 | 加载顺序跟着依赖走，和 `plugins.yml` 里的书写顺序无关 | `guarantees.test.mjs` › the load order follows dependencies, not the order in the configuration | 守住 |
+| 64 | `inject` 里写了 `{ required: false }` 的服务没人提供时插件照常启动；这个服务出现、消失时插件重启一次（Cordis 的本地改动，见 `vendor/README.md`） | `guarantees.test.mjs` › a service marked { required: false } does not hold a plugin back, and the plugin restarts when it comes and goes | 守住 |
 | 3 | 依赖链（A 依赖 B，B 依赖 C）按 C、B、A 的顺序起；C 停掉时 A、B 都停（先停 A），都变成 `waiting`；C 回来后按 C、B、A 再起 | `guarantees-more.test.mjs` › a dependency chain starts in order, stops above a provider that goes away, and starts again when it returns | 守住 |
 | 4 | 服务的提供者停掉时，使用它的插件跟着停，回到 `waiting`；提供者回来后使用者自动重启 | `guarantees.test.mjs` › when the provider of a service goes away its users stop, and start again when it comes back | 守住 |
 | 5 | 装在宿主目录之外的插件拿到的是和宿主同一份内核（`instanceof Context` 成立） | `guarantees.test.mjs` › a plugin installed outside the host's directory gets the same kernel as the host | 守住 |

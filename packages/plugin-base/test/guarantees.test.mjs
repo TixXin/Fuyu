@@ -33,6 +33,34 @@ test("a plugin does not start until the services it needs are provided, and says
   await stop();
 });
 
+test("a service marked { required: false } does not hold a plugin back, and the plugin restarts when it comes and goes", async () => {
+  globalThis.maybeSaw = [];
+  const files = {
+    ...PLUGINS,
+    "maybe.mjs": `export const name = "maybe";
+export const inject = { counter: { required: false } };
+export function apply(ctx) {
+  let value = null;
+  try {
+    value = ctx.counter.add();
+  } catch {}
+  globalThis.maybeSaw.push(value);
+}
+`,
+  };
+  const { status, ctx, stop } = await host([{ id: "maybe", name: "./maybe.mjs" }, { id: "counter", name: "./counter.mjs", disabled: true }], files);
+  assert.deepEqual(globalThis.maybeSaw, [null]);
+  assert.equal(byId(status(), "maybe").state, "running");
+  const counter = [...ctx.loader.entries()].find((entry) => entry.options.id === "counter");
+  await counter.update({ disabled: false });
+  await until(() => globalThis.maybeSaw.length === 2);
+  await counter.update({ disabled: true });
+  await until(() => globalThis.maybeSaw.length === 3);
+  assert.deepEqual(globalThis.maybeSaw, [null, 1, null]);
+  assert.equal(byId(status(), "maybe").state, "running");
+  await stop();
+});
+
 test("the load order follows dependencies, not the order in the configuration", async () => {
   const probe = resetProbe();
   const { status, ctx, stop } = await host([
