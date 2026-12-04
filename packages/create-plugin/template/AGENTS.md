@@ -92,7 +92,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
-| `plugin-windows/v1` | `pluginWindowsV1` | rules for experimental plugin windows |
+| `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
@@ -130,7 +130,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.category/v1` | settings | a category in the settings window's sidebar |
 | `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
-| `plugin-window.view/v1` | plugin-window | the content of an experimental plugin window (`fuyu.experimental: ["windows/v1"]`) |
+| `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
 
 ## Declarations must match the code
 

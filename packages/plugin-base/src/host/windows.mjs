@@ -2,9 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pluginWindowsV1 } from "../services.mjs";
 import { pluginId } from "./clients.mjs";
-import { entryOf, installInjectableAccessor } from "./owner.mjs";
+import { installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
-import { SOURCE } from "./sources.mjs";
 
 export const WINDOW_RULES_FILE = "window-rules.json";
 export const MAX_WINDOWS_PER_PLUGIN = 8;
@@ -15,17 +14,6 @@ const DEFAULT_RULES = Object.freeze({
   disallowClickThrough: false,
   hideAll: false,
 });
-
-function checkExperimental(ctx) {
-  const entry = entryOf(ctx);
-  const meta = entry?.options?.[SOURCE];
-  if (!meta || meta.source === "builtin") return;
-  const exp = meta.declared?.experimental ?? [];
-  if (exp.includes("windows/v1") || exp.includes("windows")) return;
-  throw Object.assign(new Error('ctx.windows requires fuyu.experimental to include "windows/v1"'), {
-    code: "experimental-required",
-  });
-}
 
 function readRulesFile(file) {
   try {
@@ -124,7 +112,6 @@ export class PluginWindows {
   }
 
   async create(ctx, spec = {}) {
-    checkExperimental(ctx);
     const owner = pluginId(ctx);
     const id = spec?.id;
     if (typeof id !== "string" || id.trim() === "") {
@@ -189,7 +176,6 @@ export class PluginWindows {
   }
 
   requireWindow(ctx, id) {
-    checkExperimental(ctx);
     if (typeof id !== "string" || !id) throw serviceError("bad-params", "window id is required");
     const owner = pluginId(ctx);
     const record = this.windows.get(owner)?.get(id);
@@ -254,7 +240,6 @@ export class PluginWindows {
   }
 
   async close(ctx, id) {
-    checkExperimental(ctx);
     if (typeof id !== "string" || !id) throw serviceError("bad-params", "window id is required");
     const owner = pluginId(ctx);
     const bucket = this.windows.get(owner);
@@ -269,14 +254,12 @@ export class PluginWindows {
   }
 
   listForPlugin(ctx) {
-    checkExperimental(ctx);
     const owner = pluginId(ctx);
     const bucket = this.windows.get(owner);
     return bucket ? [...bucket.values()].map((record) => ({ ...record.state })) : [];
   }
 
   onEvent(ctx, listener) {
-    checkExperimental(ctx);
     if (typeof listener !== "function") throw new TypeError("ctx.windows.onEvent needs a listener function");
     const owner = pluginId(ctx);
     const run = this.usage ? this.usage.wrap(owner, listener) : listener;

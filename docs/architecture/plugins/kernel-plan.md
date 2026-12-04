@@ -13,7 +13,7 @@
 | 按需加载 | 没有：插件一挂上就 `apply`，靠「`apply` 只做注册」的约定 | 方案「启动和性能」 |
 | 插件之间的依赖 | 清单有 `requires`（插件名到版本范围），市场安装时一起装；宿主不看它，也不管加载顺序 | `plugin-manifest`、`src/features/updater/host/marketStore.mjs` |
 | 第三方提供服务 | `ctx.services.provide` 对第三方开放（除了内置的必需服务），但消费方拿不到对方的服务定义，没有命名规则，也没有版本检查 | `host/services.mjs` |
-| 独立窗口插槽 | `plugin-window.view/v1` 标着 `experimental`，要声明 `windows/v1`；两个系统的真岛验收还没做 | `src/protocol.mjs`、[platforms.md](../platforms.md) |
+| 独立窗口插槽 | `plugin-window.view/v1` 标着 `experimental`，要声明 `windows/v1`；两个系统的真岛验收还没做（2026-12-04 已转正，见「E88.3.4」第 1 项） | `src/protocol.mjs`、[platforms.md](../platforms.md) |
 | 托盘菜单、右键菜单 | 托盘菜单是 `tray-menu` 窗口里写死的卡片列表，没有插槽 | `src/windows/tray-menu/builtinEntries.ts` |
 | Cordis | `vendor/cordis` 2026-12-03 从 `4.0.0-rc.13` 升到 `rc.14`（E88.3.5），`tauri-cordis` 还没跟着发版 | `vendor/README.md` |
 
@@ -102,7 +102,7 @@
 
 每一小项一个提交，插槽和服务的定义先单独提交，再告诉会话 `plugin-authors`：
 
-1. **`plugin-window.view/v1` 转正**：去掉 `experimental` 和对 `windows/v1` 的要求，声明了的照旧接受；市场允许用它。转正前要有两个系统的真岛验收，和会话 `plugin-closeout` 对一下它的验收清单里有没有这一项。
+1. **`plugin-window.view/v1` 转正**：去掉 `experimental` 和对 `windows/v1` 的要求，声明了的照旧接受；市场允许用它。转正前要有两个系统的真岛验收，和会话 `plugin-closeout` 对一下它的验收清单里有没有这一项。**2026-12-04 已转正**：用户定跳过两台机器的真岛验收（Mac 开发版上 2026-12-03 看过开窗、置顶、点击穿透、关窗和每个插件 8 个的上限，记在 `v3-progress/manual-checks.md`）；插槽去掉 `experimental`，宿主的 `ctx.windows` 不再查 `fuyu.experimental`，`plugin-cli check` 不再要求声明，写了 `windows/v1` 的提示删掉。
 2. **托盘菜单插槽**：`tray-menu.card/v1`，在 `tray-menu` 窗口的卡片列表里加插件的卡片，排序和开关跟内置卡片走同一套偏好。
 3. **右键菜单插槽**：先查岛上和各页面现有的右键菜单有哪些、哪一个值得开放，再定插槽名；可能只开放岛屿本身的右键菜单。
 4. **第三方插件互相提供服务**：服务名加作用域前缀（例如 `@作者/插件` 提供 `作者.名字/v1`），不能用内置服务的名字；消费方在 `requires` 里声明提供方和版本范围，宿主按 `requires` 判断缺依赖（插件页显示「缺 @a/b ^1.2」），提供方版本不在范围里时不启动消费方；服务定义是纯数据，消费方自己用 `defineService` 写一份同名的，宿主比对方法和事件，对不上时报错；提供方停用时消费方转成「等待」。
