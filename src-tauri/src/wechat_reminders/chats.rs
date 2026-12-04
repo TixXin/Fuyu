@@ -16,6 +16,7 @@ pub(super) struct Session {
     pub(super) unread: Option<u32>,
     pub(super) muted: bool,
     pub(super) mentioned: bool,
+    pub(super) official: bool,
 }
 
 const STATUS_LINES: [&str; 10] = [
@@ -33,6 +34,36 @@ const STATUS_LINES: [&str; 10] = [
 const MUTED_LINES: [&str; 3] = ["消息免打扰", "免打扰", "静音"];
 const MENTION_MARKS: [&str; 3] = ["有人@我", "@我", "@所有人"];
 const SERVICE_ACCOUNTS: &str = "服务号";
+const OFFICIAL_IDS: [&str; 6] = [
+    "brandsessionholder",
+    "brandservicesessionholder",
+    "notifymessage",
+    "officialaccounts",
+    "weixin",
+    "newsapp",
+];
+const OFFICIAL_NAMES: [&str; 20] = [
+    "公众号",
+    "订阅号",
+    "订阅号消息",
+    "服务号",
+    "服务号消息",
+    "服务通知",
+    "微信支付",
+    "微信运动",
+    "微信团队",
+    "腾讯新闻",
+    "official accounts",
+    "subscriptions",
+    "subscription accounts",
+    "service accounts",
+    "service notifications",
+    "service notification",
+    "wechat pay",
+    "werun",
+    "wechat team",
+    "tencent news",
+];
 
 pub(super) fn parse(automation_id: &str, name: &str) -> Option<Session> {
     let lines: Vec<&str> = name
@@ -44,10 +75,11 @@ pub(super) fn parse(automation_id: &str, name: &str) -> Option<Session> {
         return None;
     }
     let contact = lines[0].to_string();
-    let key = automation_id
+    let id = automation_id
         .strip_prefix("session_item_")
-        .filter(|id| !id.is_empty())
-        .map_or_else(|| contact.clone(), str::to_string);
+        .filter(|id| !id.is_empty());
+    let official = is_official(id, &contact);
+    let key = id.map_or_else(|| contact.clone(), str::to_string);
     let end = (1..lines.len())
         .find(|&i| is_timestamp(lines[i]))
         .unwrap_or(lines.len());
@@ -73,7 +105,17 @@ pub(super) fn parse(automation_id: &str, name: &str) -> Option<Session> {
         unread,
         muted: lines.iter().any(|line| MUTED_LINES.contains(line)),
         mentioned: lines[1..end].iter().any(|line| is_mention(line)),
+        official,
     })
+}
+
+fn is_official(id: Option<&str>, contact: &str) -> bool {
+    if let Some(id) = id.map(str::to_ascii_lowercase) {
+        if id.starts_with("gh_") || OFFICIAL_IDS.contains(&id.as_str()) {
+            return true;
+        }
+    }
+    OFFICIAL_NAMES.contains(&contact.trim().to_lowercase().as_str())
 }
 
 fn is_mention(line: &str) -> bool {
@@ -94,14 +136,20 @@ fn by_key(rows: &[Session]) -> HashMap<&str, &Session> {
 
 pub(super) fn muted_changed(before: &[Session], now: &[Session]) -> bool {
     let before = by_key(before);
-    now.iter()
-        .any(|row| row.muted && !row.mentioned && !row.preview.is_empty() && changed(&before, row))
+    now.iter().any(|row| {
+        !row.official && row.muted && !row.mentioned && !row.preview.is_empty() && changed(&before, row)
+    })
+}
+
+pub(super) fn official_changed(before: &[Session], now: &[Session]) -> bool {
+    let before = by_key(before);
+    now.iter().any(|row| row.official && changed(&before, row))
 }
 
 pub(super) fn new_messages<'a>(before: &[Session], now: &'a [Session]) -> Vec<&'a Session> {
     let before = by_key(before);
     now.iter()
-        .filter(|row| (!row.muted || row.mentioned) && !row.preview.is_empty())
+        .filter(|row| !row.official && (!row.muted || row.mentioned) && !row.preview.is_empty())
         .filter(|row| changed(&before, row))
         .collect()
 }
@@ -239,6 +287,7 @@ mod tests {
             unread,
             muted: false,
             mentioned: false,
+            official: false,
         }
     }
 

@@ -265,6 +265,7 @@ fn chat(key: &str, preview: &str, unread: u32) -> chats::Session {
         unread: Some(unread),
         muted: false,
         mentioned: false,
+        official: false,
     }
 }
 
@@ -312,6 +313,101 @@ fn a_reply_written_while_a_flash_was_being_read_is_not_news() {
         outcome(&mut reader, start + Duration::from_secs(10)),
         Flash::Messages(_)
     ));
+}
+
+#[test]
+fn official_accounts_are_known_by_id_then_by_name() {
+    for (id, name) in [
+        ("session_item_gh_3a9f0c1d2e4b", "某品牌"),
+        ("session_item_GH_ABC", "某品牌"),
+        ("session_item_brandsessionholder", "订阅号消息"),
+        ("session_item_brandservicesessionholder", "服务号"),
+        ("session_item_notifymessage", "服务通知"),
+        ("session_item_officialaccounts", "公众号"),
+        ("", "公众号"),
+        ("session_item_", "服务号"),
+        ("", "微信支付"),
+        ("", "Official Accounts"),
+        ("", "Service Notifications"),
+    ] {
+        let row = chats::parse(id, &format!("{name}\n[1条]\n今日推送\n12:41")).unwrap();
+        assert!(row.official, "{id} {name}");
+    }
+    for (id, name) in [
+        ("session_item_wxid_abc", "小林"),
+        ("session_item_123@chatroom", "项目群"),
+        ("session_item_filehelper", "文件传输助手"),
+        ("session_item_wxid_gh_x", "gh_like"),
+        ("", "公众号运营群"),
+    ] {
+        let row = chats::parse(id, &format!("{name}\n[1条]\n在吗\n12:41")).unwrap();
+        assert!(!row.official, "{id} {name}");
+    }
+}
+
+fn official(key: &str, preview: &str, unread: u32) -> chats::Session {
+    chats::Session {
+        official: true,
+        ..chat(key, preview, unread)
+    }
+}
+
+#[test]
+fn an_official_account_never_gets_a_preview() {
+    let before = [official("gh_a", "旧推送", 0), chat("b", "早", 0)];
+    let now = [official("gh_a", "新推送", 1), chat("b", "早", 0)];
+    assert!(chats::new_messages(&before, &now).is_empty());
+    assert!(!chats::muted_changed(&before, &now));
+    assert!(chats::official_changed(&before, &now));
+    assert!(!chats::official_changed(&before, &before));
+    let now = [official("gh_a", "新推送", 1), chat("b", "对方: 好", 1)];
+    let fresh: Vec<&str> = chats::new_messages(&before, &now)
+        .iter()
+        .map(|row| row.key.as_str())
+        .collect();
+    assert_eq!(fresh, ["b"]);
+}
+
+fn read_out(rows: Vec<Vec<chats::Session>>, first: Vec<chats::Session>) -> Option<Flash> {
+    use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
+    let looks = Rc::new(RefCell::new(VecDeque::from([Listing::Rows(first)])));
+    let queue = looks.clone();
+    let mut reader = ChatReader::new(
+        move || queue.borrow_mut().pop_front().unwrap_or(Listing::Unreadable),
+        true,
+    );
+    looks.borrow_mut().extend(rows.into_iter().map(Listing::Rows));
+    let start = Instant::now();
+    reader.flashed(start);
+    (1..20).find_map(|step| reader.tick(start + Duration::from_millis(250 * step)))
+}
+
+#[test]
+fn a_flash_from_an_official_account_alone_gives_no_reminder() {
+    let before = vec![official("gh_a", "旧推送", 0), chat("b", "早", 0)];
+    let pushed = vec![official("gh_a", "新推送", 1), chat("b", "早", 0)];
+    assert_eq!(read_out(vec![pushed.clone(); 3], before.clone()), None);
+    assert_eq!(read_out(vec![pushed.clone()], before.clone()), None);
+
+    let mut muted = chat("g", "张三: 收到", 2);
+    muted.muted = true;
+    let mut also_muted = pushed.clone();
+    also_muted.push(muted);
+    assert_eq!(
+        read_out(vec![also_muted; 3], before.clone()),
+        Some(Flash::Plain(Some(PlainReason::Muted)))
+    );
+
+    let friend = vec![official("gh_a", "新推送", 1), chat("b", "对方: 好", 1)];
+    assert!(matches!(
+        read_out(vec![pushed, friend], before.clone()),
+        Some(Flash::Messages(rows)) if rows.len() == 1 && rows[0].key == "b"
+    ));
+
+    assert_eq!(
+        read_out(vec![before.clone(); 3], before),
+        Some(Flash::Plain(Some(PlainReason::Unchanged)))
+    );
 }
 
 #[test]
