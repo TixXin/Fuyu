@@ -40,6 +40,8 @@
         "collapsedOverflowMore": "sync",
         "notchWingMax": "local",
         "collapsedWidthExtra": "local",
+        "collapsedEdgeResize": "sync",
+        "collapsedResizeBadge": "sync",
         "dragGrid": "sync",
         "agentHostDisplay": "sync",
         "agentSessionView": "sync",

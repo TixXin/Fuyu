@@ -25,9 +25,10 @@ mockIPC((command, args) => {
   if (command === "start_island_resize") started.push(args as (typeof started)[number]);
 }, { shouldMockEvents: true });
 
-let latest: IslandSettings = { ...DEFAULT_SETTINGS, panelWidth: 800, maxPanelHeight: 306, pageSizes: {}, collapsedWidthExtra: 0 };
+let latest: IslandSettings = { ...DEFAULT_SETTINGS, panelWidth: 800, maxPanelHeight: 306, pageSizes: {}, collapsedWidthExtra: 0, collapsedEdgeResize: "hover" };
 let setExpanded: (expanded: boolean) => void;
 let setNotch: (notch: boolean) => void;
+let applySettings: (next: IslandSettings) => void;
 const NOTCH_GAP = 200;
 
 function Fixture() {
@@ -36,6 +37,7 @@ function Fixture() {
   const [notch, changeNotch] = useState(false);
   setExpanded = changeExpanded;
   setNotch = changeNotch;
+  applySettings = (next) => { latest = next; setSettings(next); };
   latest = settings;
   const pageSize = islandPageSize(settings, "music");
   const model = useIslandResize(settings, (next) => { latest = next; setSettings(next); }, "music", pageSize, notch);
@@ -48,7 +50,7 @@ function Fixture() {
       onOpenPage={() => {}}
       onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
-      resize={<IslandResize model={model} expanded={expanded} enabled size={pageSize} extra={settings[model.barKey]} barWidth={notch ? (wing) => NOTCH_GAP + 2 * wing : undefined} />}>
+      resize={<IslandResize model={model} expanded={expanded} enabled barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={pageSize} extra={settings[model.barKey]} barWidth={notch ? (wing) => NOTCH_GAP + 2 * wing : undefined} />}>
       <span>待办清单</span>
     </IslandShell>
   </div>;
@@ -65,8 +67,8 @@ const root = () => q(".island-resize")!;
 const badge = () => q(".island-resize__badge")!;
 const last = () => started[started.length - 1];
 const topAt = (x: number, y: number) => document.elementFromPoint(x, y) ?? q(".island")!;
-const hover = (x: number, y: number) => act(async () => {
-  topAt(x, y).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+const hover = (x: number, y: number, altKey = false) => act(async () => {
+  topAt(x, y).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, altKey }));
 });
 const pressAt = async (x: number, y: number) => {
   const event = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
@@ -215,6 +217,86 @@ async function runChecks() {
     await act(async () => setNotch(false));
     check(badge().textContent?.includes("折叠宽度 0"), "离开刘海形态后拉环改回折叠岛宽度");
     await until(() => !badge().classList.contains("is-shown") && !root().className.includes("is-near"), 2000);
+
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const quiet = () => !root().className.includes("glow") && !root().className.includes("is-near");
+    const endDrag = async () => {
+      await resize(0, 0, true, true);
+      await until(() => getResizeState().drag === null);
+      await until(() => !badge().classList.contains("is-shown") && quiet(), 2000);
+    };
+    check(DEFAULT_SETTINGS.collapsedEdgeResize === "alt" && DEFAULT_SETTINGS.collapsedResizeBadge, "默认是按住 Alt 才出提示线，拖动时显示宽度");
+
+    await act(async () => applySettings({ ...latest, collapsedEdgeResize: "alt" }));
+    box = islandBox();
+    await hover(box.left + 4, box.top + 15);
+    await hover(box.left + 4, box.top + 16);
+    await wait(300);
+    check(quiet() && !q(".island-resize__cap") && cursor() === undefined, `按住 Alt 模式下不按 Alt 时边缘什么都不出（class「${root().className}」）`);
+    let before = started.length;
+    const noAlt = await pressAt(box.left + 4, box.top + 16);
+    check(!noAlt.defaultPrevented && started.length === before, "不按 Alt 时在边缘按下不开始调宽");
+    await hover(box.left + 4, box.top + 15, true);
+    await hover(box.left + 4, box.top + 16, true);
+    await until(() => root().classList.contains("glow-l"));
+    check(root().classList.contains("glow-l") && document.querySelectorAll(".island-resize__cap").length === 2, "按住 Alt 移到边缘后提示线亮起、两端拉环出现");
+    await hover(box.left + 4, box.top + 16, true);
+    await pressAt(box.left + 4, box.top + 16);
+    check(started.length === before + 1 && last()?.widthSign === -1, "按住 Alt 时在左边缘按下开始调宽");
+    await endDrag();
+    await hover(box.left + 4, box.top + 15);
+    await wait(50);
+    check(quiet() && !q(".island-resize__cap"), "松开 Alt 后提示线和拉环收起");
+
+    await act(async () => applySettings({ ...latest, collapsedEdgeResize: "hold" }));
+    await hover(box.right - 4, box.top + 15);
+    await wait(300);
+    check(quiet() && !q(".island-resize__cap"), "长按模式下鼠标停在边缘不出提示线");
+    before = started.length;
+    await pressAt(box.right - 4, box.top + 15);
+    await wait(80);
+    check(started.length === before && getResizeState().drag === null, "长按模式下刚按下还不开始调宽");
+    await until(() => started.length === before + 1, 1000);
+    check(last()?.widthSign === 1 && getResizeState().drag !== null && root().classList.contains("glow-r") && badge().classList.contains("is-shown"), "在右边缘按住不动一会儿后开始调宽，提示线和宽度标签出现");
+    await endDrag();
+    before = started.length;
+    await pressAt(box.right - 4, box.top + 15);
+    await hover(box.right - 30, box.top + 15);
+    await wait(400);
+    check(started.length === before, "长按模式下按下后马上移开不调宽（留给移动岛）");
+    await act(async () => { window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
+
+    await act(async () => applySettings({ ...latest, collapsedEdgeResize: "hover", collapsedResizeBadge: false }));
+    await hover(box.left + 4, box.top + 15);
+    await until(() => root().classList.contains("glow-l"));
+    await hover(box.left + 4, box.top + 16);
+    await pressAt(box.left + 4, box.top + 16);
+    await resize(60, 0, false, true);
+    await wait(50);
+    check(getResizeState().drag !== null && !badge().classList.contains("is-shown"), "关掉「拖动时显示宽度」后拖动时不出宽度标签");
+    await endDrag();
+    await act(async () => setExpanded(true));
+    await act(async () => setResizeEditing(true));
+    check(badge().classList.contains("is-shown"), "这个开关不影响展开面板和调整模式的尺寸标签");
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    await act(async () => { setExpanded(false); applySettings({ ...latest, collapsedResizeBadge: true, collapsedEdgeResize: "off" }); });
+    await until(() => !badge().classList.contains("is-shown"), 2000);
+
+    check(!q(".island-resize__cap") && !q(".island-resize__edge"), "「边缘拖动调宽」选关闭时折叠岛不挂边缘和两端的拉环");
+    await hover(box.left + 4, box.top + 15);
+    await hover(box.right - 4, box.top + 15);
+    await new Promise((done) => setTimeout(done, 300));
+    check(!root().className.includes("glow") && !root().className.includes("is-near") && cursor() === undefined, `选关闭时鼠标停在折叠岛边缘不出提示线、指针不变（class「${root().className}」）`);
+    before = started.length;
+    const offPress = await pressAt(box.right - 4, box.top + 15);
+    check(!offPress.defaultPrevented && started.length === before && !badge().classList.contains("is-shown"), "选关闭时在边缘按下不开始调宽、不出宽度标签");
+    await act(async () => setResizeEditing(true));
+    check(document.querySelectorAll(".island-resize__bead").length === 2, "选关闭时右键「调整大小」照样进调整模式");
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    await act(async () => setExpanded(true));
+    check(document.querySelectorAll(".island-resize__edge").length === 3 && q(".island-resize__grab"), "选关闭时展开面板的拖边和拉环不受影响");
+    await act(async () => { setExpanded(false); applySettings({ ...latest, collapsedEdgeResize: "hover" }); });
+    check(document.querySelectorAll(".island-resize__cap").length === 2, "改回悬停后两端拉环回来");
 
     cover.remove();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
