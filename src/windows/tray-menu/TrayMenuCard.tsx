@@ -2,7 +2,7 @@ import { useState, type Ref } from "react";
 import { Timer } from "lucide-react";
 import { DELAY_SECONDS } from "../../features/screenshot/settings";
 import { useTranslation } from "../../i18n";
-import { handleCardKeys } from "./cardKeys";
+import { handleCardKeys, markCardPointer } from "./cardKeys";
 import { CompactLayout } from "./CompactLayout";
 import { EntryLayout } from "./EntryLayout";
 import { StatusLayout } from "./StatusLayout";
@@ -29,6 +29,7 @@ export function TrayMenuCard({
       role="dialog"
       aria-label={text.cardName}
       data-layout={layout}
+      onPointerDown={markCardPointer}
       onClick={() => { if (delayOpen) setDelayOpen(false); }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && delayOpen) {
