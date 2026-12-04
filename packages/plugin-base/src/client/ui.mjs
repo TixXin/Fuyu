@@ -6,7 +6,7 @@ const SIZES = ["sm", "md"];
 const classes = (...names) => names.filter(Boolean).join(" ");
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 
-export function Button({ variant, size, icon, disabled = false, type = "button", title, onClick, className, children }) {
+export function Button({ variant, size, icon, disabled = false, type = "button", title, ariaLabel, pressed, onClick, className, children }) {
   return createElement(
     "button",
     {
@@ -14,6 +14,8 @@ export function Button({ variant, size, icon, disabled = false, type = "button",
       title,
       disabled,
       onClick,
+      "aria-label": ariaLabel || undefined,
+      "aria-pressed": typeof pressed === "boolean" ? String(pressed) : undefined,
       className: classes("fuyu-ui-button", `fuyu-ui-button--${pick(variant, VARIANTS, "secondary")}`, `fuyu-ui-button--${pick(size, SIZES, "md")}`, className),
     },
     icon ? createElement("span", { className: "fuyu-ui-button__icon", "aria-hidden": "true" }, icon) : null,
@@ -53,7 +55,7 @@ export function Switch({ checked, onChange, label, disabled = false, className }
   );
 }
 
-export function TextInput({ value, onChange, onSubmit, label, placeholder, type = "text", disabled = false, autoFocus = false, className }) {
+export function TextInput({ value, onChange, onSubmit, onCompositionStart, onCompositionEnd, label, ariaLabel, placeholder, type = "text", disabled = false, autoFocus = false, className }) {
   const id = useId();
   const input = createElement("input", {
     id,
@@ -63,13 +65,81 @@ export function TextInput({ value, onChange, onSubmit, label, placeholder, type 
     disabled,
     autoFocus,
     className: "fuyu-ui-input",
-    onChange: (event) => onChange?.(event.target.value),
+    "aria-label": ariaLabel || undefined,
+    onChange: (event) => onChange?.(event.target.value, { composing: Boolean(event.nativeEvent.isComposing) }),
+    onCompositionStart: () => onCompositionStart?.(),
+    onCompositionEnd: (event) => onCompositionEnd?.(event.currentTarget.value),
     onKeyDown: (event) => {
       if (event.key === "Enter" && !event.nativeEvent.isComposing) onSubmit?.(event.currentTarget.value);
     },
   });
   if (!label) return createElement("span", { className: classes("fuyu-ui-field", className) }, input);
   return createElement("span", { className: classes("fuyu-ui-field", className) }, createElement("label", { className: "fuyu-ui-field__label", htmlFor: id }, label), input);
+}
+
+export function Select({ value, options = [], onChange, label, ariaLabel, size, disabled = false, className }) {
+  const id = useId();
+  const control = createElement(
+    "span",
+    { className: classes("fuyu-ui-select", `fuyu-ui-select--${pick(size, SIZES, "md")}`) },
+    createElement(
+      "select",
+      {
+        id,
+        value: value ?? "",
+        disabled,
+        "aria-label": ariaLabel || undefined,
+        className: "fuyu-ui-select__control",
+        onChange: (event) => onChange?.(event.target.value),
+      },
+      options.map((option) => createElement("option", { key: option.value, value: option.value, disabled: option.disabled || undefined }, option.label ?? option.value)),
+    ),
+    createElement("span", { className: "fuyu-ui-select__chevron", "aria-hidden": "true" }),
+  );
+  if (!label) return createElement("span", { className: classes("fuyu-ui-field", className) }, control);
+  return createElement("span", { className: classes("fuyu-ui-field", className) }, createElement("label", { className: "fuyu-ui-field__label", htmlFor: id }, label), control);
+}
+
+const STEPS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+export function SegmentedControl({ value, options = [], onChange, ariaLabel, size, disabled = false, className }) {
+  const usable = disabled ? [] : options.filter((option) => !option.disabled);
+  const current = usable.some((option) => option.value === value) ? value : usable[0]?.value;
+  const move = (event, from) => {
+    const at = usable.findIndex((option) => option.value === from);
+    let next = null;
+    if (Object.hasOwn(STEPS, event.key)) next = usable[(at + STEPS[event.key] + usable.length) % usable.length];
+    else if (event.key === "Home") next = usable[0];
+    else if (event.key === "End") next = usable[usable.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    if (next.value !== value) onChange?.(next.value);
+    event.currentTarget.parentElement?.children[options.indexOf(next)]?.focus();
+  };
+  return createElement(
+    "div",
+    { role: "radiogroup", "aria-label": ariaLabel || undefined, "aria-disabled": disabled || undefined, className: classes("fuyu-ui-segmented", `fuyu-ui-segmented--${pick(size, SIZES, "md")}`, className) },
+    options.map((option) => {
+      const checked = option.value === value;
+      return createElement(
+        "button",
+        {
+          key: option.value,
+          type: "button",
+          role: "radio",
+          "aria-checked": checked ? "true" : "false",
+          "aria-label": option.ariaLabel || undefined,
+          tabIndex: option.value === current ? 0 : -1,
+          disabled: disabled || Boolean(option.disabled),
+          className: classes("fuyu-ui-segmented__item", checked && "fuyu-ui-segmented__item--on"),
+          onClick: () => checked || onChange?.(option.value),
+          onKeyDown: (event) => move(event, option.value),
+        },
+        option.icon ? createElement("span", { className: "fuyu-ui-segmented__icon", "aria-hidden": "true" }, option.icon) : null,
+        option.label === undefined || option.label === null ? null : createElement("span", { className: "fuyu-ui-segmented__text" }, option.label),
+      );
+    }),
+  );
 }
 
 export function EmptyState({ icon, title, description, action, className }) {
@@ -92,4 +162,4 @@ export function Spinner({ label, size, className }) {
   );
 }
 
-export const UI_COMPONENTS = Object.freeze(["Button", "ListRow", "Switch", "TextInput", "EmptyState", "Spinner"]);
+export const UI_COMPONENTS = Object.freeze(["Button", "ListRow", "Switch", "TextInput", "Select", "SegmentedControl", "EmptyState", "Spinner"]);

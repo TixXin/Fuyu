@@ -18,6 +18,8 @@ export interface SystemLock {
 
 export interface SystemSleep {
   asleep: boolean;
+  /** When the computer was last seen awake before it slept, in ms since the epoch (within the 2-second poll). Sent with `asleep: false` since 2026-12-03. */
+  since?: number | null;
 }
 
 export interface SystemPower {

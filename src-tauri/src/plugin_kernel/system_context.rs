@@ -201,14 +201,22 @@ pub(super) fn woke(before: SystemTime, after: SystemTime) -> bool {
     after.duration_since(before).is_ok_and(|gap| gap > TICK + WAKE_GAP)
 }
 
+pub(super) fn slept(before: SystemTime, after: SystemTime) -> Option<Value> {
+    if !woke(before, after) {
+        return None;
+    }
+    let since = before.duration_since(SystemTime::UNIX_EPOCH).ok().map(|gap| gap.as_millis() as u64);
+    Some(json!({ "asleep": false, "since": since }))
+}
+
 fn run(events: &BTreeSet<String>, stop: &AtomicBool) {
     let mut seen = Seen::default();
     let mut count = 0_u32;
     let mut last = SystemTime::now();
     while !stop.load(Ordering::Relaxed) {
         let now = SystemTime::now();
-        if events.contains("sleep") && woke(last, now) {
-            emit("sleep", json!({ "asleep": false }));
+        if let Some(event) = slept(last, now).filter(|_| events.contains("sleep")) {
+            emit("sleep", event);
         }
         last = now;
         tick(events, &mut seen, count);
