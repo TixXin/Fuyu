@@ -13,6 +13,10 @@
       "types": "./src/index.d.mts",
       "default": "./src/index.mjs"
     },
+    "./eslint": {
+      "types": "./src/eslint/index.d.mts",
+      "default": "./src/eslint/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {

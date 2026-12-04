@@ -118,6 +118,8 @@ fuyu-plugin review <上一个上架的提交> HEAD
 
 只想看这一个版本有没有会被拦的东西，跑 `fuyu-plugin check --market`：它试构建一次，把红档的项当错误、对作者有用的黄档项当告警报出来（见[命令行](cli.md#check)）。
 
+敏感调用在写代码时就能看到：新项目的 `npm run lint` 带 `fuyu-plugin/eslint` 的 `review-sensitive` 规则，名单和这里的分析器是同一份（见[自动检查和代码规则](ci.md#review-sensitive)）。
+
 不装命令行也能在浮屿仓库（[`TixXin/fuyu`](https://github.com/TixXin/fuyu)）的根目录直接跑分析器，比较两个源码文件夹，只要 Node 22.15 或更新：`node packages/plugin-review/src/cli.mjs <旧文件夹 | -> <新文件夹>`。
 
 ## 怎样更快通过

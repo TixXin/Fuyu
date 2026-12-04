@@ -34,6 +34,7 @@ npm create fuyu-plugin@latest
 | [截图和封面](screenshots.md) | `fuyu-plugin shots`：示例数据怎么写，岛上页面和收起条怎么截，封面怎么合成 |
 | [服务、接缝与插槽参考](services-and-slots.md) | 公开服务、扩展接缝与界面插槽的完整参考 |
 | [发布](publish.md) | 签名、提交文件、市场怎么构建和上架、手动分发 |
+| [自动检查和代码规则](ci.md) | 模板自带的 GitHub Actions 工作流（检查、打包、试跑上架），`fuyu-plugin/eslint` 的规则和审核共用一份名单 |
 | [市场规则](market-rules.md) | 上架即同意：代码、名字、开源、作者签名、换人换密钥、所有权转移、下架和撤销、报告安全问题 |
 | [审核看什么](review.md) | 绿、黄、红三档各自的条件，维护者批准，冷静期，提交前自查 |
 | [上架一个动作](actions.md) | 不写代码的动作（`.fuyu-action.json`）怎么提交到市场、分档、冷静期、更新和撤销 |

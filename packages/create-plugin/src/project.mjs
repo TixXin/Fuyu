@@ -41,6 +41,14 @@ export function packageJson(options) {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+const CI_NOTE = `
+## CI
+
+\`.github/workflows/ci.yml\` runs \`npm ci\`, then typecheck, lint, test and check on every pull request and push
+to \`main\`. Pushing a tag \`v<version>\` (the version in \`package.json\`) also packs the \`.fuyu\` as a build
+artifact and dry-runs \`fuyu-plugin publish\`. Commit \`package-lock.json\`: \`npm ci\` needs it.
+`;
+
 export function readme(options) {
   const checkoutNote = options.checkout
     ? `\n\`devDependencies\` link Fuyu's packages from a checkout of [TixXin/fuyu](https://github.com/TixXin/fuyu) (\`file:\` paths).\n`
@@ -91,14 +99,18 @@ npm run package     # build a signed or unsigned .fuyu archive
 
 ## Rules
 
-Everything a plugin adds must go away when it stops, so the lint rules send you to the managed versions:
+Everything a plugin adds must go away when it stops, so the lint rules (\`fuyu.configs.recommended\` from
+\`${options.checkout === null ? "fuyu-plugin/eslint" : "@fuyu/plugin-cli/eslint"}\`; tests are left out) send you to the managed versions:
 
 - No \`setTimeout\` / \`setInterval\`: use \`ctx.setTimeout\`, \`ctx.setInterval\` or \`ctx.sleep\` in the host part.
   Windows get their updates from the host (\`ctx.host.on\`).
 - No \`addEventListener\`: use \`ctx.host.on\`, a service's \`on()\`, or React's event props.
 - No \`<style>\`, \`document.head\` or \`adoptedStyleSheets\`: \`import "./styles.css"\` and the build does it.
 - Colors, fonts and radius come from the slot's variables (\`--fuyu-plugin-text\`, \`--fuyu-plugin-accent\`, ...).
-`;
+
+\`fuyu/review-sensitive\` warns about what the market review shows a maintainer (\`eval\`, \`child_process\`, the home
+folder, ...): allowed, but say why in the pull request.
+${options.checkout === null ? CI_NOTE : ""}`;
 }
 
 export function license(options) {

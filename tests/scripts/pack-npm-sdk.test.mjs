@@ -38,6 +38,7 @@ const SDK_TYPE_PROBE = `import {
 import { startHost } from "fuyu-plugin/host";
 import { assert as check2, createTestHost, json, test as testCase, type TestHost } from "fuyu-plugin/testing";
 import { SLOTS, SLOT_THEME } from "fuyu-plugin/protocol";
+import fuyuEslint from "fuyu-plugin/eslint";
 import {
   commandsV1,
   marketV1,
@@ -83,6 +84,7 @@ export function verifyTypes(ctx: Context) {
     probeHost: (host: TestHost) => host.expectNotified({ title: /done/ }).body,
     SLOTS,
     SLOT_THEME,
+    lintRules: fuyuEslint.configs.recommended.map((config) => Object.keys(config.rules)),
     off1,
     off2,
     slept,
@@ -163,6 +165,8 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.deepEqual(fuyuPkg.exports["./ui"], { types: "./types/ui.d.mts", default: "./dist/ui.mjs" });
   assert.deepEqual(fuyuPkg.exports["./testing"], { types: "./types/testing.d.mts", default: "./dist/testing.mjs" });
   for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
+  assert.deepEqual(fuyuPkg.exports["./eslint"], { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" });
+  assert.equal(Object.keys(fuyuPkg.dependencies).includes("eslint"), false, "eslint stays the plugin project's own devDependency");
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));
   assert.ok(existsSync(join(packed.createDir, "README.md")));
 
@@ -235,6 +239,13 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
 
   const eslintRes = runNode(projectDir, join(projectDir, "node_modules", "eslint", "bin", "eslint.js"), ["."]);
   assert.equal(eslintRes.status, 0, eslintRes.output);
+  const leak = join(projectDir, "src", "leak.ts");
+  writeFileSync(leak, "export const leak = setTimeout(() => {}, 1000);\n");
+  const leakRes = runNode(projectDir, join(projectDir, "node_modules", "eslint", "bin", "eslint.js"), ["."]);
+  unlinkSync(leak);
+  assert.equal(leakRes.status, 1, leakRes.output);
+  assert.match(leakRes.output, /fuyu\/no-unmanaged-timer/);
+  assert.ok(existsSync(join(projectDir, ".github", "workflows", "ci.yml")), "the packed template keeps .github/");
 
   const cliBin = join(projectDir, "node_modules", "fuyu-plugin", "bin", "fuyu-plugin.mjs");
   const versionRes = runNode(projectDir, cliBin, ["version"]);

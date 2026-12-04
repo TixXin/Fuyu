@@ -7,9 +7,11 @@ npm create fuyu-plugin@latest [folder] -- --owner <github-user> --name <name>
 ```
 
 The project has a host part that uses the timer service `timers/v1`, an island page (`island.page/v1`)
-and a settings section (`settings.section/v1`), with `tsconfig.json` and ESLint rules that stop raw
-`setTimeout` / `setInterval`, `addEventListener` and injected styles. All interfaces it uses are
-stable and ready for market submission.
+and a settings section (`settings.section/v1`), with `tsconfig.json` and the ESLint rules from
+`fuyu-plugin/eslint` that stop raw `setTimeout` / `setInterval`, `addEventListener` and injected styles.
+Created from npm, it also gets `.github/workflows/ci.yml`: type check, lint, test and check on every push,
+and a packed `.fuyu` plus a `publish --dry-run` on `v*` tags. All interfaces it uses are stable and ready
+for market submission.
 
 ## Names
 

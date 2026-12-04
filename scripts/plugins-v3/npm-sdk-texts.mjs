@@ -62,6 +62,7 @@ npx fuyu-plugin pack
 - \`fuyu-plugin\`: \`Context\`, \`Service\`, \`defineService\`, \`isServiceDefinition\`, and programmatic CLI APIs (\`build\`, \`check\`, \`pack\`, \`dev\`, \`reviewSources\`, \`signCommitAt\`)
 - \`fuyu-plugin/services\`: built-in service definitions and types (\`timersV1\`, \`todosV1\`, \`commandsV1\`, \`pluginConfigV1\`, \`marketV1\`, ...)
 - \`fuyu-plugin/protocol\`: slot definitions, theme variables and protocol constants
+- \`fuyu-plugin/eslint\`: the lint rules for plugin code (\`fuyu.configs.recommended\`); eslint itself stays your project's devDependency
 - \`fuyu-plugin/ui\`: Fuyu's buttons, list rows, switches, inputs, selects, segmented controls, empty states and spinners for plugin windows
 - \`fuyu-plugin/host\`: \`startHost\`, the plugin host Fuyu runs, for tools that embed it
 - \`fuyu-plugin/testing\`: \`createTestHost\` runs the plugin in a real host in memory with fake network, clock and app services, for \`fuyu-plugin test\`
