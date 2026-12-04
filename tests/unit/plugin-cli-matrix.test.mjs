@@ -99,7 +99,7 @@ test("shots --matrix captures the island page and the settings section in all ei
   const outDir = join(dir, ...DEFAULT_MATRIX_DIR.split("/"));
   assert.deepEqual(readdirSync(outDir).sort(), planMatrix().map((cell) => cell.file).sort());
   assert.equal(existsSync(join(dir, "screenshots")), false);
-  assert.equal(cli.stdout().match(/^wrote build\/shots-matrix\/\S+\.png \(\d+x\d+, (dark|light), (zh-CN|en), (wide|narrow)\)$/gm)?.length, 8, cli.stdout());
+  assert.equal(cli.stdout().match(/^wrote build[\\/]shots-matrix[\\/]\S+\.png \(\d+x\d+, (dark|light), (zh-CN|en), (wide|narrow)\)$/gm)?.length, 8, cli.stdout());
   assert.match(cli.stderr(), /no answer for "unknown"/);
   for (const theme of ["dark", "light"]) {
     for (const locale of ["zh-CN", "en"]) {
