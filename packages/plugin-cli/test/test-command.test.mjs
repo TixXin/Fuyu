@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { check } from "../src/check.mjs";
 import { run } from "../src/cli.mjs";
 import { PLUGIN_ENV } from "../src/testing/run.mjs";
 import { capture, copyFixture, writeFiles } from "./helpers.mjs";
@@ -48,7 +49,7 @@ function project(files) {
   });
 }
 
-test("fuyu-plugin test builds the plugin, compiles TypeScript tests and runs them against that build", async () => {
+test("fuyu-plugin test builds the plugin, compiles TypeScript tests and runs them against that build, which check leaves out", async () => {
   const dir = project({ "tests/greet.test.ts": GREETS });
   const out = capture(dir);
   const code = await run(["test", "--name", "greets"], out.io);
@@ -58,6 +59,10 @@ test("fuyu-plugin test builds the plugin, compiles TypeScript tests and runs the
   assert.ok(existsSync(join(dir, "build", "test", "package", "dist", "host.js")));
   assert.ok(existsSync(join(dir, "build", "test", "tests", "greet.test.mjs")));
   assert.equal(existsSync(join(dir, "build", "package")), false, "a running fuyu-plugin dev keeps its own build");
+
+  const checked = await check(dir);
+  const fromBuild = [...checked.errors, ...checked.warnings].filter((issue) => /^build[\\/]/.test(issue.file ?? ""));
+  assert.deepEqual(fromBuild, [], "check after npm test does not review the test build as source");
 });
 
 test("a failing test fails the command, pointing at the TypeScript line; files given run alone", async () => {
