@@ -5,7 +5,13 @@ export function cardButtons(root: HTMLElement) {
 }
 
 export function focusFirstButton(root: HTMLElement | null) {
-  if (root) cardButtons(root)[0]?.focus({ preventScroll: true });
+  if (!root) return;
+  document.documentElement.dataset.inputModality = "pointer";
+  cardButtons(root)[0]?.focus({ preventScroll: true });
+}
+
+export function markCardPointer() {
+  document.documentElement.dataset.inputModality = "pointer";
 }
 
 function verticalNeighbour(items: HTMLButtonElement[], from: HTMLButtonElement, down: boolean) {
@@ -28,12 +34,20 @@ function verticalNeighbour(items: HTMLButtonElement[], from: HTMLButtonElement, 
   return best ?? (down ? items[0] : items[items.length - 1]);
 }
 
+const NAV_KEYS = new Set(["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"]);
+
 export function handleCardKeys(event: KeyboardEvent<HTMLElement>, onEscape: () => void) {
   if (event.key === "Escape") {
     event.preventDefault();
     onEscape();
     return;
   }
+  if (event.key === "Tab") {
+    document.documentElement.dataset.inputModality = "keyboard";
+    return;
+  }
+  if (!NAV_KEYS.has(event.key)) return;
+  document.documentElement.dataset.inputModality = "keyboard";
   const items = cardButtons(event.currentTarget);
   const current = event.target instanceof HTMLButtonElement ? items.indexOf(event.target) : -1;
   if (current < 0 || items.length === 0) return;
