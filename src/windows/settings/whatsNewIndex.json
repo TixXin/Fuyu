@@ -75,7 +75,7 @@
     },
     {
       "page": "appearance",
-      "since": "next",
+      "since": "0.3.16-beta.2",
       "zh-CN": {
         "group": "折叠岛屿",
         "title": "边缘拖动调宽"
@@ -87,7 +87,7 @@
     },
     {
       "page": "appearance",
-      "since": "next",
+      "since": "0.3.16-beta.2",
       "zh-CN": {
         "group": "折叠岛屿",
         "title": "拖动时显示宽度"
