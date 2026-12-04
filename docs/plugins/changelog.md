@@ -4,7 +4,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
-## 下一版（未发布）
+## 2.3.0
 
 - AI 跟得上 SDK 的版本：`create-fuyu-plugin` 新项目的 `AGENTS.md` 顶上有一段受管区块（`<!-- BEGIN:fuyu-plugin-agent-rules -->` 到 `END`），只写要点和指向 `node_modules/fuyu-plugin/docs/` 的路径；`fuyu-plugin dev` 启动时、`check` 跑完后发现区块缺失或和装的 SDK 不一样就写回，区块外不动，老项目的 `AGENTS.md` 在末尾追加一段，没有 `AGENTS.md` 的不新建。`CLAUDE.md` 只剩 `@AGENTS.md`，新加只引用它的 `GEMINI.md`。编程接口 `agentRules`、`syncAgentRules`、`agentDocsPath`。见 [命令行](cli.md#agentsmd-里的受管区块)。
 - 报错带编号、修法和文档：`fuyu-plugin` 报的每条错误和告警末尾的编号（如 `[engines]`）有了固定的规则和一页 [报错编号](errors.md)；同一编号第一次出现时下面跟 `fix:`（英文修法）和 `docs:`（那一节的网址），`check --json` 的每条多了 `fix`、`docs`。编程接口 `ISSUE_CODES`、`explainIssue`、`issueDocsUrl`。
