@@ -392,10 +392,10 @@ export function apply(ctx) {
 
 ## 九、界面组件（`fuyu-plugin/ui`，实验）
 
-浮屿把自己的六个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
+浮屿把自己的八个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
 
 ```tsx
-import { Button, EmptyState, ListRow, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
+import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
 
 function Settings({ city, setCity, rain, setRain }) {
   return (
@@ -414,6 +414,8 @@ function Settings({ city, setCity, rain, setRain }) {
 | `ListRow` | `title`、`subtitle`、`icon`、`trailing`（行尾的数字、开关或按钮）、`selected`、`disabled`、`onClick` | 有 `onClick` 时是按钮，Tab 能到、回车和空格能按 |
 | `Switch` | `checked`、`onChange`、`label`、`disabled` | 读屏读作开关；窄页面里长标签会折行 |
 | `TextInput` | `value`、`onChange`、`onSubmit`、`onCompositionStart`、`onCompositionEnd`、`label`、`ariaLabel`、`placeholder`、`type`、`disabled`、`autoFocus` | 标签和输入框关联好，没有可见标签时给 `ariaLabel`；输入法选字时按回车不会触发 `onSubmit`；`onChange` 的第二个参数 `{ composing }` 说还在不在选字，搜索可以等选完再查，`onCompositionEnd` 带选完的文字 |
+| `Select` | `value`、`options`（`{ value, label?, disabled? }`，`label` 是纯文字，不写就显示 `value`）、`onChange(value)`、`label` 或 `ariaLabel`、`size`、`disabled` | 下拉框：系统自己的下拉列表，插槽再小也不会被截掉，跟着岛的深浅色，键盘和读屏照系统的来；有可见标题用 `label`，没有就给 `ariaLabel` |
+| `SegmentedControl` | `value`、`options`（`{ value, label?, icon?, ariaLabel?, disabled? }`，只有图标的段给 `ariaLabel`）、`onChange(value)`、`ariaLabel`（整组的名字）、`size`、`disabled` | 分段选择，放两到五个短选项：方向键、Home、End 换选中的段，跳过停用的、首尾相接；只有选中的那段在 Tab 顺序里；长文字收成省略号 |
 | `EmptyState` | `icon`、`title`、`description`、`action` | 列表为空时放的占位 |
 | `Spinner` | `label`、`size` | 加载中，`label` 给读屏读；系统开了「减少动态效果」时不转 |
 

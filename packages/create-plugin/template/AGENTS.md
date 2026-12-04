@@ -197,11 +197,11 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
   collapsed-bar item.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
-- Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `EmptyState`,
-  `Spinner`; props in its types). They match the island in both themes, but the kit is experimental: using it means
-  adding `"ui/v1"` to `fuyu.experimental`, which `check` asks for, and the market does not take such versions until
-  it is promoted. For a plugin meant for the market, draw the controls yourself for now. Details: the "界面组件"
-  part of `{{docs}}/services-and-slots.md`.
+- Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `Select`,
+  `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes, but the
+  kit is experimental: using it means adding `"ui/v1"` to `fuyu.experimental`, which `check` asks for, and the
+  market does not take such versions until it is promoted. For a plugin meant for the market, draw the controls
+  yourself for now. Details: the "界面组件" part of `{{docs}}/services-and-slots.md`.
 
 ## Settings and data
 
