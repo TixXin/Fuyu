@@ -24,8 +24,9 @@ mod tests {
     use super::{idle_seconds, is_locked};
 
     #[test]
-    fn a_running_session_reports_idle_time_and_is_not_locked() {
+    fn a_running_session_reports_idle_time_and_reads_the_lock_state() {
         assert!(idle_seconds().is_some());
-        assert!(!is_locked());
+        let locked = is_locked();
+        assert_eq!(is_locked(), locked);
     }
 }

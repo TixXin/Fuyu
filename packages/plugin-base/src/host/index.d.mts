@@ -40,6 +40,7 @@ export interface PluginStatus extends AppPluginStatus {
   reason?: string;
   blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
   lastError?: { at: number; text: string };
+  devLog?: { unseenErrors: number; lastErrorAt: number | null };
   usage?: PluginUsage;
   source?: PluginSource;
   displayName?: Record<string, string>;
@@ -200,6 +201,7 @@ export interface Host extends AppHost {
   info(): HostInfo;
   builtins(): { id: string; kind: Exclude<PluginKind, "third-party"> }[];
   fault(plugin: string, error: unknown): boolean;
+  reloadDev(plugin: string): number;
   bisect(off: string[]): BisectAnswer;
   clients(window?: string): ClientEntry[];
   timers(): Record<string, number>;

@@ -37,7 +37,7 @@ const WEEK_ARCHIVES: TodoArchive[] = [
 ];
 const WEEK_TODAY = [focused("w9", "改岛屿", false, 40, "浮屿"), focused("w10", "记账", true, 10, "家务")];
 const calls: string[] = [];
-const tagSpy = (name: string) => (id: string, tags: object) => { calls.push(`${name}:${id}:${JSON.stringify(tags)}`); };
+const tagSpy = (name: string) => (id: string, tags: object) => { calls.push(`${name}:${id}:${JSON.stringify(tags, (_, value) => value === undefined ? null : value)}`); };
 const spy = (name: string) => (...args: unknown[]) => { calls.push([name, ...args.filter((arg) => typeof arg !== "object")].join(":")); };
 
 function props(pageMode: TodoPageMode, extra: Partial<Props> = {}): Props {
@@ -74,6 +74,9 @@ const FRAMES: { id: string; caption: string; props: Props; light?: boolean; tall
   { id: "tags", caption: "优先级和颜色（C72）", props: props("today", { activeTodoId: null, todos: [
     { ...todo("t1", "交报销单"), priority: "high", color: "red" }, { ...todo("t2", "订会议室"), priority: "medium" },
     { ...todo("t3", "看论文"), color: "blue" }, todo("t4", "买菜"),
+  ] }) },
+  { id: "time", caption: "重复的待办定在几点（C201）", props: props("today", { activeTodoId: null, todos: [
+    { ...todo("r1", "09:00 晨会"), recurrence: { kind: "daily" } }, { ...todo("r2", "背单词"), recurrence: { kind: "daily" } },
   ] }) },
   { id: "tags-light", caption: "优先级和颜色：浅色岛", light: true, props: props("upcoming", { scheduledTodos: [
     { id: "s1", title: "牙医复诊", date: "2026-11-12", createdAt: 0, priority: "high", color: "green" },
@@ -239,12 +242,44 @@ try {
   await openMenu(tagRows[0].querySelector<HTMLElement>(".todo-tag-button"));
   check(menuItem("红色")?.hasAttribute("disabled") && menuItem("不设颜色") && menuItem("不设优先级"), "已选的那项不能再点，设了的可以清掉");
   await click(menuItem("不设颜色"));
-  check(calls.includes("tag:t1:{}"), "清掉颜色");
+  check(calls.includes('tag:t1:{"color":null}'), "清掉颜色");
   const scheduled = $$("tags-light", ".scheduled-list__item");
   check(scheduled.map(marks).join("|") === "green,high|yellow,low" && scheduled.every((item) => getComputedStyle(item.querySelector(".todo-tag-button")!).opacity === "1"), "已安排的待办也显示颜色和优先级");
   await openMenu(scheduled[1].querySelector<HTMLElement>(".todo-tag-button"));
   await click(menuItem("紫色"));
   check(calls.includes('tagScheduled:s2:{"color":"purple"}'), "已安排的待办也能改标签");
+
+  const timeRows = $$("time", ".todo-list [data-todo-id]");
+  const timePanel = () => document.querySelector<HTMLElement>(".todo-date-calendar .todo-time-panel");
+  const menuTexts = () => [...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent);
+  check(timeRows[0].textContent?.includes("09:00 晨会"), "行上照常显示标题开头的时间");
+  await openMenu(timeRows[1].querySelector<HTMLElement>(".todo-tag-button"));
+  check(menuTexts().slice(-2).join("|") === "取消重复|定在几点…" && !menuItem("清除时间"), "设了重复、还没定时间：菜单多出「定在几点…」，没有清除时间");
+  await click(menuItem("定在几点…"));
+  await settle(() => Boolean(timePanel()));
+  const panel = timePanel()!;
+  check([...panel.querySelectorAll(".todo-time-panel__chip")].map((chip) => chip.textContent).join("|") === "08:00|09:00|10:00|12:00|14:00|18:00|20:00|21:00", "时间面板列出八个常用时间");
+  const popoverBox = panel.closest<HTMLElement>(".todo-date-calendar")!;
+  check(popoverBox.getAttribute("aria-label") === "定在几点…" && popoverBox.scrollWidth <= popoverBox.clientWidth, "时间面板有名字，内容不溢出");
+  const setButton = panel.querySelector<HTMLElement>(".todo-time-panel__set")!;
+  check(setButton.textContent === "设定" && setButton.scrollWidth <= setButton.clientWidth, "设定按钮文字不被截断");
+  await click([...panel.querySelectorAll<HTMLElement>(".todo-time-panel__chip")].find((chip) => chip.textContent === "09:00") ?? null);
+  check(calls.includes('tag:r2:{"time":"09:00"}') && !timePanel(), "点常用时间写入时间并关掉面板");
+  await openMenu(timeRows[0].querySelector<HTMLElement>(".todo-tag-button"));
+  check(menuTexts().slice(-3).join("|") === "取消重复|改时间（09:00）|清除时间", "已有时间：菜单显示改时间和清除时间");
+  await click(menuItem("改时间（09:00）"));
+  await settle(() => Boolean(timePanel()));
+  const timeInput = timePanel()!.querySelector<HTMLInputElement>("input[type=time]")!;
+  check(timeInput.value === "09:00" && timePanel()!.querySelector('[aria-pressed="true"]')?.textContent === "09:00", "改时间时面板带出当前时间");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(timeInput, "07:45");
+    timeInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(timePanel()!.querySelector<HTMLElement>(".todo-time-panel__set"));
+  check(calls.includes('tag:r1:{"time":"07:45"}') && !timePanel(), "自定义时间按设定写入");
+  await openMenu(timeRows[0].querySelector<HTMLElement>(".todo-tag-button"));
+  await click(menuItem("清除时间"));
+  check(calls.includes('tag:r1:{"time":null}'), "清除时间");
 
   const days = $$("archive", ".todo-island__archive-day");
   check($$("archive", ".todo-island__section-label").map((label) => label.textContent).join("|") === "2026年11月|2026年10月", "归档按月分组，新的在上");

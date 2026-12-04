@@ -11,6 +11,7 @@ function stateText(record) {
 }
 
 function body(record) {
+  if (record.window) return `(${record.window}) ${record.text ?? ""}`;
   if (record.kind === "status") return stateText(record);
   if (record.kind === "reload") return "reloaded the new build";
   if (record.kind === "log" && record.source === "logger" && record.name) return `[${record.name}] ${record.text ?? ""}`;

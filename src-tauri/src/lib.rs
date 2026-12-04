@@ -34,6 +34,7 @@ mod onboarding_window;
 mod pets;
 mod phone_push;
 mod plugin_kernel;
+mod plugin_try_window;
 mod mail;
 #[cfg_attr(target_os = "macos", path = "qq_notifications/macos.rs")]
 mod qq_notifications;
@@ -336,6 +337,7 @@ pub fn run() {
             voice_input;
             timer;
             settings_window;
+            plugin_try_window;
             settings_file;
             side_dock;
             sync;

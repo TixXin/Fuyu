@@ -5,6 +5,7 @@ import { publicKeyOf } from "@fuyu/plugin-market";
 import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
 import { dev } from "./dev.mjs";
+import { DATA_COMMAND } from "./data/command.mjs";
 import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
 import { BuildError, formatIssue } from "./errors.mjs";
 import { icon } from "./icon.mjs";
@@ -19,7 +20,7 @@ import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 

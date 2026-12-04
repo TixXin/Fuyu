@@ -8,7 +8,8 @@ import "./ui/settings.css";
 
 type Draft = Omit<MonitorConfig, "locale">;
 
-type Toggle = "showOnBar" | "barCpu" | "barMemory" | "barCpuTemperature" | "barGpuTemperature" | "backgroundHistory";
+type Toggle =
+  "showOnBar" | "barCpu" | "barMemory" | "barCpuTemperature" | "barGpuTemperature" | "barNetwork" | "backgroundHistory";
 
 function draftOf(config: MonitorConfig): Draft {
   return {
@@ -18,6 +19,7 @@ function draftOf(config: MonitorConfig): Draft {
     barMemory: config.barMemory,
     barCpuTemperature: config.barCpuTemperature,
     barGpuTemperature: config.barGpuTemperature,
+    barNetwork: config.barNetwork,
     backgroundHistory: config.backgroundHistory,
     layout: config.layout,
   };
@@ -88,6 +90,13 @@ export default function apply(ctx: Context) {
         {check("barMemory", copy.barMemory, !draft.showOnBar)}
         {features.cpuTemperature && check("barCpuTemperature", copy.barCpuTemperature, !draft.showOnBar)}
         {features.gpuTemperature && check("barGpuTemperature", copy.barGpuTemperature, !draft.showOnBar)}
+        {features.network &&
+          check(
+            "barNetwork",
+            copy.barNetwork,
+            !draft.showOnBar,
+            state.platform === "windows" && !draft.backgroundHistory ? copy.barNetworkHint : undefined,
+          )}
 
         <label className="fuyu-sysmon-settings__field">
           <span className="fuyu-sysmon-settings__label">{copy.intervalLabel}</span>

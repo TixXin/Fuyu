@@ -202,5 +202,24 @@
   font-style: normal;
 }
 
+.fuyu-sysmon-bar__cell--network {
+  gap: 1px;
+  text-align: left;
+}
+
+.fuyu-sysmon-bar__rate {
+  min-width: 5ch;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.fuyu-sysmon-bar__rate i {
+  margin-right: 1px;
+  font-style: normal;
+}
+
+.fuyu-sysmon-bar__rate--down i { color: var(--sysmon-down); }
+.fuyu-sysmon-bar__rate--up i { color: var(--sysmon-up); }
+
 .fuyu-sysmon-bar__cell--warm b { color: var(--sysmon-warm); }
 .fuyu-sysmon-bar__cell--hot b { color: var(--sysmon-hot); }

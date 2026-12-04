@@ -28,6 +28,7 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架（2.2.0 起） |
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
+| [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
@@ -301,7 +302,36 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--json` | 原样一行一个 JSON，给脚本用 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
-一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈），`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
+
+## data
+
+```bash
+fuyu-plugin data [文件夹] [--reset] [--yes] [--json] [--data-dir <文件夹>]
+```
+
+列出浮屿为这个插件存的东西：
+
+- **数据文件夹** `plugins-v3/data/<插件名>/`（`ctx.dataDir`）：每个文件的大小和修改时间；
+- **设置** 同一个文件夹里的 `config.json`（`ctx.config` 存的），原样打出来；
+- **密钥** 只列名字（`secrets/v1` 存在系统凭据里的条目），从不打值：命令行本来就不读系统凭据，名字来自浮屿家目录里的 `plugin-secrets.json`。
+
+`--json` 出同样的内容（类型 `PluginDataReport`），给脚本用。
+
+`--reset` 只对开发中的插件（`plugins.yml` 里 `source: dev`，`dev` 登记的）可用，先问一句（不在终端里跑时要加 `--yes`）：
+
+1. 浮屿开着时，先在 `plugins.yml` 里把这个插件关掉，等浮屿停下它（最多 5 秒，看开发日志里的 `disabled`）；
+2. 删掉整个数据文件夹，设置也在里面；
+3. 再把插件打开，浮屿用全新的数据重新启动它。
+
+密钥不删：它们在系统凭据里，命令行碰不到。要清就在插件里调 `secrets.remove`，或者卸载插件。浮屿没开着时只删文件夹，不动 `plugins.yml`。
+
+| 选项 | 作用 |
+|---|---|
+| `--reset` | 清掉数据和设置，见上 |
+| `--yes`（`-y`） | `--reset` 不再问 |
+| `--json` | 原样一个 JSON |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
 
 ## 密钥
 

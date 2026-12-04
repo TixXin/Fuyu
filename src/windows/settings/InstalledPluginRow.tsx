@@ -1,5 +1,5 @@
 import { useId, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, AlertCircle, Download, Info, KeyRound, RotateCcw, Settings, ShieldAlert, SlidersHorizontal, Store, Trash2 } from "lucide-react";
+import { Activity, AlertCircle, Download, Info, KeyRound, RotateCcw, ScrollText, Settings, ShieldAlert, SlidersHorizontal, Store, Trash2 } from "lucide-react";
 import type { MarketLocalizedText } from "@fuyu/plugin-services";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import type { SettingsPluginPageText } from "../../i18n/sections/settings/pluginPage";
@@ -14,8 +14,9 @@ import { PluginPlaceTags } from "./PluginPlaceTags";
 import { versionStanding } from "./pluginReach";
 import type { RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
+import "./PluginDevLog.css";
 
-export type RowAction = "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew";
+export type RowAction = "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
@@ -165,6 +166,22 @@ function rowMenu(entry: InstalledEntry, stale: boolean, text: SettingsPluginPage
   return items;
 }
 
+function PluginDevTools({ entry, stale, onAction }: { entry: InstalledEntry; stale: boolean; onAction: (action: RowAction) => void }) {
+  const text = useTranslation().settings.pluginHost.page.devTools;
+  return (
+    <div className="plugin-row__dev" data-dev-tools={entry.id}>
+      <button className="plugin-btn plugin-btn--sm" type="button" data-row-action="devLog" disabled={stale} onClick={() => onAction("devLog")}>
+        <ScrollText size={12} strokeWidth={2.2} aria-hidden="true" />
+        {text.log}
+      </button>
+      <button className="plugin-btn plugin-btn--sm" type="button" data-row-action="devReload" title={text.reloadTitle} disabled={stale || !entry.enabled} onClick={() => onAction("devReload")}>
+        <RotateCcw size={12} strokeWidth={2.2} aria-hidden="true" />
+        {text.reload}
+      </button>
+    </div>
+  );
+}
+
 export function useVersionText(entry: InstalledEntry): { text: string; strong: boolean } | null {
   const versions = useTranslation().settings.pluginHost.page.versions;
   if (!entry.version) return null;
@@ -189,6 +206,8 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
   const { status } = entry;
   const version = useVersionText(entry);
   const origin = useOriginText(entry);
+  const dev = entry.plugin.source === "dev";
+  const unseen = dev && !stale ? entry.plugin.devLog?.unseenErrors ?? 0 : 0;
   const open = (event: MouseEvent<HTMLElement>) => {
     if (!(event.target as Element).closest(INTERACTIVE)) onOpen();
   };
@@ -201,6 +220,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
       <div className="plugin-row__main">
         <div className="plugin-row__line">
           <button className="plugin-row__name" type="button" title={entry.title} onClick={() => onOpen()}>{entry.title}</button>
+          {unseen > 0 ? <span className="plugin-row__dev-dot" role="img" data-dev-unseen={unseen} aria-label={text.devTools.unseen(unseen)} title={text.devTools.unseen(unseen)} /> : null}
           {entry.source === "official" ? <OfficialMark /> : null}
           {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
               {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
@@ -217,6 +237,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
         ) : null}
         {entry.setup ? <PluginSetupNote setup={entry.setup} onOpenSettings={() => onOpen("settings")} /> : null}
         {status.note ? <PluginRowNote note={status.note} onAction={onAction} /> : null}
+        {dev ? <PluginDevTools entry={entry} stale={stale} onAction={onAction} /> : null}
       </div>
       <div className="plugin-row__aside">
         {entry.settings === false ? null : (

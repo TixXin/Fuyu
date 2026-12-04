@@ -54,6 +54,7 @@ src-tauri/src/
 ├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）
 ├── voice_input/             # 语音输入：快捷键、录音（capture.rs）、下载识别组件和模型并核对 SHA-256（download.rs、packs.rs）、经 crates/sherpa-runtime 离线识别（engine.rs）；Mac 上换成 `*_macos.rs`
 ├── timer/                   # 内置插件 timer 的全局快捷键（默认 Ctrl+Alt+K，配置在 plugins.yml），按下时打开岛的计时器页；Mac 上是 hotkey_macos.rs
+├── plugin_try_window/       # 插件市场的试用窗口 plugin-try-<n>（E77.8.5）：命令 open_plugin_try_window（id、theme、title，返回窗口 label）/ close_plugin_try_window，同一时间只留一个，摆在设置窗口上方居中（placement.rs），设置窗口销毁时一起关，关掉时给设置窗口发 plugin-try-window-closed
 ├── settings_window/         # 设置窗口：按需创建与显示（mod.rs）
 ├── app_identity/            # 只在 macOS 上编译：应用菜单栏（menu.rs）、Dock 上的应用名和设置窗口标题，都跟岛的语言（set_tray_language）走；设置窗口开着时应用进 Dock（settings_window/dock_icon.rs），改名用 macos/display_name.rs 的 LaunchServices 私有接口，失败时退回包里按系统语言的名字
 ├── onboarding_window/       # 新手引导：按需创建的透明遮罩，铺满岛所在屏幕的工作区（mod.rs）；跟着真岛发位置、只在卡片上接住鼠标（overlay.rs）；卡片避不开岛时把遮罩提到岛上面（card_layer.rs，Mac 上是空实现 card_layer_unsupported.rs）

@@ -1,0 +1,20 @@
+.plugin-devlog__body { grid-template-rows: auto minmax(0, 1fr); }
+.plugin-devlog__empty { margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.6; }
+.plugin-devlog__list { margin: 0; padding: 8px 10px; list-style: none; max-height: min(52vh, 420px); overflow: auto; border: 1px solid var(--color-white-a08); border-radius: 8px; background: var(--color-white-a04); font-size: 11.5px; line-height: 1.55; }
+.plugin-devlog__line { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; padding: 1px 0; color: var(--text-1); }
+.plugin-devlog__time { color: var(--text-3); }
+.plugin-devlog__tag { min-width: 5ch; color: var(--text-2); }
+.plugin-devlog__text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.plugin-devlog__window { color: var(--text-2); }
+.plugin-devlog__line--error .plugin-devlog__tag, .plugin-devlog__line--error .plugin-devlog__text { color: var(--error-text, #ff9aa9); }
+.plugin-devlog__line--warn .plugin-devlog__tag, .plugin-devlog__line--warn .plugin-devlog__text { color: var(--warning-text, #ffd166); }
+.plugin-devlog__line--debug .plugin-devlog__text { color: var(--text-3); }
+.plugin-devlog__line[data-kind="status"] .plugin-devlog__tag, .plugin-devlog__line[data-kind="reload"] .plugin-devlog__tag { color: var(--info-text, #8ecbff); }
+
+.plugin-row__dev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.plugin-row__dev-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--error-text, #ff9aa9); }
+
+@media (max-width: 520px) {
+  .plugin-devlog__line { grid-template-columns: auto minmax(0, 1fr); }
+  .plugin-devlog__tag { display: none; }
+}

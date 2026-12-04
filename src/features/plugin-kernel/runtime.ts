@@ -43,7 +43,7 @@ function openFromHost(data: unknown) {
 async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
-  const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, HostCallError } = await import("@fuyu/plugin-base/client");
+  const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
   installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
   const localeStore = createLocaleStore(loadLocale());
@@ -85,7 +85,7 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
       close: () => pluginConnection?.close(),
     };
   };
-  const loader = createLoader({ registry, base: PLUGIN_BASE, bridge, connectPlugin, openSettings: openPluginSettings, reportSetup, island: islandControlFor(window, callHost), locale: localeStore });
+  const loader = createLoader({ registry, base: PLUGIN_BASE, bridge, connectPlugin, openSettings: openPluginSettings, reportSetup, island: islandControlFor(window, callHost), locale: localeStore, sendDevLog: (plugin, records) => callHost(DEV_LOG_METHOD, { plugin, records }) });
   if (window === "island") attachIslandHost(callHost);
   const services = createServiceProxy((method, params, options) => connection?.call(method, params, options) ?? Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected")));
   windowServices.attach(services);

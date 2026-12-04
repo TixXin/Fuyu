@@ -130,14 +130,14 @@
 
 ### 先试再装：`try`
 
-不安装，在市场详情里用示例数据点开插件的岛上页面（E77.8.4，隔离的真机验证见 [try-before-install-isolation.md](../../investigations/try-before-install-isolation.md)）。
+不安装，在市场详情里用示例数据点开插件的岛上页面（E77.8.4；单独的试用窗口和对第三方开放是 E77.8.5；隔离的真机验证见 [try-before-install-isolation.md](../../investigations/try-before-install-isolation.md)）。
 
 1. **CI 打包**：`fuyu-plugins` 构建一个版本时，插件有岛上部分和 `shots/sample.ts`，就用 `fuyu-plugin` 的 `tryPackage()` 从同一个提交打出 `index.html`、`try.js`、`try.css`（网页里没有内联脚本、样式和事件处理），作为 Release 附件 `<名字>-<版本>.try-page.html`、`.try.js`、`.try.css`，版本条目记 `try`。打不出来只在报告里记一句，版本照样上架。
-2. **点了才下载**：设置窗口调 `market/v1` 的 `tryPackage({ name, version? })`（只回设置窗口）。内置 updater 只给官方插件下载，按条目核对大小和 SHA-256，存进 `plugins-v3/data/updater/try/<三个哈希合起来的 SHA-256>/`，只留最近 8 份；没有试用包回 `null`。详情的 `try` 说当前版本有没有。
+2. **点了才下载**：设置窗口调 `market/v1` 的 `tryPackage({ name, version? })`（只回设置窗口）。内置 updater 给官方和第三方插件下载（E77.8.5 起；试用包和安装包一样由市场 CI 从审核过的提交打出，条目在签名的索引里），按条目核对大小和 SHA-256，存进 `plugins-v3/data/updater/try/<三个哈希合起来的 SHA-256>/`，只留最近 8 份；没有试用包回 `null`。详情的 `try` 说当前版本有没有。
 3. **协议的试用路由**：`fuyu-plugin` 协议只认 `try/<64 位小写十六进制>/index.html|try.js|try.css`，直接对到上面的缓存目录，不经别的路径规则、不放开 `data/`，链接出去的文件和文件夹都拒。回应头的 CSP：`default-src 'none'`，脚本和样式只许 `'self'` 和这个包自己的路径，图片 `'self' data:`，字体、音频 `data:`，`connect-src 'none'`、`base-uri 'none'`、`form-action 'none'`，最后是 `sandbox allow-scripts`。`'self'` 之外写出包的路径，是因为沙箱里来源是 `null`，WebKit 未必拿 `'self'` 匹配到包自己的文件。
-4. **框架**：详情里的「试用」按钮只在官方插件、当前版本有试用包时出现，点了才下载，用 `<iframe sandbox="allow-scripts">` 打开 `…/try/<id>/index.html#theme=…&locale=…`。父页面只收尺寸消息（`{ fuyuTry: { height } }`），并核对 `event.source` 是那个框架、`event.origin` 是 `"null"`。
+4. **试用窗口和框架**：详情里的「试用」按钮在当前版本有试用包时出现（官方、第三方都有），点了才下载，下好后设置窗口调 `open_plugin_try_window` 打开单独的试用窗口 `plugin-try-<n>`（E77.8.5，契约见 [contracts.md](../contracts.md)「插件市场的试用窗口」），窗口里用 `<iframe sandbox="allow-scripts">` 打开 `…/try/<id>/index.html#theme=…&locale=…`，深浅色在试用窗口里切。窗口的页面只收尺寸消息（`{ fuyuTry: { height } }`），并核对 `event.source` 是那个框架、`event.origin` 是 `"null"`。设置窗口的详情里只显示「已在试用窗口里打开」和关闭按钮；关掉详情或设置窗口，试用窗口跟着关。
 
-**只对官方插件开放**（2026-12-03 定）：Mac 上框架和设置窗口在同一个网页进程里，试用页死循环会卡住整个设置页面（E77.8.3 实测忙等 3 秒卡 3024 ms；Windows 的框架在单独进程，不卡）。试用包来自 `TixXin/fuyu` 受保护的 `main`，和浮屿自己的代码同一来源，所以先接受这个风险：卡住时窗口本身还能关，设置窗口关掉就销毁，重开是新的网页进程。对第三方开放之前要先把试用放进单独的窗口（独立的 webview），见研究文档。
+**对第三方开放**（E77.8.5，2026-12-04）：第一期（2026-12-03）只对官方插件开放，因为 Mac 上框架和设置窗口在同一个网页进程里，试用页死循环会卡住整个设置页面（E77.8.3 实测忙等 3 秒卡 3024 ms；Windows 的框架在单独进程，不卡）。现在试用页放在单独的试用窗口里，它是另一个 webview、另一个网页进程，死循环只卡试用窗口：系统标题栏的关闭按钮照样能关（试用窗口的页面不注册关窗监听），设置窗口照常（Mac 实测见研究文档「风险」的「卡死」）。隔离和 CSP 没变，仍是上面第 3、4 条。
 
 ### 套装：`bundles`
 

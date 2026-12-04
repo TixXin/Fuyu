@@ -222,8 +222,8 @@ export declare function unregisterDevEntry(ymlFile: string, id: string): boolean
 export declare function dev(dir: string, options?: DevOptions): Promise<DevSession>;
 
 export type DevLogRecord =
-  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; text: string }
-  | { at: number; kind: "error"; level: "error"; text: string }
+  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; window?: string; text: string }
+  | { at: number; kind: "error"; level: "error"; source?: "error" | "rejection" | "load"; window?: string; text: string }
   | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
   | { at: number; kind: "reload"; level: "info" };
 
@@ -239,6 +239,26 @@ export declare function followDevLog(
   options?: { pollMs?: number; fromStart?: boolean; keepAlive?: boolean },
 ): { tick: () => void; close: () => void };
 export declare function formatRecord(record: DevLogRecord, options?: { color?: boolean }): string;
+export type PluginDataReport = {
+  id: string;
+  folder: string;
+  exists: boolean;
+  files: { path: string; size: number; modified: number }[];
+  bytes: number;
+  settings: unknown;
+  settingsError: string | null;
+  secrets: string[];
+  entry: { source: string | null; path: string | null; disabled: boolean } | null;
+};
+export declare function pluginDataFolder(dataDir: string, id: string): string;
+export declare function secretsIndexFile(dataDir: string): string;
+export declare function inspectPluginData(dataDir: string, id: string): PluginDataReport;
+export declare function resetPluginData(options: {
+  dataDir: string;
+  id: string;
+  out: { out(text: string): void; show(path: string): string };
+  waitMs?: number;
+}): Promise<PluginDataReport & { running: boolean; stopped: boolean }>;
 export declare function openInspector(
   dataDir: string,
   options?: { debugProcess?: (pid: number) => void; alive?: (pid: number) => boolean },

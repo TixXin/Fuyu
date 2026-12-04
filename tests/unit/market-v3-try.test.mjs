@@ -70,13 +70,13 @@ test("tryPackage refuses a file whose hash is not the index's and leaves nothing
   }
 });
 
-test("only official plugins get a try package, and a version without one answers null", async () => {
+test("third-party plugins get their try package too, and a version without one answers null", async () => {
   const third = tryWorld("fuyu-try-third-", { name: "@someone/clock", publisher: { github: "someone", official: false } });
   try {
     await third.world.market.refresh();
-    assert.equal((await third.world.market.details({ name: "@someone/clock" })).try, false);
-    assert.equal(await third.world.market.tryPackage({ name: "@someone/clock" }), null);
-    assert.equal(third.fetched.length, 0);
+    assert.equal((await third.world.market.details({ name: "@someone/clock" })).try, true);
+    assert.deepEqual(await third.world.market.tryPackage({ name: "@someone/clock" }), { id: tryPackageId(third.entries[0].try), version: "1.0.0" });
+    assert.equal(third.fetched.length, 3);
   } finally {
     third.world.cleanup();
   }

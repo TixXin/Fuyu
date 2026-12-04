@@ -97,10 +97,6 @@
 .market-try { min-width: 0; display: grid; gap: 8px; padding: 10px 12px 12px; background: var(--color-white-a04); border: 1px solid var(--color-white-a06); border-radius: var(--radius-xl); }
 .market-try__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .market-try__title { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
-.market-try__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.market-try__controls .plugin-btn[aria-pressed="true"] { color: var(--text-1); background: var(--color-white-a08); }
-.market-try__frame { display: block; width: 100%; min-height: 120px; border: 0; border-radius: var(--radius-lg); background: transparent; }
-.market-try__note { margin: 0; color: var(--text-3); font-size: 11.5px; line-height: 1.55; }
 
 .market-detail { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: start; gap: 18px; }
 .market-detail__main { min-width: 0; display: grid; gap: 12px; }

@@ -1,5 +1,6 @@
 import { Context, Service } from "cordis";
 import { HostBridge } from "./bridge.mjs";
+import { createDevLog } from "./dev-log.mjs";
 import { APP_CLIENT_SERVICES } from "../app/client.mjs";
 import { PluginLocale } from "./locale-service.mjs";
 import { Slots } from "./slot-service.mjs";
@@ -28,7 +29,8 @@ class PluginServices extends Service {
 }
 
 export function createLoader(options) {
-  const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, onStatus } = options;
+  const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, onStatus, sendDevLog = null } = options;
+  const devLog = sendDevLog ? createDevLog({ base, send: sendDevLog }) : null;
   const appNames = appServices.map((entry) => entry.name);
   const installApp = (ctx) => appServices.map((entry) => ctx.plugin(entry.service, entry.options(options)));
   const root = new Context();
@@ -79,6 +81,7 @@ export function createLoader(options) {
     const url = `${base}/${entry.path}?v=${encodeURIComponent(entry.version)}`;
     report(entry.id, { plugin: entry.plugin, state: "loading" });
     let mounted = null;
+    devLog?.track(entry);
     try {
       await checkFile(url);
       const module = await importModule(url);
@@ -97,6 +100,7 @@ export function createLoader(options) {
       report(entry.id, { plugin: entry.plugin, state: "running" });
     } catch (error) {
       await mounted?.close?.();
+      devLog?.report(entry, { level: "error", source: "load", text: `${entry.path} did not load: ${error?.stack ?? error}` });
       report(entry.id, { plugin: entry.plugin, state: "failed", error: String(error?.message ?? error) });
     }
   }
@@ -108,6 +112,7 @@ export function createLoader(options) {
     onStatus?.(new Map(status));
     await current?.fiber?.dispose();
     await current?.close?.();
+    devLog?.untrack(id);
   }
 
   return {

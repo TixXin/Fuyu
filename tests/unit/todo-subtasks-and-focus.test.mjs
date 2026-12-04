@@ -17,9 +17,9 @@ import {
   TIMED_REMINDER_WINDOW_MS,
   collectDueTimedTodoReminders,
   dispatchTimedTodoReminders,
-  parseLeadingTodoTime,
   scheduledTodoTimeMs,
 } from "../../src/features/todos/useTodoTimedReminders.ts";
+import { parseLeadingTodoTime } from "../../src/features/todos/leadingTime.ts";
 
 const MINUTE = 60_000;
 

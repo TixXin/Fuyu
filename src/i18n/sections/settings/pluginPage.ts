@@ -107,6 +107,19 @@ export type SettingsPluginPageText = {
     settings: string;
     enabled: (name: string) => string;
   };
+  devTools: {
+    log: string;
+    reload: string;
+    reloadTitle: string;
+    unseen: (count: number) => string;
+    title: (name: string) => string;
+    sub: string;
+    empty: string;
+    clear: string;
+    close: string;
+    refresh: string;
+    failed: string;
+  };
   banners: {
     viewDiagnostics: string;
     runtimeDownloading: string;
@@ -413,6 +426,19 @@ export const zhCN: SettingsPluginPageText = {
     settings: "设置",
     enabled: (name) => `启用「${name}」`,
   },
+  devTools: {
+    log: "日志",
+    reload: "重新加载",
+    reloadTitle: "不用重新构建，让浮屿把这个开发中的插件再加载一次",
+    unseen: (count) => `有 ${count} 条没看过的错误`,
+    title: (name) => `「${name}」的开发日志`,
+    sub: "插件进程和各窗口里打的日志、报错和状态，最近 200 条",
+    empty: "还没有日志。插件打 console.log 或报错后会出现在这里。",
+    clear: "清空",
+    close: "关闭",
+    refresh: "刷新",
+    failed: "读不到开发日志",
+  },
   banners: {
     viewDiagnostics: "查看运行诊断",
     runtimeDownloading: "正在准备插件运行环境",
@@ -718,6 +744,19 @@ export const en: SettingsPluginPageText = {
     remove: "Remove from Fuyu…",
     settings: "Settings",
     enabled: (name) => `Enable ${name}`,
+  },
+  devTools: {
+    log: "Log",
+    reload: "Reload",
+    reloadTitle: "Load this development plugin again without rebuilding it",
+    unseen: (count) => (count === 1 ? "1 error you haven't seen" : `${count} errors you haven't seen`),
+    title: (name) => `Development log of ${name}`,
+    sub: "Logs, errors and states from the plugin process and its windows, the latest 200",
+    empty: "No log yet. Lines show up here once the plugin calls console.log or hits an error.",
+    clear: "Clear",
+    close: "Close",
+    refresh: "Refresh",
+    failed: "Couldn't read the development log",
   },
   banners: {
     viewDiagnostics: "View diagnostics",

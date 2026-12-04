@@ -6,6 +6,7 @@ import { windowServices } from "../../features/plugin-kernel/services";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import type { AccessReader } from "./PluginAccessRecord";
 import { normalizeAccess } from "./pluginAccess";
+import { devToolsOver, type DevPluginTools } from "./pluginDevLog.ts";
 import { publishPluginStatuses } from "./pluginSetupStore";
 
 export type PluginKind = "essential" | "builtin" | "third-party";
@@ -39,6 +40,7 @@ export interface PluginStatus {
   reason?: string;
   blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" } | { by: "requires"; missing: RequiredPlugin[] };
   lastError?: { at: number; text: string };
+  devLog?: { unseenErrors: number; lastErrorAt: number | null };
   tier?: "restricted";
   activatedBy?: string;
   usage?: PluginUsage;
@@ -83,6 +85,7 @@ export interface PluginHostView {
   safeMode: HostSafeMode | null;
   bisect?: (off: readonly string[]) => Promise<{ off: string[]; unknown: string[] }>;
   access?: AccessReader;
+  devTools?: DevPluginTools;
 }
 
 async function target() {
@@ -160,7 +163,8 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
         }
       : undefined;
     const readAccess: AccessReader | undefined = attached ? async (plugin) => normalizeAccess(plugin, await connection.call!("access", { plugin })) : undefined;
-    setView((current) => ({ ...current, bisect: runBisect, access: readAccess }));
+    const devTools = attached ? devToolsOver((method, params) => connection.call!(method, params)) : undefined;
+    setView((current) => ({ ...current, bisect: runBisect, access: readAccess, devTools }));
     return () => {
       detach?.();
       connection.close();

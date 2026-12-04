@@ -14,6 +14,7 @@ import { BAR, BAR_OPEN, ON_BAR, checkBarUsage } from "./pluginPageBar";
 import { checkRoster } from "./pluginPageRoster";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
+import { checkDevTools, devStages } from "./pluginPageDevLog";
 import type { PluginDetailRequest } from "../../src/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../src/windows/settings/PluginsSettingsPage");
@@ -66,6 +67,7 @@ const STAGES: Stage[] = [
   { key: "bar", title: "收起条占用 / Bar usage", view: open(ON_BAR), bar: BAR },
   { key: "bar-open", title: "岛展开着 / Island open", view: open(ON_BAR), bar: BAR_OPEN },
   { key: "narrow-bar", title: "窄窗口 / Narrow", view: open(ON_BAR), bar: BAR, narrow: true },
+  ...devStages(open),
 ];
 
 const opened: string[] = [];
@@ -381,6 +383,7 @@ try {
   await act(async () => { await windowServices.get(marketV1).setManualAllowed({ allowed: market.manualAllowed }); });
   await settle();
 
+  await checkDevTools({ check, click, settle, row, showView, open });
   await checkRoster({ check, click, settle, within, text: t.banners.roster });
   await checkBarUsage({ check, click, press, settle, within, all, dialog, opened, text: t.bar, plain: STAGES.filter((item) => !item.bar).map((item) => item.key) });
 

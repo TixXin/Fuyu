@@ -89,14 +89,19 @@ export class Scheduler {
       config.barCpu ||
       config.barMemory ||
       (config.barCpuTemperature && this.features.cpuTemperature) ||
-      (config.barGpuTemperature && this.features.gpuTemperature)
+      (config.barGpuTemperature && this.features.gpuTemperature) ||
+      this.barNetwork(config)
     );
   }
 
+  private barNetwork(config = this.config): boolean {
+    return config.showOnBar && config.barNetwork && this.features.network;
+  }
+
   setConfig(config: MonitorConfig): void {
-    const hadExtras = this.backgroundExtras();
+    const keptNetwork = this.keepsNetwork();
     this.config = config;
-    if (hadExtras && !this.backgroundExtras() && !this.pageOpen) this.forgetNetwork();
+    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
     this.sync();
   }
 
@@ -147,6 +152,10 @@ export class Scheduler {
 
   private backgroundExtras(): boolean {
     return this.config.backgroundHistory || this.source.cheapBackground;
+  }
+
+  private keepsNetwork(): boolean {
+    return this.backgroundExtras() || this.barNetwork();
   }
 
   private due(key: Cadence, now: number, every: number): boolean {
@@ -202,8 +211,9 @@ export class Scheduler {
     } else {
       const barCpuTemperature = plan.bar && config.barCpuTemperature && features.cpuTemperature;
       const barGpuTemperature = plan.bar && config.barGpuTemperature && features.gpuTemperature;
+      const barNetwork = plan.bar && this.barNetwork();
       const extras = plan.background && this.backgroundExtras();
-      if (extras && features.network) read("network", () => source.network(now));
+      if (features.network && (extras || barNetwork)) read("network", () => source.network(now));
       if (barCpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature());
       if (features.gpu && (extras || barGpuTemperature) && this.due("gpu", now, GPU_INTERVAL_MS)) {
         this.last.gpu = now;
@@ -258,7 +268,7 @@ export class Scheduler {
   private pageClosed(): void {
     this.source.resetPrograms();
     this.readings = this.freshReadings();
-    if (!this.backgroundExtras()) this.forgetNetwork();
+    if (!this.keepsNetwork()) this.forgetNetwork();
   }
 
   private forgetNetwork(): void {

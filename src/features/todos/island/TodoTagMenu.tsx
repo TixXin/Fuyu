@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { CalendarClock, Flag, Repeat } from "lucide-react";
+import { CalendarClock, Clock, Flag, Repeat } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
 import { getLocalDateString } from "../../../utils/date";
 import { placeCalendar } from "../datePicker";
+import { parseLeadingTodoTime } from "../leadingTime";
 import { TODO_RECURRENCE_KINDS } from "../recurrence";
 import { TODO_COLORS, TODO_PRIORITIES, type TodoTags } from "../tags";
 import { TodoDateCalendar } from "../TodoDateCalendar";
+import { TodoTimePanel } from "./TodoTimePanel";
 import type { TodoColor, TodoPriority, TodoRecurrence } from "../types";
 import "./TodoTags.css";
 
@@ -18,6 +20,8 @@ type Tagged = {
   recurrence?: TodoRecurrence;
   deadline?: string;
 };
+
+type Popover = "date" | "time";
 
 type Place = { left: number; top: number; ink: string; fill: string };
 
@@ -40,15 +44,16 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
   const text = t.todoIsland.tags;
   const anchorRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [popover, setPopover] = useState<Popover | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const effectiveToday = today ?? getLocalDateString();
   const tagged = Boolean(todo.priority || todo.color || todo.recurrence);
+  const leading = parseLeadingTodoTime(todo.title);
 
   useLayoutEffect(() => {
     const anchorEl = anchorRef.current;
-    const popover = popoverRef.current;
-    if (!calendarOpen || !anchorEl || !popover) return;
+    const popoverEl = popoverRef.current;
+    if (!popover || !anchorEl || !popoverEl) return;
     const anchor = anchorEl.getBoundingClientRect();
     const island = anchorEl.closest(".island")?.getBoundingClientRect();
     const bounds = {
@@ -59,16 +64,16 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
     };
     const style = getComputedStyle(anchorEl);
     setPlace({
-      ...placeCalendar(anchor, { width: popover.offsetWidth, height: popover.offsetHeight }, bounds),
+      ...placeCalendar(anchor, { width: popoverEl.offsetWidth, height: popoverEl.offsetHeight }, bounds),
       ink: style.getPropertyValue("--island-ink-rgb").trim() || "241, 240, 246",
       fill: style.getPropertyValue("--island-background-color").trim() || "#000",
     });
-  }, [calendarOpen]);
+  }, [popover]);
 
   useEffect(() => {
-    if (!calendarOpen) return;
+    if (!popover) return;
     const close = () => {
-      setCalendarOpen(false);
+      setPopover(null);
       setPlace(null);
     };
     const outside = (event: Event) => {
@@ -92,14 +97,19 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", close);
     };
-  }, [calendarOpen]);
+  }, [popover]);
+
+  const closePopover = () => {
+    setPopover(null);
+    setPlace(null);
+  };
 
   const items: RowMenuItem[] = [
     {
       key: "deadline:pick",
       label: todo.deadline ? text.changeDeadline(todo.deadline.slice(5)) : text.deadline,
       icon: <CalendarClock {...REPEAT} />,
-      onSelect: () => setCalendarOpen(true),
+      onSelect: () => setPopover("date"),
     },
     ...(todo.deadline ? [{ key: "deadline:none", label: text.clearDeadline, onSelect: () => onTag({ deadline: undefined }) }] : []),
     ...TODO_PRIORITIES.map((priority) => ({
@@ -126,6 +136,15 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       onSelect: () => onTag({ recurrence: { kind } }),
     })),
     ...(todo.recurrence ? [{ key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) }] : []),
+    ...(todo.recurrence || leading
+      ? [{
+        key: "time:pick",
+        label: leading ? text.changeTime(leading.timeKey) : text.time,
+        icon: <Clock {...REPEAT} />,
+        onSelect: () => setPopover("time"),
+      }]
+      : []),
+    ...(leading ? [{ key: "time:none", label: text.clearTime, onSelect: () => onTag({ time: undefined }) }] : []),
   ];
 
   const selectedDate = todo.deadline && todo.deadline >= effectiveToday ? todo.deadline : effectiveToday;
@@ -135,25 +154,35 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       <RowMenu label={text.menu(todo.title)} items={items} triggerRef={anchorRef} buttonClassName={`todo-tag-button${tagged ? " todo-tag-button--set" : ""}`}>
         {tagged ? <TodoTagMarks todo={todo} /> : <Flag {...FLAG} className="todo-tag-flag" />}
       </RowMenu>
-      {calendarOpen && createPortal(
+      {popover && createPortal(
         <div
           ref={popoverRef}
           className="todo-date-calendar"
           role="dialog"
-          aria-label={text.deadline}
+          aria-label={popover === "time" ? text.time : text.deadline}
           style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, "--todo-cal-ink": place?.ink, "--todo-cal-fill": place?.fill } as CSSProperties}
           onClick={(event) => event.stopPropagation()}
         >
-          <TodoDateCalendar
-            selected={selectedDate}
-            today={effectiveToday}
-            labels={{ today: t.todoIsland.today, tomorrow: t.todoIsland.tomorrow }}
-            onPick={(date) => {
-              onTag({ deadline: date });
-              setCalendarOpen(false);
-              setPlace(null);
-            }}
-          />
+          {popover === "time" ? (
+            <TodoTimePanel
+              value={leading?.timeKey}
+              labels={{ custom: text.customTime, set: text.setTime }}
+              onPick={(time) => {
+                onTag({ time });
+                closePopover();
+              }}
+            />
+          ) : (
+            <TodoDateCalendar
+              selected={selectedDate}
+              today={effectiveToday}
+              labels={{ today: t.todoIsland.today, tomorrow: t.todoIsland.tomorrow }}
+              onPick={(date) => {
+                onTag({ deadline: date });
+                closePopover();
+              }}
+            />
+          )}
         </div>,
         anchorRef.current?.closest(".stage") ?? document.body,
       )}

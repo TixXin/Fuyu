@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { currentPlugin } from "./access.mjs";
 import { blame } from "./blame.mjs";
@@ -8,6 +8,11 @@ export const DEV_LOG_HOST = "host.json";
 export const DEV_LOG_LIMIT = 1024 * 1024;
 const CONSOLE = { log: "info", info: "info", debug: "debug", trace: "debug", warn: "warn", error: "error" };
 const LEVELS = new Set(["error", "warn", "info", "debug"]);
+const WINDOW_SOURCES = new Set(["console", "error", "rejection", "load"]);
+const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
+export const WINDOW_TEXT_LIMIT = 8000;
+export const WINDOW_BATCH_LIMIT = 200;
+export const RECENT_LINES = 200;
 
 export function devLogFile(dataDir, id) {
   return join(dataDir, DEV_LOG_DIR, `${encodeURIComponent(id)}.jsonl`);
@@ -56,6 +61,7 @@ export class DevLog {
     this.states = new Map();
     this.seen = new WeakSet();
     this.faults = new Map();
+    this.unseen = new Map();
     this.hostWritten = false;
   }
 
@@ -79,7 +85,8 @@ export class DevLog {
       mkdirSync(this.folder, { recursive: true });
       this.writeHost();
       const file = devLogFile(this.dir, id);
-      const line = `${JSON.stringify({ at: Date.now(), ...record })}\n`;
+      const at = Date.now();
+      const line = `${JSON.stringify({ at, ...record })}\n`;
       let size = this.sizes.get(file);
       if (size === undefined) {
         try {
@@ -94,10 +101,50 @@ export class DevLog {
       }
       appendFileSync(file, line);
       this.sizes.set(file, size + Buffer.byteLength(line));
+      if (record.level === "error") {
+        const seen = this.unseen.get(id);
+        this.unseen.set(id, { count: (seen?.count ?? 0) + 1, lastAt: at });
+      }
       return true;
     } catch {
       return false;
     }
+  }
+
+  statusOf(id) {
+    if (!this.isDev(id)) return null;
+    const unseen = this.unseen.get(id);
+    return { devLog: { unseenErrors: unseen?.count ?? 0, lastErrorAt: unseen?.lastAt ?? null } };
+  }
+
+  recent(id, lines = RECENT_LINES) {
+    if (!this.isDev(id)) return null;
+    const file = devLogFile(this.dir, id);
+    const records = [`${file}.old`, file].flatMap((path) => {
+      if (!existsSync(path)) return [];
+      return readFileSync(path, "utf8")
+        .split("\n")
+        .flatMap((text) => {
+          try {
+            return text.trim() ? [JSON.parse(text)] : [];
+          } catch {
+            return [];
+          }
+        });
+    });
+    const limit = Number.isInteger(lines) && lines > 0 ? Math.min(lines, 2000) : RECENT_LINES;
+    this.unseen.delete(id);
+    return { file, records: records.slice(-limit) };
+  }
+
+  clear(id) {
+    if (!this.isDev(id)) return false;
+    const file = devLogFile(this.dir, id);
+    rmSync(file, { force: true });
+    rmSync(`${file}.old`, { force: true });
+    this.sizes.delete(file);
+    this.unseen.delete(id);
+    return true;
   }
 
   writeHost() {
@@ -115,6 +162,19 @@ export class DevLog {
     if (!plugin || (entry.type === "error" && this.faults.get(plugin) === entry.text)) return;
     const level = LEVELS.has(entry.type) ? entry.type : "info";
     this.write(plugin, { kind: "log", level, source: "logger", name: entry.name, text: entry.text });
+  }
+
+  windowRecords(plugin, window, records) {
+    if (typeof plugin !== "string" || !Array.isArray(records) || !this.isDev(plugin)) return 0;
+    const where = typeof window === "string" && WINDOW_NAME.test(window) ? window : "window";
+    let written = 0;
+    for (const record of records.slice(0, WINDOW_BATCH_LIMIT)) {
+      const source = WINDOW_SOURCES.has(record?.source) ? record.source : "console";
+      const level = source === "console" ? (LEVELS.has(record?.level) ? record.level : "info") : "error";
+      const text = typeof record?.text === "string" ? record.text.slice(0, WINDOW_TEXT_LIMIT) : "";
+      if (this.write(plugin, { kind: source === "console" ? "log" : "error", level, source, window: where, text })) written += 1;
+    }
+    return written;
   }
 
   fault(plugin, error) {
