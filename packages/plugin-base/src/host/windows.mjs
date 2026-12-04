@@ -48,6 +48,17 @@ function applyGuardrails(desired, rules) {
   };
 }
 
+function followUser(record, event) {
+  if (event.type === "moved" && Number.isFinite(event.x) && Number.isFinite(event.y)) {
+    record.desired.x = record.state.x = event.x;
+    record.desired.y = record.state.y = event.y;
+  }
+  if (event.type === "resized" && event.width > 0 && event.height > 0) {
+    record.desired.width = record.state.width = event.width;
+    record.desired.height = record.state.height = event.height;
+  }
+}
+
 export class PluginWindows {
   constructor({ dir, services, usage = null }) {
     this.file = join(dir, WINDOW_RULES_FILE);
@@ -280,15 +291,15 @@ export class PluginWindows {
     const owner = params?.pluginId;
     const windowId = params?.windowId;
     if (typeof owner !== "string" || typeof windowId !== "string") return;
-    if (params.type === "closed") {
-      const bucket = this.windows.get(owner);
-      const record = bucket?.get(windowId);
-      if (record) {
-        bucket.delete(windowId);
-        if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
-        void record.stopEffect?.();
-        this.emitChanged();
-      }
+    const bucket = this.windows.get(owner);
+    const record = bucket?.get(windowId);
+    if (record && params.type === "closed") {
+      bucket.delete(windowId);
+      if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
+      void record.stopEffect?.();
+      this.emitChanged();
+    } else if (record) {
+      followUser(record, params);
     }
     const hooks = this.listeners.get(owner);
     if (!hooks) return;

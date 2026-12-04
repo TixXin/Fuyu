@@ -220,6 +220,16 @@ test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforce
     ),
   );
 
+  rpc.emitWindowEvent({ pluginId: "hud", windowId: "overlay-1", label: "plugin-window-1", type: "moved", x: 360, y: 300 });
+  rpc.emitWindowEvent({ pluginId: "hud", windowId: "overlay-1", label: "plugin-window-1", type: "resized", width: 420, height: 310 });
+  const dragged = globalThis.hudWindows.list()[0];
+  assert.deepEqual([dragged.x, dragged.y, dragged.width, dragged.height], [360, 300, 420, 310], "list() reports where the user dragged and sized the window");
+  assert.deepEqual(globalThis.hudEvents.map((event) => event.type), ["moved", "resized"]);
+  globalThis.hudEvents.length = 0;
+  await globalThis.hudWindows.update("overlay-1", { title: "HUD one" });
+  const retitled = globalThis.hudWindows.list()[0];
+  assert.deepEqual([retitled.x, retitled.y, retitled.width, retitled.height], [360, 300, 420, 310], "a later update does not put the window back where the plugin first asked");
+
   const updatedRules = await winService.setRules({
     id: "hud",
     disallowAlwaysOnTop: true,
