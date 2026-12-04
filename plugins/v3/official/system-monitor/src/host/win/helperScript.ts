@@ -107,7 +107,7 @@ export const HELPER_SCRIPT = [
   "}",
   "",
   "function Read-Icons([string]$Encoded) {",
-  "    $names = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Encoded)) | ConvertFrom-Json)",
+  "    $names = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Encoded)) | ConvertFrom-Json | ForEach-Object { $_ })",
   "    $icons = @{}",
   "    foreach ($item in $names) {",
   "        $name = [string]$item",

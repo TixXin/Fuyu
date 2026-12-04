@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   panelWidth: DEFAULT_PANEL_WIDTH,
   pageSizes: {},
   collapsedWidthExtra: 0,
+  collapsedEdgeResize: "alt",
+  collapsedResizeBadge: true,
   dragGrid: true,
   ...DEFAULT_AGENT_SETTINGS,
   taskTextColor: DEFAULT_TASK_TEXT_COLOR,

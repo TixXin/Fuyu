@@ -1,3 +1,5 @@
+import type { CollapsedEdgeResize } from "./types";
+
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
 export const MESSAGE_NOTICES = ["line", "banner", "panel"] as const;
@@ -58,3 +60,5 @@ export const DEFAULT_TASK_TEXT_COLOR = "#ffffff";
 export function oneOf<T>(allowed: readonly T[], value: unknown, fallback: T): T {
   return (allowed as readonly unknown[]).includes(value) ? (value as T) : fallback;
 }
+
+export const COLLAPSED_EDGE_RESIZES = ["alt", "hold", "hover", "off"] as const satisfies readonly CollapsedEdgeResize[];

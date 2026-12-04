@@ -8,7 +8,7 @@ import {
   MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX,
 } from "./settingsLimits.ts";
 import { hasThemeSets, THEME_COLOR_KEYS, THEME_COLORS, THEME_MODES, themeSetsFromSingleColors } from "../theme/themeMode.ts";
-import { oneOf } from "./settingsLimits.ts";
+import { COLLAPSED_EDGE_RESIZES, oneOf } from "./settingsLimits.ts";
 import { ISLAND_MOTIONS } from "../theme/islandMotion.ts";
 import { ISLAND_HOVERS } from "../theme/islandHover.ts";
 import { ISLAND_BOUNCES } from "../theme/islandBounce.ts";
@@ -101,6 +101,8 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     collapsedWidthExtra: typeof settings?.collapsedWidthExtra === "number" && Number.isFinite(settings.collapsedWidthExtra)
       ? clamp(Math.round(settings.collapsedWidthExtra), MIN_COLLAPSED_WIDTH_EXTRA, MAX_COLLAPSED_WIDTH_EXTRA)
       : DEFAULT_SETTINGS.collapsedWidthExtra,
+    collapsedEdgeResize: oneOf(COLLAPSED_EDGE_RESIZES, settings?.collapsedEdgeResize, DEFAULT_SETTINGS.collapsedEdgeResize),
+    collapsedResizeBadge: typeof settings?.collapsedResizeBadge === "boolean" ? settings.collapsedResizeBadge : DEFAULT_SETTINGS.collapsedResizeBadge,
     dragGrid: typeof settings?.dragGrid === "boolean" ? settings.dragGrid : DEFAULT_SETTINGS.dragGrid,
     taskTextColor,
     pulseColor: getColorSetting(

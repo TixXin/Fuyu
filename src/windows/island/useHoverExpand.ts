@@ -4,7 +4,7 @@ import { listenIslandHover } from "./api";
 import type { IslandMode } from "./types";
 
 const RELEASE_GRACE_MS = 1000;
-const OWN_ACTION_SELECTOR = ".island__collapsed button:not(.island__open-button):hover, .island:hover .island-taskbar-handle--armed";
+const OWN_ACTION_SELECTOR = ".island__collapsed button:not(.island__open-button):hover, .island:hover .island-taskbar-handle--armed, .island-resize--bar.glow-l, .island-resize--bar.glow-r";
 
 type HoverExpandOptions = {
   expandOnHover: boolean;

@@ -74,6 +74,30 @@
       }
     },
     {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "边缘拖动调宽"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Drag edges to resize"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "拖动时显示宽度"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Show width while dragging"
+      }
+    },
+    {
       "page": "islandLayout",
       "since": "0.3.14-beta.3",
       "zh-CN": {

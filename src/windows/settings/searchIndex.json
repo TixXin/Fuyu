@@ -886,6 +886,46 @@
     {
       "page": "appearance",
       "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "边缘拖动调宽",
+        "description": "折叠岛屿左右边缘的提示线什么时候出现。按住 Alt：按住 Alt 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键折叠岛屿选「调整大小」来调。",
+        "options": [
+          "按住 Alt",
+          "长按",
+          "悬停",
+          "关闭"
+        ]
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Drag edges to resize",
+        "description": "When the line on the collapsed island's left and right edges shows up. Hold Alt: only while you hold Alt and point at an edge. Long press: press and hold still on an edge, then drag. Hover: as soon as you point at an edge. Off: never, and the edges can't be dragged. You can still set the width with the slider above, or right-click the collapsed island and choose Resize.",
+        "options": [
+          "Hold Alt",
+          "Long press",
+          "Hover",
+          "Off"
+        ]
+      },
+      "since": "0.3.16-beta.2"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "拖动时显示宽度",
+        "description": "拖折叠岛屿的边缘时，在下方显示「折叠宽度 +N」和档位名。"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Show width while dragging",
+        "description": "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges."
+      },
+      "since": "0.3.16-beta.2"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
         "group": "展开面板",
         "title": "展开面板大小"
       },

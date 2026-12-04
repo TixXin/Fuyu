@@ -330,6 +330,14 @@ fn apply_macos() -> BTreeMap<String, Vec<String>> {
 }
 
 #[cfg(windows)]
+pub(crate) fn coexist_refresh() {
+    let window = lock_state().window;
+    if let Some(window) = window {
+        let _ = message_window::post_message(HWND(window as *mut _), REFRESH_MESSAGE);
+    }
+}
+
+#[cfg(windows)]
 fn apply_platform(wanted: Vec<Binding>) -> BTreeMap<String, Vec<String>> {
     let (tx, rx) = mpsc::sync_channel(1);
     let need_start = {

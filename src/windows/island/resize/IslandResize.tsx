@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "../../../i18n";
 import { startIslandResize } from "../api";
-import type { PanelPageSize } from "../../../lib/settings/types";
+import type { CollapsedEdgeResize, PanelPageSize } from "../../../lib/settings/types";
 import { beginResizeDrag, endResizeDrag, getResizeState, setResizeEditing, useResizeState, type ResizeLabel, type ResizeSpec } from "./session.ts";
 import type { IslandResizeModel } from "./useIslandResize";
 import { useHandleCapture, type ResizeHandle } from "./useHandleCapture";
 import { useResizeEditing } from "./useResizeEditing";
 import { useResizeZones } from "./useResizeZones";
+import { useAltHeld } from "./useAltHeld";
+import { useEdgeHold } from "./useEdgeHold";
 import "./IslandResize.css";
 
 type IslandResizeProps = {
   model: IslandResizeModel;
   expanded: boolean;
   enabled: boolean;
+  barEdges?: CollapsedEdgeResize;
+  barBadge?: boolean;
   size: PanelPageSize;
   extra: number;
   barWidth?: (value: number) => number;
@@ -42,13 +46,15 @@ function px(value: number) {
   return `calc(${value}px * var(--island-scale, 1))`;
 }
 
-export function IslandResize({ model, expanded, enabled, size, extra, barWidth }: IslandResizeProps) {
+export function IslandResize({ model, expanded, enabled, barEdges = "hover", barBadge = true, size, extra, barWidth }: IslandResizeProps) {
   const t = useTranslation();
   const text = t.island.resize;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const chipsRef = useRef<HTMLDivElement | null>(null);
   const { drag, label, flash } = useResizeState();
-  const { armed, near } = useResizeZones(rootRef, expanded, enabled && !drag);
+  const altHeld = useAltHeld(enabled && !expanded && barEdges === "alt");
+  const barShown = barEdges === "hover" || altHeld;
+  const { armed, near } = useResizeZones(rootRef, expanded, enabled && !drag && (expanded || barShown));
   const editing = useResizeEditing(rootRef, chipsRef, model, expanded, enabled);
   const [linger, setLinger] = useState(false);
   const wasDragging = useRef(false);
@@ -83,6 +89,7 @@ export function IslandResize({ model, expanded, enabled, size, extra, barWidth }
     };
     window.addEventListener("pointerup", release, { once: true });
   };
+  useEdgeHold(rootRef, enabled && !expanded && !editing && barEdges === "hold", (widthSign) => start(spec("edge", widthSign, false, true))());
   const handles = new Map<string, ResizeHandle>();
   const handle = (name: string, next: ResizeSpec, reset?: () => void) => {
     handles.set(name, { start: start(next), reset });
@@ -95,7 +102,7 @@ export function IslandResize({ model, expanded, enabled, size, extra, barWidth }
   };
   const sizeText = expanded ? `${size.width} × ${size.height}` : barWidth ? text.notchWing(extra) : text.collapsedWidth(`${extra > 0 ? "+" : ""}${extra}`);
   const detentText = labelText(label);
-  const showBadge = drag !== null || editing || linger;
+  const showBadge = editing || ((drag !== null || linger) && (expanded || barBadge));
   const widthAxis = drag !== null && drag.widthSign !== 0;
   const ticks = drag && !drag.preset && widthAxis ? (expanded ? model.widths : model.collapsedSteps) : [];
   const heightTicks = drag && !drag.preset && drag.height && expanded ? model.heights : [];
@@ -126,7 +133,7 @@ export function IslandResize({ model, expanded, enabled, size, extra, barWidth }
           <span className={`island-resize__knob island-resize__knob--r${drag?.kind === "knob" && drag.widthSign === 1 ? " is-active" : ""}`} {...handle("knob-r", spec("knob", 1, true, true), resetPanel)} />
         </>
       )}
-      {!editing && !expanded && (
+      {!editing && !expanded && (barShown || drag !== null) && (
         <>
           <span className={`island-resize__edge island-resize__edge--l${armed === "l" ? " is-armed" : ""}`} {...handle("bar-edge-l", spec("edge", -1, false, true))} />
           <span className={`island-resize__edge island-resize__edge--r${armed === "r" ? " is-armed" : ""}`} {...handle("bar-edge-r", spec("edge", 1, false, true))} />

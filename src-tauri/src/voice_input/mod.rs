@@ -33,6 +33,11 @@ pub(crate) fn is_enabled() -> bool {
     crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID)
 }
 
+#[cfg(windows)]
+pub(crate) fn coexist_refresh() {
+    hotkey::refresh_later();
+}
+
 fn on_hotkey() {
     if !is_enabled() {
         return;

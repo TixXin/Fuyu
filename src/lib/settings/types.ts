@@ -15,6 +15,7 @@ export type JellyfishStyle = "vector" | "flat" | "sticker" | "mono" | "neon" | "
 export type AppearanceMode = "classic" | "liquidGlass";
 export type IslandFont = "system" | "pixel" | "rounded" | "serif" | "mono" | "custom";
 export type IslandCornerShape = "squircle" | "round";
+export type CollapsedEdgeResize = "alt" | "hold" | "hover" | "off";
 export type ThemeMode = "dark" | "light" | "system";
 export type AccentMode = "default" | "windows" | "pick";
 export type IslandMonitor = "primary" | "cursor" | "foreground";
@@ -89,6 +90,8 @@ export type IslandSettings = CalendarSettingValues &
   panelWidth: number;
   pageSizes: Record<string, PanelPageSize>;
   collapsedWidthExtra: number;
+  collapsedEdgeResize: CollapsedEdgeResize;
+  collapsedResizeBadge: boolean;
   dragGrid: boolean;
   taskTextColor: string;
   pulseColor: string;
