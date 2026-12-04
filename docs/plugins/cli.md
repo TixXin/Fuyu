@@ -19,8 +19,8 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`pack [文件夹]`](#pack) | 先构建，再打成 `build/<作用域>-<名字>-<版本>.fuyu` |
 | [`check [文件夹]`](#check) | 不运行插件的静态检查：清单、试构建、审核分析器的扫描 |
 | [`icon [文件夹]`](#icon) | 按官方插件的样式写出图标 `assets/icon.svg`：主色浅底的圆角方块加同色线条图标 |
-| [`shots [文件夹]`](#shots) | 用示例数据把岛上页面和收起条渲染出来截图，并合成封面 |
-| [`preview [文件夹]`](#preview) | 不装浮屿就能点开插件的岛上页面和收起条（用示例数据，2.2.0 起），再画出市场卡片和详情页 |
+| [`shots [文件夹]`](#shots) | 用示例数据把岛上页面和收起条渲染出来截图，并合成封面；`--matrix` 把深浅、中英、宽窄 8 种组合各截一张 |
+| [`preview [文件夹]`](#preview) | 不装浮屿就能点开插件的岛上页面、收起条、提醒和设置分节（用示例数据，2.2.0 起），能切深浅、中英、宽窄，再画出市场卡片和详情页 |
 | [`review <旧> <新>`](#review) | 和市场一样比较两个版本，给出绿 / 黄 / 红三档 |
 | [`keygen`](#keygen) | 生成作者签名密钥（只做一次），打印要登记给市场的公钥 |
 | [`sign [文件夹]`](#sign) | 给提交号签名，输出市场提交要的内容 |
@@ -185,6 +185,7 @@ lucide 的图形数据随命令行一起带（`packages/plugin-cli/src/icon/luci
 
 ```bash
 fuyu-plugin shots [文件夹] [--out <文件夹>] [--sample <文件>] [--theme dark|light] [--locale zh-CN|en] [--color <#rrggbb>] [--no-cover] [--scale 1|2|3]
+fuyu-plugin shots [文件夹] --matrix [--out <文件夹>] [--sample <文件>] [--theme dark|light] [--locale zh-CN|en] [--scale 1|2|3]
 ```
 
 把插件自己的岛上页面（`island.page/v1`）和收起条（`island.collapsed/v1`）组件渲染进岛的外壳，用本机的 Chrome、Edge 或 Chromium 无界面截图，写进 `screenshots/`，再合成一张 `cover.png`。页面要的数据来自插件带的示例数据 `shots/sample.ts`，不启动浮屿、不运行宿主部分。示例数据的写法、外壳和真岛的差别、封面怎么用见[截图和封面](screenshots.md)。
@@ -197,12 +198,13 @@ fuyu-plugin shots [文件夹] [--out <文件夹>] [--sample <文件>] [--theme d
 | `--color <#rrggbb>` | 封面的主色，默认取图标里圆角方块的颜色 |
 | `--no-cover` | 不合成封面 |
 | `--scale <1\|2\|3>` | 每个点几个像素，默认 2（展开页是 1584 × 720） |
+| `--matrix` | 不截上架用的图，改截 [`preview`](#preview) 里那整块（收起条、提醒、通知横条、岛上页面、设置分节）：深色 / 浅色 × 中文 / 英文 × 宽 / 窄，8 张，文件名是 `<主题>-<语言>-<宽窄>.png`（如 `dark-zh-CN-wide.png`），默认写进 `build/shots-matrix/`。用来查窄窗口、英文、浅色下有没有溢出和看不清的字；不写 `screenshots/`、不合成封面，`--color`、`--no-cover` 不能和它一起用；`--theme`、`--locale` 只截这一种。插件有岛上部分或设置部分都能截 |
 
 - 找浏览器：环境变量 `CHROME_PATH`，否则常见的安装位置。找不到就报错。
 - 渲染组件要 `react` 和 `react-dom`：先在插件项目里找，没有就用命令行自己带的；两处都没有时报错，提示在项目里装。
 - 告警：示例数据没应答的宿主调用（`shots:unanswered`，逐个列出方法名）；8 秒后界面还在变（`shots:unsettled`）；图标里取不到主色（`shots:cover-colour`）。
-- 报错并退出 1：组件渲染失败；收起条在这份示例数据下什么也没显示；插件没有岛上部分。
-- 截好的图要自己写进清单的 `fuyu.screenshots`。
+- 报错并退出 1：组件渲染失败；收起条在这份示例数据下什么也没显示；插件没有岛上部分（`--matrix` 是岛上部分和设置部分都没有）。
+- 截好的图要自己写进清单的 `fuyu.screenshots`。`--matrix` 的图只给自己看，`build/` 在脚手架的 `.gitignore` 里，打包也不收（包里只有 `files` 和清单引用的图）。
 
 ## preview
 
@@ -210,22 +212,26 @@ fuyu-plugin shots [文件夹] [--out <文件夹>] [--sample <文件>] [--theme d
 fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open] [--watch] [--port <端口>]
 ```
 
-不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上页面和收起条，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和岛上部分都嵌在文件里，可以直接发给别人）。
+不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上界面和设置分节，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和插件界面都嵌在文件里，可以直接发给别人）。
 
-**岛上部分**（2.2.0 起）：把插件的岛上入口和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行，页面上能切深浅色和语言、重新开始。
+**插件界面**（2.2.0 起，设置分节、提醒和宽窄开关是下一版起）：把插件的岛上入口、设置入口（`fuyu.client.settings`）和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行。框里从上到下是收起条（`island.collapsed/v1`）、提醒（`island.alert/v1`，收起条上的那种和刘海两翼的那种各画一条）、通知横条（`island.notice/v1`，内容加按钮）、岛上页面（`island.page/v1`），最后是设置窗口里插件详情「设置」标签里的设置分节（`settings.section/v1`）；插件没注册的就不画。页面上方三组开关同时作用于整块：深色 / 浅色、中文 / English、宽 / 窄，另有「重新开始」。
 
-- 组件、样式、文字是插件真的，外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码。
+- 宽是默认的展开页（792px）和插件详情弹窗（720px）；窄是最窄的展开页（480px，外观里能调到的下限）和设置窗口拉到最窄（580px）时的弹窗（532px）。
+- 组件、样式、文字是插件真的。外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码；设置分节外面那层用的是浮屿自己的样式（设置窗口的底、插件详情弹窗、`.plugin-slot` 和主题变量，见下面「和真的市场差在哪」），和真的设置窗口一样。
+- 岛上入口和设置入口共用一份示例数据和事件：在设置分节里点按钮（脚手架的「清掉已到点的」），示例数据推的事件也会到岛上页面。两个入口各拿自己窗口的 `ctx`，在岛上入口注册的设置分节不画（浮屿里也不会出现）。
+- 提醒和通知横条按「正在显示」画：浮屿里只有轮到它时才出现，这里不看 `active`。
 - 不运行宿主部分。`ctx.host.call` 和窗口里 `ctx.services.get(…)` 的调用都由示例数据应答；示例数据里的函数能在应答之后推事件（点了「开始」，倒计时才会走），写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下提示一句「示例数据里没有接这个操作」。
 - 时间从示例数据的 `now` 开始往前走（`shots` 是冻住的），动画照常播放。`ctx.settings.open()`、`ctx.island.open()` 这类只提示一句在浮屿里会怎样。
-- 只有岛上页面（`island.page/v1`）和收起条（`island.collapsed/v1`）。插件没有岛上部分时这一块不出现；岛上部分构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
-- 市场详情页里「先试再装」用的是同一份代码：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin-bundles-and-try-before-install.md)）。
+- 插件独立窗口（`plugin-window.view/v1`）和别的插槽还不画。插件既没有岛上部分也没有设置部分时这一块不出现；构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
+- 要把 8 种组合一次存成图，用 `fuyu-plugin shots --matrix`。
+- 市场详情页里「先试再装」用的是同一份装载代码，但只有岛上页面和收起条：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin-bundles-and-try-before-install.md)）。
 
 **市场部分**：只读清单、图标、`fuyu.screenshots` 列的图和 README。
 
 | 选项 | 作用 |
 |---|---|
 | `--out <文件>` | 网页写到别处 |
-| `--theme`、`--locale` | 市场部分只画这一种主题或语言，默认都画；岛上部分从这一种开始 |
+| `--theme`、`--locale` | 市场部分只画这一种主题或语言，默认都画；插件界面从这一种开始 |
 | `--png` | 再把市场部分的每一份存成 `preview-<主题>-<语言>.png`（和网页放一起），要本机有 Chrome、Edge 或 Chromium |
 | `--open` | 写完用默认浏览器打开 |
 | `--watch` | 不写文件，在 `127.0.0.1` 上开一个只给本机看的网址；`src/`、`shots/`、`assets/`、`screenshots/`、清单或 README 改了就重新打包，浏览器里的页面自己刷新。按 Ctrl+C 停 |
@@ -235,7 +241,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 
 ### 和真的市场差在哪
 
-样式是浮屿自己的：市场卡片、详情页、按钮、Markdown 用到的 CSS 规则和主题变量由 `packages/plugin-cli/scripts/gen-preview-styles.mjs` 从 `src/` 抽成 `packages/plugin-cli/src/preview/app-styles.json`，随命令行一起带。README 的渲染规则也和详情页一样：标题从三级开始；表格能渲染（表头一行、`|---|` 分隔行、数据行，支持 `:---:` 对齐）；图片和 HTML 不渲染，图片只留说明文字；只有 `http(s)` 链接能点。
+样式是浮屿自己的：市场卡片、详情页、按钮、Markdown，以及设置分节外面的设置窗口底、插件详情弹窗、`.plugin-slot` 用到的 CSS 规则和主题变量由 `packages/plugin-cli/scripts/gen-preview-styles.mjs` 从 `src/` 抽成 `packages/plugin-cli/src/preview/app-styles.json`，随命令行一起带。README 的渲染规则也和详情页一样：标题从三级开始；表格能渲染（表头一行、`|---|` 分隔行、数据行，支持 `:---:` 对齐）；图片和 HTML 不渲染，图片只留说明文字；只有 `http(s)` 链接能点。
 
 照着画的是结构（HTML），和真的有这些差别：
 
@@ -407,7 +413,7 @@ const { ok, errors, warnings } = await check("path/to/plugin", { allowExperiment
 const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().privateKey });
 ```
 
-截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
+截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await shotsMatrix("path/to/plugin", { theme: "light" })`（`planMatrix()` 列出 8 种组合）、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
 
 `check()` 默认不做上架信息的检查，`listing: "warn"` 或 `"error"` 打开；单独要这部分结果用 `lintListing(dir, manifest)`。
 

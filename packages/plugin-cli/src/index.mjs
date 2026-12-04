@@ -40,5 +40,6 @@ export { reviewSources } from "./review.mjs";
 export { DEFAULT_COVER_FILE, DEFAULT_COVER_SIZE, DEFAULT_SHOTS_DIR, SHOT_SLOTS, planShots, shots } from "./shots.mjs";
 export { BROWSER_ENV, findBrowser } from "./shots/browser.mjs";
 export { SAMPLE_DIR, bundleShots, findSample } from "./shots/bundle.mjs";
+export { DEFAULT_MATRIX_DIR, MATRIX_LOCALES, MATRIX_SIZES, MATRIX_THEMES, planMatrix, shotsMatrix } from "./shots/matrix.mjs";
 export { APP_MODULES, DEFAULT_SHARED_MODULES, HOST_EXTERNALS, INSTALLED_PACKAGE_DEPTH, sharedPath } from "./shared.mjs";
 export { commitFields, githubUrl, signCommitAt, signPackageFile } from "./sign.mjs";

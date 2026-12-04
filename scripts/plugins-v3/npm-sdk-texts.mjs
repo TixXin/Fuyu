@@ -45,8 +45,8 @@ npx fuyu-plugin pack
 | \`dev\` | Build, register the plugin in Fuyu, rebuild on changes and print its log from Fuyu; \`--inspect\` opens a Node debugger |
 | \`logs\` | Read the log Fuyu writes for the plugin under development (\`--follow\`, \`--json\`) |
 | \`data\` | List the data, settings and secret names Fuyu keeps for the plugin; \`--reset\` starts it fresh |
-| \`preview\` | Run the island page and collapsed item in a browser with sample data, and draw the market card |
-| \`shots\` | Screenshot the island page and collapsed item, and make a cover |
+| \`preview\` | Run the island page, collapsed item, alerts and settings sections in a browser with sample data (dark or light, Chinese or English, wide or narrow), and draw the market card |
+| \`shots\` | Screenshot the island page and collapsed item, and make a cover; \`--matrix\` captures all of the preview in every theme, language and width |
 | \`icon\` | Draw \`assets/icon.svg\` in the style of the official plugins |
 | \`review\` | Compare two versions the way the market review does |
 | \`keygen\`, \`sign\` | Create your signing key once; sign a commit or a package |

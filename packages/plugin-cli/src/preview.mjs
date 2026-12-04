@@ -82,7 +82,7 @@ export function previewModel(dir, options = {}) {
   return { root, pkg, model, warnings };
 }
 
-async function appStyles() {
+export async function appStyles() {
   const { default: styles } = await import("./preview/app-styles.json", { with: { type: "json" } });
   return styles.css;
 }
@@ -121,10 +121,10 @@ export async function previewHtml(dir, options = {}) {
   const locales = only(options.locale, PREVIEW_LOCALES, "--locale");
   const { root, pkg, model, warnings } = previewModel(dir, options);
   const listing = lintListing(root, pkg, { appKey: options.appKey });
-  const island = options.island === false ? { html: null, warnings: [] } : await islandPage(root, pkg, pkg[options.appKey ?? "fuyu"], options.appKey);
+  const css = await appStyles();
+  const island = options.island === false ? { html: null, warnings: [] } : await islandPage(root, pkg, pkg[options.appKey ?? "fuyu"], options.appKey, css);
   warnings.push(...island.warnings);
   const notes = [...warnings, ...listing].map((issue) => `${issue.path ?? issue.file ?? "plugin"}: ${issue.message}`);
-  const css = await appStyles();
   const section = islandSection({ html: island.html, theme: themes[0], locale: locales[0] });
   const stages = locales.flatMap((locale) => themes.map((theme) => ({ theme, locale })));
   return { root, html: previewPage({ model, css, themes, locales, notes, island: section }), stages, warnings, listing, island: Boolean(island.html) };
