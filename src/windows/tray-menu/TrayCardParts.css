@@ -317,6 +317,17 @@
   color: var(--tray-fg2);
 }
 
+.tray-card__command > svg {
+  flex: none;
+}
+
+.tray-card__command > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tray-card .tray-card__menu-row--danger,
 .tray-card .tray-card__menu-row--danger > svg {
   color: var(--tray-danger);

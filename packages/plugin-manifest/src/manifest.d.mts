@@ -4,7 +4,7 @@ export interface PluginCommand {
   id: string;
   title: LocalizedText;
   keybinding?: string;
-  menus?: "island"[];
+  menus?: ("island" | "tray")[];
 }
 
 export interface PluginScreenshot {
@@ -86,7 +86,7 @@ export declare const MANIFEST_VERSION: 1;
 export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
-export declare const COMMAND_MENUS: readonly ["island"];
+export declare const COMMAND_MENUS: readonly ["island", "tray"];
 export declare const MAX_SCREENSHOTS: number;
 export declare const GENERATED_FIELDS: readonly ["nodeApis", "builtWith"];
 export declare const NPM_FIELDS: readonly string[];

@@ -50,6 +50,7 @@ export type TrayMenuText = {
   calmSub: string;
   islandMenu: string;
   islandMenuItems: string;
+  pluginCommands: string;
 };
 
 export const zhCN: TrayMenuText = {
@@ -104,6 +105,7 @@ export const zhCN: TrayMenuText = {
   calmSub: "有歌在放、快开会或 Agent 在跑时会出现在这里",
   islandMenu: "岛屿菜单",
   islandMenuItems: "收起时显示",
+  pluginCommands: "插件命令",
 };
 
 export const en: TrayMenuText = {
@@ -158,4 +160,5 @@ export const en: TrayMenuText = {
   calmSub: "Music, upcoming meetings and running agents show up here",
   islandMenu: "Island menu",
   islandMenuItems: "Show when collapsed",
+  pluginCommands: "Plugin commands",
 };

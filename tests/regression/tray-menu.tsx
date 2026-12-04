@@ -120,6 +120,7 @@ async function runChecks() {
     const resize = calls.filter((call) => call.startsWith("tray_menu_resize")).slice(-1)[0];
     check(resize && /"width":3\d\d/.test(resize) && /"height":[1-9]\d\d/.test(resize), "量出卡片大小后调 tray_menu_resize");
     check(document.activeElement === $$("button", card())[0], "打开时焦点在第一个按钮");
+    check(!$("[data-plugin-command]", card()) && !$(`[role=group][aria-label="${english ? "Plugin commands" : "插件命令"}"]`, card()), "没有插件命令时卡片里不多出一组");
 
     const first = $$("button", card())[0];
     await key(first, "ArrowRight");
@@ -224,6 +225,28 @@ async function runChecks() {
     await act(async () => { await emit("tray-menu-open", null); });
     await settle();
     check(!islandCard() && card()?.dataset.layout === "entry", "再从托盘打开时换回托盘卡片");
+
+    const longCommand = english ? "Refresh the weather for every saved city right now, including the ones far away" : "现在刷新所有保存过的城市的天气，连很远的那几个也一起刷新";
+    windowState = { ...fx.state, commands: [{ id: "@ann/weather\nrefresh", name: longCommand }, { id: "@ann/pomodoro\nstart", name: english ? "Start a focus" : "开始专注" }] };
+    for (const layout of TRAY_MENU_LAYOUTS) {
+      await setLayout(layout);
+      await openCard();
+      await settle();
+      const rows = $$<HTMLButtonElement>("[data-plugin-command]", card());
+      const label = rows[0]?.querySelector("span");
+      check(card().dataset.layout === layout && rows.length === 2 && rows[0].title === longCommand && label?.textContent === longCommand && label.scrollWidth > label.clientWidth && overflowing(card()).length === 0, `${layout}：插件声明进托盘的命令一行一个，长名字收成省略号、悬停看全名，不溢出卡片`);
+      const group = $(`[role=group][aria-label="${english ? "Plugin commands" : "插件命令"}"]`, card());
+      const inMenu = rows.every((row) => row.closest(".tray-card__menu"));
+      check(inMenu && (layout === "compact" ? !group && rows[0] === $(".tray-card__menu > button", card()) : group?.contains(rows[0])), `${layout}：${layout === "compact" ? "精简型排在菜单最上面" : "单独一组，读屏读得出「插件命令」"}`);
+    }
+    const sent = actions().length;
+    await act(async () => $$<HTMLButtonElement>("[data-plugin-command]", card())[1].click());
+    check(actions().slice(sent).join() === 'tray_menu_action:{"action":"command","arg":"@ann/pomodoro\\nstart"}', "点托盘里的插件命令发 tray_menu_action command，带插件和命令");
+    windowState = fx.state;
+    await setLayout("entry");
+    await openCard();
+    await settle();
+    check(!$("[data-plugin-command]", card()), "插件命令撤掉后卡片里那一组跟着消失");
 
     restoreStorage();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
