@@ -114,8 +114,9 @@ export interface SegmentedControlProps {
   className?: string;
 }
 /**
- * A `role="radiogroup"` for two to five short choices. The arrow keys, Home and End move the choice, only
- * the chosen option is in the Tab order, and a label too long for its share of the width ends in an ellipsis.
+ * A `role="radiogroup"` for two to five short choices. The arrow keys, Home and End move the choice and only
+ * the chosen option is in the Tab order. Each option is as wide as its label and extra width is shared out
+ * evenly, so short labels are never cut; only when the group is squeezed below its labels do they end in an ellipsis.
  */
 export declare function SegmentedControl(props: SegmentedControlProps): ReactElement;
 
