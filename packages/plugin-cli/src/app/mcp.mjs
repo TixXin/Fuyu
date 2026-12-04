@@ -1,9 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-
-const PROTOCOL_VERSION = "2025-06-18";
+import { badParams, mcpServer, serveStdio } from "../mcp/stdio.mjs";
 
 export const TOOLS = [
   {
@@ -162,10 +160,6 @@ export function localApiClient(configPath = defaultLocalApiConfigPath(), { fetch
   };
 }
 
-function badParams(message) {
-  return Object.assign(new Error(message), { code: -32602 });
-}
-
 function requireText(args, field) {
   const value = typeof args?.[field] === "string" ? args[field].trim() : "";
   if (!value) throw badParams(`${field} must be a non-empty string`);
@@ -228,48 +222,14 @@ async function callTool(name, args, request) {
   throw badParams(`Unknown tool: ${name}`);
 }
 
+function localApiServer(request) {
+  return mcpServer({ name: "fuyu", version: "2", tools: TOOLS, call: (name, args) => callTool(name, args, request) });
+}
+
 export async function handleMessage(message, request) {
-  const { id, method, params = {} } = message;
-  const reply = (result) => ({ jsonrpc: "2.0", id, result });
-  if (id === undefined || id === null) return null;
-  switch (method) {
-    case "initialize":
-      return reply({
-        protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: "fuyu", version: "2" },
-      });
-    case "ping":
-      return reply({});
-    case "tools/list":
-      return reply({ tools: TOOLS });
-    case "tools/call":
-      try {
-        const result = await callTool(params.name, params.arguments ?? {}, request);
-        return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
-      } catch (error) {
-        if (error.code === -32602) return { jsonrpc: "2.0", id, error: { code: -32602, message: error.message } };
-        return reply({ content: [{ type: "text", text: error.message }], isError: true });
-      }
-    default:
-      return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } };
-  }
+  return localApiServer(request)(message);
 }
 
 export async function runMcp({ config, input = process.stdin, output = process.stdout, fetchImpl = globalThis.fetch } = {}) {
-  const request = localApiClient(config, { fetchImpl });
-  const lines = createInterface({ input });
-  for await (const line of lines) {
-    if (!line.trim()) continue;
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      output.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })}\n`);
-      continue;
-    }
-    const answer = await handleMessage(message, request);
-    if (answer) output.write(`${JSON.stringify(answer)}\n`);
-  }
-  return 0;
+  return serveStdio(localApiServer(localApiClient(config, { fetchImpl })), { input, output });
 }

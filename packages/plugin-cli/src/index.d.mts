@@ -272,6 +272,7 @@ export declare function diagnosisFile(dataDir: string): string;
 export { DIAGNOSIS, DIAGNOSIS_NOTES, diagnosisNote, explainProblem, fillDiagnosis } from "@fuyu/plugin-base/diagnosis";
 export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "@fuyu/plugin-base/diagnosis";
 export declare function readDiagnosis(options: { dataDir: string; id?: string | null; locale?: "en" | "zh-CN"; alive?: (pid: number) => boolean }): DiagnosisReport;
+export * from "./mcp/index.mjs";
 export type PluginDataReport = {
   id: string;
   folder: string;

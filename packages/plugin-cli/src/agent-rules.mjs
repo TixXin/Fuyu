@@ -20,6 +20,8 @@ export function agentRules({ docs = SDK_DOCS } = {}) {
     "- `services-and-slots.md`: every service, slot and `ctx` member. Look names up there; never guess them.",
     "- `package.md`: every `package.json` field. `cli.md`: every `fuyu-plugin` command.",
     "- `debugging.md`: the plugin's log from Fuyu while `npm run dev` runs; fix every `error` and `failed:` line.",
+    "- After each change, `npx fuyu-plugin reload` builds, has Fuyu load the plugin and prints whether it runs and why",
+    "  not. `npx fuyu-plugin dev-mcp` serves the same debugging tools over MCP; `debugging.md` shows how to connect it.",
     "- `errors.md`: what each code in brackets from `npm run check` means, such as `[engines]`, and how to fix it.",
     "",
     "`fuyu-plugin dev` and `fuyu-plugin check` rewrite this block to match the installed SDK: write your own notes",

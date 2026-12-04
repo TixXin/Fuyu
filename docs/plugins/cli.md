@@ -33,6 +33,8 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`call <服务.方法>`](#call) | 以开发中的插件的身份调服务，打出返回值或错误 |
 | [`emit <服务.事件>`](#emit) | 把服务事件只发给开发中的插件 |
 | [`trigger <场景>`](#trigger) | 发浮屿真会发的事件（Agent 会话变化、锁屏、计时到点、通知按钮……），带示例数据，`--set` 改字段 |
+| [`reload [文件夹]`](#reload) | 构建，让正开着的浮屿加载新构建（没登记就先登记），等到插件运行或失败，打出状态、原因和这期间的日志 |
+| [`dev-mcp [文件夹]`](#dev-mcp) | 把调试命令做成 MCP 服务器交给 AI：重新加载、日志、诊断、截图、调服务、发事件、看数据 |
 | [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
@@ -435,6 +437,27 @@ fuyu-plugin trigger --list [--json]
 - `--list`：列出场景，浮屿开着时用 `*` 标出插件在听的；`--json` 出 JSON。
 - 和 `emit` 一样只发给这个插件的宿主代码，它没在听时退出码 1。
 
+## reload
+
+```bash
+fuyu-plugin reload [文件夹] [--no-build] [--timeout <毫秒>] [--json] [--data-dir <文件夹>]
+```
+
+改完代码后一步做完「构建、让浮屿换上新构建、看它跑起来没有」：先像 `dev` 一样构建到 `build/package/`；插件已经登记成开发中的就让浮屿重新加载，没登记（或登记的是别的文件夹、被停用了）就登记进 `plugins.yml`；然后等浮屿报出插件在运行、启动失败、停用，或一直在等服务，最多等 `--timeout`（默认 20000 毫秒）。打出状态、没跑起来的原因和修法，以及这期间插件写的日志。在运行时退出码 0，否则 1。
+
+- `--no-build`：不构建，让浮屿重新加载上次的构建。
+- `--json`：出 `{ plugin, state, settled, built, registered, outDir, ms, problems, lines, warnings }`，`problems` 每条有 `message`、`fix`、`docs`。
+- 浮屿没开时报错退出；插件登记好了，浮屿下次启动会加载它。
+- 不用一直开着 `dev`，给 AI 用正合适；开着 `dev` 也不冲突。
+
+## dev-mcp
+
+```bash
+fuyu-plugin dev-mcp [文件夹] [--data-dir <文件夹>]
+```
+
+在标准输入输出上跑一个 MCP 服务器（一行一个 JSON-RPC 消息），工具只作用于这个文件夹里开发中的插件：`reload`、`logs`、`diag`、`shots`、`call`、`emit`、`trigger`、`data`、`reset_data`，每个对应一条命令。Claude Code、Codex 怎么配、每个工具做什么，见[让 AI 接上调试工具](debugging.md#让-ai-接上调试工具)。`fuyu-plugin mcp` 是另一个：本机接口的 MCP，给 AI 用浮屿自己的数据。
+
 ## test
 
 ```bash
@@ -544,6 +567,8 @@ const packed = await pack("path/to/plugin", { signingKey });
 const { ok, errors, warnings } = await check("path/to/plugin", { allowExperimental: false });
 const { url } = await publish("path/to/plugin", { privateKey: loadSigningKey().privateKey });
 ```
+
+给 AI 的调试工具也能调：`await reloadPlugin("path/to/plugin", { dataDir })` 构建、登记、等结果，`reloadReport(result, { dataDir })` 拼成 `reload --json` 的样子；`devMcpServer({ dir, dataDir })` 返回处理单条 MCP 消息的函数，`callDevTool(name, args, { dir, dataDir })` 直接调一个工具，`DEV_TOOLS` 是工具清单。
 
 截图、图标和预览也能调：`await shots("path/to/plugin", { outDir })`、`await shotsMatrix("path/to/plugin", { theme: "light" })`（`planMatrix()` 列出 8 种组合）、`await icon("path/to/plugin", { glyph: "rocket", color: "#e0a020" })`、`await preview("path/to/plugin", { png: true })`、`const server = await servePreview("path/to/plugin")`（`server.url`，用完 `server.close()`）。
 

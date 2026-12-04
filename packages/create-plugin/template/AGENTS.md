@@ -11,6 +11,8 @@ Where your memory or the rest of this file disagrees with it about the SDK, trus
 - `services-and-slots.md`: every service, slot and `ctx` member. Look names up there; never guess them.
 - `package.md`: every `package.json` field. `cli.md`: every `fuyu-plugin` command.
 - `debugging.md`: the plugin's log from Fuyu while `npm run dev` runs; fix every `error` and `failed:` line.
+- After each change, `npx fuyu-plugin reload` builds, has Fuyu load the plugin and prints whether it runs and why
+  not. `npx fuyu-plugin dev-mcp` serves the same debugging tools over MCP; `debugging.md` shows how to connect it.
 - `errors.md`: what each code in brackets from `npm run check` means, such as `[engines]`, and how to fix it.
 
 `fuyu-plugin dev` and `fuyu-plugin check` rewrite this block to match the installed SDK: write your own notes
@@ -80,7 +82,7 @@ list every name; the details are in the reference that comes with the installed 
 | `cli.md` | every `fuyu-plugin` command and option |
 | `first-plugin.md` | a worked example, from an empty project to a page that stores data |
 | `screenshots.md` | how to write `shots/sample.ts` and take screenshots |
-| `debugging.md` | the plugin's log from Fuyu, breakpoints, its stored data, a separate Fuyu for development |
+| `debugging.md` | the plugin's log from Fuyu, breakpoints, its stored data, a separate Fuyu for development, the MCP tools for agents |
 | `testing.md` | `npm test`: `fuyu-plugin/testing` runs the host part in a real in-memory host with fake network, clock and services |
 | `review.md`, `market-rules.md`, `publish.md`, `official-quality.md` | what the market checks, its rules, how to submit, the bar official plugins meet |
 
@@ -272,7 +274,13 @@ npx fuyu-plugin data --reset --yes # wipe data and settings, as if just installe
 npx fuyu-plugin trigger --list     # events Fuyu sends to plugins; trigger <name> sends one to this plugin
 npx fuyu-plugin call todos/v1.list # call a service as the plugin (--json '<params>') and print the answer
 npx fuyu-plugin logs --calls       # the log with the plugin's service calls: parameters, time, errors
+npx fuyu-plugin reload             # one round without npm run dev: build, load in Fuyu, wait, print state and log
 ```
+
+With an MCP client, `npx fuyu-plugin dev-mcp` serves these as tools for this plugin: `reload` after each change,
+then `logs` and `diag`; `shots`, `call`, `emit`, `trigger`, `data`, `reset_data`. Add it to Claude Code with
+`claude mcp add --scope project fuyu-plugin -- npx fuyu-plugin dev-mcp`; for Codex, an `[mcp_servers.fuyu-plugin]`
+entry in `~/.codex/config.toml` with `cwd` set to this folder (`{{docs}}/debugging.md` has both).
 
 To see how the plugin reacts to an event (an agent session changing, the screen locking, a timer due, a notice
 button pressed), send it with `trigger` or `emit` instead of asking the user to cause it: it reaches only this

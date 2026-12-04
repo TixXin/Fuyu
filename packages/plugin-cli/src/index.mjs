@@ -6,6 +6,7 @@ export { DEV_DIR_ENV, defaultDataDir, dev, registerDevEntry, unregisterDevEntry 
 export { DEV_LOG_DIR, DEV_LOG_HOST, devLogFile, followDevLog, hostInfoFile, readDevLog } from "./devlog/read.mjs";
 export { formatRecord } from "./devlog/format.mjs";
 export { readDiagnosis } from "./diag/command.mjs";
+export { DEV_TOOLS, DIAGNOSIS_DOCS, FuyuNotRunning, LOG_KINDS, RELOAD_WAIT_MS, callDevTool, devMcpServer, hostAlive, reloadPlugin, reloadReport, runDevMcp } from "./mcp/index.mjs";
 export { DIAGNOSIS, DIAGNOSIS_NOTES, diagnosisNote, explainProblem, fillDiagnosis } from "@fuyu/plugin-base/diagnosis";
 export { diagnosisFile } from "./diag/read.mjs";
 export { INSPECTOR_PORT, openInspector } from "./devlog/inspect.mjs";

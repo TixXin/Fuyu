@@ -14,6 +14,7 @@ import { BuildError, issuePrinter } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
 import { KEY_ENV, generateSigningKey, loadSigningKey } from "./keys.mjs";
+import { DEV_MCP_COMMAND, RELOAD_COMMAND } from "./mcp/commands.mjs";
 import { APP_COMMANDS as APP_ONLY } from "./app/commands.mjs";
 import { PUBLISH_COMMAND } from "./publish/command.mjs";
 import { pack } from "./pack.mjs";
@@ -29,6 +30,7 @@ import { UPGRADE_COMMAND } from "./upgrade/command.mjs";
 const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, upgrade: UPGRADE_COMMAND, ...APP_ONLY };
 
 Object.assign(APP_COMMANDS, { call: CALL_COMMAND, emit: EMIT_COMMAND, trigger: TRIGGER_COMMAND });
+Object.assign(APP_COMMANDS, { reload: RELOAD_COMMAND, "dev-mcp": DEV_MCP_COMMAND });
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 
 Commands:

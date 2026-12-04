@@ -13,6 +13,7 @@
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
 | 不真去锁屏、等计时到点，直接看插件怎么反应；以插件的身份调服务；看插件调了哪些服务 | `npx fuyu-plugin trigger`、`emit`、`call`，`npm run dev -- --calls`，见[手动触发事件和调服务](#手动触发事件和调服务) |
+| 让 Claude Code、Codex 这类 AI 自己重新加载插件、看日志和诊断、截图、调服务 | `npx fuyu-plugin dev-mcp`（MCP），或同样功能的命令，见[让 AI 接上调试工具](#让-ai-接上调试工具) |
 | 用单独一份数据开发，不碰平时用的待办、剪贴板和设置 | 用 `FUYU_HOME` 另开一份浮屿，`dev --data-dir` 指过去，见[用单独一份数据开发](#用单独一份数据开发) |
 | 在 Mac 上调另一台电脑（比如 Windows）上浮屿里的插件 | `ssh -L 9229:127.0.0.1:9229` 转发调试口，见[调另一台电脑上的浮屿](#调另一台电脑上的浮屿) |
 | 看插件实际用了哪些服务、连了哪些网址、读写了哪些文件 | 浮屿 设置 → 插件 → 这个插件的详情 |
@@ -305,6 +306,56 @@ secrets      token (in the system credential store; values are not shown)
 - `--reset` 只给开发中的插件用：浮屿开着时先把插件关掉、等它停下，再删数据文件夹，然后打开，插件像刚装好一样从头跑。删之前会问一句，脚本里加 `--yes`。密钥不删，要清就在插件里调 `secrets.remove`。
 
 测「第一次打开」的流程（引导、默认设置、迁移旧数据）时最有用。详见[命令行](cli.md#data)。
+
+## 让 AI 接上调试工具
+
+AI 改完插件代码，要自己知道插件跑起来没有、报了什么错，不用你截图转述。`fuyu-plugin dev-mcp` 把这一页的命令做成一个 MCP 服务器，只作用于一个文件夹里开发中的插件（`source: dev`）：
+
+| 工具 | 做什么 | 同样功能的命令 |
+|---|---|---|
+| `reload` | 构建，没登记就登记成开发中的插件，让浮屿加载新构建，等到它运行或失败；返回状态、没跑起来的原因和修法、这期间的日志 | `fuyu-plugin reload` |
+| `logs` | 最近的开发日志，可按种类（`log`、`error`、`status`、`diagnosis`、`perf`、`reload`、`call`）、级别、时间过滤，限条数；返回的 `now` 下次传给 `since`，只读新的 | `fuyu-plugin logs --json` |
+| `diag` | 现在的状态，每条原因带修法和这一页的链接，用到的服务和提供方、谁依赖它 | `fuyu-plugin diag --json` |
+| `shots` | 用 `shots/sample.ts` 的示例数据截岛上页面、收起条和设置分节（不是浮屿里正开着的窗口），返回图片路径，`inline: true` 时把图片一起返回 | `fuyu-plugin shots --matrix` |
+| `call`、`emit`、`trigger` | 以插件的身份调服务、只给它发服务事件、发浮屿真会发的场景；`trigger` 不给场景时列出场景和插件在听哪些 | `fuyu-plugin call`、`emit`、`trigger` |
+| `data` | 数据文件夹里的文件、存的设置、密钥的名字 | `fuyu-plugin data --json` |
+| `reset_data` | 清掉数据和设置，插件从头跑；必须传 `confirm: true`，工具说明要 AI 只在你要求时用 | `fuyu-plugin data --reset` |
+
+浮屿要开着。第一次 `reload` 会把插件登记进浮屿，之后 AI 每改一次代码调一次 `reload` 就行，`npm run dev` 开不开都可以。浮屿没开时，要浮屿的工具直接回「浮屿没在运行」和该怎么做；`logs`、`data` 照样读得到上次留下的。
+
+**Claude Code**：在插件文件夹里跑一次，写进项目的 `.mcp.json`（提交后一起开发的人也有）：
+
+```bash
+claude mcp add --scope project fuyu-plugin -- npx fuyu-plugin dev-mcp
+```
+
+等于在插件文件夹里写：
+
+```json
+{
+  "mcpServers": {
+    "fuyu-plugin": { "command": "npx", "args": ["fuyu-plugin", "dev-mcp"] }
+  }
+}
+```
+
+Claude Code 在项目文件夹里启动它，所以不用写路径；第一次用项目里的服务器时它会问一句。Windows 上（不是 WSL）`npx` 要经 `cmd /c`：`claude mcp add --scope project fuyu-plugin -- cmd /c npx fuyu-plugin dev-mcp`。
+
+**Codex**：写进 `~/.codex/config.toml`，`cwd` 写插件文件夹的绝对路径：
+
+```toml
+[mcp_servers.fuyu-plugin]
+command = "npx"
+args = ["fuyu-plugin", "dev-mcp"]
+cwd = "/Users/me/fuyu-water"
+tool_timeout_sec = 120
+```
+
+同样的内容也可以放进插件文件夹的 `.codex/config.toml`（Codex 只读它信任的项目里的这个文件）。`tool_timeout_sec` 默认 60 秒，`reload` 最多等 20 秒、`shots` 一次截 8 张，留宽一点。
+
+- 数据不在默认的 `~/.fuyu/plugins-v3/` 时，`args` 末尾加 `"--data-dir", "<文件夹>"`，或在 `env` 里设 `FUYU_PLUGINS_V3_DIR`，见[用单独一份数据开发](#用单独一份数据开发)。
+- 不接 MCP 的 AI 直接跑表里右列的命令，内容一样；`reload` 加 `--json` 出 JSON。
+- `fuyu-plugin mcp` 是另一个服务器：把浮屿自己的数据（待办、剪贴板、通知）经本机接口交给 AI，和写插件无关。
 
 ## 用单独一份数据开发
 

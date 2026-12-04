@@ -57,8 +57,10 @@ Fuyu, host part and windows. After each change read it, or `npx fuyu-plugin logs
 and `failed:` line before going on; for `waiting for <service>` or `failed:`, `npx fuyu-plugin diag` says why and how
 to fix it.
 `npx fuyu-plugin data` shows what the plugin stored; `npx fuyu-plugin trigger <event>` (`--list` names them) sends
-the plugin an event such as a timer due, so you can watch it react in the log. More in "Work loop" in `AGENTS.md` and in `debugging.md` of the
-SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
+the plugin an event such as a timer due, so you can watch it react in the log. Without `npm run dev`,
+`npx fuyu-plugin reload` after each change builds, loads it in Fuyu and prints whether it runs; with the
+`fuyu-plugin dev-mcp` MCP server connected, call its `reload`, `logs` and `diag` tools instead. More in "Work loop"
+in `AGENTS.md` and in `debugging.md` of the SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
 
 ## 5. Report
 
