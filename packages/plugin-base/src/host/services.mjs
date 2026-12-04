@@ -3,6 +3,7 @@ import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { kindOf } from "./gate.mjs";
+import { fiberEntry } from "./owner.mjs";
 
 export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
@@ -44,7 +45,8 @@ function undeclaredEvent(provider, event) {
 
 function entryOptionsOf(ctx) {
   for (let fiber = ctx.fiber; fiber; ) {
-    if (fiber.entry) return fiber.entry.options ?? {};
+    const entry = fiberEntry(fiber);
+    if (entry) return entry.options ?? {};
     const parent = fiber.parent?.fiber;
     if (!parent || parent === fiber) break;
     fiber = parent;

@@ -63,7 +63,7 @@ test("the ask plugin opens the island from its shortcut or from another plugin, 
     Object.entries(host.ctx.events._hooks)
       .filter(([name]) => name.startsWith("service:"))
       .flatMap(([, list]) => list)
-      .filter((hook) => hook.ctx?.fiber?.entry?.options?.id === "ask").length;
+      .filter((hook) => hook.ctx?.[Symbol.for("cordis.entry")]?.options?.id === "ask").length;
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "ask").update({ disabled: true });
   assert.ok(await until(() => askHooks() === 0), "ask left a service listener behind");
   const afterOff = await commands.list({});

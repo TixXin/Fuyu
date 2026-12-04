@@ -7,12 +7,12 @@ HMR reaches Node.js internals through `--expose-internals` or [`node-addon-requi
 ## Usage
 
 ```ts
-// reload on file changes, through the `fs` service
+// reload on file changes, through the `std:fs` service
 ctx.use(Hmr, { watch: { enabled: true } })
 
 // reconcile programmatically, e.g. after a package installation
-const result = await ctx.hmr.reconcile(async () => {
-  const { added, removed, updated } = await ctx.packageManager.install({ foo: '^2.0.0' })
+const result = await ctx.std.hmr.reconcile(async () => {
+  const { added, removed, updated } = await ctx.std.packageManager.install({ foo: '^2.0.0' })
   return [...added, ...removed, ...updated].flatMap(({ path, before }) => before ? [path, before.realPath] : [path])
 })
 ```
@@ -40,7 +40,7 @@ A transaction runs the following steps. Transactions run one at a time, and one 
 6. **Import.** The new modules of every stale component are imported. A module of a component with a removed resolution is imported through the imports that resolved to it from modules that are not evicted, resolved again, so that an entry that has moved is followed, e.g. after a package exports another entry or a link is retargeted. The closure of a component in the new module graph starts from the modules imported for it. If an import fails, its unit is aborted. If the imports of a component module now resolve to different modules, or the modules that exported a component now export different values, its unit is skipped. The module caches of an aborted or skipped unit are restored together with the removed resolutions of its modules, and its old components keep running. A later transaction retries an aborted unit if its roots include those that changed the unit.
 7. **Replacement.** The components of the other units are replaced through `registry.replace()`, in one synchronous step, and their fibers are awaited together.
 
-With `watch.enabled` and the `fs` service, changes below `base` that match `watch.files` are collected over `watch.debounce` milliseconds and reconciled. The files of a batch that concern an aborted unit are retained for the next batch: those at or above a module of the unit, a `package.json` whose directory contains one, and a `node_modules/<name>` whose package the modules of the unit may import.
+With `watch.enabled` and the `std:fs` service, changes below `ctx.std.fs.baseUrl` that match `watch.files` are collected over `watch.debounce` milliseconds and reconciled. The files of a batch that concern an aborted unit are retained for the next batch: those at or above a module of the unit, a `package.json` whose directory contains one, and a `node_modules/<name>` whose package the modules of the unit may import.
 
 ### Replacements of Node.js methods
 
@@ -70,7 +70,7 @@ The following case is detectable as well, but is currently applied without a rep
 ### Requirements
 
 - Node.js internals are reachable through `--expose-internals` or `node-addon-require-builtin`; otherwise HMR fails to start.
-- ESM resolution through a retargeted link observes the new target on Node.js 24.16+ and 26.1+. On earlier versions, the ESM realpath cache cannot be obtained, and an update that retargets a link, which is every update in an isolated layout, may keep importing the previous target.
+- ESM resolution through a retargeted link observes the new target on Node.js 22.23.3+, 24.16+ and 26.1+. On earlier versions, the ESM realpath cache cannot be obtained, and an update that retargets a link, which is every update in an isolated layout, may keep importing the previous target.
 - Node.js runs without `--preserve-symlinks` and `--preserve-symlinks-main`, so that module URLs are real paths. Roots are matched against them, and a module loaded through two links would otherwise have two URLs.
 - Module hooks are synchronous, registered with `module.registerHooks()`. Asynchronous hooks registered with `module.register()` move ESM resolution to a separate thread, whose caches HMR cannot reach.
 - No other code replaces `Module._load` or the methods through which Node.js reads package manifests while HMR runs. A wrapper installed before HMR receives, for a CJS request with a parent, a key that HMR derives from the resolution instead of the original request; a replacement installed after HMR that does not call it bypasses HMR, and the next HMR fails to start, since it cannot restore the methods.

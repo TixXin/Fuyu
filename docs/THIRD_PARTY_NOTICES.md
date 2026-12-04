@@ -66,8 +66,8 @@ The code in `gate.rs` was rewritten in Rust and changed (address cache, restorin
 
 ## Cordis (Shigma and the Cordiverse contributors)
 
-- Used in: the kernel of the plugin platform (`vendor/cordis/`, the npm builds of `cordis` 4.0.0-rc.13 and five `@cordisjs/*` packages, with the local changes listed in `vendor/README.md`). The same copy ships in the open-source base, [tauri-cordis](https://github.com/TixXin/tauri-cordis).
-- 用于：插件平台的内核（`vendor/cordis/`，`cordis` 4.0.0-rc.13 和五个 `@cordisjs/*` 包在 npm 上的构建产物，本地改动记在 `vendor/README.md`）。开源基座 [tauri-cordis](https://github.com/TixXin/tauri-cordis) 里带的是同一份。
+- Used in: the kernel of the plugin platform (`vendor/cordis/`, the npm builds of `cordis` 4.0.0-rc.14 and five `@cordisjs/*` packages, with the local changes listed in `vendor/README.md`). The same copy ships in the open-source base, [tauri-cordis](https://github.com/TixXin/tauri-cordis).
+- 用于：插件平台的内核（`vendor/cordis/`，`cordis` 4.0.0-rc.14 和五个 `@cordisjs/*` 包在 npm 上的构建产物，本地改动记在 `vendor/README.md`）。开源基座 [tauri-cordis](https://github.com/TixXin/tauri-cordis) 里带的是同一份。
 - License: MIT. The original notice is kept next to the code / 原声明保留在代码旁边：`vendor/cordis/LICENSE`. Source: https://github.com/cordiverse/cordis
 
 

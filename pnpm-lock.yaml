@@ -207,6 +207,9 @@ importers:
       cosmokit:
         specifier: ^1.8.1
         version: 1.8.1
+      picomatch:
+        specifier: ^4.0.3
+        version: 4.0.5
 
   vendor/cordis/fs-node:
     dependencies:
@@ -222,9 +225,6 @@ importers:
       cosmokit:
         specifier: ^1.8.1
         version: 1.8.1
-      picomatch:
-        specifier: ^4.0.3
-        version: 4.0.5
 
   vendor/cordis/hmr:
     dependencies:
@@ -243,6 +243,9 @@ importers:
 
   vendor/cordis/include:
     dependencies:
+      '@cordisjs/fs':
+        specifier: workspace:*
+        version: link:../fs
       '@cordisjs/loader':
         specifier: workspace:*
         version: link:../loader
@@ -258,6 +261,9 @@ importers:
 
   vendor/cordis/loader:
     dependencies:
+      '@cordisjs/fs':
+        specifier: workspace:*
+        version: link:../fs
       cordis:
         specifier: workspace:*
         version: link:../core

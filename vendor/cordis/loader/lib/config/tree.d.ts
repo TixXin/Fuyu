@@ -16,9 +16,9 @@ export declare class ModuleNotFoundError extends Error {
  * - `options` absent: the entry was removed from `group`.
  * - `legacy` absent: the entry was created in `group`.
  * - both present: the entry was updated and now lives in `group`; `from` is
- *   the group it left if the update moved it within the same tree.
+ *   the group it left if the update transferred it within the same tree.
  *
- * A move into another tree is reported as a removal to the source tree and a
+ * A transfer into another tree is reported as a removal to the source tree and a
  * creation to the target tree.
  */
 export interface EntryChange {
@@ -42,10 +42,12 @@ export declare abstract class EntryTree {
     ensureId(options: Partial<EntryOptions>): string;
     resolve(id: string): Entry;
     resolveGroup(id: string | null): EntryGroup;
-    create(options: Omit<EntryOptions, 'id'>, parent?: string | null, position?: number): Promise<string>;
+    create(options: Omit<EntryOptions, 'id'> & {
+        id?: string;
+    }, parent?: string | null, position?: number): Promise<string>;
     remove(id: string): void;
     update(id: string, options: Omit<EntryOptions, 'id' | 'name'>, parent?: string | null, position?: number): Promise<void>;
-    import(name: string, getOuterStack?: () => string[]): Promise<any>;
+    import(name: string, getStack?: () => string[]): Promise<any>;
     abstract commit(change: EntryChange): void;
     /**
      * Where a value of the entry options is written. A path that leaves the

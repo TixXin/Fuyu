@@ -159,7 +159,7 @@ test("activity and tool names follow the app's interface language, not the host 
 });
 
 test("start fills in the plugin's display name in the chosen language unless a name is given", () => {
-  const caller = (displayName) => ({ fiber: { entry: { options: { id: "weather", [SOURCE]: { displayName } } } } });
+  const caller = (displayName) => ({ fiber: { parent: { [Symbol.for("cordis.entry")]: { options: { id: "weather", [SOURCE]: { displayName } } } } } });
   assert.equal(displayNameOf(caller({ "zh-CN": "天气", en: "Weather" }), true), "天气");
   assert.equal(displayNameOf(caller({ "zh-CN": "天气", en: "Weather" }), false), "Weather");
   assert.equal(displayNameOf(caller("Weather")), "Weather");

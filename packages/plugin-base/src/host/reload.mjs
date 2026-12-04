@@ -10,7 +10,7 @@ const DEBOUNCE_MS = 30;
 export function watchBuiltins(ctx, catalog) {
   const roots = (catalog?.plugins ?? []).map((plugin) => plugin.root);
   if (!roots.length) return;
-  ctx.inject(["hmr", "fs"], (inner) => {
+  ctx.inject(["std:hmr", "std:fs"], (inner) => {
     const changed = new Set();
     let timer = null;
     let running = Promise.resolve();
@@ -19,7 +19,7 @@ export function watchBuiltins(ctx, catalog) {
       const files = [...changed];
       changed.clear();
       try {
-        const result = await inner.hmr.reconcile(() => files);
+        const result = await inner.std.hmr.reconcile(() => files);
         for (const { urls, reason } of result.skipped) {
           inner.logger("hmr").warn(`skipped changes, which apply after a restart: ${urls.map((url) => `${url} (${reason})`).join(", ")}`);
         }
@@ -28,7 +28,7 @@ export function watchBuiltins(ctx, catalog) {
       }
     };
     for (const root of roots) {
-      inner.fs.watch(pathToFileURL(root), { filter: WATCHED }).on("change", (url) => {
+      inner.std.fs.watch(pathToFileURL(root), { filter: WATCHED }).on("change", (url) => {
         const file = fileURLToPath(url);
         inner.logger("hmr").debug("change detected at %C", relative(root, file));
         changed.add(file);

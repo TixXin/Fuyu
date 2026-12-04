@@ -8,7 +8,10 @@ export interface WatchOptions {
     filter?: WatchFilter;
 }
 export interface WatchEvents {
-    /** A file at or below the watched location is modified. */
+    /**
+     * A file at or below the watched location is modified. A temporary file of
+     * an atomic write below it, `.cordis-<12 hexadecimal digits>.tmp`, is not reported.
+     */
     change(url: URL): Awaitable<void>;
     /** The initial scan is done. A listener added afterwards is called at once. */
     ready(): Awaitable<void>;
@@ -39,6 +42,7 @@ export declare class Watcher {
      * not report it again.
      */
     emit<K extends keyof WatchEvents>(name: K, ...args: Parameters<WatchEvents[K]>): void;
+    private _isTemporary;
     private _dispatch;
     private _call;
     private _error;

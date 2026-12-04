@@ -8,9 +8,10 @@ const host = await startHost({ dir: space.dir });
 await host.settle();
 const user = [...host.ctx.loader.entries()].find((entry) => entry.options.id === "user");
 
-function snapshot() {
+async function snapshot() {
   globalThis.gc();
   globalThis.gc();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const resources = {};
   for (const kind of process.getActiveResourcesInfo()) resources[kind] = (resources[kind] ?? 0) + 1;
   const memory = process.memoryUsage();
@@ -22,15 +23,15 @@ for (let round = 0; round < 50; round += 1) {
   await user.update({ disabled: false });
 }
 await until(() => probe.applied === 51);
-const before = snapshot();
+const before = await snapshot();
 for (let round = 0; round < rounds; round += 1) {
   await user.update({ disabled: true });
   await user.update({ disabled: false });
 }
 await until(() => probe.applied === 51 + rounds);
-const after = snapshot();
+const after = await snapshot();
 const result = { rounds, applied: probe.applied, cleaned: probe.cleaned, live: probe.live, before, after };
 await host.stop();
-result.stopped = { live: probe.live, resources: snapshot().resources };
+result.stopped = { live: probe.live, resources: (await snapshot()).resources };
 space.remove();
 process.stdout.write(JSON.stringify(result));

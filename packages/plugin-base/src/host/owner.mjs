@@ -1,7 +1,17 @@
+import { Entry } from "@cordisjs/loader";
+
+const ENTRY = Symbol.for("cordis.entry");
+
+export function fiberEntry(fiber) {
+  if (!fiber || Entry.isOuter(fiber)) return null;
+  return fiber.parent?.[ENTRY] ?? null;
+}
+
 export function entryOf(ctx) {
   let current = ctx?.fiber;
   while (current) {
-    if (current.entry) return current.entry;
+    const entry = fiberEntry(current);
+    if (entry) return entry;
     const next = current.parent?.fiber;
     if (!next || next === current) return null;
     current = next;
