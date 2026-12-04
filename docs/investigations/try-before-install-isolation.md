@@ -1,6 +1,6 @@
 # 先试再装的隔离验证（E77.8.3）
 
-> 日期：2026-12-03。问题：在浮屿设置窗口里用 `sandbox="allow-scripts"`（不给 `allow-same-origin`）的 iframe 跑插件的试用页，框架里的脚本碰得到什么。结论写进 [plugin-bundles-and-try-before-install.md](../research/plugin-bundles-and-try-before-install.md)「二、先试再装」。任务 [E77.8.3](../tasks/0-archive/E/E77.8.3.md)，属于 [E88.1](../tasks/E/E88.1.md)。
+> 日期：2026-12-03。问题：在浮屿设置窗口里用 `sandbox="allow-scripts"`（不给 `allow-same-origin`）的 iframe 跑插件的试用页，框架里的脚本碰得到什么。结论写进 [plugin-bundles-and-try-before-install.md](../research/plugin-bundles-and-try-before-install.md)「二、先试再装」。任务 [E77.8.3](../tasks/0-archive/E/E77.8.3.md)，属于 [E88.1](../tasks/0-archive/E/E88.1.md)。
 
 ## 环境和做法
 
