@@ -43,6 +43,7 @@ pub struct UpdateSnapshot {
     pub last_attempt_at: Option<i64>,
     pub channel: Option<String>,
     pub started_at: i64,
+    pub launched_at_startup: bool,
     pub check_failures: u32,
     pub download_source: Option<String>,
     pub(super) error_kind: Option<ErrorKind>,
@@ -71,6 +72,7 @@ impl<T> Runtime<T> {
                 last_attempt_at: None,
                 channel: None,
                 started_at: now(),
+                launched_at_startup: super::startup_command::launched_at_startup(),
                 check_failures: 0,
                 download_source: None,
                 error_kind: None,
@@ -337,6 +339,7 @@ mod tests {
         assert_eq!(value["stage"], "idle");
         assert_eq!(value["revision"], 0);
         assert!(value["startedAt"].as_i64().unwrap() > 0);
+        assert_eq!(value["launchedAtStartup"], false);
         assert!(value["lastAttemptAt"].is_null());
         assert!(value["lastCheckedAt"].is_null());
         assert_eq!(value["checkFailures"], 0);

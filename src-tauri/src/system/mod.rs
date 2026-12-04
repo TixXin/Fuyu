@@ -11,6 +11,7 @@ pub(crate) mod proxy;
 pub(crate) mod settings_backup;
 #[cfg_attr(target_os = "macos", path = "startup_macos.rs")]
 pub(crate) mod startup;
+pub(crate) mod startup_command;
 pub(crate) mod todo_export;
 pub(crate) mod update_backup;
 pub(crate) mod update_channel;

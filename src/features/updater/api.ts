@@ -36,6 +36,7 @@ export type UpdateSnapshot = {
   lastCheckedAt: number | null;
   lastAttemptAt: number | null;
   startedAt: number;
+  launchedAtStartup?: boolean;
   checkFailures: number;
   downloadSource?: string | null;
   errorKind?: "check" | "install" | null;
