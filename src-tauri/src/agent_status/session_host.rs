@@ -129,6 +129,11 @@ pub(super) fn host_from_env(
     open: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let var = |name: &str| var(name).filter(|value| !value.is_empty());
+    if var("ORCA_AGENT_SESSION_ID").is_some() || var("ORCA_TERMINAL_HANDLE").is_some() {
+        if let Some(exe) = open(orca::ORCA_APP) {
+            return Some(exe);
+        }
+    }
     match var("TERM_PROGRAM").map(|program| program.to_lowercase()).as_deref() {
         Some("wezterm") => var("WEZTERM_EXECUTABLE").or_else(|| open("wezterm-gui")).or_else(|| open("wezterm")),
         Some("vscode") => var("VSCODE_GIT_ASKPASS_NODE").or_else(|| open("code")).or_else(|| open("visual studio code")),
@@ -147,17 +152,18 @@ pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &m
     let now = current_unix_millis();
     let running = running_sessions(home_dir);
     let record = |id: &str| app_dir.and_then(|dir| session_records::read(dir, id));
-    let unknown: Vec<(String, u32, Option<String>)> = sessions
+    let unknown: Vec<(String, u32, Option<String>, Option<String>)> = sessions
         .iter()
         .filter_map(|session| {
             let recorded = record(&session.session_id);
             let pid = recorded.as_ref().and_then(|recorded| recorded.live_pid()).or_else(|| {
                 (session.provider == "claudeCode").then(|| running.get(&session.session_id).copied()).flatten()
             })?;
-            let tab = recorded.and_then(|recorded| recorded.orca_handle());
-            Some((session.session_id.clone(), pid, tab))
+            let tab = recorded.as_ref().and_then(session_records::SessionRecord::orca_handle);
+            let chat = recorded.as_ref().and_then(session_records::SessionRecord::orca_chat);
+            Some((session.session_id.clone(), pid, tab, chat))
         })
-        .filter(|(id, pid, _)| {
+        .filter(|(id, pid, _, _)| {
             session_memory::get(app_dir, id).is_none_or(|seen| {
                 seen.pid != *pid || (seen.host_exe.is_none() && now - seen.seen_at > HOST_RETRY_MS)
             })
@@ -166,16 +172,22 @@ pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &m
     if !unknown.is_empty() {
         let windows = window_owners();
         let parents = platform::process_tree::parent_process_ids();
-        for (id, pid, recorded_tab) in unknown {
+        for (id, pid, recorded_tab, recorded_chat) in unknown {
             let chain = ancestor_chain(pid, &parents, platform::process_times::start_time);
+            let orca_handle = orca::terminal_handle_of_process(pid).or(recorded_tab);
+            let orca_chat = orca::chat_of_process(pid).or(recorded_chat);
+            let find_open = |app: &str| windows.values().find(|exe| app_name(exe) == app).cloned();
             let seen = SeenSession {
                 pid,
                 started: platform::process_times::start_time(pid),
-                host_exe: host_of_chain(&chain, &windows).or_else(|| {
-                    let var = |name: &str| platform::process_env::environment_variable(pid, name);
-                    host_from_env(var, |app| windows.values().find(|exe| app_name(exe) == app).cloned())
-                }),
-                orca_handle: orca::terminal_handle_of_process(pid).or(recorded_tab),
+                host_exe: host_of_chain(&chain, &windows)
+                    .or_else(|| {
+                        let var = |name: &str| platform::process_env::environment_variable(pid, name);
+                        host_from_env(var, find_open)
+                    })
+                    .or_else(|| (orca_handle.is_some() || orca_chat.is_some()).then(|| find_open(orca::ORCA_APP)).flatten()),
+                orca_handle,
+                orca_chat,
                 seen_at: now,
             };
             session_memory::remember(app_dir, &id, seen);

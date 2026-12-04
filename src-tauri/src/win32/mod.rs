@@ -52,6 +52,7 @@ pub(crate) mod taskbar_uia;
 pub(crate) mod tree_watch;
 pub(crate) mod uia_links;
 pub(crate) mod uia_list;
+pub(crate) mod uia_orca;
 pub(crate) mod wallpaper;
 pub(crate) mod uia_tabs;
 pub(crate) mod url_protocol;

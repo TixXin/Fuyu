@@ -1142,6 +1142,8 @@ fn a_session_with_a_broken_parent_chain_finds_its_host_in_its_environment() {
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "iTerm.app")]), open).as_deref(), Some("C:/apps/iterm.exe"));
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "mintty")]), open).as_deref(), Some("C:/apps/mintty.exe"));
     assert_eq!(host_from_env(env(&[("WT_SESSION", "1b2c")]), open).as_deref(), Some("C:/apps/windowsterminal.exe"));
+    assert_eq!(host_from_env(env(&[("ORCA_AGENT_SESSION_ID", "e11360bf")]), open).as_deref(), Some("C:/apps/orca.exe"));
+    assert_eq!(host_from_env(env(&[("ORCA_TERMINAL_HANDLE", "term_ab-12"), ("TERM_PROGRAM", "vscode")]), open).as_deref(), Some("C:/apps/orca.exe"));
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "")]), open), None);
     assert_eq!(host_from_env(env(&[]), |_| None), None);
     assert_eq!(app_display_name("antigravity ide", None), "Antigravity IDE");
@@ -1317,7 +1319,7 @@ fn session_folders_and_remembered_processes() {
         (Some("3".to_string()), vec!["fuyu-lanes".to_string(), "Projects".to_string()])
     );
     assert_eq!(folder_names("E:/"), (None, vec![]));
-    let seen = SeenSession { pid: 6528, started: Some(42), host_exe: None, orca_handle: None, seen_at: 0 };
+    let seen = SeenSession { pid: 6528, started: Some(42), host_exe: None, orca_handle: None, orca_chat: None, seen_at: 0 };
     assert!(still_running(&seen, Some(42)));
     assert!(!still_running(&seen, Some(43)));
     assert!(!still_running(&seen, None));
@@ -1328,7 +1330,7 @@ fn seen_sessions_are_kept_two_days_and_capped() {
     use super::session_memory::{prune, SeenSession};
     use std::collections::HashMap;
 
-    let seen = |at| SeenSession { pid: 1, started: None, host_exe: None, orca_handle: None, seen_at: at };
+    let seen = |at| SeenSession { pid: 1, started: None, host_exe: None, orca_handle: None, orca_chat: None, seen_at: at };
     let day = 24 * 60 * 60 * 1000;
     let mut sessions = HashMap::from([("old".to_string(), seen(0)), ("new".to_string(), seen(3 * day))]);
     prune(&mut sessions, 3 * day);
