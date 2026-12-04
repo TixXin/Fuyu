@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
 import { windowServices } from "../plugin-kernel/services.ts";
+import { parseLeadingTodoTime } from "./leadingTime.ts";
 import type { TodoItem } from "./types.ts";
 
 export const TIMED_TODO_REMINDER_SOURCE = "todos";
@@ -9,30 +10,7 @@ export const TIMED_REMINDER_WINDOW_MS = 5 * 60_000;
 export const TIMED_REMINDER_STARTUP_GRACE_MS = 2 * 60_000;
 const POLL_INTERVAL_MS = 15_000;
 
-const LEADING_TIME = /^\s*(\d{1,2})[:：](\d{2})(?:\s*[-~～–—]\s*(\d{1,2})[:：](\d{2}))?\s+(.+)$/u;
-
 const remindedTimedTodos = new Set<string>();
-
-export type ParsedTodoLeadingTime = {
-  hours: number;
-  minutes: number;
-  timeKey: string;
-  label: string;
-};
-
-export function parseLeadingTodoTime(title: string): ParsedTodoLeadingTime | null {
-  const match = LEADING_TIME.exec(title);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-    return null;
-  }
-  const label = match[5].trim();
-  if (!label) return null;
-  const timeKey = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-  return { hours, minutes, timeKey, label };
-}
 
 export function scheduledTodoTimeMs(date: string, hours: number, minutes: number): number | null {
   const parts = date.split("-");

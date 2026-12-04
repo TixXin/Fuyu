@@ -1,0 +1,22 @@
+const LEADING_TIME = /^\s*(\d{1,2})[:：](\d{2})(?:\s*[-~～–—]\s*(\d{1,2})[:：](\d{2}))?\s+(.+)$/u;
+
+export type ParsedTodoLeadingTime = {
+  hours: number;
+  minutes: number;
+  timeKey: string;
+  label: string;
+};
+
+export function parseLeadingTodoTime(title: string): ParsedTodoLeadingTime | null {
+  const match = LEADING_TIME.exec(title);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  const label = match[5].trim();
+  if (!label) return null;
+  const timeKey = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  return { hours, minutes, timeKey, label };
+}
