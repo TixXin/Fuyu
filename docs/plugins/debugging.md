@@ -9,6 +9,7 @@
 | 不开终端，在浮屿里看日志、重新加载 | 设置 → 插件，开发中的插件那一行的「日志」「重新加载」，见[在设置里看](#在设置里看) |
 | 在宿主代码里打断点 | `npx fuyu-plugin dev --inspect`，见[打断点](#打断点) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
+| 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
 | 看插件实际用了哪些服务、连了哪些网址、读写了哪些文件 | 浮屿 设置 → 插件 → 这个插件的详情 |
 
 下面说的开发日志、自动重新加载和 `--inspect` 要 0.3.15 之后的浮屿和下一版 `fuyu-plugin`（[SDK 更新日志](changelog.md)）。
@@ -129,6 +130,31 @@ npx fuyu-plugin preview --watch --open
 示例数据就是模拟数据：想看空状态、出错、数据很多的样子，改 `shots/sample.ts` 的应答就行，写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下会提示。
 
 界面在浏览器里对了，再用 `npm run dev` 到浮屿里看真实数据。
+
+## 看和重置插件的数据
+
+```bash
+npx fuyu-plugin data            # 数据文件夹里的文件、设置、密钥的名字
+npx fuyu-plugin data --reset    # 清掉数据和设置，插件从头开始
+```
+
+```text
+@someone/fuyu-water (dev entry in ~/.fuyu/plugins-v3/plugins.yml)
+data folder  ~/.fuyu/plugins-v3/data/@someone/fuyu-water (2 files, 1.4 KB)
+  cups.json     1.1 KB  2026-12-04 09:12
+  config.json    312 B  2026-12-04 09:10
+settings     config.json
+  {
+    "goal": 8
+  }
+secrets      token (in the system credential store; values are not shown)
+```
+
+- 数据文件夹就是插件的 `ctx.dataDir`，设置是 `ctx.config` 存的 `config.json`，都在里面。
+- 密钥只列名字，值从来不打，命令行也不去读系统凭据。
+- `--reset` 只给开发中的插件用：浮屿开着时先把插件关掉、等它停下，再删数据文件夹，然后打开，插件像刚装好一样从头跑。删之前会问一句，脚本里加 `--yes`。密钥不删，要清就在插件里调 `secrets.remove`。
+
+测「第一次打开」的流程（引导、默认设置、迁移旧数据）时最有用。详见[命令行](cli.md#data)。
 
 ## 常见问题
 

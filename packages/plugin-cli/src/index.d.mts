@@ -239,6 +239,26 @@ export declare function followDevLog(
   options?: { pollMs?: number; fromStart?: boolean; keepAlive?: boolean },
 ): { tick: () => void; close: () => void };
 export declare function formatRecord(record: DevLogRecord, options?: { color?: boolean }): string;
+export type PluginDataReport = {
+  id: string;
+  folder: string;
+  exists: boolean;
+  files: { path: string; size: number; modified: number }[];
+  bytes: number;
+  settings: unknown;
+  settingsError: string | null;
+  secrets: string[];
+  entry: { source: string | null; path: string | null; disabled: boolean } | null;
+};
+export declare function pluginDataFolder(dataDir: string, id: string): string;
+export declare function secretsIndexFile(dataDir: string): string;
+export declare function inspectPluginData(dataDir: string, id: string): PluginDataReport;
+export declare function resetPluginData(options: {
+  dataDir: string;
+  id: string;
+  out: { out(text: string): void; show(path: string): string };
+  waitMs?: number;
+}): Promise<PluginDataReport & { running: boolean; stopped: boolean }>;
 export declare function openInspector(
   dataDir: string,
   options?: { debugProcess?: (pid: number) => void; alive?: (pid: number) => boolean },

@@ -15,7 +15,7 @@ function escapeYaml(text) {
   return JSON.stringify(String(text));
 }
 
-export function registerDevEntry(ymlFile, id, devOutDir) {
+export function registerDevEntry(ymlFile, id, devOutDir, { disabled = false } = {}) {
   mkdirSync(dirname(ymlFile), { recursive: true });
   const raw = existsSync(ymlFile) ? readFileSync(ymlFile, "utf8").replace(/\r\n/g, "\n") : "";
   const trimmed = raw.trim();
@@ -26,6 +26,7 @@ export function registerDevEntry(ymlFile, id, devOutDir) {
     `- id: ${escapeYaml(id)}`,
     `  source: dev`,
     `  path: ${escapeYaml(devOutDir)}`,
+    ...(disabled ? ["  disabled: true"] : []),
   ];
   const next = [...baseLines, ...entryLines].join("\n") + "\n";
   writeFileSync(ymlFile, next, "utf8");
