@@ -6,7 +6,7 @@ const SIZES = ["sm", "md"];
 const classes = (...names) => names.filter(Boolean).join(" ");
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 
-export function Button({ variant, size, icon, disabled = false, type = "button", title, onClick, className, children }) {
+export function Button({ variant, size, icon, disabled = false, type = "button", title, ariaLabel, pressed, onClick, className, children }) {
   return createElement(
     "button",
     {
@@ -14,6 +14,8 @@ export function Button({ variant, size, icon, disabled = false, type = "button",
       title,
       disabled,
       onClick,
+      "aria-label": ariaLabel || undefined,
+      "aria-pressed": typeof pressed === "boolean" ? String(pressed) : undefined,
       className: classes("fuyu-ui-button", `fuyu-ui-button--${pick(variant, VARIANTS, "secondary")}`, `fuyu-ui-button--${pick(size, SIZES, "md")}`, className),
     },
     icon ? createElement("span", { className: "fuyu-ui-button__icon", "aria-hidden": "true" }, icon) : null,
@@ -53,7 +55,7 @@ export function Switch({ checked, onChange, label, disabled = false, className }
   );
 }
 
-export function TextInput({ value, onChange, onSubmit, label, placeholder, type = "text", disabled = false, autoFocus = false, className }) {
+export function TextInput({ value, onChange, onSubmit, onCompositionStart, onCompositionEnd, label, ariaLabel, placeholder, type = "text", disabled = false, autoFocus = false, className }) {
   const id = useId();
   const input = createElement("input", {
     id,
@@ -63,7 +65,10 @@ export function TextInput({ value, onChange, onSubmit, label, placeholder, type 
     disabled,
     autoFocus,
     className: "fuyu-ui-input",
-    onChange: (event) => onChange?.(event.target.value),
+    "aria-label": ariaLabel || undefined,
+    onChange: (event) => onChange?.(event.target.value, { composing: Boolean(event.nativeEvent.isComposing) }),
+    onCompositionStart: () => onCompositionStart?.(),
+    onCompositionEnd: (event) => onCompositionEnd?.(event.currentTarget.value),
     onKeyDown: (event) => {
       if (event.key === "Enter" && !event.nativeEvent.isComposing) onSubmit?.(event.currentTarget.value);
     },

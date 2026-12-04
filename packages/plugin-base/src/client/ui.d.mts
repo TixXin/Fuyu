@@ -15,6 +15,10 @@ export interface ButtonProps {
   disabled?: boolean;
   type?: "button" | "submit" | "reset";
   title?: string;
+  /** What a screen reader says for the button; give it to a button that only shows an icon. */
+  ariaLabel?: string;
+  /** Makes it a toggle button: `aria-pressed` follows it. Leave it out for an ordinary button. */
+  pressed?: boolean;
   onClick?: () => void;
   className?: string;
   children?: ReactNode;
@@ -38,6 +42,7 @@ export declare function ListRow(props: ListRowProps): ReactElement;
 export interface SwitchProps {
   checked: boolean;
   onChange?: (checked: boolean) => void;
+  /** Wraps onto more lines in a narrow page instead of being cut off. */
   label?: ReactNode;
   disabled?: boolean;
   className?: string;
@@ -47,10 +52,16 @@ export declare function Switch(props: SwitchProps): ReactElement;
 
 export interface TextInputProps {
   value: string;
-  onChange?: (value: string) => void;
+  /** `composing` is true while an IME (pinyin, kana...) is still composing, so a search can wait for the final text. */
+  onChange?: (value: string, state: { composing: boolean }) => void;
   /** Called with the current value when Enter is pressed outside an IME composition. */
   onSubmit?: (value: string) => void;
+  onCompositionStart?: () => void;
+  /** Called with the final value when an IME composition ends. */
+  onCompositionEnd?: (value: string) => void;
   label?: ReactNode;
+  /** What a screen reader says for the field when it has no visible `label`. */
+  ariaLabel?: string;
   placeholder?: string;
   type?: "text" | "search" | "password" | "url" | "email";
   disabled?: boolean;
