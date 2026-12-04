@@ -22,6 +22,7 @@ mod expand_hotkey;
 pub(crate) mod expand_shortcut;
 mod geometry;
 mod hover_linger;
+mod hover_report;
 pub(crate) mod layer;
 #[cfg_attr(target_os = "macos", path = "layer_hotkey_macos.rs")]
 mod layer_hotkey;

@@ -10,10 +10,11 @@ use super::{
     banner_hit::{banner_rect, ISLAND_BANNER_HOVER_CHANGED_EVENT},
     drag_passthrough::{external_drag_passthrough, ExternalDragGuard},
     hover_linger::HoverLinger,
+    hover_report::HoverReport,
     resize,
     geometry::{
         cursor_near_island, cursor_near_stage, cursor_on_island, gaze_cursor_point, island_rect,
-        hover_inside, passthrough_sleep_duration, should_ignore_cursor, stage_point, DimWakeTracker, IslandOnScreen,
+        hover_inside, passthrough_sleep_duration, should_ignore_cursor, sliding, stage_point, DimWakeTracker, IslandOnScreen,
     },
     state::{mutate_window_state, read_window_state, IslandMode, IslandWindowState},
     ISLAND_DIM_WAKE_EVENT,
@@ -43,8 +44,7 @@ pub fn set_island_cursor_tracking(enabled: bool) {
 pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
     thread::spawn(move || {
         let mut ignoring_cursor = false;
-        let mut was_inside = false;
-        let mut was_on_banner = false;
+        let mut hover = HoverReport::default();
         let mut was_held = false;
         let hwnd = window.hwnd().ok();
         let mut tick: u32 = 0;
@@ -57,6 +57,8 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
             if !window.is_visible().unwrap_or(true) {
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
+                linger = HoverLinger::default();
+                emit_hover(&window, hover.hidden());
                 thread::sleep(passthrough_sleep_duration(false, false));
                 continue;
             }
@@ -89,15 +91,8 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 ignoring_cursor = should_ignore;
             }
 
-            if is_inside != was_inside {
-                was_inside = is_inside;
-                let _ = window.emit(ISLAND_HOVER_CHANGED_EVENT, is_inside);
-            }
-
-            if is_on_banner != was_on_banner {
-                was_on_banner = is_on_banner;
-                let _ = window.emit(ISLAND_BANNER_HOVER_CHANGED_EVENT, is_on_banner);
-            }
+            let sliding = sliding();
+            emit_hover(&window, (hover.inside(is_inside, sliding), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();
             if held != was_held {
@@ -122,6 +117,15 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
             thread::sleep(passthrough_sleep_duration(true, active));
         }
     });
+}
+
+fn emit_hover(window: &WebviewWindow, (inside, on_banner): (Option<bool>, Option<bool>)) {
+    if let Some(inside) = inside {
+        let _ = window.emit(ISLAND_HOVER_CHANGED_EVENT, inside);
+    }
+    if let Some(on_banner) = on_banner {
+        let _ = window.emit(ISLAND_BANNER_HOVER_CHANGED_EVENT, on_banner);
+    }
 }
 
 fn gaze_cursor_in_window(hwnd: HWND, near_stage: bool) -> Option<CursorPoint> {
