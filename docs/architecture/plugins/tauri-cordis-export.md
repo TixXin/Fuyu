@@ -39,6 +39,7 @@
 | `plugin-base/src/app/*.d.mts` | `AppContext`（`ctx.settings`、`ctx.island` 的类型）、`AppHost`、`AppPluginStatus`、`AppLoaderOptions` | 通用类型 `extends` 它们 |
 
 | `plugin-cli/src/app/commands.mjs` | `APP_COMMANDS`：`mcp` 命令（本机 Local API 的 MCP 服务） | `cli.mjs` 把它并进命令表、选项和帮助 |
+| `plugin-cli/src/app/engines.mjs` | 转出 `plugin-manifest/src/app/engines.mjs` 的 `APP_ENGINE`（脚手架写的 `engines.fuyu`）和 `APP_LATEST_VERSION`（SDK 知道的最新浮屿：仓库里读根 `package.json`，打 npm 包时由 `pack-npm-sdk.mjs` 写成常量） | `check` 在 `engines` 范围不含最新浮屿时报 `engines`；tauri-cordis 里两个都是 `null`，不查 |
 | `plugin-review/src/app/data.mjs` | `APP_DATA`：浮屿数据目录（`com.tixxin.fuyu`、`.fuyu`）的匹配规则 | 审核扫描插件是否读写宿主数据目录 |
 | `plugin-review/src/app/services.mjs` | `APP_SERVICES`：浮屿内置服务的定义（取自 `@fuyu/plugin-services`） | 试运行时给插件要的、宿主又没提供的服务挂空实现；tauri-cordis 里是空列表 |
 

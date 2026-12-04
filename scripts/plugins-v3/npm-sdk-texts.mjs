@@ -23,7 +23,7 @@ SOFTWARE.
 
 export const FUYU_PLUGIN_README = `# fuyu-plugin
 
-SDK, CLI (\`build\`, \`check\`, \`pack\`, \`dev\`, \`review\`, \`keygen\`, \`sign\`) and test host for [Fuyu](https://github.com/TixXin/fuyu) plugins.
+SDK, command line and test host for [Fuyu](https://github.com/TixXin/fuyu) plugins.
 
 ## Quick start
 
@@ -34,6 +34,26 @@ npm install
 npx fuyu-plugin check
 npx fuyu-plugin pack
 \`\`\`
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| \`build\` | Build the plugin into \`build/package/\` |
+| \`check\` | What the market would stop, without running the plugin (\`--market\`, \`--strict\`) |
+| \`pack\` | Build and write a \`.fuyu\` package |
+| \`dev\` | Build, register the plugin in Fuyu, rebuild on changes and print its log from Fuyu; \`--inspect\` opens a Node debugger |
+| \`logs\` | Read the log Fuyu writes for the plugin under development (\`--follow\`, \`--json\`) |
+| \`data\` | List the data, settings and secret names Fuyu keeps for the plugin; \`--reset\` starts it fresh |
+| \`preview\` | Run the island page and collapsed item in a browser with sample data, and draw the market card |
+| \`shots\` | Screenshot the island page and collapsed item, and make a cover |
+| \`icon\` | Draw \`assets/icon.svg\` in the style of the official plugins |
+| \`review\` | Compare two versions the way the market review does |
+| \`keygen\`, \`sign\` | Create your signing key once; sign a commit or a package |
+| \`publish\` | Check, sign and open the market pull request |
+| \`mcp\` | Serve Fuyu's Local API over stdio as an MCP server |
+
+\`npx fuyu-plugin help\` lists every option; \`docs/cli.md\` and \`docs/debugging.md\` in this package explain them.
 
 ## Imports
 

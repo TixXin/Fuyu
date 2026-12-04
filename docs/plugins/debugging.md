@@ -10,6 +10,8 @@
 | 在宿主代码里打断点 | `npx fuyu-plugin dev --inspect`，见[打断点](#打断点) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
+| 用单独一份数据开发，不碰平时用的待办、剪贴板和设置 | 用 `FUYU_HOME` 另开一份浮屿，`dev --data-dir` 指过去，见[用单独一份数据开发](#用单独一份数据开发) |
+| 在 Mac 上调另一台电脑（比如 Windows）上浮屿里的插件 | `ssh -L 9229:127.0.0.1:9229` 转发调试口，见[调另一台电脑上的浮屿](#调另一台电脑上的浮屿) |
 | 看插件实际用了哪些服务、连了哪些网址、读写了哪些文件 | 浮屿 设置 → 插件 → 这个插件的详情 |
 
 下面说的开发日志、自动重新加载和 `--inspect` 要 0.3.15 之后的浮屿和下一版 `fuyu-plugin`（[SDK 更新日志](changelog.md)）。
@@ -155,6 +157,54 @@ secrets      token (in the system credential store; values are not shown)
 - `--reset` 只给开发中的插件用：浮屿开着时先把插件关掉、等它停下，再删数据文件夹，然后打开，插件像刚装好一样从头跑。删之前会问一句，脚本里加 `--yes`。密钥不删，要清就在插件里调 `secrets.remove`。
 
 测「第一次打开」的流程（引导、默认设置、迁移旧数据）时最有用。详见[命令行](cli.md#data)。
+
+## 用单独一份数据开发
+
+插件会读写待办、剪贴板这类浮屿自己的数据，或者要反复测「第一次打开」时，别拿平时用的那份数据试。浮屿的家目录可以用环境变量 `FUYU_HOME` 换成另一个文件夹（绝对路径），插件列表在它下面的 `plugins-v3/`，`dev` 用 `--data-dir` 指过去：
+
+1. 退出平时开着的浮屿。浮屿同时只能开一个，再开一次只会把开着的那个调出来。
+2. 用另一个家目录启动浮屿：
+
+   ```powershell
+   # Windows（PowerShell）
+   $env:FUYU_HOME = "$HOME\fuyu-dev"
+   & "$env:LOCALAPPDATA\Programs\Fuyu\fuyu.exe"
+   ```
+
+   ```bash
+   # Mac
+   FUYU_HOME="$HOME/fuyu-dev" /Applications/Fuyu.app/Contents/MacOS/fuyu
+   ```
+
+3. 在插件文件夹里：
+
+   ```bash
+   npm run dev -- --data-dir ~/fuyu-dev/plugins-v3            # Mac
+   npm run dev -- --data-dir "$HOME\fuyu-dev\plugins-v3"     # Windows（PowerShell）
+   ```
+
+   `logs`、`data` 加同样的 `--data-dir`；或者在这个终端里设好环境变量 `FUYU_PLUGINS_V3_DIR`，几个命令都不用再写。
+
+用完退出这个浮屿，照常打开就回到原来的数据。第一次用一个空文件夹时，浮屿按[家目录](../features/data-home.md)的规则准备它（可能从更早的旧数据目录复制一份过来），之后两边互不影响。分不开的：密钥（`secrets/v1`）和登录的账号存在系统凭据里，两边读到的是同一份；界面里存在 WebView 里的一些偏好也共用。Windows 上也可以用便携版（Release 里的 `Fuyu_<版本>_x64-portable.zip`），数据在解压出来的 `data\` 里，`--data-dir` 指向 `data\plugins-v3`。
+
+## 调另一台电脑上的浮屿
+
+代码在 Mac 上写，插件要在另一台电脑（比如 Windows）的浮屿里试时，`dev`、`logs`、`data` 都在浮屿那台电脑上跑：它们读写的是那台电脑的 `plugins.yml` 和开发日志。在那台电脑上拿到源码（`git pull`，或共享文件夹），经 SSH 登录过去跑，终端里照样出日志。
+
+要打断点，登录时把调试口转发过来：
+
+```bash
+ssh -L 9229:127.0.0.1:9229 me@win-pc
+# 登录后，在那台电脑的插件文件夹里
+npx fuyu-plugin dev --inspect
+```
+
+`--inspect` 打开的调试口只绑那台电脑的 `127.0.0.1`，网络上的别的电脑连不上，不能直接拿 Chrome 连 `win-pc:9229`。`-L` 把本机的 9229 接到那台电脑的 9229：本机 Chrome 打开 `chrome://inspect`，「Remote Target」里出现那边的插件进程（没有就点「Configure…」加上 `localhost:9229`）。VS Code 用[打断点](#打断点)里的 `launch.json`，端口照样是 9229；断点打在调试器里看到的 `host.js` 上，不用本机有一样的文件。
+
+- `--inspect` 在 SSH 里报找不到插件进程或没有权限时，在那台电脑桌面上的终端里跑 `npx fuyu-plugin dev --inspect`，SSH 只管转发。
+- 本机的 9229 被占了，换一个本地端口：`-L 9230:127.0.0.1:9229`，`chrome://inspect` 里加 `localhost:9230`。
+- Windows 要先装好 OpenSSH 服务器：设置 → 系统 → 可选功能 → 添加「OpenSSH 服务器」，再在「服务」里启动 `sshd`。
+- SSH 断开转发就断，调试口还开着，重新连上就行；调试口开到浮屿退出为止。
 
 ## 常见问题
 

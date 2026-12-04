@@ -40,17 +40,21 @@ npx fuyu-plugin preview --open
 ```
 
 - Fix every error and rerun until all three are clean. `ok with N warning(s)` is a pass while developing.
-- `preview` builds `build/preview.html`: the island page and collapsed bar running on `shots/sample.ts` (clickable),
-  then the market card. Without a browser to look at it, run `npx fuyu-plugin shots --out build/shots` and read the
-  PNGs. `shots:unanswered` means the sample misses a host method the island calls.
+- `preview` builds `build/preview.html`: the island page, collapsed bar and settings section running on
+  `shots/sample.ts` (clickable, with dark/light, 中文/English and wide/narrow switches), then the market card. Without
+  a browser to look at it, run `npx fuyu-plugin shots --matrix` and read the 8 PNGs in `build/shots-matrix/`: fix
+  text that overflows or is hard to read in any of them. `shots:unanswered` means the sample misses a host method.
 - Common failures: a service or slot name that is not in the tables (look it up, never guess); a `ctx` member
   used without naming it in `inject` and `fuyu.inject`; `fetch` in a window instead of the host; a domain missing
   from `fuyu.network`; a timer or listener the lint rules reject (use the `ctx` versions).
 
 ## 4. Try it in Fuyu
 
-Only when Fuyu is running on this computer: `npm run dev` in the background. Tell the user where the plugin shows
-up and what to check, since you cannot see the island.
+Only when Fuyu is running on this computer: `npm run dev` in the background. Its output is the plugin's log from
+Fuyu, host part and windows. After each change read it, or `npx fuyu-plugin logs --lines 100`, and fix every `error`
+and `failed:` line before going on; `waiting for <service>` means nothing provides a service named in `fuyu.inject`.
+`npx fuyu-plugin data` shows what the plugin stored. More in "Work loop" in `AGENTS.md` and in `debugging.md` of the
+SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
 
 ## 5. Report
 

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { build, check } from "@fuyu/plugin-cli";
 import { HOST_SHARED_MODULES, SLOT_THEME } from "@fuyu/plugin-base/protocol";
-import { EXPERIMENTAL } from "@fuyu/create-plugin";
-import { ESLINT, TSC, generate, run, tempDir } from "./helpers.mjs";
+import { compareVersions, satisfies } from "@fuyu/plugin-manifest";
+import { EXPERIMENTAL, scaffold } from "@fuyu/create-plugin";
+import { ESLINT, OPTIONS, REPO_ROOT, TSC, generate, run, tempDir } from "./helpers.mjs";
 
 test("a generated project type-checks, passes its own lint rules, builds and passes fuyu-plugin check", async () => {
   const { options } = generate();
@@ -79,4 +80,17 @@ test("ctx.setTimeout and other members named like the globals stay allowed", () 
   );
   const lint = run(options.dir, ESLINT, ["src/fine.ts"]);
   assert.equal(lint.status, 0, lint.output);
+});
+
+test("a new project's engines range takes the Fuyu on main and the newest stable release", () => {
+  const { options } = scaffold({ ...OPTIONS, dir: join(tempDir("engines"), "project") });
+  const range = JSON.parse(readFileSync(join(options.dir, "package.json"), "utf8")).engines.fuyu;
+  const current = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+  const stable = readdirSync(join(REPO_ROOT, "docs", "releases"))
+    .map((name) => /^v(\d+\.\d+\.\d+)\.md$/.exec(name)?.[1])
+    .filter(Boolean)
+    .sort(compareVersions)
+    .at(-1);
+  assert.ok(stable, "docs/releases lists a stable release");
+  for (const version of [current, stable]) assert.ok(satisfies(version, range, { includePrerelease: true }), `engines.fuyu ${range} leaves out Fuyu ${version}`);
 });
