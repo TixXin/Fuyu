@@ -148,8 +148,20 @@ pub(super) fn host_from_env(
 
 const HOST_RETRY_MS: i64 = 30_000;
 
+pub(super) fn orca_host(orca_exe: Option<&str>) -> SessionHost {
+    match orca_exe {
+        Some(exe) => host_for_exe(exe),
+        None => SessionHost { name: "Orca".to_string(), exe: None, kind: "terminal" },
+    }
+}
+
 pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &mut [AgentSessionSummary]) {
     let now = current_unix_millis();
+    orca::remember_session_replies(
+        sessions
+            .iter()
+            .map(|session| (session.session_id.as_str(), session.last_message.as_deref())),
+    );
     let running = running_sessions(home_dir);
     let record = |id: &str| app_dir.and_then(|dir| session_records::read(dir, id));
     let unknown: Vec<(String, u32, Option<String>, Option<String>)> = sessions
@@ -169,8 +181,9 @@ pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &m
             })
         })
         .collect();
+    let mut windows_cache: Option<HashMap<u32, String>> = None;
     if !unknown.is_empty() {
-        let windows = window_owners();
+        let windows = windows_cache.get_or_insert_with(window_owners);
         let parents = platform::process_tree::parent_process_ids();
         for (id, pid, recorded_tab, recorded_chat) in unknown {
             let chain = ancestor_chain(pid, &parents, platform::process_times::start_time);
@@ -180,7 +193,7 @@ pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &m
             let seen = SeenSession {
                 pid,
                 started: platform::process_times::start_time(pid),
-                host_exe: host_of_chain(&chain, &windows)
+                host_exe: host_of_chain(&chain, windows)
                     .or_else(|| {
                         let var = |name: &str| platform::process_env::environment_variable(pid, name);
                         host_from_env(var, find_open)
@@ -198,6 +211,25 @@ pub(super) fn attach_hosts(home_dir: &Path, app_dir: Option<&Path>, sessions: &m
         let seen = session_memory::get(app_dir, &session.session_id).and_then(|seen| seen.host_exe);
         if let Some(exe) = seen {
             session.host = Some(host_for_exe(&exe));
+        }
+    }
+
+    if let Some(dir) = app_dir {
+        if sessions.iter().any(|session| session.host.is_none()) {
+            let chat_records = orca::chat_records_map(dir);
+            if !chat_records.is_empty() {
+                let windows = windows_cache.get_or_insert_with(window_owners);
+                let orca_exe = windows
+                    .values()
+                    .find(|exe| app_name(exe) == orca::ORCA_APP)
+                    .cloned();
+                let host = orca_host(orca_exe.as_deref());
+                for session in sessions.iter_mut() {
+                    if session.host.is_none() && chat_records.contains_key(&session.session_id) {
+                        session.host = Some(host.clone());
+                    }
+                }
+            }
         }
     }
 }

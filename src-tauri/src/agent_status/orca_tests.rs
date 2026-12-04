@@ -57,6 +57,10 @@ fn a_session_finds_the_orca_chat_its_hook_ran_in() {
     assert_eq!(chat_for(&app_dir, "s2"), None);
     assert_eq!(chat_for(&app_dir, "missing"), None);
     assert_eq!(terminal_handle_for(&app_dir, "s1"), None);
+    let map = chat_records_map(&app_dir);
+    assert_eq!(map.get("3030c112").map(String::as_str), Some("c541942d-929b"));
+    assert_eq!(map.get("s1").map(String::as_str), Some("a93c5ccb"));
+    assert!(!map.contains_key("s2"));
     let _ = fs::remove_dir_all(&app_dir);
 }
 
@@ -143,7 +147,8 @@ fn agent_list_finds_a_unique_local_chat_by_folder_or_title() {
                     "worktreeId": "84d4bfc6::/Users/a/projects/Fuyu",
                     "repo": "Fuyu",
                     "hostId": "local",
-                    "title": "看下 #1423"
+                    "title": "看下 #1423",
+                    "lastAssistantMessage": "规则已更新并提交（`e0f615383`，`docs(workflow): auto-open a PR once a standalone session finishes its work`）： - 更新了 [AGENTS.md](file:///Users/a/Fuyu/AGENTS.md)"
                 },
                 {
                     "orcaSessionId": "cddc30a2-305d-4729-8daf-b462047177bc",
@@ -152,7 +157,17 @@ fn agent_list_finds_a_unique_local_chat_by_folder_or_title() {
                     "worktreeId": "84d4bfc6::/Users/a/projects/Fuyu",
                     "repo": "Fuyu",
                     "hostId": "local",
-                    "title": "问题 无法跳转到 orca 到指定会话"
+                    "title": "问题 无法跳转到 orca 到指定会话",
+                    "lastAssistantMessage": "问题已定位并修复合入 main。"
+                },
+                {
+                    "orcaSessionId": "9a010203-1111-2222-3333-444455556666",
+                    "kind": "chat",
+                    "agent": "claude-agent-teams",
+                    "worktreeId": "84d4bfc6::/Users/a/projects/Fuyu",
+                    "repo": "Fuyu",
+                    "hostId": "local",
+                    "title": "并行重构插件宿主"
                 },
                 {
                     "orcaSessionId": "16f74d9d-8bb0-46ed-b771-3328b57e0fb9",
@@ -167,26 +182,42 @@ fn agent_list_finds_a_unique_local_chat_by_folder_or_title() {
     }"#;
 
     assert_eq!(
-        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuxi"), Some("其他标题"))
+        find_chat_in_list(list, &["antigravity"], Some("/Users/a/projects/Fuxi"), Some("其他标题"), None)
             .map(|place| place.session_id),
         Some("b6147fa1-a352-4f25-9eed-8e309afc87e9".to_string())
     );
     assert_eq!(
-        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuyu"), Some("看下 #1423"))
+        find_chat_in_list(list, &["antigravity"], Some("/Users/a/projects/Fuyu"), Some("看下 #1423"), None)
             .map(|place| place.session_id),
         Some("4b04cd84-15fd-4ea6-90d3-d73a49741837".to_string())
     );
     assert_eq!(
-        find_chat_in_list(list, "antigravity", Some("/Users/a/projects/Fuyu"), Some("Review Issue 1423")),
+        find_chat_in_list(list, &["antigravity"], Some("/Users/a/projects/Fuyu"), Some("Review Issue 1423"), None),
         None
     );
     assert_eq!(
-        find_chat_in_list(list, "antigravity", None, Some("tixxinblog"))
+        find_chat_in_list(
+            list,
+            &["antigravity"],
+            Some("/Users/a/projects/Fuyu"),
+            Some("Review Issue 1423"),
+            Some("规则已更新并提交（e0f615383，docs(workflow): auto-open a PR once a standalone session finishes its work）：更新了 AGENTS.md"),
+        )
+        .map(|place| place.session_id),
+        Some("4b04cd84-15fd-4ea6-90d3-d73a49741837".to_string())
+    );
+    assert_eq!(
+        find_chat_in_list(list, agent_names_for_provider("claudeCode"), Some("/Users/a/projects/Fuyu"), Some("并行重构插件宿主"), None)
+            .map(|place| place.session_id),
+        Some("9a010203-1111-2222-3333-444455556666".to_string())
+    );
+    assert_eq!(
+        find_chat_in_list(list, &["antigravity"], None, Some("tixxinblog"), None)
             .map(|place| place.session_id),
         Some("16f74d9d-8bb0-46ed-b771-3328b57e0fb9".to_string())
     );
     assert_eq!(
-        find_chat_in_list(list, "codex", Some("/Users/a/projects/Fuxi"), None),
+        find_chat_in_list(list, &["codex"], Some("/Users/a/projects/Fuxi"), None, None),
         None
     );
 }
@@ -217,4 +248,26 @@ fn tab_titles_prefer_exact_match_and_accept_truncated_fallback() {
     assert!(!tab_title_matches_exact(&texts, "反馈自动触发agy审查…"));
     assert!(tab_title_matches_fuzzy(&texts, "反馈自动触发agy审查…"));
     assert!(!tab_title_matches_fuzzy(&texts, "完全不相关的标题"));
+}
+
+#[test]
+fn chat_place_cache_and_provider_mappings_cover_all_orca_agents() {
+    let place = ChatPlace {
+        session_id: "cache-test-id".to_string(),
+        worktree_id: "r1::/Users/a/Fuyu".to_string(),
+        title: "标签标题".to_string(),
+        repo: Some("Fuyu".to_string()),
+    };
+    remember_chat_place("cache-test-id", &place);
+    assert_eq!(cached_chat_place("cache-test-id"), Some(place));
+    forget_chat_place("cache-test-id");
+    assert_eq!(cached_chat_place("cache-test-id"), None);
+
+    assert!(agent_names_for_provider("claudeCode").contains(&"claude-agent-teams"));
+    assert!(agent_names_for_provider("dsh").contains(&"dsh"));
+    assert!(agent_names_for_provider("grok").contains(&"grok"));
+    assert!(is_sidebar_toggle_label("Toggle Sidebar"));
+    assert!(is_sidebar_toggle_label("切换侧边栏"));
+    assert!(!is_sidebar_toggle_label("新标签页"));
+    assert!(!reply_snippet_matches("太短", "太短"));
 }
