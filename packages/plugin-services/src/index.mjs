@@ -58,6 +58,7 @@ export {
 };
 export { RUST_METHODS } from "./generated/rust.mjs";
 export const SERVICES = Object.freeze([
+  accountsV1.name,
   actionsV1.name,
   agentsV1.name,
   aiV1.name,

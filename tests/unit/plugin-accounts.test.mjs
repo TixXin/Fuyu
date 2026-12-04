@@ -52,7 +52,7 @@ const manifest = (name, network) => JSON.stringify({
   license: "MIT",
   repository: `github:${name.slice(1).split("/")[0]}/plugin`,
   engines: { fuyu: ">=0.5.0" },
-  fuyu: { manifest: 1, displayName: { "zh-CN": "a", en: "a" }, description: { "zh-CN": "a", en: "a" }, icon: "icon.png", categories: ["utilities"], host: "host.mjs", experimental: ["accounts/v1"], network },
+  fuyu: { manifest: 1, displayName: { "zh-CN": "a", en: "a" }, description: { "zh-CN": "a", en: "a" }, icon: "icon.png", categories: ["utilities"], host: "host.mjs", network },
 });
 
 const HOST = (key) => `import { defineService } from "@fuyu/plugin-base/services";
