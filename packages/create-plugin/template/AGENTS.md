@@ -76,6 +76,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 
 | Service | Constant | What it gives |
 |---|---|---|
+| `accounts/v1` | `accountsV1` | sign in to the user's account at a web service and send requests as it (host part only) |
 | `agents/v1` | `agentsV1` | AI agent sessions (Claude Code, Codex, …), usage, focus a session's window |
 | `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
 | `ask/v1` | `askV1` | open the island's quick-ask page with text |
@@ -209,10 +210,10 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
 - API keys and tokens: `secrets/v1`, never `config.json`.
-- The user's account at a web service (a calendar, GitHub, ...): the experimental `accounts/v1` signs in through the
-  system browser and sends requests with the account's authorization; the plugin never sees the token. It needs
-  `"accounts/v1"` in `fuyu.experimental` and every host it uses in `fuyu.network`, and the market does not take
-  it yet. Details: the "登录账号" part of `{{docs}}/services-and-slots.md`.
+- The user's account at a web service (a calendar, GitHub, ...): `accounts/v1` signs in through the system browser
+  and sends requests with the account's authorization; the plugin never sees the token. Every host it uses goes in
+  `fuyu.network`. It has not been tried against a real service yet. Details: the "登录账号" part of
+  `{{docs}}/services-and-slots.md`.
 - Other data (caches, history): other files under `ctx.dataDir`, nowhere else.
 
 ## Work loop

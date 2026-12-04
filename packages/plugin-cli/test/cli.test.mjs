@@ -116,7 +116,6 @@ test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.ne
     copyFixture("hello", (root) =>
       editJson(join(root, "package.json"), (pkg) => {
         pkg.fuyu.inject = { required: ["clients"], optional: ["accounts/v1"] };
-        pkg.fuyu.experimental = ["accounts/v1"];
         if (network) pkg.fuyu.network = network;
       }),
     );
@@ -127,6 +126,17 @@ test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.ne
   assert.deepEqual(listed.warnings.filter((issue) => issue.code === "accounts-network"), []);
   const other = await check(copyFixture());
   assert.deepEqual(other.warnings.filter((issue) => issue.code === "accounts-network"), []);
+});
+
+test("check asks to drop names from fuyu.experimental that are no longer experimental, and leaves the rest", async () => {
+  const dir = copyFixture("hello", (root) =>
+    editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = ["accounts/v1", "system-context/v1", "island.page/v1", "ui/v1", "someone.next/v1"])),
+  );
+  const result = await check(dir);
+  assert.deepEqual(result.errors, []);
+  const stale = result.warnings.filter((issue) => issue.code === "not-experimental");
+  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[2]"]);
+  assert.match(stale[0].message, /"accounts\/v1" is not experimental/);
 });
 
 test("check rejects unknown slot names, allows experimental slots in dev mode, and refuses them under --market", async () => {
