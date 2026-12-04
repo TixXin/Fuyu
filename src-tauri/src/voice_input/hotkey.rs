@@ -78,6 +78,10 @@ pub(super) fn running() -> bool {
 
 pub(super) fn configure(shortcut: Option<String>) {
     *WANTED.lock().unwrap_or_else(PoisonError::into_inner) = shortcut;
+    refresh_later();
+}
+
+pub(super) fn refresh_later() {
     let window = WINDOW.load(Ordering::SeqCst);
     if window != 0 {
         let _ = message_window::post_message(HWND(window as *mut core::ffi::c_void), REFRESH_MESSAGE);
