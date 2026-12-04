@@ -12,8 +12,8 @@ export const SOURCE = Symbol.for("fuyu.plugin-source");
 export const CLIENT_ONLY = new URL("./client-only.mjs", import.meta.url).href;
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 
-function rejection(reason, errors = []) {
-  return Object.assign(new Error(reason), { errors });
+function rejection(reason, errors = [], missing = false) {
+  return Object.assign(new Error(reason), { errors, missing });
 }
 
 function inside(root, file) {
@@ -94,6 +94,7 @@ export function readManifest(root, options) {
     configSchema,
     activation: activationOf(app),
     requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
+    inject: app.inject && typeof app.inject === "object" ? { required: [...(app.inject.required ?? [])], optional: [...(app.inject.optional ?? [])] } : null,
     declared: declaredOf(app),
   };
 }
@@ -108,7 +109,7 @@ function installedRoot(id, packages) {
   try {
     return realpathSync(root);
   } catch {
-    throw rejection(`${id} is not installed: ${root} is missing`);
+    throw rejection(`${id} is not installed: ${root} is missing`, [], true);
   }
 }
 
@@ -118,7 +119,7 @@ function devRoot(path, dir) {
   try {
     return realpathSync(root);
   } catch {
-    throw rejection(`the development folder ${root} is missing`);
+    throw rejection(`the development folder ${root} is missing`, [], true);
   }
 }
 
@@ -147,7 +148,7 @@ export function withSource(options, context) {
     const meta = sourceOf(options, context);
     return { ...rest, name: hostUrl(meta), [SOURCE]: meta };
   } catch (error) {
-    return { ...rest, name: CLIENT_ONLY, [SOURCE]: { source: options.source, rejected: { reason: error.message, errors: error.errors ?? [] } } };
+    return { ...rest, name: CLIENT_ONLY, [SOURCE]: { source: options.source, rejected: { reason: error.message, errors: error.errors ?? [], ...(error.missing ? { missing: true } : {}) } } };
   }
 }
 

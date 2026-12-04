@@ -28,6 +28,7 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`publish [文件夹]`](#publish) | 检查、给推上去的提交签名，在市场开 PR，一条命令上架（2.2.0 起） |
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
+| [`diag [文件夹或插件]`](#diag) | 插件为什么没启动：状态、每条原因和修法、它依赖谁、谁依赖它 |
 | [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
 | [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
@@ -309,7 +310,26 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--json` | 原样一行一个 JSON，给脚本用 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
-一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法。类型是 `DevLogRecord`。
+
+## diag
+
+```bash
+fuyu-plugin diag [文件夹或插件名] [--all] [--json] [--locale <en|zh-CN>] [--data-dir <文件夹>]
+```
+
+说清一个插件为什么没在运行：缺哪个服务、谁能提供（停用了、没启动和原因、自己也在等、没装，没装时再查市场里有没有）、`engines` 不满足、清单不合格、配置不合格、权限被拒，每条一个固定编号和修法；再列出它依赖的服务（谁提供、什么状态）和依赖它的插件。不给参数时看当前文件夹的插件，给插件名（如 `@fuyu/weather`）可以看别的插件。编号的含义见[调试插件](debugging.md#插件为什么没启动)。
+
+读的是浮屿写的 `dev-logs/diagnosis.json`：浮屿登记着开发中的插件时才写，写的是全部插件，浮屿退出时删掉。浮屿没在运行时，开发中的插件退回开发日志里最后记下的状态和原因。
+
+| 选项 | 作用 |
+|---|---|
+| `--all` | 所有插件，一行一个：状态和最要紧的那条原因 |
+| `--json` | 一个 JSON：`live`（浮屿在不在运行）、`appVersion`、`plugin`（或 `--all` 时的 `plugins`），每条原因带 `code`、`level`、参数、`message`、`fix`；开发中的插件还有 `devLog`（日志里最后的状态） |
+| `--locale <en\|zh-CN>` | 原因和修法的语言，默认英文 |
+| `--data-dir <文件夹>` | 和 `dev` 一样 |
+
+退出码：有 `error` 级的原因、找不到插件或浮屿没在运行时是 1，否则 0。编程接口 `readDiagnosis({ dataDir, id, locale })` 返回和 `--json` 一样的内容（类型 `DiagnosisReport`）；原因的编号表和中英文案是 `DIAGNOSIS`，`explainProblem(problem, locale)` 给出 `{ code, level, message, fix }`。
 
 ## data
 

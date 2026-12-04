@@ -1,6 +1,7 @@
 import type { PluginManifest, PrivateKeyInput, SigningKeyObject } from "@fuyu/plugin-manifest";
 import type { Localized, RevocationState, SignatureObject } from "@fuyu/plugin-market";
 import type { DryRunResult, Finding, Report } from "@fuyu/plugin-review";
+import type { DiagnosisProblem, PluginDiagnosis } from "@fuyu/plugin-base/diagnosis";
 
 export interface Issue {
   code?: string;
@@ -225,7 +226,8 @@ export type DevLogRecord =
   | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; window?: string; text: string }
   | { at: number; kind: "error"; level: "error"; source?: "error" | "rejection" | "load"; window?: string; text: string }
   | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
-  | { at: number; kind: "reload"; level: "info" };
+  | { at: number; kind: "reload"; level: "info" }
+  | { at: number; kind: "diagnosis"; level: "error" | "warn"; problems: DiagnosisProblem[] };
 
 export declare const DEV_LOG_DIR: "dev-logs";
 export declare const DEV_LOG_HOST: "host.json";
@@ -239,6 +241,19 @@ export declare function followDevLog(
   options?: { pollMs?: number; fromStart?: boolean; keepAlive?: boolean },
 ): { tick: () => void; close: () => void };
 export declare function formatRecord(record: DevLogRecord, options?: { color?: boolean }): string;
+export type ExplainedDiagnosis = Omit<PluginDiagnosis, "problems"> & { problems: (DiagnosisProblem & { message: string; fix: string; market?: string[] })[] };
+export type DiagnosisReport = {
+  live: boolean;
+  file: string;
+  appVersion: string | null;
+  at: number | null;
+  plugins: ExplainedDiagnosis[];
+  devLog: { file: string; status: DevLogRecord | null; problems: DiagnosisProblem[] } | null;
+};
+export declare function diagnosisFile(dataDir: string): string;
+export { DIAGNOSIS, DIAGNOSIS_NOTES, diagnosisNote, explainProblem, fillDiagnosis } from "@fuyu/plugin-base/diagnosis";
+export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "@fuyu/plugin-base/diagnosis";
+export declare function readDiagnosis(options: { dataDir: string; id?: string | null; locale?: "en" | "zh-CN"; alive?: (pid: number) => boolean }): DiagnosisReport;
 export type PluginDataReport = {
   id: string;
   folder: string;

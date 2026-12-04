@@ -1,0 +1,12 @@
+.plugin-why { min-width: 0; display: grid; gap: var(--space-md); }
+.plugin-why__problems { margin: 0; padding: 0; display: grid; gap: 8px; list-style: none; }
+.plugin-why__body { min-width: 0; display: grid; gap: 4px; }
+.plugin-why__fix { color: var(--text-2); }
+.plugin-why__links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-2); }
+.plugin-why__name { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+.plugin-why__ok > svg { color: var(--mint-text, #7ee2b8); }
+.plugin-why__row { grid-template-columns: minmax(0, 1fr); }
+.plugin-why__row .plugin-detail__row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.plugin-why__sub { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.plugin-why__dot { position: static; flex: none; width: 7px; height: 7px; border: 0; }
+.plugin-why__mono { font-family: var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }

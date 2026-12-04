@@ -20,6 +20,7 @@ import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import { DevLog } from "./dev-log.mjs";
+import { diagnose } from "./diagnose.mjs";
 import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
@@ -42,6 +43,7 @@ export const PLUGINS_FILE = new URL("./plugins-file.mjs", import.meta.url).href;
 export const HMR = import.meta.resolve("@cordisjs/hmr");
 const REREAD_AFTER_MS = [50, 400];
 const ACTIVE = 2;
+const DIAGNOSIS_DELAY_MS = 100;
 
 async function watchConfig(ctx, id) {
   const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
@@ -228,10 +230,18 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
       http.watch(listener),
     ],
   };
+  const status = () => (peer ? peer.merge(pluginStatus(ctx, logs, extras)) : pluginStatus(ctx, logs, extras));
+  const diagnoseAll = () => diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) });
+  if (devLog) {
+    const writeDiagnosis = () => devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
+    ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
+    writeDiagnosis();
+  }
   return {
     ctx,
     logs,
-    status: () => (peer ? peer.merge(pluginStatus(ctx, logs, extras)) : pluginStatus(ctx, logs, extras)),
+    status,
+    diagnose: (plugin) => (typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
     watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(peer ? peer.merge(list) : list), { ...extras, tickMs }),
     info: () => hostInfo(startedAt, safe, dev),
     builtins: () => catalog?.plugins.map(({ id, kind }) => ({ id, kind })) ?? [],

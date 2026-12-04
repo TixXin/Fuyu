@@ -47,6 +47,10 @@
       "types": "./src/testing/index.d.mts",
       "default": "./src/testing/index.mjs"
     },
+    "./diagnosis": {
+      "types": "./src/diagnosis.d.mts",
+      "default": "./src/diagnosis.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {

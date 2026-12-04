@@ -249,6 +249,7 @@ After each change, read it and fix every `error` and `failed:` line before going
 
 ```sh
 npx fuyu-plugin logs --lines 100   # the same log after the fact; --json for one record per line
+npx fuyu-plugin diag               # why it waits or failed: each reason with a code and a fix, what it depends on
 npx fuyu-plugin data               # the data folder, config.json and secret names Fuyu keeps for the plugin
 npx fuyu-plugin data --reset --yes # wipe data and settings, as if just installed (ask the user first)
 ```

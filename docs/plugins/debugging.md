@@ -7,6 +7,7 @@
 | 改了代码马上在浮屿里生效 | `npm run dev`（`fuyu-plugin dev`），见[改了自动重新加载](#改了自动重新加载) |
 | 看宿主部分和窗口部分的 `console.log`、报错、启动没启动 | `npm run dev` 的终端，或 `npx fuyu-plugin logs`，见[看日志](#看日志) |
 | 不开终端，在浮屿里看日志、重新加载 | 设置 → 插件，开发中的插件那一行的「日志」「重新加载」，见[在设置里看](#在设置里看) |
+| 插件一直 `waiting`、启动失败，想知道为什么、怎么修，谁依赖谁 | `npx fuyu-plugin diag`，或 设置 → 插件 → 详情的「诊断」，见[插件为什么没启动](#插件为什么没启动) |
 | 在宿主代码里打断点 | `npx fuyu-plugin dev --inspect`，见[打断点](#打断点) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件存了什么数据、设置和密钥名字，清成刚装好的样子 | `npx fuyu-plugin data`、`npx fuyu-plugin data --reset`，见[看和重置插件的数据](#看和重置插件的数据) |
@@ -84,6 +85,62 @@ npx fuyu-plugin logs --lines 0 --json > log.jsonl
 - **重新加载**：不用重新构建，让浮屿把插件的宿主部分和窗口部分再加载一次，像刚构建完那样。插件里有只在启动时跑一次的逻辑、或者想把内存里的状态清掉时用。
 
 插件这次运行里写进日志的错误（报错、启动失败、窗口里没接住的错误）还没看过时，插件名旁有一个红点，打开「日志」看过就消失。浮屿重启后从零算。从市场装的插件没有这两个按钮。
+
+## 插件为什么没启动
+
+插件一直 `waiting for …`、启动失败、被停掉时，浮屿会算出具体原因，每条带一个固定的编号和修法：
+
+```bash
+npx fuyu-plugin diag                     # 当前文件夹的插件
+npx fuyu-plugin diag @someone/fuyu-water # 指定插件，也可以是别人的插件
+npx fuyu-plugin diag --all               # 所有插件一行一个
+npx fuyu-plugin diag --json              # 给脚本和 AI 读
+npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
+```
+
+```text
+@someone/fuyu-water (1.0.0, dev): waiting
+  error   Waits for the service fuyu.weather/v1: @fuyu/weather provides it but did not start (weather API key missing). [service-provider-failed]
+          fix: Fix @fuyu/weather first; fuyu-plugin diag @fuyu/weather shows why it did not start.
+  error   Waits for the service bob.calendar/v1, and no installed plugin provides it. [service-missing]
+          The market has @bob/calendar, which provides it.
+          fix: Install the plugin that provides bob.calendar/v1 (a plugin named @bob/…). …
+  depends on
+    clients                 from Fuyu
+    fuyu.weather/v1         from @fuyu/weather (failed)
+    bob.calendar/v1         nobody provides it
+    ann.maps/v1 (optional)  from @ann/maps (disabled)
+  used by
+    nobody
+  development log: waiting since 21:04:12 (fuyu-plugin logs for the rest)
+```
+
+「depends on」是插件 `inject` 的服务（可选的标 `optional`）和 `fuyu.requires` 里的插件，后面是谁提供、提供方现在什么状态；「used by」是哪些插件经哪个服务用到它。有 `error` 级的原因时退出码是 1。
+
+原因的编号：
+
+| 编号 | 什么情况 | 怎么修 |
+|---|---|---|
+| `service-missing` | 等的服务（`<scope>.<名字>/v1`）没有已装的插件提供；`diag` 和设置页会再查市场里有没有 | 装上提供它的插件；插件没有它也能跑就把它注入成 `{ required: false }` |
+| `app-service-missing` | 等的是浮屿自己的服务（名字里没有 `.`），这一版浮屿没有 | 升级浮屿；作者把 `engines.fuyu` 提到加入这项服务的那一版 |
+| `service-provider-off` / `-failed` / `-waiting` / `-not-running` | 有插件提供这项服务，但它停用了 / 没启动（附原因）/ 自己也在等 / 没在运行 | 先处理提供方，`diag <提供方>` 看它的原因 |
+| `service-not-provided` | 提供方在运行，却没提供（`provide` 出错，或插件页里这项服务被关了） | 看提供方的日志和服务开关 |
+| `required-plugin-missing` / `-off` / `-version` | `fuyu.requires` 里的插件没装 / 停用了 / 版本不对 | 安装、打开或更新那个插件 |
+| `engine-mismatch` | `engines.fuyu` 不包含当前浮屿 | 升级浮屿，或把下限改成插件用到的接口都有的最早版本 |
+| `manifest-invalid`、`load-rejected`、`package-missing` | `package.json` 没通过检查、文件被改坏、包或开发文件夹不见了 | `fuyu-plugin check`，重新安装或重新 `dev` |
+| `import-failed`、`start-failed` | 代码没加载起来、`apply` 里抛了错 | 看 `logs` 里的完整堆栈 |
+| `config-invalid`、`config-ignored` | 配置不符合插件的 `Config`；保存的设置里有不合格式的值（这几项改用默认值） | 在插件设置里改正或重置 |
+| `permission-restricted`、`permission-denied` | 手动安装的插件受限运行、用了不能用的 `ctx.*`；插件进程拒绝了一次文件或程序访问 | 从市场安装或信任它；文件放在 `ctx.dataDir` 下 |
+| `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段 |
+| `service-conflict`、`service-name-not-allowed` | 服务已经由别的插件提供；服务名不在插件的 scope 下 | 停用其中一个；按 `<scope>.<名字>/v1` 命名，替换内置服务写进 `fuyu.replaces` |
+| `paused-errors` | 短时间内反复报错被暂停 | 修好后在详情页重启插件 |
+| `turned-off`、`dormant`、`safe-mode`、`bisect-off`、`optional-service-missing` | 说明，不是错：停用了、用到时才启动、安全模式或插件二分关了它、可选服务暂时没有 | 按需处理 |
+
+编号和中英文的原因、修法在 `fuyu-plugin` 包里（`DIAGNOSIS`，`explainProblem()`），自己的工具可以直接用。
+
+- `diag` 读的是浮屿写的 `dev-logs/diagnosis.json`：只要登记着开发中的插件（`npm run dev`），浮屿就把**所有**插件的诊断写在这里，浮屿退出时删掉。浮屿没在运行或没有开发中的插件时，`diag` 会说明，并给出开发日志里最后记下的状态和原因。
+- `npm run dev` 的终端和 `logs` 里，开发中的插件出问题时多一行 `diag`，写着原因和修法。
+- 不开终端：设置 → 插件 → 插件详情 → **诊断**，内容和 `diag` 一样（措辞面向用户），提供方和依赖它的插件可以点过去，缺的服务市场里有时直接给出入口。这一页对所有插件都有，不需要开发中的插件。
 
 ## 打断点
 
@@ -210,7 +267,7 @@ npx fuyu-plugin dev --inspect
 
 **改了代码浮屿里没变化。** 看 `dev` 的终端：有构建错误就先修；没有 `reload` 那一行，确认浮屿是新版本，`--data-dir` 指对了地方（`dev` 第一行会打出登记到的 `plugins.yml`）。
 
-**状态一直是 `waiting for …`。** 插件在 `inject` 里要了某个服务，但没有插件提供它，或者提供它的插件被关掉了。插件页里那一行会写在等哪个插件。
+**状态一直是 `waiting for …`。** 插件在 `inject` 里要了某个服务，但没有插件提供它，或者提供它的插件被关掉、没启动。`npx fuyu-plugin diag` 或插件详情的「诊断」会写明是哪种、怎么修，见[插件为什么没启动](#插件为什么没启动)。
 
 **`failed: … is experimental`。** 用了实验接口但没在 `fuyu.experimental` 里写。开发中的插件可以用实验接口，市场上的不行，见[清单和安装包](package.md)。
 

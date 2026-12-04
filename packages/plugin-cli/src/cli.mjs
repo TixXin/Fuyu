@@ -6,6 +6,7 @@ import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
 import { dev } from "./dev.mjs";
 import { DATA_COMMAND } from "./data/command.mjs";
+import { DIAG_COMMAND } from "./diag/command.mjs";
 import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
 import { BuildError, formatIssue } from "./errors.mjs";
 import { icon } from "./icon.mjs";
@@ -22,7 +23,7 @@ import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 import { TEST_COMMAND } from "./testing/command.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, test: TEST_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, ...APP_ONLY };
 
 const HELP = `Usage: fuyu-plugin <command> [folder] [options]
 

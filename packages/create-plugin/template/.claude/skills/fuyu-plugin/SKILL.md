@@ -52,7 +52,8 @@ npx fuyu-plugin preview --open
 
 Only when Fuyu is running on this computer: `npm run dev` in the background. Its output is the plugin's log from
 Fuyu, host part and windows. After each change read it, or `npx fuyu-plugin logs --lines 100`, and fix every `error`
-and `failed:` line before going on; `waiting for <service>` means nothing provides a service named in `fuyu.inject`.
+and `failed:` line before going on; for `waiting for <service>` or `failed:`, `npx fuyu-plugin diag` says why and how
+to fix it.
 `npx fuyu-plugin data` shows what the plugin stored. More in "Work loop" in `AGENTS.md` and in `debugging.md` of the
 SDK docs. Tell the user where the plugin shows up and what to check, since you cannot see the island.
 

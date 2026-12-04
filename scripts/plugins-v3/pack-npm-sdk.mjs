@@ -30,6 +30,7 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-base/services": "packages/plugin-base/src/services.mjs",
   "@fuyu/plugin-base/protocol": "packages/plugin-base/src/protocol.mjs",
   "@fuyu/plugin-base/host": "packages/plugin-base/src/host/index.mjs",
+  "@fuyu/plugin-base/diagnosis": "packages/plugin-base/src/diagnosis.mjs",
   "@fuyu/plugin-services": "packages/plugin-services/src/index.mjs",
   "@fuyu/plugin-cli": "packages/plugin-cli/src/index.mjs",
   "@fuyu/plugin-manifest": "packages/plugin-manifest/src/index.mjs",
@@ -46,6 +47,7 @@ const TYPE_PACKAGE_TARGETS = {
   "@fuyu/plugin-market": "internal/plugin-market/index.mjs",
   "@fuyu/plugin-review": "internal/plugin-review/index.mjs",
   "@fuyu/plugin-base/services": "internal/plugin-base/services.mjs",
+  "@fuyu/plugin-base/diagnosis": "internal/plugin-base/diagnosis.mjs",
 };
 
 const COSMOKIT_TYPES = `export type Dict<T = any, K extends keyof any = string> = { [P in K]: T };

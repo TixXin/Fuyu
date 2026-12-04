@@ -1,6 +1,8 @@
+import { en as enDiagnosis, zhCN as zhDiagnosis, type SettingsPluginDiagnosisText } from "./pluginDiagnosis.ts";
+
 export type PluginPageRowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime" | "dormant";
 
-export type PluginPageDetailTab = "overview" | "settings" | "commands" | "activity";
+export type PluginPageDetailTab = "overview" | "settings" | "commands" | "activity" | "diagnosis";
 
 export type PluginPagePlace = "page" | "bar" | "alerts" | "translate" | "settings";
 
@@ -198,6 +200,7 @@ export type SettingsPluginPageText = {
   };
   detail: {
     tabs: Record<PluginPageDetailTab, string>;
+    diagnosis: SettingsPluginDiagnosisText;
     close: string;
     facts: { version: string; marketVersion: string; source: string; publisher: string; state: string; id: string };
     where: string;
@@ -516,7 +519,8 @@ export const zhCN: SettingsPluginPageText = {
     dismiss: "知道了，不再提示",
   },
   detail: {
-    tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况" },
+    tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况", diagnosis: "诊断" },
+    diagnosis: zhDiagnosis,
     close: "关闭",
     facts: { version: "版本", marketVersion: "市场上", source: "来源", publisher: "发布者", state: "状态", id: "标识" },
     where: "出现在",
@@ -835,7 +839,8 @@ export const en: SettingsPluginPageText = {
     dismiss: "Got it, don't show again",
   },
   detail: {
-    tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity" },
+    tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity", diagnosis: "Diagnosis" },
+    diagnosis: enDiagnosis,
     close: "Close",
     facts: { version: "Version", marketVersion: "In the market", source: "Source", publisher: "Publisher", state: "State", id: "ID" },
     where: "Shows up in",
