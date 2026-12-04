@@ -15,7 +15,9 @@ test("remote mode follows the saved host unless switched off for this run", () =
     assert.equal(remoteConfig({}, read), null, "the Windows runner never sends jobs on again");
     return;
   }
-  assert.deepEqual(remoteConfig({}, read), { host: "winrel", root: "D:/runner", worktrees: 4 });
+  assert.deepEqual(remoteConfig({}, read), { host: "winrel", root: "D:/runner", worktrees: 4, fallback: "fail" });
+  assert.equal(remoteConfig({}, saved({ host: "winrel", fallback: "local" })).fallback, "local");
+  assert.equal(remoteConfig({}, saved({ host: "winrel", fallback: "anything" })).fallback, "fail", "only an explicit local opts back into compiling here");
   assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, read), null);
   assert.equal(remoteConfig({}, saved({ host: "winrel", enabled: false })), null);
   assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "winrel" }, saved({ enabled: false }))?.host, "winrel", "naming a host for one run overrides a disabled config");
@@ -95,8 +97,11 @@ test("heavy runs the job locally when the remote cannot take it, and only remote
   try {
     assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => 5 }), 5);
     assert.deepEqual(spawned, [], "nothing compiles on this machine");
+    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => null }), 75);
+    assert.deepEqual(spawned, [], "an unreachable remote fails instead of compiling on this machine");
+    writeFileSync(config, JSON.stringify({ host: "winrel", fallback: "local" }));
     assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => null }), 0);
-    assert.deepEqual(spawned, ["cargo test"], "an unreachable remote falls back to the local queue");
+    assert.deepEqual(spawned, ["cargo test"], "fallback local sends an unreachable remote's job to the local queue");
     let asked = 0;
     run(["--", "cargo", "test"], { ...env, FUYU_HEAVY: "1" }, { spawn, afterJob: () => {}, log: () => {}, remote: () => { asked += 1; return 0; } });
     assert.equal(asked, 0, "a job already inside the queue is never sent on");
