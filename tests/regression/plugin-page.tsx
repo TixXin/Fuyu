@@ -13,6 +13,7 @@ import type { BarUsageView } from "../../src/windows/settings/usePluginBarUsage"
 import { BAR, BAR_OPEN, ON_BAR, checkBarUsage } from "./pluginPageBar";
 import { checkRoster } from "./pluginPageRoster";
 import { checkMigration } from "./pluginPageMigration";
+import { checkAttention } from "./pluginPageAttention";
 import type { PluginDetailRequest } from "../../src/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../src/windows/settings/PluginsSettingsPage");
@@ -296,17 +297,7 @@ try {
   await click(within("error", "[data-action='open-diagnostics']"));
   check(opened.includes("error:pluginDiagnostics"), "The problem banner leads to diagnostics");
 
-  check(within("attention", "[data-banner='attention']") && row("attention", "@someone/shady")?.querySelector("[data-note='revoked']"), "Attention: a banner counts plugins that need a look; a revoked plugin says so");
-  await click(rowAction("attention", "@someone/todo-sync", "turnOnProvider"));
-  await settle();
-  check(ipc.calls.includes("builtin:todos=true"), "A plugin waiting on a switched-off feature offers to turn that feature on");
-  const downNote = row("providerDown", "@someone/todo-sync")?.querySelector("[data-note='waiting']");
-  const [stopped, starting] = locale === "en" ? ["To-dos stopped after an error", "to be ready"] : ["「待办」出错停下了", "准备好"];
-  check(downNote?.textContent?.includes(stopped) && !downNote.textContent.includes(starting) && !rowAction("providerDown", "@someone/todo-sync", "turnOnProvider"), "A plugin waiting on a built-in feature that stopped after errors says it stopped, not that it is getting ready (issue #1423)");
-  await click(rowAction("providerDown", "@someone/todo-sync", "diagnostics"));
-  check(opened.includes("providerDown:pluginDiagnostics"), "and leads to diagnostics");
-  await click(within("attention", "[data-action='only-attention']"));
-  check(all("attention", ".plugin-row").length === 2 && within("attention", "[data-filter='attention']")?.getAttribute("aria-pressed") === "true", "Show only these filters the list to the plugins that need attention");
+  await checkAttention({ check, click, settle, within, all, row, rowAction, opened });
 
   const shady = row("revocation", "@someone/shady")!;
   const shadySwitch = shady.querySelector<HTMLInputElement>(".plugin-row__switch input")!;
