@@ -5,7 +5,7 @@
 | 想做什么 | 用什么 |
 |---|---|
 | 改了代码马上在浮屿里生效 | `npm run dev`（`fuyu-plugin dev`），见[改了自动重新加载](#改了自动重新加载) |
-| 看宿主部分的 `console.log`、报错、启动没启动 | `npm run dev` 的终端，或 `npx fuyu-plugin logs`，见[看日志](#看日志) |
+| 看宿主部分和窗口部分的 `console.log`、报错、启动没启动 | `npm run dev` 的终端，或 `npx fuyu-plugin logs`，见[看日志](#看日志) |
 | 在宿主代码里打断点 | `npx fuyu-plugin dev --inspect`，见[打断点](#打断点) |
 | 调界面：看元素、样式、界面代码的控制台和网络 | `npx fuyu-plugin preview --watch --open`，用浏览器自带的开发者工具，见[调界面](#调界面) |
 | 看插件实际用了哪些服务、连了哪些网址、读写了哪些文件 | 浮屿 设置 → 插件 → 这个插件的详情 |
@@ -46,6 +46,17 @@ dev @someone/fuyu-water -> build/package (registered in ~/.fuyu/plugins-v3/plugi
 | `error` 后跟堆栈 | 宿主代码里没接住的错误：事件回调、定时器、服务方法里抛出来的 |
 | `status` | 插件的状态：`running` 运行中，`failed: …` 启动失败和原因，`waiting for …` 在等别的插件提供服务，`disabled` 被关掉了 |
 | `reload` | 浮屿加载了新构建的版本 |
+
+窗口部分（岛上页面、收起条、设置页、插件窗口）的 `console.*`、没接住的错误和 Promise 拒绝、窗口代码没加载起来的原因也进同一份日志，前面用括号标出是哪个窗口：
+
+```text
+21:06:02 info   (island) cups clicked 4
+21:06:03 error  (island) TypeError: Cannot read properties of null (reading 'focus')
+    at fuyu-plugin://localhost/dev/@someone/fuyu-water/dist/island.js?v=…:12:9
+21:06:09 error  (settings) unhandled rejection: Error: 401 Unauthorized
+```
+
+浮屿按调用栈里的文件地址认是哪个插件打的，所以插件自己的代码直接调 `console` 才认得出来；经过别的库转一道、栈里看不到插件文件的那种不算。一个窗口每 0.25 秒最多送 100 行，多出来的只记一句「dropped N more lines」。
 
 `warn` 和 `error` 写到标准错误，其余写到标准输出；终端支持颜色时按级别上色（设了 `NO_COLOR` 不上色）。
 

@@ -87,6 +87,8 @@ test("a record reads as time, kind and what happened", () => {
   assert.equal(formatRecord({ at, kind: "status", level: "info", state: "waiting", waitingFor: ["weather/v1"] }), "09:05:07 status waiting for weather/v1");
   assert.equal(formatRecord({ at, kind: "log", level: "warn", source: "logger", name: "app", text: "slow" }), "09:05:07 warn   [app] slow");
   assert.equal(formatRecord({ at, kind: "reload", level: "info" }, { color: true }), "\x1b[36m09:05:07 reload reloaded the new build\x1b[0m");
+  assert.equal(formatRecord({ at, kind: "error", level: "error", source: "error", window: "island", text: "TypeError: x is undefined" }), "09:05:07 error  (island) TypeError: x is undefined");
+  assert.equal(formatRecord({ at, kind: "log", level: "info", source: "console", window: "settings", text: "hi" }), "09:05:07 info   (settings) hi");
 });
 
 test("--inspect asks the running plugin host to open its inspector, and says why when it cannot", () => {

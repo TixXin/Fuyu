@@ -222,8 +222,8 @@ export declare function unregisterDevEntry(ymlFile: string, id: string): boolean
 export declare function dev(dir: string, options?: DevOptions): Promise<DevSession>;
 
 export type DevLogRecord =
-  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; text: string }
-  | { at: number; kind: "error"; level: "error"; text: string }
+  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; window?: string; text: string }
+  | { at: number; kind: "error"; level: "error"; source?: "error" | "rejection" | "load"; window?: string; text: string }
   | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
   | { at: number; kind: "reload"; level: "info" };
 

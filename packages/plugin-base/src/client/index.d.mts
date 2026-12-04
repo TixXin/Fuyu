@@ -115,6 +115,14 @@ export declare class PluginLocale {
   pick(map: LocalizedText | null | undefined): string;
 }
 
+export interface WindowDevLogRecord {
+  level: "error" | "warn" | "info" | "debug";
+  source: "console" | "error" | "rejection" | "load";
+  text: string;
+}
+
+export declare const DEV_LOG_METHOD: "devlog.write";
+
 export function createLoader(options: {
   registry: SlotRegistry;
   bridge?: Bridge;
@@ -125,6 +133,7 @@ export function createLoader(options: {
   importModule?: (url: string) => Promise<any>;
   checkFile?: (url: string) => Promise<void>;
   onStatus?: (status: Map<string, ClientStatus>) => void;
+  sendDevLog?: ((plugin: string, records: WindowDevLogRecord[]) => Promise<unknown>) | null;
 } & AppLoaderOptions & Record<string, unknown>): ClientLoader;
 export { createServiceProxy, type ServiceCall, type ServiceEventMessage, type ServiceProxy } from "./services.mjs";
 export { createWindowServices, type WindowProvideOptions, type WindowServices } from "./window-services.mjs";

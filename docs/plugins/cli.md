@@ -301,7 +301,7 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--data-dir <文�
 | `--json` | 原样一行一个 JSON，给脚本用 |
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
-一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈），`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
+一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`。类型是 `DevLogRecord`。
 
 ## 密钥
 

@@ -8,6 +8,10 @@ export const DEV_LOG_HOST = "host.json";
 export const DEV_LOG_LIMIT = 1024 * 1024;
 const CONSOLE = { log: "info", info: "info", debug: "debug", trace: "debug", warn: "warn", error: "error" };
 const LEVELS = new Set(["error", "warn", "info", "debug"]);
+const WINDOW_SOURCES = new Set(["console", "error", "rejection", "load"]);
+const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
+export const WINDOW_TEXT_LIMIT = 8000;
+export const WINDOW_BATCH_LIMIT = 200;
 
 export function devLogFile(dataDir, id) {
   return join(dataDir, DEV_LOG_DIR, `${encodeURIComponent(id)}.jsonl`);
@@ -115,6 +119,19 @@ export class DevLog {
     if (!plugin || (entry.type === "error" && this.faults.get(plugin) === entry.text)) return;
     const level = LEVELS.has(entry.type) ? entry.type : "info";
     this.write(plugin, { kind: "log", level, source: "logger", name: entry.name, text: entry.text });
+  }
+
+  windowRecords(plugin, window, records) {
+    if (typeof plugin !== "string" || !Array.isArray(records) || !this.isDev(plugin)) return 0;
+    const where = typeof window === "string" && WINDOW_NAME.test(window) ? window : "window";
+    let written = 0;
+    for (const record of records.slice(0, WINDOW_BATCH_LIMIT)) {
+      const source = WINDOW_SOURCES.has(record?.source) ? record.source : "console";
+      const level = source === "console" ? (LEVELS.has(record?.level) ? record.level : "info") : "error";
+      const text = typeof record?.text === "string" ? record.text.slice(0, WINDOW_TEXT_LIMIT) : "";
+      if (this.write(plugin, { kind: source === "console" ? "log" : "error", level, source, window: where, text })) written += 1;
+    }
+    return written;
   }
 
   fault(plugin, error) {
