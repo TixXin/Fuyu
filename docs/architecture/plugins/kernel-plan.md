@@ -13,7 +13,7 @@
 | 按需加载 | 没有：插件一挂上就 `apply`，靠「`apply` 只做注册」的约定 | 方案「启动和性能」 |
 | 插件之间的依赖 | 清单有 `requires`（插件名到版本范围），市场安装时一起装；宿主不看它，也不管加载顺序 | `plugin-manifest`、`src/features/updater/host/marketStore.mjs` |
 | 第三方提供服务 | `ctx.services.provide` 对第三方开放（除了内置的必需服务），但消费方拿不到对方的服务定义，没有命名规则，也没有版本检查 | `host/services.mjs` |
-| 独立窗口插槽 | `plugin-window.view/v1` 标着 `experimental`，要声明 `windows/v1`；两个系统的真岛验收还没做 | `src/protocol.mjs`、[platforms.md](../platforms.md) |
+| 独立窗口插槽 | `plugin-window.view/v1` 标着 `experimental`，要声明 `windows/v1`；两个系统的真岛验收还没做（2026-12-04 已转正，见「E88.3.4」第 1 项） | `src/protocol.mjs`、[platforms.md](../platforms.md) |
 | 托盘菜单、右键菜单 | 托盘菜单是 `tray-menu` 窗口里写死的卡片列表，没有插槽 | `src/windows/tray-menu/builtinEntries.ts` |
 | Cordis | `vendor/cordis` 2026-12-03 从 `4.0.0-rc.13` 升到 `rc.14`（E88.3.5），`tauri-cordis` 还没跟着发版 | `vendor/README.md` |
 
@@ -102,7 +102,7 @@
 
 每一小项一个提交，插槽和服务的定义先单独提交，再告诉会话 `plugin-authors`：
 
-1. **`plugin-window.view/v1` 转正**：去掉 `experimental` 和对 `windows/v1` 的要求，声明了的照旧接受；市场允许用它。转正前要有两个系统的真岛验收，和会话 `plugin-closeout` 对一下它的验收清单里有没有这一项。
+1. **`plugin-window.view/v1` 转正**：去掉 `experimental` 和对 `windows/v1` 的要求，声明了的照旧接受；市场允许用它。转正前要有两个系统的真岛验收，和会话 `plugin-closeout` 对一下它的验收清单里有没有这一项。**2026-12-04 已转正**：用户定跳过两台机器的真岛验收（Mac 开发版上 2026-12-03 看过开窗、置顶、点击穿透、关窗和每个插件 8 个的上限，记在 `v3-progress/manual-checks.md`）；插槽去掉 `experimental`，宿主的 `ctx.windows` 不再查 `fuyu.experimental`，`plugin-cli check` 不再要求声明，写了 `windows/v1` 的提示删掉。
 2. **托盘菜单插槽**：`tray-menu.card/v1`，在 `tray-menu` 窗口的卡片列表里加插件的卡片，排序和开关跟内置卡片走同一套偏好。
 3. **右键菜单插槽**：先查岛上和各页面现有的右键菜单有哪些、哪一个值得开放，再定插槽名；可能只开放岛屿本身的右键菜单。
 4. **第三方插件互相提供服务**：服务名加作用域前缀（例如 `@作者/插件` 提供 `作者.名字/v1`），不能用内置服务的名字；消费方在 `requires` 里声明提供方和版本范围，宿主按 `requires` 判断缺依赖（插件页显示「缺 @a/b ^1.2」），提供方版本不在范围里时不启动消费方；服务定义是纯数据，消费方自己用 `defineService` 写一份同名的，宿主比对方法和事件，对不上时报错；提供方停用时消费方转成「等待」。
@@ -140,7 +140,7 @@
 - 隐私：前台应用切换等于知道你在用什么，安装确认和访问记录照实列出「读前台应用」；不给窗口标题。
 - 验收：每个事件两个系统各有一次真机触发；没订阅时 CPU 不变；有一个官方插件用上。
 - **做法（已做）**：定义 7d64a3e60；实验服务的名单在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_SERVICES`，内核在 `ctx.services.get` 和窗口里的插件调用、订阅时查清单的 `experimental`，没写报 `experimental-required`。服务提供方的句柄多了 `onInterest`，内置插件 `device-events` 据此调 Rust 的 `systemContext.watch`，Rust（`plugin_kernel/system_context.rs`）只在名单不空时起一个 2 秒一次的线程，变了才经 `systemContext.changed` 推给宿主；第一次看到的值只记不发。网络在线和连接类型是新加的 `platform::network_status`（Windows 用 WinRT 的 `GetInternetConnectionProfile`，Mac 用 `nw_path_monitor`）。v1 的缺口：睡前那一次没有（只靠时间跳变认出醒来；醒来的事件带 `since`，是睡前最后一次看到电脑醒着的时间，2026-12-03 按番茄钟的反馈加的），省电模式没读，内置插件 `device-events` 关掉时这个服务也没了。Windows 的连接类型按网卡的 IANA 类型分（6 是有线，别的是 `other`）。Mac 上 `reads_the_real_system`（`#[ignore]`）读到的一次：前台 `Claude.app`、空闲 131 秒、没锁屏、接着电 100%、Wi-Fi 在线不计费（显示器在测试里没有 `AppHandle`，是 0）。
-- **转正前还要做**：实验服务只在开发模式和内置插件里能用，所以现在没有安装确认这一关；转正时安装确认要按 `requires` 写明「能看到前台是哪个应用（只有程序名）」，访问记录现在只记文件、网络、子进程，用了哪些服务不进记录，转正前定要不要补。
+- **转正（2026-12-04）**：番茄钟 1.3.0 用上了（锁屏、睡眠时暂停，49dbc8563），用户定跳过两台机器的真机触发和 CPU 实测，`EXPERIMENTAL_SERVICES` 清空，`system-context/v1` 进 `SERVICES`，谁用都不用写 `fuyu.experimental`，市场照收。访问记录已经按服务记了（E88.3.1 起 `access.service`）。**没做**：安装确认还不写「能看到前台是哪个应用（只有程序名）」：确认页只列 `nodeApis`、`network`、`replaces`，市场索引的清单里没有 `inject`，要补得先改索引格式（`packages/plugin-market/src/index-format.mjs` 的 `MANIFEST_LISTS`）和市场仓库的生成，另开任务。
 
 ### E88.3.7 账号登录助手
 
@@ -155,9 +155,9 @@
 
 - 从 `@fuyu/plugin-base/client` 导出（暂定 `@fuyu/plugin-base/client/ui`，插件也能用 `fuyu-plugin/ui`）：按钮、列表行、开关、输入框、空状态、加载中，样式只用插槽的主题变量（`--fuyu-plugin-*`），深色、浅色岛都对，按钮有 `:focus-visible`，动效照 `docs/design/motion.md`。
 - 窗口共享同一份组件（和 React 一样经共享模块给插件），插件不用自己打包。
-- 实验名 `ui/v1`；`plugin-cli check` 查到没声明就用了组件包时报错（E88.2 跟着补）。
+- 实验名 `ui/v1`；`plugin-cli check` 查到没声明就用了组件包时报错（E88.2 跟着补）。2026-12-04 已转正，见下面「做法」末尾。
 - 验收：回归页覆盖每个组件的深浅色和键盘操作；一个官方插件改用它。
-- **做法（已做）**：组件在 `packages/plugin-base/src/client/ui.mjs`（`Button`、`ListRow`、`Switch`、`TextInput`、`Select`、`SegmentedControl`、`EmptyState`、`Spinner`，不用 JSX，用 `createElement`），样式 `ui.css`（类名前缀 `fuyu-ui-`，颜色只用 `--fuyu-plugin-*`，曲线和时长用动效档位，转圈用 `linear`，减少动画时停住），类型 `ui.d.mts`。共享模块表 `SHARED_MODULES` 多了 `"fuyu-plugin/ui": "__shared/ui.js"`，垫片 `client/shims/ui.js` 从 `__FUYU_SHARED__.ui` 取，Rust 的 `plugin_kernel/protocol.rs` 像 React 一样提供 `__shared/ui.js`；岛这边 `src/features/plugin-kernel/runtime.ts` 启动插件运行时时挂上组件、引入样式，独立插件窗口也走这里。实验名记在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_MODULES`（`{ "fuyu-plugin/ui": "ui/v1" }`），窗口一侧不拦，由 `plugin-cli check` 查清单的 `experimental`（作者侧）。回归页 `tests/regression/plugin-ui.html`：深浅两套各摆一遍，查颜色跟主题、长文字不撑破、开关和输入框的行为、Tab 能走到。转正前还要一个官方插件用上，两台机器真岛看过。2026-12-03 按天气、番茄钟试用的反馈补了几处（不加新组件）：`Button` 的 `ariaLabel`、`pressed`（只有图标的按钮、切换按钮），`TextInput` 的 `ariaLabel`、`onChange` 的第二个参数 `{ composing }` 和 `onCompositionStart` / `onCompositionEnd`（输入法拼字时不急着搜），`Switch` 的长文字折行不截断。同一天加了两个新组件：`Select` 是原生 `<select>` 套上组件包的外框（系统画弹出列表，小插槽截不掉，跟着插槽的深浅画，键盘和读屏照系统的来），`SegmentedControl` 是 `role="radiogroup"`，方向键、Home、End 换选中的那段并跳过停用的，只有选中的那段在 Tab 顺序里，长文字收成省略号；两个都只过渡底色和字色（`--motion-fast`、`--motion-ease`），文字不动。回归页加了天气数据源、刷新间隔、温度单位三处，查深浅、标题和读屏标签、停用项、键盘和点击。
+- **做法（已做）**：组件在 `packages/plugin-base/src/client/ui.mjs`（`Button`、`ListRow`、`Switch`、`TextInput`、`Select`、`SegmentedControl`、`EmptyState`、`Spinner`，不用 JSX，用 `createElement`），样式 `ui.css`（类名前缀 `fuyu-ui-`，颜色只用 `--fuyu-plugin-*`，曲线和时长用动效档位，转圈用 `linear`，减少动画时停住），类型 `ui.d.mts`。共享模块表 `SHARED_MODULES` 多了 `"fuyu-plugin/ui": "__shared/ui.js"`，垫片 `client/shims/ui.js` 从 `__FUYU_SHARED__.ui` 取，Rust 的 `plugin_kernel/protocol.rs` 像 React 一样提供 `__shared/ui.js`；岛这边 `src/features/plugin-kernel/runtime.ts` 启动插件运行时时挂上组件、引入样式，独立插件窗口也走这里。实验名记在 `@fuyu/plugin-base/protocol` 的 `EXPERIMENTAL_MODULES`（`{ "fuyu-plugin/ui": "ui/v1" }`），窗口一侧不拦，由 `plugin-cli check` 查清单的 `experimental`（作者侧）。回归页 `tests/regression/plugin-ui.html`：深浅两套各摆一遍，查颜色跟主题、长文字不撑破、开关和输入框的行为、Tab 能走到。转正前还要一个官方插件用上，两台机器真岛看过。2026-12-03 按天气、番茄钟试用的反馈补了几处（不加新组件）：`Button` 的 `ariaLabel`、`pressed`（只有图标的按钮、切换按钮），`TextInput` 的 `ariaLabel`、`onChange` 的第二个参数 `{ composing }` 和 `onCompositionStart` / `onCompositionEnd`（输入法拼字时不急着搜），`Switch` 的长文字折行不截断。同一天加了两个新组件：`Select` 是原生 `<select>` 套上组件包的外框（系统画弹出列表，小插槽截不掉，跟着插槽的深浅画，键盘和读屏照系统的来），`SegmentedControl` 是 `role="radiogroup"`，方向键、Home、End 换选中的那段并跳过停用的，只有选中的那段在 Tab 顺序里，长文字收成省略号；两个都只过渡底色和字色（`--motion-fast`、`--motion-ease`），文字不动。回归页加了天气数据源、刷新间隔、温度单位三处，查深浅、标题和读屏标签、停用项、键盘和点击。2026-12-04 回归页补齐：八个组件深浅两套逐个量对比度，键盘改成运行器经 CDP 真按（`tests/regression/realKeys.ts`）；同一天转正：天气 1.6.0 用上了全部八个组件，两台机器的真岛验收用户定跳过；`EXPERIMENTAL_MODULES` 清空，用组件包不再要求 `fuyu.experimental`，写了 `ui/v1` 的 `check` 提示删掉，市场照收。
 
 ## 要用户定的事
 

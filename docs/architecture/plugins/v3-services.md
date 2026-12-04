@@ -23,7 +23,7 @@
 - **同一个主版本只加不改**：可以加方法、加事件、给参数加可选字段、给结果加字段；不能删、改名、改已有字段的类型或意思。要做不兼容的修改就出 `/v2`，`/v1` 保留一段时间（按「接口分层和版本」的稳定接口规则）。
 - `/v1` 和 `/v2` 在内核看来是**两个服务**。一个插件可以同时提供两个版本（`v1` 包一层转到 `v2`）；使用者依赖哪个版本就 `inject` 哪个。
 - 方法名、事件名是小驼峰（`MEMBER_NAME`），不能用 `on`、`then`、`catch`、`finally`、`constructor`、`toJSON`、`toString`、`valueOf`（`RESERVED_MEMBERS`）：`on` 留给订阅事件，`then` 会让客户端对象被当成 Promise。
-- 内置服务的名字不带 `fuyu.` 前缀（`timers/v1`）；第三方插件提供的服务建议用自己插件的 id 开头（`weather.forecast/v1`），免得撞名。撞名的后果见「替换和冲突」。
+- 内置服务的名字不带 `fuyu.` 前缀（`timers/v1`）；第三方插件提供的服务名必须以自己包名的作用域开头（2026-12-03 起，E88.3.4）：`@ann/weather` 只能提供 `ann.<名字>/v<N>`（`ann.weather/v1`），清单的 `fuyu.provides` 和运行时的 `ctx.services.provide` 都查，错误码 `service-scope`，包名不带作用域的不能提供服务，替换内置服务照旧只能经 `replaces`。消费方在 `fuyu.requires` 里写提供方和版本范围，宿主加载时按它判断缺依赖，做法见 [kernel-plan.md](kernel-plan.md)「E88.3.4」第 4 项。撞名的后果见「替换和冲突」。
 
 ## 怎么声明
 

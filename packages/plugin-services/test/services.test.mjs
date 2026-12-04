@@ -23,11 +23,11 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(Object.isFrozen(services.SERVICES));
 });
 
-test("system-context/v1 is exported as an experimental service, outside the official list", () => {
+test("system-context/v1 is a stable service in the official list, and no service is experimental now", () => {
   assert.equal(services.systemContextV1.name, "system-context/v1");
   assert.deepEqual(Object.keys(services.systemContextV1.events).sort(), [...services.SYSTEM_CONTEXT_EVENTS].sort());
-  assert.deepEqual(services.EXPERIMENTAL_SERVICES, ["system-context/v1"]);
-  assert.ok(!services.SERVICES.includes("system-context/v1"), "experimental services stay out of SERVICES until they graduate");
+  assert.ok(services.SERVICES.includes("system-context/v1"), "it graduated on 2026-12-04");
+  assert.deepEqual(services.EXPERIMENTAL_SERVICES, []);
 });
 
 test("accounts/v1 is a stable service, has no events and gives sign-in the time a person needs", () => {

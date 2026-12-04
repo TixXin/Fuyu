@@ -26,11 +26,12 @@
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`） |
-| `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前实验性独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
+| `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
 | `reminders/v1` | `remindersV1` | `timer`（主窗口） | `push({ id, source, icon, title, detail?, snoozable? })` | 无 | 往主窗口提醒队列推送一条提醒卡片 |
 | `screenshot.actions/v1` | `screenshotActionsV1` | `screenshot` | `list()`、`run({ id, context })` | `changed` | 列出、运行宿主里登记的截图后动作；截图卡片和截图历史面板经它显示宿主插件的动作 |
 | `search/v1` | `searchV1` | `search` | `open({ query? })`、`sources()`、`catalog({ locale? })`、`query({ seq, text, source?, locale? })`、`run({ source, id, text?, locale? })` | `changed`、`results`、`open` | 统一搜索：列出已登记的搜索来源、取目录型来源的全部条目、问查询型来源（250 毫秒内答上的先回，晚到的经 `results` 补）、执行一条结果（返回 `{ keepOpen, message, page, copy }`）；`open` 在快捷键要岛打开搜索页时发（`{ query }`），方法 `open({ query? })` 让岛带着文字打开搜索页（C191.3）。设计见 [search.md](../architecture/plugins/search.md) |
 | `secrets/v1` | `secretsV1` | 宿主内核 | `list()`、`get({ name })`、`set({ name, value })`、`remove({ name })` | 无 | 插件自己的密钥，存在系统凭据里（Windows 凭据管理器、macOS 钥匙串），见下面「存密钥」 |
+| `system-context/v1` | `systemContextV1` | `device-events` | `snapshot()` | `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` | 前台应用（只有程序名）、空闲、锁屏、醒来、电源和电量、网络、显示器；有人订阅才开始看，载荷见表下 |
 | `timers/v1` | `timersV1` | `timer` | `list()`、`start({ kind, durationMs?, hidden? })`、`pause({ id })`、`resume({ id })`、`extend({ id, byMs? })`、`remove({ id })`、`dismissRinging()`、`adopt({ timers })` | `changed`、`due` | 倒计时、番茄钟与秒表的增删改查及到点事件。插件建的计时带 `owner`（宿主按调用方填，传了也不认；用户建的没有），不隐藏的在计时器页标出插件名；`hidden: true` 的不进计时器页和收起条，到点不响铃、不弹提醒，只发 `due`。插件只能 `pause`、`resume`、`extend`、`remove` 自己建的计时（`owner` 是它），别人的当作不存在：前三个报 `not-found`，`remove` 返回 `{ removed: false }`；插件调 `dismissRinging()` 只删它自己在响的计时（含隐藏的），用户关提醒时删在响且不隐藏的。`list()` 和事件照旧给全部计时；`adopt` 只加进新 id，已有的计时原样不动 |
 | `todos/v1` | `todosV1` | `todos` | `list({ date? })`、`days({ from, to })`、`add({ title, date?, project?, note? })`、`update({ id, title?, completed?, addFocusMinutes? })`、`remove({ id })`、`note({ date? })`、`setNote({ note } \| { append })` | `changed` | 今日待办、未来排期、历史归档与每日笔记读写 |
 | `translator/v1` | `translatorV1` | `translation` | `translate(params)`、`rewrite(params)`（流式 `progress`）、`engines()` | `changed` | 文本翻译、流式 AI 改写、查询已配置引擎列表（不含密钥与自定义地址） |
@@ -45,7 +46,7 @@
 - `dismissAutoUpdated({ at })`：用户看过「已自动更新」的提示后调，`at` 是快照里 `autoUpdated.at`；之后快照的 `autoUpdated` 回到 `null`，直到下一次自动更新。
 - 动作（E84.6）：快照多 `actions`（市场上的动作，每项带 `installed: "market" | "other" | null`、`candidate`、`blocked`、`revoked`）和 `actionsAvailable`（`actions` 插件关着时是 `false`）。`actionDetails({ id, version? })` 下载并校验那个版本的文件，返回 `doc`、`summary`（它会做什么）和 `versions`；`installAction`、`uninstallAction` 只应答设置窗口，文件经 `actions/v1` 保存。自动更新过的动作和插件一起记进 `autoUpdated`。格式见[市场](../architecture/plugins/v3-market.md#动作actions)。
 
-**实验服务 `system-context/v1`**（2026-12-03 起，E88.3.6；导出常量 `systemContextV1`，名单在 `EXPERIMENTAL_SERVICES`）：插件要在清单的 `fuyu.experimental` 里写上 `"system-context/v1"` 才能用，市场暂时不收带实验接口的版本，转正后才进上表。方法 `snapshot()` 返回 `{ app, idle, locked, power, network, displays }`；事件 `app`（前台应用切换：`{ name, id }`，`id` 是程序文件名，Mac 上是 `Safari.app` 这样的应用包名，Windows 上是 `chrome.exe` 这样的程序名；不给窗口标题）、`idle`（`{ idle, seconds }`，没有输入满 60 秒算空闲，开始、结束各发一次）、`lock`（`{ locked }`）、`sleep`（`{ asleep, since }`，现在只在醒来后发一次 `asleep: false`；`since` 是睡前最后一次看到电脑醒着的时刻，毫秒时间戳，误差在 2 秒内，不知道时是 `null`）、`power`（`{ onBattery, percent, saver }`，`saver` 现在总是 `null`）、`network`（`{ online, kind, metered }`，`kind` 是 `wifi`、`ethernet`、`cellular`、`other`）、`displays`（`{ count, primary }`）。读不到的字段是 `null`。只有在有人订阅时浮屿才开始监听对应的事。类型见 `packages/plugin-services/src/services/systemContext.d.mts`。
+**`system-context/v1`**（2026-12-03 起，E88.3.6；2026-12-04 转正，不用再写进 `fuyu.experimental`，写了的 `fuyu-plugin check` 提示 `not-experimental`，市场照收）：方法 `snapshot()` 返回 `{ app, idle, locked, power, network, displays }`；事件 `app`（前台应用切换：`{ name, id }`，`id` 是程序文件名，Mac 上是 `Safari.app` 这样的应用包名，Windows 上是 `chrome.exe` 这样的程序名；不给窗口标题）、`idle`（`{ idle, seconds }`，没有输入满 60 秒算空闲，开始、结束各发一次）、`lock`（`{ locked }`）、`sleep`（`{ asleep, since }`，现在只在醒来后发一次 `asleep: false`；`since` 是睡前最后一次看到电脑醒着的时刻，毫秒时间戳，误差在 2 秒内，不知道时是 `null`）、`power`（`{ onBattery, percent, saver }`，`saver` 现在总是 `null`）、`network`（`{ online, kind, metered }`，`kind` 是 `wifi`、`ethernet`、`cellular`、`other`）、`displays`（`{ count, primary }`）。读不到的字段是 `null`。只有在有人订阅时浮屿才开始监听对应的事。类型见 `packages/plugin-services/src/services/systemContext.d.mts`。
 
 `media/v1` 的 `changed`：载荷和 `nowPlaying()` 的返回值同一个形状（带 `playing`）。系统媒体会话换歌、暂停或继续、换了播放器时发；短时间里连续来的几次变化合并成一次（约 150 ms），曲目、播放状态、播放器和可用的控制都没变时不发，所以只跳了进度不会收到。要显示进度的插件用载荷里的 `positionMs` 和 `updatedAt` 自己往前推，跳转后再 `nowPlaying()` 一次。
 
@@ -90,7 +91,7 @@
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
-| `plugin-window.view/v1` | `plugin-window` | `list` | 8 | `windowId`, `title` | 实验性独立插件窗口（需声明 `fuyu.experimental: ["windows/v1"]`）的内容视图插槽 |
+| `plugin-window.view/v1` | `plugin-window` | `list` | 8 | `windowId`, `title` | 独立插件窗口（宿主代码用 `ctx.windows` 打开）的内容视图插槽。2026-12-04 转正，不用再在 `fuyu.experimental` 里写 `"windows/v1"`，写了的 `fuyu-plugin check` 提示 `not-experimental`，市场照收 |
 
 ### 插件的岛页面（`island.page/v1`）
 
@@ -390,7 +391,7 @@ export function apply(ctx) {
 - 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
 - 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。
 
-## 九、界面组件（`fuyu-plugin/ui`，实验）
+## 九、界面组件（`fuyu-plugin/ui`）
 
 浮屿把自己的八个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
 
@@ -421,7 +422,7 @@ function Settings({ city, setCity, rain, setRain }) {
 
 - 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
 - 属性和说明以 `fuyu-plugin/ui` 的类型为准，编辑器里悬停能看到。
-- **实验接口**：用了它的插件要在 `package.json` 的 `fuyu.experimental` 里写 `"ui/v1"`，`fuyu-plugin check` 发现窗口代码引用了它却没写会报 `experimental`。市场暂时不收带实验接口的版本，转正后才能上架。
+- 2026-12-04 起是正式接口：不用在 `fuyu.experimental` 里写 `"ui/v1"`，写了的 `fuyu-plugin check` 会提示删掉，市场照收。
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
 - 宿主代码用不了，它只给窗口代码。
 

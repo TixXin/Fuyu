@@ -92,11 +92,12 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
-| `plugin-windows/v1` | `pluginWindowsV1` | rules for experimental plugin windows |
+| `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
@@ -129,7 +130,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.category/v1` | settings | a category in the settings window's sidebar |
 | `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
-| `plugin-window.view/v1` | plugin-window | the content of an experimental plugin window (`fuyu.experimental: ["windows/v1"]`) |
+| `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
 
 ## Declarations must match the code
 
@@ -199,10 +200,9 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   collapsed-bar item.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
 - Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `Select`,
-  `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes, but the
-  kit is experimental: using it means adding `"ui/v1"` to `fuyu.experimental`, which `check` asks for, and the
-  market does not take such versions until it is promoted. For a plugin meant for the market, draw the controls
-  yourself for now. Details: the "界面组件" part of `{{docs}}/services-and-slots.md`.
+  `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes; prefer
+  them to hand-drawn controls. The kit needs nothing in `fuyu.experimental`. Details: the "界面组件" part of
+  `{{docs}}/services-and-slots.md`.
 
 ## Settings and data
 

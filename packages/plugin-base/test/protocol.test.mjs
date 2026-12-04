@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { CTX_MEMBERS, EXPERIMENTAL_MODULES, EXTENSION_POINTS, INJECTABLE, SHARED_MODULES } from "@fuyu/plugin-base/protocol";
 
 const shimsDir = fileURLToPath(new URL("../src/client/shims/", import.meta.url));
-test("SHARED_MODULES names react, react/jsx-runtime and the experimental UI kit", () => {
+test("SHARED_MODULES names react, react/jsx-runtime and the UI kit", () => {
   assert.deepEqual(Object.keys(SHARED_MODULES).sort(), ["fuyu-plugin/ui", "react", "react/jsx-runtime"].sort());
-  assert.deepEqual(EXPERIMENTAL_MODULES, { "fuyu-plugin/ui": "ui/v1" });
+  assert.deepEqual(EXPERIMENTAL_MODULES, {}, "ui/v1 graduated on 2026-12-04");
 });
 
 test("the UI kit shim hands a plugin window every component the app shares", async () => {

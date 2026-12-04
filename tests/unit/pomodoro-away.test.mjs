@@ -117,7 +117,7 @@ test("a focus round pauses when the screen locks or the computer sleeps, gets th
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.deepEqual(built.manifest.fuyu.experimental, ["system-context/v1"]);
+  assert.deepEqual(built.manifest.fuyu.experimental ?? [], []);
   registerDevEntry(join(hostDir, "plugins.yml"), ID, built.outDir);
 
   const timers = fakeTimers();

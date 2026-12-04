@@ -143,7 +143,7 @@ test("ctx.http enforces declared network hosts, wildcard subdomains and localhos
   assert.ok(await until(() => statuses.some((s) => s.find((e) => e.id === "@ann/net")?.undeclared?.network?.includes("tracker.evil.net"))));
 });
 
-test("ctx.windows gates on experimental windows/v1, enforces limits and guardrails via plugin-windows/v1, and cleans up on unload", async () => {
+test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforces limits and guardrails via plugin-windows/v1, and cleans up on unload", async () => {
   const rpc = createMockRpc();
   const { made, host, dataDir } = await openHost(
     {
@@ -179,8 +179,10 @@ test("ctx.windows gates on experimental windows/v1, enforces limits and guardrai
     { watch: true, rpc },
   );
 
-  await assert.rejects(globalThis.plainWindows.create({ id: "blocked" }), { code: "experimental-required" });
-  assert.throws(() => globalThis.plainWindows.list(), { code: "experimental-required" });
+  assert.deepEqual(globalThis.plainWindows.list(), [], "a market plugin that never declared windows/v1 uses ctx.windows");
+  assert.equal((await globalThis.plainWindows.create({ id: "plain-1" })).visible, true);
+  await globalThis.plainWindows.close("plain-1");
+  assert.deepEqual(globalThis.plainWindows.list(), []);
 
   let winService;
   await host.ctx.plugin({

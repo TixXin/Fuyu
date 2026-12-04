@@ -29,7 +29,7 @@
 - **几轮后长休息**：4 轮（1–12）。
 - **专注结束后自动开始休息**：默认关。
 - **休息结束后自动开始下一轮**：默认关。
-- **锁屏或睡眠时暂停专注**：默认开。专注中锁屏、电脑睡眠时，这一轮停在暂停，睡着的那段时间不算；回来（解锁，或醒来时没锁屏）时岛上弹一条「锁屏时暂停了专注」或「睡眠时暂停了专注」，点「继续专注」接着走，页面上也写着是因为什么暂停的。休息照常计时。需要较新的浮屿，浮屿还不支持时这一项灰掉并说明。
+- **锁屏或睡眠时暂停专注**：默认开。专注中锁屏、电脑睡眠时，这一轮停在暂停，睡着的那段时间不算；回来（解锁，或醒来时没锁屏）时岛上弹一条「锁屏时暂停了专注」或「睡眠时暂停了专注」，点「继续专注」接着走，页面上也写着是因为什么暂停的。休息照常计时。需要浮屿 0.3.16 或更新，更早的浮屿上这一项灰掉并说明。
 
 **提醒**
 
@@ -87,7 +87,7 @@ You can also use it without opening the page: press **Ctrl+Alt+P** to start a ro
 - **Long break after**: 4 rounds (1–12).
 - **Start the break automatically when focus ends**: off by default.
 - **Start the next round automatically when a break ends**: off by default.
-- **Pause focus while the screen is locked or the computer sleeps**: on by default. If you lock the screen or the computer sleeps during a focus round, the round pauses and the time away does not count. When you come back (unlock, or wake without a lock screen) the island says "Focus paused while the screen was locked" or "…while the computer slept", and "Resume" carries on; the page also says why it paused. Breaks keep counting. Needs a newer Fuyu; where Fuyu cannot tell plugins about locking and sleep the setting is greyed out with a note.
+- **Pause focus while the screen is locked or the computer sleeps**: on by default. If you lock the screen or the computer sleeps during a focus round, the round pauses and the time away does not count. When you come back (unlock, or wake without a lock screen) the island says "Focus paused while the screen was locked" or "…while the computer slept", and "Resume" carries on; the page also says why it paused. Breaks keep counting. Needs Fuyu 0.3.16 or later; on earlier versions the setting is greyed out with a note.
 
 **Reminders**
 
@@ -116,7 +116,7 @@ Changes apply right away; a round already running finishes at the length it star
 
 ## 给开发者 · For developers
 
-- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选的实验服务 `system-context/v1`（锁屏和睡眠）
+- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选服务 `system-context/v1`（锁屏和睡眠，浮屿 0.3.16 起；只写在清单的 `inject.optional`，更早的浮屿上照常启动）
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`settings.section/v1`
 - 命令：`start`（默认 `Ctrl+Alt+P`）、`stop`、`pause`
 - 在本目录 `pnpm build` 构建、`pnpm dev` 调试；写插件看[插件文档](https://github.com/TixXin/fuyu/blob/main/docs/plugins/README.md)。

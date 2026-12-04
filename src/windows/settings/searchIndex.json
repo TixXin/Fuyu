@@ -875,12 +875,12 @@
       "zh-CN": {
         "group": "折叠岛屿",
         "title": "折叠岛屿宽度",
-        "description": "在随内容变化的宽度上加宽或收窄。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
+        "description": "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
       },
       "en": {
         "group": "Collapsed island",
         "title": "Collapsed island width",
-        "description": "Widens or narrows the width that follows the content. Or point at the collapsed island's side until a line shows, then drag it."
+        "description": "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it."
       }
     },
     {

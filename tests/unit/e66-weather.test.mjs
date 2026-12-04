@@ -137,10 +137,10 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
 
 test("E66.9 weather host: built 1.6.0 runs in startHost with v1 config migration and refresh command", async () => {
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
-  assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), "until ui/v1 leaves experimental the market does not take it");
+  assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "ui/v1 graduated, so nothing keeps the market from taking it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
   assert.equal(built.manifest.version, "1.6.0");
-  assert.deepEqual(built.manifest.fuyu.experimental, ["ui/v1"]);
+  assert.deepEqual(built.manifest.fuyu.experimental ?? [], []);
   assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["refresh"]);
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   assert.ok(built.manifest.fuyu.network.includes("air-quality-api.open-meteo.com"));

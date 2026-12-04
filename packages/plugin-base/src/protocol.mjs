@@ -20,7 +20,7 @@ export const SERVICE_TIMEOUT_MS = 30_000;
 
 export const WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 export const PEER_ORIGIN = "fuyu-plugin-host://restricted";
-export const EXPERIMENTAL_SERVICES = Object.freeze(["system-context/v1"]);
+export const EXPERIMENTAL_SERVICES = Object.freeze([]);
 export const CTX_MEMBERS = Object.freeze(["clients", "commands", "config", "http", "locale", "windows", ...APP_CTX_MEMBERS].sort());
 export const EXTENSION_POINTS = Object.freeze(["translator.engines", "lyrics.sources", "calendar.sources", "agents.sources", "clipboard.actions", "screenshot.actions", "messages.sources", "search.sources"]);
 export const INJECTABLE = Object.freeze([...CTX_MEMBERS, ...EXTENSION_POINTS]);
@@ -47,7 +47,7 @@ export const SHARED_MODULES = {
   "fuyu-plugin/ui": "__shared/ui.js",
 };
 
-export const EXPERIMENTAL_MODULES = Object.freeze({ "fuyu-plugin/ui": "ui/v1" });
+export const EXPERIMENTAL_MODULES = Object.freeze({});
 
 export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 
@@ -68,5 +68,5 @@ export const SLOTS = {
   "settings.category/v1": { kind: "list", perPlugin: 2, meta: ["group", "icon", "tabs", "available", "feature", "aliases"] },
   "settings.section/v1": { kind: "list", perPlugin: 4, groupBy: "category", meta: ["category"] },
   "settings.runner/v1": { kind: "list", perPlugin: 1, meta: [] },
-  "plugin-window.view/v1": { kind: "list", perPlugin: 8, meta: ["windowId", "title"], experimental: true },
+  "plugin-window.view/v1": { kind: "list", perPlugin: 8, meta: ["windowId", "title"] },
 };

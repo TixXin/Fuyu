@@ -8,9 +8,9 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
-const GRADUATED_SERVICES = Object.freeze(["accounts/v1"]);
-const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES), "windows/v1"]);
-const STABLE_NAMES = new Set([...GRADUATED_SERVICES, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
+const GRADUATED = Object.freeze(["accounts/v1", "system-context/v1", "ui/v1", "windows", "windows/v1"]);
+const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
+const STABLE_NAMES = new Set([...GRADUATED, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
@@ -44,11 +44,11 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
       if (typeof slot !== "string" || slot.trim() === "") return;
       if (Object.hasOwn(SLOTS, slot)) {
         if (SLOTS[slot].experimental === true) {
-          if (allowExperimental && (experimental.has(slot) || experimental.has("windows/v1"))) return;
+          if (allowExperimental && experimental.has(slot)) return;
           issues.push({
             path: `${appKey}.slots[${index}]`,
             code: "experimental",
-            message: `"${slot}" is an experimental slot and requires ${appKey}.experimental to include "${slot}" or "windows/v1"`,
+            message: `"${slot}" is an experimental slot and requires ${appKey}.experimental to include "${slot}"`,
           });
         }
         return;
@@ -80,15 +80,6 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
       if (!Array.isArray(list)) continue;
       list.forEach((name, index) => {
         if (typeof name !== "string" || name.trim() === "") return;
-        if (name === "windows") {
-          if (allowExperimental && (experimental.has("windows") || experimental.has("windows/v1"))) return;
-          issues.push({
-            path: `${appKey}.inject.${kind}[${index}]`,
-            code: "experimental",
-            message: `"windows" is experimental and requires ${appKey}.experimental to include "windows/v1"`,
-          });
-          return;
-        }
         if (EXPERIMENTAL_SERVICES.includes(name)) {
           if (allowExperimental && experimental.has(name)) return;
           issues.push({

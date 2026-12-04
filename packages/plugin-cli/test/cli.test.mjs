@@ -90,7 +90,7 @@ test("check --market still refuses experimental interfaces, from the manifest an
   assert.ok(errors.some((issue) => issue.code === "review:manifest" && issue.message.includes("fuyu.experimental")), JSON.stringify(errors));
 });
 
-test("window code that imports fuyu-plugin/ui keeps it shared, and check asks for ui/v1 in fuyu.experimental", async () => {
+test("window code that imports fuyu-plugin/ui keeps it shared, and check no longer asks for ui/v1 since it graduated", async () => {
   const usesUi = (list) =>
     copyFixture("hello", (root) => {
       writeFiles(root, {
@@ -101,15 +101,13 @@ test("window code that imports fuyu-plugin/ui keeps it shared, and check asks fo
   const built = await build(usesUi(null));
   assert.deepEqual(built.sharedModules, ["fuyu-plugin/ui", "react/jsx-runtime"].sort());
   assert.match(readFileSync(join(built.outDir, "dist", "island.js"), "utf8"), /from "\/__shared\/ui\.js";/);
-  const missing = await check(usesUi(null));
-  assert.equal(missing.ok, false);
-  const flagged = missing.errors.filter((issue) => issue.code === "experimental");
-  assert.deepEqual(flagged.map((issue) => issue.path), ["fuyu.experimental"]);
-  assert.match(flagged[0].message, /"fuyu-plugin\/ui".*"ui\/v1"/);
+  const bare = await check(usesUi(null));
+  assert.deepEqual(bare.errors, []);
+  const market = await check(usesUi(null), { allowExperimental: false });
+  assert.deepEqual(market.errors.filter((issue) => issue.code === "experimental"), [], "the market takes a plugin that uses the kit");
   const listed = await check(usesUi(["ui/v1"]));
   assert.deepEqual(listed.errors, []);
-  const market = await check(usesUi(null), { allowExperimental: false });
-  assert.ok(market.errors.some((issue) => issue.code === "experimental" && issue.path === "fuyu.experimental" && issue.message.includes("fuyu-plugin/ui")), JSON.stringify(market.errors));
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "not-experimental").map((issue) => issue.path), ["fuyu.experimental[0]"]);
 });
 
 test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.network", async () => {
@@ -131,12 +129,12 @@ test("check warns when a plugin injects accounts/v1 but lists no host in fuyu.ne
 
 test("check asks to drop names from fuyu.experimental that are no longer experimental, and leaves the rest", async () => {
   const dir = copyFixture("hello", (root) =>
-    editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = ["accounts/v1", "system-context/v1", "island.page/v1", "ui/v1", "someone.next/v1"])),
+    editJson(join(root, "package.json"), (pkg) => (pkg.fuyu.experimental = ["accounts/v1", "system-context/v1", "island.page/v1", "ui/v1", "windows/v1", "someone.next/v1"])),
   );
   const result = await check(dir);
   assert.deepEqual(result.errors, []);
   const stale = result.warnings.filter((issue) => issue.code === "not-experimental");
-  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[2]"]);
+  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[1]", "fuyu.experimental[2]", "fuyu.experimental[3]", "fuyu.experimental[4]"]);
   assert.match(stale[0].message, /"accounts\/v1" is not experimental/);
 });
 
@@ -260,58 +258,38 @@ test("dev builds the plugin, registers source: dev in plugins.yml, rebuilds on c
   assert.equal(readFileSync(join(dataDir, "plugins.yml"), "utf8").trim(), "[]");
 });
 
-test("check requires experimental windows/v1 for plugin-window.view/v1 slot and windows inject, and refuses both under --market", async () => {
-  const missingExp = copyFixture("hello", (root) => {
+test("plugin-window.view/v1 and the windows inject graduated: check takes them without fuyu.experimental, dev or market, and only hints to drop windows/v1", async () => {
+  const usesWindows = (experimental) => copyFixture("hello", (root) => {
     writeFiles(root, {
       "src/island.tsx": readFileSync(join(root, "src/island.tsx"), "utf8").replace("island.dev/v1", "plugin-window.view/v1"),
     });
     editJson(join(root, "package.json"), (pkg) => {
       pkg.fuyu.slots = ["plugin-window.view/v1"];
       pkg.fuyu.inject = { required: ["windows"] };
+      if (experimental) pkg.fuyu.experimental = experimental;
     });
   });
-  const missingRes = await check(missingExp);
-  assert.equal(missingRes.ok, false);
-  assert.ok(missingRes.errors.some((issue) => issue.path === "fuyu.slots[0]" && issue.code === "experimental"));
-  assert.ok(missingRes.errors.some((issue) => issue.path === "fuyu.inject.required[0]" && issue.code === "experimental"));
-
-  const withExp = copyFixture("hello", (root) => {
-    writeFiles(root, {
-      "src/island.tsx": readFileSync(join(root, "src/island.tsx"), "utf8").replace("island.dev/v1", "plugin-window.view/v1"),
-    });
-    editJson(join(root, "package.json"), (pkg) => {
-      pkg.fuyu.slots = ["plugin-window.view/v1"];
-      pkg.fuyu.inject = { required: ["windows"] };
-      pkg.fuyu.experimental = ["windows/v1"];
-    });
-  });
-  const devRes = await check(withExp);
-  assert.equal(devRes.ok, true, JSON.stringify(devRes.errors));
-
-  const marketOut = capture(withExp);
-  assert.equal(await run(["check", "--market", "--json"], marketOut.io), 1);
-  const marketJson = JSON.parse(marketOut.stdout());
-  assert.equal(marketJson.ok, false);
-  assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.slots[0]" && issue.code === "experimental"));
-  assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.inject.required[0]" && issue.code === "experimental"));
+  const bare = await check(usesWindows(null));
+  assert.deepEqual(bare.errors, []);
+  const market = await check(usesWindows(null), { allowExperimental: false });
+  assert.deepEqual(market.errors.filter((issue) => issue.code === "experimental"), [], "the market takes a plugin that opens its own window");
+  const listed = await check(usesWindows(["windows/v1"]));
+  assert.deepEqual(listed.errors, []);
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "not-experimental").map((issue) => issue.path), ["fuyu.experimental[0]"]);
 });
 
-test("check requires an experimental service such as system-context/v1 to be listed in fuyu.experimental, and refuses it under --market", async () => {
+test("system-context/v1 graduated: check takes a plugin that injects it without fuyu.experimental, dev or market, and only hints to drop a listed name", async () => {
   const declare = (experimental) => copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
       pkg.fuyu.inject = { optional: ["system-context/v1"] };
       if (experimental) pkg.fuyu.experimental = experimental;
     });
   });
-  const missing = await check(declare(null));
-  assert.equal(missing.ok, false);
-  assert.ok(missing.errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
-
-  const listed = declare(["system-context/v1"]);
-  const devRes = await check(listed);
-  assert.equal(devRes.ok, true, JSON.stringify(devRes.errors));
-
-  const marketOut = capture(listed);
-  assert.equal(await run(["check", "--market", "--json"], marketOut.io), 1);
-  assert.ok(JSON.parse(marketOut.stdout()).errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
+  const bare = await check(declare(null));
+  assert.deepEqual(bare.errors, []);
+  const market = await check(declare(null), { allowExperimental: false });
+  assert.deepEqual(market.errors.filter((issue) => issue.code === "experimental"), [], "the market takes a plugin that injects it");
+  const listed = await check(declare(["system-context/v1"]));
+  assert.deepEqual(listed.errors, []);
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "not-experimental").map((issue) => issue.path), ["fuyu.experimental[0]"]);
 });

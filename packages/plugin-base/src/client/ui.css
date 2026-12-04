@@ -187,11 +187,12 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--fuyu-plugin-on-accent);
-  transition: transform var(--motion-base) var(--motion-ease);
+  background: var(--fuyu-plugin-text-secondary);
+  transition: transform var(--motion-base) var(--motion-ease), background-color var(--motion-base) var(--motion-ease);
 }
 
 .fuyu-ui-switch--on .fuyu-ui-switch__knob {
+  background: var(--fuyu-plugin-on-accent);
   transform: translateX(12px);
 }
 
