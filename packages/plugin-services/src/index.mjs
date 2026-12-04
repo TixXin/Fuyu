@@ -78,6 +78,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  systemContextV1.name,
   textActionsV1.name,
   timersV1.name,
   todosV1.name,

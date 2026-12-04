@@ -97,6 +97,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |

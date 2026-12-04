@@ -46,7 +46,7 @@ export function apply(ctx) {
 `,
 });
 
-test("an experimental service is only for plugins that declare it, and its provider hears which events anyone listens to", async () => {
+test("system-context/v1 graduated: plugins use it with or without fuyu.experimental, and its provider hears which events anyone listens to", async () => {
   globalThis.contextInterest = [];
   globalThis.contextSeen = {};
   globalThis.contextHeard = [];
@@ -56,7 +56,7 @@ test("an experimental service is only for plugins that declare it, and its provi
   const host = await startHost({ dir: space.dir });
   cleanup.push(() => host.stop());
   await host.settle();
-  assert.deepEqual(globalThis.contextSeen, { yes: "allowed", no: "experimental-required" });
+  assert.deepEqual(globalThis.contextSeen, { yes: "allowed", no: "allowed" }, "a plugin that still lists the graduated name keeps loading");
   assert.deepEqual(await globalThis.contextSnapshot(), { ok: true });
   assert.deepEqual(globalThis.contextInterest.at(-1), [], "nobody listens yet");
   const stop = globalThis.contextListen();
@@ -69,5 +69,6 @@ test("an experimental service is only for plugins that declare it, and its provi
   await host.serviceHub.windowCall("service.off", { service: "system-context/v1", event: "idle" }, "island");
   await stop();
   assert.deepEqual(globalThis.contextInterest.at(-1), [], "and the provider hears when everyone has gone");
-  await assert.rejects(Promise.resolve().then(() => host.serviceHub.windowCall("service.on", { service: "system-context/v1", event: "app" }, "island", "@ann/no")), (error) => error.code === "experimental-required");
+  await host.serviceHub.windowCall("service.on", { service: "system-context/v1", event: "app" }, "island", "@ann/no");
+  assert.deepEqual(globalThis.contextInterest.at(-1), ["app"], "a window of a plugin that never declared it subscribes too");
 });

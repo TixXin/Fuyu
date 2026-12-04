@@ -25,7 +25,7 @@ const OFFICIAL_PLUGINS = [
   "calculator",
   "file-search",
 ];
-const EXPERIMENTAL = { pomodoro: ["system-context/v1"] };
+const EXPERIMENTAL = {};
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-plugins-v3-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -68,9 +68,6 @@
       "island": "dist/island.js",
       "settings": "dist/settings.js"
     },
-    "experimental": [
-      "system-context/v1"
-    ],
     "inject": {
       "required": [
         "commands",

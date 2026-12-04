@@ -8,7 +8,7 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
-const GRADUATED = Object.freeze(["accounts/v1", "ui/v1"]);
+const GRADUATED = Object.freeze(["accounts/v1", "system-context/v1", "ui/v1"]);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES), "windows/v1"]);
 const STABLE_NAMES = new Set([...GRADUATED, ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;

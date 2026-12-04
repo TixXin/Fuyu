@@ -134,7 +134,7 @@ test("check asks to drop names from fuyu.experimental that are no longer experim
   const result = await check(dir);
   assert.deepEqual(result.errors, []);
   const stale = result.warnings.filter((issue) => issue.code === "not-experimental");
-  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[2]", "fuyu.experimental[3]"]);
+  assert.deepEqual(stale.map((issue) => issue.path), ["fuyu.experimental[0]", "fuyu.experimental[1]", "fuyu.experimental[2]", "fuyu.experimental[3]"]);
   assert.match(stale[0].message, /"accounts\/v1" is not experimental/);
 });
 
@@ -294,22 +294,18 @@ test("check requires experimental windows/v1 for plugin-window.view/v1 slot and 
   assert.ok(marketJson.errors.some((issue) => issue.path === "fuyu.inject.required[0]" && issue.code === "experimental"));
 });
 
-test("check requires an experimental service such as system-context/v1 to be listed in fuyu.experimental, and refuses it under --market", async () => {
+test("system-context/v1 graduated: check takes a plugin that injects it without fuyu.experimental, dev or market, and only hints to drop a listed name", async () => {
   const declare = (experimental) => copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
       pkg.fuyu.inject = { optional: ["system-context/v1"] };
       if (experimental) pkg.fuyu.experimental = experimental;
     });
   });
-  const missing = await check(declare(null));
-  assert.equal(missing.ok, false);
-  assert.ok(missing.errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
-
-  const listed = declare(["system-context/v1"]);
-  const devRes = await check(listed);
-  assert.equal(devRes.ok, true, JSON.stringify(devRes.errors));
-
-  const marketOut = capture(listed);
-  assert.equal(await run(["check", "--market", "--json"], marketOut.io), 1);
-  assert.ok(JSON.parse(marketOut.stdout()).errors.some((issue) => issue.path === "fuyu.inject.optional[0]" && issue.code === "experimental"));
+  const bare = await check(declare(null));
+  assert.deepEqual(bare.errors, []);
+  const market = await check(declare(null), { allowExperimental: false });
+  assert.deepEqual(market.errors.filter((issue) => issue.code === "experimental"), [], "the market takes a plugin that injects it");
+  const listed = await check(declare(["system-context/v1"]));
+  assert.deepEqual(listed.errors, []);
+  assert.deepEqual(listed.warnings.filter((issue) => issue.code === "not-experimental").map((issue) => issue.path), ["fuyu.experimental[0]"]);
 });
