@@ -23,7 +23,7 @@ pub(super) fn ranked_songs(search: &Value, title: &str, artist: &str, duration_m
     let Some(info) = search["data"]["info"].as_array() else {
         return Vec::new();
     };
-    let mut ranked: Vec<((u8, bool, i64, usize), (String, i64))> = info
+    let mut ranked: Vec<_> = info
         .iter()
         .enumerate()
         .filter_map(|(index, song)| {
