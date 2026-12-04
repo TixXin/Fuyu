@@ -243,6 +243,8 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
 
   const checkRes = runNode(projectDir, cliBin, ["check", "--market"]);
   assert.equal(checkRes.status, 0, checkRes.output);
+  assert.equal(readFileSync(join(projectDir, "AGENTS.md"), "utf8"), agents, "the packed check finds the block create-fuyu-plugin wrote current");
+  assert.match(checkRes.output, /\n {2}docs: https:\/\/tixxin\.github\.io\/Fuyu\/errors#listingscreenshots\n/);
 
   const testRes = runNode(projectDir, cliBin, ["test"]);
   assert.equal(testRes.status, 0, testRes.output);

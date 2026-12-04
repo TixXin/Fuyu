@@ -6,6 +6,8 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版（未发布）
 
+- AI 跟得上 SDK 的版本：`create-fuyu-plugin` 新项目的 `AGENTS.md` 顶上有一段受管区块（`<!-- BEGIN:fuyu-plugin-agent-rules -->` 到 `END`），只写要点和指向 `node_modules/fuyu-plugin/docs/` 的路径；`fuyu-plugin dev` 启动时、`check` 跑完后发现区块缺失或和装的 SDK 不一样就写回，区块外不动，老项目的 `AGENTS.md` 在末尾追加一段，没有 `AGENTS.md` 的不新建。`CLAUDE.md` 只剩 `@AGENTS.md`，新加只引用它的 `GEMINI.md`。编程接口 `agentRules`、`syncAgentRules`、`agentDocsPath`。见 [命令行](cli.md#agentsmd-里的受管区块)。
+- 报错带编号、修法和文档：`fuyu-plugin` 报的每条错误和告警末尾的编号（如 `[engines]`）有了固定的规则和一页 [报错编号](errors.md)；同一编号第一次出现时下面跟 `fix:`（英文修法）和 `docs:`（那一节的网址），`check --json` 的每条多了 `fix`、`docs`。编程接口 `ISSUE_CODES`、`explainIssue`、`issueDocsUrl`。
 - `create-fuyu-plugin` 新建项目的 `engines.fuyu` 改成 `>=0.3.11`（第 3 版插件平台对所有人默认打开的那一版）。以前写的 `>=0.4.0` 现在没有一版浮屿满足，打包上架后谁都装不上，而 `dev` 时浮屿不查开发中插件的 `engines`，开发时看不出来；用 2.2.0 及更早的脚手架建的项目请把 `package.json` 里的 `engines.fuyu` 改成 `>=0.3.11`。`fuyu-plugin check` 在 `engines.fuyu` 连它知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`。见 [package.json 清单](package.md)。
 - `create-fuyu-plugin` 新项目的 `AGENTS.md` 和 `.claude/skills/fuyu-plugin/SKILL.md` 让 AI 在 `npm run dev` 之后读插件日志（`logs`）、看存的数据（`data`），参考文档的表里加上 [调试插件](debugging.md)；它多了两节：用单独一份数据开发、在 Mac 上用 `ssh -L` 调另一台电脑上的浮屿。npm 包页的 README 列出全部命令。
 - 新命令 `fuyu-plugin data`：列出浮屿为插件存的数据文件夹、设置（`config.json`）和密钥的名字（不打值）；`--reset` 把开发中的插件关掉、清空数据和设置、再打开，回到刚装好的样子。编程接口 `inspectPluginData`、`resetPluginData`、`pluginDataFolder`，类型 `PluginDataReport`。见 [命令行](cli.md#data)。

@@ -157,10 +157,12 @@ fuyu-plugin check [文件夹] [--market] [--strict] [--json] [--config <文件>]
 |---|---|
 | `--market` | 按市场的规则查：`fuyu.experimental` 不为空就报错（清单校验和审核分析器各报一条） |
 | `--strict` | 上架信息的告警当错误。官方插件按这个标准，见[官方插件标准](official-quality.md) |
-| `--json` | 输出 `{ ok, errors, warnings }` |
+| `--json` | 输出 `{ ok, errors, warnings }`；每条有 `code`，编号登记过的还有 `fix`（英文修法）和 `docs`（[报错编号](errors.md)里那一节的网址） |
 | `--config`、`--official` | 同 `build` |
 
 有错误时退出码是 1。提交市场前建议跑 `check --market`。
+
+每条错误和告警末尾方括号里是编号，例如 `[engines]`；同一编号第一次出现时，下面跟一行 `fix:`（英文修法）和一行 `docs:`（文档网址）。每个编号的意思和改法见[报错编号](errors.md)，别的命令报的编号也在那一页。`check` 跑完还会按需更新 `AGENTS.md` 的受管区块，见下面的 [AGENTS.md 里的受管区块](#agentsmd-里的受管区块)。
 
 ## icon
 
@@ -294,6 +296,23 @@ fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once
 - `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
 
 0.3.15 及更早的浮屿不会在重新构建后重新加载开发中的插件，也不写开发日志：改了代码要重启浮屿，终端里也看不到插件的日志。
+
+### AGENTS.md 里的受管区块
+
+脚手架生成的 `AGENTS.md` 顶上有一段夹在 `<!-- BEGIN:fuyu-plugin-agent-rules -->` 和 `<!-- END:fuyu-plugin-agent-rules -->` 之间的区块：几条要点，加上指向装的这一版 SDK 自带文档（`node_modules/fuyu-plugin/docs/`）的路径，让 AI 照装的版本写代码，不照它记得的旧接口。区块外是作者自己的。
+
+`dev` 启动时和 `check` 跑完后会看一眼插件文件夹里的 `AGENTS.md`（2.2.0 之后的 `fuyu-plugin`）：
+
+| `AGENTS.md` 的样子 | 做什么 |
+|---|---|
+| 有区块，和装的 SDK 一致 | 不动 |
+| 有区块，内容旧了（升级了 `fuyu-plugin`） | 只换掉两个标记之间的内容，打一行 `updated the fuyu-plugin block …` |
+| 没有区块（2.2.0 及更早的脚手架建的项目） | 在文件末尾追加区块，原来的内容一字不动，打一行 `added the fuyu-plugin block …` |
+| 标记不成对、重复或顺序反了 | 不动，提示怎么修：把剩下的半截删掉，下次会补上新的 |
+| 文件里有 `<!-- fuyu-plugin-agent-rules: off -->` | 不动，想自己管这个文件时加这一行 |
+| 没有 `AGENTS.md` | 不新建 |
+
+区块里的文档路径跟着项目装的 SDK 走：装 npm 上的 `fuyu-plugin` 是 `node_modules/fuyu-plugin/docs`；用浮屿仓库里的包（`file:` 链接，`create-fuyu-plugin --fuyu <仓库>` 建的项目）是仓库的 `docs/plugins`。区块变了就和代码一起提交，不然每次 `dev` 都会把它改回来。`CLAUDE.md`（`@AGENTS.md`）和 `GEMINI.md`（`@./AGENTS.md`）只引用 `AGENTS.md`，Claude Code 和 Gemini CLI 读到的是同一份。
 
 ## logs
 

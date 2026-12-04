@@ -1,5 +1,22 @@
 # AGENTS.md
 
+<!-- BEGIN:fuyu-plugin-agent-rules -->
+## Read the docs of the installed Fuyu plugin SDK
+
+The SDK changes between versions, so names you remember may be gone or new. The reference for the installed
+`fuyu-plugin` is in `{{docs}}/` (in Chinese).
+Where your memory or the rest of this file disagrees with it about the SDK, trust the reference. Start at
+`README.md`, then:
+
+- `services-and-slots.md`: every service, slot and `ctx` member. Look names up there; never guess them.
+- `package.md`: every `package.json` field. `cli.md`: every `fuyu-plugin` command.
+- `debugging.md`: the plugin's log from Fuyu while `npm run dev` runs; fix every `error` and `failed:` line.
+- `errors.md`: what each code in brackets from `npm run check` means, such as `[engines]`, and how to fix it.
+
+`fuyu-plugin dev` and `fuyu-plugin check` rewrite this block to match the installed SDK: write your own notes
+outside it, and commit it with your work.
+<!-- END:fuyu-plugin-agent-rules -->
+
 For AI coding agents working on this [Fuyu](https://github.com/TixXin/fuyu) plugin. The project starts as a working
 example (a timer page); replace it with what the user asked for. A step-by-step procedure for turning a request into
 a finished plugin is in `.claude/skills/fuyu-plugin/SKILL.md`; any agent can follow it.

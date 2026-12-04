@@ -26,6 +26,8 @@ export {
 export { compareDeclarations } from "./declarations.mjs";
 export { OUTPUT_DIR, SOURCE_DIR, SOURCE_EXTENSIONS, planEntries, sourceFor } from "./entries.mjs";
 export { BuildError } from "./errors.mjs";
+export { ISSUE_CODES, explainIssue, issueDocsUrl } from "./issue-codes.mjs";
+export { AGENT_RULES_BEGIN, AGENT_RULES_END, AGENT_RULES_OFF, agentDocsPath, agentRules, syncAgentRules } from "./agent-rules.mjs";
 export { DEFAULT_FILES, selectFiles } from "./files.mjs";
 export { DEFAULT_ICON_FILE, icon, renderIcon } from "./icon.mjs";
 export { findGlyph, glyphFromSvg, searchGlyphs } from "./icon/glyphs.mjs";

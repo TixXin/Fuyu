@@ -5,6 +5,7 @@ import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { build, readManifest } from "./build.mjs";
 import { BuildError } from "./errors.mjs";
+import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 
@@ -194,7 +195,7 @@ export async function check(dir, options = {}) {
       if (finding.tier === "red") errors.push(fromFinding(finding));
       else if (finding.tier === "yellow") warnings.push(fromFinding(finding));
     }
-    return { ok: errors.length === 0, errors, warnings, findings, manifest };
+    return { ok: errors.length === 0, errors: errors.map(explainIssue), warnings: warnings.map(explainIssue), findings, manifest };
   } finally {
     scratch.dispose();
   }

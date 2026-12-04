@@ -40,7 +40,7 @@ npx fuyu-plugin pack
 | Command | What it does |
 |---|---|
 | \`build\` | Build the plugin into \`build/package/\` |
-| \`check\` | What the market would stop, without running the plugin (\`--market\`, \`--strict\`) |
+| \`check\` | What the market would stop, without running the plugin (\`--market\`, \`--strict\`); every problem ends with a code that \`docs/errors.md\` explains |
 | \`test\` | Build the plugin and run the tests in \`tests/\` (TypeScript too) with Node's test runner; \`createTestHost\` loads that build |
 | \`pack\` | Build and write a \`.fuyu\` package |
 | \`dev\` | Build, register the plugin in Fuyu, rebuild on changes and print its log from Fuyu; \`--inspect\` opens a Node debugger |

@@ -39,7 +39,9 @@ npm run typecheck && npm run lint && npm run check
 npx fuyu-plugin preview --open
 ```
 
-- Fix every error and rerun until all three are clean. `ok with N warning(s)` is a pass while developing.
+- Fix every error and rerun until all three are clean. `ok with N warning(s)` is a pass while developing. Each
+  problem `check` prints ends with a code in brackets, such as `[engines]`, and the first of each code has a `fix:`
+  line under it; `errors.md` in the SDK docs explains every code.
 - `preview` builds `build/preview.html`: the island page, collapsed bar and settings section running on
   `shots/sample.ts` (clickable, with dark/light, 中文/English and wide/narrow switches), then the market card. Without
   a browser to look at it, run `npx fuyu-plugin shots --matrix` and read the 8 PNGs in `build/shots-matrix/`: fix

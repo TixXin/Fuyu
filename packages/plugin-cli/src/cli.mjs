@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publicKeyOf } from "@fuyu/plugin-market";
+import { keepAgentRules } from "./agent-rules.mjs";
 import { VERSION, build, realPath } from "./build.mjs";
 import { check } from "./check.mjs";
 import { dev } from "./dev.mjs";
 import { DATA_COMMAND } from "./data/command.mjs";
 import { DIAG_COMMAND } from "./diag/command.mjs";
 import { LOGS_COMMAND, dataDirOf, inspectHost, showDevLog } from "./devlog/commands.mjs";
-import { BuildError, formatIssue } from "./errors.mjs";
+import { BuildError, issuePrinter } from "./errors.mjs";
 import { icon } from "./icon.mjs";
 import { searchGlyphs } from "./icon/glyphs.mjs";
 import { KEY_ENV, generateSigningKey, loadSigningKey } from "./keys.mjs";
@@ -136,6 +137,7 @@ function readConfig(file, cwd) {
 
 function createOutput(io, cwd) {
   const base = realPath(cwd);
+  const issueText = issuePrinter();
   const show = (path) => {
     const rel = relative(base, realPath(path));
     return rel && !rel.startsWith("..") ? rel : path;
@@ -143,8 +145,8 @@ function createOutput(io, cwd) {
   return {
     show,
     out: (text) => io.stdout.write(`${text}\n`),
-    warn: (issue) => io.stderr.write(`warning: ${formatIssue(issue)}\n`),
-    error: (issue) => io.stderr.write(`error: ${typeof issue === "string" ? issue : formatIssue(issue)}\n`),
+    warn: (issue) => io.stderr.write(`warning: ${issueText(issue)}\n`),
+    error: (issue) => io.stderr.write(`error: ${typeof issue === "string" ? issue : issueText(issue)}\n`),
   };
 }
 
@@ -179,6 +181,7 @@ const commands = {
 
   async check({ values, positionals }, io, out) {
     const result = await check(resolve(io.cwd, positionals[0] ?? "."), { ...buildOptions(values, io.cwd), allowExperimental: !values.market, listing: values.strict ? "error" : "warn" });
+    keepAgentRules(resolve(io.cwd, positionals[0] ?? "."), (text) => io.stderr.write(text));
     if (values.json) {
       out.out(JSON.stringify({ ok: result.ok, errors: result.errors, warnings: result.warnings }, null, 2));
       return result.ok ? 0 : 1;
@@ -310,6 +313,7 @@ const commands = {
       out.out(`removed dev entry ${cleaned.id} from ${out.show(cleaned.ymlFile)}`);
       return 0;
     }
+    keepAgentRules(dir, (text) => io.stderr.write(text));
     const session = await dev(dir, {
       ...buildOptions(values, io.cwd),
       outDir: values.out ? resolve(io.cwd, values.out) : undefined,

@@ -48,6 +48,7 @@ npm run dev
 | `shots/sample.ts` | 只在 `fuyu-plugin preview` 和 `shots` 里：替宿主部分应答岛上的调用，给预览和截图用（2.2.0 起的脚手架才生成） | 不用声明，不进安装包 |
 | `AGENTS.md` | 给 AI 编程代理看的规则（2.1.0 起的脚手架才生成） | |
 | `CLAUDE.md`、`.claude/skills/fuyu-plugin/` | 让 Claude Code 读 `AGENTS.md`，和一份从一句话需求做到通过检查的步骤（2.2.0 起） | |
+| `GEMINI.md` | 让 Gemini CLI 读 `AGENTS.md`（2.2.0 之后的脚手架才生成） | |
 
 三个部分都可以不要，用不上的连同清单里的那一行一起删。清单写的是构建出来的文件，构建按路径找源码：`dist/host.js` 来自 `src/host.ts`。
 
@@ -236,7 +237,7 @@ npx fuyu-plugin dev --clean
 
 浮屿的 设置 → 关于 → 插件系统 里有「让 AI 帮你写」：写下想要的功能，点「复制提示词」，发给能运行命令的 AI 代理（Claude Code、Codex、Cursor 这类）。提示词会让它建项目、先读文档再写、跑上面三项检查，并在做完后告诉你插件读了什么、写了什么、连了哪些网址。
 
-脚手架（2.1.0 起）生成的 `AGENTS.md` 写的是同一套规则：声明要和代码对得上、名字只用文档里有的、停用时要撤干净。多数 AI 编程代理打开项目时会自己读它。2.2.0 起它还带上全部服务和插槽的速查表，指向随 `fuyu-plugin` 装进 `node_modules/fuyu-plugin/docs/` 的这套文档（AI 不用联网也能查），并配一个 `CLAUDE.md` 和一份 Claude Code 的 skill（`.claude/skills/fuyu-plugin/`），写清从一句话需求到通过检查、能在 `preview` 里点开的步骤。
+脚手架（2.1.0 起）生成的 `AGENTS.md` 写的是同一套规则：声明要和代码对得上、名字只用文档里有的、停用时要撤干净。多数 AI 编程代理打开项目时会自己读它。2.2.0 起它还带上全部服务和插槽的速查表，指向随 `fuyu-plugin` 装进 `node_modules/fuyu-plugin/docs/` 的这套文档（AI 不用联网也能查），并配一个 `CLAUDE.md` 和一份 Claude Code 的 skill（`.claude/skills/fuyu-plugin/`），写清从一句话需求到通过检查、能在 `preview` 里点开的步骤。2.2.0 之后，`AGENTS.md` 顶上的受管区块由 `fuyu-plugin dev` 和 `check` 跟着装的 SDK 更新，老项目也会补上，见[命令行](cli.md#agentsmd-里的受管区块)。
 
 在自己的项目里直接说要什么也行：比如在新建的项目里对 AI 说「把它改成收起条上显示今天喝了几杯水，点开能加一杯」。2026-12 用 Claude 和 Gemini 各试了几个这样的题目，都一次做到 `check` 通过。
 

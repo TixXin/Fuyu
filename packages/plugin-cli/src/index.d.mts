@@ -11,6 +11,10 @@ export interface Issue {
   line?: number;
   column?: number;
   domain?: string;
+  /** How to fix it, in English; `check` adds it to every issue whose code is documented. */
+  fix?: string;
+  /** The section about the code on the errors page of the plugin docs. */
+  docs?: string;
 }
 
 export declare class BuildError extends Error {
@@ -116,6 +120,26 @@ export interface CheckOptions extends BuildOptions {
 }
 
 export declare function check(dir: string, options?: CheckOptions): Promise<CheckResult>;
+/** The fix for every documented issue code, in English. The docs site's errors page has a section per code. */
+export declare const ISSUE_CODES: Readonly<Record<string, string>>;
+/** The issue with `fix` and `docs` added when its code is documented; otherwise the issue unchanged. */
+export declare function explainIssue<T extends Issue>(issue: T): T;
+/** The link to the code's section on the errors page of the plugin docs site. */
+export declare function issueDocsUrl(code: string): string;
+export declare const AGENT_RULES_BEGIN: "<!-- BEGIN:fuyu-plugin-agent-rules -->";
+export declare const AGENT_RULES_END: "<!-- END:fuyu-plugin-agent-rules -->";
+/** Put this anywhere in AGENTS.md and `dev` and `check` leave the file alone. */
+export declare const AGENT_RULES_OFF: "<!-- fuyu-plugin-agent-rules: off -->";
+/** The block `dev` and `check` keep in AGENTS.md, markers included, pointing at `docs` (default node_modules/fuyu-plugin/docs). */
+export declare function agentRules(options?: { docs?: string }): string;
+/** Where the project's AGENTS.md block points: the docs of the fuyu-plugin it installs, or of the Fuyu checkout it links. */
+export declare function agentDocsPath(dir: string): string;
+/**
+ * Brings the block in the project's AGENTS.md up to date and leaves the rest of the file as it is: appends the block
+ * to a file without one, and does nothing when there is no AGENTS.md, when it holds AGENT_RULES_OFF, or when its
+ * markers are broken ("damaged").
+ */
+export declare function syncAgentRules(dir: string): { file: string; status: "missing" | "off" | "added" | "current" | "updated" | "damaged" };
 export * from "./preview.mjs";
 export * from "./publish.mjs";
 export interface IconOptions {

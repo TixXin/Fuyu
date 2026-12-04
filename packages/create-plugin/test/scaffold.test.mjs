@@ -36,7 +36,7 @@ test("every placeholder is filled, and display names are escaped inside the code
   for (const [path, text] of files) assert.doesNotMatch(text, /\{\{\w+\}\}/, path);
   assert.match(files.get("src/text.ts"), /title: "Say \\"hi\\" \\\\ now"/);
   assert.match(files.get("src/styles.css"), /^\.fuyu-pomodoro \{/);
-  assert.deepEqual([...files.keys()], [".claude/skills/fuyu-plugin/SKILL.md", ".gitignore", "AGENTS.md", "assets/icon.svg", "CLAUDE.md", "eslint.config.mjs", "LICENSE", "package.json", "README.md", "shots/sample.ts", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tests/host.test.ts", "tsconfig.json"]);
+  assert.deepEqual([...files.keys()], [".claude/skills/fuyu-plugin/SKILL.md", ".gitignore", "AGENTS.md", "assets/icon.svg", "CLAUDE.md", "eslint.config.mjs", "GEMINI.md", "LICENSE", "package.json", "README.md", "shots/sample.ts", "src/host.ts", "src/island.tsx", "src/settings.tsx", "src/styles.css", "src/text.ts", "src/timers.ts", "src/useTimers.ts", "tests/host.test.ts", "tsconfig.json"]);
 });
 
 test("the AI instructions name every service and slot, and point at reference docs that exist", () => {

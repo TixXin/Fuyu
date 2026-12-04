@@ -58,8 +58,11 @@ It has the three parts a plugin usually has:
 | \`src/settings.tsx\` | the settings window | A section in the slot \`settings.section/v1\`: how many timers, dismiss the finished ones |
 
 \`AGENTS.md\` tells AI coding agents how to work on this plugin: what must be declared, every service and slot,
-where the reference is, and what to check before calling it done. \`CLAUDE.md\` points Claude Code at it, and the
-skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line request to a finished plugin.
+where the reference is, and what to check before calling it done. Its first block, between the
+\`fuyu-plugin-agent-rules\` markers, points at the docs of the installed SDK; \`fuyu-plugin dev\` and \`check\`
+rewrite it when the SDK changes, and leave the rest of the file to you. \`CLAUDE.md\` and \`GEMINI.md\` point Claude
+Code and Gemini CLI at \`AGENTS.md\`, and the skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line
+request to a finished plugin.
 
 \`tests/host.test.ts\` runs the host part in a plugin host in memory (\`createTestHost\` from
 \`fuyu-plugin/testing\`), with a fake timer service and a clock the test moves.
