@@ -548,6 +548,11 @@ pub fn get_island_top_attachment() -> bool {
 }
 
 #[tauri::command]
+pub async fn get_island_top_inset(app: AppHandle) -> bool {
+    top_edge::any_monitor_has_top_inset(&app)
+}
+
+#[tauri::command]
 pub fn get_island_edge() -> Option<state::Edge> {
     edge::attached()
 }
@@ -603,6 +608,7 @@ macro_rules! tauri_commands {
             crate::island::start_island_drag,
             crate::island::reset_island_position,
             crate::island::get_island_top_attachment,
+            crate::island::get_island_top_inset,
             crate::island::get_island_edge,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,

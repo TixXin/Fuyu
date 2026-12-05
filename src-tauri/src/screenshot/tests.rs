@@ -371,6 +371,79 @@ fn a_kept_screenshot_is_copied_out_of_the_history_and_only_kept_files_are_handed
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn imported_todo_images_convert_formats_into_kept_pngs_and_reject_bad_inputs() {
+    use super::kept::{folder, import_bytes, kept_file, read_allowed_picture, ImportError};
+    use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+    use std::io::Cursor;
+
+    let dir = std::env::temp_dir().join(format!("fuyu-todo-import-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp folder");
+
+    let sample = RgbaImage::from_pixel(24, 16, Rgba([40, 120, 220, 255]));
+    let mut jpeg = Vec::new();
+    DynamicImage::ImageRgba8(sample.clone())
+        .to_rgb8()
+        .write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+        .expect("encode jpeg");
+
+    let first = import_bytes(&dir, &jpeg, Some("../../群消息截图.jpg"), false).expect("import jpeg");
+    assert_eq!(std::path::Path::new(&first.path), folder(&dir).join("群消息截图.png"));
+    assert!(first.thumbnail.as_deref().is_some_and(|thumb| thumb.starts_with("data:image/png;base64,")));
+    assert!(kept_file(&dir, &first.path).is_ok());
+
+    let mut webp = Vec::new();
+    DynamicImage::ImageRgba8(sample)
+        .write_to(&mut Cursor::new(&mut webp), ImageFormat::WebP)
+        .expect("encode webp");
+    let second = import_bytes(&dir, &webp, Some("群消息截图.webp"), false).expect("import webp");
+    assert_eq!(std::path::Path::new(&second.path), folder(&dir).join("群消息截图_2.png"));
+
+    assert_eq!(import_bytes(&dir, b"", Some("empty.png"), false), Err(ImportError::EmptyOrTooLarge));
+    assert_eq!(import_bytes(&dir, b"not an image", Some("notes.txt"), false), Err(ImportError::UnsupportedFormat));
+    assert_eq!(import_bytes(&dir, b"\x89PNG\r\n\x1a\nbroken", Some("bad.png"), false), Err(ImportError::Corrupt));
+
+    let outside = std::env::temp_dir().join(format!("fuyu-outside-{}.png", std::process::id()));
+    std::fs::copy(&first.path, &outside).expect("copy outside");
+    assert!(read_allowed_picture(&dir, &first.path).is_ok());
+    assert!(read_allowed_picture(&dir, &outside.display().to_string()).is_err());
+
+    use super::kept::remove_kept_file;
+    let history_shot = dir.join("Fuyu_history.png");
+    std::fs::copy(&first.path, &history_shot).expect("copy history shot");
+    let non_png = folder(&dir).join("note.txt");
+    std::fs::write(&non_png, b"keep").expect("write txt");
+    let traversal = folder(&dir).join("..").join("Fuyu_history.png");
+
+    assert!(remove_kept_file(&dir, "").is_err());
+    assert!(remove_kept_file(&dir, "群消息截图.png").is_err());
+    assert!(remove_kept_file(&dir, &outside.display().to_string()).is_err());
+    assert!(outside.is_file());
+    assert!(remove_kept_file(&dir, &history_shot.display().to_string()).is_err());
+    assert!(history_shot.is_file());
+    assert!(remove_kept_file(&dir, &traversal.display().to_string()).is_err());
+    assert!(history_shot.is_file());
+    assert!(remove_kept_file(&dir, &non_png.display().to_string()).is_err());
+    assert!(non_png.is_file());
+
+    #[cfg(unix)]
+    {
+        let link = folder(&dir).join("linked.png");
+        std::os::unix::fs::symlink(&outside, &link).expect("create symlink");
+        assert!(remove_kept_file(&dir, &link.display().to_string()).is_err());
+        assert!(outside.is_file());
+        let _ = std::fs::remove_file(&link);
+    }
+
+    assert_eq!(remove_kept_file(&dir, &first.path), Ok(true));
+    assert!(!std::path::Path::new(&first.path).exists());
+    assert_eq!(remove_kept_file(&dir, &first.path), Ok(false));
+
+    let _ = std::fs::remove_file(&outside);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {

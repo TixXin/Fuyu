@@ -9,8 +9,9 @@ import { requestMarketView } from "./pluginPageHandoff";
 import { SettingsMarketHits } from "./SettingsMarketHits";
 import { rememberedAboutPage } from "./storage";
 import { useMarketSuggestions } from "./useMarketSuggestions";
+import { useIslandTopInset } from "./useIslandTopInset";
 import { useSidebarFold } from "./useSidebarFold";
-import { isTitleHit, MAX_HITS_PER_PAGE, searchSettingsRows, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
+import { isTitleHit, MAX_HITS_PER_PAGE, searchSettingsRows, visibleSearchEntries, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
 import { BUILTIN_CATEGORIES, categorySlot } from "./slots/categorySlot";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";
 import "./SettingsSidebar.css";
@@ -107,7 +108,9 @@ export function SettingsSidebar({
     void loadSearchEntries().then(setSearchEntries);
   };
   const matches = searchCategories(query, describe);
-  const hits = onRowOpen && searching ? searchSettingsRows(query, searchEntries, locale, LOCALE_CODES, describe, whatsNew?.searchSince, whatsNew?.searchPages) : [];
+  const topInset = useIslandTopInset(searching);
+  const activeEntries = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset });
+  const hits = onRowOpen && searching ? searchSettingsRows(query, activeEntries, locale, LOCALE_CODES, describe, whatsNew?.searchSince, whatsNew?.searchPages) : [];
   const marketHits = useMarketSuggestions(query, matches.length + hits.length);
   const openMarketHit = (plugin: SearchablePlugin) => {
     requestMarketView({ detail: plugin.name });

@@ -72,6 +72,7 @@ export function createScreenshotActionRegistry() {
         seq: ++seq,
         disabled: spec.disabled,
         keeps: spec.keeps === true,
+        readsText: spec.readsText === true,
         run: async (context) => {
           if (!isObject(context) || typeof context.path !== "string" || !context.path.trim()) {
             throw actionError("bad-params", `screenshot action ${spec.id} needs { path }`);
@@ -119,6 +120,7 @@ export function createScreenshotActionRegistry() {
           order: entry.order,
           disabled: typeof entry.disabled === "function" ? Boolean(entry.disabled()) : entry.disabled === true,
           keeps: entry.keeps,
+          ...(entry.readsText ? { readsText: true } : {}),
         }));
     },
 

@@ -818,6 +818,25 @@
       "page": "appearance",
       "zh-CN": {
         "group": "位置",
+        "title": "顶部栏",
+        "options": [
+          "压在顶部栏上",
+          "放在顶部栏下面"
+        ]
+      },
+      "en": {
+        "group": "Position",
+        "title": "Top bar",
+        "options": [
+          "Over the top bar",
+          "Below the top bar"
+        ]
+      }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "位置",
         "title": "顶部距离"
       },
       "en": {

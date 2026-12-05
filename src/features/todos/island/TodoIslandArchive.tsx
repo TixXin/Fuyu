@@ -1,5 +1,6 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { readArchiveNote } from "../archiveNote.ts";
 import type { TodoArchive, TodoItem } from "../types";
 import { TodoWeekSummary } from "./TodoWeekSummary";
 
@@ -45,6 +46,26 @@ export function TodoIslandArchive({ archives, todos = NO_TODOS, currentDate = ""
               const total = archive.todos.length;
               const done = archive.todos.filter((todo) => todo.completed).length;
               const first = archive.todos.find((todo) => !todo.completed) ?? archive.todos[0];
+              const note = readArchiveNote(archive.dailyNote);
+              const notePreview = note.summary || (note.imageCount > 0 ? text.hasImages(note.imageCount) : "");
+              const preview = first?.title ?? (notePreview || text.noArchiveTasks);
+              const noteLabel = total > 0
+                ? notePreview
+                : note.hasNote
+                  ? (note.summary && note.imageCount > 0 ? `${text.note} · ${text.hasImages(note.imageCount)}` : text.note)
+                  : "";
+              const progressNode = total > 0 ? (
+                <span className="todo-island__archive-progress" aria-label={text.doneOf(done, total)}>
+                  <span className="todo-island__archive-bar"><span style={{ width: `${(done / total) * 100}%` }} /></span>
+                  {done}/{total}
+                </span>
+              ) : null;
+              const noteNode = noteLabel ? (
+                <span className="todo-island__archive-note">
+                  <FileText size={11} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{noteLabel}</span>
+                </span>
+              ) : null;
               const date = new Date(`${archive.date}T00:00:00`);
               return (
                 <button className="todo-island__archive-day" key={archive.date} type="button" role="listitem" onClick={() => onSelect(archive.date)}>
@@ -53,13 +74,8 @@ export function TodoIslandArchive({ archives, todos = NO_TODOS, currentDate = ""
                     <small>{weekday.format(date)}</small>
                   </span>
                   <span className="todo-island__archive-text">
-                    <span className="todo-island__archive-preview">{first?.title ?? text.noArchiveTasks}</span>
-                    {total > 0 && (
-                      <span className="todo-island__archive-progress" aria-label={text.doneOf(done, total)}>
-                        <span className="todo-island__archive-bar"><span style={{ width: `${(done / total) * 100}%` }} /></span>
-                        {done}/{total}
-                      </span>
-                    )}
+                    <span className="todo-island__archive-preview">{preview}</span>
+                    {progressNode && noteNode ? <span className="todo-island__archive-sub">{progressNode}{noteNode}</span> : progressNode ?? noteNode}
                   </span>
                   <ChevronRight size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
                 </button>

@@ -229,4 +229,22 @@ mod tests {
         assert_eq!(screen_for(rect(800.0, -80.0, 300.0, 34.0), &screens), Some(0));
         assert_eq!(screen_for(rect(5000.0, 300.0, 300.0, 34.0), &screens), None);
     }
+
+    #[test]
+    fn over_a_top_bar_top_snapping_uses_the_top_edge_while_sides_stay_in_the_work_area() {
+        let over = Screen {
+            full: (0, 0, 1920, 1080),
+            work: (0, 48, 1920, 992),
+            scale: 1.0,
+            top: super::super::top_edge::top_edge_at(0, 48, false),
+        };
+        assert_eq!(center_snap(rect(815.0, 0.0, 300.0, 34.0), &[over], 0, true), Some(CenterSnap { edge: Edge::Top, offset: (-5, 0) }));
+        assert_eq!(center_snap(rect(815.0, 56.0, 300.0, 34.0), &[over], 0, true), Some(CenterSnap { edge: Edge::Top, offset: (-5, 0) }));
+        assert_eq!(center_snap(rect(815.0, 65.0, 300.0, 34.0), &[over], 0, true), None);
+        assert_eq!(center_snap(rect(6.0, 508.0, 44.0, 72.0), &[over], 0, true), Some(CenterSnap { edge: Edge::Left, offset: (0, 0) }));
+        assert_eq!(center_snap(rect(6.0, 484.0, 44.0, 72.0), &[over], 0, true), None);
+        let under = Screen { top: super::super::top_edge::top_edge_at(0, 48, true), ..over };
+        assert_eq!(center_snap(rect(815.0, 56.0, 300.0, 34.0), &[under], 0, true), Some(CenterSnap { edge: Edge::Top, offset: (-5, 0) }));
+        assert_eq!(center_snap(rect(6.0, 508.0, 44.0, 72.0), &[under], 0, true), Some(CenterSnap { edge: Edge::Left, offset: (0, 0) }));
+    }
 }
