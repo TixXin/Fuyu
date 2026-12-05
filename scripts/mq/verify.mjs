@@ -3,6 +3,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync }
 import path from "node:path";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { runCi } from "./verifyCi.mjs";
+import { releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
 
 export const STEPS = ["verify", "regression", "exe", "ci"];
 const REGRESSION_JOBS = 3;
@@ -214,6 +215,15 @@ export async function verifyCommand(args) {
     return 1;
   }
   const sha = found.out;
+  const unlock = releaseOnExit(await waitForVerifyLock({ file: verifyLockFile(commonDir(main)), sha, elapsed: formatElapsed }));
+  try {
+    return await runVerify(request, main, sha);
+  } finally {
+    unlock();
+  }
+}
+
+async function runVerify(request, main, sha) {
   const dir = verifyDirOf(main);
   const local = request.steps.filter((step) => step !== "ci");
   if (local.length && !prepare(dir, sha, request.force)) return 1;
