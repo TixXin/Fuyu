@@ -49,7 +49,7 @@ export type IslandSettings = CalendarSettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {
-  topEdgeLayoutVersion: 2;
+  topEdgeLayoutVersion: 1 | 2;
   appearanceMode: AppearanceMode;
   fontFamily: IslandFont;
   fontScale: number;

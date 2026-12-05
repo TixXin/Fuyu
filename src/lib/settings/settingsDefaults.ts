@@ -15,7 +15,7 @@ import { DEFAULT_TUCKED_HOVER_DELAY_MS } from "./tuckLip.ts";
 import type { IslandSettings } from "./types";
 
 export const DEFAULT_SETTINGS: IslandSettings = {
-  topEdgeLayoutVersion: 2,
+  topEdgeLayoutVersion: isMacOS ? 1 : 2,
   appearanceMode: "classic",
   fontFamily: "system",
   fontScale: DEFAULT_FONT_SCALE,

@@ -21,6 +21,10 @@ import { isMacOS } from "../platform.ts";
 import { normalizePageSizes } from "./pageSizes.ts";
 import type { IslandSettings, LegacyIslandSettings, MenuBarPlacement } from "./types";
 
+export function storedTopEdgeLayoutVersion(mac: boolean): 1 | 2 {
+  return mac ? 1 : 2;
+}
+
 export function storedMenuBarPlacement(
   settings: { menuBarPlacement?: unknown; topEdgeLayoutVersion?: unknown } | null | undefined,
   mac: boolean,
@@ -61,7 +65,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     : DEFAULT_SETTINGS.fontScale;
 
   return {
-    topEdgeLayoutVersion: 2,
+    topEdgeLayoutVersion: storedTopEdgeLayoutVersion(isMacOS),
     fontFamily,
     fontScale,
     customFontId,

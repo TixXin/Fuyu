@@ -13,7 +13,7 @@ import { dockIslandTo, type IslandDockTarget } from "../../../lib/settings/api";
 import { PositionDiagram } from "./PositionDiagram";
 import { useIslandDockEdge } from "./useIslandDockEdge";
 import { useIslandTaskbar } from "./useIslandTaskbar";
-import { useIslandTopInset } from "./useIslandTopInset";
+import { useIslandTopInset } from "../useIslandTopInset";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settings";
 import type { IslandMonitor, IslandSettings, MenuBarPlacement, SideHeightMode, TaskbarLook } from "../../../lib/settings/types";
 import { MAX_SIDE_HEIGHT, MIN_SIDE_HEIGHT } from "../../../lib/settings/settingsLimits";
@@ -41,7 +41,8 @@ export function PositionSettingsSection({
   };
   const onSide = dockEdge === "left" || dockEdge === "right";
   const sideHeightOptions = (["panel", "content", "custom"] as const).map((value) => ({ value, label: t.settings.position.sideHeightOptions[value] }));
-  const showTopBar = useIslandTopInset();
+  const topInset = useIslandTopInset();
+  const showTopBar = isMacOS || topInset;
   const topBarTitle = isMacOS ? t.settings.position.menuBar : t.settings.position.topBar;
   const topBarLabels = isMacOS ? t.settings.position.menuBarOptions : t.settings.position.topBarOptions;
   const menuBarOptions = (["notch", "below"] as const).map((value) => ({ value, label: topBarLabels[value] }));
@@ -123,6 +124,7 @@ export function PositionSettingsSection({
       {showTopBar && (
         <SettingsRow
           title={topBarTitle}
+          searchable={!isMacOS}
           since="off"
           control={
             <SettingsChoice<MenuBarPlacement>

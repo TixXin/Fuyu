@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { isMacOS } from "../../../lib/platform";
-import { getIslandTopInset } from "../../../lib/settings/api";
+import { isMacOS } from "../../lib/platform";
+import { getIslandTopInset } from "../../lib/settings/api";
 
-export function useIslandTopInset() {
-  const [inset, setInset] = useState(isMacOS);
+export function useIslandTopInset(refresh?: unknown) {
+  const [inset, setInset] = useState(false);
 
   useEffect(() => {
     if (isMacOS || !isTauri()) return;
@@ -17,7 +17,7 @@ export function useIslandTopInset() {
     return () => {
       didCancel = true;
     };
-  }, []);
+  }, [refresh]);
 
-  return isMacOS || inset;
+  return !isMacOS && inset;
 }

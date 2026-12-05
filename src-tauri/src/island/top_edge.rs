@@ -57,37 +57,6 @@ pub(crate) fn any_monitor_has_top_inset(app: &AppHandle) -> bool {
         .any(|monitor| has_top_inset(screen::monitor_origin(monitor).y, screen::monitor_work_top(monitor)))
 }
 
-pub(super) fn follow_top_edge(position: IslandPosition, previous_top: TopEdge, next_top: TopEdge) -> Option<IslandPosition> {
-    (position.edge.is_none() && !position.taskbar && position.y == previous_top.y && previous_top.y != next_top.y)
-        .then_some(IslandPosition::at(position.x, next_top.y))
-}
-
-pub(crate) fn realign_custom_position(
-    window: &WebviewWindow,
-    previous: IslandWindowState,
-    next: IslandWindowState,
-) -> IslandWindowState {
-    let Some(position) = next.custom_position else {
-        return next;
-    };
-    let Some(monitor) = monitor_for_drop(window, position) else {
-        return next;
-    };
-    let previous_top = top_edge(&monitor, super::notch::under_menu_bar(window, &monitor, previous));
-    let next_top = top_edge(&monitor, super::notch::under_menu_bar(window, &monitor, next));
-    let Some(moved) = follow_top_edge(position, previous_top, next_top) else {
-        return next;
-    };
-    let updated = mutate_window_state(|state| {
-        if state.custom_position == Some(position) {
-            state.custom_position = Some(moved);
-        }
-        *state
-    });
-    let _ = window.emit(super::ISLAND_POSITION_CHANGED_EVENT, super::geometry::nominal_position(window, moved));
-    updated
-}
-
 pub(super) fn screen_below((x, y): (f64, f64), screens: &[Rect]) -> Option<usize> {
     screens
         .iter()
@@ -252,21 +221,6 @@ mod tests {
         assert!(!has_top_inset(0, 0));
         assert!(!has_top_inset(-1080, -1080));
         assert!(!has_top_inset(0, -10));
-    }
-
-    #[test]
-    fn top_attached_custom_positions_follow_menu_bar_placement_changes() {
-        let over = top_edge_at(0, 48, false);
-        let under = top_edge_at(0, 48, true);
-        assert_eq!(follow_top_edge(IslandPosition::at(550, 48), under, over), Some(IslandPosition::at(550, 0)));
-        assert_eq!(follow_top_edge(IslandPosition::at(550, 0), over, under), Some(IslandPosition::at(550, 48)));
-        assert_eq!(follow_top_edge(IslandPosition::at(550, 0), under, over), None);
-        assert_eq!(follow_top_edge(IslandPosition::at(420, 180), under, over), None);
-        assert_eq!(follow_top_edge(IslandPosition::at(550, 0), top_edge_at(0, 0, true), top_edge_at(0, 0, false)), None);
-        let side = IslandPosition { x: 0, y: 48, edge: Some(Edge::Left), along: Some(0.5), taskbar: false };
-        assert_eq!(follow_top_edge(side, under, over), None);
-        let taskbar = IslandPosition { x: 550, y: 48, edge: Some(Edge::Bottom), along: None, taskbar: true };
-        assert_eq!(follow_top_edge(taskbar, under, over), None);
     }
 
     #[test]
