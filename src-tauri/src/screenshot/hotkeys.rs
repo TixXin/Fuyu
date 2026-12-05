@@ -262,6 +262,8 @@ mod tests {
         ]);
         assert_eq!(ShortcutAction::Pins.mode(), None);
         assert_eq!(ShortcutAction::Fullscreen.mode(), Some(Mode::Fullscreen));
+        assert_eq!(ShortcutAction::Last.mode(), Some(Mode::Last), "the last-region shortcut opens its own mode and has no default key");
+        assert!(!default_shortcuts().iter().any(|entry| entry.action == ShortcutAction::Last));
     }
 
     #[test]

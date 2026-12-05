@@ -18,6 +18,7 @@ pub(crate) enum ShortcutAction {
     Delayed,
     Record,
     Pins,
+    Last,
 }
 
 impl ShortcutAction {
@@ -32,6 +33,7 @@ impl ShortcutAction {
             Self::Delayed => None,
             Self::Record => Some(Mode::Record),
             Self::Pins => None,
+            Self::Last => Some(Mode::Last),
         }
     }
 }

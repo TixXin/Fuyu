@@ -1,4 +1,4 @@
-export const SHORTCUT_ACTIONS = ["region", "copy", "text", "translate", "long", "record", "fullscreen", "delayed", "pins"] as const;
+export const SHORTCUT_ACTIONS = ["region", "copy", "text", "translate", "long", "record", "fullscreen", "last", "delayed", "pins"] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
 export const DELAY_SECONDS = [3, 5, 10] as const;
@@ -67,6 +67,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
   long: "Ctrl+Shift+5",
   record: "Ctrl+Shift+6",
   fullscreen: "Ctrl+Shift+7",
+  last: "",
   delayed: "",
   pins: "",
 };
@@ -155,7 +156,7 @@ export function shortcutConfig(settings: ScreenshotSettings) {
 }
 
 export function autoAfterSelect(mode: string | undefined, settings: ScreenshotSettings): Exclude<AfterSelect, "toolbar"> | null {
-  return mode === "region" && settings.afterSelect !== "toolbar" ? settings.afterSelect : null;
+  return (mode === "region" || mode === "last") && settings.afterSelect !== "toolbar" ? settings.afterSelect : null;
 }
 
 export function saveFolderOf(settings: ScreenshotSettings) {

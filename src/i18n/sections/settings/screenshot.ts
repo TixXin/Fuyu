@@ -1,4 +1,4 @@
-type ShortcutAction = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "delayed" | "pins";
+type ShortcutAction = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "last" | "delayed" | "pins";
 
 export type SettingsScreenshotText = {
   whileCapturingTitle: string;
@@ -99,6 +99,7 @@ export const zhCN: SettingsScreenshotText = {
     long: "长截图",
     record: "录屏",
     fullscreen: "截取整个屏幕",
+    last: "截上次的区域",
     delayed: "延时截图",
     pins: "隐藏或显示所有贴图",
   },
@@ -110,6 +111,7 @@ export const zhCN: SettingsScreenshotText = {
     long: "选好要滚动的区域（网页、聊天记录、文档），浮屿在区域中间往下滚，逐屏拼成一张长图并复制；滚到底、高度到 2 万像素或按 Esc 时结束。固定在顶部和底部的栏只留一份。",
     record: "选好区域、窗口或整个屏幕（按 F），3 秒后开始录成 MP4，带系统声音；浮屿上显示时长，可以暂停，再按一次快捷键停止。录好的视频在「视频」下的「浮屿录屏」文件夹，浮屿自己不会被录进去。",
     fullscreen: "选中鼠标所在的显示器，按 Enter 复制。",
+    last: "直接框好上一次截图的区域（同一块显示器、分辨率没变时），之后和普通截图一样：出工具栏，或按「选好区域后」直接复制、保存。还没截过时就自己拖。",
     delayed: "按设置的延时倒计时后再冻结屏幕，期间不会打断菜单或悬停提示；倒计时中再按一次可取消。",
     pins: "在任何地方都能用。不设的话，在贴图或浮屿上按 T 也能隐藏或显示。",
   },
@@ -199,6 +201,7 @@ export const en: SettingsScreenshotText = {
     long: "Long screenshot",
     record: "Screen recording",
     fullscreen: "Whole screen",
+    last: "Last region again",
     delayed: "Delayed screenshot",
     pins: "Hide or show all pins",
   },
@@ -210,6 +213,7 @@ export const en: SettingsScreenshotText = {
     long: "Choose the area that scrolls (a web page, a chat, a document); Fuyu scrolls it from the middle and stitches one tall picture, then copies it. It stops at the end, at 20,000 px or on Esc. Bars fixed to the top and bottom appear once.",
     record: "Choose an area, a window or the whole screen (press F); recording to MP4 with system sound starts after 3 seconds. The island shows the time and can pause; press the shortcut again to stop. Videos go to the Fuyu Recordings folder under Videos, and Fuyu itself is left out of them.",
     fullscreen: "Selects the monitor under the pointer; Enter copies it.",
+    last: "Selects the region of your last screenshot (on the same monitor at the same resolution), then works like a plain screenshot: the toolbar, or copy or save as set in After choosing a region. Before your first screenshot you drag one yourself.",
     delayed: "Counts down before freezing the screen without disturbing menus or tooltips; press again to cancel.",
     pins: "Works anywhere. Without it, T on a pin or the island hides or shows them too.",
   },

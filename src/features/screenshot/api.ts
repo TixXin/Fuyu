@@ -18,7 +18,7 @@ export const SCREENSHOT_TAKEN_EVENT = "screenshot-taken";
 export const SCREENSHOT_TEXT_EVENT = "screenshot-text";
 export const SCREENSHOT_TRANSLATE_EVENT = "screenshot-translate";
 
-export type ScreenshotMode = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen";
+export type ScreenshotMode = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "last";
 
 export type ScreenshotSession = {
   id: number;

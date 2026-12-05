@@ -16,6 +16,7 @@ export type ScreenshotText = {
   selectHint: string;
   sizeEdit: string;
   afterHints: Record<"copy" | "save" | "both", string>;
+  lastMissingHint: string;
   sizeWidth: string;
   sizeHeight: string;
   quickHints: Record<"copy" | "text" | "translate" | "long" | "record", string>;
@@ -201,6 +202,7 @@ export const zhCN: ScreenshotText = {
     save: "拖动选择区域或单击选中窗口，松开就保存 · 右键或 Esc 退出",
     both: "拖动选择区域或单击选中窗口，松开就复制并保存 · 右键或 Esc 退出",
   },
+  lastMissingHint: "这块屏幕上还没有上次的区域：拖动选择区域或单击选中窗口 · 右键或 Esc 退出",
   sizeWidth: "宽（像素）",
   sizeHeight: "高（像素）",
   quickHints: {
@@ -420,6 +422,7 @@ export const en: ScreenshotText = {
     save: "Drag a region or click a window; it is saved when you let go · Right-click or Esc to exit",
     both: "Drag a region or click a window; it is copied and saved when you let go · Right-click or Esc to exit",
   },
+  lastMissingHint: "No last region on this screen yet: drag a region or click a window · Right-click or Esc to exit",
   sizeWidth: "Width (px)",
   sizeHeight: "Height (px)",
   quickHints: {
