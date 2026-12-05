@@ -84,7 +84,7 @@ pub(super) fn add_shadow(picture: &Picture, scale: f64) -> Picture {
     Picture { width: out_w, height: out_h, rgba }
 }
 
-fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32> {
+pub(super) fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32> {
     let mut mask = vec![1.0f32; width * height];
     if radius <= 0.5 {
         return mask;
@@ -115,7 +115,7 @@ fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32> {
     mask
 }
 
-fn box_blur_3(data: &mut [f32], width: usize, height: usize, radius: usize) {
+pub(super) fn box_blur_3(data: &mut [f32], width: usize, height: usize, radius: usize) {
     if radius == 0 || width == 0 || height == 0 {
         return;
     }

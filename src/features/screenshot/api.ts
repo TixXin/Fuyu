@@ -70,7 +70,7 @@ export function quickAction(mode: ScreenshotMode | undefined): QuickAction | nul
   return mode === "copy" || mode === "text" || mode === "translate" || mode === "long" || mode === "record" ? mode : null;
 }
 
-export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; fileName?: string; alsoCopy?: boolean; record?: RecordSettings; windowShadow?: number };
+export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; fileName?: string; alsoCopy?: boolean; record?: RecordSettings; windowShadow?: number; beautify?: string };
 
 export function rawBytes(image: ImageData) {
   return new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
@@ -98,6 +98,7 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   if (save?.format) headers["x-save-format"] = save.format;
   if (save?.fileName) headers["x-file-name"] = encodeURIComponent(save.fileName);
   if (save?.alsoCopy) headers["x-also-copy"] = "1";
+  if (save?.beautify) headers["x-beautify"] = save.beautify;
   if (save?.windowShadow !== undefined) {
     headers["x-window-shadow"] = "true";
     headers["x-window-id"] = String(save.windowShadow);

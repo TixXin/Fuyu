@@ -11,6 +11,7 @@ import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/scr
 import { loadSettings } from "../../lib/settings/storage";
 import { autoAfterSelect, saveTargetOf } from "../../features/screenshot/settings";
 import { saveLastRegion } from "../../features/screenshot/lastRegion";
+import { beautifyHeader, loadBeautify, saveBeautify, type BeautifyStyle } from "../../features/screenshot/beautify";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AnnotationLayer } from "./AnnotationLayer";
@@ -51,6 +52,7 @@ export function ScreenshotOverlay() {
   const [leaving, setLeaving] = useState(false);
   const [gif, setGif] = useState(false);
   const [windowShadow, setWindowShadow] = useState(false);
+  const [beautify, setBeautify] = useState(loadBeautify);
   const targets = useTargets(ready ? session?.id ?? null : null);
   const [level, setLevel] = useState({ key: "", value: 0 });
   const sessionId = session?.id;
@@ -89,16 +91,21 @@ export function ScreenshotOverlay() {
     const image = area ? composeArea(picture, area, chosen, items) : null;
     const patch = area && image ? { at: area, image } : null;
     const shadowId = selectedWindow !== null && windowShadow && (action === "copy" || action === "save" || action === "pin") ? selectedWindow : undefined;
-    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId, alsoCopy }
+    const look = action === "copy" || action === "save" || action === "pin" ? beautifyHeader(beautify) ?? undefined : undefined;
+    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId, alsoCopy, beautify: look }
       : action === "record" ? { folderName: t.recordFolderName, record: { ...loadScreenshotSettings().record, format: gif ? "gif" as const : "mp4" as const } }
-      : shadowId !== undefined ? { windowShadow: shadowId } : undefined;
+      : { windowShadow: shadowId, beautify: look };
     if (session) saveLastRegion({ window: overlayLabel(), width: session.width, height: session.height, rect: chosen });
     if (action === "pin") setLeaving(true);
     finishScreenshot(chosen, patch, action, save).catch((error: unknown) => {
       setLeaving(false);
       setNotice(errorText(error));
     });
-  }, [chosen, items, drawn, canvasRef, errorText, gif, selectedWindow, windowShadow, session, t]);
+  }, [chosen, items, drawn, canvasRef, errorText, gif, selectedWindow, windowShadow, beautify, session, t]);
+  const changeBeautify = useCallback((style: BeautifyStyle) => {
+    setBeautify(style);
+    saveBeautify(style);
+  }, []);
   const copy = useCallback(() => finish("copy"), [finish]);
   const { addMany } = annotations;
   const redact = useCallback(() => {
@@ -138,6 +145,7 @@ export function ScreenshotOverlay() {
     setNotice(null);
     setLeaving(false);
     setWindowShadow(false);
+    setBeautify(loadBeautify());
     setGif(loadScreenshotSettings().record.format === "gif");
   }, [sessionId]);
 
@@ -221,6 +229,7 @@ export function ScreenshotOverlay() {
       {area && chosen && !dragging && !annotations.drafting && !select.dragging && !quick && !leaving && !long.active && (
         <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot()} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
           canWindowShadow={selectedWindow !== null} windowShadow={windowShadow} onToggleWindowShadow={() => setWindowShadow((value) => !value)} picture={canvasRef} selection={chosen}
+          beautify={beautify} onBeautify={changeBeautify}
           onCopyText={(text) => void navigator.clipboard.writeText(text).then(() => setNotice(t.qr.copied))}
           onOpenLink={(url) => void openScreenshotLink(url).then(() => cancelScreenshot()).catch((error: unknown) => setNotice(errorText(error)))} />
       )}
