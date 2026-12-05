@@ -13,6 +13,7 @@ import { dockIslandTo, type IslandDockTarget } from "../../../lib/settings/api";
 import { PositionDiagram } from "./PositionDiagram";
 import { useIslandDockEdge } from "./useIslandDockEdge";
 import { useIslandTaskbar } from "./useIslandTaskbar";
+import { useIslandTopInset } from "./useIslandTopInset";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settings";
 import type { IslandMonitor, IslandSettings, MenuBarPlacement, SideHeightMode, TaskbarLook } from "../../../lib/settings/types";
 import { MAX_SIDE_HEIGHT, MIN_SIDE_HEIGHT } from "../../../lib/settings/settingsLimits";
@@ -40,12 +41,15 @@ export function PositionSettingsSection({
   };
   const onSide = dockEdge === "left" || dockEdge === "right";
   const sideHeightOptions = (["panel", "content", "custom"] as const).map((value) => ({ value, label: t.settings.position.sideHeightOptions[value] }));
-  const menuBarOptions = (["notch", "below"] as const).map((value) => ({ value, label: t.settings.position.menuBarOptions[value] }));
+  const showTopBar = useIslandTopInset();
+  const topBarTitle = isMacOS ? t.settings.position.menuBar : t.settings.position.topBar;
+  const topBarLabels = isMacOS ? t.settings.position.menuBarOptions : t.settings.position.topBarOptions;
+  const menuBarOptions = (["notch", "below"] as const).map((value) => ({ value, label: topBarLabels[value] }));
 
   return (
     <SettingsGroup title={t.settings.position.title} footer={<SettingsFootnote text={`${t.settings.position.moveHint} ${t.settings.position.monitorHint}`} />}>
       <div className="position-layout">
-        <PositionDiagram monitor={settings.islandMonitor} edge={dockEdge} marginY={settings.marginY} menuBar={isMacOS ? settings.menuBarPlacement : null} />
+        <PositionDiagram monitor={settings.islandMonitor} edge={dockEdge} marginY={settings.marginY} menuBar={showTopBar ? settings.menuBarPlacement : null} />
         <div className="position-layout__rows">
       <SettingsRow
         title={t.settings.position.edge}
@@ -116,15 +120,15 @@ export function PositionSettingsSection({
           />
         }
       />
-      {isMacOS && (
+      {showTopBar && (
         <SettingsRow
-          title={t.settings.position.menuBar}
-          searchable={false}
+          title={topBarTitle}
+          since="off"
           control={
             <SettingsChoice<MenuBarPlacement>
               value={settings.menuBarPlacement}
               options={menuBarOptions}
-              ariaLabel={t.settings.position.menuBar}
+              ariaLabel={topBarTitle}
               onChange={(menuBarPlacement) => onSettingsChange({ ...settings, menuBarPlacement })}
             />
           }

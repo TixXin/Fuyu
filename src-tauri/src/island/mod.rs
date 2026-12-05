@@ -99,7 +99,7 @@ pub(crate) use state::{record_dragged_position, IslandPosition, IslandWindowStat
 pub(crate) const WINDOW_LABEL: &str = "main";
 const ISLAND_REVEAL_REQUESTED_EVENT: &str = "island-reveal-requested";
 pub(crate) const ISLAND_DIM_WAKE_EVENT: &str = "island-dim-wake";
-const ISLAND_POSITION_CHANGED_EVENT: &str = "island-position-changed";
+pub(super) const ISLAND_POSITION_CHANGED_EVENT: &str = "island-position-changed";
 
 static USER_HIDDEN_ISLAND: AtomicBool = AtomicBool::new(false);
 
@@ -146,6 +146,7 @@ pub fn set_island_layout(app: AppHandle, layout: IslandLayout) -> Result<(), Str
     if let Some(drag_grid) = layout.drag_grid {
         drag_grid_window::set_lines(drag_grid);
     }
+    let previous = read_window_state();
     let state = mutate_window_state(|state| {
         state.collapsed_scale = layout.collapsed_scale.clamp(0.75, 1.4);
         state.expanded_scale = layout.expanded_scale.clamp(0.75, 1.4);
@@ -159,6 +160,7 @@ pub fn set_island_layout(app: AppHandle, layout: IslandLayout) -> Result<(), Str
         set_tuck_lip(state, layout.tuck_lip_height, layout.tuck_lip_width);
         *state
     });
+    let state = top_edge::realign_custom_position(&window, previous, state);
     apply_stage_geometry(&window, state, layout.animate)
 }
 
@@ -548,6 +550,11 @@ pub fn get_island_top_attachment() -> bool {
 }
 
 #[tauri::command]
+pub async fn get_island_top_inset(app: AppHandle) -> bool {
+    top_edge::any_monitor_has_top_inset(&app)
+}
+
+#[tauri::command]
 pub fn get_island_edge() -> Option<state::Edge> {
     edge::attached()
 }
@@ -603,6 +610,7 @@ macro_rules! tauri_commands {
             crate::island::start_island_drag,
             crate::island::reset_island_position,
             crate::island::get_island_top_attachment,
+            crate::island::get_island_top_inset,
             crate::island::get_island_edge,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,

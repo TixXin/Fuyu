@@ -49,7 +49,7 @@ export type IslandSettings = CalendarSettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {
-  topEdgeLayoutVersion: 1;
+  topEdgeLayoutVersion: 2;
   appearanceMode: AppearanceMode;
   fontFamily: IslandFont;
   fontScale: number;
@@ -219,7 +219,9 @@ export type IslandPreset = {
 
 export type PanelPageSize = { width: number; height: number };
 
-export type LegacyIslandSettings = Partial<IslandSettings> & {
+export type LegacyIslandSettings = Omit<Partial<IslandSettings>, "topEdgeLayoutVersion" | "menuBarPlacement"> & {
+  topEdgeLayoutVersion?: number;
+  menuBarPlacement?: MenuBarPlacement | "over";
   agentShowClaudeCode?: boolean;
   agentShowCodex?: boolean;
   margin?: number;

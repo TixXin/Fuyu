@@ -19,6 +19,13 @@ pub(super) struct Screen {
     pub(super) top: TopEdge,
 }
 
+impl Screen {
+    pub(super) fn area(self) -> Rect {
+        let (left, work_top, width, work_height) = self.work;
+        (left, self.top.y, width, (work_top + work_height - self.top.y).max(0))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct CenterSnap {
     pub(super) edge: Edge,
@@ -63,8 +70,9 @@ pub(super) fn center_snap(rect: IslandOnScreen, screens: &[Screen], index: usize
     let screen = screens.get(index)?;
     let fulls: Vec<Rect> = screens.iter().map(|screen| screen.full).collect();
     let snap = SNAP_DISTANCE * screen.scale;
-    let edge = hint_for(rect, screen.work, screen.top, snap, collapsed, |edge| is_outer(edge, screen.full, &fulls))?;
-    let (dx, dy) = center_offset(rect, screen.work, edge, CENTER_SNAP_DISTANCE * screen.scale)?;
+    let area = screen.area();
+    let edge = hint_for(rect, area, screen.top, snap, collapsed, |edge| is_outer(edge, screen.full, &fulls))?;
+    let (dx, dy) = center_offset(rect, area, edge, CENTER_SNAP_DISTANCE * screen.scale)?;
     Some(CenterSnap { edge, offset: (dx.round() as i32, dy.round() as i32) })
 }
 
@@ -157,7 +165,7 @@ impl DragGrid {
         match wanted {
             Some((index, edge)) => {
                 if let Some(screen) = self.screens.get(index) {
-                    drag_grid_window::present(&self.app, screen.work, edge);
+                    drag_grid_window::present(&self.app, screen.area(), edge);
                 }
             }
             None => drag_grid_window::dismiss(&self.app),
@@ -228,5 +236,23 @@ mod tests {
         assert_eq!(screen_for(rect(1500.0, 300.0, 300.0, 34.0), &screens), Some(0));
         assert_eq!(screen_for(rect(800.0, -80.0, 300.0, 34.0), &screens), Some(0));
         assert_eq!(screen_for(rect(5000.0, 300.0, 300.0, 34.0), &screens), None);
+    }
+
+    #[test]
+    fn over_a_top_bar_the_grid_spans_from_the_screen_top_and_under_it_stays_in_the_work_area() {
+        let over = Screen {
+            full: (0, 0, 1920, 1080),
+            work: (0, 48, 1920, 992),
+            scale: 1.0,
+            top: super::super::top_edge::top_edge_at(0, 48, false),
+        };
+        assert_eq!(over.area(), (0, 0, 1920, 1040));
+        assert_eq!(center_snap(rect(815.0, 56.0, 300.0, 34.0), &[over], 0, true), Some(CenterSnap { edge: Edge::Top, offset: (-5, 0) }));
+        assert_eq!(center_snap(rect(815.0, 65.0, 300.0, 34.0), &[over], 0, true), None);
+        assert_eq!(center_snap(rect(6.0, 484.0, 44.0, 72.0), &[over], 0, true), Some(CenterSnap { edge: Edge::Left, offset: (0, 0) }));
+        let under = Screen { top: super::super::top_edge::top_edge_at(0, 48, true), ..over };
+        assert_eq!(under.area(), (0, 48, 1920, 992));
+        assert_eq!(center_snap(rect(815.0, 56.0, 300.0, 34.0), &[under], 0, true), Some(CenterSnap { edge: Edge::Top, offset: (-5, 0) }));
+        assert_eq!(center_snap(rect(6.0, 508.0, 44.0, 72.0), &[under], 0, true), Some(CenterSnap { edge: Edge::Left, offset: (0, 0) }));
     }
 }

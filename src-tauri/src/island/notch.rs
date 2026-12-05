@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn notch_only_when_centered_flush_and_over_the_menu_bar() {
-        let base = IslandWindowState { fit_notch: true, ..IslandWindowState::default() };
+        let base = IslandWindowState { fit_notch: true, under_menu_bar: false, ..IslandWindowState::default() };
         assert!(wants_notch(base));
         assert!(!wants_notch(IslandWindowState { fit_notch: false, ..base }));
         assert!(!wants_notch(IslandWindowState { under_menu_bar: true, ..base }));

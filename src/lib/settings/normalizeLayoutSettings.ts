@@ -19,7 +19,19 @@ import { normalizeNotchRingSettings } from "./notchRingSettings.ts";
 import { storedIslandForm } from "./islandFormMigration.ts";
 import { isMacOS } from "../platform.ts";
 import { normalizePageSizes } from "./pageSizes.ts";
-import type { IslandSettings, LegacyIslandSettings } from "./types";
+import type { IslandSettings, LegacyIslandSettings, MenuBarPlacement } from "./types";
+
+export function storedMenuBarPlacement(
+  settings: { menuBarPlacement?: unknown; topEdgeLayoutVersion?: unknown } | null | undefined,
+  mac: boolean,
+): MenuBarPlacement {
+  if (settings?.menuBarPlacement === "below") return "below";
+  if (settings?.menuBarPlacement === "over") return "notch";
+  if (settings?.menuBarPlacement === "notch") {
+    return mac || (typeof settings.topEdgeLayoutVersion === "number" && settings.topEdgeLayoutVersion >= 2) ? "notch" : "below";
+  }
+  return mac ? "notch" : "below";
+}
 
 export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | undefined) {
   const taskTextColor = getColorSetting(
@@ -36,7 +48,8 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     : settings?.expandedScale ?? settings?.sizeScale ?? DEFAULT_SETTINGS.expandedScale;
   const marginY = settings?.marginY ?? settings?.margin ?? DEFAULT_SETTINGS.marginY;
   const hasPreviousDefaultMargin =
-    settings?.topEdgeLayoutVersion !== 1 && (marginY === 31 || marginY === 12);
+    (typeof settings?.topEdgeLayoutVersion !== "number" || settings.topEdgeLayoutVersion < 1) &&
+    (marginY === 31 || marginY === 12);
 
   const customFontId = typeof settings?.customFontId === "string" && CUSTOM_FONT_ID_PATTERN.test(settings.customFontId)
     ? settings.customFontId
@@ -48,7 +61,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     : DEFAULT_SETTINGS.fontScale;
 
   return {
-    topEdgeLayoutVersion: 1,
+    topEdgeLayoutVersion: 2,
     fontFamily,
     fontScale,
     customFontId,
@@ -69,7 +82,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     collapsedScale: clamp(Number(collapsedScale), 0.75, 1.4),
     expandedScale: clamp(Number(expandedScale), 0.75, 1.4),
     islandMonitor: settings?.islandMonitor === "cursor" || settings?.islandMonitor === "foreground" ? settings.islandMonitor : "primary",
-    menuBarPlacement: settings?.menuBarPlacement === "below" ? "below" : "notch",
+    menuBarPlacement: storedMenuBarPlacement(settings, isMacOS),
     islandForm: storedIslandForm(settings, isMacOS),
     ...normalizeGlassSettings(settings),
     ...normalizeNotchRimSettings(settings),
