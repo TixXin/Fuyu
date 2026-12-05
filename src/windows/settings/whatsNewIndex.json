@@ -339,7 +339,7 @@
     },
     {
       "page": "screenshot",
-      "since": "next",
+      "since": "0.3.16-beta.5",
       "zh-CN": {
         "group": "截完之后",
         "title": "保存格式"
