@@ -27,3 +27,7 @@ export const PEEK_HOLD_MS = 350;
 export function releaseEndsPeek(heldMs: number): boolean {
   return heldMs >= PEEK_HOLD_MS;
 }
+
+export function isImeKey(event: { key: string; keyCode?: number; isComposing?: boolean; nativeEvent?: { isComposing?: boolean } }): boolean {
+  return event.isComposing === true || event.nativeEvent?.isComposing === true || event.keyCode === 229 || event.key === "Process";
+}

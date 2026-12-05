@@ -61,7 +61,13 @@ pub(super) fn item_with_protocol_thumbnail(item: &ClipboardHistoryItem) -> Clipb
             image.thumbnail_data_url = Some(super::image_protocol::thumbnail_url(&clone.id, &clone.hash));
         }
     }
+    clone.missing = clone.files.as_ref().is_some_and(|files| !files.is_empty() && files.iter().all(|path| file_gone(path)));
     clone
+}
+
+fn file_gone(path: &str) -> bool {
+    let remote = path.starts_with(r"\\") || path.starts_with("//") || path.starts_with("/Volumes/");
+    !remote && !Path::new(path).exists()
 }
 
 pub(super) fn migrate_settings(version: u32, mut settings: ClipboardHistorySettings) -> ClipboardHistorySettings {
@@ -217,6 +223,25 @@ mod tests {
             resolved1.image.as_ref().expect("img1").thumbnail_data_url.as_deref(),
             Some("data:image/png;base64,keepme")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_files_entry_is_missing_only_when_none_of_its_local_files_are_left() {
+        let dir = std::env::temp_dir().join(format!("fuyu-clip-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let kept = dir.join("kept.txt");
+        std::fs::write(&kept, b"x").expect("kept");
+        let gone = dir.join("gone.txt").to_string_lossy().to_string();
+        let entry = |files: Vec<String>| -> ClipboardHistoryItem {
+            serde_json::from_value(serde_json::json!({ "id": "f", "kind": "files", "hash": "h", "createdAt": 1, "copiedAt": 1, "preview": "p", "image": null, "files": files }))
+                .expect("item")
+        };
+        assert!(item_with_protocol_thumbnail(&entry(vec![gone.clone()])).missing);
+        assert!(!item_with_protocol_thumbnail(&entry(vec![gone.clone(), kept.to_string_lossy().to_string()])).missing);
+        assert!(!item_with_protocol_thumbnail(&entry(vec![r"\\server\share\a.txt".to_string()])).missing);
+        let stored = serde_json::to_value(entry(vec![gone])).expect("json");
+        assert!(stored.get("missing").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

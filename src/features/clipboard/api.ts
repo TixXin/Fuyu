@@ -95,6 +95,7 @@ export type ClipboardHistoryItem = {
   pinOrder?: number;
   truncated?: boolean;
   editedAt?: number;
+  missing?: boolean;
 };
 
 export type ClipboardHistorySnapshot = {

@@ -476,6 +476,7 @@ pub(crate) fn apply_sync_doc(
             from_sync: true,
             updated_at: None,
             device_id: None,
+            missing: false,
         };
         stamp(&mut added, entry.updated_at.clone());
         next_items.push(added);

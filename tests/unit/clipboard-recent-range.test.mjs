@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rangeStart, recentItems } from "../../src/features/clipboard/recentRange.ts";
+import { missingItems, rangeStart, recentItems } from "../../src/features/clipboard/recentRange.ts";
 
 const item = (id, copiedAt, favorite = false) => ({ id, kind: "text", hash: id, createdAt: copiedAt, copiedAt, preview: id, favorite });
 
@@ -17,4 +17,9 @@ test("recent entries leave favorites alone and count by the last copy", () => {
   assert.deepEqual(recentItems(items, "15m", now).map((entry) => entry.id), ["a"]);
   assert.deepEqual(recentItems(items, "1h", now).map((entry) => entry.id), ["a", "c"]);
   assert.deepEqual(recentItems(items, "today", now).map((entry) => entry.id), ["a", "c", "d"]);
+});
+
+test("entries whose files are gone can be cleared, favorites kept", () => {
+  const items = [{ ...item("a", 1), kind: "files", missing: true }, { ...item("b", 2, true), kind: "files", missing: true }, { ...item("c", 3), kind: "files" }, item("d", 4)];
+  assert.deepEqual(missingItems(items).map((entry) => entry.id), ["a"]);
 });

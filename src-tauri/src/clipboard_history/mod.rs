@@ -400,6 +400,8 @@ pub struct ClipboardHistoryItem {
     updated_at: Option<crate::sync::Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    missing: bool,
 }
 
 fn normalized_app_names(names: &[String]) -> Vec<String> {

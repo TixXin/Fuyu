@@ -10,11 +10,11 @@ import { ClipboardPopupList } from "./ClipboardPopupList";
 import { dayGroupStarts } from "./dayGroup";
 import { deletedLabel, withoutPending } from "./pendingItems";
 import { withListActions } from "./listActions";
-import { recentItems, type RecentRange } from "./recentRange";
+import { missingItems, recentItems, type RecentRange } from "./recentRange";
 import { mergedText, popupActions, withPluginClipboardActions } from "./popupActions";
 import { popupFilterLabel } from "./popupFilterLabel";
 import { filterPopupItems, nextPopupFilter, popupFilters, popupTags, type PopupFilter } from "./popupFilters";
-import { popupIndexAfterKey, toggleQueued } from "./popupKeys";
+import { isImeKey, popupIndexAfterKey, toggleQueued } from "./popupKeys";
 import { isPinyinLoaded, loadPinyin, parsePopupQuery, queryNeedsPinyin } from "./popupQuery";
 import { isPrimaryKey } from "../../lib/shortcut/shortcut";
 import { usePopupHandlers } from "./usePopupHandlers";
@@ -122,7 +122,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const item = onSnippets ? undefined : shownItems[current];
   const isText = item?.kind === "text";
   const { removeMany } = deletion;
-  const recent = useMemo(() => ({ count: (range: RecentRange) => recentItems(visible, range, now).length, remove: (range: RecentRange) => removeMany(recentItems(visible, range, Date.now())) }), [visible, now, removeMany]);
+  const recent = useMemo(() => ({ count: (range: RecentRange) => recentItems(visible, range, now).length, remove: (range: RecentRange) => removeMany(recentItems(visible, range, Date.now())), missing: { count: missingItems(visible).length, remove: () => removeMany(missingItems(visible)) } }), [visible, now, removeMany]);
   const pluginActions = usePopupPluginActions(item, locale, mode === "panel");
   const actions = useMemo(
     () => withPluginClipboardActions(withListActions(popupActions(item, capture, handlers, text.actions), item, t.clipboardList, recent), item, locale, { pasteText }, pluginActions),
@@ -189,6 +189,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const toggleRecord = () => (pausedNow(capture, now) ? handlers.resume() : handlers.pause(null));
 
   const onKeyDown = (event: PopupKeyEvent) => {
+    if (isImeKey(event)) return;
     const key = event.key;
     const ctrl = isPrimaryKey(event) && !event.altKey;
     if (mode === "look") {

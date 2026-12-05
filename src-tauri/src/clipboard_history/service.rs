@@ -127,7 +127,11 @@ impl ClipboardHistoryService {
             }
             (ClipboardHistoryItemKind::Files, copy_as) => {
                 let files = item.files.clone().unwrap_or_default();
-                if copy_as == CopyAs::Plain || copy_as == CopyAs::Path {
+                let by_path = copy_as == CopyAs::Plain || copy_as == CopyAs::Path;
+                if !by_path && !files.is_empty() && files.iter().all(|path| !Path::new(path).exists()) {
+                    return Err("The file for this entry is no longer there.".to_string());
+                }
+                if by_path {
                     super::suspend_clipboard_capture(PATH_CAPTURE_PAUSE);
                     let quoted: Vec<String> = files.iter().map(|path| quoted_path(Path::new(path))).collect();
                     write_clipboard_text(&quoted.join(" "))?;
@@ -387,6 +391,7 @@ impl ClipboardHistoryService {
             from_sync: false,
             updated_at: None,
             device_id: None,
+            missing: false,
         };
         let item = match capture {
             ClipboardCapture::Text { hash, text, preview, html } => {
