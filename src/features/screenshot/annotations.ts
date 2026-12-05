@@ -18,8 +18,34 @@ export const TOOL_KEYS: Record<AnnotationTool, string> = {
   number: "N",
 };
 
-export function toolStyles(kind: AnnotationTool): { color: boolean; level: boolean } {
-  return { color: kind !== "mosaic" && kind !== "blur" && kind !== "spotlight", level: kind !== "spotlight" };
+export function toolStyles(kind: AnnotationTool): { color: boolean; level: boolean; fill: boolean; box: boolean } {
+  return { color: kind !== "mosaic" && kind !== "blur" && kind !== "spotlight", level: kind !== "spotlight", fill: kind === "rect" || kind === "ellipse", box: kind === "text" };
+}
+
+export const FILLS = ["none", "soft", "solid"] as const;
+
+export type Fill = (typeof FILLS)[number];
+
+export function nextFill(fill: Fill): Fill {
+  return FILLS[(FILLS.indexOf(fill) + 1) % FILLS.length];
+}
+
+export function isHexColor(value: unknown): value is string {
+  return typeof value === "string" && /^#[0-9A-F]{6}$/i.test(value);
+}
+
+export const RECENT_COLORS = 5;
+
+export function rememberColor(recent: readonly string[], color: string): string[] {
+  const upper = color.toUpperCase();
+  if ((ANNOTATION_COLORS as readonly string[]).includes(upper)) return [...recent];
+  return [upper, ...recent.filter((item) => item !== upper)].slice(0, RECENT_COLORS);
+}
+
+export function textOn(color: string): string {
+  if (!isHexColor(color)) return "#FFFFFF";
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.65 ? "#000000" : "#FFFFFF";
 }
 
 export function toolForKey(key: string): AnnotationTool | null {
@@ -36,11 +62,11 @@ const LINE = [2, 4, 8];
 const TEXT = [16, 22, 32];
 const BADGE = [11, 14, 18];
 
-export type AnnotationStyle = { color: string; level: StrokeLevel };
+export type AnnotationStyle = { color: string; level: StrokeLevel; fill: Fill; box: boolean; recent: string[] };
 
-export type ShapeAnnotation = { kind: "rect" | "ellipse" | "line" | "arrow" | "mosaic" | "blur" | "spotlight"; color: string; width: number; from: Point; to: Point; auto?: boolean };
+export type ShapeAnnotation = { kind: "rect" | "ellipse" | "line" | "arrow" | "mosaic" | "blur" | "spotlight"; color: string; width: number; from: Point; to: Point; auto?: boolean; fill?: Exclude<Fill, "none"> };
 export type StrokeAnnotation = { kind: "pen" | "highlighter"; color: string; width: number; points: Point[] };
-export type TextAnnotation = { kind: "text"; color: string; size: number; at: Point; text: string };
+export type TextAnnotation = { kind: "text"; color: string; size: number; at: Point; text: string; box?: boolean };
 export type NumberAnnotation = { kind: "number"; color: string; size: number; at: Point; value: number };
 export type Annotation = ShapeAnnotation | StrokeAnnotation | TextAnnotation | NumberAnnotation;
 
@@ -71,6 +97,7 @@ export function startAnnotation(tool: AnnotationTool, at: Point, style: Annotati
   switch (tool) {
     case "rect":
     case "ellipse":
+      return { kind: tool, color: style.color, width, from: at, to: at, ...(style.fill === "none" ? {} : { fill: style.fill }) };
     case "line":
     case "arrow":
     case "mosaic":

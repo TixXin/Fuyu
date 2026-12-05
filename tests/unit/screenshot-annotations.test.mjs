@@ -11,13 +11,15 @@ import {
   nextNumber,
   normalizedRect,
   redoAnnotation,
+  rememberColor,
   startAnnotation,
+  textOn,
   textSize,
   undoAnnotation,
 } from "../../src/features/screenshot/annotations.ts";
 import { normalizeAnnotationStyle } from "../../src/features/screenshot/storage.ts";
 
-const STYLE = { color: "#FF3B30", level: 1 };
+const STYLE = { color: "#FF3B30", level: 1, fill: "none", box: false, recent: [] };
 
 test("a line is as thick in CSS pixels on every monitor: picture pixels grow with the scale", () => {
   assert.equal(lineWidth(1, 1), 4);
@@ -77,7 +79,38 @@ test("undo and redo step through the history; something new drops what was undon
 });
 
 test("the saved colour and thickness come back, anything else falls back to red and medium", () => {
-  assert.deepEqual(normalizeAnnotationStyle({ color: "#0A84FF", level: 2 }), { color: "#0A84FF", level: 2 });
-  assert.deepEqual(normalizeAnnotationStyle({ color: "pink", level: 7 }), { color: "#FF3B30", level: 1 });
-  assert.deepEqual(normalizeAnnotationStyle(undefined), { color: "#FF3B30", level: 1 });
+  const plain = { fill: "none", box: false, recent: [] };
+  assert.deepEqual(normalizeAnnotationStyle({ color: "#0A84FF", level: 2 }), { color: "#0A84FF", level: 2, ...plain }, "a style saved before fills and custom colours still loads");
+  assert.deepEqual(normalizeAnnotationStyle({ color: "pink", level: 7 }), { color: "#FF3B30", level: 1, ...plain });
+  assert.deepEqual(normalizeAnnotationStyle(undefined), { color: "#FF3B30", level: 1, ...plain });
+});
+
+test("a picked colour, the fill, the text box and the recent colours are kept, broken values are dropped", () => {
+  assert.deepEqual(
+    normalizeAnnotationStyle({ color: "#12ab9f", level: 0, fill: "soft", box: true, recent: ["#12ab9f", "nope", "#12AB9F", 3, "#000001", "#000002", "#000003", "#000004", "#000005"] }),
+    { color: "#12AB9F", level: 0, fill: "soft", box: true, recent: ["#12AB9F", "#000001", "#000002", "#000003", "#000004"] },
+  );
+  assert.equal(normalizeAnnotationStyle({ fill: "glitter" }).fill, "none");
+  assert.equal(normalizeAnnotationStyle({ box: "yes" }).box, false);
+});
+
+test("only colours outside the preset row go into the recent list, newest first and at most five", () => {
+  assert.deepEqual(rememberColor([], "#0A84FF"), [], "a preset colour already has its own swatch");
+  assert.deepEqual(rememberColor(["#111111", "#222222"], "#222222"), ["#222222", "#111111"]);
+  assert.deepEqual(rememberColor(["#000001", "#000002", "#000003", "#000004", "#000005"], "#abcdef"), ["#ABCDEF", "#000001", "#000002", "#000003", "#000004"]);
+});
+
+test("numbers and boxed text stay readable: dark text on light colours, white on dark ones", () => {
+  assert.equal(textOn("#FFFFFF"), "#000000");
+  assert.equal(textOn("#FFCC00"), "#000000");
+  for (const dark of ["#FF3B30", "#FF9500", "#34C759", "#0A84FF", "#AF52DE", "#000000"]) assert.equal(textOn(dark), "#FFFFFF", `${dark} kept white text as before`);
+  assert.equal(textOn("#C8F7C5"), "#000000");
+});
+
+test("a rectangle or ellipse starts with the chosen fill, other shapes never carry one", () => {
+  const soft = { ...STYLE, fill: "soft" };
+  assert.equal(startAnnotation("rect", { x: 1, y: 1 }, soft, 1, []).fill, "soft");
+  assert.equal(startAnnotation("ellipse", { x: 1, y: 1 }, { ...STYLE, fill: "solid" }, 1, []).fill, "solid");
+  assert.equal("fill" in startAnnotation("rect", { x: 1, y: 1 }, STYLE, 1, []), false);
+  assert.equal("fill" in startAnnotation("arrow", { x: 1, y: 1 }, soft, 1, []), false);
 });

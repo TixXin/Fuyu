@@ -1,4 +1,4 @@
-import { HIGHLIGHTER_FACTOR, STROKE_LEVELS, annotationBounds, badgeRadius, lineWidth, normalizedRect, textSize, toolStyles, type Annotation, type StrokeLevel } from "./annotations.ts";
+import { HIGHLIGHTER_FACTOR, STROKE_LEVELS, type Fill, annotationBounds, badgeRadius, lineWidth, normalizedRect, textSize, toolStyles, type Annotation, type StrokeLevel } from "./annotations.ts";
 import type { PixelRect, Point } from "./selection";
 
 export type AnnotationHandle = "start" | "end" | "nw" | "ne" | "sw" | "se";
@@ -122,7 +122,21 @@ function canRecolor(item: Annotation): boolean {
   return toolStyles(item.kind).color;
 }
 
-export function restyleAnnotation(item: Annotation, change: { color?: string; level?: StrokeLevel }, scale: number): Annotation {
+export type StyleChange = { color?: string; level?: StrokeLevel; fill?: Fill; box?: boolean };
+
+function reshape(item: Annotation, change: StyleChange): Annotation {
+  if (change.fill !== undefined && (item.kind === "rect" || item.kind === "ellipse") && (item.fill ?? "none") !== change.fill) {
+    if (change.fill !== "none") return { ...item, fill: change.fill };
+    const plain = { ...item };
+    delete plain.fill;
+    return plain;
+  }
+  if (change.box !== undefined && item.kind === "text" && !!item.box !== change.box) return { ...item, box: change.box };
+  return item;
+}
+
+export function restyleAnnotation(original: Annotation, change: StyleChange, scale: number): Annotation {
+  const item = reshape(original, change);
   const color = change.color !== undefined && canRecolor(item) ? change.color : item.color;
   const level = change.level;
   if (level === undefined) return color === item.color ? item : { ...item, color };

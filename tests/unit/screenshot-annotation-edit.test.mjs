@@ -70,6 +70,12 @@ test("restyling changes colour and thickness the same way drawing would have, a 
   assert.equal(restyleAnnotation(text, { level: 2 }, 1.5).size, 48);
   assert.equal(restyleAnnotation(badge, { level: 0 }, 1).size, 11);
   assert.equal(restyleAnnotation(mosaic, { color: "#0A84FF" }, 1), mosaic);
+  const filled = restyleAnnotation(rect, { fill: "solid" }, 1);
+  assert.equal(filled.fill, "solid");
+  assert.equal("fill" in restyleAnnotation(filled, { fill: "none" }, 1), false, "turning the fill off drops it instead of saving fill: none");
+  assert.equal(restyleAnnotation(pen, { fill: "solid" }, 1), pen, "only rectangles and ellipses take a fill");
+  assert.equal(restyleAnnotation(text, { box: true }, 1).box, true);
+  assert.equal(restyleAnnotation(rect, { box: true }, 1), rect);
   assert.equal(restyleAnnotation(rect, { color: "#FF3B30" }, 1), rect, "an unchanged style keeps the same object, so nothing goes into the history");
   assert.equal(annotationLevel(rect, 1), 1);
   assert.equal(annotationLevel(text, 1), 1);

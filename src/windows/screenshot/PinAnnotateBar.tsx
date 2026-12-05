@@ -6,6 +6,7 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import type { Annotations } from "./useAnnotations";
 import type { AnnotationSelect } from "./useAnnotationSelect";
+import { AnnotationStyleExtras } from "./AnnotationStyleExtras";
 
 function Tool({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -18,7 +19,7 @@ function Tool({ label, active, disabled, onClick, children }: { label: string; a
 export function PinAnnotateBar({ annotations, select, onDone, onCancel }: { annotations: Annotations; select: AnnotationSelect; onDone: () => void; onCancel: () => void }) {
   const t = useTranslation().screenshot;
   const picked = select.selected;
-  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false };
+  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false, fill: false, box: false };
   const color = picked ? picked.color : annotations.style.color;
   const level = picked ? select.level : annotations.style.level;
   return (
@@ -54,6 +55,7 @@ export function PinAnnotateBar({ annotations, select, onDone, onCancel }: { anno
             onClick={() => (picked ? select.restyle({ color: value }) : annotations.setColor(value))}
           />
         ))}
+        <AnnotationStyleExtras annotations={annotations} select={select} parts={parts} activeColor={color} prefix="pin-annotate" buttonClass="pin-annotate__tool" iconSize={15} />
         {picked && (
           <Tool label={t.deleteAnnotation} onClick={select.remove}>
             <Trash2 size={15} />

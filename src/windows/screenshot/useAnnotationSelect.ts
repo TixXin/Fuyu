@@ -7,8 +7,9 @@ import {
   moveAnnotation,
   restyleAnnotation,
   type AnnotationHandle,
+  type StyleChange,
 } from "../../features/screenshot/annotationEdit";
-import type { Annotation, StrokeLevel } from "../../features/screenshot/annotations";
+import type { Annotation } from "../../features/screenshot/annotations";
 import type { Point } from "../../features/screenshot/selection";
 import type { Annotations } from "./useAnnotations";
 
@@ -68,7 +69,7 @@ export function useAnnotationSelect(annotations: Annotations, scale: number) {
     return true;
   };
 
-  const restyle = (change: { color?: string; level?: StrokeLevel }) => {
+  const restyle = (change: StyleChange) => {
     if (!selected) return;
     const next = restyleAnnotation(selected, change, scale);
     if (next === selected) return;

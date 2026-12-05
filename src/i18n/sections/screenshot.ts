@@ -51,6 +51,9 @@ export type ScreenshotText = {
   redoMac: string;
   sizes: Record<0 | 1 | 2, string>;
   color: (hex: string) => string;
+  customColor: string;
+  fill: Record<"none" | "soft" | "solid", string>;
+  textBox: string;
   textPlaceholder: string;
   deleteAnnotation: string;
   sheet: {
@@ -250,6 +253,9 @@ export const zhCN: ScreenshotText = {
   redoMac: "重做（⇧⌘Z）",
   sizes: { 0: "细", 1: "中", 2: "粗" },
   color: (hex) => `颜色 ${hex}`,
+  customColor: "自选颜色",
+  fill: { none: "不填充（点一下改成半透明填充）", soft: "半透明填充（点一下改成实心）", solid: "实心填充（点一下改成不填充）" },
+  textBox: "文字加底色",
   textPlaceholder: "输入文字",
   deleteAnnotation: "删除这个标注（Delete）",
   sheet: {
@@ -457,6 +463,9 @@ export const en: ScreenshotText = {
   redoMac: "Redo (⇧⌘Z)",
   sizes: { 0: "Thin", 1: "Medium", 2: "Thick" },
   color: (hex) => `Colour ${hex}`,
+  customColor: "Pick a colour",
+  fill: { none: "No fill (click for a see-through fill)", soft: "See-through fill (click for solid)", solid: "Solid fill (click for no fill)" },
+  textBox: "Text on a coloured box",
   textPlaceholder: "Type text",
   deleteAnnotation: "Delete this annotation (Delete)",
   sheet: {

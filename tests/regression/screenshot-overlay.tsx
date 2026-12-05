@@ -136,6 +136,16 @@ async function runChecks() {
     await key({ key: "y", ctrlKey: true });
     check(isRed(layerPixel(60, 90)), "Ctrl+Y brings it back");
 
+    await click("不填充（点一下改成半透明填充）");
+    check(button("半透明填充（点一下改成实心）")?.getAttribute("aria-pressed") === "true", "The fill button turns on a see-through fill for rectangles");
+    await drag([150, 60], [210, 110]);
+    const inside = layerPixel(180, 85);
+    check(inside[0] > 200 && inside[3] > 40 && inside[3] < 120, "A rectangle drawn with it is filled with a see-through red");
+    await key({ key: "z", ctrlKey: true });
+    await click("半透明填充（点一下改成实心）");
+    await click("实心填充（点一下改成不填充）");
+    check(button("不填充（点一下改成半透明填充）")?.getAttribute("aria-pressed") === "false", "Two more clicks go through solid and back to no fill");
+
     await click("文字（I）");
     await pointer("pointerdown", 100, 150);
     await pointer("pointerup", 100, 150);
