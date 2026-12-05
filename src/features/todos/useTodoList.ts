@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, withoutStart } from "./activeTodos.ts";
-import { addTodoSubtask, creditFocus, deleteTodoSubtask, toggleTodoSubtask, updateTodoNote } from "./normalize.ts";
+import { addTodoSubtask, creditFocus, deleteTodoSubtask, normalizeTodoNote, toggleTodoSubtask, updateTodoNote } from "./normalize.ts";
 import { splitProjectPrefix } from "./project.ts";
+import { isDateString } from "./schedule.ts";
 import { createTodoId, loadActiveTodoId, loadTodos, saveActiveTodoId, saveTodos } from "./storage.ts";
 import { withTags, type TodoTags } from "./tags.ts";
 import { insertTodoItem, playTodoCompleteSound, type TodoInsertPosition } from "./todoPrefs.ts";
@@ -41,16 +42,25 @@ export function useTodoList(
   useTodoFileField("activeTodoId", adoptOutsideActive);
 
   const insertItem = useCallback(
-    (title: string, project?: string, priority?: TodoPriority, recurrence?: TodoRecurrence) => {
+    (
+      title: string,
+      project?: string,
+      priority?: TodoPriority,
+      recurrence?: TodoRecurrence,
+      extra?: { note?: string; deadline?: string; createdAt?: number },
+    ) => {
       if (!title) return;
+      const createdAt = typeof extra?.createdAt === "number" && Number.isFinite(extra.createdAt) ? extra.createdAt : Date.now();
       const item: TodoItem = {
         id: createTodoId(),
         title,
         completed: false,
-        createdAt: Date.now(),
+        createdAt,
         ...(project ? { project } : {}),
         ...(priority ? { priority } : {}),
         ...(recurrence ? { recurrence } : {}),
+        ...(isDateString(extra?.deadline) ? { deadline: extra.deadline } : {}),
+        ...normalizeTodoNote(extra?.note),
       };
       setTodos((currentTodos) => insertTodoItem(currentTodos, item, insertPosition));
     },

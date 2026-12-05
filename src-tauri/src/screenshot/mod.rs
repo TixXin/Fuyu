@@ -12,7 +12,7 @@ mod history;
 mod history_text;
 #[cfg_attr(target_os = "macos", path = "hotkeys_macos.rs")]
 mod hotkeys;
-mod kept;
+pub(crate) mod kept;
 mod long;
 mod output;
 mod pin;
@@ -675,6 +675,10 @@ macro_rules! tauri_commands {
             crate::screenshot::screenshot_history_delete,
             crate::screenshot::screenshot_keep,
             crate::screenshot::screenshot_kept_image,
+            crate::screenshot::kept::screenshot_import_kept_image,
+            crate::screenshot::kept::screenshot_paste_kept_image,
+            crate::screenshot::kept::screenshot_kept_text,
+            crate::screenshot::kept::screenshot_remove_kept_image,
             crate::screenshot::screenshot_session,
             crate::screenshot::screenshot_frame,
             crate::screenshot::screenshot_targets,

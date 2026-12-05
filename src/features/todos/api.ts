@@ -117,3 +117,24 @@ export function readNoteImage(path: string) {
 export function pinNoteImage(path: string) {
   return invoke<void>("screenshot_history_pin", { path });
 }
+
+export type ImportedTodoImage = {
+  path: string;
+  thumbnail: string | null;
+  text: string;
+};
+
+export function importTodoImage(bytes: Uint8Array, options?: { fileName?: string; ocr?: boolean }) {
+  const headers: Record<string, string> = {};
+  if (options?.fileName) headers["x-file-name"] = encodeURIComponent(options.fileName);
+  if (options?.ocr === false) headers["x-ocr"] = "false";
+  return invoke<ImportedTodoImage>("screenshot_import_kept_image", bytes, { headers });
+}
+
+export function pasteTodoClipboardImage() {
+  return invoke<ImportedTodoImage | null>("screenshot_paste_kept_image");
+}
+
+export function removeTodoImage(path: string) {
+  return invoke<boolean>("screenshot_remove_kept_image", { path });
+}

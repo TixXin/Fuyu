@@ -2,7 +2,7 @@ pub(crate) mod actions;
 mod background;
 mod bitmap;
 mod capture_pause;
-mod clipboard_io;
+pub(crate) mod clipboard_io;
 mod command_text;
 mod copy_notice;
 pub(crate) mod deletion;

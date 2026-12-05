@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Pointe
 import { Check, Copy, Images, Pin, Search, Sparkles, Trash2, X } from "lucide-react";
 import { ACTION_ICONS } from "./actionIcons";
 import { cardActions, runCardAction, subscribeCardActions } from "./actionStore";
+import { screenshotText } from "./ask";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { copyHistoryScreenshot, deleteHistoryScreenshot, dragScreenshot, pinHistoryScreenshot, type HistoryItem } from "./api";
@@ -148,12 +149,19 @@ export function ScreenshotHistoryPanel({ embedded = false }: { embedded?: boolea
                             aria-label={label}
                             title={action.disabled && action.disabledTitle ? action.disabledTitle[locale] : label}
                             disabled={action.disabled}
-                            onClick={() =>
-                              void runCardAction(action, { path: item.path, saved: true, thumbnail: item.thumbnail ?? null, locale }).then(
+                            onClick={() => {
+                              const recognized = item.words ? screenshotText(item.words) : "";
+                              void runCardAction(action, {
+                                path: item.path,
+                                saved: true,
+                                thumbnail: item.thumbnail ?? null,
+                                ...(recognized ? { text: recognized } : {}),
+                                locale,
+                              }).then(
                                 (result) => result.message && setNotice(result.message),
                                 report,
-                              )
-                            }
+                              );
+                            }}
                           >
                             <Icon size={13} aria-hidden="true" />
                           </button>

@@ -4,12 +4,12 @@ import type { FocusCreditKind } from "./useTodoFocusTimer.ts";
 import { getLocalDateString } from "../../utils/date.ts";
 import { isInProgress, withoutStart } from "./activeTodos.ts";
 import { readProject } from "./project.ts";
-import { isDateString, normalizeScheduledTodo, sortScheduledTodos } from "./schedule.ts";
+import { isDateString, MAX_TODO_NOTE_LENGTH, normalizeScheduledTodo, normalizeTodoNote, sortScheduledTodos } from "./schedule.ts";
 import { readTags } from "./tags.ts";
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 
+export { MAX_TODO_NOTE_LENGTH, normalizeTodoNote };
 export const MAX_TODO_SUBTASKS = 50;
-export const MAX_TODO_NOTE_LENGTH = 1000;
 const MAX_FOCUS_MINUTES_TOTAL = 1_000_000;
 export const MAX_FOCUS_CREDIT_MINUTES = 600;
 
@@ -35,14 +35,6 @@ export function normalizeTodoSubtasks(value: unknown): { subtasks?: TodoSubtask[
     if (subtasks.length >= MAX_TODO_SUBTASKS) break;
   }
   return subtasks.length > 0 ? { subtasks } : {};
-}
-
-export function normalizeTodoNote(value: unknown): { note?: string } {
-  if (typeof value !== "string") return {};
-  const collapsed = value.replace(/[\r\n]+/g, " ").trim();
-  if (!collapsed) return {};
-  const note = Array.from(collapsed).slice(0, MAX_TODO_NOTE_LENGTH).join("").trim();
-  return note ? { note } : {};
 }
 
 export function normalizeTodoFocusMinutes(value: unknown, at?: unknown): { focusMinutes?: number; focusedAt?: number } {

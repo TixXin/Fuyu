@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ListTodo, Plus } from "lucide-react";
 import { clickOnly } from "../../../components/island-widget/clickOnly";
 import { WidgetEmpty, WidgetFrame } from "../../../components/island-widget/WidgetFrame";
@@ -6,6 +6,8 @@ import { WidgetOpenButton } from "../../../components/island-widget/WidgetOpenBu
 import { useTranslation } from "../../../i18n";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../plugin-kernel/slots";
+import { applyOcrToComposerDraft, composerFallbackTitle, composeTodoNote, defaultImageTodoTitle, noteImagePaths } from "../noteImages.ts";
+import { discardTodoImages, useTodoImageUpload, type UploadedTodoImage } from "../useTodoImageUpload";
 import { todosIsland } from "./islandState";
 import { OPEN_TODOS_ACTION, TODOS_WIDGET } from "./widgets.ts";
 import "./widget.css";
@@ -25,12 +27,56 @@ function TodosWidget({ height }: IslandWidgetProps) {
   const todos = props?.todos ?? [];
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const [draftNote, setDraftNote] = useState("");
+  const draftImagesRef = useRef<UploadedTodoImage[]>([]);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const draftNoteRef = useRef(draftNote);
+  draftNoteRef.current = draftNote;
+
+  useEffect(() => {
+    return () => {
+      if (draftImagesRef.current.length > 0) {
+        const abandoned = draftImagesRef.current.map((item) => item.path);
+        draftImagesRef.current = [];
+        discardTodoImages(abandoned);
+      }
+    };
+  }, []);
+
+  const upload = useTodoImageUpload({
+    ocr: true,
+    onImported: (items) => {
+      let nextDraft = draftRef.current;
+      let nextNote = draftNoteRef.current;
+      for (const item of items) {
+        const merged = applyOcrToComposerDraft({
+          draft: nextDraft,
+          draftNote: nextNote,
+          ocrText: item.text,
+          fallbackTitle: defaultImageTodoTitle(text.todoIsland.imageTaskFallback, new Date(item.lastModified)),
+        });
+        nextDraft = merged.draft;
+        nextNote = merged.draftNote;
+      }
+      const seen = new Set(draftImagesRef.current.map((entry) => entry.path));
+      draftImagesRef.current = [...draftImagesRef.current, ...items.filter((entry) => !seen.has(entry.path))];
+      setDraftNote(nextNote);
+      setDraft(nextDraft);
+    },
+  });
   const left = todos.filter((todo) => !todo.completed);
   const rows = Math.max(1, Math.floor((height - HEAD_PX) / ROW_PX) - (adding ? 1 : 0));
   const shown = [...left, ...todos.filter((todo) => todo.completed)].slice(0, rows);
   const close = () => {
+    if (draftImagesRef.current.length > 0) {
+      const abandoned = draftImagesRef.current.map((item) => item.path);
+      draftImagesRef.current = [];
+      discardTodoImages(abandoned);
+    }
     setAdding(false);
     setDraft("");
+    setDraftNote("");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation();
@@ -39,12 +85,25 @@ function TodosWidget({ height }: IslandWidgetProps) {
       close();
       return;
     }
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || upload.reading) return;
     event.preventDefault();
-    const title = draft.trim();
+    const currentImages = draftImagesRef.current;
+    const fallback = composerFallbackTitle(draft, currentImages[0], text.todoIsland.imageTaskFallback);
+    const title = fallback ?? draft.trim();
     if (!title || !island || !props) return;
-    island.addTodoOn(title, props.currentDate);
+    const paths = currentImages.map((item) => item.path);
+    const note = currentImages.length > 0 || draftNote.trim()
+      ? composeTodoNote(draftNote, paths, text.todoIsland.imageLabel)
+      : undefined;
+    draftImagesRef.current = [];
+    if (note) {
+      const keptSet = new Set(noteImagePaths(note));
+      const overflow = paths.filter((path) => !keptSet.has(path));
+      if (overflow.length > 0) discardTodoImages(overflow);
+    }
+    island.addTodoOn(title, props.currentDate, note);
     setDraft("");
+    setDraftNote("");
   };
   const aside = (
     <>
@@ -65,10 +124,11 @@ function TodosWidget({ height }: IslandWidgetProps) {
           placeholder={text.todoIsland.addPlaceholder}
           aria-label={text.todoIsland.widgetAdd}
           onChange={(event) => setDraft(event.target.value)}
+          onPaste={upload.handlePaste}
           onKeyDown={onKeyDown}
           onClick={(event) => event.stopPropagation()}
           onBlur={() => {
-            if (!draft.trim()) close();
+            if (!draft.trim() && draftImagesRef.current.length === 0 && !upload.reading) close();
           }}
         />
       ) : null}

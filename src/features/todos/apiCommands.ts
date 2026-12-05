@@ -20,7 +20,7 @@ export type TodoApiState = {
 export type TodoApiChange = {
   todos?: TodoItem[];
   dailyNote?: string;
-  schedule?: { title: string; date: string; project?: string; deadline?: string };
+  schedule?: { title: string; date: string; project?: string; note?: string; deadline?: string };
   completed?: TodoItem;
 };
 
@@ -111,8 +111,8 @@ export function runTodoApiCall(
       }
       if (typeof date === "string" && date > state.date) {
         return {
-          result: ok({ title, date, ...(deadline ? { deadline } : {}), scheduled: true }),
-          change: { schedule: { title, date, ...(project ? { project } : {}), ...(deadline ? { deadline } : {}) } },
+          result: ok({ title, date, ...(note ? { note } : {}), ...(deadline ? { deadline } : {}), scheduled: true }),
+          change: { schedule: { title, date, ...(project ? { project } : {}), ...(note ? { note } : {}), ...(deadline ? { deadline } : {}) } },
         };
       }
       const todo: TodoItem = {

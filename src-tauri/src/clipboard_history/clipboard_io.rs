@@ -117,6 +117,30 @@ fn clipboard_image(clipboard: &mut Clipboard) -> Option<ImageData<'static>> {
     clipboard.get_image().ok().or_else(super::bitmap::read)
 }
 
+pub(crate) fn read_image_for_paste() -> Option<(u32, u32, Vec<u8>, Option<String>)> {
+    let mut clipboard = Clipboard::new().ok()?;
+    if let Ok(paths) = clipboard.get().file_list() {
+        if !paths.is_empty() {
+            let [single] = paths.as_slice() else {
+                return None;
+            };
+            let display = single.display().to_string();
+            if !super::file_image::is_image_file(&display) {
+                return None;
+            }
+            let name = single.file_name().map(|item| item.to_string_lossy().into_owned());
+            if let Some(decoded) = super::file_image::pixels(&[display]) {
+                let (width, height) = decoded.dimensions();
+                return Some((width, height, decoded.into_raw(), name));
+            }
+            let raw = clipboard_image(&mut clipboard)?;
+            return Some((u32::try_from(raw.width).ok()?, u32::try_from(raw.height).ok()?, raw.bytes.into_owned(), name));
+        }
+    }
+    let raw = clipboard_image(&mut clipboard)?;
+    Some((u32::try_from(raw.width).ok()?, u32::try_from(raw.height).ok()?, raw.bytes.into_owned(), None))
+}
+
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
     retry_clipboard_write("set clipboard text", || {
         Clipboard::new()

@@ -7,14 +7,33 @@ import { TodoIslandArchive } from "../../src/features/todos/island/TodoIslandArc
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../src/features/todos/types";
 import { TODO_ROW_HEIGHT } from "../../src/windows/island/layout";
+import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
 const SHOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pinned: unknown[] = [];
+const removedKept: string[] = [];
+let importSeq = 0;
 mockIPC((command, payload) => {
   if (command === "screenshot_kept_image") return (payload as { path: string }).path === KEPT ? SHOT : null;
   if (command === "screenshot_history_pin") pinned.push(payload);
+  if (command === "screenshot_remove_kept_image") {
+    removedKept.push((payload as { path: string }).path);
+    return true;
+  }
+  if (command === "screenshot_import_kept_image") {
+    importSeq += 1;
+    return {
+      path: `/kept/upload_${importSeq}.png`,
+      thumbnail: SHOT,
+      text: importSeq === 1 ? "王经理 10:02\n核对四季度预算表\n抄送财务部" : `李工 10:15\n排查登录页超时 ${importSeq}`,
+    };
+  }
+  if (command === "screenshot_paste_kept_image") {
+    return { path: "/kept/pasted.png", thumbnail: SHOT, text: "客户反馈：导出按钮灰置" };
+  }
+  if (command === "get_default_todo_save_directory" || command === "get_legacy_todo_save_directory") return "";
   return null;
 });
 type Props = TodoPageProps;
@@ -178,6 +197,7 @@ try {
   check(!$("today", ".todo-island__save") && $("today", ".todo-island__progress")?.textContent === "今天完成 1/3", "平时右上角是今天的进度，不放保存按钮");
   const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>(".row-menu__item")].find((item) => item.textContent?.includes(label)) ?? null;
   await openMenu($("today", 'button[aria-haspopup="menu"]'));
+  check(Boolean(menuItem("排序：创建时间（新 → 旧）")), "「⋯」菜单可直接切换创建时间排序");
   await click(menuItem("保存今天的清单"));
   check(calls.includes("save"), "「⋯」里保存今天");
   await openMenu($("today", 'button[aria-haspopup="menu"]'));
@@ -311,6 +331,8 @@ try {
   check(!$("review", ".todo-island__composer") && !$("review", ".todo-island-row__action"), "回看时只读，没有输入框和操作");
   await click($("review", ".todo-island__back"));
   check(calls.filter((call) => call === "archive").length === 2, "返回归档");
+
+  await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
