@@ -47,6 +47,14 @@ pub(super) struct CaptureKinds {
     pub(super) images: bool,
     pub(super) files: bool,
     pub(super) html: bool,
+    pub(super) text_limit: usize,
+}
+
+pub(super) const UNCAPPED_HTML_TEXT: usize = 4 * 1024 * 1024;
+
+pub(super) fn reads_html(kinds: CaptureKinds, text_bytes: usize) -> bool {
+    let most = if kinds.text_limit == 0 { UNCAPPED_HTML_TEXT } else { kinds.text_limit };
+    kinds.html && text_bytes <= most
 }
 
 pub(super) fn files_preview(paths: &[String]) -> String {
@@ -83,7 +91,7 @@ pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<Clipb
     if let Ok(text) = clipboard.get_text() {
         if !text.trim().is_empty() {
             let hash = hash_bytes([b"text:", text.as_bytes()].concat().as_slice());
-            let html = if kinds.html { clipboard.get().html().ok().filter(|html| !html.trim().is_empty()) } else { None };
+            let html = if reads_html(kinds, text.len()) { clipboard.get().html().ok().filter(|html| !html.trim().is_empty()) } else { None };
             return Ok(Some(ClipboardCapture::Text {
                 hash,
                 preview: preview_text(&text),
@@ -265,10 +273,20 @@ fn retry_clipboard_write(
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_clipboard_raw, quoted_path, read_paste_image_file, PasteFileOutcome};
+    use super::{decode_clipboard_raw, quoted_path, read_paste_image_file, reads_html, CaptureKinds, PasteFileOutcome, UNCAPPED_HTML_TEXT};
     use crate::screenshot::kept::{ImportError, MAX_IMPORT_BYTES};
     use arboard::ImageData;
     use std::{borrow::Cow, path::Path};
+
+    #[test]
+    fn html_is_not_asked_for_when_the_text_alone_is_over_the_limit() {
+        let kinds = |html: bool, text_limit: usize| CaptureKinds { images: true, files: true, html, text_limit };
+        assert!(reads_html(kinds(true, 1024 * 1024), 1024 * 1024));
+        assert!(!reads_html(kinds(true, 1024 * 1024), 1024 * 1024 + 1));
+        assert!(!reads_html(kinds(false, 1024 * 1024), 10));
+        assert!(reads_html(kinds(true, 0), UNCAPPED_HTML_TEXT));
+        assert!(!reads_html(kinds(true, 0), UNCAPPED_HTML_TEXT + 1));
+    }
 
     #[test]
     fn image_paths_are_quoted_and_copy_forms_parse() {

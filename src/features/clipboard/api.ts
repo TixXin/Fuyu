@@ -203,8 +203,11 @@ export function pasteClipboardSnippet(id: string) {
   return invoke<void>("paste_clipboard_snippet", { id });
 }
 
-export function pasteClipboardSequence(ids: string[]) {
-  return invoke<void>("paste_clipboard_sequence", { ids });
+export type ClipboardSequenceStep = { kind: "entry"; id: string } | { kind: "text"; text: string };
+
+export function pasteClipboardSequence(steps: readonly ClipboardSequenceStep[]) {
+  const ids = steps.flatMap((step) => (step.kind === "entry" ? [step.id] : []));
+  return invoke<void>("paste_clipboard_sequence", { ids, steps });
 }
 
 export function exportClipboardHistory() {

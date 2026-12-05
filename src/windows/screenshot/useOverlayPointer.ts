@@ -84,7 +84,7 @@ export function useOverlayPointer({ scale, bounds, chosen, leaving, measure, ann
 
   const handlePointerMove = (event: PointerEvent<HTMLElement>) => {
     if (leaving) return;
-    const coords = { clientX: event.clientX, clientY: event.clientY };
+    const coords = { clientX: event.clientX, clientY: event.clientY, shiftKey: event.shiftKey };
     shiftRef.current = event.shiftKey;
     if (!dragging && !annotations.drafting && !select.dragging) {
       latestMoveRef.current(coords);

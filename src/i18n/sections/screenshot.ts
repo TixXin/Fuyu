@@ -14,6 +14,9 @@ export type ScreenshotText = {
   ruler: (length: number, dx: number, dy: number) => string;
   colorCopied: (hex: string) => string;
   selectHint: string;
+  sizeEdit: string;
+  sizeWidth: string;
+  sizeHeight: string;
   quickHints: Record<"copy" | "text" | "translate" | "long" | "record", string>;
   longShot: string;
   recordArea: string;
@@ -190,7 +193,10 @@ export const zhCN: ScreenshotText = {
   measureHint: "按住 M 测量距离",
   ruler: (length, dx, dy) => `${length} px（横 ${dx}，竖 ${dy}）`,
   colorCopied: (hex) => `已复制 ${hex}`,
-  selectHint: "单击选中窗口或控件，拖动选择区域 · 滚轮切换层级 · 右键或 Esc 退出",
+  selectHint: "单击选中窗口或控件，拖动选择区域（按住 Shift 拉正方形）· 滚轮切换层级 · 右键或 Esc 退出",
+  sizeEdit: "点一下输入宽高；拖角时按住 Shift 保持比例",
+  sizeWidth: "宽（像素）",
+  sizeHeight: "高（像素）",
   quickHints: {
     copy: "单击选中窗口或控件，或拖动选择区域，选好就复制 · 右键或 Esc 退出",
     text: "单击选中窗口或控件，或拖动选择区域，选好就识别文字并复制 · 右键或 Esc 退出",
@@ -401,7 +407,10 @@ export const en: ScreenshotText = {
   measureHint: "Hold M to measure",
   ruler: (length, dx, dy) => `${length} px (${dx} across, ${dy} down)`,
   colorCopied: (hex) => `Copied ${hex}`,
-  selectHint: "Click a window or control, or drag a region · Scroll to step out or in · Right-click or Esc to exit",
+  selectHint: "Click a window or control, or drag a region (hold Shift for a square) · Scroll to step out or in · Right-click or Esc to exit",
+  sizeEdit: "Click to type the width and height; hold Shift while dragging a corner to keep the shape",
+  sizeWidth: "Width (px)",
+  sizeHeight: "Height (px)",
   quickHints: {
     copy: "Click a window or control, or drag a region, and it is copied · Right-click or Esc to exit",
     text: "Click a window or control, or drag a region, and its text is read and copied · Right-click or Esc to exit",

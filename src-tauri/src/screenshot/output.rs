@@ -13,6 +13,7 @@ use image::{
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::clipboard::put_on_clipboard;
+use super::save_format::SaveFormat;
 use crate::user_error::UserError;
 use super::session::PixelRect;
 
@@ -69,21 +70,21 @@ pub(super) fn dib(picture: &Picture) -> Vec<u8> {
     out
 }
 
-pub(super) fn file_name_in(folder: &Path, now: chrono::DateTime<chrono::Local>) -> PathBuf {
+pub(super) fn file_name_in(folder: &Path, now: chrono::DateTime<chrono::Local>, extension: &str) -> PathBuf {
     let stem = format!("Fuyu_{}", now.format("%Y-%m-%d_%H-%M-%S"));
-    let mut path = folder.join(format!("{stem}.png"));
+    let mut path = folder.join(format!("{stem}.{extension}"));
     let mut next = 2;
     while path.exists() {
-        path = folder.join(format!("{stem}_{next}.png"));
+        path = folder.join(format!("{stem}_{next}.{extension}"));
         next += 1;
     }
     path
 }
 
-fn write_png(folder: &Path, png: &[u8]) -> Result<PathBuf, String> {
+fn write_file(folder: &Path, bytes: &[u8], extension: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(folder).map_err(|error| format!("Failed to create {}: {error}", folder.display()))?;
-    let path = file_name_in(folder, chrono::Local::now());
-    fs::write(&path, png).map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
+    let path = file_name_in(folder, chrono::Local::now(), extension);
+    fs::write(&path, bytes).map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
     Ok(path)
 }
 
@@ -103,7 +104,7 @@ pub(crate) fn is_screenshot_file(path: &Path) -> bool {
 
 pub(super) fn keep_png(app: &AppHandle, png: &[u8]) -> Result<PathBuf, String> {
     let dir = screenshots_dir(app).ok_or_else(|| "The app data folder is unavailable.".to_string())?;
-    let path = write_png(&dir, png)?;
+    let path = write_file(&dir, png, "png")?;
     thread::spawn(move || prune(&dir));
     let (indexed, app) = (path.clone(), app.clone());
     thread::spawn(move || {
@@ -167,12 +168,13 @@ pub(super) fn thumbnail(picture: &Picture) -> Option<String> {
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
-pub(super) fn save_png(png: &[u8], folder: Option<&str>, default_name: &str) -> Result<PathBuf, UserError> {
+pub(super) fn save(picture: &Picture, png: &[u8], folder: Option<&str>, default_name: &str, format: SaveFormat) -> Result<PathBuf, UserError> {
     let folder = match folder.map(str::trim).filter(|folder| !folder.is_empty()) {
         Some(folder) => chosen_folder(folder)?,
         None => crate::system::pictures_dir().ok_or_else(|| super::errors::failed("The Pictures folder is unavailable."))?.join(sanitized_name(default_name)),
     };
-    write_png(&folder, png).map_err(super::errors::failed)
+    let bytes = format.bytes(picture, png).map_err(super::errors::failed)?;
+    write_file(&folder, &bytes, format.extension()).map_err(super::errors::failed)
 }
 
 const FOLDER_EXAMPLE: &str = if cfg!(windows) { "D:\\Screenshots" } else { "/Users/you/Pictures/Screenshots" };

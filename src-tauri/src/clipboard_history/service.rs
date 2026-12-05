@@ -299,7 +299,7 @@ impl ClipboardHistoryService {
             return;
         }
 
-        let kinds = CaptureKinds { images: settings.capture_images, files: settings.capture_files, html: settings.capture_html };
+        let kinds = CaptureKinds { images: settings.capture_images, files: settings.capture_files, html: settings.capture_html, text_limit: settings.privacy.max_text_bytes() };
         let capture = match read_clipboard_capture(kinds) {
             Ok(Some(capture)) => capture,
             Ok(None) => return,

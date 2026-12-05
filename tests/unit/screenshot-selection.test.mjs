@@ -5,11 +5,14 @@ import {
   hexColor,
   hitTest,
   isSelection,
+  lockedRect,
   magnifierPosition,
   moveRect,
   pixelAt,
   pixelScale,
   rectFromPoints,
+  resizeLocked,
+  sizedRect,
   resizeRect,
   toCss,
   toPixels,
@@ -65,4 +68,26 @@ test("colours read as #RRGGBB and the magnifier flips away from the edges", () =
   const view = { width: 1000, height: 800 };
   assert.deepEqual(magnifierPosition({ x: 100, y: 100 }, box, view, 20), { x: 120, y: 120 });
   assert.deepEqual(magnifierPosition({ x: 950, y: 750 }, box, view, 20), { x: 798, y: 534 });
+});
+
+test("Shift while drawing makes a square in the direction of the drag, cut short at the screen edge", () => {
+  const screen = { width: 1000, height: 600 };
+  assert.deepEqual(lockedRect({ x: 100, y: 100 }, { x: 300, y: 150 }, 1, screen), { x: 100, y: 100, width: 200, height: 200 });
+  assert.deepEqual(lockedRect({ x: 500, y: 300 }, { x: 450, y: 100 }, 1, screen), { x: 300, y: 100, width: 200, height: 200 });
+  assert.deepEqual(lockedRect({ x: 900, y: 450 }, { x: 990, y: 590 }, 1, screen), { x: 900, y: 450, width: 100, height: 100 }, "a square never runs off the screen and never turns into a rectangle at the edge");
+});
+
+test("Shift on a corner keeps the selection's shape with the opposite corner fixed; on an edge it resizes as before", () => {
+  const screen = { width: 1000, height: 600 };
+  const wide = { x: 100, y: 100, width: 200, height: 100 };
+  assert.deepEqual(resizeLocked(wide, "se", { x: 500, y: 150 }, screen), { x: 100, y: 100, width: 400, height: 200 });
+  assert.deepEqual(resizeLocked(wide, "nw", { x: 250, y: 180 }, screen), { x: 250, y: 175, width: 50, height: 25 }, "a drag inward shrinks it and keeps the shape");
+  assert.deepEqual(resizeLocked(wide, "e", { x: 500, y: 400 }, screen), { x: 100, y: 100, width: 400, height: 100 });
+});
+
+test("a typed size keeps the top-left corner, moves in from the edge if it would not fit, and stays within the screen", () => {
+  const screen = { width: 1000, height: 600 };
+  assert.deepEqual(sizedRect({ x: 100, y: 100, width: 50, height: 50 }, 1280, 720, screen), { x: 0, y: 0, width: 1000, height: 600 });
+  assert.deepEqual(sizedRect({ x: 800, y: 100, width: 50, height: 50 }, 400, 300, screen), { x: 600, y: 100, width: 400, height: 300 });
+  assert.deepEqual(sizedRect({ x: 10, y: 10, width: 50, height: 50 }, 1, 1, screen), { x: 10, y: 10, width: 4, height: 4 }, "never smaller than a selection can be");
 });

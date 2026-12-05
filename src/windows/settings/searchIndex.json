@@ -3975,6 +3975,20 @@
       "page": "screenshot",
       "zh-CN": {
         "group": "截完之后",
+        "title": "保存格式",
+        "description": "保存到文件时用的格式。复制、贴图和截图历史始终是 PNG。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "Save as",
+        "description": "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG."
+      },
+      "since": "next"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
         "title": "岛上的截图卡片",
         "description": "复制或保存后，浮屿顶部显示缩略图：可以拖到别的应用、放进文件中转、发给 Agent。鼠标停在上面时不会收起。"
       },

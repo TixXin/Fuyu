@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { endLongShot, listenLongProgress, listenLongStarted, pauseLongShot, type LongEnding, type LongProgress } from "../../features/screenshot/api";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { getErrorMessage } from "../../utils/error";
 
@@ -44,7 +44,7 @@ export function useLongShot(sessionId: number | undefined, folderName: string) {
   const paused = progress === null || (progress.state !== "scrolling" && progress.state !== "fast");
 
   const end = useCallback((action: LongEnding) => {
-    const save = action === "save" ? { folder: saveFolderOf(loadScreenshotSettings()), folderName } : undefined;
+    const save = action === "save" ? saveTargetOf(loadScreenshotSettings(), folderName) : undefined;
     endLongShot(action, save).catch((error: unknown) => console.error("Failed to end the long screenshot", getErrorMessage(error)));
   }, [folderName]);
 

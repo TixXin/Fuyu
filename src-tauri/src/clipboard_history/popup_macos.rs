@@ -250,14 +250,17 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
 }
 
 pub(super) fn paste_text(app: &AppHandle, text: &str, enter: bool) -> Result<(), String> {
+    paste_text_sent(app, text, enter).map(drop)
+}
+
+pub(super) fn paste_text_sent(app: &AppHandle, text: &str, enter: bool) -> Result<bool, String> {
     let settings = service()?.snapshot()?.settings;
     super::suspend_clipboard_capture(Duration::from_millis(800));
     super::clipboard_io::write_clipboard_text(text)?;
     if !settings.popup_pinned {
         hide_before_paste(app);
     }
-    paste_into(app, target_for_paste(settings.popup_pinned), settings.auto_paste, enter, settings.popup_pinned, Keys::Paste);
-    Ok(())
+    Ok(paste_into(app, target_for_paste(settings.popup_pinned), settings.auto_paste, enter, settings.popup_pinned, Keys::Paste) == PasteOutcome::Sent)
 }
 
 fn hide_before_paste(app: &AppHandle) {

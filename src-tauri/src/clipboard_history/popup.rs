@@ -232,14 +232,17 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
 }
 
 pub(super) fn paste_text(app: &AppHandle, text: &str, enter: bool) -> Result<(), String> {
+    paste_text_sent(app, text, enter).map(drop)
+}
+
+pub(super) fn paste_text_sent(app: &AppHandle, text: &str, enter: bool) -> Result<bool, String> {
     let settings = service()?.snapshot()?.settings;
     super::suspend_clipboard_capture(Duration::from_millis(800));
     super::clipboard_io::write_clipboard_text(text)?;
     if !settings.popup_pinned {
         hide(app)?;
     }
-    let _ = paste_into(target_for_paste(settings.popup_pinned), settings.auto_paste, enter, Keys::Paste);
-    Ok(())
+    Ok(paste_into(target_for_paste(settings.popup_pinned), settings.auto_paste, enter, Keys::Paste) == PasteOutcome::Sent)
 }
 
 fn paste_into(target: Option<HWND>, auto_paste: bool, enter: bool, keys: Keys) -> PasteOutcome {

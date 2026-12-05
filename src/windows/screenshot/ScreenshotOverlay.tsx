@@ -9,7 +9,7 @@ import { composeArea } from "../../features/screenshot/drawAnnotations";
 import { HANDLES, handleCursor, handlePosition, hitTest, isSelection, pixelAt, pixelScale, toCss } from "../../features/screenshot/selection";
 import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/screenshot/targets";
 import { loadSettings } from "../../lib/settings/storage";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AnnotationLayer } from "./AnnotationLayer";
@@ -33,6 +33,7 @@ import { useOverlayKeys } from "./useOverlayKeys";
 import { useOverlayPointer } from "./useOverlayPointer";
 import { useViewSize } from "./useViewSize";
 import { SelectionGuides } from "./SelectionGuides";
+import { SelectionSize } from "./SelectionSize";
 import "./ScreenshotOverlay.css";
 
 export function ScreenshotOverlay() {
@@ -84,7 +85,7 @@ export function ScreenshotOverlay() {
     const image = area ? composeArea(picture, area, chosen, items) : null;
     const patch = area && image ? { at: area, image } : null;
     const shadowId = selectedWindow !== null && windowShadow && (action === "copy" || action === "save" || action === "pin") ? selectedWindow : undefined;
-    const save = action === "save" ? { folder: saveFolderOf(loadScreenshotSettings()), folderName: t.saveFolderName, windowShadow: shadowId }
+    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId }
       : action === "record" ? { folderName: t.recordFolderName, record: { ...loadScreenshotSettings().record, format: gif ? "gif" as const : "mp4" as const } }
       : shadowId !== undefined ? { windowShadow: shadowId } : undefined;
     if (action === "pin") setLeaving(true);
@@ -188,9 +189,7 @@ export function ScreenshotOverlay() {
             const spot = handlePosition({ x: 0, y: 0, width: area.width, height: area.height }, handle);
             return <span key={handle} className="screenshot-overlay__handle" style={{ left: spot.x, top: spot.y }} />;
           })}
-          <span className={`screenshot-overlay__size${area.y < 28 ? " screenshot-overlay__size--inside" : ""}`}>
-            {selection?.width} × {selection?.height}
-          </span>
+          {selection && <SelectionSize selection={selection} bounds={bounds} inside={area.y < 28} onResize={setSelection} />}
         </div>
       ) : outline && target ? (
         <div className="screenshot-overlay__target" style={{ left: outline.x, top: outline.y, width: outline.width, height: outline.height }}>

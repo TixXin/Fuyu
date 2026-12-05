@@ -33,6 +33,9 @@ export type SettingsScreenshotText = {
   saveFolderHint: string;
   saveFolderHintMac: string;
   saveFolderPlaceholder: string;
+  saveFormat: string;
+  saveFormatHint: string;
+  saveFormats: Record<"png" | "jpeg" | "webp", string>;
   cardSeconds: string;
   cardSecondsHint: string;
   cardSecondsOption: (seconds: number) => string;
@@ -125,6 +128,9 @@ export const zhCN: SettingsScreenshotText = {
   saveFolderHint: "Ctrl+S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 D:\\截图；留空就是「图片 › 浮屿截图」。",
   saveFolderHintMac: "⌘S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 /Users/你的用户名/Desktop/截图；留空就是「图片 › 浮屿截图」。",
   saveFolderPlaceholder: "图片 › 浮屿截图",
+  saveFormat: "保存格式",
+  saveFormatHint: "保存到文件时用的格式。复制、贴图和截图历史始终是 PNG。",
+  saveFormats: { png: "PNG（无损）", jpeg: "JPEG（体积小，透明处填白）", webp: "WebP（无损）" },
   cardSeconds: "岛上的截图卡片",
   cardSecondsHint: "复制或保存后，浮屿顶部显示缩略图：可以拖到别的应用、放进文件中转、发给 Agent。鼠标停在上面时不会收起。",
   cardSecondsOption: (seconds) => (seconds === 0 ? "不显示" : `显示 ${seconds} 秒`),
@@ -217,6 +223,9 @@ export const en: SettingsScreenshotText = {
   saveFolderHint: "Where Ctrl+S and a pin's Save put files, named by the time. Use a full path such as D:\\Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderHintMac: "Where ⌘S and a pin's Save put files, named by the time. Use a full path such as /Users/your-name/Desktop/Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderPlaceholder: "Pictures › Fuyu Screenshots",
+  saveFormat: "Save as",
+  saveFormatHint: "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG.",
+  saveFormats: { png: "PNG (lossless)", jpeg: "JPEG (smaller, transparent parts turn white)", webp: "WebP (lossless)" },
   cardSeconds: "Screenshot card on the island",
   cardSecondsHint: "After a copy or save, the island shows a thumbnail you can drag into another app, put on the file shelf or send to an agent. It stays while the pointer is on it.",
   cardSecondsOption: (seconds) => (seconds === 0 ? "Don't show" : `Show for ${seconds} s`),

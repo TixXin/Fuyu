@@ -31,11 +31,16 @@ export type RecordSettings = {
   ownWindows: boolean;
 };
 
+export const SAVE_FORMATS = ["png", "jpeg", "webp"] as const;
+
+export type SaveFormat = (typeof SAVE_FORMATS)[number];
+
 export type ScreenshotSettings = {
   shortcuts: Record<ShortcutAction, string>;
   printScreen: boolean;
   delaySeconds: DelaySeconds;
   saveFolder: string;
+  saveFormat: SaveFormat;
   cardSeconds: CardSeconds;
   historyDays: HistoryDays;
   historyText: boolean;
@@ -65,6 +70,7 @@ export const DEFAULT_SCREENSHOT_SETTINGS: ScreenshotSettings = {
   printScreen: false,
   delaySeconds: 3,
   saveFolder: "",
+  saveFormat: "png",
   cardSeconds: 3,
   historyDays: 7,
   historyText: true,
@@ -111,6 +117,7 @@ export function normalizeScreenshotSettings(value: unknown): ScreenshotSettings 
     printScreen: saved.printScreen === true,
     delaySeconds: oneOf(DELAY_SECONDS, saved.delaySeconds, DEFAULT_SCREENSHOT_SETTINGS.delaySeconds),
     saveFolder: folder.length <= MAX_FOLDER_CHARS ? folder : "",
+    saveFormat: oneOf(SAVE_FORMATS, saved.saveFormat, DEFAULT_SCREENSHOT_SETTINGS.saveFormat),
     cardSeconds: saved.version === 2 && (CARD_SECONDS as readonly unknown[]).includes(saved.cardSeconds) ? (saved.cardSeconds as CardSeconds) : DEFAULT_SCREENSHOT_SETTINGS.cardSeconds,
     historyDays: (HISTORY_DAYS as readonly unknown[]).includes(saved.historyDays) ? (saved.historyDays as HistoryDays) : DEFAULT_SCREENSHOT_SETTINGS.historyDays,
     historyText: saved.historyText !== false,
@@ -130,4 +137,8 @@ export function shortcutConfig(settings: ScreenshotSettings) {
 
 export function saveFolderOf(settings: ScreenshotSettings) {
   return settings.saveFolder || undefined;
+}
+
+export function saveTargetOf(settings: ScreenshotSettings, folderName: string) {
+  return { folder: saveFolderOf(settings), folderName, format: settings.saveFormat };
 }

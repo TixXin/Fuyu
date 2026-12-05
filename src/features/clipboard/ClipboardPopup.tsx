@@ -1,22 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
-import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSnippet } from "./api";
+import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSequenceStep, type ClipboardSnippet } from "./api";
 import { ClipboardActionPanel, type PanelPage } from "./ClipboardActionPanel";
 import { ClipboardEditor } from "./ClipboardEditor";
-import { ClipboardPauseBar, ClipboardPopupFooter, ClipboardReadDeniedBar, pausedNow, type MergeSeparator } from "./ClipboardPopupFooter";
+import { ClipboardPauseBar, ClipboardPopupFooter, ClipboardReadDeniedBar, pausedNow } from "./ClipboardPopupFooter";
+import { ClipboardQueuePanel } from "./ClipboardQueuePanel";
 import { ClipboardPopupPreview } from "./ClipboardPopupPreview";
 import { ClipboardPopupList } from "./ClipboardPopupList";
 import { dayGroupStarts } from "./dayGroup";
 import { deletedLabel, withoutPending } from "./pendingItems";
 import { withListActions } from "./listActions";
 import { missingItems, recentItems, type RecentRange } from "./recentRange";
-import { mergedText, popupActions, withPluginClipboardActions } from "./popupActions";
+import { popupActions, withPluginClipboardActions } from "./popupActions";
 import { popupFilterLabel } from "./popupFilterLabel";
 import { filterPopupItems, nextPopupFilter, popupFilters, popupTags, type PopupFilter } from "./popupFilters";
-import { isImeKey, popupIndexAfterKey, toggleQueued } from "./popupKeys";
+import { isImeKey, popupIndexAfterKey } from "./popupKeys";
 import { isPinyinLoaded, loadPinyin, parsePopupQuery, queryNeedsPinyin } from "./popupQuery";
 import { isPrimaryKey } from "../../lib/shortcut/shortcut";
+import { usePasteQueue } from "./usePasteQueue";
 import { usePopupHandlers } from "./usePopupHandlers";
 import { usePopupPluginActions } from "./usePopupPluginActions";
 import { usePopupPins } from "./usePopupPins";
@@ -41,7 +43,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   aiPrompts?: readonly ClipboardAiPrompt[];
   onPaste: (id: string, plain: boolean, options?: { enter?: boolean; copyAs?: ClipboardCopyAs }) => void;
   onPasteSnippet: (id: string) => void;
-  onPasteSequence: (ids: string[]) => void;
+  onPasteSequence: (steps: ClipboardSequenceStep[]) => void;
   onClose: () => void;
   onToggleFavorite: (id: string) => void;
   onPeek?: (peek: ClipboardPeek | null) => void;
@@ -52,8 +54,6 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const [filter, setFilter] = useState<PopupFilter>("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
-  const [queue, setQueue] = useState<string[]>([]);
-  const [separator, setSeparator] = useState<MergeSeparator>("newline");
   const [mode, setMode] = useState<Mode>("list");
   const [panelPage, setPanelPage] = useState<PanelPage>("actions");
   const [now, setNow] = useState(() => Date.now());
@@ -65,17 +65,19 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const pointerPickRef = useRef(false);
   const { handlers, notice, deletion, edits, saveNote, saveAsNew, pasteText, setPinKey } = usePopupHandlers({ onPaste, onToggleFavorite, onEdit: () => setMode("edit") });
   const { flush } = deletion;
+  const queue = usePasteQueue(items, { pasteText, onStart: onPasteSequence });
+  const { reset: resetQueue } = queue;
 
   useEffect(() => {
     flush();
     setFilter("all");
     setQuery("");
     setSelected(-1);
-    setQueue((current) => (current.length === 0 ? current : []));
+    resetQueue();
     setMode("list");
     setNow(Date.now());
     inputRef.current?.focus();
-  }, [openCount, flush]);
+  }, [openCount, flush, resetQueue]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -163,11 +165,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
       onPaste(shownItems[index].id, plain, enter ? { enter } : undefined);
     }
   };
-  const pasteMerged = () => {
-    const picked = queue.map((id) => items.find((entry) => entry.id === id)).filter((entry): entry is ClipboardHistoryItem => Boolean(entry));
-    const merged = mergedText(picked, separator);
-    if (merged) pasteText(merged);
-  };
+  const queuing = !onSnippets && queue.rows.length > 0;
   const peek = useSpacePeek(() => setMode((current) => (current === "look" ? "list" : current)), Boolean(onPeek), edits.mark);
   const { cancel: cancelPeek } = peek;
   useEffect(() => {
@@ -201,7 +199,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
     if (pins.handleKey(event, current)) return;
     if (key === "Escape") {
       handled();
-      if (queue.length > 0) setQueue([]);
+      if (queue.rows.length > 0) queue.clear();
       else onClose();
     } else if (key === "Tab") {
       handled();
@@ -230,18 +228,19 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
     } else if (ctrl && key.toLowerCase() === "s" && item) {
       handled();
       onToggleFavorite(item.id);
-    } else if (ctrl && key.toLowerCase() === "z" && (deletion.pending || edits.pending)) {
+    } else if (ctrl && key.toLowerCase() === "z" && (deletion.pending || edits.pending || queue.canUndo)) {
       handled();
       if (deletion.pending) deletion.undo();
-      else edits.undo();
+      else if (edits.pending) edits.undo();
+      else queue.undo();
     } else if (ctrl && key === " " && item) {
       handled();
-      setQueue(toggleQueued(queue, item.id));
+      queue.toggle(item.id);
     } else if (key === "Enter") {
       handled();
-      if (!onSnippets && queue.length > 0) {
-        if (ctrl) pasteMerged();
-        else onPasteSequence(queue);
+      if (queuing) {
+        if (ctrl) queue.pasteAll();
+        else queue.start();
       } else pick(current, event.shiftKey, ctrl);
     } else if (key === " " && query === "" && !wide && item && mode === "list") {
       handled();
@@ -330,7 +329,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
             items={shownItems}
             current={current}
             now={now}
-            queue={queue}
+            queue={queue.queued}
             dayGroups={dayGroups}
             pins={pins}
             linkPreview={linkPreview}
@@ -338,7 +337,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
             onHoverSnippet={selectByPointer}
             onPasteSnippet={onPasteSnippet}
             onPick={(entry, event) => {
-              if (isPrimaryKey(event)) setQueue(toggleQueued(queue, entry.id));
+              if (isPrimaryKey(event)) queue.toggle(entry.id);
               else onPaste(entry.id, event.shiftKey);
             }}
             onToggleFavorite={onToggleFavorite}
@@ -376,15 +375,15 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
             items={visible}
             onSetPinKey={setPinKey}
             aiPrompts={aiPrompts}
+            onSplit={queue.split}
           />
         )}
       </div>
-      <ClipboardPopupFooter
+      {queuing ? (
+        <ClipboardQueuePanel rows={queue.rows} canUndo={queue.canUndo} separator={queue.separator} onSeparator={queue.setSeparator} onRemove={queue.remove} onMove={queue.move} onUndo={queue.undo} onClear={queue.clear} onStart={queue.start} onPasteAll={queue.pasteAll} />
+      ) : <ClipboardPopupFooter
         onSnippets={onSnippets}
         wide={wide}
-        queued={onSnippets ? 0 : queue.length}
-        separator={separator}
-        onSeparator={setSeparator}
         deleted={deletion.pending ? deletedLabel(deletion.pending, t.clipboard) : null}
         edited={edits.pending !== null}
         onUndo={deletion.pending ? deletion.undo : edits.undo}
@@ -392,7 +391,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
         capture={capture}
         now={now}
         onToggleRecord={toggleRecord}
-      />
+      />}
     </section>
   );
 }

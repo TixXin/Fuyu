@@ -4,13 +4,14 @@ use tauri::{AppHandle, Emitter};
 
 use super::clipboard::put_on_clipboard;
 use super::output::{self, Picture};
+use super::save_format::SaveFormat;
 use crate::user_error::UserError;
 
 const TAKEN_EVENT: &str = "screenshot-taken";
 
 pub(super) enum Delivery {
     Copy,
-    Save { folder: Option<String>, name: String },
+    Save { folder: Option<String>, name: String, format: SaveFormat },
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -41,10 +42,13 @@ pub(super) fn deliver(app: &AppHandle, picture: &Picture, png: Option<&[u8]>, de
             history_changed(app, file.is_some());
             Ok(file)
         }
-        Delivery::Save { folder, name } => {
-            let path = output::save_png(png, folder.as_deref(), &name)?;
+        Delivery::Save { folder, name, format } => {
+            let path = output::save(picture, png, folder.as_deref(), &name, format)?;
             let kept = keep(app, png);
-            announce(app, picture, &path, kept.as_deref(), true);
+            let card = if format == SaveFormat::Png { Some(path.as_path()) } else { kept.as_deref() };
+            if let Some(card) = card {
+                announce(app, picture, card, kept.as_deref(), true);
+            }
             history_changed(app, kept.is_some());
             Ok(Some(path))
         }

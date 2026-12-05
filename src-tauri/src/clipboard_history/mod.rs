@@ -553,8 +553,8 @@ pub async fn paste_clipboard_snippet(app: AppHandle, id: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn paste_clipboard_sequence(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
-    workers::run_blocking(move || sequence::start(&app, ids)).await
+pub async fn paste_clipboard_sequence(app: AppHandle, ids: Vec<String>, steps: Option<Vec<sequence::SequenceStep>>) -> Result<(), String> {
+    workers::run_blocking(move || sequence::start(&app, sequence::steps_of(ids, steps)?)).await
 }
 
 #[tauri::command]
