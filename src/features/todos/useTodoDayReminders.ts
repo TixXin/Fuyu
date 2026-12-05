@@ -5,7 +5,12 @@ import { useTodoDeadlineReminders } from "./useTodoDeadlineReminders";
 import { useTodoTimedReminders } from "./useTodoTimedReminders";
 import { useTodoWrapUpReminder } from "./useTodoWrapUpReminder";
 
-export function useTodoDayReminders(prefs: TodoPrefs, date: string, todos: readonly TodoItem[]) {
+export function useTodoDayReminders(
+  prefs: TodoPrefs,
+  date: string,
+  todos: readonly TodoItem[],
+  onCompleteTodo?: (todoId: string) => void,
+) {
   const text = useTranslation().todoIsland.reminders;
   useTodoTimedReminders({
     enabled: prefs.timedReminderEnabled,
@@ -13,6 +18,7 @@ export function useTodoDayReminders(prefs: TodoPrefs, date: string, todos: reado
     todos,
     leadMinutes: prefs.timedReminderLeadMinutes,
     aheadText: text.ahead,
+    onCompleteTodo,
   });
   useTodoWrapUpReminder({
     enabled: prefs.wrapUpReminderEnabled,

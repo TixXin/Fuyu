@@ -1,4 +1,6 @@
 import type { Reminder } from "@fuyu/plugin-services";
+import { getReminderComplete } from "../../lib/reminderComplete.ts";
+import type { IslandReminder } from "./reminderQueue.ts";
 
 const ICONS: ReadonlySet<string> = new Set(["stand", "eye", "water", "stretch", "coffee", "bell", "flag"]);
 
@@ -14,4 +16,11 @@ export function readReminder(params: unknown): Reminder | null {
     ...(typeof detail === "string" ? { detail } : {}),
     ...(typeof snoozable === "boolean" ? { snoozable } : {}),
   };
+}
+
+export function readIslandReminder(params: unknown): IslandReminder | null {
+  const reminder = readReminder(params);
+  if (!reminder) return null;
+  const onComplete = getReminderComplete(params);
+  return onComplete ? { ...reminder, onComplete } : reminder;
 }

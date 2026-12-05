@@ -233,9 +233,14 @@ try {
   check(getComputedStyle(tagRows[0].querySelector(".todo-tag-dot")!).backgroundColor !== getComputedStyle(tagRows[2].querySelector(".todo-tag-dot")!).backgroundColor, "不同颜色的点颜色不同");
   check(tagRows.every((row) => row.offsetHeight === 32), "加了标签按钮，一行仍是 32px");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
-  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）", "菜单列出截止日、三档优先级、六种颜色和六种重复规则");
+  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）|定在几点…", "普通待办菜单列出截止日、三档优先级、六种颜色、六种重复规则和定在几点");
   await click(menuItem("高优先级"));
   check(calls.includes('tag:t4:{"priority":"high"}'), "选优先级只改优先级");
+  await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
+  await click(menuItem("定在几点…"));
+  await settle(() => Boolean(document.querySelector(".todo-date-calendar .todo-time-panel")));
+  await click([...document.querySelectorAll<HTMLElement>(".todo-time-panel__chip")].find((chip) => chip.textContent === "14:00") ?? null);
+  check(calls.includes('tag:t4:{"time":"14:00"}') && !document.querySelector(".todo-date-calendar .todo-time-panel"), "普通待办也能直接从标签菜单定在几点");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
   await click(menuItem("法定工作日重复"));
   check(calls.includes('tag:t4:{"recurrence":{"kind":"workdays"}}'), "选重复规则写入 recurrence");
@@ -246,6 +251,7 @@ try {
   const scheduled = $$("tags-light", ".scheduled-list__item");
   check(scheduled.map(marks).join("|") === "green,high|yellow,low" && scheduled.every((item) => getComputedStyle(item.querySelector(".todo-tag-button")!).opacity === "1"), "已安排的待办也显示颜色和优先级");
   await openMenu(scheduled[1].querySelector<HTMLElement>(".todo-tag-button"));
+  check(Boolean(menuItem("定在几点…")), "已安排页浅色岛上的普通待办也能定在几点");
   await click(menuItem("紫色"));
   check(calls.includes('tagScheduled:s2:{"color":"purple"}'), "已安排的待办也能改标签");
 
