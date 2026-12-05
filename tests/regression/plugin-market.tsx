@@ -252,6 +252,17 @@ try {
   const key = await modal("[data-install-modal='@lin-dev/pomo-stats']");
   check(key.querySelector("[data-callout='key']") && key.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmKey, "An update signed with a new key says so before anything else");
 
+  const reloads: string[] = [];
+  const all = await view("update-all", zh ? "一键更新" : "Update all", { onReload: () => reloads.push("reload") });
+  const allButton = all.stage.querySelector<HTMLElement>("[data-market-section='updates'] .plugin-page__heading [data-action='market-update-all']");
+  check(allButton?.textContent === text.updateAll.some(1) && all.stage.querySelector("[data-update-all-skipped]")?.textContent === text.updateAll.skipped, "Update all sits on the updates heading, counts only the plugins it can update and says the re-keyed one is left out");
+  const before = market.calls.length;
+  const dialogs = document.querySelectorAll("[data-install-modal]").length;
+  await click(allButton);
+  await waitFor(() => reloads.length > 0, "the market to reload after updating");
+  const updateCalls = market.calls.slice(before).filter((call) => call.startsWith("install:"));
+  check(updateCalls.join(",") === "install:@fuyu/github-notify@2.1.0" && document.querySelectorAll("[data-install-modal]").length === dialogs && !all.stage.querySelector("[data-callout='update-all-failed']"), "Update all installs each plain update at its offered version without a dialog, skips the re-keyed one and reloads the market");
+
   market.inspected = TOOLBOX_PACKAGE;
   await view("file", zh ? "从 .fuyu 文件安装" : "Install from a .fuyu file", { openedPackage: { seq: 1, fileName: "my-toolbox.fuyu", base64: "AAAA" }, onConsumePackage: () => undefined });
   const local = await modal("[data-install-modal='my-toolbox']");
