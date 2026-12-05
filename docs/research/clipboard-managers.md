@@ -1,5 +1,7 @@
 # 开源剪贴板管理器调研
 
+> 后续：第三轮见 [clipboard-apps.md](clipboard-apps.md)（2026-11-15），第四轮见 [clipboard-next-steps.md](clipboard-next-steps.md)（2026-12-05）。
+
 > 日期：2026-11-09。问题：我们已经有剪贴板历史页，参考开源剪贴板管理器，看还缺什么、哪些值得做；重点弄清三件事：怎么接管 Win+V、独立弹窗怎么粘贴回原窗口、历史图片怎么在 Claude Code 这类终端 CLI 里粘贴成功。范围：GitHub（`gh search repos "clipboard manager" --sort stars`，以及 `crosspaste`、`clipboard sync`、`剪贴板` 等关键词）、各项目源码（`gh search code` 搜 `DisabledHotkeys`、`WH_KEYBOARD_LL`、`ExcludeClipboardContentFromMonitorProcessing` 等）、anthropics/claude-code 的 issue、Microsoft Learn 和 Microsoft 支持文档。相关任务：暂无。
 >
 > star 数、最后推送时间、版本号都是 2026-11-09 用 `gh api` 查到的。
