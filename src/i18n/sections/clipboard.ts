@@ -1,4 +1,5 @@
 import * as actions from "./clipboardActions.ts";
+import * as queue from "./clipboardQueue.ts";
 import * as manage from "./clipboardManage.ts";
 import * as notice from "./clipboardNotice.ts";
 import * as links from "./clipboardLinks.ts";
@@ -37,14 +38,10 @@ export type ClipboardText = {
     tabs: Record<"history" | "snippets", string>;
     noSnippets: string;
     snippetHint: string;
-    sequenceHint: (count: number) => string;
     filters: string;
     paste: string;
     plain: string;
     pickSequence: string;
-    sequenceCount: (count: number) => string;
-    sequenceStart: string;
-    sequenceStartMac: string;
     cancel: string;
     noMatch: (query: string) => string;
     noMatchHint: string;
@@ -53,6 +50,7 @@ export type ClipboardText = {
     screenshotSource: string;
     dragOut: string;
     actions: actions.ClipboardActionsText;
+    queue: queue.ClipboardQueueText;
     preview: {
       label: string;
       text: (chars: number) => string;
@@ -127,14 +125,10 @@ export const zhCN: ClipboardText = {
     tabs: { history: "历史", snippets: "常用语" },
     noSnippets: "还没有常用语，在 设置 → 剪贴板 里添加",
     snippetHint: "Enter 粘贴 · Tab 切换 · Esc 关闭",
-    sequenceHint: (count) => `已选 ${count} 条 · Enter 开始顺序粘贴 · Esc 取消`,
     filters: "筛选剪贴记录",
     paste: "粘贴",
     plain: "纯文本",
     pickSequence: "点击 顺序粘贴",
-    sequenceCount: (count) => `已选 ${count} 条`,
-    sequenceStart: "开始，之后每次 Ctrl+V 贴下一条",
-    sequenceStartMac: "开始，之后每次 ⌘V 贴下一条",
     cancel: "取消",
     noMatch: (query) => `没有匹配「${query}」的记录`,
     noMatchHint: "搜内容、备注、来源程序、拼音首字母，或用 #标签、/app:程序名、/today、/img、/link",
@@ -143,6 +137,7 @@ export const zhCN: ClipboardText = {
     screenshotSource: "截图",
     dragOut: "拖出去就是文件",
     actions: actions.zhCN,
+    queue: queue.zhCN,
     preview: {
       label: "选中这条的完整内容",
       text: (chars) => `文字 · ${chars} 字`,
@@ -217,14 +212,10 @@ export const en: ClipboardText = {
     tabs: { history: "History", snippets: "Snippets" },
     noSnippets: "No snippets yet; add them in Settings → Clipboard",
     snippetHint: "Enter paste · Tab switch · Esc close",
-    sequenceHint: (count) => `${count} picked · Enter starts pasting them in turn · Esc cancels`,
     filters: "Filter clipboard entries",
     paste: "Paste",
     plain: "Plain text",
     pickSequence: "click: paste in order",
-    sequenceCount: (count) => `${count} picked`,
-    sequenceStart: "start, then each Ctrl+V pastes the next",
-    sequenceStartMac: "start, then each ⌘V pastes the next",
     cancel: "Cancel",
     noMatch: (query) => `Nothing matches “${query}”`,
     noMatchHint: "Search text, notes, the program, or #tags, /app:name, /today, /img, /link",
@@ -233,6 +224,7 @@ export const en: ClipboardText = {
     screenshotSource: "Screenshot",
     dragOut: "Drag out as a file",
     actions: actions.en,
+    queue: queue.en,
     preview: {
       label: "The picked entry in full",
       text: (chars) => `Text · ${chars} characters`,

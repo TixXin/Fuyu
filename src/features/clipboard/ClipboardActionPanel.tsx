@@ -1,12 +1,14 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import {
-  ClipboardPaste, CornerDownLeft, Eraser, FileText, ImageIcon, Keyboard, Pause, Pencil, Play, QrCode, Search, SkipForward, Sparkles, Star, Tag, TextQuote, Trash2, Type, WandSparkles,
+  ClipboardPaste, CornerDownLeft, Eraser, FileText, ImageIcon, Keyboard, Pause, Pencil, Play, QrCode, Search, SkipForward, Sparkles, Split, Star, Tag, TextQuote, Trash2, Type, WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import type { ClipboardAiPrompt, ClipboardHistoryItem } from "./api";
 import { ClipboardAiList } from "./ClipboardAiList";
 import { ClipboardPinKeyPage } from "./ClipboardPinKeyPage";
+import { ClipboardSplitPage } from "./ClipboardSplitPage";
+import { nextSplitMode, splitText, type SplitMode } from "./splitText";
 import { pinKeyFromCode } from "./pins";
 import { ClipboardTransformList } from "./ClipboardTransformList";
 import { filterActions, type ActionIcon, type PopupAction } from "./popupActions";
@@ -14,15 +16,16 @@ import { isPrimaryKey } from "../../lib/shortcut/shortcut";
 
 const ICONS: Record<ActionIcon, LucideIcon> = {
   paste: ClipboardPaste, plain: Type, enter: CornerDownLeft, edit: Pencil, wand: WandSparkles, file: FileText, image: ImageIcon,
-  qr: QrCode, ai: Sparkles, star: Star, tag: Tag, snippet: TextQuote, trash: Trash2, pause: Pause, play: Play, skip: SkipForward, key: Keyboard, eraser: Eraser,
+  qr: QrCode, ai: Sparkles, star: Star, tag: Tag, snippet: TextQuote, trash: Trash2, pause: Pause, play: Play, skip: SkipForward, key: Keyboard, eraser: Eraser, split: Split,
 };
 
-export type PanelPage = "actions" | "transforms" | "note" | "ai" | "pinKey";
+export type PanelPage = "actions" | "transforms" | "note" | "ai" | "pinKey" | "split";
 
-export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompts, copy = false, onPage, onClose, onPasteText, onSaveNote, onSetPinKey }: {
+export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompts, copy = false, onPage, onClose, onPasteText, onSaveNote, onSetPinKey, onSplit }: {
   item?: ClipboardHistoryItem;
   items?: readonly ClipboardHistoryItem[];
   onSetPinKey?: (id: string, key: string | null) => void;
+  onSplit?: (parts: string[]) => void;
   actions: readonly PopupAction[];
   page: PanelPage;
   onPage: (page: PanelPage) => void;
@@ -40,6 +43,13 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
   const [note, setNote] = useState(() => [item?.note ?? "", ...(item?.tags ?? []).map((tag) => `#${tag}`)].join(" ").trim());
   const shown = useMemo(() => filterActions(actions, query), [actions, query]);
   const current = Math.min(selected, Math.max(0, shown.length - 1));
+  const [splitMode, setSplitMode] = useState<SplitMode>("lines");
+  const split = useMemo(() => (page === "split" && item?.text ? splitText(item.text, splitMode, query) : null), [page, item, splitMode, query]);
+  const addSplit = () => {
+    if (!split || split.parts.length === 0 || !onSplit) return;
+    onClose();
+    onSplit(split.parts);
+  };
 
   const run = (action: PopupAction | undefined) => {
     if (!action) return;
@@ -79,6 +89,12 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
       setPinKey(key);
       return;
     }
+    if (page === "split") {
+      if (event.key === "Enter" || event.key === "Tab") event.preventDefault();
+      if (event.key === "Enter") addSplit();
+      else if (event.key === "Tab") setSplitMode(nextSplitMode(splitMode, event.shiftKey));
+      return;
+    }
     if (page !== "actions") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -96,7 +112,8 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
     onClose();
   };
 
-  const title = page === "pinKey" ? t.clipboardList.pinKeyTitle : page === "ai" ? text.aiTitle : page === "transforms" ? text.transformTitle : page === "note" ? text.note : text.panelTitle;
+  const queueText = t.clipboard.popup.queue;
+  const title = page === "split" ? queueText.splitTitle : page === "pinKey" ? t.clipboardList.pinKeyTitle : page === "ai" ? text.aiTitle : page === "transforms" ? text.transformTitle : page === "note" ? text.note : text.panelTitle;
   const preview = item ? (item.kind === "image" ? t.clipboard.imageLabel(item.image?.width ?? 0, item.image?.height ?? 0) : item.preview) : "";
 
   return (
@@ -126,9 +143,11 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
               autoFocus
               value={query}
               aria-label={text.panelSearch}
-              placeholder={`${title}${preview ? ` · ${preview}` : ""}`}
+              placeholder={page === "split" && (splitMode === "custom" || splitMode === "regex") ? queueText.splitPattern[splitMode] : `${title}${preview ? ` · ${preview}` : ""}`}
               onChange={(event) => {
-                setQuery(event.currentTarget.value);
+                const value = event.currentTarget.value;
+                if (page === "split" && value !== "" && splitMode !== "custom" && splitMode !== "regex") setSplitMode("custom");
+                setQuery(value);
                 setSelected(0);
               }}
             />
@@ -139,6 +158,8 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
           <ClipboardAiList item={item} prompts={aiPrompts} copy={copy} onPaste={(result) => { onClose(); onPasteText(result); }} />
         ) : page === "transforms" && item ? (
           <ClipboardTransformList item={item} query={query} copy={copy} onPaste={(result) => { onClose(); onPasteText(result); }} />
+        ) : page === "split" && split ? (
+          <ClipboardSplitPage mode={splitMode} result={split} onMode={setSplitMode} onAdd={addSplit} />
         ) : page === "pinKey" && item ? (
           <ClipboardPinKeyPage item={item} items={items} onSet={setPinKey} />
         ) : page === "actions" ? (

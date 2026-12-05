@@ -1,13 +1,11 @@
 import { CornerDownLeft, Pause } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import { isMacOS } from "../../lib/platform";
 import type { ClipboardCaptureStatus } from "./api";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut";
 import { openPasteboardSettings } from "../../lib/system-permissions/api";
 import { usePasteboardAccess } from "./usePasteboardAccess";
 
 export type MergeSeparator = "newline" | "space" | "comma";
-const SEPARATORS: readonly MergeSeparator[] = ["newline", "space", "comma"];
 
 const Enter = () => <CornerDownLeft size={10} strokeWidth={2.4} />;
 
@@ -46,12 +44,9 @@ export function ClipboardReadDeniedBar() {
   );
 }
 
-export function ClipboardPopupFooter({ onSnippets, wide, queued, separator, onSeparator, deleted, edited = false, onUndo, notice, capture, now, onToggleRecord }: {
+export function ClipboardPopupFooter({ onSnippets, wide, deleted, edited = false, onUndo, notice, capture, now, onToggleRecord }: {
   onSnippets: boolean;
   wide: boolean;
-  queued: number;
-  separator: MergeSeparator;
-  onSeparator: (separator: MergeSeparator) => void;
   deleted: string | null;
   edited?: boolean;
   onUndo: () => void;
@@ -63,25 +58,6 @@ export function ClipboardPopupFooter({ onSnippets, wide, queued, separator, onSe
   const t = useTranslation();
   const popup = t.clipboard.popup;
   const text = popup.actions;
-  if (queued > 0) {
-    return (
-      <footer className="clipboard-popup__hint clipboard-popup__hint--sequence" role="status">
-        <span>{popup.sequenceCount(queued)} · <kbd><Enter /></kbd>{isMacOS ? popup.sequenceStartMac : popup.sequenceStart}</span>
-        <span>
-          <kbd>{PRIMARY_KEY} <Enter /></kbd>{text.merge}
-          <button
-            type="button"
-            tabIndex={-1}
-            className="clipboard-popup__separator"
-            onClick={() => onSeparator(SEPARATORS[(SEPARATORS.indexOf(separator) + 1) % SEPARATORS.length])}
-          >
-            {text.mergeSeparator[separator]} ▾
-          </button>
-        </span>
-        <span className="clipboard-popup__hint-end"><kbd>Esc</kbd>{popup.cancel}</span>
-      </footer>
-    );
-  }
   if (deleted !== null || edited) {
     return (
       <footer className="clipboard-popup__hint clipboard-popup__hint--toast" role="status">

@@ -8,6 +8,7 @@ import { ClipboardPopup } from "../../src/features/clipboard/ClipboardPopup";
 import "../../src/features/translation/plugin/services";
 import type { ClipboardHistoryItem, ClipboardSnippet } from "../../src/features/clipboard/api";
 import { checkSecondRound } from "./clipboard-popup-actions";
+import { checkQueue } from "./clipboard-popup-queue";
 import { checkManager, renderManageFrames } from "./clipboard-popup-manage";
 import { checkPins, renderPinFrame } from "./clipboard-popup-pins";
 import { checkVirtual, renderVirtualFrame } from "./clipboard-popup-virtual";
@@ -80,7 +81,7 @@ for (const frame of FRAMES) {
         capture={frame.id === "paused" ? { paused: true, pausedUntil: now + 14 * minute, ignoreNext: false } : undefined}
         onPaste={(id, plain, options) => calls.push(`paste:${id}${plain ? ":plain" : ""}${options?.enter ? ":enter" : ""}${options?.copyAs ? `:${options.copyAs}` : ""}`)}
         onPasteSnippet={(id) => calls.push(`snippet:${id}`)}
-        onPasteSequence={(ids) => calls.push(`sequence:${ids.join()}`)}
+        onPasteSequence={(steps) => calls.push(`sequence:${steps.map((step) => (step.kind === "entry" ? step.id : `text=${step.text}`)).join()}`)}
         onClose={() => calls.push("close")}
         onToggleFavorite={(id) => calls.push(`star:${id}`)}
         onPeek={frame.id === "paused" ? (peek) => peeks.push(peek ? `${peek.item.id}${peek.holding ? ":hold" : ""}${peek.prefetch.length ? `:${peek.prefetch.join("+")}` : ""}` : "close") : undefined}
@@ -141,11 +142,17 @@ async function runChecks() {
 
     await ctrlClick("dark", 0);
     await ctrlClick("dark", 3);
-    check($("dark", ".clipboard-popup__hint--sequence")?.textContent?.includes("已选 2 条") && rows("dark")[3].querySelector(".clipboard-popup__index")?.textContent === "2", "Ctrl+点击挑两条：底栏变色，行首是顺序号");
+    const queued = () => $$("dark", ".clipboard-queue__row");
+    check(queued().length === 2 && $("dark", ".clipboard-queue__head strong")?.textContent === "粘贴队列 · 2 条" && rows("dark")[3].querySelector(".clipboard-popup__index")?.textContent === "2", "Ctrl+点击挑两条：底部换成粘贴队列，行首是顺序号");
+    await act(async () => { queued()[0].querySelector<HTMLButtonElement>(".clipboard-queue__skip")!.click(); });
+    check(queued().length === 1 && rows("dark")[3].querySelector(".clipboard-popup__index")?.textContent === "1", "× 跳过一条，后面的序号跟着变");
+    await key("dark", { key: "z", ctrlKey: true });
+    check(queued().length === 2, "Ctrl+Z 撤销队列的改动");
     await key("dark", { key: "Enter" });
-    check(calls.includes("sequence:t1,t3"), "Enter 开始顺序粘贴");
+    check(calls.includes("sequence:t1,t3"), "Enter 逐条粘贴");
     await key("dark", { key: "Escape" });
-    check(!$("dark", ".clipboard-popup__hint--sequence") && !calls.includes("close"), "Esc 先取消挑选，不关窗口");
+    check(!$("dark", ".clipboard-queue") && !calls.includes("close"), "Esc 先清空队列，不关窗口");
+    await checkQueue(check, calls);
 
     await type("dark", "发票");
     check($("dark", ".clipboard-popup__empty strong")?.textContent === "没有匹配「发票」的记录", "没搜到时写出搜的词");
