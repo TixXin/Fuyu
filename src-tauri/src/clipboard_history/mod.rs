@@ -44,6 +44,7 @@ pub(crate) mod shortcut;
 pub(crate) mod shortcut_macos;
 mod snippets;
 mod store;
+mod note_tags;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
 mod transfer;
@@ -74,6 +75,8 @@ pub(crate) use favorites_sync::{favorites_for_sync, replace_favorites_from_sync,
 pub(crate) use pins::checked_key as checked_pin_key;
 pub(crate) use secrets::looks_like_secret as is_secret_clipboard_text;
 pub(crate) use edit::text_hash as text_clipboard_hash;
+pub(crate) use note_tags::{normalized_tags, split_note_tags};
+use note_tags::normalized_app_names;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
 
 pub(crate) const PLUGIN_ID: &str = "clipboard";
@@ -234,10 +237,6 @@ pub struct ClipboardSource {
     path: String,
     name: String,
 }
-
-const MAX_EXCLUDED_APPS: usize = 50;
-const MAX_TAGS: usize = 8;
-const MAX_TAG_CHARACTERS: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -403,36 +402,6 @@ pub struct ClipboardHistoryItem {
     device_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     missing: bool,
-}
-
-fn normalized_app_names(names: &[String]) -> Vec<String> {
-    let mut seen = Vec::new();
-    for name in names {
-        let name = name.trim().to_lowercase();
-        if !name.is_empty() && !seen.contains(&name) && seen.len() < MAX_EXCLUDED_APPS {
-            seen.push(name);
-        }
-    }
-    seen
-}
-
-pub(crate) fn split_note_tags(note: &str) -> (String, Vec<String>) {
-    let (tags, words): (Vec<&str>, Vec<&str>) = note
-        .split_whitespace()
-        .partition(|word| word.len() > 1 && (word.starts_with('#') || word.starts_with('＃')));
-    let tags: Vec<String> = tags.iter().map(|tag| tag.trim_start_matches(['#', '＃']).to_string()).collect();
-    (words.join(" ").chars().take(MAX_NOTE_CHARACTERS).collect(), normalized_tags(&tags))
-}
-
-pub(crate) fn normalized_tags(tags: &[String]) -> Vec<String> {
-    let mut kept: Vec<String> = Vec::new();
-    for tag in tags {
-        let tag: String = tag.trim().trim_start_matches('#').trim().chars().take(MAX_TAG_CHARACTERS).collect();
-        if !tag.is_empty() && !kept.iter().any(|kept| kept.eq_ignore_ascii_case(&tag)) && kept.len() < MAX_TAGS {
-            kept.push(tag);
-        }
-    }
-    kept
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
