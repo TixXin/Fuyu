@@ -18,6 +18,15 @@ pub(crate) fn change_count() -> isize {
     autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount())
 }
 
+pub(crate) fn access_behavior() -> Option<isize> {
+    objc2::MainThreadMarker::new()?;
+    autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        let known: bool = unsafe { objc2::msg_send![&*board, respondsToSelector: objc2::sel!(accessBehavior)] };
+        known.then(|| board.accessBehavior().0)
+    })
+}
+
 pub(crate) fn types() -> Vec<String> {
     autoreleasepool(|_| {
         NSPasteboard::generalPasteboard()

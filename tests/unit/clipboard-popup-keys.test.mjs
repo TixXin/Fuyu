@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { popupIndexAfterKey } from "../../src/features/clipboard/popupKeys.ts";
+import { isImeKey, popupIndexAfterKey } from "../../src/features/clipboard/popupKeys.ts";
 
 test("arrows move the clipboard window's selection and wrap round", () => {
   assert.deepEqual(popupIndexAfterKey("ArrowDown", 0, 3, true), { index: 1, paste: false });
@@ -30,4 +30,13 @@ test("digits start after the pinned rows", () => {
   assert.deepEqual(popupIndexAfterKey("1", 0, 5, true, 2), { index: 2, paste: true });
   assert.deepEqual(popupIndexAfterKey("3", 0, 5, true, 2), { index: 4, paste: true });
   assert.equal(popupIndexAfterKey("4", 0, 5, true, 2), null);
+});
+
+test("keys typed while an input method is composing go to the input method, not the clipboard window", () => {
+  assert.equal(isImeKey({ key: "Enter", isComposing: true }), true);
+  assert.equal(isImeKey({ key: "1", nativeEvent: { isComposing: true } }), true);
+  assert.equal(isImeKey({ key: " ", keyCode: 229 }), true);
+  assert.equal(isImeKey({ key: "Process" }), true);
+  assert.equal(isImeKey({ key: "Enter", keyCode: 13, isComposing: false }), false);
+  assert.equal(isImeKey({ key: "1", nativeEvent: { isComposing: false } }), false);
 });

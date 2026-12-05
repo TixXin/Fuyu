@@ -56,6 +56,7 @@ export const PAGES = [
   "icon-tooltip-hidden.html",
   "plugin-page.html",
   "plugin-page-en.html",
+  "plugin-settings-hub.html",
   "plugin-market.html",
   "plugin-market-en.html",
   "plugin-market-actions.html",

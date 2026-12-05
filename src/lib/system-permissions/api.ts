@@ -19,3 +19,13 @@ export function openSystemPermission(kind: SystemPermissionKind) {
 export function openDevicePrivacySettings(device: DeviceKind) {
   return invoke<void>("open_device_privacy_settings", { device });
 }
+
+export type PasteboardAccess = "default" | "ask" | "allow" | "deny";
+
+export function getPasteboardAccess() {
+  return invoke<PasteboardAccess | null>("get_pasteboard_access");
+}
+
+export function openPasteboardSettings() {
+  return invoke<void>("open_system_permission", { kind: "pasteboard" });
+}

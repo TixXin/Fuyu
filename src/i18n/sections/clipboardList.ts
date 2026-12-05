@@ -14,6 +14,8 @@ export type ClipboardListText = {
   deleteRecent: Record<"15m" | "1h" | "today", string>;
   recentCount: (count: number) => string;
   recentNone: string;
+  deleteMissing: string;
+  unavailable: string;
 };
 
 export const zhCN: ClipboardListText = {
@@ -32,6 +34,8 @@ export const zhCN: ClipboardListText = {
   deleteRecent: { "15m": "删除最近 15 分钟的记录", "1h": "删除最近 1 小时的记录", today: "删除今天的记录" },
   recentCount: (count) => `${count} 条，收藏的不删`,
   recentNone: "没有",
+  deleteMissing: "清除源文件已不在的条目",
+  unavailable: "源文件已不在",
 };
 
 export const en: ClipboardListText = {
@@ -50,4 +54,6 @@ export const en: ClipboardListText = {
   deleteRecent: { "15m": "Delete the last 15 minutes", "1h": "Delete the last hour", today: "Delete today's entries" },
   recentCount: (count) => `${count}, favorites kept`,
   recentNone: "None",
+  deleteMissing: "Remove entries whose files are gone",
+  unavailable: "File no longer there",
 };

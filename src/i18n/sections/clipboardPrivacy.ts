@@ -11,6 +11,10 @@ export type ClipboardPrivacyText = {
   recordRemote: string;
   recordRemoteHint: string;
   otherDevice: string;
+  readAccess: string;
+  readAccessState: Record<"allow" | "ask" | "deny", string>;
+  openPasteboardSettings: string;
+  readDenied: string;
 };
 
 const zhDuration = (minutes: number) => {
@@ -43,6 +47,14 @@ export const zhCN: ClipboardPrivacyText = {
   recordRemote: "记录其他设备复制的内容",
   recordRemoteHint: "iPhone、iPad 或另一台 Mac 经接力（通用剪贴板）传来的内容；来源显示为「其他设备」。",
   otherDevice: "其他设备",
+  readAccess: "读取剪贴板（macOS 隐私设置）",
+  readAccessState: {
+    allow: "已允许：浮屿在后台记录复制的内容，系统不再提示。",
+    ask: "macOS 可能在浮屿读剪贴板时提示你；在系统设置里把浮屿设为「允许」就不再问。",
+    deny: "已拒绝：剪贴板记录已停。要恢复，在系统设置里把浮屿改为「允许」。",
+  },
+  openPasteboardSettings: "打开系统设置",
+  readDenied: "macOS 拒绝了浮屿读取剪贴板，记录已停",
 };
 
 export const en: ClipboardPrivacyText = {
@@ -58,4 +70,12 @@ export const en: ClipboardPrivacyText = {
   recordRemote: "Record content copied on other devices",
   recordRemoteHint: "Content from an iPhone, iPad or another Mac via Handoff (Universal Clipboard); its source shows as “Other device”.",
   otherDevice: "Other device",
+  readAccess: "Clipboard reading (macOS privacy)",
+  readAccessState: {
+    allow: "Allowed: Fuyu records what you copy in the background without prompts.",
+    ask: "macOS may ask you when Fuyu reads the clipboard; set Fuyu to Allow in System Settings to stop the prompts.",
+    deny: "Denied: clipboard history has stopped. To resume, set Fuyu to Allow in System Settings.",
+  },
+  openPasteboardSettings: "Open System Settings",
+  readDenied: "macOS denied Fuyu clipboard access, so recording has stopped",
 };

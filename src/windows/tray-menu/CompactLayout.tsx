@@ -1,4 +1,4 @@
-import { ClipboardX, Power, Settings } from "lucide-react";
+import { ClipboardX, Power, Settings, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { columns, entryShown, shownFeatures } from "./builtinEntries";
 import { FeatureButton } from "./FeatureButton";
@@ -33,6 +33,10 @@ export function CompactLayout(props: TrayCardProps) {
         <button type="button" className="tray-card__menu-row" onClick={() => handlers.onAction("open_settings")}>
           <Settings size={16} aria-hidden="true" />
           <span>{text.settings}…</span>
+        </button>
+        <button type="button" className="tray-card__menu-row" data-action="plugin-settings" onClick={handlers.onOpenPluginSettings}>
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          <span>{text.pluginSettings}…</span>
         </button>
         <button type="button" className="tray-card__menu-row tray-card__menu-row--danger" onClick={() => handlers.onAction("quit")}>
           <Power size={16} aria-hidden="true" />

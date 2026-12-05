@@ -3,6 +3,8 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import type { ClipboardCaptureStatus } from "./api";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut";
+import { openPasteboardSettings } from "../../lib/system-permissions/api";
+import { usePasteboardAccess } from "./usePasteboardAccess";
 
 export type MergeSeparator = "newline" | "space" | "comma";
 const SEPARATORS: readonly MergeSeparator[] = ["newline", "space", "comma"];
@@ -27,6 +29,19 @@ export function ClipboardPauseBar({ capture, now, onResume }: { capture?: Clipbo
       <Pause size={12} strokeWidth={2.4} aria-hidden="true" />
       <span>{label}</span>
       <button type="button" tabIndex={-1} onClick={onResume}>{text.resumeNow}</button>
+    </div>
+  );
+}
+
+export function ClipboardReadDeniedBar() {
+  const text = useTranslation().clipboardPrivacy;
+  if (usePasteboardAccess() !== "deny") return null;
+  const open = () => void openPasteboardSettings().catch((error: unknown) => console.error("Failed to open the clipboard privacy settings", error));
+  return (
+    <div className="clipboard-popup__pausebar" role="status">
+      <Pause size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span>{text.readDenied}</span>
+      <button type="button" tabIndex={-1} onClick={open}>{text.openPasteboardSettings}</button>
     </div>
   );
 }

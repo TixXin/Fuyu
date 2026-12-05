@@ -1,0 +1,232 @@
+.plugin-hub {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.plugin-hub__grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(168px, 212px) minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.plugin-hub__error {
+  grid-column: 1 / -1;
+}
+
+.plugin-hub__list {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--color-white-a04);
+  border: 1px solid var(--color-white-a06);
+  border-radius: var(--radius-xl);
+}
+
+.plugin-hub__list .plugin-search {
+  flex: none;
+  margin-bottom: 2px;
+}
+
+.plugin-hub__items {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.plugin-hub__item {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plugin-hub__item:hover {
+  background: var(--color-white-a06);
+}
+
+.plugin-hub__item[aria-current="true"] {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.plugin-hub__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.plugin-hub__item-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+}
+
+.plugin-hub__item-name,
+.plugin-hub__item-state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-hub__item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.plugin-hub__item-state {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.plugin-hub__item[data-dot="bad"] .plugin-hub__item-state {
+  color: var(--error-text, #ff9aa9);
+}
+
+.plugin-hub__item .plugin-badge {
+  flex: none;
+}
+
+.plugin-hub__items--muted .plugin-hub__item:not([aria-current="true"]) {
+  opacity: 0.68;
+}
+
+.plugin-hub__group {
+  margin: 8px 8px 0;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.plugin-hub__none {
+  margin: 4px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-hub__detail {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-md);
+  padding: 14px 16px;
+  background: var(--color-white-a04);
+  border: 1px solid var(--color-white-a06);
+  border-radius: var(--radius-xl);
+}
+
+.plugin-hub__back {
+  display: none;
+  justify-self: start;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  color: var(--color-accent);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plugin-hub__head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-white-a08);
+}
+
+.plugin-hub__title {
+  min-width: 0;
+  flex: 1;
+}
+
+.plugin-hub__title h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plugin-hub__title p {
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-hub__setup {
+  color: var(--info-text, var(--color-accent));
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+.plugin-hub__body {
+  min-width: 0;
+}
+
+.plugin-hub__body--off {
+  opacity: 0.55;
+}
+
+.plugin-hub__body:is(.plugin-hub__body--off, .plugin-hub__body--held) [data-settings-off] {
+  display: none;
+}
+
+.plugin-hub__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-white-a08);
+}
+
+.plugin-hub__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.settings-stage--light :is(.plugin-hub__list, .plugin-hub__detail) {
+  background: var(--settings-card, var(--color-white));
+  border-color: var(--settings-card-line, var(--color-white-a08));
+}
+
+@container (max-width: 559px) {
+  .plugin-hub__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plugin-hub__list {
+    position: static;
+  }
+
+  .plugin-hub__grid[data-view="list"] .plugin-hub__detail,
+  .plugin-hub__grid[data-view="detail"] .plugin-hub__list {
+    display: none;
+  }
+
+  .plugin-hub__back {
+    display: inline-flex;
+  }
+}

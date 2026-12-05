@@ -1,0 +1,123 @@
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { alive } from "../heavy/queue.mjs";
+
+const POLL_MS = 5_000;
+const HEARTBEAT_MS = 30_000;
+const ABANDONED_MS = 10_000;
+const CONTENDED = new Set(["EEXIST", "EPERM", "EBUSY"]);
+const SIGNAL_EXITS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+
+export const verifyLockFile = (common) => path.join(common, "fuyu-verify.lock");
+
+function readHolder(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function drop(file) {
+  try {
+    rmSync(file, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function abandoned(file) {
+  try {
+    return Date.now() - statSync(file).mtimeMs > ABANDONED_MS;
+  } catch {
+    return false;
+  }
+}
+
+function stale(file, isAlive) {
+  const holder = readHolder(file);
+  return holder ? !isAlive(holder.pid) : abandoned(file);
+}
+
+function clearStale(file, isAlive) {
+  const guard = `${file}.takeover`;
+  try {
+    writeFileSync(guard, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (!CONTENDED.has(error.code)) throw error;
+    if (abandoned(guard)) drop(guard);
+    return;
+  }
+  try {
+    if (stale(file, isAlive)) drop(file);
+  } finally {
+    drop(guard);
+  }
+}
+
+export function takeVerifyLock({ file, sha, isAlive = alive, now = Date.now, pid = process.pid }) {
+  const me = { pid, sha, since: now() };
+  const release = () => {
+    const holder = readHolder(file);
+    return holder?.pid === me.pid && holder.since === me.since && drop(file);
+  };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(file, JSON.stringify(me), { flag: "wx" });
+      return { ok: true, release };
+    } catch (error) {
+      if (!CONTENDED.has(error.code)) throw error;
+    }
+    if (!stale(file, isAlive)) break;
+    clearStale(file, isAlive);
+  }
+  return { ok: false, holder: readHolder(file) };
+}
+
+function holderLine(holder, elapsed, at) {
+  const ran = Number.isFinite(holder?.since) ? elapsed(at - holder.since) : "?";
+  return `pid ${holder?.pid ?? "?"} 在验 ${String(holder?.sha ?? "?").slice(0, 9)}，跑了 ${ran}`;
+}
+
+export function verifyBusyNote(holder, { file, elapsed, at = Date.now() }) {
+  return [
+    `[verify] 已经有一个验证在跑：${holderLine(holder, elapsed, at)}。验证目录同一时间只给一个验证用，这次排队，等它结束自己开始，不用重跑。`,
+    `  那个进程号其实不是 mq:verify（比如被别的程序占了）时，删掉 ${file} 就会接着跑。`,
+  ].join("\n");
+}
+
+export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, ...taker }) {
+  const start = now();
+  let announced = null;
+  let lastBeat = start;
+  for (;;) {
+    const taken = takeVerifyLock({ file, sha, now, ...taker });
+    if (taken.ok) {
+      if (announced !== null) log(`[verify] 前面的验证结束了，排了 ${elapsed(now() - start)}，现在开始。`);
+      return taken.release;
+    }
+    const key = `${taken.holder?.pid}:${taken.holder?.since}`;
+    if (key !== announced) {
+      log(verifyBusyNote(taken.holder, { file, elapsed, at: now() }));
+      announced = key;
+      lastBeat = now();
+    } else if (now() - lastBeat >= heartbeatMs) {
+      log(`  … 排队 ${elapsed(now() - start)} · ${holderLine(taken.holder, elapsed, now())}`);
+      lastBeat = now();
+    }
+    await sleep(pollMs);
+  }
+}
+
+export function releaseOnExit(release, proc = process) {
+  const handlers = Object.entries(SIGNAL_EXITS).map(([signal, code]) => [signal, () => proc.exit(code)]);
+  proc.once("exit", release);
+  for (const [signal, handler] of handlers) proc.once(signal, handler);
+  return () => {
+    release();
+    proc.off("exit", release);
+    for (const [signal, handler] of handlers) proc.off(signal, handler);
+  };
+}

@@ -6,6 +6,7 @@ import { ClipboardManageRow, MANAGE_ROW_HEIGHT } from "./ClipboardManageRow";
 import { ClipboardPopupPreview } from "./ClipboardPopupPreview";
 import { deletedLabel } from "./pendingItems";
 import { popupFilterLabel } from "./popupFilterLabel";
+import { isImeKey } from "./popupKeys";
 import { isPrimaryKey, PRIMARY_KEY } from "../../lib/shortcut/shortcut";
 import { useClipboardManager } from "./useClipboardManager";
 import { useVirtualRows } from "./useVirtualRows";
@@ -43,6 +44,7 @@ export function ClipboardManager({ items, linkPreview = false, onToggleFavorite,
 
   const allPicked = shown.length > 0 && picked.length === shown.length;
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isImeKey(event)) return;
     const key = event.key;
     const inInput = event.target === inputRef.current;
     const ctrl = isPrimaryKey(event) && !event.altKey;
