@@ -4,6 +4,7 @@ import {
   DEFAULT_SCREENSHOT_SETTINGS,
   normalizeScreenshotSettings,
   saveFolderOf,
+  saveTargetOf,
   shortcutConfig,
 } from "../../src/features/screenshot/settings.ts";
 
@@ -51,6 +52,14 @@ test("the native side gets every action in order, and an empty folder means the 
   assert.deepEqual(shortcutConfig(DEFAULT_SCREENSHOT_SETTINGS).map(({ action }) => action), ["region", "copy", "text", "translate", "long", "record", "fullscreen", "delayed", "pins"]);
   assert.equal(saveFolderOf(DEFAULT_SCREENSHOT_SETTINGS), undefined);
   assert.equal(saveFolderOf({ ...DEFAULT_SCREENSHOT_SETTINGS, saveFolder: "D:\\Shots" }), "D:\\Shots");
+});
+
+test("saved screenshots are PNG unless JPEG or WebP was picked, and the format goes with every save", () => {
+  assert.equal(normalizeScreenshotSettings({}).saveFormat, "png", "settings saved before the option load as PNG");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "jpeg" }).saveFormat, "jpeg");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "webp" }).saveFormat, "webp");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "gif" }).saveFormat, "png");
+  assert.deepEqual(saveTargetOf({ ...DEFAULT_SCREENSHOT_SETTINGS, saveFolder: "D:\\Shots", saveFormat: "webp" }, "Fuyu"), { folder: "D:\\Shots", folderName: "Fuyu", format: "webp" });
 });
 
 test("recording settings default to MP4 at 30 fps with system sound, and bad values fall back", () => {

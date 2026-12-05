@@ -9,7 +9,7 @@ import { composeArea } from "../../features/screenshot/drawAnnotations";
 import { HANDLES, handleCursor, handlePosition, hitTest, isSelection, pixelAt, pixelScale, toCss } from "../../features/screenshot/selection";
 import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/screenshot/targets";
 import { loadSettings } from "../../lib/settings/storage";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AnnotationLayer } from "./AnnotationLayer";
@@ -84,7 +84,7 @@ export function ScreenshotOverlay() {
     const image = area ? composeArea(picture, area, chosen, items) : null;
     const patch = area && image ? { at: area, image } : null;
     const shadowId = selectedWindow !== null && windowShadow && (action === "copy" || action === "save" || action === "pin") ? selectedWindow : undefined;
-    const save = action === "save" ? { folder: saveFolderOf(loadScreenshotSettings()), folderName: t.saveFolderName, windowShadow: shadowId }
+    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId }
       : action === "record" ? { folderName: t.recordFolderName, record: { ...loadScreenshotSettings().record, format: gif ? "gif" as const : "mp4" as const } }
       : shadowId !== undefined ? { windowShadow: shadowId } : undefined;
     if (action === "pin") setLeaving(true);

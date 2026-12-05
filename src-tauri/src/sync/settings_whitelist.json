@@ -314,6 +314,7 @@
         "printScreen": "optional",
         "delaySeconds": "sync",
         "saveFolder": "local",
+        "saveFormat": "sync",
         "cardSeconds": "sync",
         "historyDays": "sync",
         "historyText": "sync",

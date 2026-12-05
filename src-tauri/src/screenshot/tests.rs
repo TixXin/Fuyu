@@ -118,10 +118,10 @@ fn saved_files_get_a_time_in_their_name_and_never_overwrite() {
     let folder = std::env::temp_dir().join(format!("fuyu-screenshot-test-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("temp folder");
     let at = chrono::Local.with_ymd_and_hms(2026, 11, 12, 10, 30, 15).single().expect("a time");
-    let first = file_name_in(&folder, at);
+    let first = file_name_in(&folder, at, "png");
     assert_eq!(first.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15.png"));
     std::fs::write(&first, b"").expect("write");
-    let second = file_name_in(&folder, at);
+    let second = file_name_in(&folder, at, "png");
     assert_eq!(second.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15_2.png"));
     let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(sanitized_name("浮屿截图"), "浮屿截图");
@@ -489,4 +489,24 @@ fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {
     assert_eq!(bgra_to_rgba(&aligned[..row * height - 1], width, height, row), None);
     assert_eq!(bgra_to_rgba(&aligned, 0, height, row), None);
     assert_eq!(bgra_to_rgba(&aligned, width, height, width * 4 - 4), None);
+}
+
+#[test]
+fn a_save_in_another_format_is_that_format_with_its_extension_and_png_stays_as_it_was() {
+    use super::output::{encode_png, Picture};
+    use super::save_format::{on_white, SaveFormat};
+    assert_eq!(SaveFormat::parse(Some("jpeg")), SaveFormat::Jpeg);
+    assert_eq!(SaveFormat::parse(Some("webp")), SaveFormat::Webp);
+    assert_eq!(SaveFormat::parse(Some("tiff")), SaveFormat::Png, "an unknown format saves a PNG as before");
+    assert_eq!(SaveFormat::parse(None), SaveFormat::Png);
+    let picture = Picture { width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 255, 0] };
+    let png = encode_png(&picture).expect("png");
+    assert_eq!(SaveFormat::Png.bytes(&picture, &png).expect("png bytes").as_ref(), png.as_slice());
+    let jpeg = SaveFormat::Jpeg.bytes(&picture, &png).expect("jpeg");
+    assert_eq!(image::guess_format(&jpeg).ok(), Some(image::ImageFormat::Jpeg));
+    let webp = SaveFormat::Webp.bytes(&picture, &png).expect("webp");
+    let decoded = image::load_from_memory(&webp).expect("decode webp").into_rgba8().into_raw();
+    assert_eq!((&decoded[..4], decoded[7]), (&picture.rgba[..4], 0), "WebP is lossless and keeps transparency");
+    assert_eq!(on_white(&[255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 128]), vec![255, 0, 0, 255, 255, 255, 127, 127, 127], "JPEG has no transparency, so see-through pixels go onto white");
+    assert_eq!((SaveFormat::Png.extension(), SaveFormat::Jpeg.extension(), SaveFormat::Webp.extension()), ("png", "jpg", "webp"));
 }

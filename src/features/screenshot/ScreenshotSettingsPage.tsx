@@ -7,7 +7,7 @@ import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import type { IslandSettings } from "../../lib/settings/types";
 import { ScreenshotShortcutRows } from "./ScreenshotShortcutRows";
-import { CARD_SECONDS, DELAY_SECONDS, HISTORY_DAYS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type HistoryDays, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
+import { CARD_SECONDS, DELAY_SECONDS, HISTORY_DAYS, SAVE_FORMATS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type HistoryDays, type SaveFormat, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
 import { RecordSettingsGroup } from "./RecordSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
 import { useTranslation } from "../../i18n";
@@ -132,6 +132,18 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
           setScreenshot({ ...screenshot, saveFolder: picked });
         }}
         onReset={folderDraft.trim() ? () => { onFolderDraftChange(""); setScreenshot({ ...screenshot, saveFolder: "" }); } : undefined}
+      />
+      <SettingsRow
+        title={text.saveFormat}
+        description={text.saveFormatHint}
+        control={
+          <SettingsSelect
+            value={screenshot.saveFormat}
+            options={SAVE_FORMATS.map((format) => ({ value: format, label: text.saveFormats[format] }))}
+            ariaLabel={text.saveFormat}
+            onChange={(format) => setScreenshot({ ...screenshot, saveFormat: format as SaveFormat })}
+          />
+        }
       />
       <SettingsRow
         title={text.cardSeconds}

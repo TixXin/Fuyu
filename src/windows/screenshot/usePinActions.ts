@@ -13,7 +13,7 @@ import {
   type PinTurn,
 } from "../../features/screenshot/api";
 import type { PinCommand } from "../../features/screenshot/pin";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useTranslation } from "../../i18n";
 
@@ -46,7 +46,7 @@ export function usePinActions(say: (text: string) => void, report: (error: unkno
       case "copy":
         return void copyPin().then(() => say(t.pinCopied), report);
       case "save":
-        return void savePin({ folder: saveFolderOf(loadScreenshotSettings()), folderName: t.saveFolderName }).then((path) => say(t.saved(path)), report);
+        return void savePin(saveTargetOf(loadScreenshotSettings(), t.saveFolderName)).then((path) => say(t.saved(path)), report);
       case "toggle":
         return void togglePins();
       case "actualSize":

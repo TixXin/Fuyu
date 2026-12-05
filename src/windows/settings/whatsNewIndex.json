@@ -339,6 +339,18 @@
     },
     {
       "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "保存格式"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "Save as"
+      }
+    },
+    {
+      "page": "screenshot",
       "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "截图问 AI",

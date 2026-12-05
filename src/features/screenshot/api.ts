@@ -5,7 +5,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { OcrWord } from "./redact";
 import type { PixelRect } from "./selection";
-import { shortcutConfig, type RecordSettings, type ScreenshotSettings, type ShortcutAction } from "./settings";
+import { shortcutConfig, type RecordSettings, type SaveFormat, type ScreenshotSettings, type ShortcutAction } from "./settings";
 import type { Target } from "./targets";
 import type { ScreenshotSource } from "./agentMessage";
 import type { HistoryLines } from "./historySearch";
@@ -70,7 +70,7 @@ export function quickAction(mode: ScreenshotMode | undefined): QuickAction | nul
   return mode === "copy" || mode === "text" || mode === "translate" || mode === "long" || mode === "record" ? mode : null;
 }
 
-export type SaveTarget = { folder?: string; folderName?: string; record?: RecordSettings; windowShadow?: number };
+export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; record?: RecordSettings; windowShadow?: number };
 
 export function rawBytes(image: ImageData) {
   return new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
@@ -95,6 +95,7 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   }
   if (save?.folder) headers["x-folder"] = encodeURIComponent(save.folder);
   if (save?.folderName) headers["x-folder-name"] = encodeURIComponent(save.folderName);
+  if (save?.format) headers["x-save-format"] = save.format;
   if (save?.windowShadow !== undefined) {
     headers["x-window-shadow"] = "true";
     headers["x-window-id"] = String(save.windowShadow);
@@ -138,7 +139,7 @@ export function pauseLongShot(paused?: boolean) {
 }
 
 export function endLongShot(action: LongEnding, save?: SaveTarget) {
-  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null });
+  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null, format: save?.format ?? null });
 }
 
 export function findScreenshotWords(rect: PixelRect) {
