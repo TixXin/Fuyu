@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::{CopyAs, PopupLayout};
+use super::{ClipboardHistoryItem, ClipboardHistoryItemKind, CopyAs, PopupLayout};
 
 pub(crate) const WINDOW_LABEL: &str = "clipboard";
 pub(super) const OPENED_EVENT: &str = "clipboard-popup-opened";
@@ -37,13 +37,62 @@ const TERMINAL_PROCESSES: &[&str] = &[
     "hyper.app",
 ];
 
+const REMOTE_PROCESSES: &[&str] = &[
+    "mstsc.exe",
+    "msrdc.exe",
+    "windows365.exe",
+    "vmconnect.exe",
+    "vmware.exe",
+    "vmware-vmx.exe",
+    "virtualboxvm.exe",
+    "teamviewer.exe",
+    "anydesk.exe",
+    "parsecd.exe",
+    "rustdesk.exe",
+    "todesk.exe",
+    "sunloginclient.exe",
+    "microsoft remote desktop.app",
+    "windows app.app",
+    "parallels desktop.app",
+    "vmware fusion.app",
+    "utm.app",
+    "virtualboxvm.app",
+    "teamviewer.app",
+    "anydesk.app",
+    "parsec.app",
+    "rustdesk.app",
+];
+
+pub(super) const REMOTE_SETTLE_MS: u64 = 350;
+pub(super) const MAX_TYPED_CHARS: usize = 2000;
+
+fn process_name(path: &str) -> String {
+    Path::new(path).file_name().and_then(|name| name.to_str()).unwrap_or_default().to_ascii_lowercase()
+}
+
 pub(super) fn is_terminal_process(path: &str) -> bool {
-    let name = Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    TERMINAL_PROCESSES.contains(&name.as_str())
+    TERMINAL_PROCESSES.contains(&process_name(path).as_str())
+}
+
+pub(super) fn is_remote_process(path: &str) -> bool {
+    REMOTE_PROCESSES.contains(&process_name(path).as_str())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Keys {
+    Paste,
+    Type(String),
+}
+
+pub(super) fn typed_text(item: Option<&ClipboardHistoryItem>) -> Result<String, String> {
+    let text = item
+        .filter(|item| item.kind == ClipboardHistoryItemKind::Text && !item.masked)
+        .and_then(|item| item.text.clone())
+        .ok_or_else(|| "Only unmasked text entries can be typed out.".to_string())?;
+    if text.chars().count() > MAX_TYPED_CHARS {
+        return Err(format!("This entry is too long to type out (over {MAX_TYPED_CHARS} characters); paste it instead."));
+    }
+    Ok(text)
 }
 
 pub(super) fn place_by_pointer(pointer: (i32, i32), size: (i32, i32), area: (i32, i32, i32, i32), gap: i32) -> (i32, i32) {
@@ -73,11 +122,14 @@ pub(super) enum PasteOutcome {
     NoTarget,
     #[cfg(target_os = "macos")]
     NoAccess,
+    #[cfg(windows)]
+    Elevated,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_terminal_process, place_by_pointer};
+    use super::{is_remote_process, is_terminal_process, place_by_pointer, typed_text, MAX_TYPED_CHARS};
+    use crate::clipboard_history::ClipboardHistoryItem;
 
     #[test]
     fn terminals_are_told_by_their_executable() {
@@ -98,5 +150,27 @@ mod tests {
         assert_eq!(place_by_pointer((100, 100), (380, 480), area, 12), (112, 112));
         assert_eq!(place_by_pointer((1900, 1000), (380, 480), area, 12), (1508, 508));
         assert_eq!(place_by_pointer((10, 10), (2000, 480), area, 12), (0, 22));
+    }
+
+    #[test]
+    fn remote_desktops_and_virtual_machines_are_told_by_their_executable() {
+        assert!(is_remote_process("mstsc.exe"));
+        assert!(is_remote_process("/Applications/Windows App.app"));
+        assert!(is_remote_process("/Applications/Parallels Desktop.app"));
+        assert!(!is_remote_process("/Applications/Safari.app"));
+        assert!(!is_remote_process(""));
+    }
+
+    #[test]
+    fn only_unmasked_text_of_a_sane_length_is_typed_out() {
+        let entry = |kind: &str, text: String, masked: bool| -> ClipboardHistoryItem {
+            serde_json::from_value(serde_json::json!({ "id": "a", "kind": kind, "hash": "h", "createdAt": 1, "copiedAt": 1, "preview": "p", "text": text, "image": null, "masked": masked }))
+                .expect("item")
+        };
+        assert_eq!(typed_text(Some(&entry("text", "hello\nworld".into(), false))).as_deref(), Ok("hello\nworld"));
+        assert!(typed_text(Some(&entry("text", "secret".into(), true))).is_err());
+        assert!(typed_text(Some(&entry("files", "a".into(), false))).is_err());
+        assert!(typed_text(Some(&entry("text", "x".repeat(MAX_TYPED_CHARS + 1), false))).is_err());
+        assert!(typed_text(None).is_err());
     }
 }

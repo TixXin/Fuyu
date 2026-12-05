@@ -329,6 +329,7 @@ pub(crate) enum CopyAs {
     Plain,
     Text,
     TextFile,
+    Typed,
 }
 
 fn default_copy_card_seconds() -> u32 {
