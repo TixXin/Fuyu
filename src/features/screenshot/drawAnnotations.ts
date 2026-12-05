@@ -2,7 +2,7 @@ import { arrowGeometry, blurRadius, mosaicBlock, normalizedRect, TEXT_LINE_HEIGH
 import type { PixelRect } from "./selection";
 
 export { TEXT_LINE_HEIGHT };
-export const ANNOTATION_FONT = '"Microsoft YaHei UI", "Segoe UI", sans-serif';
+export const ANNOTATION_FONT = '"Microsoft YaHei UI", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 const HIGHLIGHTER_ALPHA = 0.38;
 export const SPOTLIGHT_DIM = "rgba(0, 0, 0, 0.55)";
 

@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter};
 
 use super::clipboard::put_on_clipboard;
 use super::output::{self, Picture};
+use crate::user_error::UserError;
 
 const TAKEN_EVENT: &str = "screenshot-taken";
 
@@ -21,47 +22,54 @@ struct Taken {
     source: Option<super::source::Source>,
 }
 
-pub(super) fn deliver(app: &AppHandle, picture: &Picture, png: Option<&[u8]>, delivery: Delivery) -> Result<Option<PathBuf>, String> {
+pub(super) fn deliver(app: &AppHandle, picture: &Picture, png: Option<&[u8]>, delivery: Delivery) -> Result<Option<PathBuf>, UserError> {
     let encoded;
     let png = match png {
         Some(png) => png,
         None => {
-            encoded = output::encode_png(picture)?;
+            encoded = output::encode_png(picture).map_err(super::errors::failed)?;
             &encoded
         }
     };
     match delivery {
         Delivery::Copy => {
             let file = keep(app, png);
-            put_on_clipboard(picture, png, file.as_deref())?;
+            put_on_clipboard(picture, png, file.as_deref()).map_err(super::errors::failed)?;
             if let Some(path) = &file {
-                announce(app, picture, path, false);
+                announce(app, picture, path, Some(path), false);
             }
+            history_changed(app, file.is_some());
             Ok(file)
         }
         Delivery::Save { folder, name } => {
             let path = output::save_png(png, folder.as_deref(), &name)?;
-            keep(app, png);
-            announce(app, picture, &path, true);
+            let kept = keep(app, png);
+            announce(app, picture, &path, kept.as_deref(), true);
+            history_changed(app, kept.is_some());
             Ok(Some(path))
         }
     }
 }
 
-pub(super) fn keep(app: &AppHandle, png: &[u8]) -> Option<PathBuf> {
-    match output::keep_png(app, png) {
-        Ok(path) => {
-            let _ = app.emit(super::HISTORY_EVENT, ());
-            Some(path)
-        }
-        Err(error) => {
-            eprintln!("screenshot not kept in the history: {error}");
-            None
-        }
+fn keep(app: &AppHandle, png: &[u8]) -> Option<PathBuf> {
+    output::keep_png(app, png).inspect_err(|error| eprintln!("screenshot not kept in the history: {error}")).ok()
+}
+
+fn history_changed(app: &AppHandle, changed: bool) {
+    if changed {
+        let _ = app.emit(super::HISTORY_EVENT, ());
     }
 }
 
-fn announce(app: &AppHandle, picture: &Picture, path: &Path, saved: bool) {
-    let taken = Taken { path: path.display().to_string(), thumbnail: output::thumbnail(picture), saved, source: super::source::current() };
+pub(super) fn keep_in_history(app: &AppHandle, png: &[u8]) {
+    history_changed(app, keep(app, png).is_some());
+}
+
+fn announce(app: &AppHandle, picture: &Picture, path: &Path, kept: Option<&Path>, saved: bool) {
+    let thumbnail = output::thumbnail(picture);
+    if let (Some(kept), Some(data)) = (kept, &thumbnail) {
+        super::history::remember_thumbnail(kept, data);
+    }
+    let taken = Taken { path: path.display().to_string(), thumbnail, saved, source: super::source::current() };
     let _ = app.emit_to(crate::island::WINDOW_LABEL, TAKEN_EVENT, taken);
 }

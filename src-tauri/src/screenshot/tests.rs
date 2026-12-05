@@ -144,7 +144,7 @@ fn a_chosen_save_folder_must_be_a_full_path_without_parent_steps() {
 fn a_chosen_save_folder_on_the_mac_must_be_a_full_path_without_parent_steps() {
     use super::output::chosen_folder;
     assert!(chosen_folder("/Users/me/Pictures/Fuyu").is_ok());
-    assert!(chosen_folder("Pictures").is_err());
+    assert_eq!(chosen_folder("Pictures").err().map(|error| error.code()), Some("screenshot.saveFolder"));
     assert!(chosen_folder("/Users/me/../Shared").is_err());
 }
 
@@ -177,6 +177,10 @@ fn the_history_lists_newest_first_with_thumbnails_and_only_hands_out_its_own_fil
     assert!(history_file(&dir, &dir.join("note.txt").display().to_string()).is_err());
     assert!(history_file(&dir, &dir.join("missing.png").display().to_string()).is_err());
     assert!(history_file(&dir, &std::env::temp_dir().join("b.png").display().to_string()).is_err());
+    assert!(dir.join("a.thumb.txt").is_file() && dir.join("b.thumb.txt").is_file(), "a thumbnail made once is kept beside its screenshot");
+    std::fs::write(dir.join("a.thumb.txt"), "data:image/png;base64,kept").expect("write thumbnail");
+    super::history::remember_thumbnail(&dir.join("a.png"), "data:image/png;base64,kept");
+    assert_eq!(list(&dir)[1].thumbnail.as_deref(), Some("data:image/png;base64,kept"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -331,9 +335,13 @@ fn pruning_the_history_takes_the_text_of_old_screenshots_and_strays_with_it() {
     std::fs::write(&png, b"png").expect("write png");
     write(&png, &[]).expect("write words");
     std::fs::write(dir.join("stray.words.json"), b"[]").expect("write stray");
+    std::fs::write(dir.join("kept.thumb.txt"), b"data:image/png;base64,x").expect("write thumbnail");
+    std::fs::write(dir.join("stray.thumb.txt"), b"data:image/png;base64,x").expect("write stray thumbnail");
     super::output::prune(&dir);
     assert_eq!(read(&png), Some(Vec::new()));
     assert!(!dir.join("stray.words.json").exists());
+    assert!(dir.join("kept.thumb.txt").exists());
+    assert!(!dir.join("stray.thumb.txt").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
