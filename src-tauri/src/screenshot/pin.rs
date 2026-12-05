@@ -254,6 +254,31 @@ pub(super) fn replace(app: &AppHandle, window: &WebviewWindow, picture: Picture)
     Ok(())
 }
 
+pub(super) fn grow(app: &AppHandle, window: &WebviewWindow, picture: Picture) -> Result<(), String> {
+    let (size, info, margin, before) = {
+        let mut guard = pins();
+        let pin = guard.get_mut(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+        if pin.collapsed.is_some() || pin.reserved.is_some() {
+            return Err("Finish editing or open the pin first.".to_string());
+        }
+        let before = (pin.picture.width.max(1), pin.picture.height.max(1));
+        let size = (picture.width, picture.height);
+        pin.picture = Arc::new(picture);
+        pin.png = None;
+        pin.stored = None;
+        (size, pin.info(), pin.margin, before)
+    };
+    let (x, y, width, height) = inset(frame(window)?, margin);
+    let zoom = f64::from(width) / f64::from(before.0);
+    let grown = ((f64::from(size.0) * zoom).round().max(1.0) as u32, (f64::from(size.1) * zoom).round().max(1.0) as u32);
+    let left = x - (i64::from(grown.0) - i64::from(width)).div_euclid(2) as i32;
+    let top = y - (i64::from(grown.1) - i64::from(height)).div_euclid(2) as i32;
+    set_frame(window, outset((left, top, grown.0, grown.1), margin))?;
+    let _ = app.emit_to(window.label(), ASSIGNED_EVENT, info);
+    pin_store::request_save(app);
+    Ok(())
+}
+
 pub(super) fn collapse(app: &AppHandle, window: &WebviewWindow, collapsed: bool) -> Result<(), String> {
     let current = frame(window)?;
     let side = (COLLAPSED_SIDE * window.scale_factor().unwrap_or(1.0)).round().max(1.0) as u32;

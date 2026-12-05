@@ -50,6 +50,19 @@ export type ScreenshotText = {
     nothing: string;
     notConfigured: string;
   };
+  beautify: {
+    button: string;
+    title: string;
+    enabled: string;
+    background: string;
+    backgrounds: Record<"transparent" | "white" | "light" | "dark" | "sunset" | "ocean" | "grape" | "forest", string>;
+    padding: string;
+    radius: string;
+    shadow: string;
+    ratio: string;
+    free: string;
+    windowShadowNote: string;
+  };
   textCopied: (line: string) => string;
   noText: string;
   translateOff: string;
@@ -128,6 +141,7 @@ export type ScreenshotText = {
     turnRight: string;
     flipX: string;
     flipY: string;
+    beautify: string;
     collapse: string;
     expand: string;
   };
@@ -229,6 +243,19 @@ export const zhCN: ScreenshotText = {
     translating: "正在识别文字并翻译…",
     nothing: "选区里没认出文字",
     notConfigured: "快捷翻译还没配好服务，先去「设置 → 翻译」",
+  },
+  beautify: {
+    button: "美化（加背景、边距、圆角和阴影）",
+    title: "美化",
+    enabled: "复制、保存和贴图时加上",
+    background: "背景",
+    backgrounds: { transparent: "透明", white: "白色", light: "浅灰", dark: "深色", sunset: "晚霞", ocean: "海洋", grape: "葡萄", forest: "森林" },
+    padding: "边距",
+    radius: "圆角",
+    shadow: "阴影",
+    ratio: "比例",
+    free: "自由",
+    windowShadowNote: "开着窗口阴影时只加背景和边距",
   },
   textCopied: (line) => `已复制识别的文字：${line}`,
   noText: "截图里没有识别到文字",
@@ -362,6 +389,7 @@ export const zhCN: ScreenshotText = {
     turnRight: "向右转 90°（2）",
     flipX: "水平翻转（3）",
     flipY: "垂直翻转（4）",
+    beautify: "按美化样式加背景",
     collapse: "缩成小图标（双击 / M）",
     expand: "还原（双击 / M）",
   },
@@ -463,6 +491,19 @@ export const en: ScreenshotText = {
     translating: "Reading the text and translating…",
     nothing: "No text found in the selection",
     notConfigured: "Quick translation has no service set up yet; see Settings → Translation",
+  },
+  beautify: {
+    button: "Beautify (background, padding, corners and shadow)",
+    title: "Beautify",
+    enabled: "Apply when copying, saving and pinning",
+    background: "Background",
+    backgrounds: { transparent: "Transparent", white: "White", light: "Light grey", dark: "Dark", sunset: "Sunset", ocean: "Ocean", grape: "Grape", forest: "Forest" },
+    padding: "Padding",
+    radius: "Corners",
+    shadow: "Shadow",
+    ratio: "Ratio",
+    free: "Free",
+    windowShadowNote: "With the window shadow on, only the background and padding are added",
   },
   textCopied: (line) => `Copied the text: ${line}`,
   noText: "No text found in the screenshot",
@@ -596,6 +637,7 @@ export const en: ScreenshotText = {
     turnRight: "Turn right 90° (2)",
     flipX: "Flip horizontally (3)",
     flipY: "Flip vertically (4)",
+    beautify: "Add the beautify background",
     collapse: "Shrink to an icon (double-click / M)",
     expand: "Restore (double-click / M)",
   },

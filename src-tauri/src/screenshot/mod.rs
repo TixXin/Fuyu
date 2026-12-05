@@ -1,4 +1,5 @@
 mod background;
+mod beautify;
 #[cfg(any(windows, test))]
 mod blank;
 #[cfg_attr(target_os = "macos", path = "capture_macos.rs")]
@@ -300,6 +301,10 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     }
     if window_shadow && !used_native_shadow {
         picture = window_shadow::add_shadow(&picture, scale);
+    }
+    if let Some(style) = header("x-beautify").and_then(percent_decode).and_then(|text| beautify::parse(&text)).filter(|_| matches!(action, Action::Copy | Action::Save | Action::Pin)) {
+        let style = if window_shadow { beautify::Style { radius: 0, shadow: false, ..style } } else { style };
+        picture = tauri::async_runtime::spawn_blocking(move || beautify::apply(&picture, &style, scale)).await.map_err(errors::failed)?;
     }
     match action {
         Action::Long => {
@@ -706,6 +711,7 @@ macro_rules! tauri_commands {
             crate::screenshot::pin_commands::screenshot_pin_opacity,
             crate::screenshot::pin_commands::screenshot_pin_text,
             crate::screenshot::pin_commands::screenshot_pin_words,
+            crate::screenshot::pin_commands::screenshot_pin_beautify,
             crate::screenshot::pin_commands::screenshot_pins_remember,
             crate::screenshot::screenshot_drag,
             crate::screenshot::screenshot_paste_to_front,
