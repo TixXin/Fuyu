@@ -16,6 +16,8 @@ export type ScreenshotActionEntry = {
   disabled: boolean;
   /** The action keeps the picture: the island copies it out of the screenshot history first and hands the copy's path to `run`. */
   keeps: boolean;
+  /** The action wants the picture's text: when the screenshot has none yet, the island reads it with the offline OCR and passes it to `run` as `text`. */
+  readsText?: boolean;
 };
 
 export type ScreenshotActionRunContext = {

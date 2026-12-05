@@ -16,6 +16,7 @@ import {
   TODOS_STORAGE_KEY,
 } from "../../src/features/todos/storage";
 import type { ScheduledTodo, TodoItem } from "../../src/features/todos/types";
+import type { TodoApiHandlers } from "../../src/features/todos/useTodoApiHandlers";
 import { useTodos } from "../../src/features/todos/useTodos";
 import { getLocalDateString } from "../../src/utils/date";
 
@@ -31,16 +32,16 @@ const STORAGE_KEYS = [
   TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
 ];
 
-const wait = (ms: number) =>
+export const wait = (ms: number) =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
-const settle = async (done: () => boolean, ms = 2000) => {
+export const settle = async (done: () => boolean, ms = 2000) => {
   for (let spent = 0; !done() && spent < ms; spent += 50) await wait(50);
 };
 
-const click = (element: HTMLElement | null) =>
+export const click = (element: HTMLElement | null) =>
   act(async () => {
     element!.click();
   });
@@ -51,7 +52,7 @@ const setTextareaValue = (textarea: HTMLTextAreaElement, value: string) =>
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-const pickFiles = (picker: HTMLInputElement, files: File[]) =>
+export const pickFiles = (picker: HTMLInputElement, files: File[]) =>
   act(async () => {
     Object.defineProperty(picker, "files", { value: files, configurable: true });
     picker.dispatchEvent(new Event("change", { bubbles: true }));
@@ -64,7 +65,7 @@ const pasteInto = (target: HTMLElement, files: File[] = []) =>
     target.dispatchEvent(pasteEvent);
   });
 
-const pngFile = (name: string, lastModified: number) =>
+export const pngFile = (name: string, lastModified: number) =>
   new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png", lastModified });
 
 const TodosWidgetView = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1")
@@ -98,6 +99,7 @@ export async function runTodoIslandImageChecks({
   let latestScheduled: ScheduledTodo[] = [];
   let latestDraftDate: string | null = null;
   let pickFutureDate: ((date: string | null) => void) | null = null;
+  let latestApi: TodoApiHandlers = {};
 
   function LiveTodosHarness() {
     const state = useTodos({
@@ -112,6 +114,7 @@ export async function runTodoIslandImageChecks({
     latestScheduled = state.notebookProps.scheduledTodos;
     latestDraftDate = state.notebookProps.draftDate;
     pickFutureDate = state.notebookProps.onDraftDateChange;
+    latestApi = state.apiHandlers;
     return (
       <>
         <TodoIslandPage {...state.notebookProps} enableTodoReorder={true} scrollStartRows={5} />
@@ -254,6 +257,16 @@ export async function runTodoIslandImageChecks({
     check(
       removedPaths.includes("/kept/pasted_4.png") && !widgetHost.querySelector(".todo-widget__media"),
       "桌面挂件点移除附件按钮时立即清理 kept 文件并收起状态条",
+    );
+
+    const widgetTodo = latestTodos.find((item) => item.note?.includes("/kept/pasted_3.png"));
+    await act(async () => {
+      latestApi["todos.remove"]?.({ id: widgetTodo?.id });
+    });
+    await settle(() => removedPaths.includes("/kept/pasted_3.png"));
+    check(
+      Boolean(widgetTodo) && !latestTodos.some((item) => item.id === widgetTodo?.id) && removedPaths.includes("/kept/pasted_3.png"),
+      "插件或本地接口删掉带图待办时，同样清理不再被引用的 kept 文件",
     );
 
     const abandonedPicker = host.querySelector<HTMLInputElement>('.todo-island__composer input[type="file"]')!;

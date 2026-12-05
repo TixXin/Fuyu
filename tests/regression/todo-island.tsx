@@ -8,6 +8,8 @@ import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../src/features/todos/types";
 import { TODO_ROW_HEIGHT } from "../../src/windows/island/layout";
 import { runTodoIslandArchiveNoteChecks } from "./todoIslandArchiveNoteChecks";
+import { runTodoComposerRetryChecks } from "./todoComposerRetryChecks";
+import { runTodoFileCleanupChecks } from "./todoFileCleanupChecks";
 import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -75,7 +77,7 @@ function props(pageMode: TodoPageMode, extra: Partial<Props> = {}): Props {
     archives: ARCHIVES, selectedArchive: pageMode === "review" ? ARCHIVES[0] : null, saveState: "idle",
     enableTodoReorder: true, scrollStartRows: 5, draftDate: null,
     scheduledTodos: [{ id: "s", title: "牙医复诊", date: "2026-11-12", createdAt: 0 }],
-    onDraftChange: spy("draft"), onDraftDateChange: spy("date"), onAddTodo: spy("add"), projects: [], canCreateProject: true, onCreateProject: (name: string) => { spy("createProject")(name); return undefined; }, onShowUpcoming: spy("upcoming"),
+    onDraftChange: spy("draft"), onDraftDateChange: spy("date"), onAddTodo: (...args: unknown[]) => { spy("add")(...args); return true; }, projects: [], canCreateProject: true, onCreateProject: (name: string) => { spy("createProject")(name); return undefined; }, onShowUpcoming: spy("upcoming"),
     onDeleteScheduledTodo: spy("deleteScheduled"), onTagScheduledTodo: tagSpy("tagScheduled"), onToggleTodo: spy("toggle"), onUpdateTodo: spy("update"), onTagTodo: tagSpy("tag"), onStartTodo: spy("start"),
     onDeleteTodo: spy("delete"), onReorderTodo: spy("reorder"), onSaveToday: spy("save"), onShowArchive: spy("archive"),
     onShowDaily: spy("daily"), onShowToday: spy("today"), onDailyNoteChange: spy("note"),
@@ -352,6 +354,8 @@ try {
 
   await runTodoIslandArchiveNoteChecks({ keptPath: KEPT, pinned, removedPaths: removedKept, check });
   await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
+  await runTodoComposerRetryChecks({ removedPaths: removedKept, check });
+  await runTodoFileCleanupChecks({ removedPaths: removedKept, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

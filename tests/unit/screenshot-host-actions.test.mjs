@@ -82,12 +82,14 @@ test("screenshot.actions/v1 lists what host plugins registered, runs them and sa
 
   const { actions } = await service.list({});
   assert.deepEqual(
-    actions.map((item) => [item.id, item.keeps, item.icon]),
+    actions.map((item) => [item.id, item.keeps, item.icon, item.readsText === true]),
     [
-      ["todos.note", true, "notebook"],
-      ["todos.todo", true, "list-todo"],
+      ["todos.note", true, "notebook", false],
+      ["todos.todo", true, "list-todo", true],
     ],
   );
+  const listed = JSON.parse(JSON.stringify(actions));
+  assert.deepEqual(listed.map((item) => shouldReadActionText(item, {})), [false, true]);
 
   const source = { app: "Safari", title: "Fuyu docs", url: null };
   assert.deepEqual(await service.run({ id: "todos.note", context: { path: "/kept/a.png", saved: true, locale: "zh-CN" } }), { message: "已放进今日笔记", dismiss: true });
@@ -136,7 +138,7 @@ test("note pictures are the markdown picture lines that point at png files, each
   assert.deepEqual(noteImagePaths(null), []);
 });
 
-test("executeCardAction only runs local OCR for todos.todo or actions opting into readsText, never for todos.note or plain keeps actions", async () => {
+test("executeCardAction only runs local OCR for actions registered with readsText, whatever their id", async () => {
   const calls = [];
   const deps = {
     keepScreenshot: async (path) => {
@@ -159,8 +161,9 @@ test("executeCardAction only runs local OCR for todos.todo or actions opting int
 
   assert.equal(shouldReadActionText({ id: "todos.note" }, {}), false);
   assert.equal(shouldReadActionText({ id: "plugin.uploader" }, {}), false);
-  assert.equal(shouldReadActionText({ id: "todos.todo" }, {}), true);
-  assert.equal(shouldReadActionText({ id: "todos.todo" }, { text: "已有文字" }), false);
+  assert.equal(shouldReadActionText({ id: "todos.todo" }, {}), false);
+  assert.equal(shouldReadActionText({ id: "todos.todo", readsText: true }, {}), true);
+  assert.equal(shouldReadActionText({ id: "todos.todo", readsText: true }, { text: "已有文字" }), false);
   assert.equal(shouldReadActionText({ id: "plugin.reader", readsText: true }, {}), true);
 
   await executeCardAction(

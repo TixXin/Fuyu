@@ -1,6 +1,6 @@
 import type { ScreenshotActionContext, ScreenshotActionItem, ScreenshotActionResult } from "./host/actions.mjs";
 
-export type CardAction = ScreenshotActionItem & { where: "window" | "host"; readsText?: boolean };
+export type CardAction = ScreenshotActionItem & { where: "window" | "host" };
 
 export type CardActionDeps = {
   keepScreenshot: (path: string) => Promise<string>;
@@ -10,11 +10,11 @@ export type CardActionDeps = {
 };
 
 export function shouldReadActionText(
-  action: Pick<CardAction, "id" | "readsText">,
+  action: Pick<CardAction, "readsText">,
   context: Pick<ScreenshotActionContext, "text">,
 ): boolean {
   if (typeof context.text === "string" && context.text.trim().length > 0) return false;
-  return action.id === "todos.todo" || action.readsText === true;
+  return action.readsText === true;
 }
 
 export async function executeCardAction(

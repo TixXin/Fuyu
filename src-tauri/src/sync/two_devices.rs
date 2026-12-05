@@ -581,3 +581,65 @@ fn todo_deadline_and_carried_from_survive_two_device_sync() {
     assert_eq!(decoded_a.todos[0].deadline.as_deref(), Some("2026-11-29"));
     assert_eq!(decoded_a.todos[0].carried_from.as_deref(), Some("2026-11-22"));
 }
+
+#[test]
+fn a_scheduled_note_and_unknown_fields_survive_sync_even_when_an_older_device_sends_a_copy_without_them() {
+    let root = temp("sched-note");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud folder");
+    let (mut older, mut newer) = (Device::new("deva", &root), Device::new("devb", &root));
+    let stamp = newer.stamp();
+    let mut sched = todo("s1", "交报销", &stamp);
+    sched["date"] = json!("2026-11-26");
+    sched["note"] = json!("发票 ![截图](</kept/s.png>)");
+    sched["later"] = json!({ "v": 1 });
+    newer.todos.data["scheduled"] = json!([sched.clone()]);
+    settle(&folder, &mut newer, &mut older);
+
+    let typed: crate::todos::TodosData = serde_json::from_value(older.todos.data.clone()).expect("decode");
+    let round_trip = serde_json::to_value(typed).expect("encode");
+    assert_eq!(round_trip["scheduled"][0], sched);
+
+    let copy = older.todos.data["scheduled"][0].as_object_mut().expect("scheduled item");
+    copy.remove("note");
+    copy.remove("later");
+    done(&older.sync(&folder));
+    done(&newer.sync(&folder));
+    let mut fresh = Device::new("devc", &root);
+    done(&fresh.sync(&folder));
+    assert_eq!(fresh.todos.data["scheduled"][0], sched);
+    assert_eq!(newer.todos.data["scheduled"][0], sched);
+}
+
+#[test]
+fn a_snippet_copy_that_lost_fields_under_the_same_stamp_does_not_win_on_a_fresh_device() {
+    let root = temp("snippet-lossy");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud folder");
+    let (mut older, mut newer) = (Device::new("deva", &root), Device::new("devb", &root));
+    let stamp = newer.stamp();
+    let mut snippet = record("n1", "text", "签名", &stamp);
+    snippet["later"] = json!({ "v": 1 });
+    newer.snippets.items = vec![snippet.clone()];
+    done(&newer.sync(&folder));
+    done(&older.sync(&folder));
+    older.snippets.items[0].as_object_mut().expect("snippet").remove("later");
+    done(&older.sync(&folder));
+    let mut fresh = Device::new("devc", &root);
+    done(&fresh.sync(&folder));
+    assert_eq!(find(&fresh.snippets.items, "n1"), Some(&snippet));
+}
+
+#[test]
+fn same_stamp_entries_with_as_many_fields_keep_the_local_one_as_before() {
+    let stamp = Hlc::from_millis(5, "deva");
+    let (mut local, mut remote) = (layout::Doc::default(), layout::Doc::default());
+    local.put("k", json!({ "theme": "dark" }), stamp.clone());
+    remote.put("k", json!({ "theme": "light" }), stamp);
+    let pinned = |_: &str| false;
+    let rules = merge::Rules { first: false, pinned: &pinned };
+    let merged = merge::merge(&local, &remote, None, &rules, &mut || panic!("no conflict"));
+    assert_eq!(merged.entries["k"].value, json!({ "theme": "dark" }));
+    let merged = merge::merge(&remote, &local, None, &rules, &mut || panic!("no conflict"));
+    assert_eq!(merged.entries["k"].value, json!({ "theme": "light" }));
+}
