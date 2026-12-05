@@ -51,6 +51,29 @@ export function resizeRect(rect: PixelRect, handle: Handle, point: Point, bounds
   return rectFromPoints({ x: left, y: top }, { x: right, y: bottom }, bounds);
 }
 
+export function lockedRect(origin: Point, point: Point, ratio: number, bounds: Size): PixelRect {
+  const dx = point.x - origin.x;
+  const dy = point.y - origin.y;
+  const right = dx >= 0;
+  const down = dy >= 0;
+  const room = Math.min(right ? bounds.width - origin.x : origin.x, (down ? bounds.height - origin.y : origin.y) * ratio);
+  const width = Math.min(Math.max(Math.abs(dx), Math.abs(dy) * ratio), room);
+  const height = width / ratio;
+  return rectFromPoints(origin, { x: origin.x + (right ? width : -width), y: origin.y + (down ? height : -height) }, bounds);
+}
+
+export function resizeLocked(rect: PixelRect, handle: Handle, point: Point, bounds: Size): PixelRect {
+  if (handle.length < 2 || rect.width <= 0 || rect.height <= 0) return resizeRect(rect, handle, point, bounds);
+  const anchor = { x: handle.includes("w") ? rect.x + rect.width : rect.x, y: handle.includes("n") ? rect.y + rect.height : rect.y };
+  return lockedRect(anchor, point, rect.width / rect.height, bounds);
+}
+
+export function sizedRect(rect: PixelRect, width: number, height: number, bounds: Size): PixelRect {
+  const w = clamp(Math.round(width), MIN_SELECTION, bounds.width);
+  const h = clamp(Math.round(height), MIN_SELECTION, bounds.height);
+  return { x: clamp(rect.x, 0, bounds.width - w), y: clamp(rect.y, 0, bounds.height - h), width: w, height: h };
+}
+
 export function moveRect(rect: PixelRect, dx: number, dy: number, bounds: Size): PixelRect {
   return {
     ...rect,

@@ -3,8 +3,10 @@ import { announceSelecting, listenSelecting, overlayLabel, type ScreenshotSessio
 import {
   hitTest,
   isSelection,
+  lockedRect,
   moveRect,
   rectFromPoints,
+  resizeLocked,
   resizeRect,
   toPixels,
   type Handle,
@@ -15,7 +17,7 @@ import {
 
 export const GRAB = 6;
 
-export type PointerCoords = { clientX: number; clientY: number };
+export type PointerCoords = { clientX: number; clientY: number; shiftKey?: boolean };
 
 export function capturePointer(event: PointerEvent<HTMLElement>) {
   try {
@@ -106,11 +108,12 @@ export function useSelection(session: ScreenshotSession | null, bounds: Size | n
     setPointer((prev) => (prev && prev.x === point.x && prev.y === point.y ? prev : point));
     const current = drag.current;
     if (!current) return;
+    const locked = !!event.shiftKey;
     const next = current.kind === "draw"
-      ? rectFromPoints(current.origin, point, bounds)
+      ? locked ? lockedRect(current.origin, point, 1, bounds) : rectFromPoints(current.origin, point, bounds)
       : current.kind === "move"
         ? moveRect(current.start, point.x - current.origin.x, point.y - current.origin.y, bounds)
-        : resizeRect(current.start, current.handle, point, bounds);
+        : locked ? resizeLocked(current.start, current.handle, point, bounds) : resizeRect(current.start, current.handle, point, bounds);
     setRawSelection((prev) => (sameRect(prev, next) ? prev : next));
   };
 

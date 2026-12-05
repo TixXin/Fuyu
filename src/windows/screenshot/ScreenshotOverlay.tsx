@@ -33,6 +33,7 @@ import { useOverlayKeys } from "./useOverlayKeys";
 import { useOverlayPointer } from "./useOverlayPointer";
 import { useViewSize } from "./useViewSize";
 import { SelectionGuides } from "./SelectionGuides";
+import { SelectionSize } from "./SelectionSize";
 import "./ScreenshotOverlay.css";
 
 export function ScreenshotOverlay() {
@@ -188,9 +189,7 @@ export function ScreenshotOverlay() {
             const spot = handlePosition({ x: 0, y: 0, width: area.width, height: area.height }, handle);
             return <span key={handle} className="screenshot-overlay__handle" style={{ left: spot.x, top: spot.y }} />;
           })}
-          <span className={`screenshot-overlay__size${area.y < 28 ? " screenshot-overlay__size--inside" : ""}`}>
-            {selection?.width} × {selection?.height}
-          </span>
+          {selection && <SelectionSize selection={selection} bounds={bounds} inside={area.y < 28} onResize={setSelection} />}
         </div>
       ) : outline && target ? (
         <div className="screenshot-overlay__target" style={{ left: outline.x, top: outline.y, width: outline.width, height: outline.height }}>

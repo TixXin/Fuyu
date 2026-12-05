@@ -80,6 +80,34 @@ async function runChecks() {
     await drag([40, 40], [240, 200]);
     check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 12, "A chosen region gets the toolbar with the twelve annotation tools");
     check(button("撤销（Ctrl+Z）")?.disabled && button("重做（Ctrl+Y）")?.disabled, "Undo and redo start disabled");
+    const sizeLabel = () => document.querySelector<HTMLButtonElement>("button.screenshot-overlay__size--edit");
+    const selectionStyle = () => document.querySelector(".screenshot-overlay__selection")?.getAttribute("style") ?? "";
+    const typeSize = async (width: string, height: string, finish: string) => {
+      await act(async () => { sizeLabel()!.click(); });
+      const [w, h] = [...document.querySelectorAll<HTMLInputElement>(".screenshot-overlay__size-input")];
+      await act(async () => {
+        for (const [box, text] of [[w, width], [h, height]] as const) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+          box.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      await key({ key: finish }, document.querySelectorAll<HTMLInputElement>(".screenshot-overlay__size-input")[1]);
+    };
+    check(sizeLabel()?.textContent === "200 × 160", "The size label above the selection is a button");
+    const sizeFinishes = calls.filter((call) => call.command === "screenshot_finish").length;
+    await typeSize("320", "180", "Enter");
+    check(selectionStyle().includes("width: 320px") && selectionStyle().includes("height: 180px") && selectionStyle().includes("left: 40px") && sizeLabel()?.textContent === "320 × 180", "Typing a width and height and pressing Enter sizes the selection from its top-left corner");
+    check(calls.filter((call) => call.command === "screenshot_finish").length === sizeFinishes, "…and that Enter does not copy");
+    await typeSize("99", "99", "Escape");
+    check(selectionStyle().includes("width: 320px") && overlay() && sizeLabel(), "Esc in the size fields drops the typed size and leaves the screenshot open");
+    await act(async () => {
+      overlay().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 360, clientY: 220, button: 0, pointerId: 1, isPrimary: true }));
+      overlay().dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 440, clientY: 220, button: 0, pointerId: 1, isPrimary: true, shiftKey: true }));
+      overlay().dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 440, clientY: 220, button: 0, pointerId: 1, isPrimary: true, shiftKey: true }));
+    });
+    check(selectionStyle().includes("width: 400px") && selectionStyle().includes("height: 225px"), "Shift while dragging a corner keeps the selection's shape");
+    await typeSize("200", "160", "Enter");
+    check(selectionStyle().includes("width: 200px") && selectionStyle().includes("height: 160px"), "…and the typed size puts it back");
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;
     const grab = head.getBoundingClientRect();
