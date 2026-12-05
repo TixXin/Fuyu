@@ -4,7 +4,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSnippet } from "./api";
 import { ClipboardActionPanel, type PanelPage } from "./ClipboardActionPanel";
 import { ClipboardEditor } from "./ClipboardEditor";
-import { ClipboardPauseBar, ClipboardPopupFooter, pausedNow, type MergeSeparator } from "./ClipboardPopupFooter";
+import { ClipboardPauseBar, ClipboardPopupFooter, ClipboardReadDeniedBar, pausedNow, type MergeSeparator } from "./ClipboardPopupFooter";
 import { ClipboardPopupPreview } from "./ClipboardPopupPreview";
 import { ClipboardPopupList } from "./ClipboardPopupList";
 import { dayGroupStarts } from "./dayGroup";
@@ -309,6 +309,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
         </div>
       </div>
       <ClipboardPauseBar capture={capture} now={now} onResume={handlers.resume} />
+      <ClipboardReadDeniedBar />
       <div className="clipboard-popup__body">
         {count === 0 ? (
           <div className="clipboard-popup__empty" role="status">

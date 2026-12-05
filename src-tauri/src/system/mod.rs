@@ -96,6 +96,7 @@ macro_rules! tauri_commands {
             crate::system::update_channel::updater_download,
             crate::system::network_cost::updater_metered,
             crate::system::permissions::get_system_permissions,
+            crate::system::permissions::get_pasteboard_access,
             crate::system::permissions::open_system_permission,
             crate::system::permissions::request_system_permission,
             crate::system::proxy::get_network_proxy,

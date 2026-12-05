@@ -118,6 +118,11 @@ export function getClipboardHistory() {
   return invoke<ClipboardHistorySnapshot>("get_clipboard_history");
 }
 
+export async function turnOffClipboardAutoPaste() {
+  const { settings } = await getClipboardHistory();
+  return setClipboardHistorySettings({ ...settings, autoPaste: false });
+}
+
 export function getClipboardShortcutError() {
   return invoke<string | null>("get_clipboard_shortcut_error");
 }
