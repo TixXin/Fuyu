@@ -2,21 +2,19 @@ import { useState } from "react";
 import { ExternalLink, Search, Upload } from "lucide-react";
 import type { MarketCatalogBundle, MarketCatalogPlugin } from "@fuyu/plugin-services";
 import type { PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
-import { useLocale, useTranslation } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import { usePinyin } from "../../lib/pinyin/usePinyin";
 import { visibleBundles } from "./pluginBundles";
-import { iconSources } from "./pluginIconSources";
-import { PluginLogo } from "./PluginLogo";
 import { PluginMarketBundles } from "./PluginMarketBundles";
 import { PluginMarketCard, type MarketCardHandlers } from "./PluginMarketCard";
 import { PluginMarketEmpty } from "./PluginMarketEmpty";
 import { openPluginDocs } from "./pluginMarketActions";
 import { PluginMarketInstalled } from "./PluginMarketInstalled";
-import { browseSections, categoryCounts, categoryNameMap, inCategory, localized, sortPlugins } from "./pluginMarketModel";
+import { PluginMarketUpdates } from "./PluginMarketUpdates";
+import { browseSections, categoryCounts, categoryNameMap, inCategory, sortPlugins } from "./pluginMarketModel";
 import { queryWantsPinyin, searchMarket } from "./marketSearch";
-import { marketActionCandidate } from "./pluginRowStatus";
 
-export function PluginMarketBrowse({ plugins, bundles, newNames, query, category, sort, categoryName, handlers, onCategory, onInstallFile, onOpenBundle }: {
+export function PluginMarketBrowse({ plugins, bundles, newNames, query, category, sort, categoryName, handlers, onCategory, onInstallFile, onOpenBundle, onUpdated }: {
   plugins: readonly MarketCatalogPlugin[];
   bundles: readonly MarketCatalogBundle[];
   newNames: ReadonlySet<string>;
@@ -28,9 +26,9 @@ export function PluginMarketBrowse({ plugins, bundles, newNames, query, category
   onCategory: (id: string | null) => void;
   onInstallFile: () => void;
   onOpenBundle: (id: string) => void;
+  onUpdated?: () => void;
 }) {
   const text = useTranslation().settings.pluginHost.marketPage;
-  const { locale } = useLocale();
   const [ownedOpen, setOwnedOpen] = useState<boolean | null>(null);
   const pinyin = usePinyin(queryWantsPinyin(query));
   const shownBundles = visibleBundles(bundles, query, category);
@@ -89,31 +87,7 @@ export function PluginMarketBrowse({ plugins, bundles, newNames, query, category
   const { updates, fresh, owned } = browseSections(plugins, sort);
   return (
     <>
-      {updates.length > 0 ? (
-        <section className="market-section" data-market-section="updates">
-          <h3 className="plugin-page__heading">{text.sections.updates(updates.length)}</h3>
-          <div className="plugin-card market-updates">
-            {updates.map((plugin) => {
-              const title = localized(plugin.displayName, locale, plugin.name);
-              const candidate = marketActionCandidate(plugin)?.candidate;
-              return (
-                <div key={plugin.name} className="market-update" data-market-update={plugin.name}>
-                  <PluginLogo sources={iconSources(plugin.icon)} title={title} size="sm" />
-                  <div className="market-update__text">
-                    <button className="market-card__name" type="button" onClick={() => handlers.onOpen(plugin)}>{title}</button>
-                    <span>
-                      {text.card.updateLine(plugin.installedVersion ?? "", candidate?.version ?? "")}
-                      {candidate?.urgent ? <> · <span className="market-card__warn">{text.card.urgent}</span></> : null}
-                      {candidate?.fresh ? ` · ${text.card.fresh}` : null}
-                    </span>
-                  </div>
-                  <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" data-action="market-update" onClick={() => handlers.onInstall(plugin)}>{text.card.review}</button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+      {updates.length > 0 ? <PluginMarketUpdates updates={updates} handlers={handlers} onUpdated={onUpdated} /> : null}
       {bundleRow}
       {fresh.length > 0 ? (
         <section className="market-section" data-market-section="fresh">

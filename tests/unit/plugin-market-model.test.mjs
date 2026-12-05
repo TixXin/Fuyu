@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../src/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -43,6 +43,16 @@ test("an update is only offered when the market has a different version the plug
   assert.equal(hasUpdate(plugin("@a/x", { installedVersion: "1.1.0", autoUpdate: candidate("1.1.0") })), false);
   assert.equal(hasUpdate(plugin("@a/x", { installedVersion: "1.0.0", autoUpdate: candidate("1.1.0"), blocked: { reason: "engines" } })), false);
   assert.equal(hasUpdate(plugin("@a/x")), false);
+});
+
+test("update all takes every plugin with an update except the ones signed with a new key", () => {
+  const plain = plugin("@fuyu/rss", { installedVersion: "1.0.0", autoUpdate: candidate("1.1.0") });
+  const manual = plugin("@ryo/clip-sync", { installedVersion: "1.0.0", manual: candidate("1.2.0") });
+  const rekeyed = plugin("@lin/pomo", { installedVersion: "0.4.0", manual: candidate("0.5.0", { trustChange: "unendorsed-key" }) });
+  const rekeyedInConfirmation = plugin("@lin/stats", { installedVersion: "0.4.0", manual: candidate("0.5.0", { confirmation: caps({ trustChange: "endorsed-key" }) }) });
+  const current = plugin("@fuyu/weather", { installedVersion: "1.0.0", autoUpdate: candidate("1.0.0") });
+  const revoked = plugin("@x/bad", { installedVersion: "1.0.0", revoked: true, autoUpdate: candidate("1.1.0") });
+  assert.deepEqual(bulkUpdatable([plain, manual, rekeyed, rekeyedInConfirmation, current, revoked, plugin("@fuyu/new")]).map((item) => item.name), ["@fuyu/rss", "@ryo/clip-sync"]);
 });
 
 test("browsing splits the market into updates, what is not installed and what is, each plugin in exactly one", () => {
