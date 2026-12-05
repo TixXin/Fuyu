@@ -259,7 +259,7 @@ npx fuyu-plugin emit timers/v1.changed --data '{"timers":[],"at":0}'   # 自己�
 npx fuyu-plugin call clipboard/v1.history --json '{"limit":3}'         # 以插件的身份调服务
 ```
 
-- `trigger` 的场景都是浮屿真会发给插件的事件，数据照真的格式：Agent 会话变化（`agents/v1`），换前台应用、空闲、锁屏、睡眠、电量、网络、显示器（`system-context/v1`），计时、待办、播放、日历，消息通知和通知上的按钮（`messages/v1`），还有活动上的按钮（`ctx.activities.onPress`）。浮屿没有给插件的「剪贴板变了」和「岛展开收起」事件，所以也没有这两个场景：剪贴板内容用 `call clipboard/v1.history` 看；岛上页面是展开到它时才挂载的，用 [`preview`](#调界面) 调。
+- `trigger` 的场景都是浮屿真会发给插件的事件，数据照真的格式：Agent 会话变化（`agents/v1`），换前台应用、空闲、锁屏、睡眠、电量、网络、显示器（`system-context/v1`），计时、待办、播放、日历，新复制（`clipboard/v1` 的 `captured`），消息通知和通知上的按钮（`messages/v1`），还有活动上的按钮（`ctx.activities.onPress`）。浮屿没有给插件的「岛展开收起」事件，所以也没有这个场景；剪贴板内容用 `call clipboard/v1.history` 看；岛上页面是展开到它时才挂载的，用 [`preview`](#调界面) 调。
 - 事件只发给这个插件**宿主代码**里的监听：别的插件、浮屿自己的窗口都收不到，不会被假数据弄乱；插件窗口代码里的监听也收不到。插件没在听这个事件时，命令列出它在听什么，退出码 1。
 - `call` 和插件里 `ctx.services.get(…)` 再调方法一样：服务那头看到的调用方就是这个插件，实验接口照样要写进 `fuyu.experimental`。返回值以 JSON 打到标准输出，可以接 `jq`；失败时打出错误码，退出码 1。会改数据的方法（比如 `todos/v1.add`）是真的改。
 - 只对开发中的插件（`source: dev`）有效，市场装的、手动装的插件一律拒绝。浮屿登记着开发中的插件时才在 `127.0.0.1` 上开这个口子，端口和每次启动新生成的令牌写在 `plugins-v3/dev-logs/console.json`，只有你自己的账户读得到；没有开发中的插件了就关掉。
