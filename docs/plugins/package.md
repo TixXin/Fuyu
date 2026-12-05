@@ -122,7 +122,6 @@
 | 发布者、作者的签名公钥 | 市场的提交文件：要由市场核实，不能由包自己说了算 |
 | 作者签名、哪个版本被审过、下载地址和哈希 | 市场索引，由市场 CI 生成 |
 | 权限 | 没有：插件和浮屿同权 |
-| 什么时候启动 | 不用声明 |
 | 按系统带的可执行程序 | 暂不支持 |
 
 ## `.fuyu` 安装包
@@ -143,7 +142,7 @@ fuyu-signature.json   签名，可选，见下文
 ```
 
 - **不带 `node_modules`。** 依赖在构建时打进 `dist/`，浮屿不在用户电脑上跑 `npm install`。
-- **界面部分不打进 React。** 所有插件共用浮屿提供的一份：`fuyu-plugin build` 把对 `react`、`react/jsx-runtime` 的引用改写成浮屿提供的转接模块。名单和改写方式见[命令行](cli.md#build)。样式由打包器打进 JS。
+- **界面部分不打进 React。** 所有插件共用浮屿提供的一份：`fuyu-plugin build` 把对 `react`、`react/jsx-runtime`、`fuyu-plugin/ui` 的引用改写成浮屿提供的转接模块。名单和改写方式见[命令行](cli.md#build)。样式由打包器打进 JS。
 - **同样的文件永远打出逐字节相同的包**：文件按路径排序，时间戳固定，文本文件统一成 `\n` 换行。所以同一份源码在不同电脑上打出的包摘要相同。
 
 ### 包里不能有的
@@ -154,7 +153,7 @@ fuyu-signature.json   签名，可选，见下文
 |---|---|
 | `node_modules` | 任何一级目录叫这个名字都不行 |
 | Node 原生扩展 | `.node` 文件 |
-| 可执行程序和编译过的代码 | 按扩展名认 `.exe .dll .sys .scr .com .msi .so .dylib .bin .elf .app .appimage .deb .rpm .pkg .dmg .wasm .jar`；按文件头认 Windows、Linux、macOS 的可执行文件（PE、ELF、Mach-O）、WebAssembly、Java 的 class 和 jar |
+| 可执行程序和编译过的代码 | 按扩展名认 `.exe .dll .sys .scr .com .msi .so .dylib .bin .elf .app .appimage .deb .rpm .pkg .dmg .wasm .jar .class`；按文件头认 Windows、Linux、macOS 的可执行文件（PE、ELF、Mach-O）、WebAssembly、Java 的 class 和 jar |
 | 符号链接、设备文件这类非普通文件 | |
 | 不规矩的路径 | 绝对路径、盘符、`\`、`.`、`..`、空段、控制字符 |
 | 重名的文件 | 只差大小写或 Unicode 写法的两个路径算重名，免得在不区分大小写的系统上互相覆盖 |
