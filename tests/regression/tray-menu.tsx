@@ -70,7 +70,7 @@ function builtinList(off: ReadonlySet<string>) {
   return ["todos", "calendar", "music", "clipboard", "screenshot", "file-shelf", "translation", "agents"].map((id) => ({ id, kind: "builtin", enabled: !off.has(id), background: [], config: {} }));
 }
 
-const noop: TrayCardHandlers = { onAction: () => {}, onDnd: () => {}, onAutostart: () => {}, onPlayPause: () => {}, onNext: () => {}, onJoin: () => {} };
+const noop: TrayCardHandlers = { onAction: () => {}, onDnd: () => {}, onAutostart: () => {}, onPlayPause: () => {}, onNext: () => {}, onJoin: () => {}, onOpenPluginSettings: () => {} };
 const galleryData: TrayCardData = { state: fx.state, shortcuts: fx.shortcuts, off: new Set(), dnd: false, autostart: true, media: fx.media, meeting: fx.meeting, agents: fx.agents, now: fx.now };
 
 function Gallery() {
@@ -175,6 +175,12 @@ async function runChecks() {
     const agentPage = $$("button", card()).find((button) => button.getAttribute("aria-label")?.includes(english ? "Agents" : "AI 代理"))!;
     await act(async () => agentPage.click());
     check(actions().slice(-1)[0] === 'tray_menu_action:{"action":"open_page","arg":"agent"}', "打开 Agent 页带上页面参数");
+
+    localStorage.removeItem("fuyu-settings-focus");
+    await act(async () => $("[data-action='plugin-settings']", card())!.click());
+    const focus = JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}") as { section?: string };
+    check(actions().slice(-1)[0] === 'tray_menu_action:{"action":"open_settings","arg":null}' && focus.section === "pluginSettings", "页头的插件设置按钮打开设置并跳到插件设置页");
+    localStorage.removeItem("fuyu-settings-focus");
 
     await key($$("button", card())[0], "Escape");
     check(actions().slice(-1)[0]?.includes('"close"'), "Esc 调 tray_menu_action(\"close\")");

@@ -5,6 +5,7 @@ export type TrayMenuText = {
   updateLabel: (version: string) => string;
   separator: string;
   settings: string;
+  pluginSettings: string;
   island: string;
   islandOn: string;
   islandOff: string;
@@ -60,6 +61,7 @@ export const zhCN: TrayMenuText = {
   updateLabel: (version) => `有新版本 ${version}，点一下更新`,
   separator: "，",
   settings: "设置",
+  pluginSettings: "插件设置",
   island: "岛屿",
   islandOn: "显示中，点一下隐藏",
   islandOff: "已隐藏，点一下显示",
@@ -115,6 +117,7 @@ export const en: TrayMenuText = {
   updateLabel: (version) => `Version ${version} is out, click to update`,
   separator: ", ",
   settings: "Settings",
+  pluginSettings: "Plugin settings",
   island: "Island",
   islandOn: "Showing, click to hide",
   islandOff: "Hidden, click to show",

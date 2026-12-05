@@ -1,4 +1,4 @@
-import { Settings } from "lucide-react";
+import { Settings, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import type { TrayCardProps } from "./types";
 
@@ -39,6 +39,16 @@ export function TrayCardHeader({ data, handlers }: TrayCardProps) {
         </span>
       )}
       <span className="tray-card__spacer" />
+      <button
+        type="button"
+        className="tray-card__icon-button"
+        data-action="plugin-settings"
+        aria-label={text.pluginSettings}
+        title={text.pluginSettings}
+        onClick={handlers.onOpenPluginSettings}
+      >
+        <SlidersHorizontal size={16} aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="tray-card__icon-button"

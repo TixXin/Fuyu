@@ -1,0 +1,557 @@
+<body>
+  <div id="gallery">
+    <section class="gallery__stage settings-stage" data-stage="wide">
+      <h2 class="gallery__title">
+        宽窗口 / Wide
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="open">
+          <div class="plugin-hub">
+            <div class="plugin-hub__grid" data-view="detail">
+              <nav aria-label="已安装的插件" class="plugin-hub__list">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索插件" placeholder="搜索插件" type="search" value="">
+                </label>
+                <ul class="plugin-hub__items">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/weather" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                        <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          天气
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                      <span class="plugin-badge plugin-badge--setup" data-badge="setup">
+                        待设置
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@me/gadget" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        G
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          Gadget
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          已停用
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="bad" data-plugin="@someone/feeds" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        R
+                        <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          启动失败
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+                <p class="plugin-hub__group">
+                  没有设置项
+                </p>
+                <ul class="plugin-hub__items plugin-hub__items--muted" data-group="no-settings">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/pomodoro" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        番
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          番茄钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button aria-current="true" class="plugin-hub__item" data-dot="ok" data-plugin="@someone/clock" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        世
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          世界时钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+              <section aria-label="世界时钟" class="plugin-hub__detail" data-plugin="@someone/clock">
+                <button class="plugin-hub__back" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-chevron-left" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  返回插件列表
+                </button>
+                <header class="plugin-hub__head">
+                  <span aria-hidden="true" class="plugin-icon">
+                    世
+                    <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                  </span>
+                  <div class="plugin-hub__title">
+                    <h3>
+                      世界时钟
+                    </h3>
+                    <p title="v2.0.0 · 收起时显示另一个时区的时间">
+                      v2.0.0 · 收起时显示另一个时区的时间
+                    </p>
+                  </div>
+                  <span class="plugin-row__switch">
+                    <span class="settings-switch">
+                      <input aria-label="启用「世界时钟」" checked="" id="_id1_" role="switch" type="checkbox">
+                      <span aria-hidden="true" class="settings-switch__track"></span>
+                    </span>
+                  </span>
+                </header>
+                <div class="plugin-hub__body">
+                  <div class="plugin-detail__settings">
+                    <p class="plugin-callout plugin-detail__no-settings">
+                      这个插件没有可以改的设置。
+                    </p>
+                  </div>
+                </div>
+                <footer class="plugin-hub__foot">
+                  <button class="plugin-link plugin-hub__open" data-action="open-detail" type="button">
+                    在插件页打开详情
+                    <svg aria-hidden="true" class="lucide lucide-external-link" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage gallery__stage--narrow" data-stage="narrow">
+      <h2 class="gallery__title">
+        窄窗口 / Narrow
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="open">
+          <div class="plugin-hub">
+            <div class="plugin-hub__grid" data-view="detail">
+              <nav aria-label="已安装的插件" class="plugin-hub__list">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索插件" placeholder="搜索插件" type="search" value="">
+                </label>
+                <ul class="plugin-hub__items">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/weather" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                        <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          天气
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                      <span class="plugin-badge plugin-badge--setup" data-badge="setup">
+                        待设置
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@me/gadget" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        G
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          Gadget
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          已停用
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button aria-current="true" class="plugin-hub__item" data-dot="bad" data-plugin="@someone/feeds" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        R
+                        <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          启动失败
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+                <p class="plugin-hub__group">
+                  没有设置项
+                </p>
+                <ul class="plugin-hub__items plugin-hub__items--muted" data-group="no-settings">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/pomodoro" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        番
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          番茄钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@someone/clock" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        世
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          世界时钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+              <section aria-label="RSS feeds" class="plugin-hub__detail" data-plugin="@someone/feeds">
+                <button class="plugin-hub__back" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-chevron-left" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  返回插件列表
+                </button>
+                <header class="plugin-hub__head">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                    R
+                    <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+                  </span>
+                  <div class="plugin-hub__title">
+                    <h3>
+                      RSS feeds
+                    </h3>
+                  </div>
+                  <span class="plugin-row__switch">
+                    <span class="settings-switch">
+                      <input aria-label="启用「RSS feeds」" checked="" id="_id2_" role="switch" type="checkbox">
+                      <span aria-hidden="true" class="settings-switch__track"></span>
+                    </span>
+                  </span>
+                </header>
+                <div class="plugin-note plugin-note--bad plugin-note--full" data-note="failed">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      TypeError: Cannot read properties of undefined (reading 'items')
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
+                      重启
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
+                      查看日志
+                    </button>
+                  </span>
+                </div>
+                <div class="plugin-hub__body">
+                  <div class="plugin-detail__settings">
+                    <p class="plugin-callout" data-settings-off="true">
+                      插件运行时，这里才会显示它自己的设置（如果有的话）。
+                    </p>
+                  </div>
+                </div>
+                <footer class="plugin-hub__foot">
+                  <button class="plugin-link plugin-hub__open" data-action="open-detail" type="button">
+                    在插件页打开详情
+                    <svg aria-hidden="true" class="lucide lucide-external-link" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage" data-stage="safe">
+      <h2 class="gallery__title">
+        安全模式 / Safe mode
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="open">
+          <section class="plugin-banner plugin-banner--warn" data-banner="safe-mode">
+            <span aria-hidden="true" class="plugin-banner__icon">
+              <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="plugin-banner__title">
+              安全模式：你装的插件这次没有启动
+            </div>
+            <div class="plugin-banner__body">
+              插件连续 2 次没能正常跑满 1 分钟，浮屿这次先不启动你装的插件。安全模式下正常运行 1 分钟后，下次启动就恢复。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn" data-action="leave-safe-mode" type="button">
+                退出安全模式
+              </button>
+              <button class="plugin-btn plugin-btn--ghost" data-action="find-culprit" type="button">
+                找出是哪个插件
+              </button>
+            </div>
+          </section>
+          <div class="plugin-hub">
+            <div class="plugin-hub__grid" data-view="list">
+              <nav aria-label="已安装的插件" class="plugin-hub__list">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索插件" placeholder="搜索插件" type="search" value="">
+                </label>
+                <ul class="plugin-hub__items">
+                  <li>
+                    <button aria-current="true" class="plugin-hub__item" data-dot="off" data-plugin="@fuyu/weather" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim plugin-icon--img">
+                        <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          天气
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          安全模式下没启动
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@me/gadget" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        G
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          Gadget
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          已停用
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@someone/feeds" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        R
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          安全模式下没启动
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+                <p class="plugin-hub__group">
+                  没有设置项
+                </p>
+                <ul class="plugin-hub__items plugin-hub__items--muted" data-group="no-settings">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@fuyu/pomodoro" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        番
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          番茄钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          安全模式下没启动
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@someone/clock" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        世
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          世界时钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          安全模式下没启动
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+              <section aria-label="天气" class="plugin-hub__detail" data-plugin="@fuyu/weather">
+                <button class="plugin-hub__back" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-chevron-left" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  返回插件列表
+                </button>
+                <header class="plugin-hub__head">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--dim plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                  </span>
+                  <div class="plugin-hub__title">
+                    <h3>
+                      天气
+                    </h3>
+                    <p title="v1.2.0 · 在岛上看实时气温和逐小时预报">
+                      v1.2.0 · 在岛上看实时气温和逐小时预报
+                    </p>
+                  </div>
+                  <span class="plugin-row__switch">
+                    <span class="settings-switch">
+                      <input aria-label="启用「天气」" checked="" id="_id3_" role="switch" type="checkbox">
+                      <span aria-hidden="true" class="settings-switch__track"></span>
+                    </span>
+                  </span>
+                </header>
+                <p class="plugin-callout plugin-callout--warn" data-hub-safe="true">
+                  安全模式下你装的插件这次没有启动。插件自己的设置页是插件的代码，要等它启动才能打开；退出安全模式（上方横幅）后就能改。
+                </p>
+                <div class="plugin-hub__body plugin-hub__body--held">
+                  <div class="plugin-detail__settings">
+                    <section class="plugin-panel__schema-form" data-plugin-schema-form="@fuyu/weather">
+                      <div class="plugin-panel__subhead">
+                        <h4 class="plugin-panel__subheading">
+                          插件设置
+                        </h4>
+                        <button class="plugin-panel__btn" data-action="reset-plugin-config" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            恢复默认设置
+                          </span>
+                        </button>
+                      </div>
+                      <div class="plugin-panel__schema-list">
+                        <div class="plugin-panel__schema-row" data-schema-field="autoRefresh">
+                          <div class="plugin-panel__schema-copy">
+                            <label class="plugin-panel__schema-label" for="_id4_-autoRefresh">
+                              自动刷新
+                            </label>
+                          </div>
+                          <div class="plugin-panel__schema-control">
+                            <span class="settings-switch">
+                              <input checked="" id="_id4_-autoRefresh" role="switch" type="checkbox">
+                              <span aria-hidden="true" class="settings-switch__track"></span>
+                            </span>
+                          </div>
+                        </div>
+                        <div class="plugin-panel__schema-row" data-schema-field="unit">
+                          <div class="plugin-panel__schema-copy">
+                            <label class="plugin-panel__schema-label" for="_id4_-unit">
+                              单位
+                            </label>
+                          </div>
+                          <div class="plugin-panel__schema-control">
+                            <select class="plugin-panel__schema-select" id="_id4_-unit">
+                              <option value="celsius">
+                                celsius
+                              </option>
+                              <option value="fahrenheit">
+                                fahrenheit
+                              </option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                    <p class="plugin-callout" data-settings-off="true">
+                      插件运行时，这里才会显示它自己的设置（如果有的话）。
+                    </p>
+                  </div>
+                </div>
+                <footer class="plugin-hub__foot">
+                  <button class="plugin-link plugin-hub__open" data-action="open-detail" type="button">
+                    在插件页打开详情
+                    <svg aria-hidden="true" class="lucide lucide-external-link" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage" data-stage="empty">
+      <h2 class="gallery__title">
+        没装插件 / Empty
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="open">
+          <p class="plugin-callout" data-hub="empty">
+            还没有装插件，装了之后它们的设置都会集中在这里。
+            <button class="plugin-link" type="button">
+              浏览插件市场
+            </button>
+          </p>
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage" data-stage="hostOff">
+      <h2 class="gallery__title">
+        插件功能被关掉 / Plugins off
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="off">
+          <p class="plugin-callout" data-hub="off">
+            插件进程没在运行，暂时看不到插件的设置。
+            <button class="plugin-link" type="button">
+              去插件页
+            </button>
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
