@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Number;
+use serde_json::{Map, Number, Value};
+use std::collections::HashMap;
 
 use crate::sync::{clock, Hlc, Tombstone};
 
 pub(crate) const FILE_VERSION: u32 = 2;
 pub(crate) const MAX_SUBTASKS: usize = 50;
 pub(crate) const MAX_NOTE_CHARS: usize = 1000;
+
+pub(crate) type Unknown = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,6 +59,8 @@ pub struct TodoItem {
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 pub(crate) fn latest_started(todos: &[TodoItem]) -> Option<String> {
@@ -93,6 +98,8 @@ pub struct ScheduledTodo {
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +114,8 @@ pub struct TodoArchive {
     pub file_path: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +131,8 @@ pub struct TodosData {
     pub daily_note_updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tombstones: Vec<Tombstone>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +153,63 @@ pub struct TodosFile {
     pub migration: Option<Migration>,
     #[serde(flatten)]
     pub data: TodosData,
+}
+
+pub(crate) trait KeepsUnknown {
+    fn key(&self) -> &str;
+    fn unknown(&self) -> &Unknown;
+    fn unknown_mut(&mut self) -> &mut Unknown;
+    fn keep_nested(&mut self, _previous: &Self) {}
+}
+
+impl KeepsUnknown for TodoItem {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
+impl KeepsUnknown for ScheduledTodo {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
+impl KeepsUnknown for TodoArchive {
+    fn key(&self) -> &str {
+        &self.date
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+    fn keep_nested(&mut self, previous: &Self) {
+        keep_unknown(&previous.todos, &mut self.todos);
+    }
+}
+
+pub(crate) fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
+    let before: HashMap<&str, &T> = old.iter().map(|item| (item.key(), item)).collect();
+    for item in new {
+        let Some(previous) = before.get(item.key()).copied() else { continue };
+        for (key, value) in previous.unknown() {
+            item.unknown_mut().entry(key.clone()).or_insert_with(|| value.clone());
+        }
+        item.keep_nested(previous);
+    }
 }
 
 pub(crate) fn validate(data: &TodosData) -> Result<(), String> {

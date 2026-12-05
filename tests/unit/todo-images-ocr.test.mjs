@@ -6,6 +6,7 @@ import { MAX_TODO_NOTE_LENGTH } from "../../src/features/todos/normalize.ts";
 import {
   applyOcrToComposerDraft,
   buildSplitImageTasks,
+  droppedNoteImages,
   composerFallbackTitle,
   composerProjectPrefix,
   composeTodoNote,
@@ -176,4 +177,36 @@ test("removeNoteImageTag drops standalone image lines and keeps sibling text or 
   assert.equal(afterA, "第一行\n  - 重点 ![截图](</kept/b.png>) ![截图](</kept/c.png>)\n最后一行");
   const afterB = removeNoteImageTag(afterA, "/kept/b.png");
   assert.equal(afterB, "第一行\n  - 重点 ![截图](</kept/c.png>)\n最后一行");
+});
+
+test("droppedNoteImages finds kept files a todo, schedule or expired archive stopped pointing to, but never ones still referenced", () => {
+  const shot = (path) => `![截图](<${path}>)`;
+  const todos = [
+    { id: "a", note: `看日志 ${shot("/kept/a.png")}` },
+    { id: "b", note: shot("/kept/shared.png") },
+  ];
+  const scheduled = [{ id: "s", note: shot("/kept/s.png") }];
+  const archives = [
+    { date: "2026-11-02", todos: [{ note: shot("/kept/old.png") }], dailyNote: shot("/kept/old-day.png") },
+    { date: "2026-11-03", todos: [], dailyNote: shot("/kept/kept-day.png") },
+  ];
+  const before = { todos, scheduled, dailyNote: shot("/kept/shared.png"), archives };
+
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: todos.filter((todo) => todo.id !== "a") }), ["/kept/a.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: [todos[0], { id: "b", note: "换了文字" }] }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: [{ id: "a", note: shot("/kept/new.png") }, todos[1]] }), ["/kept/a.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, scheduled: [], todos: [...todos, { id: "s", note: shot("/kept/s.png") }] }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, dailyNote: "剪切了图片" }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [archives[1]] }), ["/kept/old.png", "/kept/old-day.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [{ ...archives[0], todos: [] }, archives[1]] }), ["/kept/old.png"]);
+  assert.deepEqual(droppedNoteImages(before, before), []);
+});
+
+test("droppedNoteImages keeps the pictures of an expiring archive that was saved as Markdown, which still points at them", () => {
+  const shot = (path) => `![截图](<${path}>)`;
+  const saved = { date: "2026-11-02", todos: [{ note: shot("/kept/exported.png") }], dailyNote: shot("/kept/exported-day.png"), savedToDisk: true };
+  const filed = { date: "2026-11-03", todos: [{ note: shot("/kept/filed.png") }], dailyNote: "", savedToDisk: false, filePath: "/notes/2026-11-03.md" };
+  const local = { date: "2026-11-04", todos: [{ note: shot("/kept/local.png") }], dailyNote: "", savedToDisk: false };
+  const before = { todos: [], scheduled: [], dailyNote: "", archives: [saved, filed, local] };
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [] }), ["/kept/local.png"]);
 });

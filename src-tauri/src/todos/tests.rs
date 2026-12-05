@@ -947,3 +947,82 @@ mod host_tests {
         assert!(super::super::model::validate(&data).is_err());
     }
 }
+
+mod unknown_field_tests {
+    use serde_json::{json, Value};
+    use std::fs;
+
+    use super::super::model::{TodosData, FILE_VERSION};
+    use super::super::service::{patched, TodosChange};
+    use super::super::stamps::{fill_missing, restamp};
+    use super::super::store::{load, save};
+    use super::temp_dir;
+    use crate::sync::Clock;
+
+    const NOTE: &str = "发票 ![截图](</kept/s.png>)";
+
+    fn written_by_a_newer_build() -> Value {
+        json!({
+            "date": "2026-11-09",
+            "todos": [{ "id": "t1", "title": "写周报", "completed": false, "createdAt": 1, "later": { "kind": "x" } }],
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2, "note": NOTE, "later": 1 }],
+            "archives": [{
+                "date": "2026-11-08",
+                "todos": [{ "id": "a1", "title": "旧", "completed": true, "createdAt": 0, "later": true }],
+                "dailyNote": "", "savedAt": 0, "savedToDisk": false, "later": "a"
+            }],
+            "dailyNote": "", "activeTodoId": null, "later": [1]
+        })
+    }
+
+    fn assert_kept(value: &Value) {
+        assert_eq!(value["todos"][0]["later"], json!({ "kind": "x" }), "{value}");
+        assert_eq!(value["scheduled"][0]["note"], NOTE, "{value}");
+        assert_eq!(value["scheduled"][0]["later"], 1, "{value}");
+        assert_eq!(value["archives"][0]["later"], "a", "{value}");
+        assert_eq!(value["archives"][0]["todos"][0]["later"], true, "{value}");
+    }
+
+    #[test]
+    fn fields_this_build_does_not_know_survive_loading_and_saving_todos_json() {
+        let dir = temp_dir("unknown-fields");
+        let path = dir.join("todos.json");
+        let mut file = written_by_a_newer_build();
+        file["version"] = json!(FILE_VERSION);
+        file["revision"] = json!(3);
+        fs::write(&path, file.to_string()).expect("write");
+        let loaded = load(&path).expect("load").expect("present");
+        save(&path, &loaded).expect("save");
+        let written: Value = serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+        assert_kept(&written);
+        assert_eq!(written["later"], json!([1]));
+    }
+
+    #[test]
+    fn island_saves_that_leave_out_unknown_fields_keep_them_and_their_stamps() {
+        let mut before: TodosData = serde_json::from_value(written_by_a_newer_build()).expect("data");
+        fill_missing(&mut before, "dev1");
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [{ "id": "t1", "title": "写周报", "completed": false, "createdAt": 1 }],
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2, "note": NOTE }],
+            "archives": [{ "date": "2026-11-08", "todos": [{ "id": "a1", "title": "旧", "completed": true, "createdAt": 0 }], "dailyNote": "", "savedAt": 0, "savedToDisk": false }]
+        }))
+        .expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_eq!(after, before);
+        assert_kept(&serde_json::to_value(&after).expect("encode"));
+    }
+
+    #[test]
+    fn old_files_without_scheduled_notes_or_unknown_fields_load_and_write_nothing_extra() {
+        let data: TodosData = serde_json::from_value(json!({
+            "date": "2026-11-09", "todos": [], "archives": [], "dailyNote": "", "activeTodoId": null,
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2 }]
+        }))
+        .expect("old data");
+        assert_eq!(data.scheduled[0].note, None);
+        let text = serde_json::to_string(&data).expect("encode");
+        assert_eq!(text, r#"{"date":"2026-11-09","todos":[],"scheduled":[{"id":"s1","title":"交报销","date":"2026-11-12","createdAt":2}],"archives":[],"dailyNote":"","activeTodoId":null}"#);
+    }
+}

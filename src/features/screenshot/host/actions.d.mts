@@ -35,6 +35,7 @@ export type ScreenshotActionSpec = {
   disabled?: boolean | (() => boolean);
   /** Keep the picture: before `run`, the island copies the screenshot out of the history (which deletes old ones) into a folder nothing cleans, and `path` is the copy. */
   keeps?: boolean;
+  /** Read the picture's text first: when the screenshot has none yet, the island runs the offline OCR and passes the result to `run` as `text`. */
   readsText?: boolean;
   run(context: {
     /** The PNG file. With `keeps`, a copy that stays after the screenshot history drops the original. */

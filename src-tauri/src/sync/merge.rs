@@ -1,3 +1,4 @@
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 use super::{
@@ -13,9 +14,18 @@ pub(crate) struct Rules<'a> {
     pub pinned: &'a dyn Fn(&str) -> bool,
 }
 
+fn fields(value: &Value) -> usize {
+    match value {
+        Value::Object(map) => map.len() + map.values().map(fields).sum::<usize>(),
+        Value::Array(items) => items.iter().map(fields).sum(),
+        _ => 0,
+    }
+}
+
 fn pick<'a>(local: Option<&'a Entry>, remote: Option<&'a Entry>, first: bool) -> Option<&'a Entry> {
     match (local, remote) {
         (Some(local), Some(remote)) if local.updated_at.ms == 0 && remote.updated_at.ms == 0 => Some(if first { remote } else { local }),
+        (Some(local), Some(remote)) if remote.updated_at == local.updated_at => Some(if fields(&remote.value) > fields(&local.value) { remote } else { local }),
         (Some(local), Some(remote)) => Some(if remote.updated_at > local.updated_at { remote } else { local }),
         (local, remote) => local.or(remote),
     }

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{
     calls::{self, todos_reason, CallError},
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
-    model::{ScheduledTodo, TodoArchive, TodoItem, TodosData, TodosFile},
+    model::{keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodosData, TodosFile},
     stamps,
     store::{self, LoadError},
 };
@@ -216,12 +216,15 @@ pub(crate) fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
     }
     if let Some(todos) = &change.todos {
         next.todos = todos.clone();
+        keep_unknown(&data.todos, &mut next.todos);
     }
     if let Some(scheduled) = &change.scheduled {
         next.scheduled = scheduled.clone();
+        keep_unknown(&data.scheduled, &mut next.scheduled);
     }
     if let Some(archives) = &change.archives {
         next.archives = archives.clone();
+        keep_unknown(&data.archives, &mut next.archives);
     }
     if let Some(note) = &change.daily_note {
         next.daily_note = note.clone();
