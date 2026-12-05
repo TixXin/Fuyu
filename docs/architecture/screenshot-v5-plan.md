@@ -1,6 +1,6 @@
-# 截图第五版：现状、缺口与计划（草案）
+# 截图第五版：现状、缺口与计划
 
-> 日期：2026-12-05。问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/windows/screenshot/`、`src/features/screenshot/`、`src-tauri/src/screenshot/`、`src-tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。本文是草案，下面「要你拍板」那几项定了再建任务。
+> 日期：2026-12-05。问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/windows/screenshot/`、`src/features/screenshot/`、`src-tauri/src/screenshot/`、`src-tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
 
 ## 结论
 
@@ -165,9 +165,11 @@ Rust：`screenshot/tests.rs` 27 个、模块内 24 个、`recording/tests.rs` 21
 
 5.2、5.3、5.4 互不依赖，5.1 拆完文件后可以分给三个会话并行。
 
-## 六、要你拍板
+## 六、已定（2026-12-05）
 
-1. **截图美化**：之前定「不做」，现在建议做（5.5）。做还是继续不做？
-2. **原位翻译**：建议只发识出的文字给翻译服务、在本机把译文画回去（不发图，隐私和现有截图问 AI 的同意流程不冲突）。还是允许能看图的模型直接整图翻译？
-3. **选区窗口复用**：会多常驻每块屏一个隐藏 WebView（内存换速度）。先量数据再定，还是直接做？
-4. **范围**：五个批次全做，还是先 5.0 + 5.1 + #1467，其余按反馈再排？
+用户定：五批全做，总任务 [C204](/docs/tasks/C/C204.md)（#1479），子任务 C204.1–C204.6 对应 5.0–5.5。
+
+1. **截图美化**：做，推翻第一版计划的「不做」。
+2. **原位翻译**：只把识出的文字发给快捷翻译服务，在本机把译文画回去，不发图。
+3. **选区窗口复用**：C204.2 先量耗时，按数据定。
+4. **范围**：五批全做。C204.2 先做；C204.3–C204.6 等它拆完文件后再开工，它们都会改工具栏、设置页和 `src/i18n/sections/screenshot.ts`，同时做的会话先对齐再改。
