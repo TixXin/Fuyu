@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
+import { remindersV1 } from "@fuyu/plugin-services";
+import { readIslandReminder } from "../../src/features/timer/reminderParams.ts";
+import {
+  completeIslandReminder,
+  dismissIslandReminder,
+  getIslandReminders,
+  pushIslandReminder,
+  snoozeIslandReminder,
+} from "../../src/features/timer/reminders.ts";
 import { normalizeTodoTime, parseLeadingTodoTime, withLeadingTodoTime } from "../../src/features/todos/leadingTime.ts";
 import { normalizeTodo } from "../../src/features/todos/normalize.ts";
-import { recurrencesLeftBehind } from "../../src/features/todos/recurrence.ts";
+import { nextOccurrenceDate, recurrencesLeftBehind } from "../../src/features/todos/recurrence.ts";
 import { readTags, withTags } from "../../src/features/todos/tags.ts";
-import { collectDueTimedTodoReminders, scheduledTodoTimeMs } from "../../src/features/todos/useTodoTimedReminders.ts";
+import {
+  collectDueTimedTodoReminders,
+  dispatchTimedTodoReminders,
+  scheduledTodoTimeMs,
+} from "../../src/features/todos/useTodoTimedReminders.ts";
 
 const todo = (overrides) => ({ id: "t", title: "晨会", completed: false, createdAt: 1, ...overrides });
 
@@ -81,4 +95,97 @@ test("changing or clearing the time moves or drops the reminder of the next occu
   const [plain] = recurrencesLeftBehind([withTags(moved, { time: undefined })], [], "2026-12-04");
   assert.equal(plain.title, "晨会");
   assert.deepEqual(remindersAt("2026-12-11", [{ id: "n", title: plain.title, completed: false }], 10, 15), []);
+});
+
+test("a plain non-recurring todo can set, change and clear a leading time with withTags", () => {
+  const base = todo({ priority: "medium" });
+  const timed = withTags(base, { time: "14:00" });
+  assert.deepEqual(timed, { ...base, title: "14:00 晨会" });
+  assert.equal("recurrence" in timed, false);
+  assert.equal(withTags(timed, { time: "16:30" }).title, "16:30 晨会");
+  assert.equal(withTags(timed, { time: undefined }).title, "晨会");
+});
+
+test("timed todo reminders carry an internal completion callback without exposing it on reminders/v1", async () => {
+  for (const entry of getIslandReminders()) dismissIslandReminder(entry.id);
+
+  assert.deepEqual(
+    readIslandReminder({ id: "ext:1", source: "ext", icon: "bell", title: "External", onComplete: () => {} }),
+    { id: "ext:1", source: "ext", icon: "bell", title: "External" },
+  );
+
+  const date = "2026-12-04";
+  const services = createWindowServices();
+  services.provide(
+    remindersV1,
+    {
+      push: (params) => {
+        const reminder = readIslandReminder(params);
+        if (!reminder) throw new Error("bad reminder");
+        pushIslandReminder(reminder);
+        return { shown: true };
+      },
+    },
+    { owner: "timer" },
+  );
+
+  let todos = [
+    todo({ id: "plain", title: "09:00 交报销单" }),
+    todo({ id: "daily", title: "09:00 晨会", recurrence: { kind: "daily" } }),
+  ];
+  const scheduled = [];
+  const completeTodo = (todoId) => {
+    const target = todos.find((item) => item.id === todoId);
+    if (!target || target.completed) return;
+    todos = todos.map((item) => (item.id === todoId ? { ...item, completed: true } : item));
+    if (target.recurrence) {
+      scheduled.push({
+        title: target.title,
+        date: nextOccurrenceDate(date, target.recurrence),
+        recurrence: target.recurrence,
+      });
+    }
+  };
+
+  const due = dispatchTimedTodoReminders({
+    services,
+    date,
+    todos,
+    nowMs: scheduledTodoTimeMs(date, 9, 0),
+    bootedAtMs: scheduledTodoTimeMs(date, 8, 0),
+    seen: new Set(),
+    onCompleteTodo: completeTodo,
+  });
+  assert.equal(due.length, 2);
+  assert.equal("onComplete" in due[0], false);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(getIslandReminders().length, 2);
+  assert.equal(typeof getIslandReminders()[0]?.onComplete, "function");
+
+  let snoozeSavedFn = null;
+  const origSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => {
+    snoozeSavedFn = fn;
+    return 1;
+  };
+  try {
+    snoozeIslandReminder(due[0].id);
+    assert.equal(getIslandReminders().length, 1);
+    snoozeSavedFn();
+    assert.equal(getIslandReminders().length, 2);
+    assert.equal(typeof getIslandReminders()[1]?.onComplete, "function");
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+  }
+
+  completeIslandReminder(due[0].id);
+  assert.equal(todos.find((item) => item.id === "plain")?.completed, true);
+  assert.deepEqual(scheduled, []);
+  assert.equal(getIslandReminders().length, 1);
+
+  completeIslandReminder(due[1].id);
+  assert.equal(todos.find((item) => item.id === "daily")?.completed, true);
+  assert.deepEqual(scheduled, [{ title: "09:00 晨会", date: "2026-12-05", recurrence: { kind: "daily" } }]);
+  assert.equal(getIslandReminders().length, 0);
 });

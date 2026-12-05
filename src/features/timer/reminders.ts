@@ -6,7 +6,7 @@ export type { IslandReminder, ReminderIcon } from "./reminderQueue.ts";
 
 let queue: ReminderQueue = [];
 const listeners = new Set<() => void>();
-const snoozes = new Map<string, number>();
+const snoozes = new Map<string, ReturnType<typeof setTimeout>>();
 
 function set(next: ReminderQueue) {
   if (next === queue) return;
@@ -17,8 +17,12 @@ function set(next: ReminderQueue) {
 function clearSnooze(id: string) {
   const timeout = snoozes.get(id);
   if (timeout === undefined) return;
-  window.clearTimeout(timeout);
+  clearTimeout(timeout);
   snoozes.delete(id);
+}
+
+export function getIslandReminders(): ReminderQueue {
+  return queue;
 }
 
 export function pushIslandReminder(reminder: IslandReminder) {
@@ -28,6 +32,14 @@ export function pushIslandReminder(reminder: IslandReminder) {
 
 export function replaceIslandReminders(source: string, reminders: readonly IslandReminder[]) {
   set(withSource(queue, source, reminders));
+}
+
+export function completeIslandReminder(id: string) {
+  const reminder = queue.find((entry) => entry.id === id);
+  if (!reminder?.onComplete) return;
+  clearSnooze(id);
+  set(withoutReminder(queue, id));
+  reminder.onComplete();
 }
 
 export function dismissIslandReminder(id: string) {
@@ -46,7 +58,7 @@ export function snoozeIslandReminder(id: string) {
     return;
   }
   clearSnooze(id);
-  snoozes.set(id, window.setTimeout(() => {
+  snoozes.set(id, setTimeout(() => {
     snoozes.delete(id);
     set(withReminder(queue, reminder));
   }, SNOOZE_MS));

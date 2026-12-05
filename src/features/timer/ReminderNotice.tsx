@@ -1,7 +1,7 @@
-import { AlarmClockPlus, X } from "lucide-react";
+import { AlarmClockPlus, Check, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { REMINDER_ICONS } from "./reminderIcons";
-import { dismissIslandReminder, snoozeIslandReminder } from "./reminders";
+import { completeIslandReminder, dismissIslandReminder, snoozeIslandReminder } from "./reminders";
 import type { ShownReminder } from "./useIslandReminder";
 import "../../components/notice/IslandNotice.css";
 
@@ -20,13 +20,18 @@ export function ReminderNotice({ reminder }: { reminder: ShownReminder }) {
 
 export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder }) {
   const t = useTranslation().timer.breaks;
-  const { id, snoozable } = reminder.current;
+  const { id, snoozable, onComplete } = reminder.current;
   const stop = (run: () => void) => (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
     run();
   };
   return (
     <span className="screenshot-notice__actions">
+      {onComplete ? (
+        <button className="screenshot-notice__action" type="button" aria-label={t.complete} title={t.complete} onClick={stop(() => completeIslandReminder(id))}>
+          <Check size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
+      ) : null}
       {snoozable !== false ? (
         <button className="screenshot-notice__action" type="button" aria-label={t.snooze} title={t.snooze} onClick={stop(() => snoozeIslandReminder(id))}>
           <AlarmClockPlus size={13} strokeWidth={2} aria-hidden="true" />
