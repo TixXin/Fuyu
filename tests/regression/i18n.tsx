@@ -27,7 +27,10 @@ if (!translation) {
   localStorage.setItem("fuyu-current-date", date);
   localStorage.setItem("fuyu-todos", JSON.stringify([{ id: "i18n-task", title: "保留用户任务 Привет", completed: false, createdAt: now.getTime() }]));
   localStorage.setItem("fuyu-daily-note", "用户的中文笔记");
-  localStorage.setItem("fuyu-archives", JSON.stringify([{ date: "2026-10-21", todos: [], dailyNote: "历史笔记", savedAt: now.getTime(), savedToDisk: false }]));
+  localStorage.setItem("fuyu-archives", JSON.stringify([
+    { date: "2026-10-21", todos: [], dailyNote: "历史笔记", savedAt: now.getTime(), savedToDisk: false },
+    { date: "2026-10-20", todos: [], dailyNote: "", savedAt: now.getTime(), savedToDisk: false },
+  ]));
   localStorage.setItem("fuyu-save-directory", "");
   localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 }
@@ -158,7 +161,8 @@ else {
     check(document.querySelector(".todo-island-row__title")?.textContent?.includes("保留用户任务 Привет"), "User task content stays as written");
     const archiveTab = [...document.querySelectorAll<HTMLButtonElement>(".todo-island__tab")].find((tab) => tab.textContent === "Archive");
     await act(async () => { archiveTab?.click(); await new Promise((resolve) => setTimeout(resolve, 40)); });
-    check(document.querySelector(".todo-island__archive-preview")?.textContent === "No tasks were written down", "Archive empty states follow the selected language");
+    const archivePreviews = [...document.querySelectorAll(".todo-island__archive-preview")].map((node) => node.textContent);
+    check(archivePreviews.join("|") === "历史笔记|No tasks were written down", "Archived user notes stay as written while empty states follow the selected language");
     check(document.querySelectorAll("[title]").length === 0, "No hover tooltips on the island");
     await click("button.island-message-button[aria-label^='Messages']");
     await waitForSelector(".feed-layout");

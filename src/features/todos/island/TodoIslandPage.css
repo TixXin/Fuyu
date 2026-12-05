@@ -336,6 +336,10 @@
   box-shadow: inset 0 0 0 1px rgba(var(--todo-ink), 0.09);
 }
 
+.todo-island__archive-day > svg {
+  flex: none;
+}
+
 .todo-island__archive-date {
   flex: none;
   width: 34px;
@@ -376,12 +380,45 @@
   white-space: nowrap;
 }
 
+.todo-island__archive-sub {
+  min-width: 0; display: flex; align-items: center; gap: 8px;
+}
+
 .todo-island__archive-progress {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.todo-island__archive-note {
+  min-width: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 11px;
+}
+
+.todo-island__archive-note > svg { flex: none; }
+
+.todo-island__archive-note > span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.todo-island__review-body {
+  min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px;
+  overflow-y: auto; scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+}
+
+.todo-island__review-body .todo-island__list { overflow-y: visible; }
+
+.todo-island__review-note {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+}
+
+.todo-island__review-note-body {
+  min-width: 0; padding: 9px 12px; color: var(--text-1); background: var(--todo-surface);
+  border: 1px solid var(--todo-line); border-radius: var(--todo-radius); corner-shape: var(--island-corner-shape, round);
+  font-size: 13.5px; font-weight: 500; line-height: 21px; white-space: pre-wrap;
+  overflow-wrap: anywhere; word-break: break-word; -webkit-user-select: text; user-select: text;
 }
 
 .todo-island__archive-bar {
