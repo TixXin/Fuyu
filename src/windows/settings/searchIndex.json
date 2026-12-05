@@ -3983,7 +3983,7 @@
         "title": "Save as",
         "description": "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG."
       },
-      "since": "next"
+      "since": "0.3.16-beta.5"
     },
     {
       "page": "screenshot",
