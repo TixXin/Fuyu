@@ -10,7 +10,7 @@ import {
   stripNoteImages,
 } from "../noteImages.ts";
 import type { TodoItem } from "../types";
-import { discardTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
+import { pruneOverflowTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
 import { TodoNoteImages } from "./TodoNoteImages";
 
 export function TodoSubtaskPanel({
@@ -43,37 +43,22 @@ export function TodoSubtaskPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!noteFocusedRef.current) {
-      setNoteDraft(cleanNote);
-    }
+    if (!noteFocusedRef.current) setNoteDraft(cleanNote);
   }, [cleanNote]);
 
   const upload = useTodoImageUpload({
     ocr: true,
     onImported: (items) => {
-      const currentImages = imagePathsRef.current;
-      const seen = new Set(currentImages);
-      const nextImages = [...currentImages];
-      for (const item of items) {
-        if (!seen.has(item.path)) {
-          seen.add(item.path);
-          nextImages.push(item.path);
-        }
-      }
+      const nextImages = [...new Set([...imagePathsRef.current, ...items.map((item) => item.path)])];
       const recognized = items
         .map((item) => extractOcrTodoFields(item.text))
         .map((entry) => entry.note || entry.title)
         .filter(Boolean)
         .join(" · ");
-      const currentText = noteDraftRef.current.trim();
-      const nextText = !currentText && recognized ? recognized : noteDraftRef.current;
-      if (nextText !== noteDraftRef.current) {
-        setNoteDraft(nextText);
-      }
+      const nextText = !noteDraftRef.current.trim() && recognized ? recognized : noteDraftRef.current;
+      if (nextText !== noteDraftRef.current) setNoteDraft(nextText);
       const composed = composeTodoNote(nextText, nextImages, text.imageLabel);
-      const keptSet = new Set(noteImagePaths(composed));
-      const overflow = items.map((item) => item.path).filter((path) => !keptSet.has(path));
-      if (overflow.length > 0) discardTodoImages(overflow);
+      pruneOverflowTodoImages(items.map((item) => item.path), composed);
       onUpdateTodoNote?.(todo.id, composed);
     },
   });

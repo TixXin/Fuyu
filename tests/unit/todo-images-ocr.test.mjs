@@ -75,30 +75,15 @@ test("applyOcrToComposerDraft preserves inline #project prefix, avoids overwriti
   assert.equal(fromEmpty.draft, "产品群 14:20 · 修复登录页验证码倒计时问题");
   assert.equal(fromEmpty.draftNote, "产品群 14:20 · 修复登录页验证码倒计时问题 · 今晚发测试包");
 
-  const withProject = applyOcrToComposerDraft({
-    draft: "#研发 ",
-    draftNote: "",
-    ocrText: "排查线上接口超时告警",
-    fallbackTitle: "图片待办 14:20",
-  });
+  const withProject = applyOcrToComposerDraft({ draft: "#研发 ", draftNote: "", ocrText: "排查线上接口超时告警", fallbackTitle: "图片待办 14:20" });
   assert.equal(withProject.draft, "#研发 排查线上接口超时告警");
   assert.equal(withProject.draftNote, "");
 
-  const withExistingTitle = applyOcrToComposerDraft({
-    draft: "跟进客户反馈",
-    draftNote: "",
-    ocrText: "报错提示：订单状态未同步",
-    fallbackTitle: "图片待办 14:20",
-  });
+  const withExistingTitle = applyOcrToComposerDraft({ draft: "跟进客户反馈", draftNote: "", ocrText: "报错提示：订单状态未同步", fallbackTitle: "图片待办 14:20" });
   assert.equal(withExistingTitle.draft, "跟进客户反馈");
   assert.equal(withExistingTitle.draftNote, "报错提示：订单状态未同步");
 
-  const noTextImage = applyOcrToComposerDraft({
-    draft: "",
-    draftNote: "",
-    ocrText: "",
-    fallbackTitle: "图片待办 10:02",
-  });
+  const noTextImage = applyOcrToComposerDraft({ draft: "", draftNote: "", ocrText: "", fallbackTitle: "图片待办 10:02" });
   assert.equal(noTextImage.draft, "图片待办 10:02");
   assert.equal(noTextImage.draftNote, "");
 });

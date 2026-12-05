@@ -151,43 +151,36 @@ export function useTodos({
     commitPlannedTodo(plan);
   }, [commitPlannedTodo, currentTodoDate, defaultProject, prefs.defaultPriority, prefs.inlineSyntax]);
 
+  const discardOrphans = (candidates: readonly string[]) => {
+    const orphans = unreferencedNoteImages(candidates, latestSourcesRef.current);
+    if (orphans.length > 0) discardTodoImages(orphans);
+  };
+
   const deleteTodo = useCallback((id: string) => {
     const current = latestSourcesRef.current;
     const target = current.todos.find((todo) => todo.id === id);
-    const nextTodos = current.todos.filter((todo) => todo.id !== id);
-    latestSourcesRef.current = { ...current, todos: nextTodos };
+    latestSourcesRef.current = { ...current, todos: current.todos.filter((todo) => todo.id !== id) };
     list.deleteTodo(id);
-    if (target?.note) {
-      const orphans = unreferencedNoteImages(noteImagePaths(target.note), latestSourcesRef.current);
-      if (orphans.length > 0) discardTodoImages(orphans);
-    }
+    if (target?.note) discardOrphans(noteImagePaths(target.note));
   }, [list]);
 
   const deleteScheduledTodo = useCallback((id: string) => {
     const current = latestSourcesRef.current;
     const target = current.scheduled.find((todo) => todo.id === id);
-    const nextScheduled = current.scheduled.filter((todo) => todo.id !== id);
-    latestSourcesRef.current = { ...current, scheduled: nextScheduled };
+    latestSourcesRef.current = { ...current, scheduled: current.scheduled.filter((todo) => todo.id !== id) };
     removeScheduledItem(id);
-    if (target?.note) {
-      const orphans = unreferencedNoteImages(noteImagePaths(target.note), latestSourcesRef.current);
-      if (orphans.length > 0) discardTodoImages(orphans);
-    }
+    if (target?.note) discardOrphans(noteImagePaths(target.note));
   }, [removeScheduledItem]);
 
   const updateTodoNote = useCallback((todoId: string, nextNote: string) => {
     const current = latestSourcesRef.current;
-    const target = current.todos.find((todo) => todo.id === todoId);
-    const oldPaths = noteImagePaths(target?.note);
+    const oldPaths = noteImagePaths(current.todos.find((todo) => todo.id === todoId)?.note);
     const nextTodos = current.todos.map((todo) => (todo.id === todoId ? applyTodoNoteUpdate(todo, nextNote) : todo));
     latestSourcesRef.current = { ...current, todos: nextTodos };
     list.updateNote(todoId, nextNote);
     if (oldPaths.length > 0) {
-      const updated = nextTodos.find((todo) => todo.id === todoId);
-      const nextSet = new Set(noteImagePaths(updated?.note));
-      const removed = oldPaths.filter((path) => !nextSet.has(path));
-      const orphans = unreferencedNoteImages(removed, latestSourcesRef.current);
-      if (orphans.length > 0) discardTodoImages(orphans);
+      const nextSet = new Set(noteImagePaths(nextTodos.find((todo) => todo.id === todoId)?.note));
+      discardOrphans(oldPaths.filter((path) => !nextSet.has(path)));
     }
   }, [list]);
 
@@ -197,13 +190,10 @@ export function useTodos({
   }, []);
 
   const removeDailyNoteImage = useCallback((targetPath: string) => {
-    const current = latestSourcesRef.current;
-    const nextDailyNote = removeNoteImageTag(current.dailyNote, targetPath);
-    const nextSources = { ...current, dailyNote: nextDailyNote };
-    latestSourcesRef.current = nextSources;
+    const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
+    latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-    const orphans = unreferencedNoteImages([targetPath], nextSources);
-    if (orphans.length > 0) discardTodoImages(orphans);
+    discardOrphans([targetPath]);
   }, []);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");

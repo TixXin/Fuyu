@@ -1,20 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { ImagePlus, Plus } from "lucide-react";
 import { RowMenu } from "../../../components/list/RowMenu";
 import { useTranslation } from "../../../i18n";
 import { TodoDatePicker } from "../TodoDatePicker";
-import {
-  ACCEPTED_TODO_IMAGE_TYPES,
-  applyOcrToComposerDraft,
-  buildSplitImageTasks,
-  composerFallbackTitle,
-  composeTodoNote,
-  defaultImageTodoTitle,
-  noteImagePaths,
-  rebuildOcrDraftNote,
-} from "../noteImages.ts";
+import { ACCEPTED_TODO_IMAGE_TYPES, buildSplitImageTasks } from "../noteImages.ts";
 import type { AddTodoOptions } from "../types";
-import { discardTodoImages, useTodoImageUpload, type UploadedTodoImage } from "../useTodoImageUpload";
+import { useTodoComposerImages } from "../useTodoImageUpload";
 import { TodoNoteImageStrip } from "./TodoNoteImages";
 import { INBOX } from "./TodoProjectFilter";
 
@@ -42,116 +33,46 @@ export function TodoIslandComposer({
   const t = useTranslation();
   const text = t.todoIsland;
   const later = draftDate !== null && draftDate > currentDate;
-  const [draftImages, setDraftImages] = useState<UploadedTodoImage[]>([]);
-  const [draftNote, setDraftNote] = useState("");
-  const draftImagesRef = useRef<UploadedTodoImage[]>([]);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const draftNoteRef = useRef(draftNote);
-  draftNoteRef.current = draftNote;
   const textInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    return () => {
-      if (draftImagesRef.current.length > 0) {
-        const abandoned = draftImagesRef.current.map((item) => item.path);
-        draftImagesRef.current = [];
-        discardTodoImages(abandoned);
-      }
-    };
-  }, []);
-
-  const upload = useTodoImageUpload({
-    ocr: true,
-    onImported: (items) => {
-      let nextDraft = draftRef.current;
-      let nextNote = draftNoteRef.current;
-      for (const item of items) {
-        const merged = applyOcrToComposerDraft({
-          draft: nextDraft,
-          draftNote: nextNote,
-          ocrText: item.text,
-          fallbackTitle: defaultImageTodoTitle(text.imageTaskFallback, new Date(item.lastModified)),
-        });
-        nextDraft = merged.draft;
-        nextNote = merged.draftNote;
-      }
-      const seen = new Set(draftImagesRef.current.map((entry) => entry.path));
-      const fresh = items.filter((entry) => !seen.has(entry.path));
-      const nextImages = [...draftImagesRef.current, ...fresh];
-      draftImagesRef.current = nextImages;
-      setDraftImages(nextImages);
-      setDraftNote(nextNote);
-      if (nextDraft !== draftRef.current) {
-        onDraftChange(nextDraft);
-      }
-      textInputRef.current?.focus();
-    },
+  const composer = useTodoComposerImages({
+    draft,
+    fallbackPrefix: text.imageTaskFallback,
+    onDraftChange,
+    onAfterImport: () => textInputRef.current?.focus(),
   });
-
-  const removeImage = (path: string) => {
-    const next = draftImagesRef.current.filter((item) => item.path !== path);
-    draftImagesRef.current = next;
-    setDraftImages(next);
-    setDraftNote(rebuildOcrDraftNote(draftRef.current, next));
-    discardTodoImages([path]);
-  };
+  const { upload } = composer;
 
   const submit = () => {
     if (upload.reading) return;
     const projectArg = target === INBOX ? undefined : target;
-    const currentImages = draftImagesRef.current;
-    if (currentImages.length === 0 && !draftNote.trim()) {
+    if (!composer.hasPayload()) {
       if (projectArg === undefined) onAddTodo();
       else onAddTodo(projectArg);
       return;
     }
-    const paths = currentImages.map((item) => item.path);
-    const note = composeTodoNote(draftNote, paths, text.imageLabel);
-    const fallbackTitle = composerFallbackTitle(draft, currentImages[0], text.imageTaskFallback);
-    const effectiveTitle = (fallbackTitle ?? draft).trim();
-    if (!effectiveTitle) return;
-    draftImagesRef.current = [];
-    const keptSet = new Set(noteImagePaths(note));
-    const overflow = paths.filter((path) => !keptSet.has(path));
-    if (overflow.length > 0) discardTodoImages(overflow);
+    const submission = composer.consumeSubmission(text.imageLabel);
+    if (!submission) return;
     onAddTodo(projectArg, {
-      ...(fallbackTitle ? { title: fallbackTitle } : {}),
-      ...(note ? { note } : {}),
+      ...(submission.fallbackTitle ? { title: submission.fallbackTitle } : {}),
+      ...(submission.note ? { note: submission.note } : {}),
       date: draftDate,
     });
-    if (fallbackTitle) onDraftChange("");
-    setDraftImages([]);
-    setDraftNote("");
+    if (submission.fallbackTitle) onDraftChange("");
   };
 
   const splitIntoTasks = () => {
-    const currentImages = draftImagesRef.current;
-    if (currentImages.length < 2 || upload.reading) return;
+    const currentImages = composer.takeImagesForSplit();
+    if (!currentImages) return;
     const projectArg = target === INBOX ? undefined : target;
-    const scheduledDate = draftDate;
-    const tasks = buildSplitImageTasks(
-      draft,
-      currentImages,
-      { fallbackPrefix: text.imageTaskFallback, imageLabel: text.imageLabel },
-      Date.now(),
-    );
-    draftImagesRef.current = [];
+    const tasks = buildSplitImageTasks(draft, currentImages, { fallbackPrefix: text.imageTaskFallback, imageLabel: text.imageLabel }, Date.now());
     for (const task of tasks) {
-      onAddTodo(projectArg, {
-        title: task.title,
-        note: task.note,
-        date: scheduledDate,
-        createdAt: task.createdAt,
-      });
+      onAddTodo(projectArg, { title: task.title, note: task.note, date: draftDate, createdAt: task.createdAt });
     }
-    setDraftImages([]);
-    setDraftNote("");
     onDraftChange("");
   };
 
-  const hasMediaBar = draftImages.length > 0 || upload.reading || Boolean(upload.error);
+  const hasMediaBar = composer.draftImages.length > 0 || upload.reading || Boolean(upload.error);
   const composerClass = upload.dragOver
     ? "island-list-search todo-island__composer todo-island__composer--drop"
     : "island-list-search todo-island__composer";
@@ -211,10 +132,10 @@ export function TodoIslandComposer({
       {hasMediaBar && (
         <div className="todo-island__composer-media">
           <TodoNoteImageStrip
-            paths={draftImages.map((item) => item.path)}
+            paths={composer.draftImages.map((item) => item.path)}
             reading={upload.reading}
             error={upload.error}
-            onRemove={removeImage}
+            onRemove={composer.removeImage}
             onSplit={splitIntoTasks}
           />
         </div>

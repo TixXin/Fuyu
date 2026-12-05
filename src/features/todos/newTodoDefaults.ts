@@ -5,29 +5,18 @@ import type { TodoPriority, TodoProject, TodoRecurrence } from "./types.ts";
 
 const INBOX = "";
 
+type PlannedBase = {
+  title: string;
+  project?: string;
+  note?: string;
+  createdAt?: number;
+  clearDraftTodo: true;
+  clearDraftDate: true;
+};
+
 export type PlannedTodoAddition =
-  | {
-      kind: "schedule";
-      title: string;
-      date: string;
-      project?: string;
-      tags?: TodoTags;
-      note?: string;
-      createdAt?: number;
-      clearDraftTodo: true;
-      clearDraftDate: true;
-    }
-  | {
-      kind: "today";
-      title: string;
-      project?: string;
-      priority?: TodoPriority;
-      recurrence?: TodoRecurrence;
-      note?: string;
-      createdAt?: number;
-      clearDraftTodo: true;
-      clearDraftDate: true;
-    };
+  | (PlannedBase & { kind: "schedule"; date: string; tags?: TodoTags })
+  | (PlannedBase & { kind: "today"; priority?: TodoPriority; recurrence?: TodoRecurrence });
 
 export function defaultProjectName(projectId: string, projects: readonly TodoProject[]): string | undefined {
   if (!projectId) return undefined;
@@ -53,16 +42,7 @@ export function hasNoteContent(note: string, template: string): boolean {
   return text !== "" && text !== template.trim();
 }
 
-export function planNewTodoAddition({
-  rawTitle,
-  defaultProject,
-  targetDateInput,
-  currentTodoDate,
-  inlineSyntax,
-  defaultPriority,
-  note,
-  createdAt,
-}: {
+export function planNewTodoAddition(input: {
   rawTitle: string;
   defaultProject?: string;
   targetDateInput: string | null | undefined;
@@ -72,37 +52,30 @@ export function planNewTodoAddition({
   note?: string;
   createdAt?: number;
 }): PlannedTodoAddition | null {
-  const parsed = parseTodoInlineSyntax(rawTitle, currentTodoDate, inlineSyntax);
+  const parsed = parseTodoInlineSyntax(input.rawTitle, input.currentTodoDate, input.inlineSyntax);
   if (!parsed.title) return null;
-  const project = parsed.project ?? defaultProject;
-  const targetDate = parsed.date ?? targetDateInput ?? null;
-  const priority = newTodoPriority(parsed.priority, defaultPriority);
-  const cleanNote = note?.trim() || undefined;
-  if (targetDate && targetDate > currentTodoDate) {
+  const project = parsed.project ?? input.defaultProject;
+  const targetDate = parsed.date ?? input.targetDateInput ?? null;
+  const priority = newTodoPriority(parsed.priority, input.defaultPriority);
+  const cleanNote = input.note?.trim() || undefined;
+  const base: PlannedBase = {
+    title: parsed.title,
+    ...(project ? { project } : {}),
+    ...(cleanNote ? { note: cleanNote } : {}),
+    ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
+    clearDraftTodo: true,
+    clearDraftDate: true,
+  };
+  if (targetDate && targetDate > input.currentTodoDate) {
     const tags: TodoTags | undefined = priority || parsed.recurrence
       ? { ...(priority ? { priority } : {}), ...(parsed.recurrence ? { recurrence: parsed.recurrence } : {}) }
       : undefined;
-    return {
-      kind: "schedule",
-      title: parsed.title,
-      date: targetDate,
-      ...(project ? { project } : {}),
-      ...(tags ? { tags } : {}),
-      ...(cleanNote ? { note: cleanNote } : {}),
-      ...(createdAt !== undefined ? { createdAt } : {}),
-      clearDraftTodo: true,
-      clearDraftDate: true,
-    };
+    return { kind: "schedule", date: targetDate, ...base, ...(tags ? { tags } : {}) };
   }
   return {
     kind: "today",
-    title: parsed.title,
-    ...(project ? { project } : {}),
+    ...base,
     ...(priority ? { priority } : {}),
     ...(parsed.recurrence ? { recurrence: parsed.recurrence } : {}),
-    ...(cleanNote ? { note: cleanNote } : {}),
-    ...(createdAt !== undefined ? { createdAt } : {}),
-    clearDraftTodo: true,
-    clearDraftDate: true,
   };
 }

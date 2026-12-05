@@ -125,87 +125,42 @@ enum PasteFileOutcome {
     Rejected(crate::screenshot::kept::ImportError),
 }
 
-fn rgba_dimensions_fit(width: u32, height: u32) -> bool {
-    width > 0
-        && height > 0
-        && u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4) <= crate::screenshot::kept::MAX_RGBA_BYTES
-}
-
 fn read_paste_image_file(path: &Path) -> PasteFileOutcome {
-    use crate::screenshot::kept::{ImportError, MAX_IMPORT_BYTES};
-    use image::{ImageFormat, ImageReader};
-
-    let meta = match std::fs::metadata(path) {
-        Ok(meta) => meta,
-        Err(_) => return PasteFileOutcome::Unreadable,
-    };
+    use crate::screenshot::kept::{decode_checked, ImportError, MAX_IMPORT_BYTES};
+    let Ok(meta) = std::fs::metadata(path) else { return PasteFileOutcome::Unreadable };
     if !meta.is_file() {
         return PasteFileOutcome::NotRegularFile;
     }
-    let byte_len = meta.len();
-    if byte_len == 0 || byte_len > MAX_IMPORT_BYTES as u64 {
+    if meta.len() == 0 || meta.len() > MAX_IMPORT_BYTES as u64 {
         return PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge);
     }
-    let probe = match std::fs::File::open(path) {
-        Ok(file) => match ImageReader::new(std::io::BufReader::new(file)).with_guessed_format() {
-            Ok(probe) => probe,
-            Err(_) => return PasteFileOutcome::Rejected(ImportError::Corrupt),
-        },
-        Err(_) => return PasteFileOutcome::Unreadable,
-    };
-    if !matches!(
-        probe.format(),
-        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif | ImageFormat::Bmp)
-    ) {
-        return PasteFileOutcome::Rejected(ImportError::UnsupportedFormat);
+    if std::fs::File::open(path).is_err() {
+        return PasteFileOutcome::Unreadable;
     }
-    let (width, height) = match probe.into_dimensions() {
-        Ok(dims) => dims,
-        Err(_) => return PasteFileOutcome::Rejected(ImportError::Corrupt),
-    };
-    if !rgba_dimensions_fit(width, height) {
-        return PasteFileOutcome::Rejected(ImportError::Corrupt);
+    match decode_checked(|| std::fs::File::open(path).map(std::io::BufReader::new)) {
+        Ok((width, height, rgba)) => PasteFileOutcome::Decoded(width, height, rgba),
+        Err(error) => PasteFileOutcome::Rejected(error),
     }
-    let decoded = match std::fs::File::open(path)
-        .and_then(|file| ImageReader::new(std::io::BufReader::new(file)).with_guessed_format())
-        .map_err(|_| ImportError::Corrupt)
-        .and_then(|reader| reader.decode().map_err(|_| ImportError::Corrupt))
-    {
-        Ok(image) => image.into_rgba8(),
-        Err(error) => return PasteFileOutcome::Rejected(error),
-    };
-    let (decoded_width, decoded_height) = decoded.dimensions();
-    if !rgba_dimensions_fit(decoded_width, decoded_height) {
-        return PasteFileOutcome::Rejected(ImportError::Corrupt);
-    }
-    PasteFileOutcome::Decoded(decoded_width, decoded_height, decoded.into_raw())
 }
 
 fn decode_clipboard_raw(
     raw: ImageData<'static>,
     name: Option<String>,
 ) -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
-    use crate::screenshot::kept::ImportError;
     let (Ok(width), Ok(height)) = (u32::try_from(raw.width), u32::try_from(raw.height)) else {
-        return Err(ImportError::Corrupt);
+        return Err(crate::screenshot::kept::ImportError::Corrupt);
     };
-    if !rgba_dimensions_fit(width, height) {
-        return Err(ImportError::Corrupt);
-    }
-    Ok(Some((width, height, raw.bytes.into_owned(), name)))
+    crate::screenshot::kept::rgba_fits(width, height)
+        .then(|| Some((width, height, raw.bytes.into_owned(), name)))
+        .ok_or(crate::screenshot::kept::ImportError::Corrupt)
 }
 
 pub(crate) fn read_image_for_paste() -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
-    let Ok(mut clipboard) = Clipboard::new() else {
-        return Ok(None);
-    };
+    let Ok(mut clipboard) = Clipboard::new() else { return Ok(None) };
     if let Ok(paths) = clipboard.get().file_list() {
         if !paths.is_empty() {
-            let [single] = paths.as_slice() else {
-                return Ok(None);
-            };
-            let display = single.display().to_string();
-            if !super::file_image::is_image_file(&display) {
+            let [single] = paths.as_slice() else { return Ok(None) };
+            if !super::file_image::is_image_file(&single.display().to_string()) {
                 return Ok(None);
             }
             let name = single.file_name().map(|item| item.to_string_lossy().into_owned());
@@ -213,17 +168,11 @@ pub(crate) fn read_image_for_paste() -> Result<Option<(u32, u32, Vec<u8>, Option
                 PasteFileOutcome::Decoded(width, height, rgba) => Ok(Some((width, height, rgba, name))),
                 PasteFileOutcome::NotRegularFile => Ok(None),
                 PasteFileOutcome::Rejected(error) => Err(error),
-                PasteFileOutcome::Unreadable => match clipboard_image(&mut clipboard) {
-                    Some(raw) => decode_clipboard_raw(raw, name),
-                    None => Ok(None),
-                },
+                PasteFileOutcome::Unreadable => clipboard_image(&mut clipboard).map_or(Ok(None), |raw| decode_clipboard_raw(raw, name)),
             };
         }
     }
-    match clipboard_image(&mut clipboard) {
-        Some(raw) => decode_clipboard_raw(raw, None),
-        None => Ok(None),
-    }
+    clipboard_image(&mut clipboard).map_or(Ok(None), |raw| decode_clipboard_raw(raw, None))
 }
 
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
@@ -336,40 +285,25 @@ mod tests {
 
         let valid = dir.join("small.png");
         image::RgbaImage::from_pixel(4, 3, image::Rgba([12, 34, 56, 255])).save(&valid).expect("write valid png");
-        match read_paste_image_file(&valid) {
-            PasteFileOutcome::Decoded(width, height, rgba) => {
-                assert_eq!((width, height), (4, 3));
-                assert_eq!(rgba.len(), 4 * 3 * 4);
-            }
-            other => panic!("expected decoded small png, got {other:?}"),
-        }
+        assert_eq!(read_paste_image_file(&valid), PasteFileOutcome::Decoded(4, 3, [12u8, 34, 56, 255].repeat(12)));
 
-        let too_large_bytes = dir.join("over_25mb.png");
-        std::fs::copy(&valid, &too_large_bytes).expect("copy valid png");
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&too_large_bytes)
-            .expect("open over_25mb")
-            .set_len(MAX_IMPORT_BYTES as u64 + 1)
-            .expect("extend over 25mb");
-        assert!(super::super::file_image::pixels(&[too_large_bytes.display().to_string()]).is_some());
-        assert_eq!(
-            read_paste_image_file(&too_large_bytes),
-            PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge)
-        );
+        let too_large = dir.join("over_25mb.png");
+        std::fs::copy(&valid, &too_large).expect("copy valid png");
+        std::fs::OpenOptions::new().write(true).open(&too_large).expect("open").set_len(MAX_IMPORT_BYTES as u64 + 1).expect("extend");
+        assert!(super::super::file_image::pixels(&[too_large.display().to_string()]).is_some());
+        assert_eq!(read_paste_image_file(&too_large), PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge));
 
         let fake_png = dir.join("disguised.png");
         std::fs::write(&fake_png, b"not an image at all").expect("write text");
         assert_eq!(read_paste_image_file(&fake_png), PasteFileOutcome::Rejected(ImportError::UnsupportedFormat));
 
-        let mut header_bomb = Vec::new();
-        header_bomb.extend_from_slice(b"\x89PNG\r\n\x1a\n");
-        header_bomb.extend_from_slice(&13u32.to_be_bytes());
-        header_bomb.extend_from_slice(b"IHDR");
-        header_bomb.extend_from_slice(&20_000u32.to_be_bytes());
-        header_bomb.extend_from_slice(&20_000u32.to_be_bytes());
-        header_bomb.extend_from_slice(&[8, 6, 0, 0, 0]);
-        header_bomb.extend_from_slice(&0u32.to_be_bytes());
+        let header_bomb = [
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".as_slice(),
+            &20_000u32.to_be_bytes(),
+            &20_000u32.to_be_bytes(),
+            &[8, 6, 0, 0, 0, 0, 0, 0, 0],
+        ]
+        .concat();
         let oversized_dims = dir.join("huge_dimensions.png");
         std::fs::write(&oversized_dims, &header_bomb).expect("write png header");
         assert_eq!(read_paste_image_file(&oversized_dims), PasteFileOutcome::Rejected(ImportError::Corrupt));

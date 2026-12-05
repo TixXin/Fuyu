@@ -21,6 +21,16 @@ import { getLocalDateString } from "../../src/utils/date";
 
 type CheckFn = (condition: unknown, label: string) => void;
 
+const STORAGE_KEYS = [
+  TODO_DATE_STORAGE_KEY,
+  TODOS_STORAGE_KEY,
+  SCHEDULED_TODOS_STORAGE_KEY,
+  TODO_ARCHIVE_STORAGE_KEY,
+  DAILY_NOTE_STORAGE_KEY,
+  ACTIVE_TODO_STORAGE_KEY,
+  TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
+];
+
 const wait = (ms: number) =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,6 +51,22 @@ const setTextareaValue = (textarea: HTMLTextAreaElement, value: string) =>
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+const pickFiles = (picker: HTMLInputElement, files: File[]) =>
+  act(async () => {
+    Object.defineProperty(picker, "files", { value: files, configurable: true });
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+const pasteInto = (target: HTMLElement, files: File[] = []) =>
+  act(async () => {
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { items: [], files, getData: () => "" } });
+    target.dispatchEvent(pasteEvent);
+  });
+
+const pngFile = (name: string, lastModified: number) =>
+  new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png", lastModified });
+
 const TodosWidgetView = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1")
   .items()
   .find((item) => item.id === "todos")!.component;
@@ -58,24 +84,15 @@ export async function runTodoIslandImageChecks({
 }) {
   const todayDate = getLocalDateString();
   const futureDate = addDays(todayDate, 3);
+  for (const key of STORAGE_KEYS) window.localStorage.removeItem(key);
   window.localStorage.setItem(TODO_DATE_STORAGE_KEY, todayDate);
   window.localStorage.setItem(
     TODOS_STORAGE_KEY,
-    JSON.stringify([
-      {
-        id: "img1",
-        title: "跟进群截图",
-        completed: false,
-        createdAt: 1000,
-        note: `先看日志 ![截图](<${keptPath}>) ![截图](</kept/second.png>)`,
-      },
-    ]),
+    JSON.stringify([{ id: "img1", title: "跟进群截图", completed: false, createdAt: 1000, note: `先看日志 ![截图](<${keptPath}>) ![截图](</kept/second.png>)` }]),
   );
   window.localStorage.setItem(SCHEDULED_TODOS_STORAGE_KEY, "[]");
   window.localStorage.setItem(TODO_ARCHIVE_STORAGE_KEY, "[]");
   window.localStorage.setItem(DAILY_NOTE_STORAGE_KEY, "");
-  window.localStorage.removeItem(ACTIVE_TODO_STORAGE_KEY);
-  window.localStorage.removeItem(TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY);
 
   let latestTodos: TodoItem[] = [];
   let latestScheduled: ScheduledTodo[] = [];
@@ -144,11 +161,7 @@ export async function runTodoIslandImageChecks({
     });
     check(latestDraftDate === futureDate, "添加前已选中未来日期");
 
-    const fakePng = new File([new Uint8Array([137, 80, 78, 71])], "group-chat.png", { type: "image/png", lastModified: 1700000000000 });
-    await act(async () => {
-      Object.defineProperty(filePicker, "files", { value: [fakePng], configurable: true });
-      filePicker.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickFiles(filePicker, [pngFile("group-chat.png", 1700000000000)]);
     await settle(() => liveInput.value.includes("核对四季度预算表"));
     check(
       liveInput.value === "王经理 10:02 · 核对四季度预算表" && Boolean(host.querySelector(".todo-island__composer-media img")),
@@ -167,28 +180,19 @@ export async function runTodoIslandImageChecks({
     );
 
     const beforeSplitNow = Date.now();
-    const oldShotA = new File([new Uint8Array([137, 80, 78, 71])], "old-a.png", { type: "image/png", lastModified: 1680000000000 });
-    const oldShotB = new File([new Uint8Array([137, 80, 78, 71])], "old-b.png", { type: "image/png", lastModified: 1680000060000 });
     await act(async () => {
       pickFutureDate?.(todayDate);
-      Object.defineProperty(filePicker, "files", { value: [oldShotB, oldShotA], configurable: true });
-      filePicker.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    await pickFiles(filePicker, [pngFile("old-b.png", 1680000060000), pngFile("old-a.png", 1680000000000)]);
     await settle(() => Boolean(host.querySelector(".todo-note-images__split")));
     await click(host.querySelector<HTMLElement>(".todo-note-images__split"));
     const splitCreated = latestTodos.filter((item) => item.id !== "img1");
     check(
-      splitCreated.length === 2 &&
-        splitCreated.every((item) => item.createdAt >= beforeSplitNow) &&
-        latestDraftDate === null,
+      splitCreated.length === 2 && splitCreated.every((item) => item.createdAt >= beforeSplitNow) && latestDraftDate === null,
       "多张旧截图拆分为待办时 createdAt 使用当前时间而非旧文件修改时间，并重置草稿日期",
     );
 
-    await act(async () => {
-      const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(pasteEvent, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
-      liveInput.dispatchEvent(pasteEvent);
-    });
+    await pasteInto(liveInput);
     await settle(() => liveInput.value === "客户反馈：导出按钮灰置");
     check(
       liveInput.value === "客户反馈：导出按钮灰置" && pasteCalls[pasteCalls.length - 1]?.ocr === true,
@@ -201,11 +205,7 @@ export async function runTodoIslandImageChecks({
 
     await click(host.querySelectorAll<HTMLElement>(".todo-island__tab")[1]);
     const dailyTextarea = host.querySelector<HTMLTextAreaElement>(".todo-island__note")!;
-    await act(async () => {
-      const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(pasteEvent, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
-      dailyTextarea.dispatchEvent(pasteEvent);
-    });
+    await pasteInto(dailyTextarea);
     await settle(() => dailyTextarea.value.includes("/kept/pasted_2.png"));
     const savedDailyMarkdown = dailyTextarea.value;
     await setTextareaValue(dailyTextarea, "先剪切挪位置");
@@ -229,25 +229,12 @@ export async function runTodoIslandImageChecks({
     const widgetHost = host.querySelector<HTMLElement>(".live-widget-host")!;
     await click(widgetHost.querySelector<HTMLElement>(".todo-widget__add"));
     const widgetInput = widgetHost.querySelector<HTMLInputElement>(".todo-widget__input")!;
-    const badSvg = new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" });
-    await act(async () => {
-      const pasteBad = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(pasteBad, "clipboardData", { value: { items: [], files: [badSvg], getData: () => "" } });
-      widgetInput.dispatchEvent(pasteBad);
-    });
-    check(
-      Boolean(widgetHost.querySelector('[role="alert"]')?.textContent?.includes("PNG")),
-      "桌面挂件粘贴不支持的图片格式时显示错误提示",
-    );
-    await act(async () => {
-      const pasteOk = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(pasteOk, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
-      widgetInput.dispatchEvent(pasteOk);
-    });
+    await pasteInto(widgetInput, [new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" })]);
+    check(Boolean(widgetHost.querySelector('[role="alert"]')?.textContent?.includes("PNG")), "桌面挂件粘贴不支持的图片格式时显示错误提示");
+    await pasteInto(widgetInput);
     await settle(() => widgetInput.value === "客户反馈：导出按钮灰置");
     check(
-      Boolean(widgetHost.querySelector(".todo-widget__media")) &&
-        Boolean(widgetHost.querySelector(".todo-widget__media")?.textContent?.includes("含图片")),
+      Boolean(widgetHost.querySelector(".todo-widget__media")?.textContent?.includes("含图片")),
       "桌面挂件粘贴图片后显示已附图片状态与数量反馈",
     );
     const todosBeforeWidgetSubmit = latestTodos.length;
@@ -260,11 +247,7 @@ export async function runTodoIslandImageChecks({
         !widgetHost.querySelector(".todo-widget__media"),
       "桌面挂件回车提交带图待办后写入备注图片并清空挂件附件状态",
     );
-    await act(async () => {
-      const pasteDiscard = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(pasteDiscard, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
-      widgetInput.dispatchEvent(pasteDiscard);
-    });
+    await pasteInto(widgetInput);
     await settle(() => Boolean(widgetHost.querySelector(".todo-widget__chip-clear")));
     await click(widgetHost.querySelector<HTMLElement>(".todo-widget__chip-clear"));
     await settle(() => removedPaths.includes("/kept/pasted_4.png"));
@@ -274,11 +257,7 @@ export async function runTodoIslandImageChecks({
     );
 
     const abandonedPicker = host.querySelector<HTMLInputElement>('.todo-island__composer input[type="file"]')!;
-    const abandonedShot = new File([new Uint8Array([137, 80, 78, 71])], "abandoned.png", { type: "image/png", lastModified: 1700000090000 });
-    await act(async () => {
-      Object.defineProperty(abandonedPicker, "files", { value: [abandonedShot], configurable: true });
-      abandonedPicker.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickFiles(abandonedPicker, [pngFile("abandoned.png", 1700000090000)]);
     await settle(() => host.querySelectorAll(".todo-island__composer-media .todo-note-images__cell").length === 1);
     const countBeforeUnmount = removedPaths.length;
     await act(async () => {
@@ -295,12 +274,6 @@ export async function runTodoIslandImageChecks({
       void 0;
     }
     host.remove();
-    window.localStorage.removeItem(TODO_DATE_STORAGE_KEY);
-    window.localStorage.removeItem(TODOS_STORAGE_KEY);
-    window.localStorage.removeItem(SCHEDULED_TODOS_STORAGE_KEY);
-    window.localStorage.removeItem(TODO_ARCHIVE_STORAGE_KEY);
-    window.localStorage.removeItem(DAILY_NOTE_STORAGE_KEY);
-    window.localStorage.removeItem(ACTIVE_TODO_STORAGE_KEY);
-    window.localStorage.removeItem(TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY);
+    for (const key of STORAGE_KEYS) window.localStorage.removeItem(key);
   }
 }

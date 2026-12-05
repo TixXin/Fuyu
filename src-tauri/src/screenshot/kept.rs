@@ -137,10 +137,33 @@ pub(super) fn read_allowed_picture(history: &Path, path: &str) -> Result<(PathBu
     Ok((allowed, picture))
 }
 
+pub(crate) fn rgba_fits(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4) <= MAX_RGBA_BYTES
+}
+
+pub(crate) fn decode_checked<R: std::io::BufRead + std::io::Seek>(
+    open: impl Fn() -> std::io::Result<R>,
+) -> Result<(u32, u32, Vec<u8>), ImportError> {
+    let probe = ImageReader::new(open().map_err(|_| ImportError::Corrupt)?).with_guessed_format().map_err(|_| ImportError::Corrupt)?;
+    if !matches!(probe.format(), Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif | ImageFormat::Bmp)) {
+        return Err(ImportError::UnsupportedFormat);
+    }
+    let (width, height) = probe.into_dimensions().map_err(|_| ImportError::Corrupt)?;
+    if !rgba_fits(width, height) {
+        return Err(ImportError::Corrupt);
+    }
+    let decoded = ImageReader::new(open().map_err(|_| ImportError::Corrupt)?)
+        .with_guessed_format()
+        .map_err(|_| ImportError::Corrupt)?
+        .decode()
+        .map_err(|_| ImportError::Corrupt)?
+        .into_rgba8();
+    let (dw, dh) = decoded.dimensions();
+    rgba_fits(dw, dh).then(|| (dw, dh, decoded.into_raw())).ok_or(ImportError::Corrupt)
+}
+
 fn save_imported_picture(history: &Path, picture: Picture, name_hint: Option<&str>, run_ocr: bool) -> Result<ImportedKeptImage, ImportError> {
-    if !super::pixels_fit(picture.rgba.len(), picture.width, picture.height)
-        || u64::from(picture.width).saturating_mul(u64::from(picture.height)).saturating_mul(4) > MAX_RGBA_BYTES
-    {
+    if !super::pixels_fit(picture.rgba.len(), picture.width, picture.height) || !rgba_fits(picture.width, picture.height) {
         return Err(ImportError::Corrupt);
     }
     let png = super::output::encode_png(&picture).map_err(ImportError::Save)?;
@@ -154,47 +177,15 @@ fn save_imported_picture(history: &Path, picture: Picture, name_hint: Option<&st
     } else {
         String::new()
     };
-    Ok(ImportedKeptImage {
-        path: target.display().to_string(),
-        thumbnail,
-        text,
-    })
+    Ok(ImportedKeptImage { path: target.display().to_string(), thumbnail, text })
 }
 
 pub(super) fn import_bytes(history: &Path, bytes: &[u8], name_hint: Option<&str>, run_ocr: bool) -> Result<ImportedKeptImage, ImportError> {
     if bytes.is_empty() || bytes.len() > MAX_IMPORT_BYTES {
         return Err(ImportError::EmptyOrTooLarge);
     }
-    let probe = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|_| ImportError::Corrupt)?;
-    if !matches!(
-        probe.format(),
-        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif | ImageFormat::Bmp)
-    ) {
-        return Err(ImportError::UnsupportedFormat);
-    }
-    let (width, height) = probe.into_dimensions().map_err(|_| ImportError::Corrupt)?;
-    if width == 0 || height == 0 || u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4) > MAX_RGBA_BYTES {
-        return Err(ImportError::Corrupt);
-    }
-    let decoded = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|_| ImportError::Corrupt)?
-        .decode()
-        .map_err(|_| ImportError::Corrupt)?
-        .into_rgba8();
-    let (decoded_width, decoded_height) = decoded.dimensions();
-    save_imported_picture(
-        history,
-        Picture {
-            width: decoded_width,
-            height: decoded_height,
-            rgba: decoded.into_raw(),
-        },
-        name_hint,
-        run_ocr,
-    )
+    let (width, height, rgba) = decode_checked(|| Ok(Cursor::new(bytes)))?;
+    save_imported_picture(history, Picture { width, height, rgba }, name_hint, run_ocr)
 }
 
 #[tauri::command]
