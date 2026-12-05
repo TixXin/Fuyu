@@ -7,6 +7,7 @@ import { TodoIslandArchive } from "../../src/features/todos/island/TodoIslandArc
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../src/features/todos/types";
 import { TODO_ROW_HEIGHT } from "../../src/windows/island/layout";
+import { runTodoIslandArchiveNoteChecks } from "./todoIslandArchiveNoteChecks";
 import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -92,6 +93,7 @@ const FRAMES: { id: string; caption: string; props: Props; light?: boolean; tall
   { id: "archive", caption: "归档", props: props("archive") },
   { id: "week", caption: "归档：本周小结带专注时长（C140.4）", tall: true, props: props("archive", { currentDate: "2026-11-11", archives: WEEK_ARCHIVES, todos: WEEK_TODAY }) },
   { id: "review", caption: "回看某一天", props: props("review") },
+  { id: "review-note", caption: "回看：待办与历史笔记及截图（#1473）", light: true, tall: true, props: props("review", { selectedArchive: { date: "2026-11-06", todos: [todo("rn1", "排查日切状态", true)], dailyNote: `复盘纪要第一行\n第二行结论\n![截图](<${KEPT}>)`, savedAt: 0, savedToDisk: false } }) },
   { id: "projects", caption: "按项目分组（issue #44）", tall: true, props: props("today", { activeTodoId: null, projects: ["组会", "论文", "空项目"], todos: [
     { ...todo("p1", "写引言"), project: "论文" }, todo("p2", "买菜"), { ...todo("p3", "做 PPT"), project: "组会" },
     { ...todo("p4", "跑对比"), project: "论文" }, { ...todo("p5", "交初稿", true), project: "论文" },
@@ -319,6 +321,7 @@ try {
   const days = $$("archive", ".todo-island__archive-day");
   check($$("archive", ".todo-island__section-label").map((label) => label.textContent).join("|") === "2026年11月|2026年10月", "归档按月分组，新的在上");
   check(days.length === 3 && days[0].textContent?.includes("写") === false && days[0].textContent?.includes("整理桌面") && days[0].textContent?.includes("2/3"), "每天显示第一件没做完的和完成数");
+  check(days[2].textContent?.includes("休息") === true && !days[2].textContent?.includes("这天没有记下待办"), "无待办但有每日笔记的归档日显示笔记摘要");
   await click(days[1]);
   check(calls.includes("select:2026-11-07"), "点某一天打开它");
 
@@ -347,6 +350,7 @@ try {
   await click($("review", ".todo-island__back"));
   check(calls.filter((call) => call === "archive").length === 2, "返回归档");
 
+  await runTodoIslandArchiveNoteChecks({ keptPath: KEPT, pinned, removedPaths: removedKept, check });
   await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

@@ -22,6 +22,7 @@ export type TodoIslandText = {
   doneOf: (done: number, total: number) => string;
   noArchives: string;
   noArchiveTasks: string;
+  archiveNoteTitle: string;
   inProgress: string;
   inProgressElapsed: (elapsed: string) => string;
   todayDone: (done: number, total: number) => string;
@@ -124,6 +125,7 @@ export const zhCN: TodoIslandText = {
   doneOf: (done, total) => `完成 ${done}/${total}`,
   noArchives: "还没有保存过的清单",
   noArchiveTasks: "这天没有记下待办",
+  archiveNoteTitle: "当日笔记",
   inProgress: "进行中",
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
   todayDone: (done, total) => `今天完成 ${done}/${total}`,
@@ -228,6 +230,7 @@ export const en: TodoIslandText = {
   doneOf: (done, total) => `${done} of ${total} done`,
   noArchives: "No saved lists yet",
   noArchiveTasks: "No tasks were written down",
+  archiveNoteTitle: "Daily note",
   inProgress: "In progress",
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,
   todayDone: (done, total) => `${done} of ${total} done today`,

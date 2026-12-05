@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useTranslation } from "../../../i18n";
+import { readArchiveNote } from "../archiveNote.ts";
 import { formatNoteImage, removeNoteImageTag } from "../noteImages.ts";
 import { ScheduledTodoList } from "../ScheduledTodoList";
 import { TodoDataNotice } from "../TodoDataNotice";
@@ -20,6 +21,7 @@ export function TodoIslandPage(props: TodoPageProps) {
   const { pageMode, todos, selectedArchive } = props;
   const isReview = pageMode === "review";
   const shown = isReview ? selectedArchive?.todos ?? [] : todos;
+  const reviewNote = isReview ? readArchiveNote(selectedArchive?.dailyNote) : null;
   const dailyNoteRef = useRef(props.dailyNote);
   dailyNoteRef.current = props.dailyNote;
 
@@ -32,6 +34,35 @@ export function TodoIslandPage(props: TodoPageProps) {
       props.onDailyNoteChange(base ? `${base}\n${tags.join("\n")}` : tags.join("\n"));
     },
   });
+
+  const tasks = (
+    <TodoIslandTasks
+      todos={shown}
+      editable={pageMode === "today"}
+      draft={props.draft}
+      draftDate={props.draftDate}
+      currentDate={props.currentDate}
+      activeTodoId={props.activeTodoId}
+      enableTodoReorder={props.enableTodoReorder}
+      scrollStartRows={props.scrollStartRows}
+      onDraftChange={props.onDraftChange}
+      onDraftDateChange={props.onDraftDateChange}
+      onAddTodo={props.onAddTodo}
+      projects={props.projects}
+      defaultProject={props.defaultProject}
+      onCreateProject={props.canCreateProject ? props.onCreateProject : undefined}
+      onToggleTodo={props.onToggleTodo}
+      onUpdateTodo={props.onUpdateTodo}
+      onTagTodo={props.onTagTodo}
+      onStartTodo={props.onStartTodo}
+      onDeleteTodo={props.onDeleteTodo}
+      onReorderTodo={props.onReorderTodo}
+      onAddSubtask={props.onAddSubtask}
+      onToggleSubtask={props.onToggleSubtask}
+      onDeleteSubtask={props.onDeleteSubtask}
+      onUpdateTodoNote={props.onUpdateTodoNote}
+    />
+  );
 
   return (
     <section className={`todo-island todo-island--${pageMode}`} aria-label={t.notebook.sectionLabel}>
@@ -49,34 +80,17 @@ export function TodoIslandPage(props: TodoPageProps) {
         onSaveToday={props.onSaveToday}
         onClearDone={() => todos.filter((todo) => todo.completed).forEach((todo) => props.onDeleteTodo(todo.id))}
       />
-      {(pageMode === "today" || isReview) && (
-        <TodoIslandTasks
-          todos={shown}
-          editable={pageMode === "today"}
-          draft={props.draft}
-          draftDate={props.draftDate}
-          currentDate={props.currentDate}
-          activeTodoId={props.activeTodoId}
-          enableTodoReorder={props.enableTodoReorder}
-          scrollStartRows={props.scrollStartRows}
-          onDraftChange={props.onDraftChange}
-          onDraftDateChange={props.onDraftDateChange}
-          onAddTodo={props.onAddTodo}
-          projects={props.projects}
-          defaultProject={props.defaultProject}
-          onCreateProject={props.canCreateProject ? props.onCreateProject : undefined}
-          onToggleTodo={props.onToggleTodo}
-          onUpdateTodo={props.onUpdateTodo}
-          onTagTodo={props.onTagTodo}
-          onStartTodo={props.onStartTodo}
-          onDeleteTodo={props.onDeleteTodo}
-          onReorderTodo={props.onReorderTodo}
-          onAddSubtask={props.onAddSubtask}
-          onToggleSubtask={props.onToggleSubtask}
-          onDeleteSubtask={props.onDeleteSubtask}
-          onUpdateTodoNote={props.onUpdateTodoNote}
-        />
-      )}
+      {pageMode === "today" && tasks}
+      {isReview && (reviewNote?.hasNote ? (
+        <div className="todo-island__review-body">
+          {shown.length > 0 && tasks}
+          <div className="todo-island__review-note" role="region" aria-label={t.todoIsland.archiveNoteTitle}>
+            <div className="todo-island__section-label">{t.todoIsland.archiveNoteTitle}</div>
+            {reviewNote.body && <div className="todo-island__review-note-body">{reviewNote.body}</div>}
+            <TodoNoteImages text={selectedArchive?.dailyNote} />
+          </div>
+        </div>
+      ) : tasks)}
       {pageMode === "daily" && (
         <div
           className={dailyUpload.dragOver ? "todo-island__daily todo-island__daily--drop" : "todo-island__daily"}
