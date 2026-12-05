@@ -77,7 +77,7 @@ pub(crate) fn process_id(window: HWND) -> u32 {
     process_id
 }
 
-fn covers_its_monitor(window: HWND) -> bool {
+pub(crate) fn covers_its_monitor(window: HWND) -> bool {
     let Some(rect) = window_rect(window) else {
         return false;
     };
@@ -105,6 +105,7 @@ pub(crate) fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
             || has_owner(window)
             || process_id(window) == skip_process
             || is_overlay_or_desktop(window)
+            || super::dwm::is_cloaked(window)
         {
             return;
         }

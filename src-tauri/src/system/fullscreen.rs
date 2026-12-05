@@ -41,6 +41,17 @@ fn read(app: &AppHandle) -> ForegroundFullscreen {
     ForegroundFullscreen { active, on_island_monitor }
 }
 
+#[cfg(windows)]
+fn own_cover_in_front() -> bool {
+    let front = win32::window::foreground_window();
+    win32::window::process_id(front) == std::process::id() && win32::window::covers_its_monitor(front)
+}
+
+#[cfg(not(windows))]
+fn own_cover_in_front() -> bool {
+    false
+}
+
 #[cfg(target_os = "macos")]
 fn read(app: &AppHandle) -> ForegroundFullscreen {
     let Some(display) = crate::macos::fullscreen::fullscreen_display_in_front() else {
@@ -59,7 +70,7 @@ fn read(app: &AppHandle) -> ForegroundFullscreen {
 pub(crate) fn start(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || loop {
-        let next = read(&app);
+        let next = if own_cover_in_front() { get_foreground_fullscreen() } else { read(&app) };
         let changed = {
             let mut state = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
             std::mem::replace(&mut *state, next) != next
