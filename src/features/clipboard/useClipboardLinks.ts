@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  addClipboardLink,
-  getClipboardLinks,
-  listenClipboardLinksChanged,
-  moveClipboardLink,
-  removeClipboardLink,
-  setClipboardLinkSettings,
-  type ClipboardLinkSettings,
-  type ClipboardLinks,
-} from "./api";
+import { addClipboardLink, getClipboardLinks, listenClipboardLinksChanged, moveClipboardLink, removeClipboardLink, setClipboardLinkSettings, type ClipboardLinkSettings, type ClipboardLinks } from "./links/api";
 import { DEFAULT_CLIPBOARD_LINKS, normalizeClipboardLinks } from "./linkRules.ts";
 
 export function useClipboardLinks() {

@@ -34,7 +34,7 @@ src/
 │   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）
 │   ├── device-use/          # 摄像头、麦克风使用提示：折叠岛上的图标、设置项
-│   ├── clipboard/           # 剪贴板历史、快捷键
+│   ├── clipboard/           # 剪贴板历史、快捷键；links/api.ts 是链接收藏的 IPC
 │   ├── search/              # 统一搜索（内置插件 search）：host/ 是 search.sources 接缝和 search/v1 服务（来源登记、超时、取消），岛上的搜索页在 SearchPanel.tsx，拼音匹配和排序在 match.ts；来源写在各自插件里（剪贴板、待办的 host/searchSource.mjs）
 │   ├── ask/                 # 岛上快问（内置插件 ask，默认关）：host/ 是命令 open 和 ask/v1 服务，岛上的快问页在 AskPanel.tsx，拼对话和裁剪在 conversation.ts，问答走翻译插件的 ai/v1；语音提问用 voice_input_toggle 的 purpose "ask"；本地 / 云端标识在 components/ai-source/
 │   ├── text-actions/        # 划词动作条（内置插件 text-actions，默认关）：host/ 是命令 open 和 text-actions/v1 服务（列出、执行 surfaces 含 selection 的剪贴板动作），岛上的「划词」页在 TextActionsPanel.tsx，动作和提示词在 actions.ts；选中文字由 Rust 的 plugin_kernel/keybindings.rs 先取好再随命令交来
