@@ -27,6 +27,13 @@ export type SettingsPluginMarketText = {
     hideInstalled: string;
     allInstalled: string;
   };
+  updateAll: {
+    all: string;
+    some: (count: number) => string;
+    running: (done: number, total: number) => string;
+    skipped: string;
+    failed: (count: number) => string;
+  };
   trustLine: string;
   settingsSearch: { heading: string; installed: string; open: (name: string) => string };
   loading: string;
@@ -209,6 +216,13 @@ export const zhCN: SettingsPluginMarketText = {
     showInstalled: "展开",
     hideInstalled: "收起",
     allInstalled: "市场上的插件你都装了。有新插件上架时会出现在这里。",
+  },
+  updateAll: {
+    all: "全部更新",
+    some: (count) => `一键更新 ${count} 个`,
+    running: (done, total) => `正在更新 ${done}/${total}`,
+    skipped: "换了签名密钥的插件不在一键更新里，要点「查看并更新」单独确认。",
+    failed: (count) => `${count} 个没更新成功：`,
   },
   trustLine: "市场里的插件都经过签名校验；名字旁带对勾的是浮屿团队发布的官方插件。",
   settingsSearch: { heading: "插件市场里有", installed: "已安装", open: (name) => `在插件市场查看「${name}」` },
@@ -428,6 +442,13 @@ export const en: SettingsPluginMarketText = {
     showInstalled: "Show",
     hideInstalled: "Hide",
     allInstalled: "You have every plugin in the market. New ones will show up here.",
+  },
+  updateAll: {
+    all: "Update all",
+    some: (count) => (count === 1 ? "Update 1 plugin" : `Update ${count} plugins`),
+    running: (done, total) => `Updating ${done}/${total}`,
+    skipped: "Plugins signed with a new key are left out; use Review & update on each to confirm it.",
+    failed: (count) => `${count} didn't update:`,
   },
   trustLine: "Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.",
   settingsSearch: { heading: "In the plugin market", installed: "Installed", open: (name) => `See ${name} in the plugin market` },

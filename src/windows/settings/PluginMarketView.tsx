@@ -210,7 +210,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
         {category === ACTIONS_CATEGORY ? (
           <ActionMarketSection actions={actions} query={query} sort={sort} available={snapshot?.actionsAvailable !== false} onOpen={setActionId} />
         ) : (
-          <PluginMarketBrowse plugins={plugins} bundles={bundles} newNames={newNames} query={query} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onInstallFile={file.pick} onOpenBundle={setBundleId} />
+          <PluginMarketBrowse plugins={plugins} bundles={bundles} newNames={newNames} query={query} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
       </>
