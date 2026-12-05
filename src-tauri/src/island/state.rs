@@ -307,7 +307,7 @@ impl Default for IslandWindowState {
             collapsed_scale: DEFAULT_COLLAPSED_SCALE,
             expanded_scale: DEFAULT_EXPANDED_SCALE,
             margin_y: DEFAULT_MARGIN_Y,
-            under_menu_bar: false,
+            under_menu_bar: !cfg!(target_os = "macos"),
             collapsed_width: COLLAPSED_ISLAND_WIDTH,
             collapsed_height: COLLAPSED_ISLAND_HEIGHT,
             preview_width: MIN_PREVIEW_ISLAND_WIDTH,

@@ -118,13 +118,13 @@ mod tests {
     #[test]
     fn over_the_menu_bar_the_top_hint_shows_from_its_lower_edge_and_sits_on_the_screen_top() {
         let work: Rect = (0, 37, 1710, 1070);
-        let over = TopEdge::new(0, 37, true);
+        let over = super::super::top_edge::top_edge_at(0, 37, false);
         let all = |_: Edge| true;
         assert_eq!(hint_for(rect(800.0, 37.0, 300.0, 34.0), work, over, 16.0, true, all), Some(Edge::Top));
         assert_eq!(hint_for(rect(800.0, 60.0, 300.0, 34.0), work, over, 16.0, true, all), None);
         assert_eq!(hint_for(rect(800.0, -80.0, 300.0, 34.0), work, over, 16.0, true, all), Some(Edge::Top));
         assert_eq!(offset_in_stage(Edge::Top, work, over, (500.0, 37.0), 1.0), -37.0);
-        let under = TopEdge::new(0, 37, false);
+        let under = super::super::top_edge::top_edge_at(0, 37, true);
         assert_eq!(hint_for(rect(800.0, 37.0, 300.0, 34.0), work, under, 16.0, true, all), Some(Edge::Top));
         assert_eq!(offset_in_stage(Edge::Top, work, under, (500.0, 37.0), 1.0), 0.0);
         assert_eq!(hint_for(rect(800.0, 10.0, 300.0, 34.0), work, under, 16.0, true, all), Some(Edge::Top));

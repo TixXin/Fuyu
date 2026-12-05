@@ -16,6 +16,8 @@ export type SettingsPositionText = {
   monitor: string;
   monitorOptions: Record<"primary" | "cursor" | "foreground", string>;
   monitorHint: string;
+  topBar: string;
+  topBarOptions: Record<"notch" | "below", string>;
   menuBar: string;
   menuBarOptions: Record<"notch" | "below", string>;
 };
@@ -38,6 +40,8 @@ export const zhCN: SettingsPositionText = {
   monitor: "显示在",
   monitorOptions: { primary: "主显示器", cursor: "鼠标所在的显示器", foreground: "前台窗口所在的显示器" },
   monitorHint: "跟随鼠标或前台窗口时，岛屿收起状态下会移到那块屏幕的顶部中间（贴在底边时是底部中间，贴在侧边时留在同一侧的同一高度）；展开时等收起后再移。换屏后拖动过的位置会清掉。",
+  topBar: "顶部栏",
+  topBarOptions: { notch: "压在顶部栏上", below: "放在顶部栏下面" },
   menuBar: "菜单栏",
   menuBarOptions: { notch: "压在菜单栏上", below: "放在菜单栏下面" },
 };
@@ -60,6 +64,8 @@ export const en: SettingsPositionText = {
   monitor: "Show on",
   monitorOptions: { primary: "Primary display", cursor: "Display with the pointer", foreground: "Display with the active window" },
   monitorHint: "When following the pointer or the active window, a collapsed island moves to the top middle of that display (the bottom middle when docked to the bottom, the same height on the same side when docked to a side); an open one waits until it collapses. A dragged position is cleared when it moves.",
+  topBar: "Top bar",
+  topBarOptions: { notch: "Over the top bar", below: "Below the top bar" },
   menuBar: "Menu bar",
   menuBarOptions: { notch: "Over the menu bar", below: "Below the menu bar" },
 };
