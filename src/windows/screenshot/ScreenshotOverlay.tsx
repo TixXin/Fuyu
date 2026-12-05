@@ -1,24 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Magnifier } from "../../features/screenshot/Magnifier";
-import { annotationArea, autoMosaicAt, textSize, toolForKey } from "../../features/screenshot/annotations";
+import { annotationArea, textSize } from "../../features/screenshot/annotations";
 import { annotationAt } from "../../features/screenshot/annotationEdit";
 import { cancelScreenshot, findScreenshotWords, finishScreenshot, openScreenshotLink, quickAction, type ScreenshotAction } from "../../features/screenshot/api";
 import { colorAt } from "../../features/screenshot/picture";
 import { newMosaics, redactionRects } from "../../features/screenshot/redact";
 import { composeArea } from "../../features/screenshot/drawAnnotations";
-import {
-  HANDLES,
-  handleCursor,
-  handlePosition,
-  hitTest,
-  isSelection,
-  pixelAt,
-  pixelScale,
-  toCss,
-  toPixels,
-  type Point,
-  type Size,
-} from "../../features/screenshot/selection";
+import { HANDLES, handleCursor, handlePosition, hitTest, isSelection, pixelAt, pixelScale, toCss } from "../../features/screenshot/selection";
 import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/screenshot/targets";
 import { loadSettings } from "../../lib/settings/storage";
 import { saveFolderOf } from "../../features/screenshot/settings";
@@ -38,20 +26,14 @@ import { useAnnotations } from "./useAnnotations";
 import { useAnnotationSelect } from "./useAnnotationSelect";
 import { useMeasure } from "./useMeasure";
 import { useScreenshotFrame } from "./useScreenshotFrame";
-import { capturePointer, GRAB, useSelection, type PointerCoords } from "./useSelection";
+import { GRAB, useSelection } from "./useSelection";
 import { useTargets } from "./useTargets";
 import { useQrCodes } from "./useQrCodes";
+import { useOverlayKeys } from "./useOverlayKeys";
+import { useOverlayPointer } from "./useOverlayPointer";
+import { useViewSize } from "./useViewSize";
+import { SelectionGuides } from "./SelectionGuides";
 import "./ScreenshotOverlay.css";
-
-function useViewSize(): Size {
-  const [view, setView] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
-  useEffect(() => {
-    const update = () => setView({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
-  return view;
-}
 
 export function ScreenshotOverlay() {
   const t = useTranslation().screenshot;
@@ -134,49 +116,7 @@ export function ScreenshotOverlay() {
     finish(quickMode);
   }, [quickMode, chosen, dragging, sessionId, finish]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (long.active || event.target instanceof HTMLTextAreaElement || annotations.editing) return;
-      if (select.selected && (event.key === "Delete" || event.key === "Backspace" || event.key === "Escape")) {
-        event.preventDefault();
-        if (event.key === "Escape") select.clear();
-        else select.remove();
-        return;
-      }
-      const ctrl = event.ctrlKey || event.metaKey;
-      const letter = event.key.toLowerCase();
-      if (ctrl && letter === "z") {
-        event.preventDefault();
-        if (event.shiftKey) annotations.redo();
-        else annotations.undo();
-      } else if (ctrl && letter === "y") {
-        event.preventDefault();
-        annotations.redo();
-      } else if (ctrl && letter === "s") {
-        event.preventDefault();
-        finish("save");
-      } else if (ctrl && letter === "c") {
-        event.preventDefault();
-        copy();
-      } else if (event.key === "Escape") void cancelScreenshot();
-      else if (event.key === "Enter") copy();
-      else if (letter === "g" && !ctrl && quickMode === "record") setGif((value) => !value);
-      else if (letter === "f" && !ctrl && quickMode === "record" && session && ready) setSelection({ x: 0, y: 0, width: session.width, height: session.height });
-      else if (letter === "t" && !ctrl && chosen) finish("pin");
-      else if (!ctrl && !event.altKey && chosen && !quickMode && toolForKey(event.key)) {
-        const tool = toolForKey(event.key);
-        if (tool) {
-          select.clear();
-          annotations.chooseTool(tool);
-        }
-      }
-      else if (letter === "c" && !ctrl && color) {
-        void navigator.clipboard.writeText(color).then(() => setNotice(t.colorCopied(color)));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [annotations, select, chosen, color, copy, finish, long.active, quickMode, ready, session, setSelection, t]);
+  useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive: long.active, quickMode, ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
     setNotice(null);
@@ -185,101 +125,9 @@ export function ScreenshotOverlay() {
     setGif(loadScreenshotSettings().record.format === "gif");
   }, [sessionId]);
 
-  const at = (event: PointerCoords) => toPixels({ x: event.clientX, y: event.clientY }, scale);
-  const grabbedAt = (point: Point) => (chosen ? hitTest(chosen, point, GRAB * scale) : null);
-  const moveFrameRef = useRef(0);
-  const pendingMoveRef = useRef<PointerCoords | null>(null);
-  const latestMoveRef = useRef<(coords: PointerCoords) => void>(() => {});
-  const shiftRef = useRef(false);
-  latestMoveRef.current = (coords: PointerCoords) => {
-    onPointerMove(coords);
-    const point = toPixels({ x: coords.clientX, y: coords.clientY }, scale);
-    annotations.extend(point, shiftRef.current);
-    select.move(point);
-  };
-
-  const flushMove = () => {
-    if (moveFrameRef.current !== 0) {
-      window.cancelAnimationFrame(moveFrameRef.current);
-      moveFrameRef.current = 0;
-    }
-    const coords = pendingMoveRef.current;
-    if (coords) {
-      pendingMoveRef.current = null;
-      latestMoveRef.current(coords);
-    }
-  };
-
-  useEffect(() => () => {
-    if (moveFrameRef.current !== 0) window.cancelAnimationFrame(moveFrameRef.current);
-  }, []);
-
-  const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (leaving) return;
-    flushMove();
-    if (measure.active && event.button === 0 && bounds) {
-      capturePointer(event);
-      measure.begin(pixelAt(at(event), bounds));
-      return;
-    }
-    if (!annotations.tool && chosen && event.button === 0) {
-      const spot = autoMosaicAt(annotations.items, at(event));
-      if (spot) {
-        annotations.remove(spot);
-        return;
-      }
-      if (select.pick(at(event), grabbedAt(at(event)) === "inside")) {
-        capturePointer(event);
-        return;
-      }
-    }
-    if (annotations.tool && chosen && event.button === 0) {
-      const point = at(event);
-      const grab = grabbedAt(point);
-      if (grab === "inside") {
-        capturePointer(event);
-        annotations.begin(point);
-        return;
-      }
-      if (grab === null) return;
-    }
-    onPointerDown(event);
-  };
-
-  const handlePointerMove = (event: PointerEvent<HTMLElement>) => {
-    if (leaving) return;
-    const coords = { clientX: event.clientX, clientY: event.clientY };
-    shiftRef.current = event.shiftKey;
-    if (!dragging && !annotations.drafting && !select.dragging) {
-      latestMoveRef.current(coords);
-      return;
-    }
-    pendingMoveRef.current = coords;
-    if (moveFrameRef.current === 0) {
-      moveFrameRef.current = window.requestAnimationFrame(() => {
-        moveFrameRef.current = 0;
-        const next = pendingMoveRef.current;
-        if (next) {
-          pendingMoveRef.current = null;
-          latestMoveRef.current(next);
-        }
-      });
-    }
-  };
-
-  const handlePointerUp = () => {
-    flushMove();
-    if (measure.dragging) {
-      measure.end();
-      return;
-    }
-    if (!select.end() && !annotations.finish()) onPointerUp();
-  };
-
-  const handlePointerLeave = () => {
-    flushMove();
-    onPointerLeave();
-  };
+  const { at, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerLeave } = useOverlayPointer({
+    scale, bounds, chosen, leaving, measure, annotations, select, selection: { dragging, onPointerDown, onPointerMove, onPointerUp, onPointerLeave },
+  });
 
   const onContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -375,19 +223,11 @@ export function ScreenshotOverlay() {
         />
       )}
       {(!area || quick) && notice && <div className="screenshot-overlay__hint">{notice}</div>}
-      {guides && !leaving && !long.active && ready && cssPointer && (choosing || dragging === "draw" || dragging === "resize") && (
-        <>
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--h" style={{ top: cssPointer.y }} />
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--v" style={{ left: cssPointer.x }} />
-        </>
-      )}
-      {guides && area && !leaving && (
-        <>
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--h" style={{ top: area.y }} />
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--h" style={{ top: area.y + area.height - 1 }} />
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--v" style={{ left: area.x }} />
-          <div className="screenshot-overlay__guide screenshot-overlay__guide--v" style={{ left: area.x + area.width - 1 }} />
-        </>
+      {guides && (
+        <SelectionGuides
+          pointer={!leaving && !long.active && ready && cssPointer && (choosing || dragging === "draw" || dragging === "resize") ? cssPointer : null}
+          area={area && !leaving ? area : null}
+        />
       )}
       {ready && !leaving && !long.active && <ShortcutPanel sessionId={sessionId} phase={quickMode === "record" ? "record" : chosen && !quick ? "edit" : "pick"} pointer={cssPointer} startsHere={!!session?.underPointer} area={area} panel={sheet} view={view} />}
       {measure.active && pixel && <MeasureLayer edges={measure.edges} from={measure.from} to={pixel} scale={scale} />}

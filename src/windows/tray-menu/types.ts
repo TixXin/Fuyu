@@ -26,6 +26,7 @@ export type TrayCardHandlers = {
   onPlayPause: () => void;
   onNext: () => void;
   onJoin: () => void;
+  onOpenPluginSettings: () => void;
 };
 
 export type TrayCardProps = {

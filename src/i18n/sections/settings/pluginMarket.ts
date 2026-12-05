@@ -111,7 +111,16 @@ export type SettingsPluginMarketText = {
     fileBodyUnknown: string;
     manualOff: string;
     manualOn: string;
-    facts: { version: string; sha256: string };
+    facts: { version: string; sha256: string; size: string; published: string };
+    versionChange: (from: string, to: string) => string;
+    notes: { title: string; loading: string; none: string };
+    progress: {
+      label: string;
+      download: (received: string, total: string | null) => string;
+      dependency: (name: string, step: number, steps: number) => string;
+      install: string;
+      start: string;
+    };
     securityNote: string;
     cancel: string;
     notNow: string;
@@ -337,7 +346,16 @@ export const zhCN: SettingsPluginMarketText = {
     fileBodyUnknown: "它来自本地文件。只在你信任作者时安装：它和市场里的插件有一样的能力。",
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
     manualOn: "「允许从文件安装插件」已经打开；在插件页右上角的 ⋯ 菜单里可以关掉。",
-    facts: { version: "版本", sha256: "SHA-256" },
+    facts: { version: "版本", sha256: "SHA-256", size: "大小", published: "发布于" },
+    versionChange: (from, to) => `v${from} → v${to}`,
+    notes: { title: "这次更新了什么", loading: "正在读取更新说明…", none: "作者没有写这一版的更新说明。" },
+    progress: {
+      label: "安装进度",
+      download: (received, total) => (total ? `正在下载 ${received} / ${total}` : `正在下载 ${received}`),
+      dependency: (name, step, steps) => `先装它需要的「${name}」（${step}/${steps}）`,
+      install: "正在校验并安装…",
+      start: "装好了，正在启动…",
+    },
     securityNote: "插件能做浮屿能做的事，比如读写文件、联网、运行程序，浮屿不会替你拦。只装你信任的插件。",
     cancel: "取消",
     notNow: "暂不更新",
@@ -563,7 +581,16 @@ export const en: SettingsPluginMarketText = {
     fileBodyUnknown: "It comes from a local file. Only install it if you trust the author: it gets the same abilities as market plugins.",
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",
     manualOn: "“Allow installing from files” is on; you can turn it off in the ⋯ menu on the plugin page.",
-    facts: { version: "Version", sha256: "SHA-256" },
+    facts: { version: "Version", sha256: "SHA-256", size: "Size", published: "Released" },
+    versionChange: (from, to) => `v${from} → v${to}`,
+    notes: { title: "What's new", loading: "Loading the release notes…", none: "The author didn't write notes for this version." },
+    progress: {
+      label: "Install progress",
+      download: (received, total) => (total ? `Downloading ${received} of ${total}` : `Downloading ${received}`),
+      dependency: (name, step, steps) => `Installing “${name}” it needs first (${step}/${steps})`,
+      install: "Checking and installing…",
+      start: "Installed, starting…",
+    },
     securityNote: "A plugin can do anything Fuyu can, such as reading and writing files, using the network or running programs, and Fuyu won't stop it. Only install plugins you trust.",
     cancel: "Cancel",
     notNow: "Not now",

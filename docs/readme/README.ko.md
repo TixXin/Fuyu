@@ -45,7 +45,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>이 문서는 2026-11-25 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
+  <p><sub>이 문서는 2026-12-04 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">웹사이트</a>
@@ -60,7 +60,7 @@
   <p>
     <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu 둘러보기: 데스크톱에 흩어진 창들이 화면 위쪽의 섬으로 모이고, 섬이 할 일, 음악과 가사, 새 메시지, 클립보드, 번역, AI 에이전트 승인을 차례로 펼친 뒤 스스로 접힙니다" width="800" height="450"></a>
     <br>
-    <sub>43초 만에 한 바퀴 둘러보기. 화면 속 섬은 녹화가 아니라 실제 프런트엔드입니다(<a href="../../video/README.md">만든 방법</a>, 중국어) · <a href="../assets/promo-001-one-island-en.mp4">소리가 있는 전체 영상 보기</a> · <a href="../assets/promo-004-one-day-en.mp4">Fuyu와 함께하는 하루(46초, 내레이션 포함)</a></sub>
+    <sub>43초 만에 한 바퀴 둘러보기. 화면 속 섬은 녹화가 아니라 실제 프런트엔드입니다(<a href="../../video/README.md">만든 방법</a>, 중국어) · <a href="../assets/promo-001-one-island-en.mp4">소리가 있는 전체 영상 보기</a> · <a href="../assets/promo-004-one-day-en.mp4">Fuyu와 함께하는 하루(46초, 내레이션 포함)</a> · <a href="../assets/promo-005-at-work-en.mp4">Fuyu로 Fuyu 만들기(2분, 내레이션 포함)</a></sub>
   </p>
 </div>
 
@@ -110,7 +110,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 
 <details>
 <summary><b>06 · AI 에이전트</b></summary>
-<p>Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code, Copilot CLI 등 17개 주요 AI 에이전트를 지원합니다. 섬에서 세션 상태와 사용량을 확인하고 바로 승인하며, 클릭 한 번으로 해당 창으로 이동하고, SSH 원격 호스트 모니터링과 Telegram·Discord·Feishu·Bark 알림을 받을 수 있습니다.</p>
+<p>Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code, Copilot CLI 등 19개 주요 AI 에이전트를 지원합니다. 섬에서 세션 상태와 사용량을 확인하고 바로 승인하며, 클릭 한 번으로 해당 창으로 이동하고, SSH 원격 호스트 모니터링과 Telegram·Discord·Feishu·Bark 알림을 받을 수 있습니다.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="섬에 뜬 Claude Code의 승인 요청: 실행하려는 명령어와 거부, 허용 버튼" width="800" height="450"></a></p>
 </details>
 
@@ -139,11 +139,11 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 <p>플러그인 마켓(소스 빌드·버전 심사·대기 기간)으로 섬을 확장하고, 테마 마켓에서 외관을 고르며, 공유 폴더나 WebDAV를 통한 종단간 암호화 동기화를 사용할 수 있습니다.</p>
 </details>
 
-섬의 외관, 크기, 접히는 방식, 단축키와 각 기능은 모두 설정 창에서 조정할 수 있고, 앱 내 자동 업데이트를 지원합니다. 데이터는 모두 내 컴퓨터에 저장됩니다.
+섬의 외관, 크기, 접히는 방식, 단축키와 각 기능은 모두 설정 창에서 조정할 수 있고, 앱 내 자동 업데이트를 지원합니다. 데이터는 기본적으로 내 컴퓨터에 저장됩니다.
 
 ## 리소스 사용량
 
-접힌 채로 쉬고 있고 음악을 재생하지 않을 때(기본 설정, 플러그인 없음):
+접힌 채로 쉬고 있고 음악을 재생하지 않을 때(기본 설정, 서드파티 플러그인 없음):
 
 | | 실측 |
 |---|---|
@@ -157,9 +157,10 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 
 1. **다운로드와 설치**: [Releases](https://github.com/TixXin/fuyu/releases/latest)에서 설치 파일을 받아 설치합니다.
    - **Windows**: `_x64-setup.exe`를 받습니다. 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
+   - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
    - **macOS**: [릴리스 목록](https://github.com/TixXin/fuyu/releases)에서 `_aarch64.dmg`가 있는 가장 최신 버전을 받고(최신 정식 버전에 없으면 그 위의 테스트 버전에 있습니다), Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. 처음 열 때는 「시스템 설정 → 개인정보 보호 및 보안」에서 「그래도 열기」를 눌러야 합니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
-3. **한 번만 설정하기**: 메일, 번역, AI 에이전트는 설정에서 한 번 구성해야 합니다. 자세한 내용은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [QQ 알림](../features/qq-notifications.md), [WeChat 알림](../features/wechat-reminders.md), [휴대폰 알림](../features/cc-connect.md).
+3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).
 
 > [!NOTE]
 > Windows 10 / 11과 macOS 15 이상(Apple 실리콘)을 지원합니다. Mac 버전은 Windows와 몇 가지가 다릅니다. QQ와 WeChat은 읽지 않은 메시지 수만 표시하고 내용은 읽지 못하며, 미디어 제어와 밝기에는 시스템 비공개 API를 사용합니다. 각 기능의 두 플랫폼 지원 현황은 [platforms.md](../architecture/platforms.md)(중국어)를 참고하세요.
@@ -175,6 +176,8 @@ npm create fuyu-plugin@latest
 - **만들어진 것 설치하기**: 섬의 「설정 → 플러그인 마켓」에서 설치하거나, 먼저 [웹사이트의 플러그인 마켓](https://fuyu.ing/plugins/)에서 어떤 것이 있는지 둘러볼 수 있습니다.
 - **직접 만들기**: 위 명령으로 프로젝트를 만들고 그 안에서 `npm run dev`를 실행하면 실행 중인 섬에 불러오고, 고칠 때마다 다시 빌드합니다. 전체 설명은 [플러그인 문서](../plugins/README.md)와 [명령줄](../plugins/cli.md)을 참고하세요(모두 중국어).
 - **다른 사람과 공유하기**: 커밋을 [플러그인 마켓](https://github.com/TixXin/fuyu-plugins)에 넘기면 마켓이 소스에서 빌드하고 버전마다 검토한 뒤 올립니다. `.fuyu` 파일로 묶어 직접 보낼 수도 있습니다. 방법은 [게시하기](../plugins/publish.md)(중국어)를 참고하세요.
+
+이 플러그인 플랫폼의 기반은 [tauri-cordis](https://github.com/TixXin/tauri-cordis)(MIT)라는 이름으로 따로 오픈 소스로 공개되어 있습니다. 호스트 프로세스 관리, 버전이 있는 서비스, UI 슬롯, 패키징과 마켓 도구가 들어 있어 다른 Tauri 앱도 이를 이용해 같은 방식의 플러그인 시스템을 만들 수 있습니다. 커널은 [Cordis](https://github.com/cordiverse/cordis)입니다.
 
 ## 소스에서 빌드하기
 
@@ -223,6 +226,10 @@ Star 하나하나가 Fuyu가 앞으로 나아가는 힘이 됩니다.
     </picture>
   </a>
 </p>
+
+## 우호 링크
+
+- [LINUX DO](https://linux.do)
 
 ## 라이선스
 

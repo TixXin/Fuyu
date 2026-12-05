@@ -98,6 +98,7 @@ fn label(index: usize) -> String {
 }
 
 fn open(app: &AppHandle, mode: Mode) -> Result<(), String> {
+    super::timing::opening();
     super::source::remember();
     super::capture::ensure_access()?;
     let island_shown = hold_island(app);
@@ -231,6 +232,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
         }
         session.captured = true;
         CAPTURED.notify_all();
+        super::timing::opened("captured");
         (session.shown.clone(), session.pointer_label.clone())
     };
     for label in &failed {
@@ -245,6 +247,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
     for label in &shown {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.show();
+            super::timing::shown();
             if label == &pointer_label {
                 focus_overlay(&window);
             }
@@ -381,6 +384,7 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
     };
     if show {
         let _ = window.show();
+        super::timing::shown();
         if focus {
             focus_overlay(window);
         }

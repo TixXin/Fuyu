@@ -1,6 +1,7 @@
-import { BookmarkCheck, BookmarkPlus, Settings, X } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ClipboardCopy, Settings, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { openSystemPermission } from "../../lib/system-permissions/api";
+import { turnOffClipboardAutoPaste } from "./api";
 import { ClipboardEntryIcon } from "./ClipboardEntryIcon";
 import { copyNoticeLabel, copyNoticeThumbnail } from "./copyNotice.ts";
 import type { ClipboardCopyCardState } from "./useClipboardCopyCard";
@@ -49,11 +50,20 @@ export function ClipboardCopyNoticeActions({ card }: { card: ClipboardCopyCardSt
     void openSystemPermission("accessibility").catch((error: unknown) => console.error("Failed to open Accessibility settings", error));
     card.dismiss();
   };
+  const copyOnly = () => {
+    void turnOffClipboardAutoPaste().catch((error: unknown) => console.error("Failed to turn off auto paste", error));
+    card.dismiss();
+  };
   return (
     <span className="clipboard-copy-notice__actions" onPointerEnter={card.hold} onPointerLeave={card.release}>
       {card.current.needsAccess && (
         <button className="clipboard-copy-notice__action" type="button" aria-label={t.notice.openAccessibility} title={t.notice.openAccessibility} onClick={stop(openAccess)}>
           <Settings size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
+      {card.current.needsAccess && (
+        <button className="clipboard-copy-notice__action" type="button" aria-label={t.notice.copyOnly} title={t.notice.copyOnly} onClick={stop(copyOnly)}>
+          <ClipboardCopy size={13} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
       {card.current.link && (

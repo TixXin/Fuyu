@@ -1,4 +1,5 @@
-import type { ClipboardHistoryItem, ClipboardLink, ClipboardLinkSettings, ClipboardLinks } from "./api";
+import type { ClipboardHistoryItem } from "./api";
+import type { ClipboardLink, ClipboardLinkSettings, ClipboardLinks } from "./links/api";
 import { contentKind } from "./contentKind.ts";
 
 export function siteMatches(host: string, site: string): boolean {

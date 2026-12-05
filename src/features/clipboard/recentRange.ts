@@ -12,6 +12,10 @@ export function rangeStart(range: RecentRange, now: number): number {
   return midnight.getTime();
 }
 
+export function missingItems(items: readonly ClipboardHistoryItem[]): ClipboardHistoryItem[] {
+  return items.filter((item) => item.missing === true && !item.favorite);
+}
+
 export function recentItems(items: readonly ClipboardHistoryItem[], range: RecentRange, now: number): ClipboardHistoryItem[] {
   const start = rangeStart(range, now);
   return items.filter((item) => !item.favorite && item.copiedAt >= start);

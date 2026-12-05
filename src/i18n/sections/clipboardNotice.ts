@@ -9,6 +9,7 @@ export type ClipboardNoticeText = {
   pastedMasked: string;
   notPasted: string;
   openAccessibility: string;
+  copyOnly: string;
   close: string;
 };
 
@@ -23,6 +24,7 @@ export const zhCN: ClipboardNoticeText = {
   pastedMasked: "已粘贴（已打码）",
   notPasted: "已复制，没能粘贴：要在辅助功能里允许浮屿",
   openAccessibility: "打开辅助功能设置",
+  copyOnly: "以后只复制，不自动粘贴",
   close: "关闭",
 };
 
@@ -37,5 +39,6 @@ export const en: ClipboardNoticeText = {
   pastedMasked: "Pasted (masked)",
   notPasted: "Copied, not pasted: allow Fuyu under Accessibility",
   openAccessibility: "Open Accessibility settings",
+  copyOnly: "Only copy from now on, don't paste",
   close: "Close",
 };

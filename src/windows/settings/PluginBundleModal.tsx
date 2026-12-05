@@ -9,6 +9,8 @@ import { PluginLogo } from "./PluginLogo";
 import { marketClient } from "./pluginMarketActions";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import { localized } from "./pluginMarketModel";
+import { PluginInstallProgress } from "./PluginInstallProgress";
+import { useInstallProgress } from "./useInstallProgress";
 import "./PluginPage.css";
 import "./PluginMarketBundles.css";
 
@@ -29,6 +31,7 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
   const [failures, setFailures] = useState<Failure[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const live = useInstallProgress(null, busy);
   const bundle = withInstalled(listed, done);
   const summary = bundleSummary(bundle);
   const byName = new Map(plugins.map((plugin) => [plugin.name, plugin]));
@@ -94,6 +97,7 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
                 </div>
                 <span className={`market-bundle__state market-bundle__state--${failure ? "failed" : member.state}`}>{failure ? text.failed : stateText(member)}</span>
                 {failure ? <p className="market-bundle__member-error" role="alert">{errorText(failure)}</p> : null}
+                {live?.name === member.name ? <div className="market-bundle__member-progress"><PluginInstallProgress progress={live} nameOf={(id) => localized(byName.get(id)?.displayName, locale, id)} /></div> : null}
               </li>
             );
           })}

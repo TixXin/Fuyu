@@ -1,5 +1,5 @@
-import type { MarketCatalogPlugin, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
-import type { PluginCapabilityKind, PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
+import type { MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
+import type { PluginCapabilityKind, PluginMarketSort, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
 
 export interface PluginCapabilities {
@@ -20,6 +20,8 @@ export interface CategoryCount {
 }
 
 export const MAX_MARKET_SCREENSHOTS = 6;
+
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
 const RUN_PROGRAMS = new Set(["child_process"]);
 const FILES = new Set(["fs", "fs/promises"]);
@@ -53,6 +55,29 @@ export function capabilityItems(caps: PluginCapabilities): CapabilityItem[] {
   add("nodeSensitive", pick(LOW_LEVEL), true);
   add("nodeApis", plain, false);
   return items;
+}
+
+export function githubAvatarUrl(login: string | null | undefined, pixels: number): string | null {
+  const name = login?.trim() ?? "";
+  if (!GITHUB_LOGIN.test(name)) return null;
+  return `https://avatars.githubusercontent.com/${name}?s=${Math.max(16, Math.round(pixels))}`;
+}
+
+export function installFraction(progress: MarketInstallProgress | null): number | null {
+  if (!progress || progress.steps < 1) return null;
+  const step = Math.min(Math.max(progress.step, 1), progress.steps);
+  let within = 1;
+  if (progress.phase === "download") {
+    if (!progress.total || progress.total <= 0) return null;
+    within = Math.min(progress.received / progress.total, 1);
+  }
+  return Math.min(Math.max((step - 1 + within) / progress.steps, 0), 1);
+}
+
+export function installProgressText(progress: MarketInstallProgress, text: SettingsPluginMarketText["confirm"]["progress"], nameOf: (id: string) => string): string {
+  if (progress.plugin !== progress.name && progress.phase !== "start") return text.dependency(nameOf(progress.plugin), progress.step, progress.steps);
+  if (progress.phase === "download") return text.download(formatBytes(progress.received), progress.total ? formatBytes(progress.total) : null);
+  return progress.phase === "install" ? text.install : text.start;
 }
 
 export function offeredCandidate(plugin: MarketCatalogPlugin): MarketVersionCandidate | null {

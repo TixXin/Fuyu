@@ -5,6 +5,24 @@ import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { detectTrustChange, marketError, planRequiredDependencies, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
 export const PACKAGE_TIMEOUT_MS = 120 * 1000;
+export const PROGRESS_EVERY_MS = 100;
+
+function progressReporter(onProgress, steps, now) {
+  if (typeof onProgress !== "function") return null;
+  let sentAt = 0;
+  return (index, phase, received = 0, force = true) => {
+    const at = now();
+    if (!force && at - sentAt < PROGRESS_EVERY_MS) return;
+    sentAt = at;
+    const { pluginEntry, versionEntry } = steps[index];
+    const total = Number.isSafeInteger(versionEntry.size) && versionEntry.size > 0 ? versionEntry.size : null;
+    try {
+      onProgress({ plugin: pluginEntry.name, version: versionEntry.version, step: index + 1, steps: steps.length, phase, received, total });
+    } catch {
+      return;
+    }
+  };
+}
 
 export function createMarketInstaller({ pluginsDir, appVersion, platform, downloader }) {
   const verifyMarketStep = (pluginEntry, versionEntry) => {
@@ -19,12 +37,14 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     return { pluginEntry, versionEntry, official, keyId };
   };
 
-  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null) => {
+  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null, { onProgress = null, starting = false, now = Date.now } = {}) => {
+    const report = progressReporter(onProgress, steps, now);
     const downloaded = [];
-    for (const step of steps) {
+    for (const [index, step] of steps.entries()) {
       const label = `${step.pluginEntry.name}@${step.versionEntry.version}`;
+      const onBytes = report ? (received) => report(index, "download", received, received === 0) : undefined;
       const buf = await downloader.run(step.versionEntry.url, async (source) => {
-        const res = await source.get(step.versionEntry.url, { timeoutMs: PACKAGE_TIMEOUT_MS, as: "bytes" });
+        const res = await source.get(step.versionEntry.url, { timeoutMs: PACKAGE_TIMEOUT_MS, as: "bytes", onProgress: onBytes });
         if (res.missing) throw marketError("network", "answered 404");
         const sha256 = sha256Hex(res.bytes);
         if (typeof step.versionEntry.sha256 !== "string" || sha256 !== step.versionEntry.sha256.toLowerCase()) {
@@ -32,11 +52,13 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
         }
         return res.bytes;
       }, label);
+      report?.(index, "download", buf.length);
       downloaded.push({ ...step, buf });
     }
     const staged = [];
     try {
-      for (const item of downloaded) {
+      for (const [index, item] of downloaded.entries()) {
+        report?.(index, "install");
         staged.push(stagePackage(item.buf, {
           dir: pluginsDir,
           source: "market",
@@ -54,6 +76,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
       throw error;
     }
     const installed = commitStaged(pluginsDir, staged);
+    if (starting) report?.(steps.length - 1, "start");
     const nextTrusted = { ...trustedAuthors };
     for (const item of downloaded) {
       nextTrusted[item.pluginEntry.name] = {

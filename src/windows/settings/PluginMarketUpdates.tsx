@@ -6,6 +6,9 @@ import { PluginLogo } from "./PluginLogo";
 import type { MarketCardHandlers } from "./PluginMarketCard";
 import { bulkUpdatable, localized } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
+import { PluginInstallProgress } from "./PluginInstallProgress";
+import { PublisherAvatar } from "./PublisherAvatar";
+import { useInstallProgress } from "./useInstallProgress";
 import { useMarketUpdateAll } from "./useMarketUpdateAll";
 
 export function PluginMarketUpdates({ updates, handlers, onUpdated }: {
@@ -20,6 +23,7 @@ export function PluginMarketUpdates({ updates, handlers, onUpdated }: {
   const ready = bulkUpdatable(updates);
   const skipped = updates.length - ready.length;
   const offerAll = updates.length > 1 && ready.length > 0;
+  const live = useInstallProgress(null, progress !== null);
   const titleOf = (name: string) => localized(updates.find((plugin) => plugin.name === name)?.displayName, locale, name);
 
   return (
@@ -42,11 +46,16 @@ export function PluginMarketUpdates({ updates, handlers, onUpdated }: {
               <PluginLogo sources={iconSources(plugin.icon)} title={title} size="sm" />
               <div className="market-update__text">
                 <button className="market-card__name" type="button" onClick={() => handlers.onOpen(plugin)}>{title}</button>
-                <span>
-                  {text.card.updateLine(plugin.installedVersion ?? "", candidate?.version ?? "")}
-                  {candidate?.urgent ? <> · <span className="market-card__warn">{text.card.urgent}</span></> : null}
-                  {candidate?.fresh ? ` · ${text.card.fresh}` : null}
-                </span>
+                {live?.name === plugin.name ? <PluginInstallProgress progress={live} nameOf={titleOf} /> : (
+                  <span className="market-publisher-line">
+                    {plugin.official ? null : <PublisherAvatar login={plugin.publisher.github} />}
+                    <span>
+                      {text.card.updateLine(plugin.installedVersion ?? "", candidate?.version ?? "")}
+                      {candidate?.urgent ? <> · <span className="market-card__warn">{text.card.urgent}</span></> : null}
+                      {candidate?.fresh ? ` · ${text.card.fresh}` : null}
+                    </span>
+                  </span>
+                )}
               </div>
               <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" disabled={progress !== null} data-action="market-update" onClick={() => handlers.onInstall(plugin)}>{text.card.review}</button>
             </div>

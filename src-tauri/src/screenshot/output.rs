@@ -13,10 +13,13 @@ use image::{
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::clipboard::put_on_clipboard;
+use crate::user_error::UserError;
 use super::session::PixelRect;
 
 const FOLDER: &str = "screenshots";
 const KEEP_FILES: usize = 100;
+
+pub(super) type Png = std::sync::Arc<Vec<u8>>;
 
 pub(super) struct Picture {
     pub(super) width: u32,
@@ -116,8 +119,9 @@ pub(super) fn prune(dir: &Path) {
     for path in stale(&mut files, SystemTime::now(), super::history::keep_for()) {
         let _ = fs::remove_file(&path);
         super::history_text::remove(&path);
+        super::history::remove_thumbnail(&path);
     }
-    for path in super::history_text::orphans(dir) {
+    for path in super::history_text::orphans(dir).into_iter().chain(super::history::thumbnail_orphans(dir)) {
         let _ = fs::remove_file(path);
     }
 }
@@ -136,13 +140,6 @@ pub(super) fn prune_at_start(app: &AppHandle) {
     if let Some(dir) = screenshots_dir(app) {
         thread::spawn(move || prune(&dir));
     }
-}
-
-pub(super) fn copy(app: &AppHandle, picture: &Picture) -> Result<Option<PathBuf>, String> {
-    let png = encode_png(picture)?;
-    let file = keep_png(app, &png).map_err(|error| eprintln!("screenshot copied without its file: {error}")).ok();
-    put_on_clipboard(picture, &png, file.as_deref())?;
-    Ok(file)
 }
 
 pub(super) fn copy_file(path: &Path) -> Result<(), String> {
@@ -170,22 +167,22 @@ pub(super) fn thumbnail(picture: &Picture) -> Option<String> {
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
-pub(super) fn save(picture: &Picture, folder: Option<&str>, default_name: &str) -> Result<PathBuf, String> {
+pub(super) fn save_png(png: &[u8], folder: Option<&str>, default_name: &str) -> Result<PathBuf, UserError> {
     let folder = match folder.map(str::trim).filter(|folder| !folder.is_empty()) {
         Some(folder) => chosen_folder(folder)?,
-        None => crate::system::pictures_dir().ok_or_else(|| "The Pictures folder is unavailable.".to_string())?.join(sanitized_name(default_name)),
+        None => crate::system::pictures_dir().ok_or_else(|| super::errors::failed("The Pictures folder is unavailable."))?.join(sanitized_name(default_name)),
     };
-    write_png(&folder, &encode_png(picture)?)
+    write_png(&folder, png).map_err(super::errors::failed)
 }
 
 const FOLDER_EXAMPLE: &str = if cfg!(windows) { "D:\\Screenshots" } else { "/Users/you/Pictures/Screenshots" };
 
-pub(super) fn chosen_folder(folder: &str) -> Result<PathBuf, String> {
+pub(super) fn chosen_folder(folder: &str) -> Result<PathBuf, UserError> {
     let path = PathBuf::from(folder);
     if path.is_absolute() && !path.components().any(|part| matches!(part, std::path::Component::ParentDir)) {
         Ok(path)
     } else {
-        Err(format!("The save folder must be a full path such as {FOLDER_EXAMPLE}, not {folder}."))
+        Err(super::errors::save_folder(folder, FOLDER_EXAMPLE))
     }
 }
 

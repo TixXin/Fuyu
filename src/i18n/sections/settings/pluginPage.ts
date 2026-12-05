@@ -293,6 +293,18 @@ export type SettingsPluginPageText = {
     footnote: string;
     marketSource: (name: string, time: string) => string;
   };
+  hub: {
+    listLabel: string;
+    search: string;
+    noSettingsGroup: string;
+    back: string;
+    off: string;
+    safe: string;
+    openDetail: string;
+    empty: string;
+    hostOff: string;
+    openPlugins: string;
+  };
 };
 
 export const zhCN: SettingsPluginPageText = {
@@ -613,6 +625,18 @@ export const zhCN: SettingsPluginPageText = {
     footnote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。",
     marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
   },
+  hub: {
+    listLabel: "已安装的插件",
+    search: "搜索插件",
+    noSettingsGroup: "没有设置项",
+    back: "返回插件列表",
+    off: "插件已停用，启用后设置才会生效。",
+    safe: "安全模式下你装的插件这次没有启动。插件自己的设置页是插件的代码，要等它启动才能打开；退出安全模式（上方横幅）后就能改。",
+    openDetail: "在插件页打开详情",
+    empty: "还没有装插件，装了之后它们的设置都会集中在这里。",
+    hostOff: "插件进程没在运行，暂时看不到插件的设置。",
+    openPlugins: "去插件页",
+  },
 };
 
 export const en: SettingsPluginPageText = {
@@ -932,5 +956,17 @@ export const en: SettingsPluginPageText = {
     showLess: "Show less",
     footnote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
     marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
+  },
+  hub: {
+    listLabel: "Installed plugins",
+    search: "Search plugins",
+    noSettingsGroup: "No settings",
+    back: "Back to plugins",
+    off: "This plugin is off. Its settings take effect once you turn it on.",
+    safe: "Your plugins didn't start this time because of safe mode. A plugin's own settings page is the plugin's code, so it opens only once the plugin runs; leave safe mode (banner above) to change them.",
+    openDetail: "Open in Plugins",
+    empty: "No plugins installed yet. Once you install some, their settings all show up here.",
+    hostOff: "The plugin process isn't running, so plugin settings can't be shown right now.",
+    openPlugins: "Go to Plugins",
   },
 };
