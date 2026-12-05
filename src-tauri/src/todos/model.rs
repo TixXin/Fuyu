@@ -87,6 +87,8 @@ pub struct ScheduledTodo {
     pub recurrence: Option<TodoRecurrence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -154,6 +156,11 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
         if let Some(deadline) = &todo.deadline {
             if !is_date(deadline) {
                 return Err(format!("Scheduled todo {} has the deadline \"{deadline}\".", todo.id));
+            }
+        }
+        if let Some(note) = &todo.note {
+            if note.chars().count() > MAX_NOTE_CHARS {
+                return Err(format!("Scheduled todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
             }
         }
     }

@@ -1,4 +1,4 @@
-use tauri::{Emitter, Monitor, PhysicalPosition, WebviewWindow};
+use tauri::{AppHandle, Emitter, Monitor, PhysicalPosition, WebviewWindow};
 
 use super::edge;
 use super::geometry::{
@@ -35,11 +35,26 @@ impl TopEdge {
 }
 
 pub(super) fn flush_with_screen(under_menu_bar: bool) -> bool {
-    cfg!(target_os = "macos") && !under_menu_bar
+    !under_menu_bar
+}
+
+pub(super) fn top_edge_at(monitor_top: i32, work_top: i32, under_menu_bar: bool) -> TopEdge {
+    TopEdge::new(monitor_top, work_top, flush_with_screen(under_menu_bar))
 }
 
 pub(super) fn top_edge(monitor: &Monitor, under_menu_bar: bool) -> TopEdge {
-    TopEdge::new(screen::monitor_origin(monitor).y, screen::monitor_work_top(monitor), flush_with_screen(under_menu_bar))
+    top_edge_at(screen::monitor_origin(monitor).y, screen::monitor_work_top(monitor), under_menu_bar)
+}
+
+pub(super) fn has_top_inset(monitor_top: i32, work_top: i32) -> bool {
+    work_area_top_inset(monitor_top, work_top) > 0
+}
+
+pub(crate) fn any_monitor_has_top_inset(app: &AppHandle) -> bool {
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .any(|monitor| has_top_inset(screen::monitor_origin(monitor).y, screen::monitor_work_top(monitor)))
 }
 
 pub(super) fn screen_below((x, y): (f64, f64), screens: &[Rect]) -> Option<usize> {
@@ -192,11 +207,20 @@ mod tests {
 
     #[test]
     fn the_top_edge_is_the_screen_top_over_the_menu_bar_and_the_work_area_under_it() {
-        assert_eq!(TopEdge::new(0, 37, true), TopEdge { y: 0, reach: 37 });
-        assert_eq!(TopEdge::new(0, 37, false), TopEdge { y: 37, reach: 37 });
-        assert_eq!(TopEdge::new(-1080, -1055, true), TopEdge { y: -1080, reach: -1055 });
-        assert_eq!(TopEdge::new(0, 0, true), TopEdge { y: 0, reach: 0 });
-        assert_eq!(TopEdge::new(100, 40, false), TopEdge { y: 100, reach: 100 });
+        assert!(flush_with_screen(false));
+        assert!(!flush_with_screen(true));
+        assert_eq!(top_edge_at(0, 37, false), TopEdge { y: 0, reach: 37 });
+        assert_eq!(top_edge_at(0, 37, true), TopEdge { y: 37, reach: 37 });
+        assert_eq!(top_edge_at(0, 48, false), TopEdge { y: 0, reach: 48 });
+        assert_eq!(top_edge_at(0, 48, true), TopEdge { y: 48, reach: 48 });
+        assert_eq!(top_edge_at(-1080, -1055, false), TopEdge { y: -1080, reach: -1055 });
+        assert_eq!(top_edge_at(0, 0, false), TopEdge { y: 0, reach: 0 });
+        assert_eq!(top_edge_at(100, 40, true), TopEdge { y: 100, reach: 100 });
+        assert!(has_top_inset(0, 48));
+        assert!(has_top_inset(-1080, -1044));
+        assert!(!has_top_inset(0, 0));
+        assert!(!has_top_inset(-1080, -1080));
+        assert!(!has_top_inset(0, -10));
     }
 
     #[test]

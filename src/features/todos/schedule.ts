@@ -5,6 +5,16 @@ import type { ScheduledTodo, TodoItem } from "./types";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+export const MAX_TODO_NOTE_LENGTH = 1000;
+
+export function normalizeTodoNote(value: unknown): { note?: string } {
+  if (typeof value !== "string") return {};
+  const collapsed = value.replace(/[\r\n]+/g, " ").trim();
+  if (!collapsed) return {};
+  const note = Array.from(collapsed).slice(0, MAX_TODO_NOTE_LENGTH).join("").trim();
+  return note ? { note } : {};
+}
+
 export function isDateString(value: unknown): value is string {
   if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false;
   const date = new Date(`${value}T00:00:00`);
@@ -30,7 +40,15 @@ export function splitDueTodos(todos: ScheduledTodo[], date: string) {
 }
 
 export function toTodoItems(todos: ScheduledTodo[]): TodoItem[] {
-  return todos.map(({ id, title, createdAt, project, ...rest }) => ({ id, title, completed: false, createdAt, ...(project ? { project } : {}), ...readTags(rest) }));
+  return todos.map(({ id, title, createdAt, project, note, ...rest }) => ({
+    id,
+    title,
+    completed: false,
+    createdAt,
+    ...(project ? { project } : {}),
+    ...normalizeTodoNote(note),
+    ...readTags(rest),
+  }));
 }
 
 export function normalizeScheduledTodo(value: Partial<ScheduledTodo>): ScheduledTodo | null {
@@ -42,6 +60,7 @@ export function normalizeScheduledTodo(value: Partial<ScheduledTodo>): Scheduled
     date: value.date,
     createdAt: typeof value.createdAt === "number" ? value.createdAt : 0,
     ...(readProject(value.project) ? { project: readProject(value.project) } : {}),
+    ...normalizeTodoNote(value.note),
     ...readTags(value),
   };
 }

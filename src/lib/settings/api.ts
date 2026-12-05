@@ -28,6 +28,10 @@ export function getIslandDockEdge() {
   return invoke<IslandDockEdge | null>("get_island_edge");
 }
 
+export function getIslandTopInset() {
+  return invoke<boolean>("get_island_top_inset");
+}
+
 export function listenIslandDockEdge(handler: (edge: IslandDockEdge | null) => void): Promise<UnlistenFn> {
   return listen<IslandDockEdge | null>(ISLAND_EDGE_CHANGED_EVENT, ({ payload }) => handler(payload));
 }

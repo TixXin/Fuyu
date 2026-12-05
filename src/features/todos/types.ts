@@ -50,6 +50,7 @@ export type ScheduledTodo = {
   color?: TodoColor;
   recurrence?: TodoRecurrence;
   deadline?: string;
+  note?: string;
   updatedAt?: string;
   deviceId?: string;
 };
@@ -67,6 +68,13 @@ export type TodoArchive = {
 export type SaveState = "idle" | "saving" | "saved" | "needs-path" | "error";
 export type SavePathState = "idle" | "saved";
 
+export type AddTodoOptions = {
+  title?: string;
+  note?: string;
+  date?: string | null;
+  createdAt?: number;
+};
+
 export type TodoPageProps = {
   todos: TodoItem[];
   dailyNote: string;
@@ -83,7 +91,7 @@ export type TodoPageProps = {
   scheduledTodos: ScheduledTodo[];
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
-  onAddTodo: (project?: string) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => void;
   projects: readonly string[];
   defaultProject?: string;
   canCreateProject: boolean;
@@ -106,5 +114,6 @@ export type TodoPageProps = {
   onShowDaily: () => void;
   onShowToday: () => void;
   onDailyNoteChange: (value: string) => void;
+  onRemoveDailyNoteImage?: (path: string) => void;
   onSelectArchive: (date: string) => void;
 };

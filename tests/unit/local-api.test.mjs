@@ -37,6 +37,8 @@ test("todos.add with today's date adds to the list and a later date schedules it
   assert.equal(run("todos.add", { title: "x", date: "2026-11-04" }).change.todos.length, 3);
   const later = run("todos.add", { title: "x", date: "2026-11-09" });
   assert.deepEqual(later.change, { schedule: { title: "x", date: "2026-11-09" } });
+  const laterWithNote = run("todos.add", { title: "x", date: "2026-11-09", note: "截图摘要 ![截图](</kept/a.png>)" });
+  assert.deepEqual(laterWithNote.change, { schedule: { title: "x", date: "2026-11-09", note: "截图摘要 ![截图](</kept/a.png>)" } });
 });
 
 test("todos.add takes an optional note of at most 1000 characters", () => {

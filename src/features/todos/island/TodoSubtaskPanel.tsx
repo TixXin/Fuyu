@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, FileText, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, FileText, ImagePlus, Plus, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { MAX_TODO_NOTE_LENGTH, MAX_TODO_SUBTASKS } from "../normalize.ts";
-import { TodoNoteImages } from "./TodoNoteImages";
+import {
+  ACCEPTED_TODO_IMAGE_TYPES,
+  composeTodoNote,
+  extractOcrTodoFields,
+  noteImagePaths,
+  stripNoteImages,
+} from "../noteImages.ts";
 import type { TodoItem } from "../types";
+import { pruneOverflowTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
+import { TodoNoteImages } from "./TodoNoteImages";
 
 export function TodoSubtaskPanel({
   todo,
@@ -23,15 +31,37 @@ export function TodoSubtaskPanel({
   const t = useTranslation();
   const text = t.todoIsland;
   const subtasks = todo.subtasks ?? [];
+  const imagePaths = useMemo(() => noteImagePaths(todo.note), [todo.note]);
+  const cleanNote = useMemo(() => stripNoteImages(todo.note), [todo.note]);
   const [subtaskDraft, setSubtaskDraft] = useState("");
-  const [noteDraft, setNoteDraft] = useState(todo.note ?? "");
+  const [noteDraft, setNoteDraft] = useState(cleanNote);
+  const noteDraftRef = useRef(noteDraft);
+  noteDraftRef.current = noteDraft;
+  const imagePathsRef = useRef(imagePaths);
+  imagePathsRef.current = imagePaths;
   const noteFocusedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!noteFocusedRef.current) {
-      setNoteDraft(todo.note ?? "");
-    }
-  }, [todo.note]);
+    if (!noteFocusedRef.current) setNoteDraft(cleanNote);
+  }, [cleanNote]);
+
+  const upload = useTodoImageUpload({
+    ocr: true,
+    onImported: (items) => {
+      const nextImages = [...new Set([...imagePathsRef.current, ...items.map((item) => item.path)])];
+      const recognized = items
+        .map((item) => extractOcrTodoFields(item.text))
+        .map((entry) => entry.note || entry.title)
+        .filter(Boolean)
+        .join(" · ");
+      const nextText = !noteDraftRef.current.trim() && recognized ? recognized : noteDraftRef.current;
+      if (nextText !== noteDraftRef.current) setNoteDraft(nextText);
+      const composed = composeTodoNote(nextText, nextImages, text.imageLabel);
+      pruneOverflowTodoImages(items.map((item) => item.path), composed);
+      onUpdateTodoNote?.(todo.id, composed);
+    },
+  });
 
   const submitSubtask = () => {
     const trimmed = subtaskDraft.trim();
@@ -42,7 +72,12 @@ export function TodoSubtaskPanel({
 
   const commitNote = () => {
     noteFocusedRef.current = false;
-    onUpdateTodoNote?.(todo.id, noteDraft);
+    onUpdateTodoNote?.(todo.id, composeTodoNote(noteDraft, imagePaths, text.imageLabel));
+  };
+
+  const removeImage = (removedPath: string) => {
+    const nextImages = imagePaths.filter((path) => path !== removedPath);
+    onUpdateTodoNote?.(todo.id, composeTodoNote(noteDraft, nextImages, text.imageLabel));
   };
 
   return (
@@ -99,7 +134,10 @@ export function TodoSubtaskPanel({
         </div>
       )}
       {editable ? (
-        <div className="todo-subtask-note">
+        <div
+          className={upload.dragOver ? "todo-subtask-note todo-subtask-note--drop" : "todo-subtask-note"}
+          {...upload.dragProps}
+        >
           <FileText size={12} strokeWidth={1.8} aria-hidden="true" />
           <input
             className="todo-subtask-note__input"
@@ -111,6 +149,7 @@ export function TodoSubtaskPanel({
               noteFocusedRef.current = true;
             }}
             onChange={(event) => setNoteDraft(event.currentTarget.value)}
+            onPaste={upload.handlePaste}
             onBlur={commitNote}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -119,14 +158,42 @@ export function TodoSubtaskPanel({
               }
             }}
           />
+          <button
+            type="button"
+            className="todo-subtask-note__attach"
+            aria-label={text.attachNoteImage}
+            title={text.attachNoteImage}
+            disabled={upload.reading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImagePlus size={12} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPTED_TODO_IMAGE_TYPES}
+            multiple
+            hidden
+            tabIndex={-1}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              if (files.length > 0) void upload.uploadFiles(files);
+            }}
+          />
         </div>
-      ) : todo.note ? (
+      ) : cleanNote ? (
         <div className="todo-subtask-note todo-subtask-note--readonly">
           <FileText size={12} strokeWidth={1.8} aria-hidden="true" />
-          <span className="todo-subtask-note__text">{todo.note}</span>
+          <span className="todo-subtask-note__text">{cleanNote}</span>
         </div>
       ) : null}
-      <TodoNoteImages text={todo.note} />
+      <TodoNoteImages
+        text={todo.note}
+        reading={editable && upload.reading}
+        error={editable ? upload.error : null}
+        onRemove={editable && onUpdateTodoNote ? removeImage : undefined}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ export type IslandReminder = {
   title: string;
   detail?: string;
   snoozable?: boolean;
+  onComplete?: () => void;
   onSnooze?: () => void;
   onDismiss?: () => void;
 };
@@ -20,7 +21,13 @@ export function withReminder(queue: ReminderQueue, reminder: IslandReminder): Re
   const index = queue.findIndex((entry) => entry.id === reminder.id);
   if (index < 0) return [...queue, reminder];
   const current = queue[index];
-  if (current && sameShown(current, reminder) && current.onSnooze === reminder.onSnooze && current.onDismiss === reminder.onDismiss) return queue;
+  if (
+    current &&
+    sameShown(current, reminder) &&
+    current.onComplete === reminder.onComplete &&
+    current.onSnooze === reminder.onSnooze &&
+    current.onDismiss === reminder.onDismiss
+  ) return queue;
   return queue.map((entry, at) => (at === index ? reminder : entry));
 }
 

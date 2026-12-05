@@ -7,14 +7,43 @@ import { TodoIslandArchive } from "../../src/features/todos/island/TodoIslandArc
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../src/features/todos/types";
 import { TODO_ROW_HEIGHT } from "../../src/windows/island/layout";
+import { runTodoIslandArchiveNoteChecks } from "./todoIslandArchiveNoteChecks";
+import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
 const SHOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pinned: unknown[] = [];
+const removedKept: string[] = [];
+const pasteCalls: { ocr?: boolean }[] = [];
+let importSeq = 0;
+let pasteSeq = 0;
 mockIPC((command, payload) => {
-  if (command === "screenshot_kept_image") return (payload as { path: string }).path === KEPT ? SHOT : null;
+  if (command === "screenshot_kept_image") return (payload as { path: string }).path === KEPT || (payload as { path: string }).path.startsWith("/kept/pasted") ? SHOT : null;
   if (command === "screenshot_history_pin") pinned.push(payload);
+  if (command === "screenshot_remove_kept_image") {
+    removedKept.push((payload as { path: string }).path);
+    return true;
+  }
+  if (command === "screenshot_import_kept_image") {
+    importSeq += 1;
+    return {
+      path: `/kept/upload_${importSeq}.png`,
+      thumbnail: SHOT,
+      text: importSeq === 1 ? "王经理 10:02\n核对四季度预算表\n抄送财务部" : `李工 10:15\n排查登录页超时 ${importSeq}`,
+    };
+  }
+  if (command === "screenshot_paste_kept_image") {
+    const arg = (payload ?? {}) as { ocr?: boolean };
+    pasteCalls.push({ ocr: arg.ocr });
+    pasteSeq += 1;
+    return {
+      path: pasteSeq === 1 ? "/kept/pasted.png" : `/kept/pasted_${pasteSeq}.png`,
+      thumbnail: SHOT,
+      text: arg.ocr === false ? "" : "客户反馈：导出按钮灰置",
+    };
+  }
+  if (command === "get_default_todo_save_directory" || command === "get_legacy_todo_save_directory") return "";
   return null;
 });
 type Props = TodoPageProps;
@@ -64,6 +93,7 @@ const FRAMES: { id: string; caption: string; props: Props; light?: boolean; tall
   { id: "archive", caption: "归档", props: props("archive") },
   { id: "week", caption: "归档：本周小结带专注时长（C140.4）", tall: true, props: props("archive", { currentDate: "2026-11-11", archives: WEEK_ARCHIVES, todos: WEEK_TODAY }) },
   { id: "review", caption: "回看某一天", props: props("review") },
+  { id: "review-note", caption: "回看：待办与历史笔记及截图（#1473）", light: true, tall: true, props: props("review", { selectedArchive: { date: "2026-11-06", todos: [todo("rn1", "排查日切状态", true)], dailyNote: `复盘纪要第一行\n第二行结论\n![截图](<${KEPT}>)`, savedAt: 0, savedToDisk: false } }) },
   { id: "projects", caption: "按项目分组（issue #44）", tall: true, props: props("today", { activeTodoId: null, projects: ["组会", "论文", "空项目"], todos: [
     { ...todo("p1", "写引言"), project: "论文" }, todo("p2", "买菜"), { ...todo("p3", "做 PPT"), project: "组会" },
     { ...todo("p4", "跑对比"), project: "论文" }, { ...todo("p5", "交初稿", true), project: "论文" },
@@ -178,6 +208,7 @@ try {
   check(!$("today", ".todo-island__save") && $("today", ".todo-island__progress")?.textContent === "今天完成 1/3", "平时右上角是今天的进度，不放保存按钮");
   const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>(".row-menu__item")].find((item) => item.textContent?.includes(label)) ?? null;
   await openMenu($("today", 'button[aria-haspopup="menu"]'));
+  check(Boolean(menuItem("排序：创建时间（新 → 旧）")), "「⋯」菜单可直接切换创建时间排序");
   await click(menuItem("保存今天的清单"));
   check(calls.includes("save"), "「⋯」里保存今天");
   await openMenu($("today", 'button[aria-haspopup="menu"]'));
@@ -233,9 +264,14 @@ try {
   check(getComputedStyle(tagRows[0].querySelector(".todo-tag-dot")!).backgroundColor !== getComputedStyle(tagRows[2].querySelector(".todo-tag-dot")!).backgroundColor, "不同颜色的点颜色不同");
   check(tagRows.every((row) => row.offsetHeight === 32), "加了标签按钮，一行仍是 32px");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
-  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）", "菜单列出截止日、三档优先级、六种颜色和六种重复规则");
+  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）|定在几点…", "普通待办菜单列出截止日、三档优先级、六种颜色、六种重复规则和定在几点");
   await click(menuItem("高优先级"));
   check(calls.includes('tag:t4:{"priority":"high"}'), "选优先级只改优先级");
+  await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
+  await click(menuItem("定在几点…"));
+  await settle(() => Boolean(document.querySelector(".todo-date-calendar .todo-time-panel")));
+  await click([...document.querySelectorAll<HTMLElement>(".todo-time-panel__chip")].find((chip) => chip.textContent === "14:00") ?? null);
+  check(calls.includes('tag:t4:{"time":"14:00"}') && !document.querySelector(".todo-date-calendar .todo-time-panel"), "普通待办也能直接从标签菜单定在几点");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
   await click(menuItem("法定工作日重复"));
   check(calls.includes('tag:t4:{"recurrence":{"kind":"workdays"}}'), "选重复规则写入 recurrence");
@@ -246,6 +282,7 @@ try {
   const scheduled = $$("tags-light", ".scheduled-list__item");
   check(scheduled.map(marks).join("|") === "green,high|yellow,low" && scheduled.every((item) => getComputedStyle(item.querySelector(".todo-tag-button")!).opacity === "1"), "已安排的待办也显示颜色和优先级");
   await openMenu(scheduled[1].querySelector<HTMLElement>(".todo-tag-button"));
+  check(Boolean(menuItem("定在几点…")), "已安排页浅色岛上的普通待办也能定在几点");
   await click(menuItem("紫色"));
   check(calls.includes('tagScheduled:s2:{"color":"purple"}'), "已安排的待办也能改标签");
 
@@ -284,6 +321,7 @@ try {
   const days = $$("archive", ".todo-island__archive-day");
   check($$("archive", ".todo-island__section-label").map((label) => label.textContent).join("|") === "2026年11月|2026年10月", "归档按月分组，新的在上");
   check(days.length === 3 && days[0].textContent?.includes("写") === false && days[0].textContent?.includes("整理桌面") && days[0].textContent?.includes("2/3"), "每天显示第一件没做完的和完成数");
+  check(days[2].textContent?.includes("休息") === true && !days[2].textContent?.includes("这天没有记下待办"), "无待办但有每日笔记的归档日显示笔记摘要");
   await click(days[1]);
   check(calls.includes("select:2026-11-07"), "点某一天打开它");
 
@@ -311,6 +349,9 @@ try {
   check(!$("review", ".todo-island__composer") && !$("review", ".todo-island-row__action"), "回看时只读，没有输入框和操作");
   await click($("review", ".todo-island__back"));
   check(calls.filter((call) => call === "archive").length === 2, "返回归档");
+
+  await runTodoIslandArchiveNoteChecks({ keptPath: KEPT, pinned, removedPaths: removedKept, check });
+  await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

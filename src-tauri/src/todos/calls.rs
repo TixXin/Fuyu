@@ -112,7 +112,7 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
             match date {
                 Some(date) if date < data.date => Err(bad(format!("\"date\" cannot be before the list's day ({}).", data.date))),
                 Some(date) if date > data.date => {
-                    let todo = ScheduledTodo { id: id.to_string(), title, date, created_at: Number::from(now), project, priority: None, color: None, recurrence: None, deadline, updated_at: None, device_id: None };
+                    let todo = ScheduledTodo { id: id.to_string(), title, date, created_at: Number::from(now), project, priority: None, color: None, recurrence: None, deadline, note, updated_at: None, device_id: None };
                     next.scheduled.push(todo.clone());
                     sort_scheduled(&mut next.scheduled);
                     changed(json!(todo), next)

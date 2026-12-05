@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn notch_only_when_centered_flush_and_over_the_menu_bar() {
-        let base = IslandWindowState { fit_notch: true, ..IslandWindowState::default() };
+        let base = IslandWindowState { fit_notch: true, under_menu_bar: false, ..IslandWindowState::default() };
         assert!(wants_notch(base));
         assert!(!wants_notch(IslandWindowState { fit_notch: false, ..base }));
         assert!(!wants_notch(IslandWindowState { under_menu_bar: true, ..base }));
@@ -246,8 +246,9 @@ mod tests {
 
     #[test]
     fn a_notch_left_behind_by_a_drag_is_settled_again() {
-        let on_notch = IslandWindowState { fit_notch: true, notch: Some(NOTCH), ..IslandWindowState::default() };
+        let on_notch = IslandWindowState { fit_notch: true, under_menu_bar: false, notch: Some(NOTCH), ..IslandWindowState::default() };
         assert!(!stale_after_drop(on_notch));
+        assert!(stale_after_drop(IslandWindowState { under_menu_bar: true, ..on_notch }));
         let dragged = IslandWindowState { custom_position: Some(super::super::IslandPosition::at(420, 180)), ..on_notch };
         assert!(stale_after_drop(dragged));
         assert!(!stale_after_drop(IslandWindowState { notch: None, ..dragged }));
@@ -271,8 +272,9 @@ mod tests {
         let resolved = resolve_auto_form(top, true);
         assert!(!resolved.fit_notch && resolved.under_menu_bar);
         assert_eq!(shown_auto_form(resolved), None);
-        let notch = IslandWindowState { fit_notch: true, ..IslandWindowState::default() };
-        assert!(resolve_auto_form(notch, false).fit_notch);
+        let notch = IslandWindowState { fit_notch: true, under_menu_bar: false, ..IslandWindowState::default() };
+        let resolved_notch = resolve_auto_form(notch, false);
+        assert!(resolved_notch.fit_notch && !resolved_notch.under_menu_bar);
     }
 
     #[test]

@@ -136,14 +136,12 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       onSelect: () => onTag({ recurrence: { kind } }),
     })),
     ...(todo.recurrence ? [{ key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) }] : []),
-    ...(todo.recurrence || leading
-      ? [{
-        key: "time:pick",
-        label: leading ? text.changeTime(leading.timeKey) : text.time,
-        icon: <Clock {...REPEAT} />,
-        onSelect: () => setPopover("time"),
-      }]
-      : []),
+    {
+      key: "time:pick",
+      label: leading ? text.changeTime(leading.timeKey) : text.time,
+      icon: <Clock {...REPEAT} />,
+      onSelect: () => setPopover("time"),
+    },
     ...(leading ? [{ key: "time:none", label: text.clearTime, onSelect: () => onTag({ time: undefined }) }] : []),
   ];
 
