@@ -548,3 +548,32 @@ fn a_sideways_page_stitches_by_turning_each_frame_and_turning_the_result_back() 
     assert_eq!((h, w), (length + 120, thickness), "turned back, the page is as wide as it scrolled and as tall as the selection");
     assert!(picture == transpose(thickness, length + 120, &view(thickness, 0, length + 120, 0, 0)), "and it matches the page column by column");
 }
+
+#[test]
+fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
+    use super::ocr_layout::lay_out;
+    use crate::platform::ocr::OcrWord;
+    let word = |text: &str, x: f32, y: f32, width: f32| OcrWord { text: text.to_string(), x, y, width, height: 20.0 };
+    let line = |y: f32, parts: &[(&str, f32, f32)]| parts.iter().map(|(text, x, width)| word(text, *x, y, *width)).collect::<Vec<_>>();
+    let english = vec![
+        line(0.0, &[("The", 0.0, 60.0), ("quick", 70.0, 100.0), ("brown", 180.0, 100.0), ("fox", 290.0, 60.0), ("jum-", 360.0, 80.0)]),
+        line(28.0, &[("ped", 0.0, 60.0), ("over", 70.0, 80.0), ("the", 160.0, 60.0), ("lazy", 230.0, 80.0), ("dog.", 320.0, 80.0)]),
+        line(56.0, &[("End.", 0.0, 80.0)]),
+        line(110.0, &[("Next", 0.0, 80.0), ("paragraph", 90.0, 180.0)]),
+    ];
+    assert_eq!(lay_out(&english), "The quick brown fox jumped over the lazy dog. End.\nNext paragraph", "wrapped lines join, a hyphen at the end of a line goes, a wide gap starts a new paragraph");
+    let chinese = vec![
+        line(0.0, &"浮屿是一个悬浮岛效率工具它把常用".chars().enumerate().map(|(i, c)| (Box::leak(c.to_string().into_boxed_str()) as &str, i as f32 * 22.0, 20.0)).collect::<Vec<_>>()),
+        line(26.0, &[("的", 0.0, 20.0), ("东", 22.0, 20.0), ("西", 44.0, 20.0), ("放", 66.0, 20.0), ("在", 88.0, 20.0), ("一", 110.0, 20.0), ("起", 132.0, 20.0), ("。", 154.0, 20.0)]),
+        line(52.0, &[("1.", 0.0, 20.0), ("截", 24.0, 20.0), ("图", 46.0, 20.0)]),
+        line(78.0, &[("2.", 0.0, 20.0), ("翻", 24.0, 20.0), ("译", 46.0, 20.0)]),
+    ];
+    assert_eq!(lay_out(&chinese), "浮屿是一个悬浮岛效率工具它把常用的东西放在一起。\n1.截图\n2.翻译", "Chinese joins without spaces and numbered items stay on their own lines");
+    let short = vec![line(0.0, &[("张三", 0.0, 40.0)]), line(26.0, &[("李四", 0.0, 40.0)])];
+    assert_eq!(lay_out(&short), "张三\n李四", "short lines such as a list of names are never run together");
+    let columns = vec![
+        line(0.0, &[("Left", 0.0, 80.0), ("column", 90.0, 120.0), ("text", 220.0, 80.0), ("goes", 310.0, 80.0)]),
+        line(0.0, &[("Right", 600.0, 100.0), ("column", 710.0, 120.0), ("text", 840.0, 80.0), ("here", 930.0, 80.0)]),
+    ];
+    assert_eq!(lay_out(&columns), "Left column text goes\nRight column text here", "lines side by side in two columns are not joined");
+}
