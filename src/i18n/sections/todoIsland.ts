@@ -49,6 +49,7 @@ export type TodoIslandText = {
   splitImagesToTasks: (count: number) => string;
   imageUnsupported: string;
   imageTooLarge: string;
+  imageCorrupt: string;
   sort: { manual: string; priority: string; createdDesc: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
@@ -150,6 +151,7 @@ export const zhCN: TodoIslandText = {
   splitImagesToTasks: (count) => `逐张建待办（${count}）`,
   imageUnsupported: "只支持 PNG、JPEG、WebP、GIF 或 BMP 图片",
   imageTooLarge: "图片超过 25 MB，请裁剪后再试",
+  imageCorrupt: "无法读取这张图片，文件可能已损坏或尺寸过大",
   sort: {
     manual: "排序：手动顺序",
     priority: "排序：按优先级",
@@ -253,6 +255,7 @@ export const en: TodoIslandText = {
   splitImagesToTasks: (count) => `Split into ${count} tasks`,
   imageUnsupported: "Only PNG, JPEG, WebP, GIF or BMP images are supported",
   imageTooLarge: "Image is over 25 MB; crop it first",
+  imageCorrupt: "Could not read this image; it may be damaged or too large",
   sort: {
     manual: "Sort: Manual order",
     priority: "Sort: By priority",

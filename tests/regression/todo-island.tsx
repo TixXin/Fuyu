@@ -14,9 +14,11 @@ const KEPT = "/kept/Fuyu_2026-11-20.png";
 const SHOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pinned: unknown[] = [];
 const removedKept: string[] = [];
+const pasteCalls: { ocr?: boolean }[] = [];
 let importSeq = 0;
+let pasteSeq = 0;
 mockIPC((command, payload) => {
-  if (command === "screenshot_kept_image") return (payload as { path: string }).path === KEPT ? SHOT : null;
+  if (command === "screenshot_kept_image") return (payload as { path: string }).path === KEPT || (payload as { path: string }).path.startsWith("/kept/pasted") ? SHOT : null;
   if (command === "screenshot_history_pin") pinned.push(payload);
   if (command === "screenshot_remove_kept_image") {
     removedKept.push((payload as { path: string }).path);
@@ -31,7 +33,14 @@ mockIPC((command, payload) => {
     };
   }
   if (command === "screenshot_paste_kept_image") {
-    return { path: "/kept/pasted.png", thumbnail: SHOT, text: "客户反馈：导出按钮灰置" };
+    const arg = (payload ?? {}) as { ocr?: boolean };
+    pasteCalls.push({ ocr: arg.ocr });
+    pasteSeq += 1;
+    return {
+      path: pasteSeq === 1 ? "/kept/pasted.png" : `/kept/pasted_${pasteSeq}.png`,
+      thumbnail: SHOT,
+      text: arg.ocr === false ? "" : "客户反馈：导出按钮灰置",
+    };
   }
   if (command === "get_default_todo_save_directory" || command === "get_legacy_todo_save_directory") return "";
   return null;
@@ -332,7 +341,7 @@ try {
   await click($("review", ".todo-island__back"));
   check(calls.filter((call) => call === "archive").length === 2, "返回归档");
 
-  await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, check });
+  await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

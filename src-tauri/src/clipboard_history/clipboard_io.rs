@@ -117,28 +117,113 @@ fn clipboard_image(clipboard: &mut Clipboard) -> Option<ImageData<'static>> {
     clipboard.get_image().ok().or_else(super::bitmap::read)
 }
 
-pub(crate) fn read_image_for_paste() -> Option<(u32, u32, Vec<u8>, Option<String>)> {
-    let mut clipboard = Clipboard::new().ok()?;
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PasteFileOutcome {
+    Decoded(u32, u32, Vec<u8>),
+    NotRegularFile,
+    Unreadable,
+    Rejected(crate::screenshot::kept::ImportError),
+}
+
+fn rgba_dimensions_fit(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4) <= crate::screenshot::kept::MAX_RGBA_BYTES
+}
+
+fn read_paste_image_file(path: &Path) -> PasteFileOutcome {
+    use crate::screenshot::kept::{ImportError, MAX_IMPORT_BYTES};
+    use image::{ImageFormat, ImageReader};
+
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(_) => return PasteFileOutcome::Unreadable,
+    };
+    if !meta.is_file() {
+        return PasteFileOutcome::NotRegularFile;
+    }
+    let byte_len = meta.len();
+    if byte_len == 0 || byte_len > MAX_IMPORT_BYTES as u64 {
+        return PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge);
+    }
+    let probe = match std::fs::File::open(path) {
+        Ok(file) => match ImageReader::new(std::io::BufReader::new(file)).with_guessed_format() {
+            Ok(probe) => probe,
+            Err(_) => return PasteFileOutcome::Rejected(ImportError::Corrupt),
+        },
+        Err(_) => return PasteFileOutcome::Unreadable,
+    };
+    if !matches!(
+        probe.format(),
+        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif | ImageFormat::Bmp)
+    ) {
+        return PasteFileOutcome::Rejected(ImportError::UnsupportedFormat);
+    }
+    let (width, height) = match probe.into_dimensions() {
+        Ok(dims) => dims,
+        Err(_) => return PasteFileOutcome::Rejected(ImportError::Corrupt),
+    };
+    if !rgba_dimensions_fit(width, height) {
+        return PasteFileOutcome::Rejected(ImportError::Corrupt);
+    }
+    let decoded = match std::fs::File::open(path)
+        .and_then(|file| ImageReader::new(std::io::BufReader::new(file)).with_guessed_format())
+        .map_err(|_| ImportError::Corrupt)
+        .and_then(|reader| reader.decode().map_err(|_| ImportError::Corrupt))
+    {
+        Ok(image) => image.into_rgba8(),
+        Err(error) => return PasteFileOutcome::Rejected(error),
+    };
+    let (decoded_width, decoded_height) = decoded.dimensions();
+    if !rgba_dimensions_fit(decoded_width, decoded_height) {
+        return PasteFileOutcome::Rejected(ImportError::Corrupt);
+    }
+    PasteFileOutcome::Decoded(decoded_width, decoded_height, decoded.into_raw())
+}
+
+fn decode_clipboard_raw(
+    raw: ImageData<'static>,
+    name: Option<String>,
+) -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
+    use crate::screenshot::kept::ImportError;
+    let (Ok(width), Ok(height)) = (u32::try_from(raw.width), u32::try_from(raw.height)) else {
+        return Err(ImportError::Corrupt);
+    };
+    if !rgba_dimensions_fit(width, height) {
+        return Err(ImportError::Corrupt);
+    }
+    Ok(Some((width, height, raw.bytes.into_owned(), name)))
+}
+
+pub(crate) fn read_image_for_paste() -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
+    let Ok(mut clipboard) = Clipboard::new() else {
+        return Ok(None);
+    };
     if let Ok(paths) = clipboard.get().file_list() {
         if !paths.is_empty() {
             let [single] = paths.as_slice() else {
-                return None;
+                return Ok(None);
             };
             let display = single.display().to_string();
             if !super::file_image::is_image_file(&display) {
-                return None;
+                return Ok(None);
             }
             let name = single.file_name().map(|item| item.to_string_lossy().into_owned());
-            if let Some(decoded) = super::file_image::pixels(&[display]) {
-                let (width, height) = decoded.dimensions();
-                return Some((width, height, decoded.into_raw(), name));
-            }
-            let raw = clipboard_image(&mut clipboard)?;
-            return Some((u32::try_from(raw.width).ok()?, u32::try_from(raw.height).ok()?, raw.bytes.into_owned(), name));
+            return match read_paste_image_file(single) {
+                PasteFileOutcome::Decoded(width, height, rgba) => Ok(Some((width, height, rgba, name))),
+                PasteFileOutcome::NotRegularFile => Ok(None),
+                PasteFileOutcome::Rejected(error) => Err(error),
+                PasteFileOutcome::Unreadable => match clipboard_image(&mut clipboard) {
+                    Some(raw) => decode_clipboard_raw(raw, name),
+                    None => Ok(None),
+                },
+            };
         }
     }
-    let raw = clipboard_image(&mut clipboard)?;
-    Some((u32::try_from(raw.width).ok()?, u32::try_from(raw.height).ok()?, raw.bytes.into_owned(), None))
+    match clipboard_image(&mut clipboard) {
+        Some(raw) => decode_clipboard_raw(raw, None),
+        None => Ok(None),
+    }
 }
 
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
@@ -184,15 +269,6 @@ pub(super) fn quoted_path(path: &Path) -> String {
     format!("\"{}\"", path.display())
 }
 
-#[cfg(test)]
-#[test]
-fn image_paths_are_quoted_and_copy_forms_parse() {
-    assert_eq!(quoted_path(Path::new(r"C:\Users\a b\clip.png")), r#""C:\Users\a b\clip.png""#);
-    use super::CopyAs;
-    let forms: Vec<CopyAs> = serde_json::from_str(r#"["original","file","path"]"#).expect("parses");
-    assert_eq!(forms, [CopyAs::Original, CopyAs::File, CopyAs::Path]);
-}
-
 pub(super) fn write_clipboard_image(width: usize, height: usize, image: &RgbaImage) -> Result<(), String> {
     retry_clipboard_write("set clipboard image", || {
         Clipboard::new()
@@ -229,5 +305,76 @@ fn retry_clipboard_write(
         "Failed to {action} after {CLIPBOARD_WRITE_RETRY_ATTEMPTS} attempts: {}",
         last_error.unwrap_or_else(|| "unknown error".to_string())
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{quoted_path, read_paste_image_file, PasteFileOutcome};
+    use crate::screenshot::kept::{ImportError, MAX_IMPORT_BYTES};
+    use std::path::Path;
+
+    #[test]
+    fn image_paths_are_quoted_and_copy_forms_parse() {
+        assert_eq!(quoted_path(Path::new(r"C:\Users\a b\clip.png")), r#""C:\Users\a b\clip.png""#);
+        use super::super::CopyAs;
+        let forms: Vec<CopyAs> = serde_json::from_str(r#"["original","file","path"]"#).expect("parses");
+        assert_eq!(forms, [CopyAs::Original, CopyAs::File, CopyAs::Path]);
+    }
+
+    #[test]
+    fn paste_image_file_checks_byte_limit_and_dimensions_before_decoding() {
+        let dir = std::env::temp_dir().join(format!("fuyu-paste-image-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        assert_eq!(read_paste_image_file(&dir), PasteFileOutcome::NotRegularFile);
+        assert_eq!(read_paste_image_file(&dir.join("missing.png")), PasteFileOutcome::Unreadable);
+
+        let empty = dir.join("empty.png");
+        std::fs::write(&empty, b"").expect("write empty");
+        assert_eq!(read_paste_image_file(&empty), PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge));
+
+        let valid = dir.join("small.png");
+        image::RgbaImage::from_pixel(4, 3, image::Rgba([12, 34, 56, 255])).save(&valid).expect("write valid png");
+        match read_paste_image_file(&valid) {
+            PasteFileOutcome::Decoded(width, height, rgba) => {
+                assert_eq!((width, height), (4, 3));
+                assert_eq!(rgba.len(), 4 * 3 * 4);
+            }
+            other => panic!("expected decoded small png, got {other:?}"),
+        }
+
+        let too_large_bytes = dir.join("over_25mb.png");
+        std::fs::copy(&valid, &too_large_bytes).expect("copy valid png");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&too_large_bytes)
+            .expect("open over_25mb")
+            .set_len(MAX_IMPORT_BYTES as u64 + 1)
+            .expect("extend over 25mb");
+        assert!(super::super::file_image::pixels(&[too_large_bytes.display().to_string()]).is_some());
+        assert_eq!(
+            read_paste_image_file(&too_large_bytes),
+            PasteFileOutcome::Rejected(ImportError::EmptyOrTooLarge)
+        );
+
+        let fake_png = dir.join("disguised.png");
+        std::fs::write(&fake_png, b"not an image at all").expect("write text");
+        assert_eq!(read_paste_image_file(&fake_png), PasteFileOutcome::Rejected(ImportError::UnsupportedFormat));
+
+        let mut header_bomb = Vec::new();
+        header_bomb.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        header_bomb.extend_from_slice(&13u32.to_be_bytes());
+        header_bomb.extend_from_slice(b"IHDR");
+        header_bomb.extend_from_slice(&20_000u32.to_be_bytes());
+        header_bomb.extend_from_slice(&20_000u32.to_be_bytes());
+        header_bomb.extend_from_slice(&[8, 6, 0, 0, 0]);
+        header_bomb.extend_from_slice(&0u32.to_be_bytes());
+        let oversized_dims = dir.join("huge_dimensions.png");
+        std::fs::write(&oversized_dims, &header_bomb).expect("write png header");
+        assert_eq!(read_paste_image_file(&oversized_dims), PasteFileOutcome::Rejected(ImportError::Corrupt));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 

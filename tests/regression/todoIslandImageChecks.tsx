@@ -1,7 +1,10 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "../../src/features/todos/plugin/widget";
+import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../src/features/plugin-kernel/slots";
 import { I18nProvider } from "../../src/i18n";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
+import { todosIsland } from "../../src/features/todos/plugin/islandState";
 import { addDays } from "../../src/features/todos/schedule";
 import {
   ACTIVE_TODO_STORAGE_KEY,
@@ -32,13 +35,25 @@ const click = (element: HTMLElement | null) =>
     element!.click();
   });
 
+const setTextareaValue = (textarea: HTMLTextAreaElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const TodosWidgetView = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1")
+  .items()
+  .find((item) => item.id === "todos")!.component;
+
 export async function runTodoIslandImageChecks({
   keptPath,
   removedPaths,
+  pasteCalls,
   check,
 }: {
   keptPath: string;
   removedPaths: string[];
+  pasteCalls: { ocr?: boolean }[];
   check: CheckFn;
 }) {
   const todayDate = getLocalDateString();
@@ -75,11 +90,19 @@ export async function runTodoIslandImageChecks({
       onStartTodo: () => undefined,
       onMissingSaveDirectory: () => undefined,
     });
+    todosIsland.useProvide(state);
     latestTodos = state.notebookProps.todos;
     latestScheduled = state.notebookProps.scheduledTodos;
     latestDraftDate = state.notebookProps.draftDate;
     pickFutureDate = state.notebookProps.onDraftDateChange;
-    return <TodoIslandPage {...state.notebookProps} enableTodoReorder={true} scrollStartRows={5} />;
+    return (
+      <>
+        <TodoIslandPage {...state.notebookProps} enableTodoReorder={true} scrollStartRows={5} />
+        <div className="live-widget-host" style={{ width: 248, height: 120 }}>
+          <TodosWidgetView size="m" width={248} height={120} />
+        </div>
+      </>
+    );
   }
 
   const host = document.createElement("div");
@@ -167,16 +190,94 @@ export async function runTodoIslandImageChecks({
       liveInput.dispatchEvent(pasteEvent);
     });
     await settle(() => liveInput.value === "客户反馈：导出按钮灰置");
-    check(liveInput.value === "客户反馈：导出按钮灰置", "粘贴系统剪贴板图片时同样自动完成导入与文字识别");
+    check(
+      liveInput.value === "客户反馈：导出按钮灰置" && pasteCalls[pasteCalls.length - 1]?.ocr === true,
+      "粘贴系统剪贴板图片时传 ocr=true 并自动完成导入与文字识别",
+    );
 
     await click(host.querySelector<HTMLElement>(".todo-island__composer-media .todo-note-images__remove"));
     await settle(() => removedPaths.includes("/kept/pasted.png"));
     check(removedPaths.includes("/kept/pasted.png"), "草稿中移除粘贴的图片时立即清理 kept 文件");
 
+    await click(host.querySelectorAll<HTMLElement>(".todo-island__tab")[1]);
+    const dailyTextarea = host.querySelector<HTMLTextAreaElement>(".todo-island__note")!;
+    await act(async () => {
+      const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteEvent, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
+      dailyTextarea.dispatchEvent(pasteEvent);
+    });
+    await settle(() => dailyTextarea.value.includes("/kept/pasted_2.png"));
+    const savedDailyMarkdown = dailyTextarea.value;
+    await setTextareaValue(dailyTextarea, "先剪切挪位置");
+    await wait(60);
+    await setTextareaValue(dailyTextarea, `调整顺序后\n${savedDailyMarkdown}`);
+    await wait(60);
+    check(
+      pasteCalls[pasteCalls.length - 1]?.ocr === false &&
+        !removedPaths.includes("/kept/pasted_2.png") &&
+        !host.querySelector(".todo-island__daily .todo-note-images__item--gone"),
+      "今日笔记粘贴图片传 ocr=false，且文本框剪切再粘贴回图片标记不会误删 kept 文件",
+    );
+    await click(host.querySelector<HTMLElement>(".todo-island__daily .todo-note-images__remove"));
+    await settle(() => removedPaths.includes("/kept/pasted_2.png"));
+    check(
+      !dailyTextarea.value.includes("/kept/pasted_2.png") && removedPaths.includes("/kept/pasted_2.png"),
+      "今日笔记点缩略图移除按钮时清理无其他引用的 kept 文件",
+    );
+    await click(host.querySelectorAll<HTMLElement>(".todo-island__tab")[0]);
+
+    const widgetHost = host.querySelector<HTMLElement>(".live-widget-host")!;
+    await click(widgetHost.querySelector<HTMLElement>(".todo-widget__add"));
+    const widgetInput = widgetHost.querySelector<HTMLInputElement>(".todo-widget__input")!;
+    const badSvg = new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" });
+    await act(async () => {
+      const pasteBad = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteBad, "clipboardData", { value: { items: [], files: [badSvg], getData: () => "" } });
+      widgetInput.dispatchEvent(pasteBad);
+    });
+    check(
+      Boolean(widgetHost.querySelector('[role="alert"]')?.textContent?.includes("PNG")),
+      "桌面挂件粘贴不支持的图片格式时显示错误提示",
+    );
+    await act(async () => {
+      const pasteOk = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteOk, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
+      widgetInput.dispatchEvent(pasteOk);
+    });
+    await settle(() => widgetInput.value === "客户反馈：导出按钮灰置");
+    check(
+      Boolean(widgetHost.querySelector(".todo-widget__media")) &&
+        Boolean(widgetHost.querySelector(".todo-widget__media")?.textContent?.includes("含图片")),
+      "桌面挂件粘贴图片后显示已附图片状态与数量反馈",
+    );
+    const todosBeforeWidgetSubmit = latestTodos.length;
+    await act(async () => {
+      widgetInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    check(
+      latestTodos.length === todosBeforeWidgetSubmit + 1 &&
+        Boolean(latestTodos.some((item) => item.note?.includes("/kept/pasted_3.png"))) &&
+        !widgetHost.querySelector(".todo-widget__media"),
+      "桌面挂件回车提交带图待办后写入备注图片并清空挂件附件状态",
+    );
+    await act(async () => {
+      const pasteDiscard = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteDiscard, "clipboardData", { value: { items: [], files: [], getData: () => "" } });
+      widgetInput.dispatchEvent(pasteDiscard);
+    });
+    await settle(() => Boolean(widgetHost.querySelector(".todo-widget__chip-clear")));
+    await click(widgetHost.querySelector<HTMLElement>(".todo-widget__chip-clear"));
+    await settle(() => removedPaths.includes("/kept/pasted_4.png"));
+    check(
+      removedPaths.includes("/kept/pasted_4.png") && !widgetHost.querySelector(".todo-widget__media"),
+      "桌面挂件点移除附件按钮时立即清理 kept 文件并收起状态条",
+    );
+
+    const abandonedPicker = host.querySelector<HTMLInputElement>('.todo-island__composer input[type="file"]')!;
     const abandonedShot = new File([new Uint8Array([137, 80, 78, 71])], "abandoned.png", { type: "image/png", lastModified: 1700000090000 });
     await act(async () => {
-      Object.defineProperty(filePicker, "files", { value: [abandonedShot], configurable: true });
-      filePicker.dispatchEvent(new Event("change", { bubbles: true }));
+      Object.defineProperty(abandonedPicker, "files", { value: [abandonedShot], configurable: true });
+      abandonedPicker.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await settle(() => host.querySelectorAll(".todo-island__composer-media .todo-note-images__cell").length === 1);
     const countBeforeUnmount = removedPaths.length;

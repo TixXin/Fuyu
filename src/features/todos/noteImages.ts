@@ -118,6 +118,29 @@ export function buildSplitImageTasks(
   });
 }
 
+export function removeNoteImageTag(note: string, targetPath: string): string {
+  const cleanTarget = targetPath.trim();
+  if (!note || !cleanTarget) return note;
+  const escaped = cleanTarget.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`!\\[[^\\]\\n]*\\]\\(<${escaped}>\\)`, "g");
+  return note
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => {
+      const had = pattern.test(line);
+      pattern.lastIndex = 0;
+      if (!had) return true;
+      return line.replace(pattern, "").trim().length > 0;
+    })
+    .map((line) => {
+      const leading = /^\s*/.exec(line)?.[0] ?? "";
+      const body = line.slice(leading.length).replace(pattern, " ").replace(/ {2,}/g, " ").trim();
+      return body ? `${leading}${body}` : "";
+    })
+    .join("\n")
+    .trimEnd();
+}
+
 export function unreferencedNoteImages(
   candidates: readonly string[],
   sources: TodoImageReferenceSources,

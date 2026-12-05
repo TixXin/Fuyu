@@ -131,8 +131,8 @@ export function importTodoImage(bytes: Uint8Array, options?: { fileName?: string
   return invoke<ImportedTodoImage>("screenshot_import_kept_image", bytes, { headers });
 }
 
-export function pasteTodoClipboardImage() {
-  return invoke<ImportedTodoImage | null>("screenshot_paste_kept_image");
+export function pasteTodoClipboardImage(options?: { ocr?: boolean }) {
+  return invoke<ImportedTodoImage | null>("screenshot_paste_kept_image", { ocr: options?.ocr ?? true });
 }
 
 export function removeTodoImage(path: string) {

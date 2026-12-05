@@ -33,6 +33,16 @@ function clipboardImageFiles(data: DataTransfer | null): File[] {
   return Array.from(data.files ?? []).filter((file) => file.type.startsWith("image/") || isAcceptedTodoImage(file));
 }
 
+function localizeImportError(
+  raw: string,
+  text: { imageTooLarge: string; imageUnsupported: string; imageCorrupt: string },
+): string {
+  if (raw.includes("empty or over 25 MB")) return text.imageTooLarge;
+  if (raw.includes("PNG, JPEG, WebP, GIF or BMP")) return text.imageUnsupported;
+  if (raw.includes("Could not read this image")) return text.imageCorrupt;
+  return raw;
+}
+
 export function useTodoImageUpload({
   ocr = true,
   onImported,
@@ -108,12 +118,12 @@ export function useTodoImageUpload({
         if (!mountedRef.current && imported.length > 0) {
           discardTodoImages(imported.map((item) => item.path));
         }
-        if (mountedRef.current) setError(errorText(failure));
+        if (mountedRef.current) setError(localizeImportError(errorText(failure), text));
       } finally {
         if (mountedRef.current) setBusyCount((count) => Math.max(0, count - 1));
       }
     },
-    [errorText, ocr, text.imageTooLarge, text.imageUnsupported],
+    [errorText, ocr, text],
   );
 
   const handlePaste = useCallback(
@@ -134,7 +144,7 @@ export function useTodoImageUpload({
         showedBusy = true;
         setBusyCount((count) => count + 1);
       }, 80);
-      void pasteTodoClipboardImage()
+      void pasteTodoClipboardImage({ ocr })
         .then((saved) => {
           if (!saved) return;
           if (!mountedRef.current) {
@@ -145,14 +155,14 @@ export function useTodoImageUpload({
           onImportedRef.current([{ ...saved, lastModified: Date.now() }]);
         })
         .catch((failure: unknown) => {
-          if (mountedRef.current) setError(errorText(failure));
+          if (mountedRef.current) setError(localizeImportError(errorText(failure), text));
         })
         .finally(() => {
           window.clearTimeout(busyTimer);
           if (showedBusy && mountedRef.current) setBusyCount((count) => Math.max(0, count - 1));
         });
     },
-    [errorText, uploadFiles],
+    [errorText, ocr, text, uploadFiles],
   );
 
   const hasFilePayload = (event: DragEvent<HTMLElement>) => Array.from(event.dataTransfer?.types ?? []).includes("Files");

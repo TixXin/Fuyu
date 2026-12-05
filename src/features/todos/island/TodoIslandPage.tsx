@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useTranslation } from "../../../i18n";
-import { formatNoteImage } from "../noteImages.ts";
+import { formatNoteImage, removeNoteImageTag } from "../noteImages.ts";
 import { ScheduledTodoList } from "../ScheduledTodoList";
 import { TodoDataNotice } from "../TodoDataNotice";
 import type { TodoPageProps } from "../types";
@@ -13,23 +13,6 @@ import { TodoNoteImages } from "./TodoNoteImages";
 import "../../../components/list/IslandList.css";
 import "./TodoIslandPage.css";
 import "./TodoIslandRow.css";
-
-function removeDailyNoteImage(note: string, targetPath: string): string {
-  const escaped = targetPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`!\\[[^\\]\\n]*\\]\\(<${escaped}>\\)`, "g");
-  return note
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .filter((line) => {
-      const had = pattern.test(line);
-      pattern.lastIndex = 0;
-      if (!had) return true;
-      return line.replace(pattern, "").trim().length > 0;
-    })
-    .map((line) => line.replace(pattern, " ").replace(/ {2,}/g, " ").trimEnd())
-    .join("\n")
-    .trimEnd();
-}
 
 export function TodoIslandPage(props: TodoPageProps) {
   const t = useTranslation();
@@ -112,7 +95,13 @@ export function TodoIslandPage(props: TodoPageProps) {
             text={props.dailyNote}
             reading={dailyUpload.reading}
             error={dailyUpload.error}
-            onRemove={(path) => props.onDailyNoteChange(removeDailyNoteImage(props.dailyNote, path))}
+            onRemove={(path) => {
+              if (props.onRemoveDailyNoteImage) {
+                props.onRemoveDailyNoteImage(path);
+              } else {
+                props.onDailyNoteChange(removeNoteImageTag(props.dailyNote, path));
+              }
+            }}
           />
         </div>
       )}

@@ -14,6 +14,7 @@ import {
   MAX_OCR_TITLE_CHARS,
   noteImagePaths,
   rebuildOcrDraftNote,
+  removeNoteImageTag,
   stripNoteImages,
   unreferencedNoteImages,
 } from "../../src/features/todos/noteImages.ts";
@@ -182,4 +183,12 @@ test("unreferencedNoteImages only marks kept files for removal when no todo, sch
     archives: [{ todos: [{ note: "旧记录 ![截图](</kept/in_archive.png>)" }], dailyNote: "" }],
   });
   assert.deepEqual(orphans, ["/kept/orphan.png"]);
+});
+
+test("removeNoteImageTag drops standalone image lines and keeps sibling text or images intact", () => {
+  const note = "第一行\n![截图](</kept/a(1).png>)\n  - 重点 ![截图](</kept/b.png>) ![截图](</kept/c.png>)\n最后一行";
+  const afterA = removeNoteImageTag(note, "/kept/a(1).png");
+  assert.equal(afterA, "第一行\n  - 重点 ![截图](</kept/b.png>) ![截图](</kept/c.png>)\n最后一行");
+  const afterB = removeNoteImageTag(afterA, "/kept/b.png");
+  assert.equal(afterB, "第一行\n  - 重点 ![截图](</kept/c.png>)\n最后一行");
 });

@@ -11,8 +11,8 @@ use tauri::AppHandle;
 use super::output::Picture;
 
 const FOLDER: &str = "kept";
-const MAX_IMPORT_BYTES: usize = 25 * 1024 * 1024;
-const MAX_RGBA_BYTES: u64 = 128 * 1024 * 1024;
+pub(crate) const MAX_IMPORT_BYTES: usize = 25 * 1024 * 1024;
+pub(crate) const MAX_RGBA_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +23,7 @@ pub struct ImportedKeptImage {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum ImportError {
+pub(crate) enum ImportError {
     EmptyOrTooLarge,
     UnsupportedFormat,
     Corrupt,
@@ -220,13 +220,16 @@ pub async fn screenshot_import_kept_image(app: AppHandle, request: tauri::ipc::R
 }
 
 #[tauri::command]
-pub async fn screenshot_paste_kept_image(app: AppHandle) -> Result<Option<ImportedKeptImage>, String> {
+pub async fn screenshot_paste_kept_image(app: AppHandle, ocr: Option<bool>) -> Result<Option<ImportedKeptImage>, String> {
     let dir = super::history_dir(&app)?;
+    let run_ocr = ocr.unwrap_or(true);
     tauri::async_runtime::spawn_blocking(move || {
-        let Some((width, height, rgba, name_hint)) = crate::clipboard_history::clipboard_io::read_image_for_paste() else {
+        let Some((width, height, rgba, name_hint)) =
+            crate::clipboard_history::clipboard_io::read_image_for_paste().map_err(|error| error.to_string())?
+        else {
             return Ok(None);
         };
-        save_imported_picture(&dir, Picture { width, height, rgba }, name_hint.as_deref(), true)
+        save_imported_picture(&dir, Picture { width, height, rgba }, name_hint.as_deref(), run_ocr)
             .map(Some)
             .map_err(|error| error.to_string())
     })

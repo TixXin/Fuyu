@@ -114,5 +114,6 @@ export type TodoPageProps = {
   onShowDaily: () => void;
   onShowToday: () => void;
   onDailyNoteChange: (value: string) => void;
+  onRemoveDailyNoteImage?: (path: string) => void;
   onSelectArchive: (date: string) => void;
 };

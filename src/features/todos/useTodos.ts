@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
-import { noteImagePaths, unreferencedNoteImages } from "./noteImages.ts";
+import { noteImagePaths, removeNoteImageTag, unreferencedNoteImages } from "./noteImages.ts";
 import { updateTodoNote as applyTodoNoteUpdate } from "./normalize.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
@@ -192,16 +192,18 @@ export function useTodos({
   }, [list]);
 
   const updateDailyNote = useCallback((nextDailyNote: string) => {
-    const current = latestSourcesRef.current;
-    const oldPaths = noteImagePaths(current.dailyNote);
-    latestSourcesRef.current = { ...current, dailyNote: nextDailyNote };
+    latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-    if (oldPaths.length > 0) {
-      const nextSet = new Set(noteImagePaths(nextDailyNote));
-      const removed = oldPaths.filter((path) => !nextSet.has(path));
-      const orphans = unreferencedNoteImages(removed, latestSourcesRef.current);
-      if (orphans.length > 0) discardTodoImages(orphans);
-    }
+  }, []);
+
+  const removeDailyNoteImage = useCallback((targetPath: string) => {
+    const current = latestSourcesRef.current;
+    const nextDailyNote = removeNoteImageTag(current.dailyNote, targetPath);
+    const nextSources = { ...current, dailyNote: nextDailyNote };
+    latestSourcesRef.current = nextSources;
+    setDailyNote(nextDailyNote);
+    const orphans = unreferencedNoteImages([targetPath], nextSources);
+    if (orphans.length > 0) discardTodoImages(orphans);
   }, []);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
@@ -311,6 +313,7 @@ export function useTodos({
       onShowDaily: showDaily,
       onShowToday: showToday,
       onDailyNoteChange: updateDailyNote,
+      onRemoveDailyNoteImage: removeDailyNoteImage,
       onSelectArchive: selectArchive,
     },
   };
