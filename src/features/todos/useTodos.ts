@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
-import { removeNoteImageTag, unreferencedNoteImages } from "./noteImages.ts";
+import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
@@ -14,8 +14,7 @@ import { useTodoArchives } from "./useTodoArchives";
 import { useTodoDayReminders } from "./useTodoDayReminders";
 import { useTodoFileField } from "./useTodoFileField";
 import { useTodoFocusTimer, type FocusCreditKind } from "./useTodoFocusTimer";
-import { useTodoImageCleanup } from "./useTodoImageCleanup";
-import { discardTodoImages } from "./useTodoImageUpload";
+import { discardUnreferencedTodoImages, useTodoImageCleanup } from "./useTodoImageCleanup";
 import { useTodoList } from "./useTodoList";
 import { useTodoPrefs } from "./useTodoPrefs";
 import { useTodoProjectSync } from "./useTodoProjectSync";
@@ -154,11 +153,6 @@ export function useTodos({
     return true;
   }, [commitPlannedTodo, currentTodoDate, defaultProject, prefs.defaultPriority, prefs.inlineSyntax]);
 
-  const discardOrphans = (candidates: readonly string[]) => {
-    const orphans = unreferencedNoteImages(candidates, latestSourcesRef.current);
-    if (orphans.length > 0) discardTodoImages(orphans);
-  };
-
   const updateDailyNote = useCallback((nextDailyNote: string) => {
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
@@ -168,7 +162,7 @@ export function useTodos({
     const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-    discardOrphans([targetPath]);
+    discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
   }, []);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");

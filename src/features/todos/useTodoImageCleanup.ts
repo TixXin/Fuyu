@@ -1,6 +1,14 @@
 import { useEffect, useRef } from "react";
-import { droppedNoteImages, type TodoImageReferenceSources } from "./noteImages.ts";
+import { droppedNoteImages, unreferencedNoteImages, type TodoImageReferenceSources } from "./noteImages.ts";
+import { todoFileData } from "./todoStore.ts";
 import { discardTodoImages } from "./useTodoImageUpload";
+
+export function discardUnreferencedTodoImages(candidates: readonly string[], sources: TodoImageReferenceSources) {
+  const file = todoFileData();
+  const saved = file ? { ...file, dailyNote: sources.dailyNote ?? file.dailyNote } : {};
+  const orphans = unreferencedNoteImages(unreferencedNoteImages(candidates, sources), saved);
+  if (orphans.length > 0) discardTodoImages(orphans);
+}
 
 export function useTodoImageCleanup(sources: Required<TodoImageReferenceSources>) {
   const latest = useRef(sources);
@@ -11,7 +19,6 @@ export function useTodoImageCleanup(sources: Required<TodoImageReferenceSources>
   useEffect(() => {
     const before = seen.current;
     seen.current = latest.current;
-    const dropped = droppedNoteImages(before, latest.current);
-    if (dropped.length > 0) discardTodoImages(dropped);
+    discardUnreferencedTodoImages(droppedNoteImages(before, latest.current), latest.current);
   }, [todos, scheduled, archives]);
 }

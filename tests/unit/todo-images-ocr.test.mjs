@@ -202,3 +202,11 @@ test("droppedNoteImages finds kept files a todo, schedule or expired archive sto
   assert.deepEqual(droppedNoteImages(before, before), []);
 });
 
+test("droppedNoteImages keeps the pictures of an expiring archive that was saved as Markdown, which still points at them", () => {
+  const shot = (path) => `![截图](<${path}>)`;
+  const saved = { date: "2026-11-02", todos: [{ note: shot("/kept/exported.png") }], dailyNote: shot("/kept/exported-day.png"), savedToDisk: true };
+  const filed = { date: "2026-11-03", todos: [{ note: shot("/kept/filed.png") }], dailyNote: "", savedToDisk: false, filePath: "/notes/2026-11-03.md" };
+  const local = { date: "2026-11-04", todos: [{ note: shot("/kept/local.png") }], dailyNote: "", savedToDisk: false };
+  const before = { todos: [], scheduled: [], dailyNote: "", archives: [saved, filed, local] };
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [] }), ["/kept/local.png"]);
+});
