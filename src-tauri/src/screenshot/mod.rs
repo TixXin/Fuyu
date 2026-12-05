@@ -17,6 +17,7 @@ mod history_text;
 mod hotkeys;
 pub(crate) mod kept;
 mod long;
+mod ocr_layout;
 mod output;
 mod save_format;
 mod pin;
@@ -518,11 +519,11 @@ pub async fn screenshot_find_words(window: WebviewWindow, x: u32, y: u32, width:
 }
 
 async fn read_text(picture: Picture) -> String {
-    tauri::async_runtime::spawn_blocking(move || crate::platform::ocr::recognize(picture.width, picture.height, &picture.rgba))
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || read_paragraphs(&picture)).await.unwrap_or_default()
+}
+
+fn read_paragraphs(picture: &Picture) -> String {
+    crate::platform::ocr::recognize_words(picture.width, picture.height, &picture.rgba).map(|lines| ocr_layout::lay_out(&lines)).unwrap_or_default()
 }
 
 pub(crate) fn pixels_fit(len: usize, width: u32, height: u32) -> bool {

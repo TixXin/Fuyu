@@ -187,6 +187,15 @@ function AskBody({ picture, selection, items, onClose }: PanelProps) {
           {turns.map((turn, index) => <TurnView key={turn.id} turn={turn} last={index === turns.length - 1} onCopy={copy} onTodo={saveTodo} />)}
         </div>
       )}
+      {ready && turns.length === 0 && (
+        <div className="screenshot-ask__presets">
+          {(["table", "latex"] as const).map((preset) => (
+            <button key={preset} type="button" className="screenshot-ask__preset" disabled={busy} onClick={() => ask(t.presets[preset].question)}>
+              {t.presets[preset].label}
+            </button>
+          ))}
+        </div>
+      )}
       {ready && (
         <label className="screenshot-ask__bar">
           <textarea

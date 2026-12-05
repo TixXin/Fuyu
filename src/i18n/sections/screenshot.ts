@@ -99,6 +99,7 @@ export type ScreenshotText = {
     placeholder: string;
     followUp: string;
     defaultQuestion: string;
+    presets: Record<"table" | "latex", { label: string; question: string }>;
     thinking: string;
     send: string;
     copy: string;
@@ -323,6 +324,10 @@ export const zhCN: ScreenshotText = {
     placeholder: "问点什么，回车发送；不填就问「这是什么」",
     followUp: "接着问…",
     defaultQuestion: "这张截图里是什么？讲一下要点。",
+    presets: {
+      table: { label: "转成表格", question: "把截图里的表格转成 Markdown 表格，表头照原样，只输出表格。" },
+      latex: { label: "转成 LaTeX", question: "把截图里的公式转成 LaTeX，只输出 LaTeX 代码，不要解释。" },
+    },
     thinking: "正在想…",
     send: "发送",
     copy: "复制",
@@ -547,6 +552,10 @@ export const en: ScreenshotText = {
     placeholder: "Ask something and press Enter; leave it empty to ask what this is",
     followUp: "Follow up…",
     defaultQuestion: "What is in this screenshot? Give me the key points.",
+    presets: {
+      table: { label: "As a table", question: "Turn the table in this screenshot into a Markdown table, keeping the headers as they are. Reply with the table only." },
+      latex: { label: "As LaTeX", question: "Turn the formula in this screenshot into LaTeX. Reply with the LaTeX code only, no explanation." },
+    },
     thinking: "Thinking…",
     send: "Send",
     copy: "Copy",

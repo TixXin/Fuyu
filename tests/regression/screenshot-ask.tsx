@@ -126,6 +126,7 @@ async function runChecks() {
     check(await until(() => text().includes("会附上本机识别出的")), "模型不能看图时先在本机识字");
     check(text().includes("会附上本机识别出的 16 字"), "并说出会附上多少字");
     check(await until(() => document.activeElement === box()), "识别完焦点在输入框上");
+    check(buttonNamed("转成表格") && buttonNamed("转成 LaTeX"), "还没问的时候有「转成表格」「转成 LaTeX」两个预设问题");
     const finishesBefore = count("screenshot_finish");
     await press(box(), "Enter");
     check(await until(() => asked.length === 1), "空着回车就问默认的问题");
@@ -136,6 +137,7 @@ async function runChecks() {
     check(await until(() => $(".screenshot-ask__answer")?.textContent === "**重试"), "回答逐字出现");
     check(await answered(), "答完");
     check($(".screenshot-ask__answer strong")?.textContent === "重试", "回答按 Markdown 显示");
+    check(!buttonNamed("转成表格"), "问过之后预设问题收起来，只留追问");
     check($(".ai-source-badge")?.textContent === "云端", "标出云端");
 
     await click(buttonNamed("复制"));
@@ -181,6 +183,10 @@ async function runChecks() {
 
     await reopen();
     check(await until(() => text().includes("会附上选区截图")) && !text().includes("发给 OpenAI"), "同一个服务不再问");
+    await click(buttonNamed("转成表格"));
+    check(await until(() => asked.length === 4) && await answered(), "点预设问题直接发问");
+    check(asked[3].messages[0].text === "把截图里的表格转成 Markdown 表格，表头照原样，只输出表格。" && asked[3].messages[0].images?.length === 1, "发的是预设的问题，照样带着选区截图");
+    await reopen();
 
     status = { engine: "custom", ready: true, local: true, images: true };
     await reopen();
