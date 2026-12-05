@@ -6,7 +6,7 @@
 
 | 部分 | 文件 | Windows | macOS |
 |---|---|---|---|
-| 本机：找程序、下载 Windows 版、岛托管运行、加项目、飞书扫码、读状态、发消息 | `local.rs`、`locate.rs`、`install.rs`、`runner.rs`、`feishu.rs` | ✓ | 不支持（`local_unsupported.rs`，G1.28 做） |
+| 本机：找程序、下载（Windows 是 zip，Mac 是 darwin 的 tar.gz）、岛托管运行、加项目、飞书扫码、读状态、发消息 | `local.rs`、`locate.rs`、`install.rs`、`runner.rs`、`feishu.rs` | ✓ | ✓（G1.28） |
 | 机器人 token 检查（`check_cc_connect_bot`） | `bots.rs` | ✓ | ✓ |
 | 检测代理（`detect_cc_connect_agents`） | `agents.rs` | ✓ | ✓ |
 | 远程：读状态、发消息、安装、加项目、飞书扫码、启动重启 | `remote.rs`、`remote_install.rs`、`remote_project.rs`、`remote_feishu.rs`、`remote_run.rs`、`script.rs` | ✓ | ✓ |
