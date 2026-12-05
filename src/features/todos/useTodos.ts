@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
-import { noteImagePaths, removeNoteImageTag, unreferencedNoteImages } from "./noteImages.ts";
-import { updateTodoNote as applyTodoNoteUpdate } from "./normalize.ts";
+import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
@@ -15,7 +14,7 @@ import { useTodoArchives } from "./useTodoArchives";
 import { useTodoDayReminders } from "./useTodoDayReminders";
 import { useTodoFileField } from "./useTodoFileField";
 import { useTodoFocusTimer, type FocusCreditKind } from "./useTodoFocusTimer";
-import { discardTodoImages } from "./useTodoImageUpload";
+import { discardUnreferencedTodoImages, useTodoImageCleanup } from "./useTodoImageCleanup";
 import { useTodoList } from "./useTodoList";
 import { useTodoPrefs } from "./useTodoPrefs";
 import { useTodoProjectSync } from "./useTodoProjectSync";
@@ -65,10 +64,11 @@ export function useTodos({
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
   );
-  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo: removeScheduledItem, tagScheduledTodo } =
+  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, archives });
   latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, archives };
+  useTodoImageCleanup(latestSourcesRef.current);
 
   completedRef.current = (todo: TodoItem) => {
     if (!todo.recurrence) return;
@@ -129,12 +129,13 @@ export function useTodos({
       note: options?.note,
       createdAt: options?.createdAt,
     });
-    if (!plan) return;
+    if (!plan) return false;
     commitPlannedTodo(plan);
     if (options?.title === undefined) {
       setDraftTodo("");
     }
     setDraftDate(null);
+    return true;
   }, [commitPlannedTodo, currentTodoDate, draftDate, draftTodo, prefs.defaultPriority, prefs.inlineSyntax, setDraftTodo]);
 
   const addTodoOn = useCallback((rawTitle: string, date: string, note?: string) => {
@@ -147,42 +148,10 @@ export function useTodos({
       defaultPriority: prefs.defaultPriority,
       note,
     });
-    if (!plan) return;
+    if (!plan) return false;
     commitPlannedTodo(plan);
+    return true;
   }, [commitPlannedTodo, currentTodoDate, defaultProject, prefs.defaultPriority, prefs.inlineSyntax]);
-
-  const discardOrphans = (candidates: readonly string[]) => {
-    const orphans = unreferencedNoteImages(candidates, latestSourcesRef.current);
-    if (orphans.length > 0) discardTodoImages(orphans);
-  };
-
-  const deleteTodo = useCallback((id: string) => {
-    const current = latestSourcesRef.current;
-    const target = current.todos.find((todo) => todo.id === id);
-    latestSourcesRef.current = { ...current, todos: current.todos.filter((todo) => todo.id !== id) };
-    list.deleteTodo(id);
-    if (target?.note) discardOrphans(noteImagePaths(target.note));
-  }, [list]);
-
-  const deleteScheduledTodo = useCallback((id: string) => {
-    const current = latestSourcesRef.current;
-    const target = current.scheduled.find((todo) => todo.id === id);
-    latestSourcesRef.current = { ...current, scheduled: current.scheduled.filter((todo) => todo.id !== id) };
-    removeScheduledItem(id);
-    if (target?.note) discardOrphans(noteImagePaths(target.note));
-  }, [removeScheduledItem]);
-
-  const updateTodoNote = useCallback((todoId: string, nextNote: string) => {
-    const current = latestSourcesRef.current;
-    const oldPaths = noteImagePaths(current.todos.find((todo) => todo.id === todoId)?.note);
-    const nextTodos = current.todos.map((todo) => (todo.id === todoId ? applyTodoNoteUpdate(todo, nextNote) : todo));
-    latestSourcesRef.current = { ...current, todos: nextTodos };
-    list.updateNote(todoId, nextNote);
-    if (oldPaths.length > 0) {
-      const nextSet = new Set(noteImagePaths(nextTodos.find((todo) => todo.id === todoId)?.note));
-      discardOrphans(oldPaths.filter((path) => !nextSet.has(path)));
-    }
-  }, [list]);
 
   const updateDailyNote = useCallback((nextDailyNote: string) => {
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
@@ -193,7 +162,7 @@ export function useTodos({
     const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-    discardOrphans([targetPath]);
+    discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
   }, []);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
@@ -292,12 +261,12 @@ export function useTodos({
       onUpdateTodo: list.updateTodoTitle,
       onTagTodo: list.tagTodo,
       onStartTodo: list.startTodo,
-      onDeleteTodo: deleteTodo,
+      onDeleteTodo: list.deleteTodo,
       onReorderTodo: list.reorderTodo,
       onAddSubtask: list.addSubtask,
       onToggleSubtask: list.toggleSubtask,
       onDeleteSubtask: list.deleteSubtask,
-      onUpdateTodoNote: updateTodoNote,
+      onUpdateTodoNote: list.updateNote,
       onSaveToday: saveTodayTodos,
       onShowArchive: showArchive,
       onShowDaily: showDaily,

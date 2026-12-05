@@ -51,10 +51,10 @@ function TodosWidget({ height }: IslandWidgetProps) {
     }
     if (event.key !== "Enter" || event.nativeEvent.isComposing || upload.reading || !island || !props) return;
     event.preventDefault();
-    const submission = composer.consumeSubmission(text.todoIsland.imageLabel);
-    if (!submission) return;
-    island.addTodoOn(submission.title, props.currentDate, submission.note);
-    setDraft("");
+    const added = composer.consumeSubmission(text.todoIsland.imageLabel, (submission) =>
+      island.addTodoOn(submission.title, props.currentDate, submission.note),
+    );
+    if (added) setDraft("");
   };
   const aside = (
     <>

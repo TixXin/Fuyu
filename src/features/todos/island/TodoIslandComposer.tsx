@@ -3,7 +3,7 @@ import { ImagePlus, Plus } from "lucide-react";
 import { RowMenu } from "../../../components/list/RowMenu";
 import { useTranslation } from "../../../i18n";
 import { TodoDatePicker } from "../TodoDatePicker";
-import { ACCEPTED_TODO_IMAGE_TYPES, buildSplitImageTasks } from "../noteImages.ts";
+import { ACCEPTED_TODO_IMAGE_TYPES, buildSplitImageTasks, noteImagePaths } from "../noteImages.ts";
 import type { AddTodoOptions } from "../types";
 import { useTodoComposerImages } from "../useTodoImageUpload";
 import { TodoNoteImageStrip } from "./TodoNoteImages";
@@ -28,7 +28,7 @@ export function TodoIslandComposer({
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
   onPickTarget: (project: string) => void;
-  onAddTodo: (project?: string, options?: AddTodoOptions) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
 }) {
   const t = useTranslation();
   const text = t.todoIsland;
@@ -51,25 +51,25 @@ export function TodoIslandComposer({
       else onAddTodo(projectArg);
       return;
     }
-    const submission = composer.consumeSubmission(text.imageLabel);
-    if (!submission) return;
-    onAddTodo(projectArg, {
-      ...(submission.fallbackTitle ? { title: submission.fallbackTitle } : {}),
-      ...(submission.note ? { note: submission.note } : {}),
-      date: draftDate,
+    composer.consumeSubmission(text.imageLabel, (submission) => {
+      const added = onAddTodo(projectArg, {
+        ...(submission.fallbackTitle ? { title: submission.fallbackTitle } : {}),
+        ...(submission.note ? { note: submission.note } : {}),
+        date: draftDate,
+      });
+      if (added && submission.fallbackTitle) onDraftChange("");
+      return added;
     });
-    if (submission.fallbackTitle) onDraftChange("");
   };
 
   const splitIntoTasks = () => {
-    const currentImages = composer.takeImagesForSplit();
-    if (!currentImages) return;
     const projectArg = target === INBOX ? undefined : target;
-    const tasks = buildSplitImageTasks(draft, currentImages, { fallbackPrefix: text.imageTaskFallback, imageLabel: text.imageLabel }, Date.now());
-    for (const task of tasks) {
-      onAddTodo(projectArg, { title: task.title, note: task.note, date: draftDate, createdAt: task.createdAt });
-    }
-    onDraftChange("");
+    const left = composer.splitImages((images) =>
+      buildSplitImageTasks(draft, images, { fallbackPrefix: text.imageTaskFallback, imageLabel: text.imageLabel }, Date.now())
+        .filter((task) => onAddTodo(projectArg, { title: task.title, note: task.note, date: draftDate, createdAt: task.createdAt }))
+        .flatMap((task) => noteImagePaths(task.note)),
+    );
+    if (left === 0) onDraftChange("");
   };
 
   const hasMediaBar = composer.draftImages.length > 0 || upload.reading || Boolean(upload.error);

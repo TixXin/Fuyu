@@ -6,17 +6,15 @@ import { screenshotActions, type ScreenshotActionContext, type ScreenshotActionI
 
 export type { CardAction };
 
-type RemoteActionEntry = ScreenshotActionEntry & { readsText?: boolean };
-
 const host = windowServices.get(screenshotActionsV1);
 const listeners = new Set<() => void>();
 const NONE: readonly CardAction[] = [];
-let hostList: readonly RemoteActionEntry[] = [];
+let hostList: readonly ScreenshotActionEntry[] = [];
 let combined: readonly CardAction[] = NONE;
 let combinedKey = "";
 let started = false;
 
-export function mergeActions(local: readonly ScreenshotActionItem[], remote: readonly RemoteActionEntry[]): CardAction[] {
+export function mergeActions(local: readonly ScreenshotActionItem[], remote: readonly ScreenshotActionEntry[]): CardAction[] {
   const ids = new Set(local.map((action) => action.id));
   const fromHost = remote
     .filter((action) => !ids.has(action.id))
@@ -39,7 +37,7 @@ function recompute() {
 }
 
 function takeHost(list: unknown) {
-  hostList = Array.isArray(list) ? (list as RemoteActionEntry[]) : [];
+  hostList = Array.isArray(list) ? (list as ScreenshotActionEntry[]) : [];
   recompute();
 }
 

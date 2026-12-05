@@ -91,7 +91,7 @@ export type TodoPageProps = {
   scheduledTodos: ScheduledTodo[];
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
-  onAddTodo: (project?: string, options?: AddTodoOptions) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
   defaultProject?: string;
   canCreateProject: boolean;
