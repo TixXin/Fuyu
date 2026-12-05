@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-11-25.</sub></p>
+  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-04.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">Website</a>
@@ -111,7 +111,7 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 
 <details>
 <summary><b>06 · AI agents</b></summary>
-<p>Supports 17 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
+<p>Supports 19 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
 </details>
 
@@ -227,6 +227,10 @@ Every star keeps Fuyu moving.
     </picture>
   </a>
 </p>
+
+## Friendly links
+
+- [LINUX DO](https://linux.do)
 
 ## License
 

@@ -109,7 +109,7 @@
 
 <details>
 <summary><b>06 · AI Agent</b></summary>
-<p>支持 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 17 家主流 AI 代理：在岛上查看运行状态、会话列表与额度用量，需要确认时直接在岛上批准，点一下切到对应终端或编辑器，支持 SSH 远程主机监控；离开电脑时通过 Telegram、Discord、飞书机器人或 iPhone Bark 推送到手机，还能在聊天里接着指挥 Agent。</p>
+<p>支持 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 19 家主流 AI 代理：在岛上查看运行状态、会话列表与额度用量，需要确认时直接在岛上批准，点一下切到对应终端或编辑器，支持 SSH 远程主机监控；离开电脑时通过 Telegram、Discord、飞书机器人或 iPhone Bark 推送到手机，还能在聊天里接着指挥 Agent。</p>
 <p><a href="https://fuyu.ing/zh/#agent"><img src="docs/assets/readme/agents-zh.webp" alt="岛上弹出 Claude Code 的审批请求：要运行的命令，以及拒绝和允许两个按钮" width="800" height="450"></a></p>
 </details>
 
