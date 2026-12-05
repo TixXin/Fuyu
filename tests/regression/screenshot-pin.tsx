@@ -86,7 +86,7 @@ async function runChecks() {
     await key({ key: " " });
     const reserved = called("screenshot_pin_reserve").slice(-1)[0]?.payload as { width: number; height: number } | undefined;
     check(reserved && reserved.width > 0 && reserved.height > 0 && pin().classList.contains("pin-window--editing"), "Space opens the annotation bar and asks for room under the picture");
-    check(document.querySelectorAll(".pin-annotate__row:first-child .pin-annotate__tool").length === 11, "…with the same eleven tools as a screenshot");
+    check(document.querySelectorAll(".pin-annotate__row:first-child .pin-annotate__tool").length === 12, "…with the same twelve tools as a screenshot");
     await key({ key: "r" });
     check(document.querySelector('.pin-annotate__tool[aria-label="矩形（R）"]')?.getAttribute("aria-pressed") === "true", "R picks the rectangle there too");
     const area = document.querySelector<HTMLElement>(".pin-window__annotator")!;

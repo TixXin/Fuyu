@@ -43,7 +43,7 @@ export type ScreenshotText = {
   redacting: string;
   redacted: (count: number) => string;
   nothingToRedact: string;
-  tools: Record<"rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "number", string>;
+  tools: Record<"rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "magnify" | "number", string>;
   toolWithKey: (name: string, key: string) => string;
   undo: string;
   undoMac: string;
@@ -65,7 +65,7 @@ export type ScreenshotText = {
     words: Record<"drag" | "click" | "wheel" | "hold", string>;
     rows: Record<
       | "selectArea" | "pickWindow" | "layer" | "copyColor" | "measure" | "cancel" | "copy" | "save" | "pin" | "undoRedo" | "deleteMark" | "wholeScreen" | "gif" | "collapse"
-      | "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "number",
+      | "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "magnify" | "number",
       string
     >;
   };
@@ -244,6 +244,7 @@ export const zhCN: ScreenshotText = {
     mosaic: "马赛克",
     blur: "模糊",
     spotlight: "聚光灯（框外压暗）",
+    magnify: "放大镜（框里放大两倍）",
     number: "序号",
   },
   toolWithKey: (name, key) => `${name}（${key}）`,
@@ -268,7 +269,7 @@ export const zhCN: ScreenshotText = {
     rows: {
       selectArea: "选区域", pickWindow: "选窗口 / 控件", layer: "换外层 / 内层", copyColor: "复制颜色", measure: "测量距离", cancel: "取消",
       copy: "复制", save: "保存", pin: "贴到屏幕", undoRedo: "撤销 / 重做", deleteMark: "删除选中标注", wholeScreen: "整个屏幕", gif: "MP4 / GIF", collapse: "收起说明",
-      rect: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头", pen: "画笔", highlighter: "荧光笔", text: "文字", mosaic: "马赛克", blur: "模糊", spotlight: "聚光灯", number: "序号",
+      rect: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头", pen: "画笔", highlighter: "荧光笔", text: "文字", mosaic: "马赛克", blur: "模糊", spotlight: "聚光灯", magnify: "放大镜", number: "序号",
     },
   },
   qr: {
@@ -454,6 +455,7 @@ export const en: ScreenshotText = {
     mosaic: "Mosaic",
     blur: "Blur",
     spotlight: "Spotlight (dims the rest)",
+    magnify: "Magnifier (zooms in 2x inside the box)",
     number: "Number",
   },
   toolWithKey: (name, key) => `${name} (${key})`,
@@ -478,7 +480,7 @@ export const en: ScreenshotText = {
     rows: {
       selectArea: "Select area", pickWindow: "Pick window", layer: "Outer / inner", copyColor: "Copy colour", measure: "Measure", cancel: "Cancel",
       copy: "Copy", save: "Save", pin: "Pin to screen", undoRedo: "Undo / redo", deleteMark: "Delete mark", wholeScreen: "Whole screen", gif: "MP4 / GIF", collapse: "Hide this",
-      rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", highlighter: "Highlighter", text: "Text", mosaic: "Mosaic", blur: "Blur", spotlight: "Spotlight", number: "Number",
+      rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", highlighter: "Highlighter", text: "Text", mosaic: "Mosaic", blur: "Blur", spotlight: "Spotlight", magnify: "Magnifier", number: "Number",
     },
   },
   qr: {

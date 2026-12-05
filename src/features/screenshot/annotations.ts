@@ -1,8 +1,8 @@
 import type { PixelRect, Point } from "./selection";
 
-export type AnnotationTool = "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "number";
+export type AnnotationTool = "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "magnify" | "number";
 
-export const ANNOTATION_TOOLS: readonly AnnotationTool[] = ["rect", "ellipse", "line", "arrow", "pen", "highlighter", "text", "mosaic", "blur", "spotlight", "number"];
+export const ANNOTATION_TOOLS: readonly AnnotationTool[] = ["rect", "ellipse", "line", "arrow", "pen", "highlighter", "text", "mosaic", "blur", "spotlight", "magnify", "number"];
 
 export const TOOL_KEYS: Record<AnnotationTool, string> = {
   rect: "R",
@@ -15,6 +15,7 @@ export const TOOL_KEYS: Record<AnnotationTool, string> = {
   mosaic: "X",
   blur: "B",
   spotlight: "S",
+  magnify: "Z",
   number: "N",
 };
 
@@ -64,7 +65,7 @@ const BADGE = [11, 14, 18];
 
 export type AnnotationStyle = { color: string; level: StrokeLevel; fill: Fill; box: boolean; recent: string[] };
 
-export type ShapeAnnotation = { kind: "rect" | "ellipse" | "line" | "arrow" | "mosaic" | "blur" | "spotlight"; color: string; width: number; from: Point; to: Point; auto?: boolean; fill?: Exclude<Fill, "none"> };
+export type ShapeAnnotation = { kind: "rect" | "ellipse" | "line" | "arrow" | "mosaic" | "blur" | "spotlight" | "magnify"; color: string; width: number; from: Point; to: Point; auto?: boolean; fill?: Exclude<Fill, "none"> };
 export type StrokeAnnotation = { kind: "pen" | "highlighter"; color: string; width: number; points: Point[] };
 export type TextAnnotation = { kind: "text"; color: string; size: number; at: Point; text: string; box?: boolean };
 export type NumberAnnotation = { kind: "number"; color: string; size: number; at: Point; value: number };
@@ -103,6 +104,7 @@ export function startAnnotation(tool: AnnotationTool, at: Point, style: Annotati
     case "mosaic":
     case "blur":
     case "spotlight":
+    case "magnify":
       return { kind: tool, color: style.color, width, from: at, to: at };
     case "pen":
       return { kind: "pen", color: style.color, width, points: [at] };
@@ -139,7 +141,8 @@ export function isMeaningful(annotation: Annotation): boolean {
     case "ellipse":
     case "mosaic":
     case "blur":
-    case "spotlight": {
+    case "spotlight":
+    case "magnify": {
       const rect = normalizedRect(annotation.from, annotation.to);
       return rect.width >= 3 && rect.height >= 3;
     }
@@ -154,6 +157,14 @@ export function isMeaningful(annotation: Annotation): boolean {
     case "number":
       return true;
   }
+}
+
+export const MAGNIFY = 2;
+
+export function magnifiedSource(frame: PixelRect): PixelRect {
+  const width = frame.width / MAGNIFY;
+  const height = frame.height / MAGNIFY;
+  return { x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2, width, height };
 }
 
 export function normalizedRect(a: Point, b: Point): PixelRect {
@@ -233,6 +244,7 @@ export function annotationBounds(item: Annotation): PixelRect {
   switch (item.kind) {
     case "rect":
     case "ellipse":
+    case "magnify":
       return grow(normalizedRect(item.from, item.to), item.width);
     case "mosaic":
     case "blur":

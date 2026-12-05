@@ -26,6 +26,11 @@ test("a hollow shape is picked on its outline, so a click inside still reaches w
   assert.equal(hitsAnnotation(ellipse, { x: 100, y: 25 }, 4), true);
   assert.equal(hitsAnnotation(ellipse, { x: 50, y: 25 }, 4), false);
   assert.equal(hitsAnnotation(ellipse, { x: 0, y: 0 }, 4), false, "the bounding-box corner is outside the ellipse");
+  assert.equal(hitsAnnotation({ ...rect, fill: "soft" }, { x: 60, y: 35 }, 4), true, "a filled rectangle is picked anywhere inside");
+  assert.equal(hitsAnnotation({ ...ellipse, fill: "solid" }, { x: 50, y: 25 }, 4), true, "so is a filled ellipse");
+  const lens = { kind: "magnify", color: "#FF3B30", width: 4, from: { x: 10, y: 10 }, to: { x: 110, y: 60 } };
+  assert.equal(hitsAnnotation(lens, { x: 60, y: 35 }, 4), true, "a magnifier is picked anywhere inside, like a mosaic");
+  assert.deepEqual(dragHandle(lens, "se", { x: 210, y: 110 }).to, { x: 210, y: 110 }, "and resized by its corners");
 });
 
 test("lines are picked near the stroke, filled things anywhere on them", () => {

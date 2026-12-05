@@ -78,7 +78,7 @@ async function runChecks() {
     check(sheet()!.offsetLeft === 12 && sheet()!.offsetTop + sheet()!.offsetHeight === HEIGHT - 12, "…in the bottom-left corner by default");
 
     await drag([40, 40], [240, 200]);
-    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 11, "A chosen region gets the toolbar with the eleven annotation tools");
+    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 12, "A chosen region gets the toolbar with the twelve annotation tools");
     check(button("撤销（Ctrl+Z）")?.disabled && button("重做（Ctrl+Y）")?.disabled, "Undo and redo start disabled");
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;

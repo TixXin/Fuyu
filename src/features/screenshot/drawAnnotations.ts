@@ -1,4 +1,4 @@
-import { arrowGeometry, blurRadius, mosaicBlock, normalizedRect, TEXT_LINE_HEIGHT, textOn, type Annotation } from "./annotations";
+import { arrowGeometry, blurRadius, magnifiedSource, mosaicBlock, normalizedRect, TEXT_LINE_HEIGHT, textOn, type Annotation } from "./annotations";
 import type { PixelRect } from "./selection";
 
 export { TEXT_LINE_HEIGHT };
@@ -13,6 +13,25 @@ function fillShape(context: CanvasRenderingContext2D, fill: "soft" | "solid" | u
   if (fill === "soft") context.globalAlpha = SOFT_FILL_ALPHA;
   shape();
   context.restore();
+}
+
+function drawMagnifier(context: CanvasRenderingContext2D, picture: CanvasImageSource | null, item: { color: string; width: number; from: { x: number; y: number }; to: { x: number; y: number } }) {
+  const frame = normalizedRect(item.from, item.to);
+  const source = magnifiedSource(frame);
+  const radius = Math.min(frame.width, frame.height, item.width * 4) / 2;
+  context.beginPath();
+  context.roundRect(frame.x, frame.y, frame.width, frame.height, radius);
+  if (picture && source.width >= 1 && source.height >= 1) {
+    context.save();
+    context.clip();
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(picture, source.x, source.y, source.width, source.height, frame.x, frame.y, frame.width, frame.height);
+    context.restore();
+  }
+  context.strokeStyle = item.color;
+  context.lineWidth = item.width;
+  context.stroke();
 }
 
 function drawTextBox(context: CanvasRenderingContext2D, item: { color: string; size: number; at: { x: number; y: number }; text: string }) {
@@ -143,6 +162,9 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
       if (picture) drawBlur(context, picture, normalizedRect(item.from, item.to), blurRadius(item.width));
       break;
     case "spotlight":
+      break;
+    case "magnify":
+      drawMagnifier(context, picture, item);
       break;
     case "pen":
     case "highlighter":

@@ -7,6 +7,7 @@ import {
   extendAnnotation,
   isMeaningful,
   lineWidth,
+  magnifiedSource,
   mosaicBlock,
   nextNumber,
   normalizedRect,
@@ -105,6 +106,14 @@ test("numbers and boxed text stay readable: dark text on light colours, white on
   assert.equal(textOn("#FFCC00"), "#000000");
   for (const dark of ["#FF3B30", "#FF9500", "#34C759", "#0A84FF", "#AF52DE", "#000000"]) assert.equal(textOn(dark), "#FFFFFF", `${dark} kept white text as before`);
   assert.equal(textOn("#C8F7C5"), "#000000");
+});
+
+test("the magnifier shows the middle half of its box at twice the size, centred where it was", () => {
+  assert.deepEqual(magnifiedSource({ x: 100, y: 40, width: 200, height: 80 }), { x: 150, y: 60, width: 100, height: 40 });
+  const lens = startAnnotation("magnify", { x: 10, y: 10 }, STYLE, 1, []);
+  assert.equal(lens.kind, "magnify");
+  assert.equal(isMeaningful(extendAnnotation(lens, { x: 12, y: 12 })), false, "a click without a drag draws no magnifier");
+  assert.equal(isMeaningful(extendAnnotation(lens, { x: 80, y: 60 })), true);
 });
 
 test("a rectangle or ellipse starts with the chosen fill, other shapes never carry one", () => {
