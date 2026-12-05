@@ -51,6 +51,10 @@ function RecordSection({ clipboardSettings, onClipboardSettingsChange: updateCli
   return <ClipboardRecordSettings clipboardSettings={clipboardSettings} onChange={(patch) => updateClipboardSettings({ ...clipboardSettings, ...patch })} />;
 }
 
+function TransferSection({ clipboardSettings, onClipboardSettingsChange: updateClipboardSettings }: ClipboardSectionProps) {
+  return <ClipboardTransferSettings clipboardSettings={clipboardSettings} onChange={(patch) => updateClipboardSettings({ ...clipboardSettings, ...patch })} />;
+}
+
 function AiPromptSection({ clipboardSettings, onClipboardSettingsChange }: ClipboardSectionProps) {
   return <ClipboardAiPromptSettings clipboardSettings={clipboardSettings} onChange={onClipboardSettingsChange} />;
 }
@@ -62,7 +66,7 @@ const sections = settingsSections<ClipboardSectionProps, ClipboardTab>();
 sections.add({ id: "clipboard.general", category: "clipboard", order: 10, component: GeneralSection });
 sections.add({ id: "clipboardHistory.record", category: "clipboardHistory", order: 10, component: RecordSection });
 sections.add({ id: "clipboardHistory.links", category: "clipboardHistory", order: 15, component: LinksSection });
-sections.add({ id: "clipboardHistory.transfer", category: "clipboardHistory", order: 20, component: ClipboardTransferSettings });
+sections.add({ id: "clipboardHistory.transfer", category: "clipboardHistory", order: 20, component: TransferSection });
 sections.add({ id: "clipboardSnippets.snippets", category: "clipboardSnippets", order: 10, component: ClipboardSnippetSettings });
 sections.add({ id: "clipboardSnippets.ai-prompts", category: "clipboardSnippets", order: 20, component: AiPromptSection });
 

@@ -28,6 +28,7 @@ pub(crate) enum Mode {
     Long,
     Fullscreen,
     Record,
+    Last,
 }
 
 #[derive(Clone, Debug, Serialize)]

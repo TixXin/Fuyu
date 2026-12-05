@@ -1,4 +1,4 @@
-type ShortcutAction = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "delayed" | "pins";
+type ShortcutAction = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "last" | "delayed" | "pins";
 
 export type SettingsScreenshotText = {
   whileCapturingTitle: string;
@@ -33,6 +33,11 @@ export type SettingsScreenshotText = {
   saveFolderHint: string;
   saveFolderHintMac: string;
   saveFolderPlaceholder: string;
+  afterSelect: string;
+  afterSelectHint: string;
+  afterSelects: Record<"toolbar" | "copy" | "save" | "both", string>;
+  fileName: string;
+  fileNameHint: string;
   saveFormat: string;
   saveFormatHint: string;
   saveFormats: Record<"png" | "jpeg" | "webp", string>;
@@ -94,6 +99,7 @@ export const zhCN: SettingsScreenshotText = {
     long: "长截图",
     record: "录屏",
     fullscreen: "截取整个屏幕",
+    last: "截上次的区域",
     delayed: "延时截图",
     pins: "隐藏或显示所有贴图",
   },
@@ -105,6 +111,7 @@ export const zhCN: SettingsScreenshotText = {
     long: "选好要滚动的区域（网页、聊天记录、文档），浮屿在区域中间往下滚，逐屏拼成一张长图并复制；滚到底、高度到 2 万像素或按 Esc 时结束。固定在顶部和底部的栏只留一份。",
     record: "选好区域、窗口或整个屏幕（按 F），3 秒后开始录成 MP4，带系统声音；浮屿上显示时长，可以暂停，再按一次快捷键停止。录好的视频在「视频」下的「浮屿录屏」文件夹，浮屿自己不会被录进去。",
     fullscreen: "选中鼠标所在的显示器，按 Enter 复制。",
+    last: "直接框好上一次截图的区域（同一块显示器、分辨率没变时），之后和普通截图一样：出工具栏，或按「选好区域后」直接复制、保存。还没截过时就自己拖。",
     delayed: "按设置的延时倒计时后再冻结屏幕，期间不会打断菜单或悬停提示；倒计时中再按一次可取消。",
     pins: "在任何地方都能用。不设的话，在贴图或浮屿上按 T 也能隐藏或显示。",
   },
@@ -128,6 +135,11 @@ export const zhCN: SettingsScreenshotText = {
   saveFolderHint: "Ctrl+S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 D:\\截图；留空就是「图片 › 浮屿截图」。",
   saveFolderHintMac: "⌘S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 /Users/你的用户名/Desktop/截图；留空就是「图片 › 浮屿截图」。",
   saveFolderPlaceholder: "图片 › 浮屿截图",
+  afterSelect: "选好区域后",
+  afterSelectHint: "普通截图（截图快捷键、托盘、岛上的剪刀）选好区域后做什么。选复制或保存时不出标注工具栏，要标注就改回「出工具栏」；其他截图快捷键不受影响。",
+  afterSelects: { toolbar: "出工具栏", copy: "直接复制", save: "直接保存", both: "复制并保存" },
+  fileName: "文件名",
+  fileNameHint: "保存时的文件名，可以用 {date} 日期、{time} 时间、{app} 截图时前台的应用、{title} 窗口标题；留空就是 Fuyu_{date}_{time}。贴图保存时没有应用和标题。重名时自动加 _2、_3。",
   saveFormat: "保存格式",
   saveFormatHint: "保存到文件时用的格式。复制、贴图和截图历史始终是 PNG。",
   saveFormats: { png: "PNG（无损）", jpeg: "JPEG（体积小，透明处填白）", webp: "WebP（无损）" },
@@ -189,6 +201,7 @@ export const en: SettingsScreenshotText = {
     long: "Long screenshot",
     record: "Screen recording",
     fullscreen: "Whole screen",
+    last: "Last region again",
     delayed: "Delayed screenshot",
     pins: "Hide or show all pins",
   },
@@ -200,6 +213,7 @@ export const en: SettingsScreenshotText = {
     long: "Choose the area that scrolls (a web page, a chat, a document); Fuyu scrolls it from the middle and stitches one tall picture, then copies it. It stops at the end, at 20,000 px or on Esc. Bars fixed to the top and bottom appear once.",
     record: "Choose an area, a window or the whole screen (press F); recording to MP4 with system sound starts after 3 seconds. The island shows the time and can pause; press the shortcut again to stop. Videos go to the Fuyu Recordings folder under Videos, and Fuyu itself is left out of them.",
     fullscreen: "Selects the monitor under the pointer; Enter copies it.",
+    last: "Selects the region of your last screenshot (on the same monitor at the same resolution), then works like a plain screenshot: the toolbar, or copy or save as set in After choosing a region. Before your first screenshot you drag one yourself.",
     delayed: "Counts down before freezing the screen without disturbing menus or tooltips; press again to cancel.",
     pins: "Works anywhere. Without it, T on a pin or the island hides or shows them too.",
   },
@@ -223,6 +237,11 @@ export const en: SettingsScreenshotText = {
   saveFolderHint: "Where Ctrl+S and a pin's Save put files, named by the time. Use a full path such as D:\\Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderHintMac: "Where ⌘S and a pin's Save put files, named by the time. Use a full path such as /Users/your-name/Desktop/Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderPlaceholder: "Pictures › Fuyu Screenshots",
+  afterSelect: "After choosing a region",
+  afterSelectHint: "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected.",
+  afterSelects: { toolbar: "Show the toolbar", copy: "Copy", save: "Save", both: "Copy and save" },
+  fileName: "File name",
+  fileNameHint: "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3.",
   saveFormat: "Save as",
   saveFormatHint: "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG.",
   saveFormats: { png: "PNG (lossless)", jpeg: "JPEG (smaller, transparent parts turn white)", webp: "WebP (lossless)" },

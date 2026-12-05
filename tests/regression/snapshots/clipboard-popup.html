@@ -3247,5 +3247,174 @@
         </section>
       </div>
     </div>
+    <div>
+      <p class="caption">
+        历史数据库坏了，从旧备份恢复
+      </p>
+      <div class="frame frame--standard" id="frame-storage">
+        <section aria-label="剪贴板" class="clipboard-popup">
+          <div class="clipboard-popup__top">
+            <label class="clipboard-popup__search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-label="搜索，拼音首字母也行；/ 筛选" placeholder="搜索，拼音首字母也行；/ 筛选" value="">
+            </label>
+            <div aria-label="筛选剪贴记录" class="clipboard-popup__chips" role="tablist">
+              <button aria-selected="true" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                全部
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                收藏
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                图片
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                文件
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                网址
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                颜色
+              </button>
+              <button aria-selected="false" class="clipboard-popup__chip" role="tab" tabindex="-1" type="button">
+                常用语
+              </button>
+              <kbd aria-hidden="true" class="clipboard-popup__tab-key">
+                Tab
+              </kbd>
+            </div>
+          </div>
+          <div class="clipboard-popup__pausebar" role="alert">
+            <svg aria-hidden="true" class="lucide lucide-triangle-alert" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+            <span>
+              历史数据库打不开，已改名保留为 clipboard-history.db.broken-&lt;ts&gt;；从旧备份恢复了 482 条
+            </span>
+            <button tabindex="-1" type="button">
+              知道了
+            </button>
+          </div>
+          <div class="clipboard-popup__body">
+            <ul aria-label="全部" class="clipboard-popup__list" role="listbox">
+              <li aria-selected="true" class="clipboard-popup__item clipboard-popup__item--selected" data-index="0" role="option">
+                <button class="clipboard-popup__row" tabindex="-1" type="button">
+                  <span aria-label="按 1 粘贴" class="clipboard-popup__index">
+                    1
+                  </span>
+                  <span aria-hidden="true" class="clipboard-popup__lead">
+                    <span class="clipboard-entry-icon" title="VS Code">
+                      <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                  </span>
+                  <span class="clipboard-popup__text">
+                    <span class="clipboard-popup__preview">
+                      主题从此不包含尺寸和显示内容，可以吗
+                    </span>
+                    <span class="clipboard-popup__note">
+                      VS Code
+                    </span>
+                  </span>
+                </button>
+                <span class="clipboard-popup__end">
+                  <span aria-hidden="true" class="clipboard-popup__enter">
+                    <kbd>
+                      <svg aria-hidden="true" class="lucide lucide-corner-down-left" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </kbd>
+                    粘贴
+                  </span>
+                  <button aria-label="收藏剪贴记录" aria-pressed="false" class="clipboard-popup__star" tabindex="-1" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-star" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                  <button aria-label="删除剪贴记录" class="clipboard-popup__star clipboard-popup__delete" tabindex="-1" title="删除剪贴记录" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </span>
+              </li>
+              <li aria-selected="false" class="clipboard-popup__item" data-index="1" role="option">
+                <button class="clipboard-popup__row" tabindex="-1" type="button">
+                  <span aria-label="按 2 粘贴" class="clipboard-popup__index">
+                    2
+                  </span>
+                  <span aria-hidden="true" class="clipboard-popup__lead">
+                    <span class="clipboard-entry-icon" title="终端">
+                      <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                  </span>
+                  <span class="clipboard-popup__text">
+                    <span class="clipboard-popup__preview">
+                      pnpm test:regression clipboard &amp;&amp; git status --short
+                    </span>
+                    <span class="clipboard-popup__note">
+                      终端
+                    </span>
+                  </span>
+                </button>
+                <span class="clipboard-popup__end">
+                  <span class="clipboard-popup__time">
+                    2 分钟前
+                  </span>
+                  <button aria-label="取消收藏剪贴记录" aria-pressed="true" class="clipboard-popup__star clipboard-popup__star--on" tabindex="-1" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-star" fill="currentColor" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </span>
+              </li>
+              <li aria-selected="false" class="clipboard-popup__item" data-index="2" role="option">
+                <button class="clipboard-popup__row" tabindex="-1" title="拖出去就是文件" type="button">
+                  <span aria-label="按 3 粘贴" class="clipboard-popup__index">
+                    3
+                  </span>
+                  <span aria-hidden="true" class="clipboard-popup__lead">
+                    <img alt="" decoding="async" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%232a3350'/%3E%3C/svg%3E">
+                  </span>
+                  <span class="clipboard-popup__text">
+                    <span class="clipboard-popup__preview">
+                      图片 770×148
+                    </span>
+                    <span class="clipboard-popup__note">
+                      微信
+                    </span>
+                  </span>
+                </button>
+                <span class="clipboard-popup__end">
+                  <span class="clipboard-popup__time">
+                    5 分钟前
+                  </span>
+                </span>
+              </li>
+            </ul>
+          </div>
+          <footer class="clipboard-popup__hint">
+            <span>
+              <kbd>
+                <svg aria-hidden="true" class="lucide lucide-corner-down-left" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+              </kbd>
+              粘贴
+            </span>
+            <span>
+              <kbd>
+                Ctrl
+                K
+              </kbd>
+              更多
+            </span>
+            <span>
+              <kbd>
+                空格
+              </kbd>
+              预览
+            </span>
+            <button aria-pressed="true" class="clipboard-popup__hint-end clipboard-popup__record" tabindex="-1" type="button">
+              <i aria-hidden="true"></i>
+              记录中
+            </button>
+            <span>
+              <kbd>
+                Esc
+              </kbd>
+            </span>
+          </footer>
+        </section>
+      </div>
+    </div>
   </main>
 </body>

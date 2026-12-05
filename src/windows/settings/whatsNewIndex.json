@@ -326,6 +326,18 @@
       }
     },
     {
+      "page": "clipboardHistory",
+      "since": "next",
+      "zh-CN": {
+        "group": "导入导出",
+        "title": "历史存储方式"
+      },
+      "en": {
+        "group": "Import and export",
+        "title": "History storage"
+      }
+    },
+    {
       "page": "screenshot",
       "since": "0.3.14-beta.3",
       "zh-CN": {
@@ -335,6 +347,30 @@
       "en": {
         "group": "While capturing",
         "title": "Delayed screenshot timer"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "选好区域后"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "After choosing a region"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "文件名"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "File name"
       }
     },
     {

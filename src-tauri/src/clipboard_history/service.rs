@@ -54,7 +54,9 @@ const PATH_CAPTURE_PAUSE: Duration = Duration::from_millis(800);
 impl ClipboardHistoryService {
     pub(super) fn ensure_loaded(&self) -> bool {
         *self.loaded.get_or_init(|| {
-            let persisted = super::store::load_history(&self.history_path);
+            let opened = super::store::open::open_history(&self.history_path, current_unix_millis());
+            self.writer.use_sink(opened.sink);
+            let persisted = opened.history;
             let stored_enabled = persisted.settings.enabled;
             let referenced = super::store::referenced_image_names(&persisted.items);
             if !referenced.is_empty() {
@@ -69,6 +71,7 @@ impl ClipboardHistoryService {
                 state.snippets = persisted.snippets;
                 state.snippet_tombstones = persisted.snippet_tombstones;
                 state.favorite_tombstones = persisted.favorite_tombstones;
+                state.storage_notice = persisted.storage_notice;
             }
             stored_enabled
         })
@@ -566,12 +569,28 @@ impl ClipboardHistoryService {
             snippets: state.snippets.clone(),
             snippet_tombstones: state.snippet_tombstones.clone(),
             favorite_tombstones: state.favorite_tombstones.clone(),
+            storage_notice: state.storage_notice.clone(),
         };
         self.writer.schedule(history)
     }
 
     pub(super) fn flush_persisted(&self) -> Result<(), String> {
         self.writer.flush()
+    }
+
+    pub(super) fn checkpoint_persisted(&self) -> Result<(), String> {
+        self.writer.checkpoint()
+    }
+
+    pub(super) fn dismiss_storage_notice(&self) -> Result<ClipboardHistorySnapshot, String> {
+        let mut state = self.state.lock().map_err(|error| error.to_string())?;
+        if state.storage_notice.take().is_some() {
+            self.persist_locked(&state)?;
+        }
+        let snapshot = Self::snapshot_locked(&state);
+        drop(state);
+        self.emit_changed();
+        Ok(snapshot)
     }
 
     pub(super) fn remove_item_files(&self, item: &ClipboardHistoryItem) {
@@ -587,6 +606,7 @@ impl ClipboardHistoryService {
             items: state.items.iter().map(super::store::item_with_protocol_thumbnail).collect(),
             snippets: state.snippets.clone(),
             capture: super::capture_pause::status(current_unix_millis()),
+            storage_notice: state.storage_notice.clone(),
         }
     }
 

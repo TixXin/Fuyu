@@ -315,6 +315,8 @@
         "delaySeconds": "sync",
         "saveFolder": "local",
         "saveFormat": "sync",
+        "fileName": "sync",
+        "afterSelect": "sync",
         "cardSeconds": "sync",
         "historyDays": "sync",
         "historyText": "sync",

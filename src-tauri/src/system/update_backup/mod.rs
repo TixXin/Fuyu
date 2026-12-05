@@ -24,6 +24,7 @@ pub async fn update_backup_create(app: AppHandle, to_version: String, local_stor
     let home = home(&app)?;
     let from_version = app.package_info().version.to_string();
     blocking(move || {
+        crate::clipboard_history::settle_clipboard_history_for_backup();
         let now = chrono::Local::now();
         let stamp = now.format("%Y%m%d-%H%M%S").to_string();
         store::create(
@@ -58,6 +59,7 @@ pub(crate) fn create_before_sync(home: &std::path::Path, app_version: &str) -> R
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|file| file.get("keys").cloned())
         .unwrap_or_else(|| serde_json::json!({}));
+    crate::clipboard_history::settle_clipboard_history_for_backup();
     let now = chrono::Local::now();
     let stamp = now.format("%Y%m%d-%H%M%S").to_string();
     let request = store::Request { from_version: app_version, to_version: "sync", snapshot: &keys.to_string(), now_millis: now.timestamp_millis(), stamp: &stamp };

@@ -36,6 +36,7 @@ export type ClipboardHistorySettings = {
   previewSize?: ClipboardPreviewSize;
   previewWidth?: number;
   previewHeight?: number;
+  storage?: ClipboardHistoryStorage;
 } & ClipboardPrivacySettings & { prewarmWindow?: boolean };
 
 export type ClipboardPrivacySettings = {
@@ -44,6 +45,10 @@ export type ClipboardPrivacySettings = {
   maxTextKb: number;
   recordRemote: boolean;
 };
+
+export type ClipboardHistoryStorage = "sqlite" | "json";
+
+export type ClipboardStorageNotice = { brokenFile: string; restored: number; at: number };
 
 export type ClipboardAiPrompt = { id: string; title: string; prompt: string };
 
@@ -103,6 +108,7 @@ export type ClipboardHistorySnapshot = {
   items: ClipboardHistoryItem[];
   snippets?: ClipboardSnippet[];
   capture?: ClipboardCaptureStatus;
+  storageNotice?: ClipboardStorageNotice;
 };
 
 export type ClipboardSnippet = { id: string; title: string; text: string };
@@ -288,6 +294,10 @@ export function setClipboardPopupExpanded(expanded: boolean) {
 
 export function clearClipboardHistory() {
   return invoke<ClipboardHistorySnapshot>("clear_clipboard_history");
+}
+
+export function dismissClipboardStorageNotice() {
+  return invoke<ClipboardHistorySnapshot>("dismiss_clipboard_storage_notice");
 }
 
 export function listenClipboardHistoryChanged(handler: () => void) {

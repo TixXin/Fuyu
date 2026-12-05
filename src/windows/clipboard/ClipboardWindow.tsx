@@ -167,6 +167,7 @@ export function ClipboardWindow() {
         onToggleFavorite={(id) => void toggleClipboardHistoryFavorite(id)}
         wide={clipboardHistory.settings.popupLayout === "wide"}
         capture={clipboardHistory.capture}
+        storageNotice={clipboardHistory.storageNotice}
         linkPreview={linkPreview}
         pinFavorites={clipboardHistory.settings.pinFavorites !== false}
         onPeek={previewBroken ? undefined : onPeek}

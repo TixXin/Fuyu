@@ -16,6 +16,7 @@ import { checkLocalApiNotify } from "./settings-local-api";
 import { checkMcpSetup } from "./settings-mcp";
 import { checkNotchPreview } from "./settings-notch-preview";
 import { checkCollapsedLanes } from "./settings-collapsed-lanes";
+import { checkClipboardStorage } from "./settings-clipboard-storage";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
@@ -212,6 +213,7 @@ if (!automated) {
     await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
     await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
     await checkCollapsedLanes(check);
+    await openPage("clipboardHistory"); await checkClipboardStorage(check);
 
     await openPage("theme");
     await checkThemeMarket(check, () => openPage("overview"));

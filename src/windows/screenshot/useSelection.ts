@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { announceSelecting, listenSelecting, overlayLabel, type ScreenshotSession } from "../../features/screenshot/api";
+import { loadLastRegion } from "../../features/screenshot/lastRegion";
 import {
   hitTest,
   isSelection,
@@ -52,13 +53,17 @@ export function useSelection(session: ScreenshotSession | null, bounds: Size | n
   const whole = session?.mode === "fullscreen" && session.underPointer && bounds ? bounds : null;
   const wholeWidth = whole?.width ?? 0;
   const wholeHeight = whole?.height ?? 0;
+  const lastMode = session?.mode === "last";
+  const screenWidth = session?.width ?? 0;
+  const screenHeight = session?.height ?? 0;
   useEffect(() => {
     setFromTarget(false);
-    setRawSelection(wholeWidth > 0 ? { x: 0, y: 0, width: wholeWidth, height: wholeHeight } : null);
+    const last = lastMode ? loadLastRegion(overlayLabel(), screenWidth, screenHeight) : null;
+    setRawSelection(wholeWidth > 0 ? { x: 0, y: 0, width: wholeWidth, height: wholeHeight } : last);
     setPointer(null);
     setDragging(null);
     drag.current = null;
-  }, [id, wholeWidth, wholeHeight]);
+  }, [id, wholeWidth, wholeHeight, lastMode, screenWidth, screenHeight]);
 
   useEffect(() => {
     let cancelled = false;

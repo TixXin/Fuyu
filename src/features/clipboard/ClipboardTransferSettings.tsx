@@ -1,21 +1,35 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
 import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
+import { SettingsChoice } from "../../components/settings/SettingsChoice";
+import { SettingsConfirmBar } from "../../components/settings/SettingsInlineConfirm";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { useErrorText, useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
-import { exportClipboardHistory, importClipboardHistory, revealExportedFile } from "./api";
+import { exportClipboardHistory, importClipboardHistory, revealExportedFile, type ClipboardHistorySettings, type ClipboardHistoryStorage } from "./api";
 
 type Status = { kind: "exported"; path: string } | { kind: "imported"; items: number; snippets: number } | { kind: "error"; message: string } | null;
 
-export function ClipboardTransferSettings() {
+export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
+  clipboardSettings: ClipboardHistorySettings;
+  onChange: (patch: Partial<ClipboardHistorySettings>) => void;
+}) {
   const t = useTranslation();
   const errorText = useErrorText();
   const text = t.settings.clipboard.transfer;
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmJson, setConfirmJson] = useState(false);
+  const pickStorage = (storage: ClipboardHistoryStorage) => {
+    if (storage === "json" && (clipboardSettings.storage ?? "json") !== "json") {
+      setConfirmJson(true);
+      return;
+    }
+    setConfirmJson(false);
+    onChange({ storage });
+  };
   const fileInput = useRef<HTMLInputElement | null>(null);
 
   const exportNow = () => {
@@ -67,6 +81,32 @@ export function ClipboardTransferSettings() {
             </>
           }
         />
+        <SettingsRow
+          title={text.storage}
+          description={text.storageHint}
+          control={
+            <SettingsChoice<ClipboardHistoryStorage>
+              value={clipboardSettings.storage ?? "json"}
+              ariaLabel={text.storage}
+              options={[
+                { value: "json", label: text.storageOptions.json },
+                { value: "sqlite", label: text.storageOptions.sqlite },
+              ]}
+              onChange={pickStorage}
+            />
+          }
+        />
+        {confirmJson && (
+          <SettingsConfirmBar
+            message={text.storageConfirm}
+            confirmLabel={text.storageConfirmAction}
+            onCancel={() => setConfirmJson(false)}
+            onConfirm={() => {
+              setConfirmJson(false);
+              onChange({ storage: "json" });
+            }}
+          />
+        )}
         {status && (
           <SettingsRow
             searchable={false}
