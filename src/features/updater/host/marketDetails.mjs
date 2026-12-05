@@ -267,15 +267,19 @@ export async function getMarketPluginDetails(params, context) {
 
   let readme = null;
   let changelog = null;
+  const behind = Boolean(localInstalled && rawBase && latestEntry && compareVersions(latestEntry.version, localPkg.version) > 0);
   if (localInstalled) {
     readme = readLocalDocFile(localInstalled.dir, readmeCandidates);
     changelog = readLocalDocFile(localInstalled.dir, changelogCandidates);
-  } else if (rawBase) {
+  }
+  if (rawBase && (!localInstalled || behind)) {
     const hashes = docHashes(latestEntry);
-    [readme, changelog] = await Promise.all([
+    const [remoteReadme, remoteChangelog] = await Promise.all([
       fetchFirstRemoteDoc(downloader, rawBase, readmeCandidates, hashes),
       fetchFirstRemoteDoc(downloader, rawBase, changelogCandidates, hashes),
     ]);
+    readme = remoteReadme ?? readme;
+    changelog = remoteChangelog ?? changelog;
   }
 
   const displayName = normalizeLocalizedRecord(entryManifest?.displayName ?? localFuyu?.displayName);

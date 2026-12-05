@@ -47,6 +47,7 @@ export function createMarketService(options = {}) {
   const forgetSecrets = typeof options.forgetSecrets === "function" ? options.forgetSecrets : null;
   const listeners = new Set();
 
+  const notifyProgress = typeof options.onInstallProgress === "function" ? options.onInstallProgress : () => undefined;
   const notifyChanged = () => {
     for (const fn of [...listeners]) fn({});
   };
@@ -94,7 +95,8 @@ export function createMarketService(options = {}) {
 
     const depPlan = planRequiredDependencies({ doc, rootName: pluginEntry.name, rootEntry: versionEntry, installedById, appVersion, platform, now, revocations: state.revocations, strict: true });
     const steps = [...depPlan.map((dep) => verifyMarketStep(dep.plugin, dep.entry)), verifyMarketStep(pluginEntry, versionEntry)];
-    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors);
+    const onProgress = (progress) => notifyProgress({ name: pluginEntry.name, ...progress });
+    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors, null, { onProgress, starting: announce });
     const nextRevokedDisabled = { ...state.revokedDisabled };
     for (const step of steps) delete nextRevokedDisabled[step.pluginEntry.name];
     writeState(dataDir, { ...state, trustedAuthors, revokedDisabled: nextRevokedDisabled });
@@ -377,8 +379,9 @@ export function provideMarketService(ctx, options = {}) {
   };
   const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
-  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, actions, ...options });
-  const provider = ctx.services.provide(marketV1, {
+  let provider = null;
+  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });
+  provider = ctx.services.provide(marketV1, {
     catalog: () => service.catalog(),
     details: (params) => service.details(params),
     media: (params) => service.media(params),
