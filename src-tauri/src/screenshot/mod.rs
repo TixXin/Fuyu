@@ -8,6 +8,7 @@ mod clipboard;
 mod delay;
 mod deliver;
 mod errors;
+mod file_name;
 #[cfg_attr(target_os = "macos", path = "front_window_macos.rs")]
 mod front_window;
 mod history;
@@ -337,7 +338,8 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
             let folder = header("x-folder").and_then(percent_decode);
             let name = header("x-folder-name").and_then(percent_decode).unwrap_or_default();
             let format = save_format::SaveFormat::parse(header("x-save-format"));
-            let path = deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Save { folder, name, format }).await?;
+            let template = header("x-file-name").and_then(percent_decode);
+            let path = deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Save { folder, name, format, template, with_source: true, copy: header("x-also-copy") == Some("1") }).await?;
             session::end(&app);
             Ok(path.map(|path| path.display().to_string()))
         }
@@ -384,7 +386,7 @@ fn deliver_long(app: &AppHandle, ending: long::Ending, picture: Picture) {
     let delivery = match ending {
         long::Ending::Cancel => return,
         long::Ending::Copy => deliver::Delivery::Copy,
-        long::Ending::Save { folder, name, format } => deliver::Delivery::Save { folder, name, format },
+        long::Ending::Save { folder, name, format, template } => deliver::Delivery::Save { folder, name, format, template, with_source: true, copy: false },
     };
     if let Err(error) = deliver::deliver(app, &picture, None, delivery) {
         eprintln!("the long screenshot was not delivered: {error}");
@@ -402,13 +404,14 @@ pub fn screenshot_long_pause(paused: Option<bool>) -> Option<bool> {
 }
 
 #[tauri::command]
-pub fn screenshot_long_end(action: String, folder: Option<String>, folder_name: Option<String>, format: Option<String>) -> Result<(), UserError> {
+pub fn screenshot_long_end(action: String, folder: Option<String>, folder_name: Option<String>, format: Option<String>, file_name: Option<String>) -> Result<(), UserError> {
     let ending = match action.as_str() {
         "copy" => long::Ending::Copy,
         "save" => long::Ending::Save {
             folder: folder.filter(|folder| !folder.trim().is_empty()),
             name: folder_name.unwrap_or_default(),
             format: save_format::SaveFormat::parse(format.as_deref()),
+            template: file_name,
         },
         "cancel" => long::Ending::Cancel,
         _ => return Err("Unknown way to end the long screenshot.".into()),
@@ -586,9 +589,9 @@ pub async fn screenshot_pin_copy(app: AppHandle, window: WebviewWindow) -> Resul
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_save(app: AppHandle, window: WebviewWindow, folder: Option<String>, folder_name: String, format: Option<String>) -> Result<String, UserError> {
+pub async fn screenshot_pin_save(app: AppHandle, window: WebviewWindow, folder: Option<String>, folder_name: String, format: Option<String>, file_name: Option<String>) -> Result<String, UserError> {
     let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(errors::pin_closed)?;
-    let path = deliver_in_background(&app, picture, png, deliver::Delivery::Save { folder, name: folder_name, format: save_format::SaveFormat::parse(format.as_deref()) }).await?;
+    let path = deliver_in_background(&app, picture, png, deliver::Delivery::Save { folder, name: folder_name, format: save_format::SaveFormat::parse(format.as_deref()), template: file_name, with_source: false, copy: false }).await?;
     path.map(|path| path.display().to_string()).ok_or_else(|| errors::failed("The screenshot was not saved."))
 }
 

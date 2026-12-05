@@ -33,6 +33,11 @@ export type SettingsScreenshotText = {
   saveFolderHint: string;
   saveFolderHintMac: string;
   saveFolderPlaceholder: string;
+  afterSelect: string;
+  afterSelectHint: string;
+  afterSelects: Record<"toolbar" | "copy" | "save" | "both", string>;
+  fileName: string;
+  fileNameHint: string;
   saveFormat: string;
   saveFormatHint: string;
   saveFormats: Record<"png" | "jpeg" | "webp", string>;
@@ -128,6 +133,11 @@ export const zhCN: SettingsScreenshotText = {
   saveFolderHint: "Ctrl+S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 D:\\截图；留空就是「图片 › 浮屿截图」。",
   saveFolderHintMac: "⌘S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 /Users/你的用户名/Desktop/截图；留空就是「图片 › 浮屿截图」。",
   saveFolderPlaceholder: "图片 › 浮屿截图",
+  afterSelect: "选好区域后",
+  afterSelectHint: "普通截图（截图快捷键、托盘、岛上的剪刀）选好区域后做什么。选复制或保存时不出标注工具栏，要标注就改回「出工具栏」；其他截图快捷键不受影响。",
+  afterSelects: { toolbar: "出工具栏", copy: "直接复制", save: "直接保存", both: "复制并保存" },
+  fileName: "文件名",
+  fileNameHint: "保存时的文件名，可以用 {date} 日期、{time} 时间、{app} 截图时前台的应用、{title} 窗口标题；留空就是 Fuyu_{date}_{time}。贴图保存时没有应用和标题。重名时自动加 _2、_3。",
   saveFormat: "保存格式",
   saveFormatHint: "保存到文件时用的格式。复制、贴图和截图历史始终是 PNG。",
   saveFormats: { png: "PNG（无损）", jpeg: "JPEG（体积小，透明处填白）", webp: "WebP（无损）" },
@@ -223,6 +233,11 @@ export const en: SettingsScreenshotText = {
   saveFolderHint: "Where Ctrl+S and a pin's Save put files, named by the time. Use a full path such as D:\\Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderHintMac: "Where ⌘S and a pin's Save put files, named by the time. Use a full path such as /Users/your-name/Desktop/Screenshots; empty means Pictures › Fuyu Screenshots.",
   saveFolderPlaceholder: "Pictures › Fuyu Screenshots",
+  afterSelect: "After choosing a region",
+  afterSelectHint: "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected.",
+  afterSelects: { toolbar: "Show the toolbar", copy: "Copy", save: "Save", both: "Copy and save" },
+  fileName: "File name",
+  fileNameHint: "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3.",
   saveFormat: "Save as",
   saveFormatHint: "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG.",
   saveFormats: { png: "PNG (lossless)", jpeg: "JPEG (smaller, transparent parts turn white)", webp: "WebP (lossless)" },

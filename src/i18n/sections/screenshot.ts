@@ -15,6 +15,7 @@ export type ScreenshotText = {
   colorCopied: (hex: string) => string;
   selectHint: string;
   sizeEdit: string;
+  afterHints: Record<"copy" | "save" | "both", string>;
   sizeWidth: string;
   sizeHeight: string;
   quickHints: Record<"copy" | "text" | "translate" | "long" | "record", string>;
@@ -195,6 +196,11 @@ export const zhCN: ScreenshotText = {
   colorCopied: (hex) => `已复制 ${hex}`,
   selectHint: "单击选中窗口或控件，拖动选择区域（按住 Shift 拉正方形）· 滚轮切换层级 · 右键或 Esc 退出",
   sizeEdit: "点一下输入宽高；拖角时按住 Shift 保持比例",
+  afterHints: {
+    copy: "拖动选择区域或单击选中窗口，松开就复制 · 右键或 Esc 退出",
+    save: "拖动选择区域或单击选中窗口，松开就保存 · 右键或 Esc 退出",
+    both: "拖动选择区域或单击选中窗口，松开就复制并保存 · 右键或 Esc 退出",
+  },
   sizeWidth: "宽（像素）",
   sizeHeight: "高（像素）",
   quickHints: {
@@ -409,6 +415,11 @@ export const en: ScreenshotText = {
   colorCopied: (hex) => `Copied ${hex}`,
   selectHint: "Click a window or control, or drag a region (hold Shift for a square) · Scroll to step out or in · Right-click or Esc to exit",
   sizeEdit: "Click to type the width and height; hold Shift while dragging a corner to keep the shape",
+  afterHints: {
+    copy: "Drag a region or click a window; it is copied when you let go · Right-click or Esc to exit",
+    save: "Drag a region or click a window; it is saved when you let go · Right-click or Esc to exit",
+    both: "Drag a region or click a window; it is copied and saved when you let go · Right-click or Esc to exit",
+  },
   sizeWidth: "Width (px)",
   sizeHeight: "Height (px)",
   quickHints: {

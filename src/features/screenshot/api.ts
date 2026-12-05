@@ -70,7 +70,7 @@ export function quickAction(mode: ScreenshotMode | undefined): QuickAction | nul
   return mode === "copy" || mode === "text" || mode === "translate" || mode === "long" || mode === "record" ? mode : null;
 }
 
-export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; record?: RecordSettings; windowShadow?: number };
+export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; fileName?: string; alsoCopy?: boolean; record?: RecordSettings; windowShadow?: number };
 
 export function rawBytes(image: ImageData) {
   return new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
@@ -96,6 +96,8 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   if (save?.folder) headers["x-folder"] = encodeURIComponent(save.folder);
   if (save?.folderName) headers["x-folder-name"] = encodeURIComponent(save.folderName);
   if (save?.format) headers["x-save-format"] = save.format;
+  if (save?.fileName) headers["x-file-name"] = encodeURIComponent(save.fileName);
+  if (save?.alsoCopy) headers["x-also-copy"] = "1";
   if (save?.windowShadow !== undefined) {
     headers["x-window-shadow"] = "true";
     headers["x-window-id"] = String(save.windowShadow);
@@ -139,7 +141,7 @@ export function pauseLongShot(paused?: boolean) {
 }
 
 export function endLongShot(action: LongEnding, save?: SaveTarget) {
-  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null, format: save?.format ?? null });
+  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null, format: save?.format ?? null, fileName: save?.fileName ?? null });
 }
 
 export function findScreenshotWords(rect: PixelRect) {

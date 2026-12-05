@@ -11,7 +11,7 @@ const TAKEN_EVENT: &str = "screenshot-taken";
 
 pub(super) enum Delivery {
     Copy,
-    Save { folder: Option<String>, name: String, format: SaveFormat },
+    Save { folder: Option<String>, name: String, format: SaveFormat, template: Option<String>, with_source: bool, copy: bool },
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -42,9 +42,14 @@ pub(super) fn deliver(app: &AppHandle, picture: &Picture, png: Option<&[u8]>, de
             history_changed(app, file.is_some());
             Ok(file)
         }
-        Delivery::Save { folder, name, format } => {
-            let path = output::save(picture, png, folder.as_deref(), &name, format)?;
+        Delivery::Save { folder, name, format, template, with_source, copy } => {
+            let source = if with_source { super::source::current() } else { None };
+            let stem = super::file_name::stem(template.as_deref(), chrono::Local::now(), source.as_ref());
+            let path = output::save(picture, png, folder.as_deref(), &name, format, &stem)?;
             let kept = keep(app, png);
+            if copy {
+                put_on_clipboard(picture, png, kept.as_deref()).map_err(super::errors::failed)?;
+            }
             let card = if format == SaveFormat::Png { Some(path.as_path()) } else { kept.as_deref() };
             if let Some(card) = card {
                 announce(app, picture, card, kept.as_deref(), true);

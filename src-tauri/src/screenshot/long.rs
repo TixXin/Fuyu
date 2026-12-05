@@ -51,7 +51,7 @@ struct Progress {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
     Copy,
-    Save { folder: Option<String>, name: String, format: super::save_format::SaveFormat },
+    Save { folder: Option<String>, name: String, format: super::save_format::SaveFormat, template: Option<String> },
     Cancel,
 }
 

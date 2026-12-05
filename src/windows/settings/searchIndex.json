@@ -3821,6 +3821,28 @@
       }
     },
     {
+      "page": "clipboardHistory",
+      "zh-CN": {
+        "group": "导入导出",
+        "title": "历史存储方式",
+        "description": "默认存进数据库，记录多时读写更快。遇到问题可以切回 JSON 文件：会把现在的历史整份写回 clipboard-history.json 并删掉数据库，旧版本也能读。",
+        "options": [
+          "数据库",
+          "JSON 文件"
+        ]
+      },
+      "en": {
+        "group": "Import and export",
+        "title": "History storage",
+        "description": "A database by default, which stays fast with many entries. If something goes wrong, switch back to a JSON file: the whole history is written back to clipboard-history.json and the database is removed, so older versions can read it.",
+        "options": [
+          "Database",
+          "JSON file"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "shelf",
       "zh-CN": {
         "group": "文件中转",
@@ -3962,6 +3984,20 @@
       "page": "screenshot",
       "zh-CN": {
         "group": "截完之后",
+        "title": "选好区域后",
+        "description": "普通截图（截图快捷键、托盘、岛上的剪刀）选好区域后做什么。选复制或保存时不出标注工具栏，要标注就改回「出工具栏」；其他截图快捷键不受影响。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "After choosing a region",
+        "description": "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected."
+      },
+      "since": "next"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
         "title": "保存位置",
         "description": "Ctrl+S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 D:\\截图；留空就是「图片 › 浮屿截图」。"
       },
@@ -3970,6 +4006,20 @@
         "title": "Save to",
         "description": "Where Ctrl+S and a pin's Save put files, named by the time. Use a full path such as D:\\Screenshots; empty means Pictures › Fuyu Screenshots."
       }
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "文件名",
+        "description": "保存时的文件名，可以用 {date} 日期、{time} 时间、{app} 截图时前台的应用、{title} 窗口标题；留空就是 Fuyu_{date}_{time}。贴图保存时没有应用和标题。重名时自动加 _2、_3。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "File name",
+        "description": "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3."
+      },
+      "since": "next"
     },
     {
       "page": "screenshot",

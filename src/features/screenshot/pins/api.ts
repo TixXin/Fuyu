@@ -37,7 +37,7 @@ export function copyPin() {
 }
 
 export function savePin(target: SaveTarget) {
-  return invoke<string>("screenshot_pin_save", { folder: target.folder ?? null, folderName: target.folderName, format: target.format ?? null });
+  return invoke<string>("screenshot_pin_save", { folder: target.folder ?? null, folderName: target.folderName, format: target.format ?? null, fileName: target.fileName ?? null });
 }
 
 export function closePin() {

@@ -9,7 +9,7 @@ import { composeArea } from "../../features/screenshot/drawAnnotations";
 import { HANDLES, handleCursor, handlePosition, hitTest, isSelection, pixelAt, pixelScale, toCss } from "../../features/screenshot/selection";
 import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/screenshot/targets";
 import { loadSettings } from "../../lib/settings/storage";
-import { saveTargetOf } from "../../features/screenshot/settings";
+import { autoAfterSelect, saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AnnotationLayer } from "./AnnotationLayer";
@@ -53,6 +53,8 @@ export function ScreenshotOverlay() {
   const [level, setLevel] = useState({ key: "", value: 0 });
   const sessionId = session?.id;
   const guides = useMemo(() => (sessionId === undefined ? false : loadSettings().screenshotGuides), [sessionId]);
+  const sessionMode = session?.mode;
+  const autoAfter = useMemo(() => (sessionId === undefined ? null : autoAfterSelect(sessionMode, loadScreenshotSettings())), [sessionId, sessionMode]);
   const annotations = useAnnotations(sessionId, scale);
   const select = useAnnotationSelect(annotations, scale);
   const long = useLongShot(sessionId, t.saveFolderName);
@@ -66,7 +68,7 @@ export function ScreenshotOverlay() {
   const choosing = chosen === null;
   const layers = choosing && pixel && bounds ? layersAt(targets, pixel, bounds) : [];
   const key = layersKey(layers);
-  const qrCodes = useQrCodes(chosen, !dragging && !quickAction(session?.mode) && !leaving && !long.active);
+  const qrCodes = useQrCodes(chosen, !dragging && !quickAction(session?.mode) && !autoAfter && !leaving && !long.active);
   const target = layers[Math.min(level.key === key ? level.value : 0, layers.length - 1)] ?? null;
   useEffect(() => {
     hovered.current = target;
@@ -78,14 +80,14 @@ export function ScreenshotOverlay() {
   }, [choosing, resetAnnotations]);
 
   const { items } = annotations;
-  const finish = useCallback((action: ScreenshotAction) => {
+  const finish = useCallback((action: ScreenshotAction, alsoCopy = false) => {
     const picture = canvasRef.current;
     if (!chosen || !picture || (items.length > 0 && !drawn)) return;
     const area = annotationArea(items, chosen);
     const image = area ? composeArea(picture, area, chosen, items) : null;
     const patch = area && image ? { at: area, image } : null;
     const shadowId = selectedWindow !== null && windowShadow && (action === "copy" || action === "save" || action === "pin") ? selectedWindow : undefined;
-    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId }
+    const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId, alsoCopy }
       : action === "record" ? { folderName: t.recordFolderName, record: { ...loadScreenshotSettings().record, format: gif ? "gif" as const : "mp4" as const } }
       : shadowId !== undefined ? { windowShadow: shadowId } : undefined;
     if (action === "pin") setLeaving(true);
@@ -109,15 +111,16 @@ export function ScreenshotOverlay() {
   }, [chosen, items, addMany, errorText, t]);
 
   const quickMode = quickAction(session?.mode);
-  const quick = quickMode !== null;
+  const quick = quickMode !== null || autoAfter !== null;
   const doneFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!quickMode || !chosen || dragging || sessionId === undefined || doneFor.current === sessionId) return;
+    if ((!quickMode && !autoAfter) || !chosen || dragging || sessionId === undefined || doneFor.current === sessionId) return;
     doneFor.current = sessionId;
-    finish(quickMode);
-  }, [quickMode, chosen, dragging, sessionId, finish]);
+    if (quickMode) finish(quickMode);
+    else finish(autoAfter === "copy" ? "copy" : "save", autoAfter === "both");
+  }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
-  useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive: long.active, quickMode, ready, session, setSelection, setGif, setNotice, t });
+  useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
     setNotice(null);
@@ -200,7 +203,7 @@ export function ScreenshotOverlay() {
       ) : (
         ready && <div key={sessionId} className="screenshot-overlay__dim" />
       )}
-      {!area && !long.active && ready && session?.underPointer && <div className="screenshot-overlay__hint">{quickMode === "record" && gif ? t.recordGifHint : quickMode ? t.quickHints[quickMode] : t.selectHint}</div>}
+      {!area && !long.active && ready && session?.underPointer && <div className="screenshot-overlay__hint">{quickMode === "record" && gif ? t.recordGifHint : quickMode ? t.quickHints[quickMode] : autoAfter ? t.afterHints[autoAfter] : t.selectHint}</div>}
       {long.mine && area && <LongShotBar area={area} view={view} long={long} />}
       {select.selected && !leaving && !long.active && select.selected !== editingItem && <AnnotationSelectionBox item={select.selected} scale={scale} showHandles={!select.dragging} />}
       {area && chosen && !dragging && !annotations.drafting && !select.dragging && !quick && !leaving && !long.active && (

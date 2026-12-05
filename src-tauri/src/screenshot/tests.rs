@@ -118,10 +118,11 @@ fn saved_files_get_a_time_in_their_name_and_never_overwrite() {
     let folder = std::env::temp_dir().join(format!("fuyu-screenshot-test-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("temp folder");
     let at = chrono::Local.with_ymd_and_hms(2026, 11, 12, 10, 30, 15).single().expect("a time");
-    let first = file_name_in(&folder, at, "png");
+    let stem = super::file_name::stem(None, at, None);
+    let first = file_name_in(&folder, &stem, "png");
     assert_eq!(first.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15.png"));
     std::fs::write(&first, b"").expect("write");
-    let second = file_name_in(&folder, at, "png");
+    let second = file_name_in(&folder, &stem, "png");
     assert_eq!(second.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15_2.png"));
     let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(sanitized_name("浮屿截图"), "浮屿截图");
@@ -509,4 +510,21 @@ fn a_save_in_another_format_is_that_format_with_its_extension_and_png_stays_as_i
     assert_eq!((&decoded[..4], decoded[7]), (&picture.rgba[..4], 0), "WebP is lossless and keeps transparency");
     assert_eq!(on_white(&[255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 128]), vec![255, 0, 0, 255, 255, 255, 127, 127, 127], "JPEG has no transparency, so see-through pixels go onto white");
     assert_eq!((SaveFormat::Png.extension(), SaveFormat::Jpeg.extension(), SaveFormat::Webp.extension()), ("png", "jpg", "webp"));
+}
+
+#[test]
+fn a_file_name_template_fills_in_the_time_app_and_title_and_stays_a_safe_name() {
+    use super::file_name::stem;
+    use super::source::Source;
+    use chrono::TimeZone;
+    let at = chrono::Local.with_ymd_and_hms(2026, 12, 5, 9, 4, 7).single().expect("a time");
+    let source = Source { app: "Microsoft Edge".into(), title: Some("Fuyu: issues / pull requests".into()), url: None };
+    assert_eq!(stem(None, at, Some(&source)), "Fuyu_2026-12-05_09-04-07", "no template keeps the old name");
+    assert_eq!(stem(Some("  "), at, Some(&source)), "Fuyu_2026-12-05_09-04-07");
+    assert_eq!(stem(Some("{app}_{date}_{time}"), at, Some(&source)), "Microsoft Edge_2026-12-05_09-04-07");
+    assert_eq!(stem(Some("{title} {date}"), at, Some(&source)), "Fuyu issues pull requests 2026-12-05", "characters a file name cannot hold are dropped and runs of spaces closed up");
+    assert_eq!(stem(Some("{app}_{title}_{time}"), at, None), "09-04-07", "a pin has no app or title, so their separators go too");
+    assert_eq!(stem(Some("{app}"), at, None), "Fuyu_2026-12-05_09-04-07", "a template that comes out empty falls back to the old name");
+    assert_eq!(stem(Some("con"), at, None), "con_", "Windows device names get a suffix");
+    assert_eq!(stem(Some(&"截".repeat(200)), at, None).chars().count(), 120);
 }
