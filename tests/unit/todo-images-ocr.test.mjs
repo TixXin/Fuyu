@@ -6,6 +6,7 @@ import { MAX_TODO_NOTE_LENGTH } from "../../src/features/todos/normalize.ts";
 import {
   applyOcrToComposerDraft,
   buildSplitImageTasks,
+  droppedNoteImages,
   composerFallbackTitle,
   composerProjectPrefix,
   composeTodoNote,
@@ -177,3 +178,27 @@ test("removeNoteImageTag drops standalone image lines and keeps sibling text or 
   const afterB = removeNoteImageTag(afterA, "/kept/b.png");
   assert.equal(afterB, "第一行\n  - 重点 ![截图](</kept/c.png>)\n最后一行");
 });
+
+test("droppedNoteImages finds kept files a todo, schedule or expired archive stopped pointing to, but never ones still referenced", () => {
+  const shot = (path) => `![截图](<${path}>)`;
+  const todos = [
+    { id: "a", note: `看日志 ${shot("/kept/a.png")}` },
+    { id: "b", note: shot("/kept/shared.png") },
+  ];
+  const scheduled = [{ id: "s", note: shot("/kept/s.png") }];
+  const archives = [
+    { date: "2026-11-02", todos: [{ note: shot("/kept/old.png") }], dailyNote: shot("/kept/old-day.png") },
+    { date: "2026-11-03", todos: [], dailyNote: shot("/kept/kept-day.png") },
+  ];
+  const before = { todos, scheduled, dailyNote: shot("/kept/shared.png"), archives };
+
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: todos.filter((todo) => todo.id !== "a") }), ["/kept/a.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: [todos[0], { id: "b", note: "换了文字" }] }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, todos: [{ id: "a", note: shot("/kept/new.png") }, todos[1]] }), ["/kept/a.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, scheduled: [], todos: [...todos, { id: "s", note: shot("/kept/s.png") }] }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, dailyNote: "剪切了图片" }), []);
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [archives[1]] }), ["/kept/old.png", "/kept/old-day.png"]);
+  assert.deepEqual(droppedNoteImages(before, { ...before, archives: [{ ...archives[0], todos: [] }, archives[1]] }), ["/kept/old.png"]);
+  assert.deepEqual(droppedNoteImages(before, before), []);
+});
+

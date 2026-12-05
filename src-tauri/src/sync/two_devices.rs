@@ -581,3 +581,33 @@ fn todo_deadline_and_carried_from_survive_two_device_sync() {
     assert_eq!(decoded_a.todos[0].deadline.as_deref(), Some("2026-11-29"));
     assert_eq!(decoded_a.todos[0].carried_from.as_deref(), Some("2026-11-22"));
 }
+
+#[test]
+fn a_scheduled_note_and_unknown_fields_survive_sync_even_when_an_older_device_sends_a_copy_without_them() {
+    let root = temp("sched-note");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud folder");
+    let (mut older, mut newer) = (Device::new("deva", &root), Device::new("devb", &root));
+    let stamp = newer.stamp();
+    let mut sched = todo("s1", "交报销", &stamp);
+    sched["date"] = json!("2026-11-26");
+    sched["note"] = json!("发票 ![截图](</kept/s.png>)");
+    sched["later"] = json!({ "v": 1 });
+    newer.todos.data["scheduled"] = json!([sched.clone()]);
+    settle(&folder, &mut newer, &mut older);
+
+    let typed: crate::todos::TodosData = serde_json::from_value(older.todos.data.clone()).expect("decode");
+    let round_trip = serde_json::to_value(typed).expect("encode");
+    assert_eq!(round_trip["scheduled"][0], sched);
+
+    let copy = older.todos.data["scheduled"][0].as_object_mut().expect("scheduled item");
+    copy.remove("note");
+    copy.remove("later");
+    done(&older.sync(&folder));
+    done(&newer.sync(&folder));
+    let mut fresh = Device::new("devc", &root);
+    done(&fresh.sync(&folder));
+    assert_eq!(fresh.todos.data["scheduled"][0], sched);
+    assert_eq!(newer.todos.data["scheduled"][0], sched);
+}
+

@@ -49,7 +49,7 @@ export function TodoIslandTasks({
   scrollStartRows: number;
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
-  onAddTodo: (project?: string, options?: AddTodoOptions) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
   defaultProject?: string;
   onCreateProject?: (name: string) => string | undefined;

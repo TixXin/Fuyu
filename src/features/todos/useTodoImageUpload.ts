@@ -15,6 +15,8 @@ import {
 
 export type UploadedTodoImage = ImportedTodoImage & { lastModified: number };
 
+export type ComposerSubmission = { title: string; fallbackTitle?: string; note?: string };
+
 export function discardTodoImages(paths: readonly string[]) {
   for (const raw of paths) {
     const clean = raw.trim();
@@ -261,29 +263,32 @@ export function useTodoComposerImages({
     setDraftNote("");
   };
 
-  const consumeSubmission = (imageLabel: string) => {
+  const consumeSubmission = (imageLabel: string, add: (submission: ComposerSubmission) => boolean) => {
     const currentImages = draftImagesRef.current;
     const fallbackTitle = composerFallbackTitle(draftRef.current, currentImages[0], fallbackPrefix);
     const title = (fallbackTitle ?? draftRef.current).trim();
-    if (!title) return null;
+    if (!title) return false;
     const paths = currentImages.map((item) => item.path);
     const note = currentImages.length > 0 || draftNote.trim() ? composeTodoNote(draftNote, paths, imageLabel) : undefined;
+    if (!add({ title, fallbackTitle, note })) return false;
     draftImagesRef.current = [];
     if (note) pruneOverflowTodoImages(paths, note);
     setDraftImages([]);
     setDraftNote("");
     upload.clearError();
-    return { title, fallbackTitle, note };
+    return true;
   };
 
-  const takeImagesForSplit = () => {
+  const splitImages = (addTasks: (images: readonly UploadedTodoImage[]) => readonly string[]) => {
     const currentImages = draftImagesRef.current;
     if (currentImages.length < 2 || upload.reading) return null;
-    draftImagesRef.current = [];
-    setDraftImages([]);
-    setDraftNote("");
+    const saved = new Set(addTasks(currentImages));
+    const left = currentImages.filter((item) => !saved.has(item.path));
+    draftImagesRef.current = left;
+    setDraftImages(left);
+    setDraftNote(rebuildOcrDraftNote(draftRef.current, left));
     upload.clearError();
-    return currentImages;
+    return left.length;
   };
 
   return {
@@ -294,6 +299,6 @@ export function useTodoComposerImages({
     removeImage,
     clearImages,
     consumeSubmission,
-    takeImagesForSplit,
+    splitImages,
   };
 }
