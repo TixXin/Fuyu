@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../src/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -131,4 +131,31 @@ test("after the first month only plugins first listed in the last 14 days are ne
 
 test("the market detail shows as many screenshots as the index allows", () => {
   assert.equal(MAX_MARKET_SCREENSHOTS, MAX_SCREENSHOTS);
+});
+
+test("a publisher avatar comes from GitHub only for a valid login, at the asked size", () => {
+  assert.equal(githubAvatarUrl("ShengLin1001", 32), "https://avatars.githubusercontent.com/ShengLin1001?s=32");
+  assert.equal(githubAvatarUrl(" ryo ", 8), "https://avatars.githubusercontent.com/ryo?s=16");
+  for (const bad of ["", null, undefined, "-ryo", "ryo-", "a--b", "ryo/other", "../ryo", "r?y", "a".repeat(40)]) assert.equal(githubAvatarUrl(bad, 32), null, String(bad));
+});
+
+test("install progress counts every step, downloads by bytes and unknown sizes as unknown", () => {
+  const at = (more) => ({ name: "@a/app", plugin: "@a/app", version: "1.0.0", step: 1, steps: 1, phase: "download", received: 0, total: 100, ...more });
+  assert.equal(installFraction(null), null);
+  assert.equal(installFraction(at({ received: 25 })), 0.25);
+  assert.equal(installFraction(at({ received: 250 })), 1);
+  assert.equal(installFraction(at({ total: null })), null);
+  assert.equal(installFraction(at({ phase: "install" })), 1);
+  assert.equal(installFraction(at({ step: 1, steps: 2, received: 50 })), 0.25);
+  assert.equal(installFraction(at({ step: 2, steps: 2, received: 0 })), 0.5);
+});
+
+test("install progress names the required plugin while it goes in first, then the bytes, then the phase", () => {
+  const text = { label: "", download: (received, total) => `${received}/${total}`, dependency: (name, step, steps) => `${name} ${step}/${steps}`, install: "install", start: "start" };
+  const at = (more) => ({ name: "@a/app", plugin: "@a/app", version: "1.0.0", step: 2, steps: 2, phase: "download", received: 2048, total: 4096, ...more });
+  assert.equal(installProgressText(at({ plugin: "@a/base", step: 1 }), text, (id) => id.toUpperCase()), "@A/BASE 1/2");
+  assert.equal(installProgressText(at({}), text, (id) => id), "2 KB/4 KB");
+  assert.equal(installProgressText(at({ total: null }), text, (id) => id), "2 KB/null");
+  assert.equal(installProgressText(at({ phase: "install" }), text, (id) => id), "install");
+  assert.equal(installProgressText(at({ plugin: "@a/base", phase: "start" }), text, (id) => id), "start");
 });

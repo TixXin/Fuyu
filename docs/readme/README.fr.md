@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-11-25 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
+  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-12-04 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Site web</a>
@@ -61,7 +61,7 @@
   <p>
     <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Démonstration de Fuyu : les fenêtres éparpillées sur le bureau se rangent dans l'île en haut de l'écran, qui affiche tour à tour les tâches, la musique avec les paroles, de nouveaux messages, le presse-papiers, la traduction et une demande d'approbation d'un agent IA, puis se replie toute seule" width="800" height="450"></a>
     <br>
-    <sub>Le tour complet en 43 secondes. L'île que vous voyez est le vrai frontend, pas un enregistrement d'écran (<a href="../../video/README.md">comment c'est fait</a>, en chinois) · <a href="../assets/promo-001-one-island-en.mp4">Voir la vidéo complète avec le son</a> · <a href="../assets/promo-004-one-day-en.mp4">Une journée avec Fuyu (46 secondes, commentée)</a></sub>
+    <sub>Le tour complet en 43 secondes. L'île que vous voyez est le vrai frontend, pas un enregistrement d'écran (<a href="../../video/README.md">comment c'est fait</a>, en chinois) · <a href="../assets/promo-001-one-island-en.mp4">Voir la vidéo complète avec le son</a> · <a href="../assets/promo-004-one-day-en.mp4">Une journée avec Fuyu (46 secondes, commentée)</a> · <a href="../assets/promo-005-at-work-en.mp4">Construire Fuyu avec Fuyu (2 minutes, commentée)</a></sub>
   </p>
 </div>
 
@@ -111,7 +111,7 @@ Fuyu (浮屿, « îlot flottant ») est une île flottante légère, sans bord
 
 <details>
 <summary><b>06 · Agents IA</b></summary>
-<p>Prend en charge 17 agents IA dont Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code et Copilot CLI : suivez l’état et le quota des sessions sur l’île, approuvez les demandes directement, basculez d’un clic vers la fenêtre, surveillez vos hôtes SSH et recevez des alertes sur Telegram, Discord, Feishu ou Bark.</p>
+<p>Prend en charge 19 agents IA dont Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code et Copilot CLI : suivez l’état et le quota des sessions sur l’île, approuvez les demandes directement, basculez d’un clic vers la fenêtre, surveillez vos hôtes SSH et recevez des alertes sur Telegram, Discord, Feishu ou Bark.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Une demande d'approbation de Claude Code sur l'île : la commande qu'il veut exécuter et les boutons Refuser et Autoriser" width="800" height="450"></a></p>
 </details>
 
@@ -140,11 +140,11 @@ Fuyu (浮屿, « îlot flottant ») est une île flottante légère, sans bord
 <p>Étendez l’île via le marché de plugins (construits depuis les sources avec revue par version), choisissez des thèmes et synchronisez vos données entre appareils avec chiffrement de bout en bout par dossier partagé ou WebDAV.</p>
 </details>
 
-L'apparence, la taille, la façon de se replier, les raccourcis et chaque fonction se règlent dans la fenêtre Paramètres, et l'app se met à jour toute seule. Toutes vos données restent sur votre ordinateur.
+L'apparence, la taille, la façon de se replier, les raccourcis et chaque fonction se règlent dans la fenêtre Paramètres, et l'app se met à jour toute seule. Par défaut, vos données restent sur votre ordinateur.
 
 ## Consommation de ressources
 
-Repliée, au repos et sans musique (réglages par défaut, sans plugins) :
+Repliée, au repos et sans musique (réglages par défaut, sans plugins tiers) :
 
 | | Mesuré |
 |---|---|
@@ -158,9 +158,10 @@ Méthode de mesure et données complètes : [idle-usage.md](../investigations/i
 
 1. **Téléchargez et installez** : récupérez l'installateur sur la page [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows** : téléchargez le `_x64-setup.exe`. Les installateurs ne sont pas signés ; si SmartScreen affiche un avertissement, choisissez « Informations complémentaires → Exécuter quand même ».
+   - **Windows, version portable** : vous préférez ne pas installer ? Téléchargez le `_x64-portable.zip`, décompressez-le dans un emplacement accessible en écriture (un autre disque, une clé USB) et double-cliquez sur `fuyu.exe` ; les données restent dans le dossier `data` à côté. La version portable ne se met pas à jour toute seule ; voir la section « 便携模式 » (mode portable) de [data-home.md](../features/data-home.md) (en chinois).
    - **macOS** : dans la [liste des releases](https://github.com/TixXin/fuyu/releases), téléchargez le `_aarch64.dmg` de la version la plus récente qui en contient un (si la dernière version stable n'en a pas, cherchez-le dans la version de test située au-dessus) et faites glisser Fuyu dans Applications. Au premier lancement, ouvrez Réglages Système → Confidentialité et sécurité et cliquez sur « Ouvrir quand même » ; les étapes détaillées sont dans le [guide d'installation sur Mac](https://fuyu.ing/#mac-install).
 2. **Déployez l'île** : survolez l'île en haut de l'écran avec le pointeur pour la déployer ; le bouton en forme d'engrenage ou l'icône de la zone de notification (sur Mac, l'icône de la barre des menus) ouvre les Paramètres. Sur Mac, le guide de bienvenue vous aide à activer les autorisations système nécessaires.
-3. **Configurez une seule fois** : l'e-mail, la traduction et les agents IA doivent être configurés une fois dans les Paramètres. Voir [e-mail](../features/mail.md), [agents IA](../features/agent-status-hooks.md), [notifications QQ](../features/qq-notifications.md), [rappels WeChat](../features/wechat-reminders.md) et [alertes sur le téléphone](../features/cc-connect.md) (en chinois).
+3. **Documentation des fonctions** : la configuration de l'e-mail, de la traduction, des agents IA, de la synchronisation et du reste est décrite dans la documentation de chacune : [e-mail](../features/mail.md), [agents IA](../features/agent-status-hooks.md), [presse-papiers](../features/clipboard.md), [musique et paroles](../features/music-and-lyrics.md), [captures et enregistrement d'écran](../features/screenshot.md), [synchronisation entre appareils](../features/sync.md), [alertes système](../features/system-alerts.md), [dictée vocale](../features/voice-input.md) et [alertes sur le téléphone](../features/cc-connect.md) (en chinois).
 
 > [!NOTE]
 > Fonctionne sous Windows 10 / 11 et macOS 15 ou ultérieur (Apple silicon). Sur Mac, il y a quelques différences avec Windows : QQ et WeChat n'affichent que le nombre de messages non lus, pas leur contenu, et le contrôle multimédia et la luminosité passent par des interfaces privées du système. [platforms.md](../architecture/platforms.md) indique l'état de chaque fonction sur les deux plateformes (en chinois).
@@ -176,6 +177,8 @@ npm create fuyu-plugin@latest
 - **Installez-en un tout prêt** : depuis Paramètres → Marché de plugins dans l'île, ou jetez d'abord un œil au [marché de plugins du site web](https://fuyu.ing/plugins/).
 - **Écrivez le vôtre** : générez un projet avec la commande ci-dessus, puis lancez `npm run dev` dedans pour le charger dans l'île en cours d'exécution et le reconstruire à chaque modification ; la [documentation des plugins](../plugins/README.md) et la [ligne de commande](../plugins/cli.md) couvrent le reste (en chinois).
 - **Partagez-le** : confiez un commit au [marché de plugins](https://github.com/TixXin/fuyu-plugins), qui le construit à partir des sources et relit chaque version avant de la publier ; ou empaquetez un fichier `.fuyu` et envoyez-le vous-même. Les étapes sont dans [publier](../plugins/publish.md) (en chinois).
+
+Le socle de cette plateforme de plugins est publié en open source à part, sous le nom de [tauri-cordis](https://github.com/TixXin/tauri-cordis) (MIT) : le processus hôte supervisé, les services versionnés, les emplacements d'interface et les outils d'empaquetage et du marché. D'autres applications Tauri peuvent s'en servir pour obtenir le même type de système de plugins. Son noyau est [Cordis](https://github.com/cordiverse/cordis).
 
 ## Compiler depuis les sources
 
@@ -224,6 +227,10 @@ Chaque étoile aide Fuyu à avancer.
     </picture>
   </a>
 </p>
+
+## Sites amis
+
+- [LINUX DO](https://linux.do)
 
 ## Licence
 

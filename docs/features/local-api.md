@@ -23,7 +23,7 @@
 
 > 从旧版本升级：第一次启动新版本时，旧版插件页上的开关和"允许修改"会自动搬过来（存进 `plugins-v3/plugins.yml`）；更早在"设置 → 待办"里打开过本地接口的也一样。地址、端口、令牌都不变，已有的脚本不用修改。
 
-脚本也可以直接读取配置文件来获取端口和令牌，路径为 `%APPDATA%\com.tixxin.fuyu\local-api.json`：
+脚本也可以直接读取配置文件来获取端口和令牌，主文件是家目录（见 [data-home.md](data-home.md)，默认 `~\.fuyu`）里的 `local-api.json`。家目录不在 `%APPDATA%\com.tixxin.fuyu` 时，岛还在那里写一份同样内容的副本，给按旧路径读的脚本和 0.x 的 npm `fuyu-plugin` 用。所以 `%APPDATA%\com.tixxin.fuyu\local-api.json` 总是在，不管家目录换到哪里；下面的例子读的就是它：
 
 ```json
 { "enabled": true, "allowWrite": true, "allowNotify": false, "allowActivities": false, "port": 39271, "token": "64 位十六进制" }
@@ -318,7 +318,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -d '{"completed":true}' \
 
 ## 实现说明
 
-AI Agent 状态由 Rust 直接处理（`src-tauri/src/agent_status/external.rs`）。待办和笔记存放在应用数据目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
+AI Agent 状态由 Rust 直接处理（`src-tauri/src/agent_status/external.rs`）。待办和笔记存放在家目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
 
 1. Rust（`src-tauri/src/local_api/`）校验请求并转换成方法名，例如 `todos.add`。
 2. 岛屿刚启动、主窗口还没完成迁移时，待办请求最多等 10 秒。

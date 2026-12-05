@@ -70,7 +70,7 @@
 
 - `localStorage` key（`fuyu-*`，清单见 [docs/architecture/contracts.md](docs/architecture/contracts.md)）及数据格式
 - Tauri 命令名、参数名与事件名
-- 窗口 label（`main`、`translation`、`clipboard`、`clipboard-preview`、`settings`、`onboarding`、`tray-menu`、`drag-grid` 及 `screenshot-<n>`、`pin-<n>`、`plugin-window-<n>` 前缀）与 `?window=` 值
+- 窗口 label（`main`、`translation`、`clipboard`、`clipboard-preview`、`settings`、`onboarding`、`tray-menu`、`drag-grid`、`taskbar-lyrics`、`side-left`、`side-right` 及 `screenshot-<n>`、`pin-<n>`、`plugin-window-<n>`、`plugin-try-<n>` 前缀）与 `?window=` 值
 - 应用标识 `com.tixxin.fuyu`、开机自启注册表值 `Fuyu`、凭据管理器条目、数据目录文件名（如 `agent-status.json`）
 - 更新端点与 `latest.json` 格式
 - 旧名（FocuSD / fly-island）兼容代码（清单与删除时间见 `contracts.md`「改名兼容（D17）」，到期前不删；新代码和文档只用新名）
@@ -98,7 +98,7 @@
 
 ## 项目概览
 
-浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。八个固定窗口加截图、贴图、插件独立窗口由 `?window=` 分发，详见 `docs/architecture/overview.md`。
+浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。九个固定窗口加左右侧边翼、截图、贴图、插件独立窗口和插件试用窗口由 `?window=` 分发，详见 `docs/architecture/overview.md`。
 
 ## 目录总览
 
@@ -111,18 +111,19 @@ packages/       # plugin-base（禁 import src/）与插件开发工具，不进
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
 scripts/        # 发布、合并队列（mq/）、门禁（gate/）、各项检查与开发脚本
 video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
+website/        # 官网改版的独立 Vite 项目（不在 workspace），不进发布产物
 .githooks/      # pre-push、pre-commit（main 提交必写文件名）、commit-msg（拒 Claude 署名行）
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的脚本放在模块旁（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），改动按 Rust 验证。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），还有 `src/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 
 - 中文文档用 UTF-8；根 `README.md` 为简体中文，外语版在 `docs/readme/README.<语言>.md`（改 README 先改中英，相对路径按 `docs/readme/` 写）。
 - 文档按 [docs/README.md](docs/README.md) 归位：设计放 `docs/design/`，功能放 `docs/features/`，架构放 `overview.md` / `data-storage.md` / `contracts.md`；功能平台状态变更须在**同一提交**更新 [docs/architecture/platforms.md](docs/architecture/platforms.md)。
 - **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<主题>.md`（规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
-- **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show|progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
+- **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show`，看整体进度用 `pnpm progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
 - **会话间消息**（ListAgents / SendMessage）：仅用于告知与协商接口，长命令放后台以便及时读消息，等其他会话用 `notify_when_idle`。
 
 ## Skill 编写规范

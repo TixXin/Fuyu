@@ -6,6 +6,7 @@ mod capture;
 #[cfg_attr(target_os = "macos", path = "clipboard_macos.rs")]
 mod clipboard;
 mod delay;
+mod deliver;
 #[cfg_attr(target_os = "macos", path = "front_window_macos.rs")]
 mod front_window;
 mod history;
@@ -41,23 +42,9 @@ pub(crate) use session::WINDOW_PREFIX;
 pub(crate) const PLUGIN_ID: &str = "screenshot";
 const TEXT_EVENT: &str = "screenshot-text";
 const TRANSLATE_EVENT: &str = "screenshot-translate";
-const TAKEN_EVENT: &str = "screenshot-taken";
 const HISTORY_EVENT: &str = "screenshot-history-changed";
 const PASTE_TEXT_LIMIT: usize = 4000;
 
-#[derive(Clone, Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Taken {
-    path: String,
-    thumbnail: Option<String>,
-    saved: bool,
-    source: Option<source::Source>,
-}
-
-fn announce(app: &AppHandle, picture: &Picture, path: &std::path::Path, saved: bool) {
-    let taken = Taken { path: path.display().to_string(), thumbnail: output::thumbnail(picture), saved, source: source::current() };
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, TAKEN_EVENT, taken);
-}
 use output::Picture;
 use session::{OverlaySession, PixelRect};
 use targets::LocalTarget;
@@ -336,25 +323,29 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
         }
         Action::Copy => {
             session::end(&app);
-            if let Some(path) = output::copy(&app, &picture).inspect_err(|error| eprintln!("{error}"))? {
-                announce(&app, &picture, &path, false);
-            }
+            deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Copy).await.inspect_err(|error| eprintln!("{error}"))?;
             Ok(None)
         }
         Action::Save => {
             let folder = header("x-folder").and_then(percent_decode);
             let name = header("x-folder-name").and_then(percent_decode).unwrap_or_default();
-            let path = output::save(&picture, folder.as_deref(), &name)?;
+            let path = deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Save { folder, name }).await?;
             session::end(&app);
-            remember(&app, &picture);
-            announce(&app, &picture, &path, true);
-            Ok(Some(path.display().to_string()))
+            Ok(path.map(|path| path.display().to_string()))
         }
         Action::Pin => {
             let at = session::global_point(window.label(), left, top).ok_or_else(|| "No screenshot is open.".to_string())?;
             let scale = window.scale_factor().unwrap_or(1.0);
-            remember(&app, &picture);
-            pin::open(&app, picture, at, scale, session::id());
+            let (picture, png) = tauri::async_runtime::spawn_blocking(move || {
+                let png = output::encode_png(&picture);
+                (picture, png)
+            })
+            .await
+            .map_err(|error| format!("Failed to pin the screenshot: {error}"))?;
+            let png = Arc::new(png?);
+            let kept = (app.clone(), Arc::clone(&png));
+            std::thread::spawn(move || deliver::keep(&kept.0, &kept.1));
+            pin::open(&app, picture, Some(png), at, scale, session::id());
             Ok(None)
         }
         Action::Text | Action::Translate => {
@@ -373,22 +364,22 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     }
 }
 
+async fn deliver_in_background(app: &AppHandle, picture: Arc<Picture>, png: Option<output::Png>, delivery: deliver::Delivery) -> Result<Option<std::path::PathBuf>, String> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || deliver::deliver(&app, &picture, png.as_deref().map(Vec::as_slice), delivery))
+        .await
+        .map_err(|error| format!("Failed to finish the screenshot: {error}"))?
+}
+
 fn deliver_long(app: &AppHandle, ending: long::Ending, picture: Picture) {
     session::end(app);
-    match ending {
-        long::Ending::Cancel => {}
-        long::Ending::Copy => match output::copy(app, &picture) {
-            Ok(Some(path)) => announce(app, &picture, &path, false),
-            Ok(None) => {}
-            Err(error) => eprintln!("{error}"),
-        },
-        long::Ending::Save { folder, name } => match output::save(&picture, folder.as_deref(), &name) {
-            Ok(path) => {
-                remember(app, &picture);
-                announce(app, &picture, &path, true);
-            }
-            Err(error) => eprintln!("the long screenshot was not saved: {error}"),
-        },
+    let delivery = match ending {
+        long::Ending::Cancel => return,
+        long::Ending::Copy => deliver::Delivery::Copy,
+        long::Ending::Save { folder, name } => deliver::Delivery::Save { folder, name },
+    };
+    if let Err(error) = deliver::deliver(app, &picture, None, delivery) {
+        eprintln!("the long screenshot was not delivered: {error}");
     }
 }
 
@@ -414,25 +405,6 @@ pub fn screenshot_long_end(action: String, folder: Option<String>, folder_name: 
         output::chosen_folder(folder)?;
     }
     if long::end_with(ending) { Ok(()) } else { Err("No long screenshot is running.".to_string()) }
-}
-
-fn remember(app: &AppHandle, picture: &Picture) {
-    let app = app.clone();
-    let png = match output::encode_png(picture) {
-        Ok(png) => png,
-        Err(error) => {
-            eprintln!("screenshot not kept in the history: {error}");
-            return;
-        }
-    };
-    std::thread::spawn(move || {
-        match output::keep_png(&app, &png) {
-            Ok(_) => {
-                let _ = app.emit(HISTORY_EVENT, ());
-            }
-            Err(error) => eprintln!("screenshot not kept in the history: {error}"),
-        }
-    });
 }
 
 fn history_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -473,7 +445,7 @@ pub async fn screenshot_history_pin(app: AppHandle, path: String) -> Result<(), 
     let scale = monitor.scale_factor();
     let shown = pin::shown_size((picture.width, picture.height), scale / capture::units_per_css(scale));
     let at = history::pin_origin(pointer, (position.x, position.y, size.width, size.height), shown);
-    pin::open(&app, picture, at, scale, None);
+    pin::open(&app, picture, None, at, scale, None);
     Ok(())
 }
 
@@ -569,8 +541,12 @@ pub fn screenshot_pin_info(window: WebviewWindow) -> Option<pin::PinInfo> {
 
 #[tauri::command]
 pub async fn screenshot_pin_image(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
-    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
-    output::encode_png(&picture).map(tauri::ipc::Response::new)
+    let label = window.label().to_string();
+    let png = tauri::async_runtime::spawn_blocking(move || pin::png(&label))
+        .await
+        .map_err(|error| format!("Failed to read the pin: {error}"))?
+        .ok_or_else(|| "This pin is closed.".to_string())??;
+    Ok(tauri::ipc::Response::new(Arc::unwrap_or_clone(png)))
 }
 
 #[tauri::command]
@@ -590,14 +566,15 @@ pub fn screenshot_pin_click_through(window: WebviewWindow, through: bool) -> Res
 
 #[tauri::command]
 pub async fn screenshot_pin_copy(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
-    output::copy(&app, &picture).map(|_| ())
+    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+    deliver_in_background(&app, picture, png, deliver::Delivery::Copy).await.map(|_| ())
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_save(window: WebviewWindow, folder: Option<String>, folder_name: String) -> Result<String, String> {
-    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
-    output::save(&picture, folder.as_deref(), &folder_name).map(|path| path.display().to_string())
+pub async fn screenshot_pin_save(app: AppHandle, window: WebviewWindow, folder: Option<String>, folder_name: String) -> Result<String, String> {
+    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+    let path = deliver_in_background(&app, picture, png, deliver::Delivery::Save { folder, name: folder_name }).await?;
+    path.map(|path| path.display().to_string()).ok_or_else(|| "The screenshot was not saved.".to_string())
 }
 
 #[tauri::command]

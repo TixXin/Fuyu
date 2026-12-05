@@ -280,8 +280,23 @@ export type MarketMethods = {
   tryPackage(params: { name: string; version?: string }): MarketTryPackage | null;
 };
 
+export type MarketInstallPhase = "download" | "install" | "start";
+
+export type MarketInstallProgress = {
+  name: string;
+  plugin: string;
+  version: string;
+  step: number;
+  steps: number;
+  phase: MarketInstallPhase;
+  received: number;
+  total: number | null;
+};
+
 export type MarketEvents = {
   changed: {};
+  /** @since 0.3.16 */
+  installProgress: MarketInstallProgress;
 };
 
 /** @since 0.3.11 */

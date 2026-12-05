@@ -2,7 +2,7 @@
 
 > 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
 >
-> 状态：**草案，等用户定「等你定的事」五项**。阶段 1 不受这五项影响，已先建任务 B100（2026-11-30）。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
+> 状态（2026-12-05 核对）：「等你定的事」五项里第 1、5 项已定（2026-11-30），其余三项还等用户定。阶段 1（B100）2026-12-01 完成；阶段 2（C190）、阶段 3（C191）的开发子任务都已完成，只剩真机补测 C190.5、C191.6；阶段 4.1「动作」（E84）2026-12-01 完成；其余阶段还没建任务。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
 
 ## 一、现状一句话
 
@@ -124,7 +124,7 @@
 | 本机模型 | 自定义地址为本机回环时免密钥（C110），Ollama / LM Studio 走这条 | 3.6 |
 | 划词 | `useQuickTranslation.ts` 监听选中文字 | 3.2 |
 | 剪贴板 AI 改写与动作接缝 | `ClipboardAiList.tsx`、`clipboard/host/actions.mjs`（`clipboard.actions`） | 3.2 |
-| OCR | `src-tauri/src/platform/ocr`，截图已用（`screenshot_find_words`） | 3.3 |
+| OCR | `src-tauri/src/win32/ocr.rs`、`src-tauri/src/macos/ocr.rs`（各带 `ocr_worker.rs`），截图已用（`screenshot_find_words`） | 3.3 |
 | 离线语音 | `src/features/voice-input` | 3.4 |
 | 启动器、文件搜索 | 官方插件 `@fuyu/launcher`、`@fuyu/file-search`（Windows Everything，Mac `mdfind`） | 3.5 |
 | 拼音 | `src/lib/pinyin`（剪贴板、插件市场在用） | 3.5 |

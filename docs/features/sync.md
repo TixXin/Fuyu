@@ -1,6 +1,6 @@
 # 跨设备同步
 
-浮屿支持在多台 Windows / macOS 设备之间同步常用数据与配置，无需官方云账号。可在 **设置 → 同步** 中启用并管理。同步契约与文件布局细则见 [contracts.md](../architecture/contracts.md)「跨设备同步引擎」，历史规划见 [cross-device-sync-plan.md](../architecture/history/cross-device-sync-plan.md)。
+浮屿支持在多台 Windows / macOS 设备之间同步常用数据与配置，无需官方云账号。可在 **设置 → 通用 → 跨设备同步** 中启用并管理。同步契约与文件布局细则见 [contracts.md](../architecture/contracts.md)「跨设备同步引擎」，历史规划见 [cross-device-sync-plan.md](../architecture/history/cross-device-sync-plan.md)。
 
 ## 同步方式
 
@@ -22,6 +22,7 @@
 - **默认开启类别**：待办与每日笔记（`todos`）、常用短语（`snippets`）、链接书签（`links`）、通用设置（`settings`，按 `settings_whitelist.json` 筛选，剔除屏幕尺寸与本机快捷键等设备相关字段）、样式预设（`presets`）。
 - **可选类别与分组**：剪贴板文字收藏（`clipFavorites`，默认关闭，且严格排除隐私、打码与密钥内容）；设置中还支持按可选组开关同步（翻译服务商、截图设置、Agent 音效/推送、邮箱账号不含密钥、岛屿布局、更新通道）。
 - **市场插件名单**：已安装的第三方市场插件列表与非密钥配置（`fuyu-market-plugins`）随设置同步；在新设备上不会静默自动安装或改写配置，而是在插件页提示用户一键确认装回。
+- **动作**：自己建的动作（`fuyu-actions`，动作文件的镜像，2026-12-01 起）随设置同步，按动作 id 合并；本机对过哪些动作的记录（`fuyu-actions-local`）不同步。
 - **冲突与安全防线**：按条目以混合逻辑时钟（HLC）后写者赢，删除留 90 天墓碑；每日笔记双端并发修改时保留两端文本并用分隔线拼接；当远端触发大比例删除或远端被清空时，同步会暂停并要求用户在界面显式确认，防止误删扩散。
 
 ## 端到端加密（可选）

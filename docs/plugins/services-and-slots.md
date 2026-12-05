@@ -1,6 +1,6 @@
 # 服务、接缝与插槽参考
 
-本文档列出插件平台已转正的全部**公开服务**、**8 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
+本文档列出插件平台已转正的全部**公开服务**、**8 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；其余子路径是 `fuyu-plugin/ui`、`/ui.css`（界面组件，见第九节）、`/testing`（见[测试插件](testing.md)）、`/eslint`（见[自动检查](ci.md)）和 `/host`；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
 
 ---
 
@@ -11,7 +11,7 @@
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
 | `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
-| `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表 |
+| `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
 | `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
@@ -22,7 +22,7 @@
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态；清单里写了 `menus` 的命令，`list()` 的条目带 `menus` |
 | `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转 |
 | `lyrics/v1` | `lyricsV1` | `music` | `lookup(query)`、`sources()` | `changed` | 查询当前曲目的 LRC 同步歌词与双语翻译、列出已登记的歌词来源 |
-| `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })` | `changed` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
+| `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installBundle({ id })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })`、`tryPackage({ name, version? })` | `changed`、`installProgress` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`） |
@@ -41,8 +41,9 @@
 `market/v1` 补充（类型以 `packages/plugin-services/src/services/market.d.mts` 为准）：
 
 - `catalog()` / `refresh()` 返回的每个插件带 `keywords`（清单顶层的搜索别名，没有时不带）、`icon` 和 `screenshots`（都是 GitHub 上的地址，`screenshots` 每项 `{ url, caption? }`）、`firstPublishedAt`。快照另有 `lastSource`（上一次下载走的哪个源，`{ name, at }`）和 `autoUpdated`（最近一次自动更新了哪些插件，`{ at, plugins: [{ name, displayName?, from, to }] }`，没有或已经知道了时是 `null`）。
-- `details({ name, locale? })`：详情页的资料，含 README 和更新记录的正文（`readme`、`changelog`，取不到是 `null`）、截图、命令、用到的插槽和能力、版本列表。装了的插件读本机文件；没装的从 GitHub 取，索引里带文档哈希的版本可以走下载镜像并校验，不带的只从 GitHub 直连（见 [市场](../architecture/plugins/v3-market.md) 的「详情页的文档」）。
+- `details({ name, locale? })`：详情页的资料，含 README 和更新记录的正文（`readme`、`changelog`，取不到是 `null`）、截图、命令、用到的插槽和能力、版本列表。装了的插件读本机文件，但本机版本比市场上的旧时先从 GitHub 取新版的（更新时看得到新版写了什么），取不到再用本机的；没装的从 GitHub 取，索引里带文档哈希的版本可以走下载镜像并校验，不带的只从 GitHub 直连（见 [市场](../architecture/plugins/v3-market.md) 的「详情页的文档」）。
 - `media({ url })`：把图标或截图的地址换成 `data:` 地址（`{ url, data }`，取不到时 `data` 是 `null`），窗口不直接连 GitHub。只认索引里登记了 SHA-256 的图（`catalog()` 给出的图标和截图都是），取回来校验哈希后缓存在数据目录的 `media/`；别的地址 `data` 是 `null`。
+- `installProgress`：`installMarket`、`installBundle` 装一个市场插件时的进度，只发给设置窗口用。`name` 是要装的插件，`plugin`、`version` 是这一步在装的包（先装依赖，`step` / `steps` 从 1 数），`phase` 依次是 `download`（`received` / `total` 是字节数，`total` 取索引里的大小，不知道时是 `null`）、`install`（校验并解包）、`start`（装好了，等插件重新加载）。下载中大约每 100 毫秒发一次。
 - `dismissAutoUpdated({ at })`：用户看过「已自动更新」的提示后调，`at` 是快照里 `autoUpdated.at`；之后快照的 `autoUpdated` 回到 `null`，直到下一次自动更新。
 - 动作（E84.6）：快照多 `actions`（市场上的动作，每项带 `installed: "market" | "other" | null`、`candidate`、`blocked`、`revoked`）和 `actionsAvailable`（`actions` 插件关着时是 `false`）。`actionDetails({ id, version? })` 下载并校验那个版本的文件，返回 `doc`、`summary`（它会做什么）和 `versions`；`installAction`、`uninstallAction` 只应答设置窗口，文件经 `actions/v1` 保存。自动更新过的动作和插件一起记进 `autoUpdated`。格式见[市场](../architecture/plugins/v3-market.md#动作actions)。
 
@@ -485,6 +486,23 @@ export default function apply(ctx) {
 | `bad-params` | 参数不对 | 照上表改 |
 
 类型 `OAuthProvider`、`AccountStatus`、`AccountRequest`、`AccountResponse` 从 `fuyu-plugin/services` 导入。
+
+---
+
+## 十一、独立窗口（`ctx.windows`）
+
+宿主代码用 `ctx.windows` 开岛外的独立窗口（0.3.16-beta.2 起转正，之前是实验接口 `windows/v1`）。窗口里显示什么由界面代码往 `plugin-window.view/v1` 插槽注册，`meta.windowId` 对上 `create` 时的 `id`。宿主代码的 `inject` 和 `package.json` 的 `fuyu.inject` 里写 `"windows"`；受限插件拿不到（见[清单和安装包](package.md)）。
+
+| 方法 | 说明 |
+|---|---|
+| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
+| `update(id, patch)` | 改标题、大小、位置、置顶、点击穿透、能否缩放、显隐 |
+| `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
+| `list()` | 本插件开着的窗口 |
+| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）；用户拖动、缩放后的位置大小会记下 |
+
+- 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用时它开的窗口都会关掉。
+- 用户可以在插件的管理页给每个插件设护栏：禁止置顶、禁止点击穿透、隐藏全部窗口（服务 `plugin-windows/v1`）。护栏开着时对应的请求照收不报错，只是不生效，所以别靠置顶或穿透实现必需的功能。
 
 ---
 

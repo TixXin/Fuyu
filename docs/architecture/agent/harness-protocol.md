@@ -2,7 +2,7 @@
 
 这份文档规定岛怎么描述一家 AI 代理（harness）、一个额度来源和一个跳转宿主。目的有两个：接一家新代理时有一份清单可以照着填，不用在十来个文件里找要改的地方；第三方不改浮屿源码也能接入。
 
-状态：**第 1 步**（B77，#884）。协议和 schema 定下来了（B76，#883）；Qoder、CodeBuddy、Qwen Code 三家已经只剩描述文件（`src-tauri/src/agent_status/harnesses/<id>.json`），其余家还按现状写在代码里。各项字段对应现在的哪段代码，见文末「和现有代码的对照」。后面几步见「分步迁移」。
+状态：**第 1 步做了一半**（B77，#884，2026-11-19 完成）：照抄 Claude Code 钩子的几家里 grok、copilot、droid 和后面几步都还没做。协议和 schema 定下来了（B76，#883）；Qoder、CodeBuddy、Qwen Code 三家已经只剩描述文件（`src-tauri/src/agent_status/harnesses/<id>.json`），其余家还按现状写在代码里。各项字段对应现在的哪段代码，见文末「和现有代码的对照」。后面几步见「分步迁移」。
 
 Schema 和示例在 [protocol/](protocol/)：
 

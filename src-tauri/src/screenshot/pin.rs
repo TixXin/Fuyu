@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 
 use super::{
     capture,
-    output::Picture,
+    output::{self, Picture, Png},
     pin_edit::{self, PinTurn},
     pin_store::{self, SavedPin, StoreItem},
     session,
@@ -35,6 +35,7 @@ type Frame = (i32, i32, u32, u32);
 
 struct Pin {
     picture: Arc<Picture>,
+    png: Option<Png>,
     margin: u32,
     density: f64,
     session: Option<u64>,
@@ -46,7 +47,7 @@ struct Pin {
 
 impl Pin {
     fn new(picture: Picture, margin: u32, density: f64, session: Option<u64>) -> Self {
-        Self { picture: Arc::new(picture), margin, density, session, opacity: 1.0, stored: None, collapsed: None, reserved: None }
+        Self { picture: Arc::new(picture), png: None, margin, density, session, opacity: 1.0, stored: None, collapsed: None, reserved: None }
     }
 
     fn info(&self) -> PinInfo {
@@ -96,7 +97,7 @@ fn build(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(window)
 }
 
-pub(super) fn open(app: &AppHandle, picture: Picture, at: (i32, i32), scale: f64, session: Option<u64>) {
+pub(super) fn open(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), scale: f64, session: Option<u64>) {
     if let Some(id) = session {
         let app = app.clone();
         thread::spawn(move || {
@@ -106,7 +107,7 @@ pub(super) fn open(app: &AppHandle, picture: Picture, at: (i32, i32), scale: f64
     }
     let app = app.clone();
     thread::spawn(move || {
-        if let Err(error) = place(&app, picture, at, scale, session) {
+        if let Err(error) = place(&app, picture, png, at, scale, session) {
             eprintln!("failed to pin the screenshot: {error}");
             if let Some(id) = session {
                 session::end_if(&app, id);
@@ -133,7 +134,7 @@ fn give_up_waiting(app: &AppHandle, id: u64) {
     session::end_if(app, id);
 }
 
-fn place(app: &AppHandle, picture: Picture, at: (i32, i32), scale: f64, session: Option<u64>) -> Result<(), String> {
+fn place(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), scale: f64, session: Option<u64>) -> Result<(), String> {
     if HIDDEN.swap(false, Ordering::SeqCst) {
         set_all_visible(app, true);
     }
@@ -142,7 +143,7 @@ fn place(app: &AppHandle, picture: Picture, at: (i32, i32), scale: f64, session:
     let units = capture::units_per_css(scale);
     let margin = (MARGIN * units).round().max(0.0) as u32;
     let density = scale / units;
-    let pin = Pin::new(picture, margin, density, session);
+    let pin = Pin { png, ..Pin::new(picture, margin, density, session) };
     let info = pin.info();
     let shown = shown_size((info.width, info.height), density);
     let (width, height) = (shown.0 + margin * 2, shown.1 + margin * 2);
@@ -228,6 +229,7 @@ pub(super) fn turn(app: &AppHandle, window: &WebviewWindow, turn: PinTurn) -> Re
             return Err("Finish editing or open the pin first.".to_string());
         }
         pin.picture = Arc::new(pin_edit::turn_picture(&pin.picture, turn));
+        pin.png = None;
         pin.stored = None;
         (pin.info(), pin.margin)
     };
@@ -243,6 +245,7 @@ pub(super) fn replace(app: &AppHandle, window: &WebviewWindow, picture: Picture)
         let mut guard = pins();
         let pin = guard.get_mut(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
         pin.picture = Arc::new(picture);
+        pin.png = None;
         pin.stored = None;
         pin.info()
     };
@@ -332,6 +335,25 @@ pub(super) fn mark_stored(label: &str, picture: &Arc<Picture>, file: &str) {
 
 pub(super) fn picture(label: &str) -> Option<Arc<Picture>> {
     pins().get(label).map(|pin| Arc::clone(&pin.picture))
+}
+
+pub(super) fn picture_and_png(label: &str) -> Option<(Arc<Picture>, Option<Png>)> {
+    pins().get(label).map(|pin| (Arc::clone(&pin.picture), pin.png.clone()))
+}
+
+pub(super) fn png(label: &str) -> Option<Result<Png, String>> {
+    let (picture, png) = picture_and_png(label)?;
+    if let Some(png) = png {
+        return Some(Ok(png));
+    }
+    let png = match output::encode_png(&picture) {
+        Ok(png) => Arc::new(png),
+        Err(error) => return Some(Err(error)),
+    };
+    if let Some(pin) = pins().get_mut(label).filter(|pin| Arc::ptr_eq(&pin.picture, &picture)) {
+        pin.png = Some(Arc::clone(&png));
+    }
+    Some(Ok(png))
 }
 
 pub(super) fn ready(app: &AppHandle, window: &WebviewWindow) {

@@ -1,8 +1,8 @@
 # 休息提醒
 
-> 任务：[C78](/docs/tasks/0-archive/C/C78.md)，issue #333。和计时器（[timer.md](timer.md)）放在同一个模块 `src/features/timer/`，但不依赖计时器插件是否打开。
+> 任务：[C78](/docs/tasks/0-archive/C/C78.md)，issue #333。和计时器（[timer.md](timer.md)）放在同一个模块 `src/features/timer/`，归内置插件 `timer`：计时在它的 runner `timer.break-reminders` 里跑，设置在它的设置页里，计时器插件关掉时休息提醒也一起撤掉。
 
-按间隔在岛上提醒起身、远眺。默认关，在 **设置 → 行为 → 提醒** 的「休息提醒」里打开。
+按间隔在岛上提醒起身、远眺。默认关，在 **设置 → 计时与提醒 → 计时与休息** 的「休息提醒」里打开。
 
 ## 提醒项
 
@@ -43,4 +43,4 @@
 
 ## 平台
 
-两个平台都是通用前端 + 已有的原生命令。Windows 上锁屏状态靠 `win32/session_notifications.rs` 的会话通知（插件宿主启动时开始监听），空闲用 `GetLastInputInfo`；Mac 用 `macos/session.rs`（`CGEventSource`、`CGSessionCopyCurrentDictionary`）。
+两个平台都是通用前端 + 已有的原生命令。Windows 上锁屏状态和空闲时间都在 `win32/session.rs`：锁屏每次用 `WTSQuerySessionInformationW` 查当前会话，空闲用 `GetLastInputInfo`；Mac 用 `macos/session.rs`（`CGEventSource`、`CGSessionCopyCurrentDictionary`）。

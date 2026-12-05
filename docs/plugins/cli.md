@@ -36,6 +36,8 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`reload [文件夹]`](#reload) | 构建，让正开着的浮屿加载新构建（没登记就先登记），等到插件运行或失败，打出状态、原因和这期间的日志 |
 | [`dev-mcp [文件夹]`](#dev-mcp) | 把调试命令做成 MCP 服务器交给 AI：重新加载、日志、诊断、截图、调服务、发事件、看数据 |
 | [`test [文件夹] [文件…]`](#test) | 构建插件，编译 `tests/` 下的测试（TypeScript 也行），在内存里的测试宿主上跑 |
+| [`upgrade [文件夹]`](#upgrade) | 把老项目跟上这个 SDK：升依赖、刷新 `AGENTS.md` 区块、跑迁移（2.3.0 起） |
+| `mcp [--config <文件>]` | 把浮屿的本机接口做成 MCP 服务器给 AI 用，和写插件无关 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
 **退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
@@ -83,8 +85,8 @@ fuyu-plugin build [文件夹] [--out <文件夹>] [--config <文件>] [--officia
 
 - **宿主部分**：按 Node、ES 模块、目标 `node22` 打包，npm 依赖全部打进这一个文件。`@fuyu/plugin-base`、`fuyu-plugin` 留在外面，由浮屿提供，保证全进程只有一份内核。只有这两个名字本身留在外面：浮屿不提供它们的子路径，`@fuyu/plugin-base/protocol` 这类子路径会打进包里。宿主代码用到的 Node 内置模块被扫出来写进 `fuyu.nodeApis`（`fs/promises` 记成 `fs`，和审核分析器一样）。打进去的 CommonJS 依赖里有 `require()` 时，产物开头会用 `node:module` 造一个 `require`，`nodeApis` 里也就多一个 `module`。
 - **界面部分**：按浏览器、ES 模块、目标 `es2022` 打包，`process.env.NODE_ENV` 是 `"production"`，JSX 用自动运行时。
-  - **共享模块**：`react` 和 `react/jsx-runtime` 不打进去，所有插件共用浮屿提供的一份。构建时把对它们的引用（包括依赖里的引用）改写成浮屿的转接模块，默认写根路径 `/__shared/react.js`、`/__shared/react-jsx-runtime.js`。根路径在 Mac 和 Windows 上都落到插件协议的根，和插件装在哪一层无关。
-  - 浮屿提供、但还没有转接模块的包（`react-dom`、`fuyu-plugin`、`@fuyu/plugin-base`，以及名单外的 `react/*`）用到就报错，不让插件自己打一份进去。它们有了转接模块后会进名单，到时不用改插件。
+  - **共享模块**：`react`、`react/jsx-runtime` 和 `fuyu-plugin/ui` 不打进去，所有插件共用浮屿提供的一份。构建时把对它们的引用（包括依赖里的引用）改写成浮屿的转接模块，默认写根路径 `/__shared/react.js`、`/__shared/react-jsx-runtime.js`、`/__shared/ui.js`。根路径在 Mac 和 Windows 上都落到插件协议的根，和插件装在哪一层无关。
+  - 浮屿提供、但还没有转接模块的包（`react-dom`、`fuyu-plugin` 的其他入口、`@fuyu/plugin-base`，以及名单外的 `react/*`）用到就报错，不让插件自己打一份进去。它们有了转接模块后会进名单，到时不用改插件。
   - **样式**：`import "./x.css"` 的样式合并后打进 JS。插件启用时插一个 `<style data-fuyu-plugin="<插件名>">`，停用时撤掉。
   - 图片、字体、音频按 `data:` 地址打进去。
 - **产物的 `package.json`**：源码清单加上 `fuyu.nodeApis` 和 `fuyu.builtWith`（这个命令行的版本），去掉只在构建时有用的字段（`scripts`、各种 `dependencies`、`overrides`、`workspaces`、`packageManager` 等，依赖已经打进 `dist/`）。构建前按源码清单、构建后按产物清单各校验一次，规则见[清单和安装包](package.md)。
@@ -108,7 +110,7 @@ fuyu-plugin build [文件夹] [--out <文件夹>] [--config <文件>] [--officia
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `shared` | `react`、`react/jsx-runtime` 两项 | 共享模块名单：模块名对应插件协议根下的路径 |
+| `shared` | `react`、`react/jsx-runtime`、`fuyu-plugin/ui` 三项 | 共享模块名单：模块名对应插件协议根下的路径 |
 | `packageDepth` | 不写 | 不写或 `false`：共享模块写根路径 `/__shared/…`。`true`：按已安装包的 3 层（`packages/@作用域/名字/`）写相对路径。非负整数：按给的层数写相对路径 |
 | `hostExternal` | `["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"]`（与 `HOST_SHARED_MODULES` 一致） | 宿主部分留在外面的模块，按名字精确匹配，子路径不算 |
 | `appModules` | `["react", "react-dom", "fuyu-plugin", "@fuyu/plugin-base"]` | 界面部分不许自己打进去的包 |

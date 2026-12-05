@@ -32,6 +32,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - 开发中的插件 `engines.fuyu` 不包含当前浮屿时，浮屿照常加载它，但诊断里多一条告警 `dev-engine-mismatch`，`dev` 终端、`logs`、`diag` 和设置的「诊断」页都看得到（要新版浮屿）。
 - 新命令 `fuyu-plugin upgrade [--dry-run] [--force]`：把老项目跟上这个 SDK，升 `fuyu-plugin` 依赖、刷新 `AGENTS.md` 的受管区块、按顺序跑迁移（把 2.2.0 及更早的脚手架写的 `>=0.4.0` 改成用到的接口都具备的最早版本，把已转正的名字从 `fuyu.experimental` 删掉）；有没提交的改动或不在 git 里就停下，`--dry-run` 只列不改。用 `npx fuyu-plugin@latest upgrade` 跑。编程接口 `upgrade`、`MIGRATIONS`。见 [命令行](cli.md#upgrade)。
 - 给 AI 的调试工具（要新版浮屿）：新命令 `fuyu-plugin dev-mcp [文件夹]` 在标准输入输出上跑一个 MCP 服务器，工具只作用于这个文件夹里开发中的插件：`reload`（构建、需要时登记、让浮屿加载新构建并等到它运行或失败，返回状态、原因和修法、这期间的日志）、`logs`（按种类、级别、时间过滤）、`diag`（每条原因带修法和文档链接）、`shots`（返回图片路径，可附图片）、`call`、`emit`、`trigger`、`data`、`reset_data`（必须传 `confirm: true`）；浮屿没开时要浮屿的工具直接说明怎么做；对应命令退出码是 1 时（调用失败、事件没人听、重新加载后没在运行、诊断有错误）工具结果标 `isError`。同样功能的新命令 `fuyu-plugin reload [--no-build] [--json]`。`AGENTS.md` 的受管区块和模板 skill 写了怎么接。编程接口 `reloadPlugin`、`reloadReport`、`devMcpServer`、`callDevTool`、`runDevMcp`、`DEV_TOOLS`。Claude Code、Codex 的配置见 [调试插件](debugging.md#让-ai-接上调试工具)。
+- 修复：`check` 不再把 `fuyu-plugin test` 留下的 `build/test/` 当源码扫；`data` 的文件时间改用本地时间；等服务时重新构建的开发中插件，启动耗时算新的那次构建；`service-missing` 这类诊断的修法写全要改的两处（代码和 `package.json`）。
 
 ## 2.2.0
 

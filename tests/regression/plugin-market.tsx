@@ -82,6 +82,7 @@ try {
   const { stage } = browse;
   check(!/v3|第 3 版/i.test(stage.textContent!), "The market page never mentions the plugin platform's version");
   check(stage.querySelector("[data-market-update='@fuyu/github-notify']") && stage.querySelector("[data-market-update='@lin-dev/pomo-stats']") && !card(stage, "@fuyu/github-notify"), "Plugins with an update are listed once, in the updates section");
+  check(card(stage, "@ryo/clip-sync")?.querySelector("[data-publisher-avatar='ryo'] img")?.getAttribute("src") === "https://avatars.githubusercontent.com/ryo?s=32" && !card(stage, "@fuyu/rss")?.querySelector("[data-publisher-avatar]"), "Third-party cards show the publisher's GitHub avatar next to the name; official ones keep the check mark only");
   check(cards(stage, "fresh").length === 9 && !stage.querySelector("[data-market-section^='group:']"), "Plugins that are not installed come first as one flat list, not grouped by category");
   const ownedToggle = stage.querySelector<HTMLElement>("[data-market-section='installed'] [data-action='market-toggle-installed']")!;
   check(ownedToggle.getAttribute("aria-expanded") === "false" && ownedToggle.textContent!.includes(text.sections.installed(1)) && !card(stage, "@fuyu/weather"), "Installed plugins are folded into one line that says how many there are, not shown as cards again");
@@ -91,7 +92,7 @@ try {
   const grid = getComputedStyle(stage.querySelector(".market-grid")!).gridTemplateColumns.split(" ").length;
   check(grid === 2, `Cards sit two to a row (got ${grid})`);
   check(card(stage, "@fuyu/rss")?.querySelector("[data-official]")?.getAttribute("title") === text.card.officialTitle && !card(stage, "@fuyu/rss")?.querySelector(".plugin-badge"), "Official plugins carry a check mark that says the Fuyu team published them, not an Official badge");
-  check(!card(stage, "@ryo/clip-sync")?.querySelector("[data-official]") && card(stage, "@ryo/clip-sync")?.querySelector(".market-card__sub")?.textContent!.startsWith("ryo"), "Third-party plugins have no check mark and name their publisher");
+  check(!card(stage, "@ryo/clip-sync")?.querySelector("[data-official]") && card(stage, "@ryo/clip-sync")?.querySelector(".market-card__sub > span:last-child")?.textContent!.startsWith("ryo"), "Third-party plugins have no check mark and name their publisher");
   check(!stage.querySelector("[data-new]"), "Before the market has been open a month no plugin is marked new");
   check(card(stage, "@fuyu/rss")?.querySelector<HTMLImageElement>(".plugin-icon__img")?.getAttribute("src") === ICON_SVG, "A plugin with an icon shows its own icon");
   await waitFor(() => card(stage, "@fuyu/page-summary")?.querySelector<HTMLImageElement>(".plugin-icon__img")?.getAttribute("src") === ICON_SVG, "an icon at a market address to come from the local copy, not the network");
@@ -242,10 +243,25 @@ try {
   await click(card(narrowConfirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
   await modal("[data-stage='confirm-narrow'] [data-install-modal='@ryo/clip-sync']");
 
+  market.details["@fuyu/github-notify"] = { ...RSS_DETAILS, name: "@fuyu/github-notify", installedVersion: "2.0.1", latestVersion: "2.1.0", changelog: "# Changelog\n\n## 2.1.0\n\n- CI 失败的提醒不再重复弹出。\n\n## 2.0.1\n\n- 已经装过的旧说明。\n" };
   const update = await view("update", zh ? "更新确认" : "Update");
   await click(update.stage.querySelector("[data-market-update='@fuyu/github-notify'] [data-action='market-update']"));
   const upd = await modal("[data-install-modal='@fuyu/github-notify']");
   check(upd.dataset.installKind === "update" && upd.textContent!.includes(text.confirm.securityNote) && upd.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmUpdate, "An update asks plainly and says what plugins can do");
+  check(upd.querySelector("[data-install-facts] b")?.textContent === text.confirm.versionChange("2.0.1", "2.1.0") && upd.querySelector("[data-install-facts]")?.textContent!.includes("84 KB") && upd.querySelector("[data-install-facts]")?.textContent!.includes("2026-11-17"), "The update shows which version it goes from and to, how big it is and when it was released");
+  const notes = await waitFor(() => upd.querySelector<HTMLElement>("[data-update-notes='ready']"), "the release notes");
+  check(notes.textContent!.includes("CI 失败的提醒不再重复弹出") && !notes.textContent!.includes("已经装过的旧说明") && !notes.textContent!.includes("Changelog"), "It shows only the changelog entries newer than the installed version");
+  check(!upd.querySelector("[data-publisher-avatar]"), "An official plugin's dialog shows no publisher avatar");
+  let release = () => undefined as void;
+  market.installHold = new Promise<void>((resolve) => { release = resolve; });
+  market.installProgress = [{ plugin: "@fuyu/github-notify", version: "2.1.0", step: 1, steps: 1, phase: "download", received: 21_504, total: 86_016 }];
+  await click(upd.querySelector("[data-action='confirm-install']"));
+  const bar = await waitFor(() => upd.querySelector<HTMLElement>("[data-install-progress='download']"), "the download progress");
+  check(bar.textContent!.includes("25%") && bar.textContent!.includes("21 KB") && bar.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow") === "25", "While updating, the dialog shows how much of the package has downloaded");
+  market.installProgress = [];
+  market.installHold = null;
+  release();
+  await waitFor(() => !document.querySelector("[data-install-modal='@fuyu/github-notify']"), "the update dialog to close");
 
   const trust = await view("trust", zh ? "更新确认（换了签名密钥）" : "Update (signing key changed)");
   await click(trust.stage.querySelector("[data-market-update='@lin-dev/pomo-stats'] [data-action='market-update']"));

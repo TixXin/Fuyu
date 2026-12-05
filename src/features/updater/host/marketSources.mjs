@@ -42,7 +42,27 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
     return first ? [first, ...list.filter((source) => source !== first)] : list;
   };
 
-  const get = async (source, url, { timeoutMs, as = "text", maxBytes } = {}) => {
+  const readBytes = async (res, maxBytes, onProgress, fail) => {
+    const reader = typeof onProgress === "function" ? res.body?.getReader?.() : null;
+    if (!reader) return Buffer.from(await res.arrayBuffer());
+    const chunks = [];
+    let received = 0;
+    onProgress(0);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (typeof maxBytes === "number" && received > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw fail("too-large", `sent more than ${maxBytes} bytes`);
+      }
+      chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+      onProgress(received);
+    }
+    return Buffer.concat(chunks, received);
+  };
+
+  const get = async (source, url, { timeoutMs, as = "text", maxBytes, onProgress } = {}) => {
     const fail = (code, message) => Object.assign(sourceError(code, message), { source: source.name });
     if (typeof fetchImpl !== "function") throw fail("network", "no network access");
     const target = source.prefix && isGithubUrl(url) ? `${source.prefix}${url}` : url;
@@ -54,7 +74,7 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
       if (res?.status === 404) return { missing: true };
       if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`);
       if (as === "bytes") {
-        const bytes = Buffer.from(await res.arrayBuffer());
+        const bytes = await readBytes(res, maxBytes, onProgress, fail);
         if (typeof maxBytes === "number" && bytes.length > maxBytes) throw fail("too-large", `sent more than ${maxBytes} bytes`);
         return { missing: false, bytes };
       }

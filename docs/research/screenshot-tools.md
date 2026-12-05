@@ -136,3 +136,45 @@
 43. https://crates.io/crates/win-screenshot
 44. https://github.com/tronglinh98/socorin
 45. https://github.com/parthh37/snipit
+
+## 2026-12-05 补充：2025–2026 年的新功能
+
+为第五版计划（[screenshot-v5-plan.md](/docs/architecture/screenshot-v5-plan.md)）补查，只列上面没写、浮屿也还没有的。Snipaste 没查到 2025–2026 年的新功能（未核实）。
+
+| 功能 | 谁有 | 来源 |
+|---|---|---|
+| 原位翻译：译文盖回原图原位置，原图和译图并排对照 | PixPin（会员，3.7.1 加并排）；Snow Shot 1.7.6 可编辑译文 | [46][47][48] |
+| 表格识别转 Excel、公式识别转 LaTeX | PixPin 3.5.1–3.5.4（会员，2026-09） | [49] |
+| 截图美化：边距、圆角、阴影、渐变或壁纸背景、比例、一键自动平衡 | ShareX 20（2026-04）、22（独立美化工具）；Xnapper；CleanShot；Shottr | [50][51][52] |
+| 录屏后期：跟光标放大、光标平滑、剪片段、事后改按键显示和摄像头 | CleanShot X 5 Studio Mode（2026-09） | [53] |
+| 录屏叠摄像头小窗、显示按键和点击 | CleanShot；ShareX 22 | [50] |
+| PaddleOCR 本地识字（100 多种语言、分段） | ShareX 22.5（2026-11-26） | [50] |
+| 多边形选区、一次截多块再合并 | PixPin 3.5.1 | [49] |
+| 多张截图或贴图拼成一张 | PixPin 3.7.3 测试版 | [47] |
+| 扩大画布、横竖裁掉一段 | ShareX 22.4、Snow Shot 1.7.0、Shottr 1.10 | [50][48][54] |
+| 标注里的放大镜（局部放大框）；智能橡皮擦、克隆、去背景 | ShareX 20–22 | [50][51] |
+| HDR 截图或校正 HDR 发灰 | macOS 26；ShareX 22 | [55][50] |
+| 从历史找回截图接着改标注；旋转后标注跟着转；按住 Z 放大、WASD 微调 | Shottr 1.10（2026-11-12） | [54] |
+| 文件名模板、保存路径变量；指定进程运行时停用快捷键 | PixPin 3.5.4、3.3.5；Shottr 1.10 | [49][56] |
+| 操作步骤截图生成教程，导出 PPT 或视频 | Snagit 2026.1–2026.3 | [57] |
+| AI 自动命名、打标签、归类 | ScreenSnapAI、Tidyshot、AI Screenshot Organizer | [58] |
+
+口碑：CleanShot 被夸快、顺手（Setapp 99%，约 1.45 万条评分）[59]，被说上手要花时间 [60]；PixPin 被抱怨 Mac 上闲置占内存约 3 GB、多显示器截图卡顿 [61]；微信 PC 版 2026-07 加的打码、取色、像素比例浮屿都已经有 [62]。
+
+46. https://pixpin.com/docs/other/translate
+47. https://pixpin.com/docs/beta-changelog/v3.7.3.0
+48. https://github.com/mg-chao/snow-apps/releases
+49. https://pixpin.com/docs/change-log/3-5-4-1
+50. https://getsharex.com/changelog
+51. https://heise.de/-11274145
+52. https://setapp.com/apps/xnapper
+53. https://alternativeto.net/news/2026/9/cleanshot-x-5-0-introduces-studio-mode-to-turn-a-screen-recording-into-a-polished-video/
+54. https://alternativeto.net/news/2026/11/macos-screenshot-utility-shottr-1-10-brings-smarter-screen-capture-and-many-improvements/
+55. https://support.apple.com/en-ie/102646
+56. https://pixpin.com/docs/change-log/3-3-5-7
+57. https://download.techsmith.com/update/snagit/enu/26_updatemessage.html
+58. https://www.producthunt.com/posts/ai-screenshot-organizer
+59. https://setapp.com/apps/cleanshot/customer-reviews
+60. https://www.g2.com/products/cleanshot-x/reviews
+61. https://www.v2ex.com/t/1226830?p=2
+62. https://m.gmw.cn/2026-07/14/content_1304532338.htm

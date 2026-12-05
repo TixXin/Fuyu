@@ -45,6 +45,8 @@ npm run dev
 | `src/settings.tsx` | 设置窗口（React） | `fuyu.client.settings: "dist/settings.js"` |
 | `src/styles.css` | 跟着引用它的窗口 | 不用声明 |
 | `package.json` | 清单，浮屿的字段在 `fuyu` 下 | |
+| `tests/host.test.ts` | 只在 `npm test`（`fuyu-plugin test`）里：示例测试，测宿主部分（2.3.0 起的脚手架才生成） | 不用声明，不进安装包 |
+| `.github/workflows/ci.yml`、`eslint.config.mjs` | 推到 GitHub 后自动跑检查，见[自动检查](ci.md)；`npm run lint` 的规则（2.3.0 起） | |
 | `shots/sample.ts` | 只在 `fuyu-plugin preview` 和 `shots` 里：替宿主部分应答岛上的调用，给预览和截图用（2.2.0 起的脚手架才生成） | 不用声明，不进安装包 |
 | `AGENTS.md` | 给 AI 编程代理看的规则（2.1.0 起的脚手架才生成） | |
 | `CLAUDE.md`、`.claude/skills/fuyu-plugin/` | 让 Claude Code 读 `AGENTS.md`，和一份从一句话需求做到通过检查的步骤（2.2.0 起） | |
@@ -160,7 +162,7 @@ export default function apply(ctx: Context) {
 
 ## 第三步：删掉示例，改清单
 
-删掉示例里用不上的三个文件：`src/settings.tsx`、`src/timers.ts`、`src/useTimers.ts`。
+删掉示例里用不上的文件：`src/settings.tsx`、`src/timers.ts`、`src/useTimers.ts`，以及测计时器的示例测试 `tests/host.test.ts`（2.3.0 起的脚手架才有；它引用 `src/timers.ts`，不删的话 `typecheck` 和 `npm test` 会报错。想留测试就照[测试插件](testing.md)改成测喝水）。
 
 示例数据 `shots/sample.ts` 还在应答计时器，也换掉（2.1.0 及更早的脚手架没有这个文件，可以跳过）。它替宿主部分应答岛上的 `count` 和 `drink`，给不开浮屿时的预览和截图用：
 
@@ -213,18 +215,20 @@ export default {
 npx fuyu-plugin preview --watch --open
 ```
 
-浏览器里是插件自己的岛上页面和收起条，能点，下面是它在市场上的卡片。这时宿主部分不运行，岛上的调用由 `shots/sample.ts` 里的示例数据应答，示例数据要跟着宿主部分改：比如给 `add` 写一个函数，把杯数加一再 `demo.publish` 出去，写法见[截图和封面](screenshots.md#让预览能点demo)。改了源码或示例数据，页面自己刷新。
+浏览器里是插件自己的岛上页面和收起条，能点，下面是它在市场上的卡片。这时宿主部分不运行，岛上的调用由 `shots/sample.ts` 里的示例数据应答，示例数据要跟着宿主部分改：比如给 `drink` 写一个函数，把杯数加一再 `demo.publish` 出去，写法见[截图和封面](screenshots.md#让预览能点demo)。改了源码或示例数据，页面自己刷新。
 
-然后跑三项检查：
+然后跑这几项检查：
 
 ```bash
 npm run typecheck
 npm run lint
+npm test
 npm run check
 ```
 
 - `typecheck`：类型。
 - `lint`：除了常规规则，还会拦 `setTimeout`、`addEventListener`、手写 `<style>` 这类插件停用后撤不掉的写法。定时器在宿主部分用 `ctx.setTimeout`、`ctx.setInterval`，样式用 `import "./styles.css"`。
+- `test`：跑 `tests/` 下的测试（2.3.0 起；删了示例测试、还没写自己的，就先跳过）。
 - `check`：市场会拦下的问题（报错），和上架前该补的东西（告警，比如还没有截图、依赖有变化）。新项目会以 `ok with N warning(s)` 结束，这就是通过；只在自己电脑上用，告警可以不管。
 
 不想要这个插件了，把开发登记去掉：
@@ -249,5 +253,5 @@ AI 写的插件和别的插件一样，有浮屿的全部权限。用之前看�
 - 用浮屿的服务（待办、剪贴板、计时、消息、翻译）：同一篇的「一、公开服务」，示例里的 `timers/v1` 就是一个。
 - 清单的全部字段、联网要声明的 `fuyu.network`：[清单和安装包](package.md)。
 - 命令行的其余命令（图标、截图、打包）：[命令行](cli.md)。
-- 抄现成的写法：[官方插件的源码](../../plugins/v3/official)（天气、番茄钟、世界时钟、GitHub 提醒）。
+- 抄现成的写法：[官方插件的源码](../../plugins/v3/official)（天气、番茄钟、世界时钟、GitHub Issues）。
 - 发到市场：[发布](publish.md)和[市场规则](market-rules.md)。
