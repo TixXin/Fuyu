@@ -143,19 +143,26 @@ fn read_paste_image_file(path: &Path) -> PasteFileOutcome {
     }
 }
 
+pub(crate) struct PastedImage {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) rgba: Vec<u8>,
+    pub(crate) name: Option<String>,
+}
+
 fn decode_clipboard_raw(
     raw: ImageData<'static>,
     name: Option<String>,
-) -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
+) -> Result<PastedImage, crate::screenshot::kept::ImportError> {
     let (Ok(width), Ok(height)) = (u32::try_from(raw.width), u32::try_from(raw.height)) else {
         return Err(crate::screenshot::kept::ImportError::Corrupt);
     };
     crate::screenshot::kept::rgba_fits(width, height)
-        .then(|| Some((width, height, raw.bytes.into_owned(), name)))
+        .then(|| PastedImage { width, height, rgba: raw.bytes.into_owned(), name })
         .ok_or(crate::screenshot::kept::ImportError::Corrupt)
 }
 
-pub(crate) fn read_image_for_paste() -> Result<Option<(u32, u32, Vec<u8>, Option<String>)>, crate::screenshot::kept::ImportError> {
+pub(crate) fn read_image_for_paste() -> Result<Option<PastedImage>, crate::screenshot::kept::ImportError> {
     let Ok(mut clipboard) = Clipboard::new() else { return Ok(None) };
     if let Ok(paths) = clipboard.get().file_list() {
         if !paths.is_empty() {
@@ -165,14 +172,14 @@ pub(crate) fn read_image_for_paste() -> Result<Option<(u32, u32, Vec<u8>, Option
             }
             let name = single.file_name().map(|item| item.to_string_lossy().into_owned());
             return match read_paste_image_file(single) {
-                PasteFileOutcome::Decoded(width, height, rgba) => Ok(Some((width, height, rgba, name))),
+                PasteFileOutcome::Decoded(width, height, rgba) => Ok(Some(PastedImage { width, height, rgba, name })),
                 PasteFileOutcome::NotRegularFile => Ok(None),
                 PasteFileOutcome::Rejected(error) => Err(error),
-                PasteFileOutcome::Unreadable => clipboard_image(&mut clipboard).map_or(Ok(None), |raw| decode_clipboard_raw(raw, name)),
+                PasteFileOutcome::Unreadable => clipboard_image(&mut clipboard).map(|raw| decode_clipboard_raw(raw, name)).transpose(),
             };
         }
     }
-    clipboard_image(&mut clipboard).map_or(Ok(None), |raw| decode_clipboard_raw(raw, None))
+    clipboard_image(&mut clipboard).map(|raw| decode_clipboard_raw(raw, None)).transpose()
 }
 
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
@@ -258,9 +265,10 @@ fn retry_clipboard_write(
 
 #[cfg(test)]
 mod tests {
-    use super::{quoted_path, read_paste_image_file, PasteFileOutcome};
+    use super::{decode_clipboard_raw, quoted_path, read_paste_image_file, PasteFileOutcome};
     use crate::screenshot::kept::{ImportError, MAX_IMPORT_BYTES};
-    use std::path::Path;
+    use arboard::ImageData;
+    use std::{borrow::Cow, path::Path};
 
     #[test]
     fn image_paths_are_quoted_and_copy_forms_parse() {
@@ -307,6 +315,14 @@ mod tests {
         let oversized_dims = dir.join("huge_dimensions.png");
         std::fs::write(&oversized_dims, &header_bomb).expect("write png header");
         assert_eq!(read_paste_image_file(&oversized_dims), PasteFileOutcome::Rejected(ImportError::Corrupt));
+
+        let pasted = decode_clipboard_raw(ImageData { width: 2, height: 2, bytes: Cow::Owned([9u8; 16].to_vec()) }, Some("clip.png".into()))
+            .expect("valid raw image");
+        assert_eq!((pasted.width, pasted.height, pasted.rgba.len(), pasted.name.as_deref()), (2, 2, 16, Some("clip.png")));
+        assert_eq!(
+            decode_clipboard_raw(ImageData { width: 20_000, height: 20_000, bytes: Cow::Borrowed(&[]) }, None).err(),
+            Some(ImportError::Corrupt)
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
