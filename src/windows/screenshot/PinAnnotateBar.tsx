@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { Check, Redo2, Trash2, Undo2, X } from "lucide-react";
+import { Check, Languages, Redo2, Trash2, Undo2, X } from "lucide-react";
 import { ANNOTATION_COLORS, ANNOTATION_TOOLS, STROKE_LEVELS, TOOL_KEYS, toolStyles } from "../../features/screenshot/annotations";
 import { TOOL_ICONS } from "../../features/screenshot/annotationToolIcons";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import type { Annotations } from "./useAnnotations";
 import type { AnnotationSelect } from "./useAnnotationSelect";
+import type { InPlaceState } from "./useInPlaceTranslation";
 import { AnnotationStyleExtras } from "./AnnotationStyleExtras";
 
 function Tool({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
@@ -16,7 +17,7 @@ function Tool({ label, active, disabled, onClick, children }: { label: string; a
   );
 }
 
-export function PinAnnotateBar({ annotations, select, onDone, onCancel }: { annotations: Annotations; select: AnnotationSelect; onDone: () => void; onCancel: () => void }) {
+export function PinAnnotateBar({ annotations, select, inPlace, onDone, onCancel }: { annotations: Annotations; select: AnnotationSelect; inPlace: { state: InPlaceState; toggle: () => void }; onDone: () => void; onCancel: () => void }) {
   const t = useTranslation().screenshot;
   const picked = select.selected;
   const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false, fill: false, box: false };
@@ -62,6 +63,9 @@ export function PinAnnotateBar({ annotations, select, onDone, onCancel }: { anno
           </Tool>
         )}
         <span className="pin-annotate__spacer" />
+        <Tool label={t.inPlace.labels[inPlace.state]} active={inPlace.state === "shown" ? true : undefined} disabled={inPlace.state === "busy"} onClick={inPlace.toggle}>
+          <Languages size={15} />
+        </Tool>
         <Tool label={isMacOS ? t.undoMac : t.undo} disabled={!annotations.canUndo} onClick={annotations.undo}>
           <Undo2 size={15} />
         </Tool>

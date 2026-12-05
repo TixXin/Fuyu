@@ -55,6 +55,8 @@ export function hitsAnnotation(item: Annotation, point: Point, slack: number): b
     case "text":
     case "number":
       return inside(annotationBounds(item), point, slack);
+    case "cover":
+      return false;
   }
 }
 
@@ -139,6 +141,7 @@ function reshape(item: Annotation, change: StyleChange): Annotation {
 
 export function restyleAnnotation(original: Annotation, change: StyleChange, scale: number): Annotation {
   const item = reshape(original, change);
+  if (item.kind === "cover") return item;
   const color = change.color !== undefined && canRecolor(item) ? change.color : item.color;
   const level = change.level;
   if (level === undefined) return color === item.color ? item : { ...item, color };

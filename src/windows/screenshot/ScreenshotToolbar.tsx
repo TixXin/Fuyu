@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AppWindow, Check, Download, EyeOff, Keyboard, MessageCircleQuestionMark, Pin, QrCode, Redo2, ScanText, SquareBottomDashedScissors, Trash2, Undo2, Video, X } from "lucide-react";
+import { AppWindow, Check, Download, EyeOff, Keyboard, Languages, MessageCircleQuestionMark, Pin, QrCode, Redo2, ScanText, SquareBottomDashedScissors, Trash2, Undo2, Video, X } from "lucide-react";
 import type { ScreenshotAction, ScreenshotQrCode } from "../../features/screenshot/api";
 import { ANNOTATION_COLORS, ANNOTATION_TOOLS, STROKE_LEVELS, TOOL_KEYS, toolStyles } from "../../features/screenshot/annotations";
 import type { PixelRect, Size } from "../../features/screenshot/selection";
 import { TOOL_ICONS } from "../../features/screenshot/annotationToolIcons";
 import { useTranslation } from "../../i18n";
 import type { Annotations } from "./useAnnotations";
+import type { InPlaceState } from "./useInPlaceTranslation";
 import type { AnnotationSelect } from "./useAnnotationSelect";
 import { QrCodePanel } from "./QrCodePanel";
 import { AnnotationStyleExtras } from "./AnnotationStyleExtras";
@@ -44,6 +45,7 @@ export function ScreenshotToolbar({
   onCancel,
   onFinish,
   onRedact,
+  inPlace,
   onCopyText,
   onOpenLink,
   sheetOpen,
@@ -63,6 +65,7 @@ export function ScreenshotToolbar({
   onCancel: () => void;
   onFinish: (action: ScreenshotAction) => void;
   onRedact: () => void;
+  inPlace: { state: InPlaceState; toggle: () => void };
   onCopyText: (text: string) => void;
   onOpenLink: (url: string) => void;
   sheetOpen: boolean;
@@ -143,6 +146,9 @@ export function ScreenshotToolbar({
           </ToolButton>
           <ToolButton label={t.readText} onClick={() => onFinish("text")}>
             <ScanText size={18} />
+          </ToolButton>
+          <ToolButton label={t.inPlace.labels[inPlace.state]} active={inPlace.state === "shown" ? true : undefined} disabled={inPlace.state === "busy"} onClick={inPlace.toggle}>
+            <Languages size={18} />
           </ToolButton>
           {askable && (
             <ToolButton label={t.ask.button} active={asking} extra="screenshot-overlay__ask-toggle" onClick={() => setAsking((open) => !open)}>

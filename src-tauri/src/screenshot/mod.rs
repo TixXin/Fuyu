@@ -705,6 +705,7 @@ macro_rules! tauri_commands {
             crate::screenshot::pin_commands::screenshot_pin_replace,
             crate::screenshot::pin_commands::screenshot_pin_opacity,
             crate::screenshot::pin_commands::screenshot_pin_text,
+            crate::screenshot::pin_commands::screenshot_pin_words,
             crate::screenshot::pin_commands::screenshot_pins_remember,
             crate::screenshot::screenshot_drag,
             crate::screenshot::screenshot_paste_to_front,

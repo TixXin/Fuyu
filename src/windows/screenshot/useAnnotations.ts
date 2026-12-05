@@ -5,6 +5,7 @@ import {
   addAnnotations,
   extendAnnotation,
   removeAnnotation,
+  removeAnnotations,
   rememberColor,
   isMeaningful,
   redoAnnotation,
@@ -97,6 +98,7 @@ export function useAnnotations(sessionId: number | undefined, scale: number) {
     canRedo: history.future.length > 0,
     addMany: (list: readonly Annotation[]) => setHistory((current) => addAnnotations(current, list)),
     remove: (item: Annotation) => setHistory((current) => removeAnnotation(current, item)),
+    removeMany: (list: readonly Annotation[]) => setHistory((current) => removeAnnotations(current, list)),
     replace: (item: Annotation, next: Annotation) => setHistory((current) => replaceAnnotation(current, item, next)),
     editText: (item: TextAnnotation) => {
       setTool(null);

@@ -25,6 +25,9 @@ mockIPC((command, payload) => {
     case "screenshot_pin_info": return null;
     case "screenshot_pin_image": return png;
     case "screenshot_pin_text": return "";
+    case "screenshot_pin_words": return [[{ text: "Hello", x: 4, y: 4, width: 40, height: 14 }]];
+    case "has_translation_secret": return true;
+    case "translate_text": return "你好";
     default: return null;
   }
 }, { shouldMockEvents: true });
@@ -108,6 +111,16 @@ async function runChecks() {
     await key({ key: " " });
     await key({ key: "Escape" });
     check(!pin().classList.contains("pin-window--editing") && !pin().classList.contains("pin-window--closing"), "Esc while annotating only drops the bar, not the pin");
+
+    await key({ key: " " });
+    const inPlace = () => document.querySelector<HTMLButtonElement>('.pin-annotate__tool[aria-label^="原位翻译"], .pin-annotate__tool[aria-label="显示原图对照"]');
+    check(inPlace()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）", "The pin's annotation bar can translate in place too");
+    await act(async () => { inPlace()!.click(); });
+    for (let tries = 0; tries < 50 && inPlace()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);
+    const cover = document.querySelector<HTMLCanvasElement>(".pin-window__layer")!.getContext("2d")!.getImageData(43, 4, 1, 1).data;
+    check(called("screenshot_pin_words").length === 1 && JSON.stringify(called("translate_text")[0]?.payload).includes('"text":"Hello"') && cover[3] === 255 && Math.abs(cover[2] - 0xcc) < 4, "It reads the pin's words, sends only the text and covers them in the pin's own colour");
+    await key({ key: "Enter" });
+    check(called("screenshot_pin_replace").length === 2 && !pin().classList.contains("pin-window--editing"), "Enter burns the translation into the pin like any annotation");
 
     const target = frame()!;
     await press(target, "pointerdown", 30, 30);
