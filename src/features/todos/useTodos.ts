@@ -59,7 +59,7 @@ export function useTodos({
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
-  useTodoDayReminders(prefs, currentTodoDate, todos);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo);
   const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),

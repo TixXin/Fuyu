@@ -65,6 +65,13 @@ export function hasUpdate(plugin: MarketCatalogPlugin): boolean {
   return Boolean(action?.isUpdate && action.candidate.version !== plugin.installedVersion);
 }
 
+export function bulkUpdatable(plugins: readonly MarketCatalogPlugin[]): MarketCatalogPlugin[] {
+  return plugins.filter((plugin) => {
+    const candidate = hasUpdate(plugin) ? marketActionCandidate(plugin)?.candidate : null;
+    return Boolean(candidate && !candidate.trustChange && !candidate.confirmation.trustChange);
+  });
+}
+
 export function isFirstFromPublisher(plugin: MarketCatalogPlugin, plugins: readonly MarketCatalogPlugin[]): boolean {
   if (plugin.official || plugin.installedVersion) return false;
   const publisher = plugin.publisher.github.toLowerCase();
