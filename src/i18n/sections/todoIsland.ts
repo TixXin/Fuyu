@@ -37,8 +37,20 @@ export type TodoIslandText = {
   projectCount: (project: string, open: number) => string;
   subtaskProgress: (done: number, total: number) => string;
   hasNote: string;
+  hasImages: (count: number) => string;
   noteImagePin: string;
   noteImageGone: string;
+  removeNoteImage: string;
+  imageLabel: string;
+  imageTaskFallback: string;
+  attachImage: string;
+  attachNoteImage: string;
+  readingImageText: string;
+  splitImagesToTasks: (count: number) => string;
+  imageUnsupported: string;
+  imageTooLarge: string;
+  imageCorrupt: string;
+  sort: { manual: string; priority: string; createdDesc: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
   itemNoteLabel: string;
@@ -127,8 +139,24 @@ export const zhCN: TodoIslandText = {
   projectCount: (project, open) => `${project}，${open} 件未完成`,
   subtaskProgress: (done, total) => `子步骤已完成 ${done}/${total}`,
   hasNote: "含备注",
+  hasImages: (count) => (count > 1 ? `含 ${count} 张图片` : "含图片"),
   noteImagePin: "贴到屏幕上看",
   noteImageGone: "这张截图已经删了",
+  removeNoteImage: "移除这张图片",
+  imageLabel: "截图",
+  imageTaskFallback: "图片待办",
+  attachImage: "上传或粘贴图片（自动识别文字）",
+  attachNoteImage: "添加备注图片",
+  readingImageText: "正在识别文字…",
+  splitImagesToTasks: (count) => `逐张建待办（${count}）`,
+  imageUnsupported: "只支持 PNG、JPEG、WebP、GIF 或 BMP 图片",
+  imageTooLarge: "图片超过 25 MB，请裁剪后再试",
+  imageCorrupt: "无法读取这张图片，文件可能已损坏或尺寸过大",
+  sort: {
+    manual: "排序：手动顺序",
+    priority: "排序：按优先级",
+    createdDesc: "排序：创建时间（新 → 旧）",
+  },
   addSubtaskPlaceholder: "添加子步骤，回车继续",
   itemNotePlaceholder: "添加一行简短备注…",
   itemNoteLabel: "任务备注",
@@ -215,8 +243,24 @@ export const en: TodoIslandText = {
   projectCount: (project, open) => `${project}, ${open} open`,
   subtaskProgress: (done, total) => `${done} of ${total} subtasks done`,
   hasNote: "Has note",
+  hasImages: (count) => (count > 1 ? `${count} images` : "Has image"),
   noteImagePin: "Pin it on screen",
   noteImageGone: "This screenshot was deleted",
+  removeNoteImage: "Remove this image",
+  imageLabel: "Screenshot",
+  imageTaskFallback: "Image task",
+  attachImage: "Upload or paste image (reads text)",
+  attachNoteImage: "Attach note image",
+  readingImageText: "Reading text…",
+  splitImagesToTasks: (count) => `Split into ${count} tasks`,
+  imageUnsupported: "Only PNG, JPEG, WebP, GIF or BMP images are supported",
+  imageTooLarge: "Image is over 25 MB; crop it first",
+  imageCorrupt: "Could not read this image; it may be damaged or too large",
+  sort: {
+    manual: "Sort: Manual order",
+    priority: "Sort: By priority",
+    createdDesc: "Sort: Newest first",
+  },
   addSubtaskPlaceholder: "Add a step, press Enter",
   itemNotePlaceholder: "Add a short note…",
   itemNoteLabel: "Task note",

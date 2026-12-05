@@ -382,6 +382,10 @@ mod call_tests {
     fn add_takes_an_optional_note_for_todos_on_the_list() {
         let (todo, _) = call("todos.add", json!({ "title": "x", "note": "![截图](</a b.png>)" })).expect("note");
         assert_eq!(todo["note"], "![截图](</a b.png>)");
+        let (scheduled, next) = call("todos.add", json!({ "title": "x", "date": "2026-11-20", "note": "未来待办备注 ![截图](</kept/later.png>)" })).expect("scheduled note");
+        assert_eq!(scheduled["note"], "未来待办备注 ![截图](</kept/later.png>)");
+        let saved = next.expect("next").scheduled.into_iter().find(|todo| todo.id == "new-id").expect("scheduled entry");
+        assert_eq!(saved.note.as_deref(), Some("未来待办备注 ![截图](</kept/later.png>)"));
         let (plain, _) = call("todos.add", json!({ "title": "x", "note": "  " })).expect("blank note");
         assert!(plain.get("note").is_none());
         assert!(call("todos.add", json!({ "title": "x", "note": 3 })).is_err());
@@ -678,6 +682,10 @@ fn subtasks_notes_and_focus_minutes_round_trip_and_validate_bounds() {
     let mut max_note = loaded.data.clone();
     max_note.todos[0].note = Some("备".repeat(1000));
     assert!(validate(&max_note).is_ok());
+    max_note.scheduled[0].note = Some("明日截图 ![截图](</kept/s.png>)".into());
+    assert!(validate(&max_note).is_ok());
+    max_note.scheduled[0].note = Some("备".repeat(1001));
+    assert!(validate(&max_note).is_err());
 
     let _ = fs::remove_dir_all(dir);
 }

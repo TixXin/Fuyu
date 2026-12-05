@@ -1,7 +1,9 @@
-import { AlertCircle, Check, ChevronLeft, Download, ListX, LoaderCircle } from "lucide-react";
+import { AlertCircle, ArrowUpDown, Check, ChevronLeft, Download, ListX, LoaderCircle } from "lucide-react";
 import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
 import { useTranslation } from "../../../i18n";
+import type { TodoSortBy } from "../todoPrefs.ts";
 import type { SaveState, TodoArchive, TodoPageMode } from "../types";
+import { useTodoPrefs } from "../useTodoPrefs";
 
 type Tab = "today" | "daily" | "upcoming" | "archive";
 
@@ -46,6 +48,7 @@ export function TodoIslandHeader({
 }) {
   const t = useTranslation();
   const text = t.todoIsland;
+  const [prefs, setPrefs] = useTodoPrefs();
   const active = tabOf(pageMode);
 
   if (pageMode === "review" && selectedArchive) {
@@ -67,8 +70,18 @@ export function TodoIslandHeader({
     ...(scheduledCount > 0 || active === "upcoming" ? [{ id: "upcoming" as const, label: text.upcoming, count: scheduledCount, open: onShowUpcoming }] : []),
     { id: "archive", label: text.archive, open: onShowArchive },
   ];
+  const sortItem = (mode: TodoSortBy): RowMenuItem => ({
+    key: `sort:${mode}`,
+    label: text.sort[mode],
+    icon: prefs.sortBy === mode ? <Check size={14} strokeWidth={2.2} /> : <ArrowUpDown size={14} strokeWidth={2} />,
+    disabled: prefs.sortBy === mode,
+    onSelect: () => setPrefs((current) => ({ ...current, sortBy: mode })),
+  });
   const total = openCount + doneCount;
   const menu: RowMenuItem[] = [
+    sortItem("manual"),
+    sortItem("priority"),
+    sortItem("createdDesc"),
     { key: "save", label: text.save.idle, icon: <Download size={14} strokeWidth={2} />, onSelect: onSaveToday },
     { key: "clear", label: text.clearDone(doneCount), icon: <ListX size={14} strokeWidth={2} />, disabled: doneCount === 0, onSelect: onClearDone },
   ];

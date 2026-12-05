@@ -305,6 +305,10 @@ export function keepScreenshot(path: string) {
   return invoke<string>("screenshot_keep", { path });
 }
 
+export function readKeptScreenshotText(path: string) {
+  return invoke<string | null>("screenshot_kept_text", { path });
+}
+
 export function pasteScreenshotToFront(path: string, text?: string) {
   return invoke<void>("screenshot_paste_to_front", { path, ...(text ? { text } : {}) });
 }

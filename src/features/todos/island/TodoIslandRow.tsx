@@ -1,7 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { Check, FileText, GripVertical, ListChecks, Play, Square, Trash2 } from "lucide-react";
+import { Check, FileText, GripVertical, Image, ListChecks, Play, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { carriedDaysCount, formatDeadlineBadge } from "../deadline.ts";
+import { noteImagePaths, stripNoteImages } from "../noteImages.ts";
 import type { TodoTags } from "../tags";
 import { todoElapsedLabel } from "../todoPrefs.ts";
 import type { TodoItem } from "../types";
@@ -14,22 +15,26 @@ const ICON = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidd
 function TodoRowBadges({
   done,
   total,
-  hasNote,
+  hasTextNote,
+  imageCount,
   canExpand,
   isExpanded,
   label,
   progressTitle,
   noteTitle,
+  imagesTitle,
   onToggle,
 }: {
   done: number;
   total: number;
-  hasNote: boolean;
+  hasTextNote: boolean;
+  imageCount: number;
   canExpand: boolean;
   isExpanded: boolean;
   label: string;
   progressTitle: string;
   noteTitle: string;
+  imagesTitle: string;
   onToggle: () => void;
 }) {
   const inner = (
@@ -39,9 +44,15 @@ function TodoRowBadges({
           {done}/{total}
         </span>
       )}
-      {hasNote && (
+      {hasTextNote && (
         <span className="todo-island-row__note-icon" title={noteTitle}>
           <FileText size={11} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+      )}
+      {imageCount > 0 && (
+        <span className="todo-island-row__image-badge" title={imagesTitle}>
+          <Image size={11} strokeWidth={1.8} aria-hidden="true" />
+          {imageCount > 1 ? imageCount : null}
         </span>
       )}
     </>
@@ -125,8 +136,9 @@ export function TodoIslandRow({
   const elapsed = isActive ? todoElapsedLabel(todo.startedAt, now, showElapsed) : null;
   const subtaskTotal = todo.subtasks?.length ?? 0;
   const subtaskDone = todo.subtasks ? todo.subtasks.filter((subtask) => subtask.completed).length : 0;
-  const hasNote = Boolean(todo.note?.trim());
-  const hasDetails = subtaskTotal > 0 || hasNote;
+  const imageCount = noteImagePaths(todo.note).length;
+  const hasTextNote = Boolean(stripNoteImages(todo.note));
+  const hasDetails = subtaskTotal > 0 || hasTextNote || imageCount > 0;
   const canEditDetails = editable && Boolean(onAddSubtask || onUpdateTodoNote);
   const canExpand = Boolean(onToggleExpand) && (canEditDetails || hasDetails);
   const showDetails = isExpanded && canExpand;
@@ -205,12 +217,14 @@ export function TodoIslandRow({
             <TodoRowBadges
               done={subtaskDone}
               total={subtaskTotal}
-              hasNote={hasNote}
+              hasTextNote={hasTextNote}
+              imageCount={imageCount}
               canExpand={canExpand}
               isExpanded={showDetails}
               label={expandLabel}
               progressTitle={t.todoIsland.subtaskProgress(subtaskDone, subtaskTotal)}
               noteTitle={t.todoIsland.hasNote}
+              imagesTitle={t.todoIsland.hasImages(imageCount)}
               onToggle={() => onToggleExpand?.(todo.id)}
             />
           </span>

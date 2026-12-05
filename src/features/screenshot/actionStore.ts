@@ -1,21 +1,31 @@
 import { screenshotActionsV1, type ScreenshotActionEntry } from "@fuyu/plugin-services";
 import { windowServices } from "../plugin-kernel/services";
-import { keepScreenshot } from "./api";
+import { keepScreenshot, readKeptScreenshotText } from "./api";
+import { executeCardAction, type CardAction } from "./cardActionRun.ts";
 import { screenshotActions, type ScreenshotActionContext, type ScreenshotActionItem, type ScreenshotActionResult } from "./host/actions.mjs";
 
-export type CardAction = ScreenshotActionItem & { where: "window" | "host" };
+export type { CardAction };
+
+type RemoteActionEntry = ScreenshotActionEntry & { readsText?: boolean };
 
 const host = windowServices.get(screenshotActionsV1);
 const listeners = new Set<() => void>();
 const NONE: readonly CardAction[] = [];
-let hostList: readonly ScreenshotActionEntry[] = [];
+let hostList: readonly RemoteActionEntry[] = [];
 let combined: readonly CardAction[] = NONE;
 let combinedKey = "";
 let started = false;
 
-export function mergeActions(local: readonly ScreenshotActionItem[], remote: readonly ScreenshotActionEntry[]): CardAction[] {
+export function mergeActions(local: readonly ScreenshotActionItem[], remote: readonly RemoteActionEntry[]): CardAction[] {
   const ids = new Set(local.map((action) => action.id));
-  const fromHost = remote.filter((action) => !ids.has(action.id)).map((action) => ({ ...action, keeps: action.keeps === true, where: "host" as const }));
+  const fromHost = remote
+    .filter((action) => !ids.has(action.id))
+    .map((action) => ({
+      ...action,
+      keeps: action.keeps === true,
+      ...(action.readsText === true ? { readsText: true } : {}),
+      where: "host" as const,
+    }));
   return [...local.map((action) => ({ ...action, where: "window" as const })), ...fromHost].sort((a, b) => a.order - b.order);
 }
 
@@ -29,7 +39,7 @@ function recompute() {
 }
 
 function takeHost(list: unknown) {
-  hostList = Array.isArray(list) ? (list as ScreenshotActionEntry[]) : [];
+  hostList = Array.isArray(list) ? (list as RemoteActionEntry[]) : [];
   recompute();
 }
 
@@ -58,10 +68,11 @@ export function cardActions() {
   return combined;
 }
 
-export async function runCardAction(action: CardAction, context: ScreenshotActionContext): Promise<ScreenshotActionResult> {
-  const path = action.keeps ? await keepScreenshot(context.path) : context.path;
-  const ready = { ...context, path };
-  if (action.where === "window") return screenshotActions.run(action.id, ready);
-  const answer = await host.run({ id: action.id, context: ready });
-  return { message: typeof answer?.message === "string" ? answer.message : null, dismiss: answer?.dismiss === true };
+export function runCardAction(action: CardAction, context: ScreenshotActionContext): Promise<ScreenshotActionResult> {
+  return executeCardAction(action, context, {
+    keepScreenshot,
+    readKeptScreenshotText,
+    runWindow: (id, ready) => screenshotActions.run(id, ready),
+    runHost: (id, ready) => host.run({ id, context: ready }),
+  });
 }
