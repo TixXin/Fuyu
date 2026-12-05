@@ -64,6 +64,10 @@ struct TrayMenu {
     command_line: PredefinedMenuItem<Wry>,
 }
 
+pub(crate) fn current_language(app: &AppHandle) -> TrayLanguage {
+    app.try_state::<TrayMenu>().map(|menu| menu.shown.lock().unwrap_or_else(PoisonError::into_inner).0).unwrap_or(TrayLanguage::Chinese)
+}
+
 pub(crate) fn island_visible(app: &AppHandle) -> bool {
     island::main_window(app)
         .and_then(|window| window.is_visible().map_err(|error| error.to_string()))

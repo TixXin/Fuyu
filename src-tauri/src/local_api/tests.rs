@@ -56,6 +56,10 @@ fn routes_map_to_methods() {
     assert_eq!(route("GET", "/v1/note", b"").expect("note").method, "note.get");
     let clipboard = route("GET", "/v1/clipboard?limit=5", b"").expect("clipboard");
     assert_eq!((clipboard.method, clipboard.params["limit"].as_u64(), clipboard.writes), ("clipboard.list", Some(5), false));
+    let change = route("POST", "/v1/clipboard/abc", br#"{"action":"delete","source":"claude-code"}"#).expect("change");
+    assert_eq!((change.method, change.writes), ("clipboard.change", false));
+    assert_eq!(change.params, json!({ "action": "delete", "source": "claude-code", "id": "abc" }));
+    assert_eq!(route("GET", "/v1/clipboard/abc", b"").err().map(|error| error.status), Some(405));
     assert_eq!(route("PUT", "/v1/note", br#"{"note":"hi"}"#).expect("note").method, "note.set");
     assert_eq!(route("GET", "/v1/health", b"").expect("health").method, "health");
 
@@ -249,4 +253,12 @@ fn allow_notify_reads_only_a_boolean() {
     assert!(allow_notify(&config(json!({ "allowNotify": true }))));
     assert!(!allow_notify(&config(json!({ "allowNotify": 1 }))));
     assert!(!allow_notify(&config(json!({ "allowWrite": true }))));
+}
+
+#[test]
+fn clipboard_changes_are_put_to_the_user_in_their_language() {
+    use super::clipboard_change::question;
+    assert_eq!(question("delete", "Claude Code", true), "允许 Claude Code 删除这一条剪贴板记录吗？");
+    assert_eq!(question("copy", "Codex", false), "Let Codex put this entry back on the clipboard?");
+    assert_eq!(question("pin", "Codex", false), "Let Codex star this clipboard entry?");
 }
