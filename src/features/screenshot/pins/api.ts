@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
 import { rawBytes, type SaveTarget } from "../api";
+import type { OcrWord } from "../redact";
 
 export const PIN_ASSIGNED_EVENT = "screenshot-pin-assigned";
 
@@ -74,6 +75,10 @@ export function setPinOpacity(opacity: number) {
 
 export function readPinText() {
   return invoke<string>("screenshot_pin_text");
+}
+
+export function readPinWords() {
+  return invoke<OcrWord[][]>("screenshot_pin_words");
 }
 
 export function rememberPins(enabled: boolean) {

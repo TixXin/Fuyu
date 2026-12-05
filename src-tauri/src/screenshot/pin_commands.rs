@@ -38,6 +38,14 @@ pub fn screenshot_pin_opacity(app: AppHandle, window: WebviewWindow, opacity: f6
 }
 
 #[tauri::command]
+pub async fn screenshot_pin_words(window: WebviewWindow) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
+    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || crate::platform::ocr::recognize_words(picture.width, picture.height, &picture.rgba).unwrap_or_default())
+        .await
+        .map_err(|error| format!("Failed to read the text: {error}"))
+}
+
+#[tauri::command]
 pub async fn screenshot_pin_text(window: WebviewWindow) -> Result<String, String> {
     let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || super::read_paragraphs(&picture)).await.map_err(|error| format!("Failed to read the text: {error}"))

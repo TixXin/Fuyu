@@ -12,8 +12,12 @@ const WIDTH = window.innerWidth;
 const HEIGHT = window.innerHeight;
 const calls: { command: string; payload: unknown; headers: Record<string, string> }[] = [];
 let qrCodes: { text: string; x: number; y: number; width: number; height: number }[] = [];
+let ocrWords: { text: string; x: number; y: number; width: number; height: number }[][] = [];
 mockIPC((command) => {
   switch (command) {
+    case "screenshot_find_words": return ocrWords;
+    case "has_translation_secret": return true;
+    case "translate_text": return "你好，世界";
     case "screenshot_read_qr": return qrCodes;
     case "screenshot_session": return { id: 1, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true };
     case "screenshot_frame": return new Uint8Array(WIDTH * HEIGHT * 4).map((_, index) => (index % 4 === 3 ? 255 : 128)).buffer;
@@ -108,6 +112,23 @@ async function runChecks() {
     check(selectionStyle().includes("width: 400px") && selectionStyle().includes("height: 225px"), "Shift while dragging a corner keeps the selection's shape");
     await typeSize("200", "160", "Enter");
     check(selectionStyle().includes("width: 200px") && selectionStyle().includes("height: 160px"), "…and the typed size puts it back");
+    ocrWords = [[{ text: "Hello", x: 60, y: 80, width: 60, height: 20 }, { text: "world", x: 126, y: 80, width: 60, height: 20 }]];
+    const inPlaceButton = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"], .screenshot-overlay__toolbar button[aria-label="显示译文"]');
+    check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）", "The toolbar offers translating in place and says only the text is sent");
+    await act(async () => { inPlaceButton()!.click(); });
+    for (let tries = 0; tries < 50 && inPlaceButton()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);
+    const translated = calls.find((call) => call.command === "translate_text");
+    check(JSON.stringify(translated?.payload).includes('"text":"Hello world"') && !JSON.stringify(translated?.payload).includes("data:image"), "It reads the words on this machine and sends only the text to the translation service");
+    check(inPlaceButton()?.getAttribute("aria-pressed") === "true", "Once translated, the same button offers the original for comparison");
+    const [r, g, b, a] = layerPixel(184, 79);
+    check(a === 255 && Math.abs(r - 128) < 3 && Math.abs(g - 128) < 3 && Math.abs(b - 128) < 3, `The translation sits on a cover in the colour around the words`);
+    await act(async () => { inPlaceButton()!.click(); });
+    check(inPlaceButton()?.getAttribute("aria-label") === "显示译文" && layerPixel(184, 79)[3] === 0, "Show the original takes the covers away");
+    await act(async () => { inPlaceButton()!.click(); });
+    check(inPlaceButton()?.getAttribute("aria-label") === "显示原图对照" && layerPixel(184, 79)[3] === 255, "…and the translation comes back without asking again");
+    check(calls.filter((call) => call.command === "translate_text").length === 1, "…so it is sent only once");
+    await key({ key: "z", ctrlKey: true });
+    check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）" && layerPixel(184, 79)[3] === 0, "Undo removes the translation like any annotation");
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;
     const grab = head.getBoundingClientRect();

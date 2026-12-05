@@ -44,6 +44,12 @@ export type ScreenshotText = {
     keys: string;
   };
   readText: string;
+  inPlace: {
+    labels: Record<"idle" | "busy" | "shown" | "original", string>;
+    translating: string;
+    nothing: string;
+    notConfigured: string;
+  };
   textCopied: (line: string) => string;
   noText: string;
   translateOff: string;
@@ -218,6 +224,12 @@ export const zhCN: ScreenshotText = {
     record: "拖动选择要录的区域，或单击选中窗口，按 F 录整个屏幕，按 G 改录 GIF；3 秒后开始，再按 Ctrl+Shift+6 停止 · 右键或 Esc 退出",
   },
   readText: "识别文字",
+  inPlace: {
+    labels: { idle: "原位翻译（只发识别出的文字）", busy: "正在翻译…", shown: "显示原图对照", original: "显示译文" },
+    translating: "正在识别文字并翻译…",
+    nothing: "选区里没认出文字",
+    notConfigured: "快捷翻译还没配好服务，先去「设置 → 翻译」",
+  },
   textCopied: (line) => `已复制识别的文字：${line}`,
   noText: "截图里没有识别到文字",
   translateOff: "快捷翻译已关闭，打开后才能翻译截图",
@@ -446,6 +458,12 @@ export const en: ScreenshotText = {
     record: "Drag the area to record, click a window, or press F for the whole screen; G records a GIF instead. Recording starts after 3 seconds, Ctrl+Shift+6 again stops it · Right-click or Esc to exit",
   },
   readText: "Read text",
+  inPlace: {
+    labels: { idle: "Translate in place (sends only the recognised text)", busy: "Translating…", shown: "Show the original", original: "Show the translation" },
+    translating: "Reading the text and translating…",
+    nothing: "No text found in the selection",
+    notConfigured: "Quick translation has no service set up yet; see Settings → Translation",
+  },
   textCopied: (line) => `Copied the text: ${line}`,
   noText: "No text found in the screenshot",
   translateOff: "Quick translation is off. Turn it on to translate screenshots.",

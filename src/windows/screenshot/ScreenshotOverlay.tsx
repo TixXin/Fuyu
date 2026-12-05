@@ -35,6 +35,7 @@ import { useOverlayPointer } from "./useOverlayPointer";
 import { useViewSize } from "./useViewSize";
 import { SelectionGuides } from "./SelectionGuides";
 import { SelectionSize } from "./SelectionSize";
+import { useInPlaceTranslation } from "./useInPlaceTranslation";
 import "./ScreenshotOverlay.css";
 
 export function ScreenshotOverlay() {
@@ -111,6 +112,15 @@ export function ScreenshotOverlay() {
       })
       .catch((error: unknown) => setNotice(errorText(error)));
   }, [chosen, items, addMany, errorText, t]);
+  const inPlace = useInPlaceTranslation(`${sessionId}:${chosen ? "chosen" : "none"}`, items, {
+    readWords: () => (chosen ? findScreenshotWords(chosen) : Promise.resolve([])),
+    picture: () => picture,
+    add: addMany,
+    remove: annotations.removeMany,
+    notify: setNotice,
+    errorText,
+    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured },
+  });
 
   const quickMode = quickAction(session?.mode);
   const quick = quickMode !== null || autoAfter !== null;
@@ -209,7 +219,7 @@ export function ScreenshotOverlay() {
       {long.mine && area && <LongShotBar area={area} view={view} long={long} />}
       {select.selected && !leaving && !long.active && select.selected !== editingItem && <AnnotationSelectionBox item={select.selected} scale={scale} showHandles={!select.dragging} />}
       {area && chosen && !dragging && !annotations.drafting && !select.dragging && !quick && !leaving && !long.active && (
-        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot()} onFinish={finish} onRedact={redact} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
+        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot()} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
           canWindowShadow={selectedWindow !== null} windowShadow={windowShadow} onToggleWindowShadow={() => setWindowShadow((value) => !value)} picture={canvasRef} selection={chosen}
           onCopyText={(text) => void navigator.clipboard.writeText(text).then(() => setNotice(t.qr.copied))}
           onOpenLink={(url) => void openScreenshotLink(url).then(() => cancelScreenshot()).catch((error: unknown) => setNotice(errorText(error)))} />
