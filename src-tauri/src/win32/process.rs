@@ -38,6 +38,7 @@ pub(crate) fn window_process_id(window: HWND) -> u32 {
     process_id
 }
 
+#[allow(dead_code)]
 pub(crate) fn is_elevated(process_id: u32) -> Option<bool> {
     let process = open_for_limited_query(process_id)?;
     let mut token = HANDLE::default();
