@@ -75,7 +75,7 @@ export async function checkImageEdit(check: Check, calls: string[], image: Clipb
   check(editor() && since(mark).includes(editing(true)) && since(mark).includes(`read_clipboard_history_image:${JSON.stringify({ id: image.id })}`), "点「编辑图片」：换成图片编辑器，向 Rust 要键盘和原图");
   await ready();
   check(size() === "40px x 30px" && $("#frame .clipboard-image-editor__picture canvas"), "原图按自己的像素画进编辑区");
-  check(tool("裁剪") && tool("向左转") && tool("向右转") && tools().length === 16, "工具栏有裁剪、左右旋转、截图的十一种标注和撤销重做");
+  check(tool("裁剪") && tool("向左转") && tool("向右转") && tools().length === 17, "工具栏有裁剪、左右旋转、截图的十二种标注和撤销重做");
   const buttons = [...document.querySelectorAll("#frame .clipboard-image-editor .clipboard-editor__buttons kbd")].map((kbd) => kbd.textContent).join("|");
   check(buttons.match(/S\|.*⇧ S\|Esc/), "底部和编辑文字一样：改这条、另存一条、取消，写着各自的键");
   check($("#frame .clipboard-preview__hint")?.textContent?.includes("Esc"), "编辑时顶栏提示 Esc 退出");
@@ -120,4 +120,15 @@ export async function checkImageEdit(check: Check, calls: string[], image: Clipb
   mark = calls.length;
   await key({ key: "Escape" });
   check(!editor() && saved(mark).length === 0 && since(mark).includes(editing(false)), "Esc 放弃改动、退出编辑");
+
+  await editInPreview();
+  await ready();
+  await click(tool("放大镜"));
+  await drag({ x: 10, y: 4 }, { x: 38, y: 26 });
+  await settle();
+  const [red, , blue, alpha] = $<HTMLCanvasElement>("#frame .clipboard-image-editor__layer")!.getContext("2d")!.getImageData(18, 15, 1, 1).data;
+  check(alpha === 255 && blue > red, "放大镜在编辑区里把框中心附近放大两倍：红色那一侧的点显示的是放大后的蓝色");
+  await key({ key: "Escape" });
+  await settle();
+  check(!editor(), "画了放大镜也能 Esc 退出");
 }

@@ -55,6 +55,7 @@ export const SCENARIOS = Object.freeze({
   "todos-changed": { service: "todos/v1", event: "changed", about: "today's todos changed", data: ({ now }) => ({ date: localDate(now) }) },
   "media-playing": { service: "media/v1", event: "changed", about: "music started playing", data: ({ now }) => nowPlaying(now, true) },
   "media-paused": { service: "media/v1", event: "changed", about: "the music paused", data: ({ now }) => nowPlaying(now, false) },
+  "clipboard-captured": { service: "clipboard/v1", event: "captured", about: "the user copied some text in another app and the clipboard history recorded it; the event has no content, call clipboard/v1.history for the text", data: ({ now }) => ({ id: `${now}-trigger`, kind: "text", copiedAt: now, bytes: 12, files: 0, masked: false, source: "Notes" }) },
   "calendar-changed": { service: "calendar/v1", event: "changed", about: "the calendar sources or their events changed", data: () => ({}) },
   "notice-arrived": { service: "messages/v1", event: "arrived", about: "a message notice came in on the island", data: ({ now }) => ({ source: "wechat", title: "Ann", body: "Lunch at 12?", receivedAt: now }) },
   "notice-action": { service: "messages/v1", event: "action", about: "the user pressed the button on a notice this plugin sent with actions", data: ({ plugin }) => ({ pluginId: plugin, source: plugin, action: "open" }) },

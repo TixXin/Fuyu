@@ -78,7 +78,7 @@ async function runChecks() {
     check(sheet()!.offsetLeft === 12 && sheet()!.offsetTop + sheet()!.offsetHeight === HEIGHT - 12, "…in the bottom-left corner by default");
 
     await drag([40, 40], [240, 200]);
-    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 11, "A chosen region gets the toolbar with the eleven annotation tools");
+    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 12, "A chosen region gets the toolbar with the twelve annotation tools");
     check(button("撤销（Ctrl+Z）")?.disabled && button("重做（Ctrl+Y）")?.disabled, "Undo and redo start disabled");
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;
@@ -135,6 +135,16 @@ async function runChecks() {
     check(layerPixel(60, 90)[3] === 0, "Ctrl+Z takes the rectangle away");
     await key({ key: "y", ctrlKey: true });
     check(isRed(layerPixel(60, 90)), "Ctrl+Y brings it back");
+
+    await click("不填充（点一下改成半透明填充）");
+    check(button("半透明填充（点一下改成实心）")?.getAttribute("aria-pressed") === "true", "The fill button turns on a see-through fill for rectangles");
+    await drag([150, 60], [210, 110]);
+    const inside = layerPixel(180, 85);
+    check(inside[0] > 200 && inside[3] > 40 && inside[3] < 120, "A rectangle drawn with it is filled with a see-through red");
+    await key({ key: "z", ctrlKey: true });
+    await click("半透明填充（点一下改成实心）");
+    await click("实心填充（点一下改成不填充）");
+    check(button("不填充（点一下改成半透明填充）")?.getAttribute("aria-pressed") === "false", "Two more clicks go through solid and back to no fill");
 
     await click("文字（I）");
     await pointer("pointerdown", 100, 150);

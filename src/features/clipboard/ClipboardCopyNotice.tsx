@@ -10,11 +10,13 @@ import "./ClipboardCopyNotice.css";
 export function ClipboardCopyNotice({ card }: { card: ClipboardCopyCardState }) {
   const t = useTranslation().clipboard;
   if (!card.current) return null;
-  const { item, offered, pasted, needsAccess } = card.current;
+  const { item, offered, pasted, needsAccess, elevated } = card.current;
   const label = copyNoticeLabel(item);
   const thumbnail = copyNoticeThumbnail(item);
   const text = needsAccess
     ? t.notice.notPasted
+    : elevated
+    ? t.notice.notPastedElevated
     : card.bookmarkFailed
     ? t.links.failed
     : label.kind === "image"

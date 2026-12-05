@@ -3,7 +3,7 @@ import test from "node:test";
 import { annotationArea, extendAnnotation, isMeaningful, snapLine, startAnnotation, toolForKey, toolStyles, TOOL_KEYS, ANNOTATION_TOOLS } from "../../src/features/screenshot/annotations.ts";
 import { annotationHandles, dragHandle, hitsAnnotation, restyleAnnotation } from "../../src/features/screenshot/annotationEdit.ts";
 
-const STYLE = { color: "#FF3B30", level: 1 };
+const STYLE = { color: "#FF3B30", level: 1, fill: "none", box: false, recent: [] };
 const selection = { x: 0, y: 0, width: 400, height: 300 };
 
 test("Shift snaps a line to the nearest 45° and keeps how far it reaches", () => {
@@ -29,9 +29,11 @@ test("every tool has its own single key, and none takes C (copy colour), T (pin)
 });
 
 test("blur and spotlight have no colour; the spotlight has no thickness either", () => {
-  assert.deepEqual(toolStyles("blur"), { color: false, level: true });
-  assert.deepEqual(toolStyles("spotlight"), { color: false, level: false });
-  assert.deepEqual(toolStyles("line"), { color: true, level: true });
+  assert.deepEqual(toolStyles("blur"), { color: false, level: true, fill: false, box: false });
+  assert.deepEqual(toolStyles("spotlight"), { color: false, level: false, fill: false, box: false });
+  assert.deepEqual(toolStyles("line"), { color: true, level: true, fill: false, box: false });
+  assert.equal(toolStyles("rect").fill && toolStyles("ellipse").fill, true);
+  assert.equal(toolStyles("text").box, true);
   const blur = startAnnotation("blur", { x: 0, y: 0 }, STYLE, 1, []);
   assert.equal(restyleAnnotation(blur, { color: "#0A84FF" }, 1), blur);
 });

@@ -432,6 +432,7 @@ fuyu-plugin trigger --list [--json]
 | `app-switched`、`idle`、`active`、`lock`、`unlock`、`sleep`、`wake`、`battery-low`、`plugged-in`、`offline`、`online`、`displays-changed` | `system-context/v1` 的 `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` |
 | `timer-due`、`timers-changed` | `timers/v1` 的 `due`、`changed`（计时器的 `owner` 是这个插件） |
 | `todos-changed`、`media-playing`、`media-paused`、`calendar-changed` | `todos/v1`、`media/v1`、`calendar/v1` 的 `changed` |
+| `clipboard-captured` | `clipboard/v1` 的 `captured`（剪贴板历史记下了新复制的一段文字，不带内容） |
 | `notice-arrived`、`notice-action` | `messages/v1` 的 `arrived`、`action`（按了这个插件发的通知上的按钮） |
 | `activity-press` | `ctx.activities.onPress`：按了这个插件的活动上的按钮 |
 

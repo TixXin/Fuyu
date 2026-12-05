@@ -19,7 +19,7 @@ fn caller_comes_from_client_info() {
 #[test]
 fn tool_names_are_the_contract() {
     let names: Vec<String> = list().as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard", "activity", "ask_user"]);
+    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard", "activity", "ask_user", "change_clipboard"]);
 }
 
 #[test]
@@ -66,6 +66,19 @@ fn answers_say_what_happened() {
         { "id": "3", "text": "beta two", "copiedAt": 3, "favorite": false, "truncated": false }
     ] });
     let filtered: Value = serde_json::from_str(&answer_for("read_clipboard", &args(json!({ "query": "BETA", "limit": 1 })), &caller, items.clone())).unwrap();
-    assert_eq!(filtered, json!([{ "text": "Beta", "copiedAt": 2, "favorite": true, "truncated": false }]));
+    assert_eq!(filtered, json!([{ "id": "2", "text": "Beta", "copiedAt": 2, "favorite": true, "truncated": false }]));
     assert!(answer_for("read_clipboard", &args(json!({ "query": "zzz" })), &caller, items).starts_with("No matching"));
+}
+
+#[test]
+fn clipboard_changes_name_the_entry_and_the_caller() {
+    use crate::clipboard_tool::{answer, request_body};
+    let caller = Caller { source: "mcp-codex".into(), name: "Codex".into() };
+    let (path, body) = request_body(&args(json!({ "id": "1764-abc", "action": "delete" })), &caller).unwrap();
+    assert_eq!(path, "/v1/clipboard/1764-abc");
+    assert_eq!(body, json!({ "action": "delete", "source": "mcp-codex", "name": "Codex" }));
+    assert!(request_body(&args(json!({ "id": "../x", "action": "copy" })), &caller).is_err());
+    assert!(request_body(&args(json!({ "id": "a", "action": "wipe" })), &caller).is_err());
+    assert!(answer(&json!({ "status": "denied" })).contains("declined"));
+    assert!(answer(&json!({ "status": "unanswered" })).contains("Nobody answered"));
 }

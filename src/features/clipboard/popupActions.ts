@@ -51,6 +51,7 @@ export function popupActions(item: ClipboardHistoryItem | undefined, capture: Cl
         }
       }
       add({ id: "textFile", group: "paste", label: text.pasteTextFile, icon: "file", run: () => handlers.paste(item.id, { copyAs: "textFile" }) });
+      if (!item.masked) add({ id: "typed", group: "paste", label: text.typeOut, note: text.typeOutHint, icon: "key", run: () => handlers.paste(item.id, { copyAs: "typed" }) });
     }
     if (item.kind === "image") {
       add({ id: "file", group: "paste", label: text.pasteFile, icon: "file", run: () => handlers.paste(item.id, { copyAs: "file" }) });

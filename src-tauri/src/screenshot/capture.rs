@@ -70,6 +70,12 @@ pub(super) fn close_overlay(_app: &AppHandle, window: WebviewWindow) {
     }
 }
 
+pub(super) fn take_foreground(window: &WebviewWindow) {
+    if let Ok(hwnd) = window.hwnd() {
+        let _ = win32::window::force_foreground(hwnd);
+    }
+}
+
 pub(super) fn prepare_pin(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         let _ = win32::dwm::disable_transitions(hwnd);

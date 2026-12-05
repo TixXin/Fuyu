@@ -112,7 +112,7 @@ export const CLIPBOARD_HISTORY_SHORTCUT_EVENT = "clipboard-history-shortcut";
 export const CLIPBOARD_SHORTCUT_STATUS_EVENT = "clipboard-history-shortcut-status";
 export const CLIPBOARD_ITEM_COPIED_EVENT = "clipboard-item-copied";
 
-export type ClipboardCopiedNotice = { item: ClipboardHistoryItem; seconds: number; origin?: "history" | "capture"; pasted?: boolean; pasteBlocked?: "accessibility" };
+export type ClipboardCopiedNotice = { item: ClipboardHistoryItem; seconds: number; origin?: "history" | "capture"; pasted?: boolean; pasteBlocked?: "accessibility" | "elevated" };
 
 export function getClipboardHistory() {
   return invoke<ClipboardHistorySnapshot>("get_clipboard_history");
@@ -131,7 +131,7 @@ export function setClipboardHistorySettings(settings: ClipboardHistorySettings) 
   return invoke<ClipboardHistorySnapshot>("set_clipboard_history_settings", { settings });
 }
 
-export type ClipboardCopyAs = "original" | "file" | "path" | "plain" | "text" | "textFile";
+export type ClipboardCopyAs = "original" | "file" | "path" | "plain" | "text" | "textFile" | "typed";
 
 export function copyClipboardItem(id: string, copyAs: ClipboardCopyAs = "original") {
   return copyAs === "original"

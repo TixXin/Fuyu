@@ -1,9 +1,50 @@
-import { arrowGeometry, blurRadius, mosaicBlock, normalizedRect, TEXT_LINE_HEIGHT, type Annotation } from "./annotations";
+import { arrowGeometry, blurRadius, magnifiedSource, mosaicBlock, normalizedRect, TEXT_LINE_HEIGHT, textOn, type Annotation } from "./annotations";
 import type { PixelRect } from "./selection";
 
 export { TEXT_LINE_HEIGHT };
 export const ANNOTATION_FONT = '"Microsoft YaHei UI", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 const HIGHLIGHTER_ALPHA = 0.38;
+const SOFT_FILL_ALPHA = 0.28;
+
+function fillShape(context: CanvasRenderingContext2D, fill: "soft" | "solid" | undefined, color: string, shape: () => void) {
+  if (!fill) return;
+  context.save();
+  context.fillStyle = color;
+  if (fill === "soft") context.globalAlpha = SOFT_FILL_ALPHA;
+  shape();
+  context.restore();
+}
+
+function drawMagnifier(context: CanvasRenderingContext2D, picture: CanvasImageSource | null, item: { color: string; width: number; from: { x: number; y: number }; to: { x: number; y: number } }) {
+  const frame = normalizedRect(item.from, item.to);
+  const source = magnifiedSource(frame);
+  const radius = Math.min(frame.width, frame.height, item.width * 4) / 2;
+  context.beginPath();
+  context.roundRect(frame.x, frame.y, frame.width, frame.height, radius);
+  if (picture && source.width >= 1 && source.height >= 1) {
+    context.save();
+    context.clip();
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(picture, source.x, source.y, source.width, source.height, frame.x, frame.y, frame.width, frame.height);
+    context.restore();
+  }
+  context.strokeStyle = item.color;
+  context.lineWidth = item.width;
+  context.stroke();
+}
+
+function drawTextBox(context: CanvasRenderingContext2D, item: { color: string; size: number; at: { x: number; y: number }; text: string }) {
+  const lines = item.text.split("\n");
+  const pad = item.size * 0.3;
+  const width = Math.max(...lines.map((line) => context.measureText(line).width));
+  const height = lines.length * item.size * TEXT_LINE_HEIGHT;
+  context.fillStyle = item.color;
+  context.beginPath();
+  context.roundRect(item.at.x - pad, item.at.y - pad, width + pad * 2, height + pad * 2, pad);
+  context.fill();
+  context.fillStyle = textOn(item.color);
+}
 export const SPOTLIGHT_DIM = "rgba(0, 0, 0, 0.55)";
 
 function strokePath(context: CanvasRenderingContext2D, points: readonly { x: number; y: number }[]) {
@@ -82,6 +123,7 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
   switch (item.kind) {
     case "rect": {
       const rect = normalizedRect(item.from, item.to);
+      fillShape(context, item.fill, item.color, () => context.fillRect(rect.x, rect.y, rect.width, rect.height));
       context.strokeStyle = item.color;
       context.lineWidth = item.width;
       context.strokeRect(rect.x, rect.y, rect.width, rect.height);
@@ -89,10 +131,11 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
     }
     case "ellipse": {
       const rect = normalizedRect(item.from, item.to);
-      context.strokeStyle = item.color;
-      context.lineWidth = item.width;
       context.beginPath();
       context.ellipse(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width / 2, rect.height / 2, 0, 0, Math.PI * 2);
+      fillShape(context, item.fill, item.color, () => context.fill());
+      context.strokeStyle = item.color;
+      context.lineWidth = item.width;
       context.stroke();
       break;
     }
@@ -120,6 +163,9 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
       break;
     case "spotlight":
       break;
+    case "magnify":
+      drawMagnifier(context, picture, item);
+      break;
     case "pen":
     case "highlighter":
       context.strokeStyle = item.color;
@@ -134,6 +180,7 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
       context.fillStyle = item.color;
       context.font = `600 ${item.size}px ${ANNOTATION_FONT}`;
       context.textBaseline = "top";
+      if (item.box) drawTextBox(context, item);
       item.text.split("\n").forEach((line, index) => context.fillText(line, item.at.x, item.at.y + index * item.size * TEXT_LINE_HEIGHT));
       break;
     case "number": {
@@ -141,7 +188,7 @@ function drawOne(context: CanvasRenderingContext2D, item: Annotation, picture: C
       context.beginPath();
       context.arc(item.at.x, item.at.y, item.size, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = item.color === "#FFFFFF" || item.color === "#FFCC00" ? "#000000" : "#FFFFFF";
+      context.fillStyle = textOn(item.color);
       context.font = `700 ${item.size * 1.1}px ${ANNOTATION_FONT}`;
       context.textAlign = "center";
       context.textBaseline = "middle";

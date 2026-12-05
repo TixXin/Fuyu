@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Positio
 use windows::Win32::Foundation::HWND;
 
 use super::open_trace::Trace;
-use super::popup_place::{is_terminal_process, place_by_pointer, popup_size, PasteOutcome, OPENED_EVENT, POINTER_GAP};
+use super::popup_place::{is_remote_process, is_terminal_process, place_by_pointer, popup_size, typed_text, Keys, PasteOutcome, OPENED_EVENT, POINTER_GAP, REMOTE_SETTLE_MS};
 pub(crate) use super::popup_place::WINDOW_LABEL;
 pub(super) use super::popup_place::PasteOptions;
 use super::{command_text, service, ClipboardHistoryItemKind, ClipboardHistorySettings, CopyAs, PopupPosition};
@@ -195,6 +195,15 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
     let item = snapshot.items.iter().find(|item| item.id == id);
     let is_image = item.is_some_and(|item| matches!(item.kind, ClipboardHistoryItemKind::Image | ClipboardHistoryItemKind::Files));
     let target = target_for_paste(settings.popup_pinned);
+    if options.copy_as == Some(CopyAs::Typed) {
+        let text = typed_text(item)?;
+        if !settings.popup_pinned {
+            hide(app)?;
+        }
+        let outcome = paste_into(target, true, options.enter, Keys::Type(text));
+        super::copy_notice::notify_paste(id, outcome);
+        return Ok(outcome == PasteOutcome::Sent);
+    }
     let into_terminal = target.is_some_and(|window| {
         win32::process::image_path(win32::process::window_process_id(window)).is_some_and(|path| is_terminal_process(&path))
     });
@@ -217,7 +226,7 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
     if !settings.popup_pinned {
         hide(app)?;
     }
-    let outcome = paste_into(target, settings.auto_paste, options.enter);
+    let outcome = paste_into(target, settings.auto_paste, options.enter, Keys::Paste);
     super::copy_notice::notify_paste(id, outcome);
     Ok(outcome == PasteOutcome::Sent)
 }
@@ -229,22 +238,32 @@ pub(super) fn paste_text(app: &AppHandle, text: &str, enter: bool) -> Result<(),
     if !settings.popup_pinned {
         hide(app)?;
     }
-    let _ = paste_into(target_for_paste(settings.popup_pinned), settings.auto_paste, enter);
+    let _ = paste_into(target_for_paste(settings.popup_pinned), settings.auto_paste, enter, Keys::Paste);
     Ok(())
 }
 
-fn paste_into(target: Option<HWND>, auto_paste: bool, enter: bool) -> PasteOutcome {
+fn paste_into(target: Option<HWND>, auto_paste: bool, enter: bool, keys: Keys) -> PasteOutcome {
     if !auto_paste {
         return PasteOutcome::Off;
     }
     let Some(target) = target else {
         return PasteOutcome::NoTarget;
     };
+    let process_id = win32::process::window_process_id(target);
+    if win32::process::is_elevated(process_id) == Some(true) && win32::process::is_elevated(std::process::id()) == Some(false) {
+        eprintln!("clipboard paste: the target window runs as administrator, so Windows would drop the keys; it was only copied");
+        return PasteOutcome::Elevated;
+    }
+    let remote = win32::process::image_path(process_id).is_some_and(|path| is_remote_process(&path));
+    let settle = if remote && keys == Keys::Paste { Duration::from_millis(REMOTE_SETTLE_MS) } else { FOCUS_SETTLE };
     let target = target.0 as isize;
     thread::spawn(move || {
         if win32::window::force_foreground(HWND(target as *mut core::ffi::c_void)) {
-            thread::sleep(FOCUS_SETTLE);
-            win32::input::send_paste_shortcut();
+            thread::sleep(settle);
+            match keys {
+                Keys::Paste => win32::input::send_paste_shortcut(),
+                Keys::Type(text) => win32::input::send_text(&text),
+            }
             if enter {
                 thread::sleep(FOCUS_SETTLE);
                 win32::input::send_enter();

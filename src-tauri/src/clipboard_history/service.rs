@@ -424,10 +424,12 @@ impl ClipboardHistoryService {
             .then(|| item.image.as_ref().map(|image| (item.id.clone(), image.original_path.clone())))
             .flatten();
         let id = item.id.clone();
+        let captured = super::host::captured_event(&item);
         state.items.insert(0, item);
         self.enforce_limit_locked(&mut state);
         self.persist_locked(&state)?;
         drop(state);
+        super::host::announce_captured(captured);
 
         self.emit_changed();
         super::copy_notice::notify_captured(&id);

@@ -1,4 +1,4 @@
-import { Circle, Droplets, Focus, Grid3x3, Hash, Highlighter, Minus, MoveUpRight, Pencil, Square, Type, type LucideIcon } from "lucide-react";
+import { Circle, Droplets, Focus, Grid3x3, Hash, Highlighter, Minus, MoveUpRight, Pencil, Square, Type, ZoomIn, type LucideIcon } from "lucide-react";
 import type { AnnotationTool } from "./annotations";
 
 export const TOOL_ICONS: Record<AnnotationTool, LucideIcon> = {
@@ -12,5 +12,6 @@ export const TOOL_ICONS: Record<AnnotationTool, LucideIcon> = {
   mosaic: Grid3x3,
   blur: Droplets,
   spotlight: Focus,
+  magnify: ZoomIn,
   number: Hash,
 };

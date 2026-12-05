@@ -8,6 +8,7 @@ import { useTranslation } from "../../i18n";
 import type { Annotations } from "./useAnnotations";
 import type { AnnotationSelect } from "./useAnnotationSelect";
 import { QrCodePanel } from "./QrCodePanel";
+import { AnnotationStyleExtras } from "./AnnotationStyleExtras";
 import { ScreenshotAskPanel } from "./ScreenshotAskPanel";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import "./ScreenshotToolbar.css";
@@ -88,7 +89,7 @@ export function ScreenshotToolbar({
   }, []);
   const left = Math.min(Math.max(EDGE, area.x + area.width - width), Math.max(EDGE, view.width - width - EDGE));
   const picked = select.selected;
-  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false };
+  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false, fill: false, box: false };
   const styling = picked !== null || parts.color || parts.level;
   const space = styling ? TWO_ROWS : ONE_ROW;
   const activeColor = picked ? picked.color : annotations.style.color;
@@ -194,6 +195,7 @@ export function ScreenshotToolbar({
                 onClick={() => (picked ? select.restyle({ color }) : annotations.setColor(color))}
               />
             ))}
+            <AnnotationStyleExtras annotations={annotations} select={select} parts={parts} activeColor={activeColor} prefix="screenshot-overlay" buttonClass="screenshot-overlay__button" iconSize={18} />
             {picked && (
               <>
                 {(parts.level || parts.color) && <span className="screenshot-overlay__separator" />}

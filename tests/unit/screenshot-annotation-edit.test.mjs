@@ -26,6 +26,11 @@ test("a hollow shape is picked on its outline, so a click inside still reaches w
   assert.equal(hitsAnnotation(ellipse, { x: 100, y: 25 }, 4), true);
   assert.equal(hitsAnnotation(ellipse, { x: 50, y: 25 }, 4), false);
   assert.equal(hitsAnnotation(ellipse, { x: 0, y: 0 }, 4), false, "the bounding-box corner is outside the ellipse");
+  assert.equal(hitsAnnotation({ ...rect, fill: "soft" }, { x: 60, y: 35 }, 4), true, "a filled rectangle is picked anywhere inside");
+  assert.equal(hitsAnnotation({ ...ellipse, fill: "solid" }, { x: 50, y: 25 }, 4), true, "so is a filled ellipse");
+  const lens = { kind: "magnify", color: "#FF3B30", width: 4, from: { x: 10, y: 10 }, to: { x: 110, y: 60 } };
+  assert.equal(hitsAnnotation(lens, { x: 60, y: 35 }, 4), true, "a magnifier is picked anywhere inside, like a mosaic");
+  assert.deepEqual(dragHandle(lens, "se", { x: 210, y: 110 }).to, { x: 210, y: 110 }, "and resized by its corners");
 });
 
 test("lines are picked near the stroke, filled things anywhere on them", () => {
@@ -70,6 +75,12 @@ test("restyling changes colour and thickness the same way drawing would have, a 
   assert.equal(restyleAnnotation(text, { level: 2 }, 1.5).size, 48);
   assert.equal(restyleAnnotation(badge, { level: 0 }, 1).size, 11);
   assert.equal(restyleAnnotation(mosaic, { color: "#0A84FF" }, 1), mosaic);
+  const filled = restyleAnnotation(rect, { fill: "solid" }, 1);
+  assert.equal(filled.fill, "solid");
+  assert.equal("fill" in restyleAnnotation(filled, { fill: "none" }, 1), false, "turning the fill off drops it instead of saving fill: none");
+  assert.equal(restyleAnnotation(pen, { fill: "solid" }, 1), pen, "only rectangles and ellipses take a fill");
+  assert.equal(restyleAnnotation(text, { box: true }, 1).box, true);
+  assert.equal(restyleAnnotation(rect, { box: true }, 1), rect);
   assert.equal(restyleAnnotation(rect, { color: "#FF3B30" }, 1), rect, "an unchanged style keeps the same object, so nothing goes into the history");
   assert.equal(annotationLevel(rect, 1), 1);
   assert.equal(annotationLevel(text, 1), 1);

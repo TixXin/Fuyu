@@ -54,6 +54,20 @@ export function pasteParamsOf(params) {
   return { text: params.text, enter: params.enter === true };
 }
 
+export function capturedOf(message) {
+  if (!isObject(message) || typeof message.id !== "string" || !["text", "image", "files"].includes(message.kind)) return null;
+  const count = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
+  return {
+    id: message.id,
+    kind: message.kind,
+    copiedAt: count(message.copiedAt),
+    bytes: count(message.bytes),
+    files: count(message.files),
+    masked: message.masked === true,
+    ...(typeof message.source === "string" && message.source !== "" ? { source: message.source } : {}),
+  };
+}
+
 function serviceText(item) {
   return {
     id: String(item.id),
@@ -111,7 +125,7 @@ export function apply(ctx) {
     inner.searchSources.register(clipboardSearchSource(history));
   });
 
-  ctx.services.provide(clipboardV1, {
+  const clipboardProvider = ctx.services.provide(clipboardV1, {
     history: async (params) => history(limitOf(params)),
     copyText: async (params) => {
       const { text } = copyParamsOf(params);
@@ -127,5 +141,9 @@ export function apply(ctx) {
       });
       return { ok: true };
     },
+  });
+  ctx.rust.on("clipboard.captured", (message) => {
+    const event = capturedOf(message);
+    if (event) clipboardProvider.emit("captured", event);
   });
 }

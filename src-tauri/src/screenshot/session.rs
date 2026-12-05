@@ -407,6 +407,9 @@ fn focus_overlay(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn focus_overlay(window: &WebviewWindow) {
     let _ = window.set_focus();
+    super::capture::take_foreground(window);
+    let webview: &tauri::Webview = window.as_ref();
+    let _ = webview.set_focus();
 }
 
 pub(crate) fn origin(label: &str) -> Option<(i32, i32)> {

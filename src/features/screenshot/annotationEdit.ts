@@ -1,4 +1,4 @@
-import { HIGHLIGHTER_FACTOR, STROKE_LEVELS, annotationBounds, badgeRadius, lineWidth, normalizedRect, textSize, toolStyles, type Annotation, type StrokeLevel } from "./annotations.ts";
+import { HIGHLIGHTER_FACTOR, STROKE_LEVELS, type Fill, annotationBounds, badgeRadius, lineWidth, normalizedRect, textSize, toolStyles, type Annotation, type StrokeLevel } from "./annotations.ts";
 import type { PixelRect, Point } from "./selection";
 
 export type AnnotationHandle = "start" | "end" | "nw" | "ne" | "sw" | "se";
@@ -30,7 +30,7 @@ export function hitsAnnotation(item: Annotation, point: Point, slack: number): b
       const rect = normalizedRect(item.from, item.to);
       const reach = slack + (item.kind === "rect" ? item.width / 2 : 2);
       const hollow = rect.width > reach * 2 && rect.height > reach * 2 && inside({ x: rect.x + reach, y: rect.y + reach, width: rect.width - reach * 2, height: rect.height - reach * 2 }, point);
-      return inside(rect, point, reach) && !hollow;
+      return inside(rect, point, reach) && (!hollow || (item.kind === "rect" && item.fill !== undefined));
     }
     case "ellipse": {
       const rect = normalizedRect(item.from, item.to);
@@ -39,10 +39,11 @@ export function hitsAnnotation(item: Annotation, point: Point, slack: number): b
       const reach = slack + item.width / 2;
       if (rx < reach || ry < reach) return inside(rect, point, reach);
       const distance = Math.hypot((point.x - rect.x - rx) / rx, (point.y - rect.y - ry) / ry);
-      return Math.abs(distance - 1) * Math.min(rx, ry) <= reach;
+      return Math.abs(distance - 1) * Math.min(rx, ry) <= reach || (item.fill !== undefined && distance < 1);
     }
     case "mosaic":
     case "blur":
+    case "magnify":
       return inside(normalizedRect(item.from, item.to), point, slack);
     case "line":
       return nearLine([item.from, item.to], point, slack + item.width / 2);
@@ -73,7 +74,8 @@ export function annotationHandles(item: Annotation): { handle: AnnotationHandle;
     case "ellipse":
     case "mosaic":
     case "blur":
-    case "spotlight": {
+    case "spotlight":
+    case "magnify": {
       const rect = normalizedRect(item.from, item.to);
       const right = rect.x + rect.width;
       const bottom = rect.y + rect.height;
@@ -111,7 +113,7 @@ export function moveAnnotation(item: Annotation, dx: number, dy: number): Annota
 
 export function dragHandle(item: Annotation, handle: AnnotationHandle, point: Point): Annotation {
   if (item.kind === "arrow" || item.kind === "line") return handle === "start" ? { ...item, from: point } : handle === "end" ? { ...item, to: point } : item;
-  if (item.kind !== "rect" && item.kind !== "ellipse" && item.kind !== "mosaic" && item.kind !== "blur" && item.kind !== "spotlight") return item;
+  if (item.kind !== "rect" && item.kind !== "ellipse" && item.kind !== "mosaic" && item.kind !== "blur" && item.kind !== "spotlight" && item.kind !== "magnify") return item;
   if (handle === "start" || handle === "end") return item;
   const rect = normalizedRect(item.from, item.to);
   const opposite = { x: handle.includes("w") ? rect.x + rect.width : rect.x, y: handle.includes("n") ? rect.y + rect.height : rect.y };
@@ -122,7 +124,21 @@ function canRecolor(item: Annotation): boolean {
   return toolStyles(item.kind).color;
 }
 
-export function restyleAnnotation(item: Annotation, change: { color?: string; level?: StrokeLevel }, scale: number): Annotation {
+export type StyleChange = { color?: string; level?: StrokeLevel; fill?: Fill; box?: boolean };
+
+function reshape(item: Annotation, change: StyleChange): Annotation {
+  if (change.fill !== undefined && (item.kind === "rect" || item.kind === "ellipse") && (item.fill ?? "none") !== change.fill) {
+    if (change.fill !== "none") return { ...item, fill: change.fill };
+    const plain = { ...item };
+    delete plain.fill;
+    return plain;
+  }
+  if (change.box !== undefined && item.kind === "text" && !!item.box !== change.box) return { ...item, box: change.box };
+  return item;
+}
+
+export function restyleAnnotation(original: Annotation, change: StyleChange, scale: number): Annotation {
+  const item = reshape(original, change);
   const color = change.color !== undefined && canRecolor(item) ? change.color : item.color;
   const level = change.level;
   if (level === undefined) return color === item.color ? item : { ...item, color };

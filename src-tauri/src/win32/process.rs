@@ -3,12 +3,13 @@ use windows::{
     core::PWSTR,
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND},
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
         System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
             TH32CS_SNAPPROCESS,
         },
         System::Threading::{
-            OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+            OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
             PROCESS_QUERY_LIMITED_INFORMATION,
         },
         UI::WindowsAndMessaging::GetWindowThreadProcessId,
@@ -35,6 +36,27 @@ pub(crate) fn window_process_id(window: HWND) -> u32 {
     let mut process_id = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process_id)) };
     process_id
+}
+
+#[allow(dead_code)]
+pub(crate) fn is_elevated(process_id: u32) -> Option<bool> {
+    let process = open_for_limited_query(process_id)?;
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.ok()?;
+    let token = ProcessHandle(token);
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut written = 0u32;
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut written,
+        )
+    }
+    .ok()?;
+    Some(elevation.TokenIsElevated != 0)
 }
 
 pub(crate) fn image_path(process_id: u32) -> Option<String> {

@@ -10,7 +10,10 @@ const ICONS: readonly ClipboardActionIcon[] = ["paste", "plain", "enter", "edit"
 const NONE: readonly ClipboardActionEntry[] = [];
 
 export function wireItemOf(item: ClipboardHistoryItem | undefined): ClipboardActionWireItem | null {
-  if (!item || item.kind !== "text" || item.masked || typeof item.text !== "string") return null;
+  if (!item || item.masked) return null;
+  if (item.kind === "image") return item.image ? { id: item.id, kind: "image", preview: item.preview, path: item.image.originalPath } : null;
+  if (item.kind === "files") return item.files?.length ? { id: item.id, kind: "files", preview: item.preview, files: item.files } : null;
+  if (typeof item.text !== "string") return null;
   return { id: item.id, kind: "text", text: item.text, preview: item.preview, ...(item.truncated ? { truncated: true } : {}) };
 }
 
