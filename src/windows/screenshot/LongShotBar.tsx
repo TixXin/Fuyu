@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Check, Download, Pause, Play, SquareBottomDashedScissors, X } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, Check, Download, Pause, Play, SquareBottomDashedScissors, X } from "lucide-react";
 import { reportLongBar } from "../../features/screenshot/api";
 import { longBarPlace, type PixelRect, type Size } from "../../features/screenshot/selection";
 import { useTranslation } from "../../i18n";
@@ -46,7 +46,7 @@ export function LongShotBar({ area, view, long }: { area: PixelRect; view: Size;
       <div className="long-shot-bar__head">
         <SquareBottomDashedScissors size={15} aria-hidden="true" />
         <strong>{t.title}</strong>
-        <span className="long-shot-bar__height">{t.height(height)}</span>
+        <span className="long-shot-bar__height">{long.horizontal ? t.width(height) : t.height(height)}</span>
       </div>
       <div className="long-shot-bar__film" aria-hidden="true">
         {long.preview ? <img src={long.preview} alt="" draggable={false} /> : <span className="long-shot-bar__film-empty" />}
@@ -55,11 +55,16 @@ export function LongShotBar({ area, view, long }: { area: PixelRect; view: Size;
       <div className="long-shot-bar__meter" aria-hidden="true">
         <span style={{ transform: `scaleX(${filled})` }} />
       </div>
-      <p className="long-shot-bar__state" role="status">{t.states[state]}</p>
+      <p className="long-shot-bar__state" role="status">{long.horizontal && state === "scrolling" ? t.scrollingSideways : t.states[state]}</p>
       <div className="long-shot-bar__actions">
         <button type="button" className="long-shot-bar__button" aria-label={toggle} title={toggle} onClick={long.togglePause}>
           {long.paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
         </button>
+        {long.canTurn && (
+          <button type="button" className={`long-shot-bar__button${long.horizontal ? " long-shot-bar__button--on" : ""}`} aria-label={long.horizontal ? t.vertical : t.horizontal} aria-pressed={long.horizontal} title={long.horizontal ? t.vertical : t.horizontal} onClick={long.turn}>
+            {long.horizontal ? <ArrowLeftRight size={16} aria-hidden="true" /> : <ArrowDownUp size={16} aria-hidden="true" />}
+          </button>
+        )}
         <button type="button" className="long-shot-bar__button" aria-label={t.cancel} title={t.cancel} onClick={() => long.end("cancel")}>
           <X size={16} aria-hidden="true" />
         </button>

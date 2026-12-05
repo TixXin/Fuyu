@@ -27,6 +27,10 @@ export type ScreenshotText = {
   long: {
     title: string;
     height: (px: number) => string;
+    width: (px: number) => string;
+    horizontal: string;
+    vertical: string;
+    scrollingSideways: string;
     frames: (count: number) => string;
     size: (width: number, height: number) => string;
     states: Record<"ready" | "scrolling" | "paused" | "end" | "fast" | "full", string>;
@@ -224,6 +228,10 @@ export const zhCN: ScreenshotText = {
   long: {
     title: "长截图",
     height: (px) => `高 ${px.toLocaleString()} px`,
+    width: (px) => `宽 ${px.toLocaleString()} px`,
+    horizontal: "改成横向拼接（H），开始前可以切换",
+    vertical: "改回竖向拼接（H）",
+    scrollingSideways: "正在往右滚动拼接……",
     frames: (count) => `${count} 屏`,
     size: (width, height) => `${width} × ${height.toLocaleString()}`,
     states: {
@@ -241,7 +249,7 @@ export const zhCN: ScreenshotText = {
     save: "保存（Ctrl+S）",
     saveMac: "保存（⌘S）",
     done: "完成并复制（Enter）",
-    keys: "空格 开始 / 暂停 · Enter 完成 · Esc 取消",
+    keys: "空格 开始 / 暂停 · H 横向 / 竖向 · Enter 完成 · Esc 取消",
   },
   redact: "自动打码（邮箱、手机号、IP、密钥）",
   redacting: "正在找要打码的内容…",
@@ -444,6 +452,10 @@ export const en: ScreenshotText = {
   long: {
     title: "Long screenshot",
     height: (px) => `${px.toLocaleString()} px tall`,
+    width: (px) => `${px.toLocaleString()} px wide`,
+    horizontal: "Stitch sideways instead (H); switch before it starts",
+    vertical: "Back to stitching downwards (H)",
+    scrollingSideways: "Scrolling right and stitching…",
     frames: (count) => (count === 1 ? "1 screen" : `${count} screens`),
     size: (width, height) => `${width} × ${height.toLocaleString()}`,
     states: {
@@ -461,7 +473,7 @@ export const en: ScreenshotText = {
     save: "Save (Ctrl+S)",
     saveMac: "Save (⌘S)",
     done: "Done, copy it (Enter)",
-    keys: "Space start / pause · Enter done · Esc cancel",
+    keys: "Space start / pause · H sideways / down · Enter done · Esc cancel",
   },
   redact: "Auto-redact emails, phone numbers, IPs and keys",
   redacting: "Looking for things to redact…",

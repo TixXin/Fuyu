@@ -528,3 +528,23 @@ fn a_file_name_template_fills_in_the_time_app_and_title_and_stays_a_safe_name() 
     assert_eq!(stem(Some("con"), at, None), "con_", "Windows device names get a suffix");
     assert_eq!(stem(Some(&"截".repeat(200)), at, None).chars().count(), 120);
 }
+
+#[test]
+fn a_sideways_page_stitches_by_turning_each_frame_and_turning_the_result_back() {
+    use super::stitch::{transpose, Step, Stitcher};
+    let pixel = |n: u8| [n, n, n, 255];
+    let wide: Vec<u8> = (1..=6).flat_map(pixel).collect();
+    let tall = transpose(3, 2, &wide);
+    assert_eq!(tall, [1, 4, 2, 5, 3, 6].into_iter().flat_map(pixel).collect::<Vec<u8>>(), "a 3 × 2 picture turns into 2 × 3, column by column");
+    assert_eq!(transpose(2, 3, &tall), wide);
+    let (thickness, length) = (90, 200);
+    let sideways = |scroll: u32| transpose(thickness, length, &view(thickness, 0, length, 0, scroll));
+    let mut stitcher = Stitcher::new(thickness, length, transpose(length, thickness, &sideways(0)));
+    for scroll in [60, 120] {
+        assert_eq!(stitcher.push(transpose(length, thickness, &sideways(scroll))), Step::Added(60));
+    }
+    let (w, h, rgba) = stitcher.finish();
+    let picture = transpose(w, h, &rgba);
+    assert_eq!((h, w), (length + 120, thickness), "turned back, the page is as wide as it scrolled and as tall as the selection");
+    assert!(picture == transpose(thickness, length + 120, &view(thickness, 0, length + 120, 0, 0)), "and it matches the page column by column");
+}

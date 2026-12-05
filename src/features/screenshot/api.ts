@@ -121,7 +121,7 @@ export const SCREENSHOT_LONG_EVENT = "screenshot-long";
 export const SCREENSHOT_LONG_PROGRESS_EVENT = "screenshot-long-progress";
 
 export type LongState = "ready" | "scrolling" | "paused" | "end" | "fast" | "full";
-export type LongProgress = { state: LongState; height: number; frames: number; preview: string | null };
+export type LongProgress = { state: LongState; height: number; frames: number; preview: string | null; horizontal?: boolean };
 export type LongEnding = "copy" | "save" | "cancel";
 
 export function listenLongStarted(handler: EventCallback<string>) {
@@ -134,6 +134,10 @@ export function listenLongProgress(handler: EventCallback<LongProgress>) {
 
 export function reportLongBar(rect: PixelRect) {
   return invoke<void>("screenshot_long_bar", { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+}
+
+export function turnLongShot(horizontal?: boolean) {
+  return invoke<boolean | null>("screenshot_long_direction", { horizontal: horizontal ?? null });
 }
 
 export function pauseLongShot(paused?: boolean) {

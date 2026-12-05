@@ -185,7 +185,7 @@ export function ScreenshotOverlay() {
       ) : long.mine && area ? (
         <div className="screenshot-overlay__selection screenshot-overlay__selection--long" style={{ left: area.x, top: area.y, width: area.width, height: area.height }}>
           <span className={`screenshot-overlay__size${area.y < 28 ? " screenshot-overlay__size--inside" : ""}`}>
-            {t.long.size(selection?.width ?? 0, long.progress?.height ?? selection?.height ?? 0)}
+            {long.horizontal ? t.long.size(long.progress?.height ?? selection?.width ?? 0, selection?.height ?? 0) : t.long.size(selection?.width ?? 0, long.progress?.height ?? selection?.height ?? 0)}
           </span>
         </div>
       ) : area ? (

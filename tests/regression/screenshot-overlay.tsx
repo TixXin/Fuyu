@@ -296,10 +296,18 @@ async function runChecks() {
     await wait(30);
     const ready = document.querySelector<HTMLElement>(".long-shot-bar");
     check(ready?.classList.contains("long-shot-bar--ready") && ready.querySelector('button[aria-label="开始自动滚动（空格）"]') && !calls.some((call) => call.command === "screenshot_long_pause"), "The long screenshot waits for Space or ▶ instead of scrolling by itself");
+    const turnButton = ready!.querySelector<HTMLButtonElement>('button[aria-label^="改成横向拼接"]');
+    check(turnButton, "Before it starts, the bar offers to stitch sideways");
+    await act(async () => { turnButton!.click(); });
+    check(calls.some((call) => call.command === "screenshot_long_direction"), "…which asks the native side to turn");
+    await act(async () => { await emit("screenshot-long-progress", { state: "ready", height: 300, frames: 1, preview: null, horizontal: true }); });
+    await wait(30);
+    check(ready!.querySelector(".long-shot-bar__height")?.textContent === "宽 300 px" && ready!.querySelector('button[aria-pressed="true"][aria-label^="改回竖向拼接"]'), "Turned sideways, it counts the width and the same button turns it back");
     await act(async () => { await emit("screenshot-long-progress", { state: "scrolling", height: 1240, frames: 3, preview: null }); });
     await wait(30);
     const longBar = document.querySelector<HTMLElement>(".long-shot-bar");
     check(longBar && overlay().classList.contains("screenshot-overlay--long") && document.querySelector(".screenshot-overlay__selection--long"), "Once it starts, the frame stays on screen with its own control bar");
+    check(!longBar!.querySelector('button[aria-label^="改成横向拼接"], button[aria-label^="改回竖向拼接"]'), "Once screens are stitched the direction stays as it is");
     check(!document.querySelector(".screenshot-overlay__toolbar") && !document.querySelector(".screenshot-overlay__handle"), "…in place of the toolbar and the handles");
     check(getComputedStyle(document.querySelector(".screenshot-overlay__picture")!).visibility === "hidden", "…and the frozen picture steps aside so the live page shows through");
     check(longBar!.textContent?.includes("1,240") && longBar!.textContent?.includes("3 屏"), "The bar shows the height so far and how many screens");
