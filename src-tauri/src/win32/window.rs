@@ -2,7 +2,10 @@ use windows::{
     core::BOOL,
     Win32::{
         Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
-        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        Graphics::{
+            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+            Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        },
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::IsWindowEnabled,
@@ -77,6 +80,19 @@ pub(crate) fn process_id(window: HWND) -> u32 {
     process_id
 }
 
+pub(crate) fn is_cloaked(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let read = unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    read.is_ok() && cloaked != 0
+}
+
 pub(crate) fn covers_its_monitor(window: HWND) -> bool {
     let Some(rect) = window_rect(window) else {
         return false;
@@ -105,7 +121,7 @@ pub(crate) fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
             || has_owner(window)
             || process_id(window) == skip_process
             || is_overlay_or_desktop(window)
-            || super::dwm::is_cloaked(window)
+            || is_cloaked(window)
         {
             return;
         }
