@@ -49,6 +49,8 @@ export type ClipboardText = {
     dayGroups: Record<"today" | "yesterday" | "earlier", string>;
     screenshotSource: string;
     dragOut: string;
+    storageRecovered: (file: string, restored: number) => string;
+    storageDismiss: string;
     actions: actions.ClipboardActionsText;
     queue: queue.ClipboardQueueText;
     preview: {
@@ -136,6 +138,9 @@ export const zhCN: ClipboardText = {
     dayGroups: { today: "今天", yesterday: "昨天", earlier: "更早" },
     screenshotSource: "截图",
     dragOut: "拖出去就是文件",
+    storageRecovered: (file, restored) =>
+      restored > 0 ? `历史数据库打不开，已改名保留为 ${file}；从旧备份恢复了 ${restored} 条` : `历史数据库打不开，已改名保留为 ${file}；没有旧备份可恢复，历史从空开始`,
+    storageDismiss: "知道了",
     actions: actions.zhCN,
     queue: queue.zhCN,
     preview: {
@@ -223,6 +228,11 @@ export const en: ClipboardText = {
     dayGroups: { today: "Today", yesterday: "Yesterday", earlier: "Earlier" },
     screenshotSource: "Screenshot",
     dragOut: "Drag out as a file",
+    storageRecovered: (file, restored) =>
+      restored > 0
+        ? `The history database could not be opened. It was kept as ${file}, and ${restored} ${restored === 1 ? "entry was" : "entries were"} restored from the older backup.`
+        : `The history database could not be opened. It was kept as ${file}; there was no older backup, so the history starts empty.`,
+    storageDismiss: "Got it",
     actions: actions.en,
     queue: queue.en,
     preview: {

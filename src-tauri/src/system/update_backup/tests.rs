@@ -119,3 +119,40 @@ fn broken_plugin_files_newer_than_the_backup_are_reported() {
     assert_eq!(list["brokenFiles"][0], "plugins.broken-1.json");
     let _ = fs::remove_dir_all(&home);
 }
+
+fn restore_latest(home: &Path) {
+    let id = "pre-update-0.3.9-20261115-100000";
+    store::prepare_restore(home, id).unwrap();
+    assert_eq!(store::apply_pending(home).unwrap().as_deref(), Some(id));
+}
+
+#[test]
+fn restoring_the_clipboard_database_drops_the_newer_write_ahead_log() {
+    let home = temp_home("clipboard-db");
+    fs::write(home.join("clipboard-history.db"), "db at backup time").unwrap();
+    store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+    fs::write(home.join("clipboard-history.db"), "db later").unwrap();
+    fs::write(home.join("clipboard-history.db-wal"), "later pages").unwrap();
+    fs::write(home.join("clipboard-history.db-shm"), "index").unwrap();
+    restore_latest(&home);
+    assert_eq!(fs::read_to_string(home.join("clipboard-history.db")).unwrap(), "db at backup time");
+    assert!(!home.join("clipboard-history.db-wal").exists());
+    assert!(!home.join("clipboard-history.db-shm").exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn restoring_a_json_only_backup_sets_the_newer_database_aside() {
+    let home = temp_home("clipboard-json");
+    fs::write(home.join("clipboard-history.json"), "{\"old\":true}").unwrap();
+    store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+    fs::write(home.join("clipboard-history.db"), "db").unwrap();
+    fs::write(home.join("clipboard-history.db-wal"), "wal").unwrap();
+    restore_latest(&home);
+    assert_eq!(fs::read_to_string(home.join("clipboard-history.json")).unwrap(), "{\"old\":true}");
+    assert!(!home.join("clipboard-history.db").exists());
+    assert!(!home.join("clipboard-history.db-wal").exists());
+    let aside: Vec<String> = fs::read_dir(&home).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.contains(".before-restore-")).collect();
+    assert_eq!(aside.len(), 2, "{aside:?}");
+    let _ = fs::remove_dir_all(&home);
+}

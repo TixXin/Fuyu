@@ -63,6 +63,7 @@ const MANAGED_HOME_PREFIXES: &[&str] = &[
     "todos-migration-backup",
     "todos.before-reimport-",
     "plugins.broken-",
+    "clipboard-history.db",
     "sync-device.damaged-",
     "agent-",
     "fuyu-agent-",

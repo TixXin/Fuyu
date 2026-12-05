@@ -1,6 +1,6 @@
-import { CornerDownLeft, Pause } from "lucide-react";
+import { CornerDownLeft, Pause, TriangleAlert } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import type { ClipboardCaptureStatus } from "./api";
+import { dismissClipboardStorageNotice, type ClipboardCaptureStatus, type ClipboardStorageNotice } from "./api";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut";
 import { openPasteboardSettings } from "../../lib/system-permissions/api";
 import { usePasteboardAccess } from "./usePasteboardAccess";
@@ -41,6 +41,29 @@ export function ClipboardReadDeniedBar() {
       <span>{text.readDenied}</span>
       <button type="button" tabIndex={-1} onClick={open}>{text.openPasteboardSettings}</button>
     </div>
+  );
+}
+
+function ClipboardStorageBar({ notice }: { notice?: ClipboardStorageNotice }) {
+  const text = useTranslation().clipboard.popup;
+  if (!notice) return null;
+  const dismiss = () => void dismissClipboardStorageNotice().catch((error: unknown) => console.error("Failed to dismiss the clipboard storage notice", error));
+  return (
+    <div className="clipboard-popup__pausebar" role="alert">
+      <TriangleAlert size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span>{text.storageRecovered(notice.brokenFile, notice.restored)}</span>
+      <button type="button" tabIndex={-1} onClick={dismiss}>{text.storageDismiss}</button>
+    </div>
+  );
+}
+
+export function ClipboardStatusBars({ capture, now, onResume, storage }: { capture?: ClipboardCaptureStatus; now: number; onResume: () => void; storage?: ClipboardStorageNotice }) {
+  return (
+    <>
+      <ClipboardStorageBar notice={storage} />
+      <ClipboardPauseBar capture={capture} now={now} onResume={onResume} />
+      <ClipboardReadDeniedBar />
+    </>
   );
 }
 

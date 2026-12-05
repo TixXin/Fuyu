@@ -43,6 +43,7 @@ pub(crate) mod shortcut;
 #[cfg(target_os = "macos")]
 pub(crate) mod shortcut_macos;
 mod snippets;
+pub(crate) mod storage;
 mod store;
 mod note_tags;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
@@ -78,6 +79,7 @@ pub(crate) use edit::text_hash as text_clipboard_hash;
 pub(crate) use note_tags::{normalized_tags, split_note_tags};
 use note_tags::normalized_app_names;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
+pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup;
 
 pub(crate) const PLUGIN_ID: &str = "clipboard";
 
@@ -130,6 +132,8 @@ pub struct ClipboardHistorySnapshot {
     snippets: Vec<snippets::ClipboardSnippet>,
     #[serde(default)]
     capture: capture_pause::CaptureStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    storage_notice: Option<store::StorageNotice>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -194,6 +198,8 @@ pub struct ClipboardHistorySettings {
     preview: preview_size::PreviewSettings,
     #[serde(flatten, default)]
     windows: background::WindowSettings,
+    #[serde(default)]
+    storage: store::HistoryStorage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -298,6 +304,7 @@ impl Default for ClipboardHistorySettings {
             privacy: privacy::PrivacySettings::default(),
             preview: preview_size::PreviewSettings::default(),
             windows: background::WindowSettings::default(),
+            storage: store::HistoryStorage::default(),
         }
     }
 }
@@ -433,6 +440,7 @@ struct ClipboardHistoryState {
     favorite_tombstones: Vec<crate::sync::Tombstone>,
     last_capture_hash: Option<String>,
     recently_deleted: deletion::Removed,
+    storage_notice: Option<store::StorageNotice>,
 }
 
 struct ClipboardHistoryService {
@@ -737,6 +745,7 @@ macro_rules! tauri_commands {
             crate::clipboard_history::pins::set_clipboard_pin_order,
             crate::clipboard_history::expand::set_clipboard_popup_expanded,
             crate::clipboard_history::clear_clipboard_history,
+            crate::clipboard_history::storage::dismiss_clipboard_storage_notice,
             crate::clipboard_history::preview_window::show_clipboard_preview,
             crate::clipboard_history::preview_window::hide_clipboard_preview,
             crate::clipboard_history::preview_window::set_clipboard_preview_size,

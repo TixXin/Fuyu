@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
-import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSequenceStep, type ClipboardSnippet } from "./api";
+import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSequenceStep, type ClipboardSnippet, type ClipboardStorageNotice } from "./api";
 import { ClipboardActionPanel, type PanelPage } from "./ClipboardActionPanel";
 import { ClipboardEditor } from "./ClipboardEditor";
-import { ClipboardPauseBar, ClipboardPopupFooter, ClipboardReadDeniedBar, pausedNow } from "./ClipboardPopupFooter";
+import { ClipboardPopupFooter, ClipboardStatusBars, pausedNow } from "./ClipboardPopupFooter";
 import { ClipboardQueuePanel } from "./ClipboardQueuePanel";
 import { ClipboardPopupPreview } from "./ClipboardPopupPreview";
 import { ClipboardPopupList } from "./ClipboardPopupList";
@@ -31,13 +31,14 @@ const CLOCK_MS = 30_000;
 
 type Mode = "list" | "panel" | "look" | "edit";
 
-export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = false, capture, linkPreview = false, pinFavorites = false, aiPrompts, onPaste, onPasteSnippet, onPasteSequence, onClose, onToggleFavorite, onPeek }: {
+export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = false, capture, storageNotice, linkPreview = false, pinFavorites = false, aiPrompts, onPaste, onPasteSnippet, onPasteSequence, onClose, onToggleFavorite, onPeek }: {
   items: readonly ClipboardHistoryItem[];
   snippets: readonly ClipboardSnippet[];
   openCount: number;
   wide: boolean;
   ownsWindow?: boolean;
   capture?: ClipboardCaptureStatus;
+  storageNotice?: ClipboardStorageNotice;
   linkPreview?: boolean;
   pinFavorites?: boolean;
   aiPrompts?: readonly ClipboardAiPrompt[];
@@ -307,8 +308,7 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
           <kbd className="clipboard-popup__tab-key" aria-hidden="true">Tab</kbd>
         </div>
       </div>
-      <ClipboardPauseBar capture={capture} now={now} onResume={handlers.resume} />
-      <ClipboardReadDeniedBar />
+      <ClipboardStatusBars capture={capture} now={now} onResume={handlers.resume} storage={storageNotice} />
       <div className="clipboard-popup__body">
         {count === 0 ? (
           <div className="clipboard-popup__empty" role="status">

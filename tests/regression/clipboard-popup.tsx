@@ -12,6 +12,7 @@ import { checkQueue } from "./clipboard-popup-queue";
 import { checkManager, renderManageFrames } from "./clipboard-popup-manage";
 import { checkPins, renderPinFrame } from "./clipboard-popup-pins";
 import { checkVirtual, renderVirtualFrame } from "./clipboard-popup-virtual";
+import { checkStorageNotice, renderStorageFrame } from "./clipboard-popup-storage";
 
 const automated = new URLSearchParams(location.search).has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });
@@ -95,6 +96,7 @@ for (const frame of FRAMES) {
 await renderManageFrames(host, ITEMS, calls, automated);
 await renderPinFrame(host, ITEMS, calls, automated);
 await renderVirtualFrame(host, calls, automated);
+await renderStorageFrame(host, ITEMS.slice(0, 3), automated);
 
 const messages: string[] = [];
 function check(condition: unknown, label: string) {
@@ -238,6 +240,7 @@ async function runChecks() {
 
     await checkPins(check, calls);
     await checkVirtual(check, calls);
+    await checkStorageNotice(check, calls);
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

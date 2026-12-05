@@ -17,6 +17,8 @@ const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
 const FILES_DIR: &str = "files";
 pub(crate) const PENDING: &str = "restore-pending.json";
+const CLIPBOARD_DB: &str = "clipboard-history.db";
+const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
@@ -28,6 +30,7 @@ pub(crate) const FILES: &[&str] = &[
     "dev-plugins.json",
     "file-shelf.json",
     "clipboard-history.json",
+    "clipboard-history.db",
     "clipboard-links.json",
     "settings-window.json",
     "tray-icon.json",
@@ -379,6 +382,22 @@ pub(crate) fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, 
     Ok(keys)
 }
 
+fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
+    let restores = |name: &str| manifest.files.iter().any(|entry| entry.path == name);
+    if restores(CLIPBOARD_DB) {
+        for side in ["-wal", "-shm"] {
+            let _ = fs::remove_file(home.join(format!("{CLIPBOARD_DB}{side}")));
+        }
+    } else if restores(CLIPBOARD_JSON) && home.join(CLIPBOARD_DB).exists() {
+        for side in ["", "-wal", "-shm"] {
+            let from = home.join(format!("{CLIPBOARD_DB}{side}"));
+            if from.exists() {
+                let _ = fs::rename(&from, home.join(format!("{CLIPBOARD_DB}{side}.before-restore-{now}")));
+            }
+        }
+    }
+}
+
 pub(crate) fn apply_pending(home: &Path) -> Result<Option<String>, String> {
     let root = home.join(BACKUP_DIR);
     let Some(id) = pending(&root) else {
@@ -389,6 +408,7 @@ pub(crate) fn apply_pending(home: &Path) -> Result<Option<String>, String> {
     let dir = root.join(&id);
     let manifest = read_manifest(&dir).ok_or_else(|| format!("backup {id} is missing"))?;
     verify(&dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
+    settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
         let bytes = fs::read(dir.join(FILES_DIR).join(&relative)).map_err(|error| format!("{}: {error}", entry.path))?;
