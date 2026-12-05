@@ -399,6 +399,11 @@ pub fn screenshot_long_bar(window: WebviewWindow, x: f64, y: f64, width: f64, he
 }
 
 #[tauri::command]
+pub fn screenshot_long_direction(horizontal: Option<bool>) -> Option<bool> {
+    long::set_horizontal(horizontal)
+}
+
+#[tauri::command]
 pub fn screenshot_long_pause(paused: Option<bool>) -> Option<bool> {
     long::set_paused(paused)
 }
@@ -665,6 +670,7 @@ macro_rules! tauri_commands {
             crate::screenshot::qr::screenshot_read_qr,
             crate::screenshot::screenshot_long_bar,
             crate::screenshot::screenshot_long_pause,
+            crate::screenshot::screenshot_long_direction,
             crate::screenshot::screenshot_long_end,
             crate::screenshot::screenshot_history,
             crate::screenshot::screenshot_history_copy,

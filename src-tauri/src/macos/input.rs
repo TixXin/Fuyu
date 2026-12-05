@@ -96,6 +96,15 @@ pub(crate) fn send_wheel(delta: i32) -> bool {
     true
 }
 
+pub(crate) fn send_hwheel(delta: i32) -> bool {
+    let lines = delta * LINES_PER_NOTCH / WHEEL_NOTCH;
+    let Some(event) = CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 2, 0, lines, 0) else {
+        return false;
+    };
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    true
+}
+
 pub(crate) fn can_post_keys() -> bool {
     CGPreflightPostEventAccess()
 }

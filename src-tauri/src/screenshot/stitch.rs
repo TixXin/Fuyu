@@ -84,6 +84,19 @@ fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u3
     best.map(|(_, shift)| shift)
 }
 
+pub(crate) fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    let (width, height) = (width as usize, height as usize);
+    let mut out = vec![0; rgba.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let from = (y * width + x) * 4;
+            let to = (x * height + y) * 4;
+            out[to..to + 4].copy_from_slice(&rgba[from..from + 4]);
+        }
+    }
+    out
+}
+
 impl Stitcher {
     pub(crate) fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
         Self { width, height, fixed: None, rows: rows(&first, width, height), body: Vec::new(), last: first }

@@ -3,7 +3,7 @@ use std::{mem::size_of, thread, time::Duration};
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
         VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
     },
     WindowsAndMessaging::SetCursorPos,
@@ -114,10 +114,18 @@ pub(crate) fn move_cursor(x: i32, y: i32) -> bool {
 }
 
 pub(crate) fn send_wheel(delta: i32) -> bool {
+    send_mouse_wheel(delta, MOUSEEVENTF_WHEEL)
+}
+
+pub(crate) fn send_hwheel(delta: i32) -> bool {
+    send_mouse_wheel(-delta, MOUSEEVENTF_HWHEEL)
+}
+
+fn send_mouse_wheel(delta: i32, flags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS) -> bool {
     let input = INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
-            mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: delta as u32, dwFlags: MOUSEEVENTF_WHEEL, time: 0, dwExtraInfo: 0 },
+            mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: delta as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 },
         },
     };
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 }
