@@ -11,6 +11,7 @@ import { PluginLogo } from "./PluginLogo";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import { PluginMarketShots } from "./PluginMarketShots";
 import { PluginMarketTry } from "./PluginMarketTry";
+import { PublisherAvatar } from "./PublisherAvatar";
 import { isHttpUrl, marketClient, openHttpUrl } from "./pluginMarketActions";
 import { MAX_MARKET_SCREENSHOTS, formatBytes, localized, offeredCandidate } from "./pluginMarketModel";
 
@@ -85,7 +86,10 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
             {plugin.official ? <OfficialMark /> : null}
             {isNew ? <span className="plugin-badge plugin-badge--new" title={text.card.isNewTitle} data-new="true">{text.card.isNew}</span> : null}
           </div>
-          <span className="plugin-dialog__sub" title={plugin.name}>{sub}</span>
+          <span className="plugin-dialog__sub market-publisher-line" title={plugin.name}>
+            {plugin.official ? null : <PublisherAvatar login={plugin.publisher.github} size="md" />}
+            <span>{sub}</span>
+          </span>
         </div>
         <div className="plugin-dialog__head-actions">
           {details?.try ? (

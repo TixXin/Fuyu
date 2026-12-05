@@ -8,6 +8,7 @@ import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCover } from "./PluginMarketCover";
 import { hasUpdate, localized, offeredCandidate } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
+import { PublisherAvatar } from "./PublisherAvatar";
 
 export interface MarketCardHandlers {
   onOpen: (plugin: MarketCatalogPlugin) => void;
@@ -78,7 +79,12 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
               {isNew ? <span className="plugin-badge plugin-badge--new" title={text.isNewTitle} data-new="true">{text.isNew}</span> : null}
               {plugin.revoked && plugin.installedVersion ? <span className="plugin-badge market-badge--bad">{text.revoked}</span> : null}
             </div>
-            {sub ? <span className="market-card__sub">{sub}</span> : null}
+            {sub ? (
+              <span className="market-card__sub market-publisher-line">
+                {plugin.official ? null : <PublisherAvatar login={plugin.publisher.github} />}
+                <span>{sub}</span>
+              </span>
+            ) : null}
           </div>
         </div>
         {description ? <p className="market-card__desc">{description}</p> : null}

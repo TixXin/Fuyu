@@ -54,6 +54,10 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
         publisher: plugin.publisher.github,
         firstFromPublisher: catalog ? isFirstFromPublisher(plugin, catalog.plugins) : false,
         confirmation: { ...candidate.confirmation, displayName: candidate.confirmation.displayName || plugin.displayName, description: candidate.confirmation.description || plugin.description },
+        icon: plugin.icon ?? null,
+        fromVersion: isUpdate ? plugin.installedVersion : null,
+        size: candidate.size,
+        publishedAt: candidate.publishedAt,
       },
     });
   };
