@@ -7,6 +7,7 @@ mod capture;
 mod clipboard;
 mod delay;
 mod deliver;
+mod errors;
 #[cfg_attr(target_os = "macos", path = "front_window_macos.rs")]
 mod front_window;
 mod history;
@@ -27,6 +28,7 @@ mod source;
 mod stitch;
 #[cfg_attr(target_os = "macos", path = "targets_macos.rs")]
 mod targets;
+mod timing;
 pub(crate) mod window_shadow;
 #[cfg(test)]
 mod tests;
@@ -34,6 +36,8 @@ mod tests;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, WebviewWindow};
+
+use crate::user_error::UserError;
 
 pub(crate) use output::is_screenshot_file;
 pub(crate) use output::sanitized_name;
@@ -131,9 +135,9 @@ pub fn screenshot_shortcut_status() -> Vec<shortcuts::ShortcutStatus> {
 }
 
 #[tauri::command]
-pub fn screenshot_start(app: AppHandle, mode: session::Mode) -> Result<(), String> {
+pub fn screenshot_start(app: AppHandle, mode: session::Mode) -> Result<(), UserError> {
     if !is_enabled() {
-        return Err("Screenshots are turned off in Settings.".to_string());
+        return Err(errors::off());
     }
     delay::cancel(&app);
     session::start(&app, mode);
@@ -141,9 +145,9 @@ pub fn screenshot_start(app: AppHandle, mode: session::Mode) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn screenshot_start_delayed(app: AppHandle, seconds: Option<u8>) -> Result<(), String> {
+pub fn screenshot_start_delayed(app: AppHandle, seconds: Option<u8>) -> Result<(), UserError> {
     if !is_enabled() {
-        return Err("Screenshots are turned off in Settings.".to_string());
+        return Err(errors::off());
     }
     delay::start(&app, seconds);
     Ok(())
@@ -165,10 +169,10 @@ pub fn screenshot_session(window: WebviewWindow) -> Option<OverlaySession> {
 }
 
 #[tauri::command]
-pub async fn screenshot_frame(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
+pub async fn screenshot_frame(window: WebviewWindow) -> Result<tauri::ipc::Response, UserError> {
     wait_for_capture().await;
     let Some((id, width, height, rgba)) = session::frame_with_meta(window.label()) else {
-        return Err("No screenshot is open.".to_string());
+        return Err(errors::closed());
     };
     if deliver_shared_frame(&window, id, width, height, &rgba).await {
         return Ok(tauri::ipc::Response::new(Vec::new()));
@@ -245,9 +249,10 @@ impl Action {
 }
 
 #[tauri::command]
-pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: tauri::ipc::Request<'_>) -> Result<Option<String>, UserError> {
+    let started = timing::now();
     let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
-        return Err("The screenshot pixels must come as raw bytes.".to_string());
+        return Err(errors::failed("The screenshot pixels must come as raw bytes."));
     };
     let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
     let number = |name: &str| header(name).and_then(|value| value.parse::<u32>().ok());
@@ -255,7 +260,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     let (width, height) = number("x-width").zip(number("x-height")).ok_or_else(|| "The screenshot size is missing.".to_string())?;
     let (left, top) = (number("x-left").unwrap_or(0), number("x-top").unwrap_or(0));
     wait_for_capture().await;
-    let (width, height, rgba) = session::selection(window.label(), PixelRect { x: left, y: top, width, height }).ok_or_else(|| "Nothing is selected.".to_string())?;
+    let (width, height, rgba) = session::selection(window.label(), PixelRect { x: left, y: top, width, height }).ok_or_else(errors::nothing_selected)?;
     let mut picture = Picture { width, height, rgba };
     let window_shadow = header("x-window-shadow") == Some("true") && matches!(action, Action::Copy | Action::Save | Action::Pin);
     let native_handle = if window_shadow { number("x-window-id").and_then(session::native_window) } else { None };
@@ -287,7 +292,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
             height: number("x-patch-height").unwrap_or(0),
         };
         if !output::lay_over(&mut picture, patch, body) {
-            return Err("The annotated pixels do not fit the selection.".to_string());
+            return Err(errors::failed("The annotated pixels do not fit the selection."));
         }
     }
     if window_shadow && !used_native_shadow {
@@ -295,13 +300,13 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     }
     match action {
         Action::Long => {
-            let at = session::global_point(window.label(), left, top).ok_or_else(|| "No screenshot is open.".to_string())?;
+            let at = session::global_point(window.label(), left, top).ok_or_else(errors::closed)?;
             let (width, height) = pin::shown_size((picture.width, picture.height), session::scale(window.label()).unwrap_or(1.0));
             long::start(&app, window.label().to_string(), (at.0, at.1, width, height), deliver_long);
             Ok(None)
         }
         Action::Record => {
-            let (x, y) = session::global_point(window.label(), left, top).ok_or_else(|| "No screenshot is open.".to_string())?;
+            let (x, y) = session::global_point(window.label(), left, top).ok_or_else(errors::closed)?;
             let folder_name = header("x-folder-name").and_then(percent_decode).unwrap_or_default();
             session::end(&app);
             let flag = |name: &str| header(name).map(|value| value == "true");
@@ -324,6 +329,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
         Action::Copy => {
             session::end(&app);
             deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Copy).await.inspect_err(|error| eprintln!("{error}"))?;
+            timing::finished("copied", started);
             Ok(None)
         }
         Action::Save => {
@@ -334,17 +340,17 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
             Ok(path.map(|path| path.display().to_string()))
         }
         Action::Pin => {
-            let at = session::global_point(window.label(), left, top).ok_or_else(|| "No screenshot is open.".to_string())?;
+            let at = session::global_point(window.label(), left, top).ok_or_else(errors::closed)?;
             let scale = window.scale_factor().unwrap_or(1.0);
             let (picture, png) = tauri::async_runtime::spawn_blocking(move || {
                 let png = output::encode_png(&picture);
                 (picture, png)
             })
             .await
-            .map_err(|error| format!("Failed to pin the screenshot: {error}"))?;
-            let png = Arc::new(png?);
+            .map_err(errors::failed)?;
+            let png = Arc::new(png.map_err(errors::failed)?);
             let kept = (app.clone(), Arc::clone(&png));
-            std::thread::spawn(move || deliver::keep(&kept.0, &kept.1));
+            std::thread::spawn(move || deliver::keep_in_history(&kept.0, &kept.1));
             pin::open(&app, picture, Some(png), at, scale, session::id());
             Ok(None)
         }
@@ -364,11 +370,11 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     }
 }
 
-async fn deliver_in_background(app: &AppHandle, picture: Arc<Picture>, png: Option<output::Png>, delivery: deliver::Delivery) -> Result<Option<std::path::PathBuf>, String> {
+async fn deliver_in_background(app: &AppHandle, picture: Arc<Picture>, png: Option<output::Png>, delivery: deliver::Delivery) -> Result<Option<std::path::PathBuf>, UserError> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || deliver::deliver(&app, &picture, png.as_deref().map(Vec::as_slice), delivery))
         .await
-        .map_err(|error| format!("Failed to finish the screenshot: {error}"))?
+        .map_err(errors::failed)?
 }
 
 fn deliver_long(app: &AppHandle, ending: long::Ending, picture: Picture) {
@@ -394,17 +400,17 @@ pub fn screenshot_long_pause(paused: Option<bool>) -> Option<bool> {
 }
 
 #[tauri::command]
-pub fn screenshot_long_end(action: String, folder: Option<String>, folder_name: Option<String>) -> Result<(), String> {
+pub fn screenshot_long_end(action: String, folder: Option<String>, folder_name: Option<String>) -> Result<(), UserError> {
     let ending = match action.as_str() {
         "copy" => long::Ending::Copy,
         "save" => long::Ending::Save { folder: folder.filter(|folder| !folder.trim().is_empty()), name: folder_name.unwrap_or_default() },
         "cancel" => long::Ending::Cancel,
-        _ => return Err("Unknown way to end the long screenshot.".to_string()),
+        _ => return Err("Unknown way to end the long screenshot.".into()),
     };
     if let long::Ending::Save { folder: Some(folder), .. } = &ending {
         output::chosen_folder(folder)?;
     }
-    if long::end_with(ending) { Ok(()) } else { Err("No long screenshot is running.".to_string()) }
+    if long::end_with(ending) { Ok(()) } else { Err(errors::closed()) }
 }
 
 fn history_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -412,23 +418,24 @@ fn history_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn screenshot_history(app: AppHandle) -> Result<Vec<history::HistoryItem>, String> {
+pub async fn screenshot_history(app: AppHandle) -> Result<Vec<history::HistoryItem>, UserError> {
     let dir = history_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || history::list(&dir))
         .await
-        .map_err(|error| format!("Failed to list the screenshots: {error}"))
+        .map_err(errors::failed)
 }
 
 #[tauri::command]
-pub async fn screenshot_history_copy(app: AppHandle, path: String) -> Result<(), String> {
-    let path = history::history_file(&history_dir(&app)?, &path)?;
+pub async fn screenshot_history_copy(app: AppHandle, path: String) -> Result<(), UserError> {
+    let path = history::history_file(&history_dir(&app)?, &path).map_err(|_| errors::history_gone())?;
     tauri::async_runtime::spawn_blocking(move || output::copy_file(&path))
         .await
-        .map_err(|error| format!("Failed to copy the screenshot: {error}"))?
+        .map_err(errors::failed)?
+        .map_err(errors::failed)
 }
 
 #[tauri::command]
-pub async fn screenshot_history_pin(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn screenshot_history_pin(app: AppHandle, path: String) -> Result<(), UserError> {
     let dir = history_dir(&app)?;
     let path = history::history_file(&dir, &path).or_else(|_| kept::kept_file(&dir, &path))?;
     let picture = tauri::async_runtime::spawn_blocking(move || history::read_picture(&path))
@@ -450,29 +457,31 @@ pub async fn screenshot_history_pin(app: AppHandle, path: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn screenshot_history_delete(app: AppHandle, path: String) -> Result<(), String> {
-    let path = history::history_file(&history_dir(&app)?, &path)?;
+pub async fn screenshot_history_delete(app: AppHandle, path: String) -> Result<(), UserError> {
+    let path = history::history_file(&history_dir(&app)?, &path).map_err(|_| errors::history_gone())?;
     std::fs::remove_file(&path).map_err(|error| format!("Failed to delete {}: {error}", path.display()))?;
     history_text::remove(&path);
+    history::remove_thumbnail(&path);
     let _ = app.emit(HISTORY_EVENT, ());
     Ok(())
 }
 
 #[tauri::command]
-pub async fn screenshot_keep(app: AppHandle, path: String) -> Result<String, String> {
+pub async fn screenshot_keep(app: AppHandle, path: String) -> Result<String, UserError> {
     let dir = history_dir(&app)?;
     let source = card_file(&path)?;
     tauri::async_runtime::spawn_blocking(move || kept::keep(&dir, &source).map(|kept| kept.display().to_string()))
         .await
-        .map_err(|error| format!("Failed to keep the screenshot: {error}"))?
+        .map_err(errors::failed)?
+        .map_err(errors::failed)
 }
 
 #[tauri::command]
-pub async fn screenshot_kept_image(app: AppHandle, path: String) -> Result<Option<String>, String> {
+pub async fn screenshot_kept_image(app: AppHandle, path: String) -> Result<Option<String>, UserError> {
     let path = kept::kept_file(&history_dir(&app)?, &path)?;
     tauri::async_runtime::spawn_blocking(move || history::read_picture(&path).ok().and_then(|picture| output::thumbnail(&picture)))
         .await
-        .map_err(|error| format!("Failed to read the picture: {error}"))
+        .map_err(errors::failed)
 }
 
 pub(crate) fn offset_words(lines: Vec<Vec<crate::platform::ocr::OcrWord>>, left: u32, top: u32) -> Vec<Vec<crate::platform::ocr::OcrWord>> {
@@ -484,9 +493,9 @@ pub(crate) fn offset_words(lines: Vec<Vec<crate::platform::ocr::OcrWord>>, left:
 }
 
 #[tauri::command]
-pub async fn screenshot_find_words(window: WebviewWindow, x: u32, y: u32, width: u32, height: u32) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
+pub async fn screenshot_find_words(window: WebviewWindow, x: u32, y: u32, width: u32, height: u32) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, UserError> {
     wait_for_capture().await;
-    let (cut_width, cut_height, rgba) = session::selection(window.label(), PixelRect { x, y, width, height }).ok_or_else(|| "Nothing is selected.".to_string())?;
+    let (cut_width, cut_height, rgba) = session::selection(window.label(), PixelRect { x, y, width, height }).ok_or_else(errors::nothing_selected)?;
     let lines = tauri::async_runtime::spawn_blocking(move || crate::platform::ocr::recognize_words(cut_width, cut_height, &rgba))
         .await
         .map_err(|error| format!("Failed to read the text: {error}"))?
@@ -540,12 +549,12 @@ pub fn screenshot_pin_info(window: WebviewWindow) -> Option<pin::PinInfo> {
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_image(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
+pub async fn screenshot_pin_image(window: WebviewWindow) -> Result<tauri::ipc::Response, UserError> {
     let label = window.label().to_string();
     let png = tauri::async_runtime::spawn_blocking(move || pin::png(&label))
         .await
         .map_err(|error| format!("Failed to read the pin: {error}"))?
-        .ok_or_else(|| "This pin is closed.".to_string())??;
+        .ok_or_else(errors::pin_closed)??;
     Ok(tauri::ipc::Response::new(Arc::unwrap_or_clone(png)))
 }
 
@@ -555,26 +564,26 @@ pub fn screenshot_pin_ready(app: AppHandle, window: WebviewWindow) {
 }
 
 #[tauri::command]
-pub fn screenshot_pin_zoom(window: WebviewWindow, scale: f64, anchor_x: f64, anchor_y: f64) -> Result<(), String> {
-    pin::zoom(&window, scale, (anchor_x, anchor_y))
+pub fn screenshot_pin_zoom(window: WebviewWindow, scale: f64, anchor_x: f64, anchor_y: f64) -> Result<(), UserError> {
+    Ok(pin::zoom(&window, scale, (anchor_x, anchor_y))?)
 }
 
 #[tauri::command]
-pub fn screenshot_pin_click_through(window: WebviewWindow, through: bool) -> Result<(), String> {
-    pin::click_through(&window, through)
+pub fn screenshot_pin_click_through(window: WebviewWindow, through: bool) -> Result<(), UserError> {
+    Ok(pin::click_through(&window, through)?)
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_copy(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+pub async fn screenshot_pin_copy(app: AppHandle, window: WebviewWindow) -> Result<(), UserError> {
+    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(errors::pin_closed)?;
     deliver_in_background(&app, picture, png, deliver::Delivery::Copy).await.map(|_| ())
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_save(app: AppHandle, window: WebviewWindow, folder: Option<String>, folder_name: String) -> Result<String, String> {
-    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+pub async fn screenshot_pin_save(app: AppHandle, window: WebviewWindow, folder: Option<String>, folder_name: String) -> Result<String, UserError> {
+    let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(errors::pin_closed)?;
     let path = deliver_in_background(&app, picture, png, deliver::Delivery::Save { folder, name: folder_name }).await?;
-    path.map(|path| path.display().to_string()).ok_or_else(|| "The screenshot was not saved.".to_string())
+    path.map(|path| path.display().to_string()).ok_or_else(|| errors::failed("The screenshot was not saved."))
 }
 
 #[tauri::command]
@@ -603,7 +612,7 @@ fn card_file(path: &str) -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn screenshot_drag(window: WebviewWindow, path: String) -> Result<(), String> {
+pub async fn screenshot_drag(window: WebviewWindow, path: String) -> Result<(), UserError> {
     let path = card_file(&path)?;
     let (sender, receiver) = std::sync::mpsc::channel();
     let target = window.clone();
@@ -614,17 +623,19 @@ pub async fn screenshot_drag(window: WebviewWindow, path: String) -> Result<(), 
         .map_err(|error| format!("Failed to start the drag: {error}"))?;
     tauri::async_runtime::spawn_blocking(move || receiver.recv())
         .await
-        .map_err(|error| format!("Failed to finish the drag: {error}"))?
-        .map_err(|_| "The drag ended unexpectedly.".to_string())?
+        .map_err(errors::failed)?
+        .map_err(|_| errors::failed("The drag ended unexpectedly."))?
+        .map_err(UserError::from)
 }
 
 #[tauri::command]
-pub async fn screenshot_paste_to_front(path: String, text: Option<String>) -> Result<(), String> {
+pub async fn screenshot_paste_to_front(path: String, text: Option<String>) -> Result<(), UserError> {
     let path = card_file(&path)?;
     let text = text.filter(|text| !text.trim().is_empty() && text.chars().count() <= PASTE_TEXT_LIMIT);
     tauri::async_runtime::spawn_blocking(move || clipboard::paste_path(&path, text.as_deref()))
         .await
-        .map_err(|error| format!("Failed to paste the screenshot: {error}"))?
+        .map_err(errors::failed)?
+        .map_err(UserError::from)
 }
 
 #[cfg(windows)]

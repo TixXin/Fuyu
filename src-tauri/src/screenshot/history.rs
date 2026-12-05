@@ -19,6 +19,8 @@ pub(super) const KEEP_DAY_CHOICES: [u32; 4] = [1, 7, 30, 90];
 
 static KEEP_DAYS: AtomicU32 = AtomicU32::new(DEFAULT_KEEP_DAYS);
 static THUMBNAILS: Mutex<Option<HashMap<PathBuf, (SystemTime, String)>>> = Mutex::new(None);
+const THUMBNAIL_SUFFIX: &str = "thumb.txt";
+const THUMBNAIL_PREFIX: &str = "data:image/png;base64,";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,16 +65,58 @@ pub(super) fn read_picture(path: &Path) -> Result<Picture, String> {
     Ok(Picture { width, height, rgba: image.into_raw() })
 }
 
-fn thumbnail_of(path: &Path, modified: SystemTime) -> Option<String> {
-    let mut cache = THUMBNAILS.lock().unwrap_or_else(PoisonError::into_inner);
-    let cache = cache.get_or_insert_with(HashMap::new);
-    if let Some((when, data)) = cache.get(path) {
-        if *when == modified {
-            return Some(data.clone());
-        }
+fn thumbnail_file(png: &Path) -> PathBuf {
+    png.with_extension(THUMBNAIL_SUFFIX)
+}
+
+fn cache_thumbnail(png: &Path, modified: SystemTime, data: &str) {
+    THUMBNAILS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(HashMap::new).insert(png.to_path_buf(), (modified, data.to_string()));
+}
+
+pub(super) fn remember_thumbnail(png: &Path, data: &str) {
+    let _ = fs::write(thumbnail_file(png), data);
+    if let Ok(modified) = fs::metadata(png).and_then(|metadata| metadata.modified()) {
+        cache_thumbnail(png, modified, data);
     }
-    let data = output::thumbnail(&read_picture(path).ok()?)?;
-    cache.insert(path.to_path_buf(), (modified, data.clone()));
+}
+
+pub(super) fn remove_thumbnail(png: &Path) {
+    let _ = fs::remove_file(thumbnail_file(png));
+}
+
+pub(super) fn thumbnail_orphans(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let ending = format!(".{THUMBNAIL_SUFFIX}");
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+            name.to_ascii_lowercase().ends_with(&ending) && !path.with_file_name(format!("{}.png", &name[..name.len() - ending.len()])).is_file()
+        })
+        .collect()
+}
+
+fn thumbnail_of(path: &Path, modified: SystemTime) -> Option<String> {
+    let cached = THUMBNAILS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|cache| cache.get(path).filter(|(when, _)| *when == modified).map(|(_, data)| data.clone()));
+    if cached.is_some() {
+        return cached;
+    }
+    let data = match fs::read_to_string(thumbnail_file(path)).ok().filter(|data| data.starts_with(THUMBNAIL_PREFIX)) {
+        Some(data) => data,
+        None => {
+            let data = output::thumbnail(&read_picture(path).ok()?)?;
+            let _ = fs::write(thumbnail_file(path), &data);
+            data
+        }
+    };
+    cache_thumbnail(path, modified, &data);
     Some(data)
 }
 
