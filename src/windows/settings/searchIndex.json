@@ -3840,7 +3840,7 @@
           "Database (new)"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.6"
     },
     {
       "page": "shelf",
@@ -3992,7 +3992,7 @@
         "title": "After choosing a region",
         "description": "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected."
       },
-      "since": "next"
+      "since": "0.3.16-beta.6"
     },
     {
       "page": "screenshot",
@@ -4019,7 +4019,7 @@
         "title": "File name",
         "description": "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3."
       },
-      "since": "next"
+      "since": "0.3.16-beta.6"
     },
     {
       "page": "screenshot",
