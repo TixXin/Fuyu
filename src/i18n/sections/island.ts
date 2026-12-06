@@ -1,3 +1,5 @@
+export type FirstHintId = "agent" | "message" | "tuck" | "collapsedMenu" | "pageSwipe" | "expandShortcut" | "quietMode";
+
 export type IslandText = {
   appName: string;
   homePage: string;
@@ -89,10 +91,10 @@ export type IslandText = {
   };
   layoutEditor: string;
   firstHint: {
-    agent: string;
-    message: string;
-    tuck: string;
+    tips: Record<FirstHintId, string>;
     connectTools: string;
+    openSettings: string;
+    turnOff: string;
     gotIt: string;
   };
   pluginWaiting: { title: (id: string) => string; body: (services: string) => string };
@@ -212,10 +214,18 @@ export const zhCN: IslandText = {
   },
   layoutEditor: "布局编辑",
   firstHint: {
-    agent: "Agent 会话显示在这里，点岛看全部",
-    message: "新消息来了，点一下岛就能看",
-    tuck: "岛藏在顶边，鼠标碰一下就回来",
+    tips: {
+      agent: "Agent 会话显示在这里，点岛看全部",
+      message: "新消息来了，点一下岛就能看",
+      tuck: "岛藏在顶边，鼠标碰一下就回来",
+      collapsedMenu: "右键收起的岛，能挑显示什么、调大小",
+      pageSwipe: "展开后在面板上左右滑动就能翻页",
+      expandShortcut: "设个快捷键，随时展开岛",
+      quietMode: "嫌岛挡东西？游戏、全屏时能自动贴边",
+    },
     connectTools: "连接更多工具",
+    openSettings: "去设置",
+    turnOff: "不再显示小贴士",
     gotIt: "知道了",
   },
   pluginWaiting: {
@@ -338,10 +348,18 @@ export const en: IslandText = {
   },
   layoutEditor: "Layout editor",
   firstHint: {
-    agent: "Agent sessions show here; open to see all",
-    message: "When a message comes in, click the island",
-    tuck: "Hiding at the top edge; touch it to bring it back",
+    tips: {
+      agent: "Agent sessions show here; open to see all",
+      message: "When a message comes in, click the island",
+      tuck: "Hiding at the top edge; touch it to bring it back",
+      collapsedMenu: "Right-click the island to pick what it shows",
+      pageSwipe: "Swipe sideways on the open panel to turn pages",
+      expandShortcut: "Set a shortcut to open the island anytime",
+      quietMode: "In the way? It can tuck away during games",
+    },
     connectTools: "Connect more tools",
+    openSettings: "Open settings",
+    turnOff: "Stop showing tips",
     gotIt: "Got it",
   },
   pluginWaiting: {

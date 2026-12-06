@@ -349,6 +349,13 @@ if (!automated) {
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now(), tab: "help" }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "aboutHelp" && texts(".settings-group__title").includes("帮助") && localStorage.getItem("fuyu-about-tab") === "help", "A jump to updates with a tab opens that tab and remembers it");
+    const tipsSwitch = () => settingRow("在岛上显示小贴士")?.querySelector<HTMLInputElement>("input");
+    const tipsOff = () => (JSON.parse(localStorage.getItem("fuyu-first-hints") ?? "{}") as { off?: boolean }).off === true;
+    check(tipsSwitch()?.checked === true && !tipsOff(), "Help has the island tips switch, on by default");
+    await act(async () => { tipsSwitch()!.click(); });
+    check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
+    await act(async () => { tipsSwitch()!.click(); });
+    check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now() }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "about", "A jump to updates without a tab lands on the overview");

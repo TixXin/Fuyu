@@ -492,6 +492,18 @@
         "group": "For AI tools (MCP)",
         "title": "fuyu command"
       }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "next",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "在岛上显示小贴士"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Show tips on the island"
+      }
     }
   ]
 }

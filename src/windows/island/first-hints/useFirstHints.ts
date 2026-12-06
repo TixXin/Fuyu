@@ -1,40 +1,44 @@
-import { useCallback, useEffect, useState } from "react";
-import { isRetired, markFirstHintDismissed, markFirstHintShown, nextFirstHint, type FirstHintId } from "./hints.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FIRST_HINTS } from "./catalog.ts";
+import { dueHints, markFirstHintDismissed, markFirstHintShown, markIslandOpened, nextFirstHint, setFirstHintsOff, type HintContext, type HintSignal, type HintSpec } from "./hints.ts";
 import { loadFirstHints, saveFirstHints } from "./storage.ts";
 
 const SHOW_MS = 8000;
 
-export type FirstHintTriggers = { agent: boolean; message: boolean; tuck: boolean };
+export type FirstHintTriggers = { signals: readonly HintSignal[]; opened: boolean; context: HintContext };
 
-export function useFirstHints({ agent, message, tuck }: FirstHintTriggers, { canShow, paused }: { canShow: boolean; paused: boolean }) {
-  const [pending, setPending] = useState<FirstHintId[]>([]);
-  const [current, setCurrent] = useState<FirstHintId | null>(null);
+export function useFirstHints({ signals, opened, context }: FirstHintTriggers, { canShow, paused }: { canShow: boolean; paused: boolean }) {
+  const [fired, setFired] = useState<ReadonlySet<HintSignal>>(() => new Set());
+  const [current, setCurrent] = useState<HintSpec | null>(null);
   const [held, setHeld] = useState(false);
-
+  const contextRef = useRef(context);
   useEffect(() => {
-    if (paused) return;
-    const fired: FirstHintId[] = [...(agent ? ["agent" as const] : []), ...(message ? ["message" as const] : []), ...(tuck ? ["tuck" as const] : [])];
-    if (fired.length === 0) return;
-    setPending((list) => {
-      const added = fired.filter((id) => !list.includes(id));
-      return added.length === 0 ? list : [...list, ...added];
+    contextRef.current = context;
+  });
+
+  const signalKey = signals.join(",");
+  useEffect(() => {
+    if (paused || signalKey === "") return;
+    setFired((before) => {
+      const added = signalKey.split(",").filter((signal) => !before.has(signal as HintSignal)) as HintSignal[];
+      return added.length === 0 ? before : new Set([...before, ...added]);
     });
-  }, [agent, message, tuck, paused]);
+  }, [paused, signalKey]);
 
   useEffect(() => {
-    if (current || !canShow || paused || pending.length === 0) return;
+    if (opened && !paused) saveFirstHints(markIslandOpened(loadFirstHints()));
+  }, [opened, paused]);
+
+  useEffect(() => {
+    if (current || !canShow || paused) return;
     const now = Date.now();
     const state = loadFirstHints();
-    const id = nextFirstHint(state, pending, now);
-    setPending((list) => {
-      const kept = list.filter((item) => item !== id && !isRetired(state, item));
-      return kept.length === list.length ? list : kept;
-    });
-    if (!id) return;
-    saveFirstHints(markFirstHintShown(state, id, now));
+    const spec = nextFirstHint(state, dueHints(FIRST_HINTS, fired, state, contextRef.current), now);
+    if (!spec) return;
+    saveFirstHints(markFirstHintShown(state, spec.id, now));
     setHeld(false);
-    setCurrent(id);
-  }, [canShow, current, paused, pending]);
+    setCurrent(spec);
+  }, [canShow, current, fired, paused]);
 
   useEffect(() => {
     if (current && (!canShow || paused)) setCurrent(null);
@@ -48,14 +52,19 @@ export function useFirstHints({ agent, message, tuck }: FirstHintTriggers, { can
 
   const dismiss = useCallback(() => {
     if (!current) return;
-    saveFirstHints(markFirstHintDismissed(loadFirstHints(), current));
+    saveFirstHints(markFirstHintDismissed(loadFirstHints(), current.id));
     setCurrent(null);
   }, [current]);
+
+  const turnOff = useCallback(() => {
+    saveFirstHints(setFirstHintsOff(loadFirstHints(), true));
+    setCurrent(null);
+  }, []);
 
   const hold = useCallback(() => setHeld(true), []);
   const release = useCallback(() => setHeld(false), []);
 
-  return { current, dismiss, hold, release };
+  return { current, dismiss, turnOff, hold, release };
 }
 
 export type FirstHintsController = ReturnType<typeof useFirstHints>;

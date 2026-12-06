@@ -11,6 +11,7 @@ import { getUpdateState, subscribeToUpdate } from "../../features/updater/update
 import { useTranslation } from "../../i18n";
 import { openOnboardingWindow, openWhatsNewOnboardingWindow } from "../onboarding/api";
 import { AboutPluginSystem } from "./AboutPluginSystem";
+import { FeatureTipsRow } from "./FeatureTipsRow";
 import type { SettingsCategory } from "./categories";
 import { QuitIslandRow } from "./QuitIslandRow";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -36,6 +37,7 @@ function HelpSection() {
           </>
         }
       />
+      <FeatureTipsRow />
       <UpdateDiagnosticsRow />
     </SettingsGroup>
   );
