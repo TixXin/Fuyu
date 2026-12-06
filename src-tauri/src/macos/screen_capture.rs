@@ -1,4 +1,7 @@
-use std::{sync::mpsc, time::Duration};
+use std::{
+    sync::{mpsc, Arc},
+    time::Duration,
+};
 
 use block2::RcBlock;
 use objc2::AllocAnyThread;
@@ -32,11 +35,14 @@ pub(crate) enum Leave {
     Windows(Vec<u32>),
 }
 
+pub(crate) type Mark = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
 struct Request {
     rect: (f64, f64, f64, f64),
     scale: f64,
     leave: Leave,
+    mark: Option<Mark>,
 }
 
 pub(crate) fn prewarm() {
@@ -50,13 +56,20 @@ pub(crate) fn prewarm() {
 }
 
 pub(crate) fn capture(rect: (f64, f64, f64, f64), scale: f64, leave: Leave) -> Option<Shot> {
+    capture_marked(rect, scale, leave, None)
+}
+
+pub(crate) fn capture_marked(rect: (f64, f64, f64, f64), scale: f64, leave: Leave, mark: Option<Mark>) -> Option<Shot> {
     if rect.2 <= 0.0 || rect.3 <= 0.0 || !scale.is_finite() || scale <= 0.0 {
         return None;
     }
-    let request = Request { rect, scale, leave };
+    let request = Request { rect, scale, leave, mark };
     let (sender, receiver) = mpsc::channel::<Option<Shot>>();
     let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
         let content = unsafe { content.as_ref() };
+        if let Some(mark) = &request.mark {
+            mark("listed");
+        }
         if content.is_none() {
             eprintln!("screen capture: the list of screens could not be read: {}", reason(error));
         }
@@ -156,8 +169,12 @@ fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Op
         config.setShowsCursor(false);
         config.setCaptureResolution(SCCaptureResolutionType::Best);
     }
+    let mark = request.mark;
     let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
         let image = unsafe { image.as_ref() };
+        if let Some(mark) = &mark {
+            mark("imaged");
+        }
         if image.is_none() {
             eprintln!("screen capture: the screen at {:?} could not be captured: {}", (x, y), reason(error));
         }

@@ -59,7 +59,10 @@ pub(super) fn monitor(monitor: &Monitor) -> Option<Grab> {
     let size = screen::monitor_size(monitor);
     let rect = (f64::from(origin.x), f64::from(origin.y), f64::from(size.width), f64::from(size.height));
     let overlays = OVERLAYS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let shot = screen_capture::capture(rect, monitor.scale_factor(), Leave::Windows(overlays))?;
+    let planned = planned(monitor);
+    let pixels = format!("{}x{}", planned.width, planned.height);
+    let mark: screen_capture::Mark = std::sync::Arc::new(move |stage: &str| super::timing::opened(&format!("{stage} {pixels}")));
+    let shot = screen_capture::capture_marked(rect, monitor.scale_factor(), Leave::Windows(overlays), Some(mark))?;
     let scale = f64::from(shot.width) / f64::from(size.width.max(1));
     Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
 }
