@@ -1,3 +1,12 @@
+:root {
+  --todo-tag-red: #ff6b6b;
+  --todo-tag-orange: #ffa94d;
+  --todo-tag-yellow: #ffd43b;
+  --todo-tag-green: #51cf66;
+  --todo-tag-blue: #4dabf7;
+  --todo-tag-purple: #b197fc;
+}
+
 .todo-tag-button {
   flex: none;
   min-width: 22px;
@@ -42,6 +51,10 @@
   gap: 4px;
 }
 
+.todo-tag-marks-hover {
+  min-height: 19px;
+}
+
 .todo-tag-dot {
   flex: none;
   width: 8px;
@@ -50,12 +63,12 @@
   background: currentColor;
 }
 
-.todo-tag-dot[data-color="red"] { background: var(--todo-tag-red, #ff6b6b); }
-.todo-tag-dot[data-color="orange"] { background: var(--todo-tag-orange, #ffa94d); }
-.todo-tag-dot[data-color="yellow"] { background: var(--todo-tag-yellow, #ffd43b); }
-.todo-tag-dot[data-color="green"] { background: var(--todo-tag-green, #51cf66); }
-.todo-tag-dot[data-color="blue"] { background: var(--todo-tag-blue, #4dabf7); }
-.todo-tag-dot[data-color="purple"] { background: var(--todo-tag-purple, #b197fc); }
+.todo-tag-dot[data-color="red"] { background: var(--todo-tag-red); }
+.todo-tag-dot[data-color="orange"] { background: var(--todo-tag-orange); }
+.todo-tag-dot[data-color="yellow"] { background: var(--todo-tag-yellow); }
+.todo-tag-dot[data-color="green"] { background: var(--todo-tag-green); }
+.todo-tag-dot[data-color="blue"] { background: var(--todo-tag-blue); }
+.todo-tag-dot[data-color="purple"] { background: var(--todo-tag-purple); }
 
 .todo-tag-flag--high {
   color: var(--error-text, #ff8a8a);
