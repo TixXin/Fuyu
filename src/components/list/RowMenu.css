@@ -8,6 +8,8 @@
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-color: rgba(var(--row-ink), 0.2) transparent;
+  scrollbar-width: thin;
   color: rgba(var(--row-ink), 0.88);
   background: var(--row-menu-fill, #000);
   border-radius: 12px;
@@ -19,10 +21,39 @@
   animation: rowMenuIn var(--motion-fast) var(--motion-ease) both;
 }
 
+.row-menu__group {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.row-menu__group-label {
+  padding: 3px 8px 2px;
+  overflow: hidden;
+  color: rgba(var(--row-ink), 0.58);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.island-light .row-menu__group-label {
+  color: rgba(var(--row-ink), 0.62);
+}
+
+.row-menu__separator {
+  height: 1px;
+  margin: 3px 4px;
+  background: rgba(var(--row-ink), 0.1);
+}
+
 .row-menu__item {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   min-height: 28px;
   padding: 0 8px;
   color: inherit;

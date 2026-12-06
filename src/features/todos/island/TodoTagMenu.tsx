@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { CalendarClock, Clock, Flag, Repeat } from "lucide-react";
 import { useTranslation } from "../../../i18n";
-import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import { RowMenu, type RowMenuGroup } from "../../../components/list/RowMenu";
 import { getLocalDateString } from "../../../utils/date";
 import { placeCalendar } from "../datePicker";
 import { parseLeadingTodoTime } from "../leadingTime";
@@ -104,52 +104,82 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
     setPlace(null);
   };
 
-  const items: RowMenuItem[] = [
+  const groups: RowMenuGroup[] = [
     {
-      key: "deadline:pick",
-      label: todo.deadline ? text.changeDeadline(todo.deadline.slice(5)) : text.deadline,
-      icon: <CalendarClock {...REPEAT} />,
-      onSelect: () => setPopover("date"),
+      key: "deadline",
+      label: text.groups.deadline,
+      items: [
+        {
+          key: "deadline:pick",
+          label: todo.deadline ? text.changeDeadline(todo.deadline.slice(5)) : text.deadline,
+          icon: <CalendarClock {...REPEAT} />,
+          onSelect: () => setPopover("date"),
+        },
+        ...(todo.deadline ? [{ key: "deadline:none", label: text.clearDeadline, onSelect: () => onTag({ deadline: undefined }) }] : []),
+      ],
     },
-    ...(todo.deadline ? [{ key: "deadline:none", label: text.clearDeadline, onSelect: () => onTag({ deadline: undefined }) }] : []),
-    ...TODO_PRIORITIES.map((priority) => ({
-      key: `priority:${priority}`,
-      label: text.priority[priority],
-      icon: <Flag {...FLAG} className={`todo-tag-flag todo-tag-flag--${priority}`} />,
-      disabled: todo.priority === priority,
-      onSelect: () => onTag({ priority }),
-    })),
-    ...(todo.priority ? [{ key: "priority:none", label: text.noPriority, onSelect: () => onTag({ priority: undefined }) }] : []),
-    ...TODO_COLORS.map((color) => ({
-      key: `color:${color}`,
-      label: text.color[color],
-      icon: <span className="todo-tag-dot" data-color={color} aria-hidden="true" />,
-      disabled: todo.color === color,
-      onSelect: () => onTag({ color }),
-    })),
-    ...(todo.color ? [{ key: "color:none", label: text.noColor, onSelect: () => onTag({ color: undefined }) }] : []),
-    ...TODO_RECURRENCE_KINDS.map((kind) => ({
-      key: `recurrence:${kind}`,
-      label: text.recurrence[kind],
-      icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
-      disabled: todo.recurrence?.kind === kind && (todo.recurrence?.interval ?? 1) === 1,
-      onSelect: () => onTag({ recurrence: { kind } }),
-    })),
-    ...(todo.recurrence ? [{ key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) }] : []),
     {
-      key: "time:pick",
-      label: leading ? text.changeTime(leading.timeKey) : text.time,
-      icon: <Clock {...REPEAT} />,
-      onSelect: () => setPopover("time"),
+      key: "time",
+      label: text.groups.time,
+      items: [
+        {
+          key: "time:pick",
+          label: leading ? text.changeTime(leading.timeKey) : text.time,
+          icon: <Clock {...REPEAT} />,
+          onSelect: () => setPopover("time"),
+        },
+        ...(leading ? [{ key: "time:none", label: text.clearTime, onSelect: () => onTag({ time: undefined }) }] : []),
+      ],
     },
-    ...(leading ? [{ key: "time:none", label: text.clearTime, onSelect: () => onTag({ time: undefined }) }] : []),
+    {
+      key: "priority",
+      label: text.groups.priority,
+      items: [
+        ...TODO_PRIORITIES.map((priority) => ({
+          key: `priority:${priority}`,
+          label: text.priority[priority],
+          icon: <Flag {...FLAG} className={`todo-tag-flag todo-tag-flag--${priority}`} />,
+          disabled: todo.priority === priority,
+          onSelect: () => onTag({ priority }),
+        })),
+        ...(todo.priority ? [{ key: "priority:none", label: text.noPriority, onSelect: () => onTag({ priority: undefined }) }] : []),
+      ],
+    },
+    {
+      key: "color",
+      label: text.groups.color,
+      items: [
+        ...TODO_COLORS.map((color) => ({
+          key: `color:${color}`,
+          label: text.color[color],
+          icon: <span className="todo-tag-dot" data-color={color} aria-hidden="true" />,
+          disabled: todo.color === color,
+          onSelect: () => onTag({ color }),
+        })),
+        ...(todo.color ? [{ key: "color:none", label: text.noColor, onSelect: () => onTag({ color: undefined }) }] : []),
+      ],
+    },
+    {
+      key: "recurrence",
+      label: text.groups.recurrence,
+      items: [
+        ...TODO_RECURRENCE_KINDS.map((kind) => ({
+          key: `recurrence:${kind}`,
+          label: text.recurrence[kind],
+          icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
+          disabled: todo.recurrence?.kind === kind && (todo.recurrence?.interval ?? 1) === 1,
+          onSelect: () => onTag({ recurrence: { kind } }),
+        })),
+        ...(todo.recurrence ? [{ key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) }] : []),
+      ],
+    },
   ];
 
   const selectedDate = todo.deadline && todo.deadline >= effectiveToday ? todo.deadline : effectiveToday;
 
   return (
     <>
-      <RowMenu label={text.menu(todo.title)} items={items} triggerRef={anchorRef} buttonClassName={`todo-tag-button${tagged ? " todo-tag-button--set" : ""}`}>
+      <RowMenu label={text.menu(todo.title)} groups={groups} triggerRef={anchorRef} buttonClassName={`todo-tag-button${tagged ? " todo-tag-button--set" : ""}`}>
         {tagged ? <TodoTagMarks todo={todo} /> : <Flag {...FLAG} className="todo-tag-flag" />}
       </RowMenu>
       {popover && createPortal(

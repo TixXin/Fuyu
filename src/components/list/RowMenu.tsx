@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 import "./RowMenu.css";
@@ -14,6 +14,23 @@ export type RowMenuItem = {
   onSelect: () => void;
 };
 
+export type RowMenuGroup = {
+  key: string;
+  label?: string;
+  items: readonly RowMenuItem[];
+};
+
+type RowMenuProps = {
+  label: string;
+  onOpenChange?: (open: boolean) => void;
+  buttonClassName?: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  children?: ReactNode;
+} & (
+  | { items: readonly RowMenuItem[]; groups?: undefined }
+  | { groups: readonly RowMenuGroup[]; items?: undefined }
+);
+
 const MENU_WIDTH = 200;
 const EDGE = 8;
 const MENU_AREA = ".island__surface";
@@ -27,18 +44,13 @@ function menuArea(anchor: HTMLElement) {
   return { top, bottom: Math.max(top, bottom), left, right };
 }
 
-export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRef, children }: {
-  label: string;
-  items: RowMenuItem[];
-  onOpenChange?: (open: boolean) => void;
-  buttonClassName?: string;
-  triggerRef?: RefObject<HTMLButtonElement | null>;
-  children?: ReactNode;
-}) {
+export function RowMenu({ label, items, groups, onOpenChange, buttonClassName, triggerRef, children }: RowMenuProps) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number; ink: string; fill: string } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const visibleGroups = groups?.filter((group) => group.items.length > 0);
 
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
@@ -76,10 +88,35 @@ export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRe
       setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      setMenuOpen(false);
-      buttonRef.current?.focus();
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setMenuOpen(false);
+        buttonRef.current?.focus();
+        return;
+      }
+      if (!groups || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as Node | null;
+      if (!target || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
+      const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? [])];
+      if (enabled.length === 0) return;
+      const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "ArrowDown" ? (at + 1) % enabled.length
+        : event.key === "ArrowUp" ? (at <= 0 ? enabled.length - 1 : at - 1)
+        : event.key === "Home" ? 0
+        : event.key === "End" ? enabled.length - 1
+        : null;
+      if (next === null) return;
+      event.preventDefault();
+      const item = enabled[next];
+      item.focus({ preventScroll: true });
+      const menu = menuRef.current;
+      if (menu) {
+        const itemTop = item.offsetTop;
+        const itemBottom = itemTop + item.offsetHeight;
+        if (itemTop < menu.scrollTop) menu.scrollTop = itemTop;
+        else if (itemBottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = itemBottom - menu.clientHeight;
+      }
     };
     document.addEventListener("pointerdown", close, true);
     document.addEventListener("scroll", close, true);
@@ -93,6 +130,24 @@ export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRe
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const renderItem = (item: RowMenuItem) => (
+    <button
+      key={item.key}
+      className={`row-menu__item${item.danger ? " row-menu__item--danger" : ""}`}
+      type="button"
+      role="menuitem"
+      disabled={item.disabled}
+      data-confirm-control={item.confirming ? "true" : undefined}
+      onClick={() => {
+        item.onSelect();
+        if (!item.keepOpen) setMenuOpen(false);
+      }}
+    >
+      {item.icon}
+      <span>{item.label}</span>
+    </button>
+  );
 
   return (
     <>
@@ -123,23 +178,24 @@ export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRe
           style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, maxHeight: place?.maxHeight, width: MENU_WIDTH, "--row-menu-ink": place?.ink, "--row-menu-fill": place?.fill } as CSSProperties}
           onClick={(event) => event.stopPropagation()}
         >
-          {items.map((item) => (
-            <button
-              key={item.key}
-              className={`row-menu__item${item.danger ? " row-menu__item--danger" : ""}`}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              data-confirm-control={item.confirming ? "true" : undefined}
-              onClick={() => {
-                item.onSelect();
-                if (!item.keepOpen) setMenuOpen(false);
-              }}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
+          {visibleGroups
+            ? visibleGroups.map((group, index) => {
+                const headingId = group.label ? `${menuId}-${group.key}` : undefined;
+                return (
+                  <Fragment key={group.key}>
+                    {index > 0 && <div className="row-menu__separator" role="separator" />}
+                    <div className="row-menu__group" role="group" aria-labelledby={headingId}>
+                      {group.label && (
+                        <div id={headingId} className="row-menu__group-label" role="presentation">
+                          {group.label}
+                        </div>
+                      )}
+                      {group.items.map(renderItem)}
+                    </div>
+                  </Fragment>
+                );
+              })
+            : items?.map(renderItem)}
         </div>,
         document.body,
       )}
