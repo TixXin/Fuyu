@@ -18,6 +18,7 @@ pub(crate) mod message_box;
 pub(crate) mod devnode;
 pub(crate) mod dpapi;
 pub(crate) mod dwm;
+pub(crate) mod file_version;
 pub(crate) mod graphics_capture;
 pub(crate) mod hotkey;
 pub(crate) mod icon;

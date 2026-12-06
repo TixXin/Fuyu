@@ -3,6 +3,7 @@ import { SettingsFootnote } from "../../../components/settings/SettingsFootnote"
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import type { IslandSettings } from "../../../lib/settings/types";
+import { GameModeAppsGroup } from "./GameModeAppsGroup";
 
 export function GameModeSettingsSection({
   settings,
@@ -15,6 +16,7 @@ export function GameModeSettingsSection({
   const text = t.settings.gameMode;
 
   return (
+    <>
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
       <SettingsToggleRow
         title={text.doNotDisturb}
@@ -29,5 +31,7 @@ export function GameModeSettingsSection({
         onChange={(gameAutoTuck) => onSettingsChange({ ...settings, gameAutoTuck })}
       />
     </SettingsGroup>
+    <GameModeAppsGroup apps={settings.gameModeApps} onChange={(gameModeApps) => onSettingsChange({ ...settings, gameModeApps })} />
+    </>
   );
 }

@@ -279,6 +279,8 @@ mockIPC((command, payload) => {
     case "get_v2_plugin_migration":
     case "dismiss_v2_plugin_migration":
       return { official: [], other: [], islandPending: false, settingsPending: false };
+    case "get_recent_foreground_apps":
+      return [{ process: "cs2.exe", name: "Counter-Strike 2" }, { process: "obs64.exe", name: "OBS Studio" }, { process: "notepad.exe", name: "notepad.exe" }];
     case "get_network_proxy":
       return { mode: "system", scheme: "http", host: "", port: null, username: "", hasPassword: false, bypass: "", systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     case "save_network_proxy": {

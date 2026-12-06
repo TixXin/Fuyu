@@ -1847,6 +1847,34 @@
       }
     },
     {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用",
+        "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps",
+        "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加",
+        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name",
+        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
+      },
+      "since": "next"
+    },
+    {
       "page": "behaviorTuck",
       "zh-CN": {
         "group": "隐藏后的样子",

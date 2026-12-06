@@ -1,5 +1,6 @@
 import type { AgentSettingValues } from "./agentSettings";
 import type { CalendarSettingValues } from "./calendarSettings";
+import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
 import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
@@ -197,6 +198,7 @@ export type IslandSettings = CalendarSettingValues &
   jellyfishNightDoze: boolean;
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
+  gameModeApps: GameModeApp[];
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;
   pageArrowKeys: boolean;

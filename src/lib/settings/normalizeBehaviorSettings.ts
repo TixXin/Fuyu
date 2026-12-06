@@ -2,6 +2,7 @@ import { clamp } from "../../utils/number.ts";
 import { getColorSetting } from "../../utils/color.ts";
 import { normalizeLyricsSettings } from "./lyricsSettings.ts";
 import { normalizeCalendarSettings } from "./calendarSettings.ts";
+import { normalizeGameModeApps } from "./gameModeApps.ts";
 import { normalizeHoverPreviewSettings } from "./hoverPreviewSettings.ts";
 import { normalizeTodoProjects } from "../todo-projects/prefix.ts";
 import { DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT, normalizePageCycleShortcut, normalizePageDigitModifiers } from "./pageShortcuts.ts";
@@ -130,6 +131,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     mailEnabled: settings?.mailEnabled !== false,
     gameDoNotDisturb: typeof settings?.gameDoNotDisturb === "boolean" ? settings.gameDoNotDisturb : DEFAULT_SETTINGS.gameDoNotDisturb,
     gameAutoTuck: typeof settings?.gameAutoTuck === "boolean" ? settings.gameAutoTuck : DEFAULT_SETTINGS.gameAutoTuck,
+    gameModeApps: normalizeGameModeApps(settings?.gameModeApps),
     hoverTakesKeyboard: settings?.hoverTakesKeyboard === true,
     pageArrows: settings?.pageArrows !== false,
     pageArrowKeys: settings?.pageArrowKeys !== false,

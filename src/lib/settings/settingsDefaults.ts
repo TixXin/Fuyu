@@ -150,6 +150,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   mailEnabled: true,
   gameDoNotDisturb: !isMacOS,
   gameAutoTuck: isMacOS,
+  gameModeApps: [],
   hoverTakesKeyboard: false,
   pageArrows: true,
   pageArrowKeys: true,
