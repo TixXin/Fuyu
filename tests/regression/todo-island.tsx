@@ -11,6 +11,9 @@ import { runTodoIslandArchiveNoteChecks } from "./todoIslandArchiveNoteChecks";
 import { runTodoComposerRetryChecks } from "./todoComposerRetryChecks";
 import { runTodoFileCleanupChecks } from "./todoFileCleanupChecks";
 import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
+import { runTodoTagMenuGroupChecks } from "./todoTagMenuGroupChecks";
+import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
+import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -266,7 +269,7 @@ try {
   check(getComputedStyle(tagRows[0].querySelector(".todo-tag-dot")!).backgroundColor !== getComputedStyle(tagRows[2].querySelector(".todo-tag-dot")!).backgroundColor, "不同颜色的点颜色不同");
   check(tagRows.every((row) => row.offsetHeight === 32), "加了标签按钮，一行仍是 32px");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
-  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）|定在几点…", "普通待办菜单列出截止日、三档优先级、六种颜色、六种重复规则和定在几点");
+  check([...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent).join("|") === "截止日…|定在几点…|高优先级|中优先级|低优先级|红色|橙色|黄色|绿色|蓝色|紫色|每天重复|法定工作日重复|每周重复|每月重复|每年重复|每年重复（农历）", "普通待办菜单按截止日、定在几点、三档优先级、六种颜色、六种重复规则排列");
   await click(menuItem("高优先级"));
   check(calls.includes('tag:t4:{"priority":"high"}'), "选优先级只改优先级");
   await openMenu(tagRows[3].querySelector<HTMLElement>(".todo-tag-button"));
@@ -293,7 +296,7 @@ try {
   const menuTexts = () => [...document.querySelectorAll(".row-menu__item")].map((item) => item.textContent);
   check(timeRows[0].textContent?.includes("09:00 晨会"), "行上照常显示标题开头的时间");
   await openMenu(timeRows[1].querySelector<HTMLElement>(".todo-tag-button"));
-  check(menuTexts().slice(-2).join("|") === "取消重复|定在几点…" && !menuItem("清除时间"), "设了重复、还没定时间：菜单多出「定在几点…」，没有清除时间");
+  check(menuTexts().slice(0, 2).join("|") === "截止日…|定在几点…" && menuTexts().slice(-1)[0] === "取消重复" && !menuItem("清除时间"), "设了重复、还没定时间：第二组显示「定在几点…」，没有清除时间");
   await click(menuItem("定在几点…"));
   await settle(() => Boolean(timePanel()));
   const panel = timePanel()!;
@@ -305,7 +308,7 @@ try {
   await click([...panel.querySelectorAll<HTMLElement>(".todo-time-panel__chip")].find((chip) => chip.textContent === "09:00") ?? null);
   check(calls.includes('tag:r2:{"time":"09:00"}') && !timePanel(), "点常用时间写入时间并关掉面板");
   await openMenu(timeRows[0].querySelector<HTMLElement>(".todo-tag-button"));
-  check(menuTexts().slice(-3).join("|") === "取消重复|改时间（09:00）|清除时间", "已有时间：菜单显示改时间和清除时间");
+  check(menuTexts().slice(0, 3).join("|") === "截止日…|改时间（09:00）|清除时间" && menuTexts().slice(-1)[0] === "取消重复", "已有时间：第二组显示改时间和清除时间");
   await click(menuItem("改时间（09:00）"));
   await settle(() => Boolean(timePanel()));
   const timeInput = timePanel()!.querySelector<HTMLInputElement>("input[type=time]")!;
@@ -355,7 +358,10 @@ try {
   await runTodoIslandArchiveNoteChecks({ keptPath: KEPT, pinned, removedPaths: removedKept, check });
   await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
   await runTodoComposerRetryChecks({ removedPaths: removedKept, check });
+  await runTodoIslandRecurrenceCountChecks({ check });
   await runTodoFileCleanupChecks({ removedPaths: removedKept, check });
+  await runTodoTagMenuGroupChecks({ check });
+  await runTodoTagHoverChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

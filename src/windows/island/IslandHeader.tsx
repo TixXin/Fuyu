@@ -30,6 +30,7 @@ import "./IslandHeader.css";
 
 const FUYU_TAB_MARK_HEIGHT = 15;
 const INTERACTIVE = "button, a, input, textarea, select, label, [role='button'], [contenteditable='true']";
+const allowPointerCollapse = () => true;
 
 type IslandHeaderProps = {
   page: IslandPage;
@@ -41,6 +42,7 @@ type IslandHeaderProps = {
   agentStatusLabel: string;
   onPageChange: (page: IslandPage) => void;
   onCollapse: () => void;
+  canPointerCollapse?: () => boolean;
   onOpenSettings: (section?: "updates") => void;
   onOpenTranslator: (() => void) | null;
   onResetPosition: () => void;
@@ -64,6 +66,7 @@ export function IslandHeader({
   agentStatusLabel,
   onPageChange,
   onCollapse,
+  canPointerCollapse = allowPointerCollapse,
   onOpenSettings,
   onOpenTranslator,
   onResetPosition,
@@ -260,7 +263,7 @@ export function IslandHeader({
       onPointerUp={cancelWindowDrag}
       onPointerCancel={cancelWindowDrag}
       onClick={(event) => {
-        if (didDragRef.current) return;
+        if (didDragRef.current || (event.detail > 0 && !canPointerCollapse())) return;
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
         onCollapse();
       }}
@@ -324,7 +327,7 @@ export function IslandHeader({
         data-tooltip=""
         onClick={(event) => {
           event.stopPropagation();
-          if (event.detail > 0 && didDragRef.current) return;
+          if (event.detail > 0 && (didDragRef.current || !canPointerCollapse())) return;
           onCollapse();
         }}
       />

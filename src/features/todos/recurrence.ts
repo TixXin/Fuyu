@@ -14,19 +14,30 @@ export const TODO_RECURRENCE_KINDS: readonly TodoRecurrenceKind[] = [
 ];
 
 const MAX_RECURRENCE_INTERVAL = 365;
+export const MAX_RECURRENCE_REMAINING = 999;
 const MAX_WORKDAY_SCAN = 400;
 const MAX_LUNAR_YEAR_SCAN = 400;
+
+export function parseRecurrenceRemaining(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/u.test(trimmed)) return null;
+  const count = Number(trimmed);
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_RECURRENCE_REMAINING) return null;
+  return count;
+}
 
 export function readRecurrence(value: unknown): TodoRecurrence | undefined {
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
   const kind = TODO_RECURRENCE_KINDS.find((candidate) => candidate === raw.kind);
   if (!kind) return undefined;
-  if (typeof raw.interval === "number" && Number.isFinite(raw.interval)) {
-    const clamped = Math.max(1, Math.min(MAX_RECURRENCE_INTERVAL, Math.floor(raw.interval)));
-    return clamped > 1 ? { kind, interval: clamped } : { kind };
-  }
-  return { kind };
+  const interval = typeof raw.interval === "number" && Number.isFinite(raw.interval)
+    ? Math.max(1, Math.min(MAX_RECURRENCE_INTERVAL, Math.floor(raw.interval)))
+    : 1;
+  const remaining = typeof raw.remaining === "number" && Number.isFinite(raw.remaining)
+    ? Math.max(1, Math.min(MAX_RECURRENCE_REMAINING, Math.floor(raw.remaining)))
+    : undefined;
+  return { kind, ...(interval > 1 ? { interval } : {}), ...(remaining !== undefined ? { remaining } : {}) };
 }
 
 function addMonthsClamped(dateStr: string, months: number): string {
@@ -100,10 +111,20 @@ export function nextOccurrenceDate(
   }
 }
 
-export function sameRecurrence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
+function sameRecurrenceCadence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
   if (!a && !b) return true;
   if (!a || !b) return false;
   return a.kind === b.kind && (a.interval ?? 1) === (b.interval ?? 1);
+}
+
+export function sameRecurrence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
+  return sameRecurrenceCadence(a, b) && (a?.remaining ?? undefined) === (b?.remaining ?? undefined);
+}
+
+export function nextRecurrence(recurrence: TodoRecurrence): TodoRecurrence | undefined {
+  const normalized = readRecurrence(recurrence);
+  if (!normalized || normalized.remaining === undefined) return normalized;
+  return normalized.remaining > 1 ? { ...normalized, remaining: normalized.remaining - 1 } : undefined;
 }
 
 type PendingSchedule = Pick<ScheduledTodo, "date" | "title" | "project" | "recurrence">;
@@ -129,8 +150,29 @@ export function hasPendingRecurringSchedule(
       item.date > afterDate &&
       item.title.trim() === normalizedTitle &&
       (item.project || undefined) === normalizedProject &&
-      sameRecurrence(item.recurrence, recurrence),
+      sameRecurrenceCadence(item.recurrence, recurrence),
   );
+}
+
+export function planNextOccurrence(
+  todo: Pick<TodoItem, "title" | "project" | "priority" | "color" | "recurrence">,
+  scheduled: readonly PendingSchedule[],
+  fromDate: string,
+  holidayMarks?: ReadonlyMap<string, HolidayDayMark>,
+): RecurrencePlan | null {
+  const { recurrence } = todo;
+  if (!recurrence) return null;
+  if (hasPendingRecurringSchedule(scheduled, todo.title, todo.project, recurrence, fromDate)) return null;
+  const stepped = nextRecurrence(recurrence);
+  if (!stepped) return null;
+  const date = nextOccurrenceDate(fromDate, stepped, holidayMarks);
+  if (date <= fromDate) return null;
+  return {
+    title: todo.title,
+    date,
+    ...(todo.project ? { project: todo.project } : {}),
+    tags: { priority: todo.priority, color: todo.color, recurrence: stepped },
+  };
 }
 
 export function recurrencesLeftBehind(
@@ -141,18 +183,10 @@ export function recurrencesLeftBehind(
 ): RecurrencePlan[] {
   const plans: RecurrencePlan[] = [];
   for (const todo of todos) {
-    const { recurrence } = todo;
-    if (todo.completed || !recurrence) continue;
+    if (todo.completed) continue;
     const planned = plans.map(({ title, date, project, tags }) => ({ title, date, project, recurrence: tags.recurrence }));
-    if (hasPendingRecurringSchedule([...scheduled, ...planned], todo.title, todo.project, recurrence, fromDate)) continue;
-    const date = nextOccurrenceDate(fromDate, recurrence, holidayMarks);
-    if (date <= fromDate) continue;
-    plans.push({
-      title: todo.title,
-      date,
-      ...(todo.project ? { project: todo.project } : {}),
-      tags: { priority: todo.priority, color: todo.color, recurrence },
-    });
+    const plan = planNextOccurrence(todo, [...scheduled, ...planned], fromDate, holidayMarks);
+    if (plan) plans.push(plan);
   }
   return plans;
 }

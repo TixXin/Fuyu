@@ -2,6 +2,8 @@
 
 > 日期：2026-11-12。问题：GitHub 上有哪些类似 Mac 或 Windows 的灵动岛（Dynamic Island）开源项目（不限 Star 数量）。范围：GitHub 全局检索（关键词：`"Dynamic Island" windows`、`"Dynamic Island" macOS`、`灵动岛`、`boring.notch`、`NotchDrop` 等技术栈与平台交叉组合）。相关任务：无（用户临时调研）。
 
+> 2026-12-06 补充：下文有两处已经过时。ClassIsland 现在是 .NET 8 + Avalonia，发布 Windows、macOS、Linux 三个系统的安装包，不再是 WPF；DynamicWin 主仓库的默认分支已经不含源码，只用来放发布包。出处和更多项目见 [dotnet-rewrite-cross-platform.md](dotnet-rewrite-cross-platform.md)。
+
 ## 结论
 
 1. **生态差异显著**：
