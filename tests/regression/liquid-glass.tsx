@@ -198,9 +198,13 @@ async function runChecks() {
       check(island.classList.contains("island--glass-morph-liquid"), "形变设成液体");
     }
 
-    await set({ expanded: false, settings: { glassStyle: "shader", glassFlowWhen: "always" } });
+    await set({ settings: { glassStyle: "shader", glassFlowWhen: "always" } });
+    await set({ expanded: false });
     if (islands().every((island) => island.querySelector(".island__glass-shader") !== null)) {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+      const flushFrames = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
+      await flushFrames();
+      await settle(() => islands().every((island) => island.getAnimations({ subtree: true }).every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity)));
+      await flushFrames();
       let collapsedRafCount = 0;
       const originalRaf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (cb: FrameRequestCallback) => { collapsedRafCount += 1; return originalRaf(cb); };
