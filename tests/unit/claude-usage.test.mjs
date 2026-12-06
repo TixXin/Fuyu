@@ -304,6 +304,22 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
   );
   assert.deepEqual(texts(dshOk), ["DeepSeek Harness", "余额 ¥63.88（充值 ¥53.88 · 赠送 ¥10.00）", "1 分钟前更新 · 来自 DeepSeek 开放平台"]);
 
+  const dshLong = hoverProviderLines(
+    {
+      provider: "dsh",
+      updatedAt: NOW - MINUTE,
+      source: "dshApi",
+      available: true,
+      credits: null,
+      wallets: [{ currency: "CNY", total: "56.8285536000000000", toppedUp: "46.8200000000000000", granted: "10.0085536000000000" }],
+      error: null,
+    },
+    dsh,
+    NOW,
+    zhCN,
+  );
+  assert.equal(texts(dshLong)[1], "余额 ¥56.82（充值 ¥46.82 · 赠送 ¥10.00）");
+
   const dshCustom = hoverProviderLines(
     {
       provider: "dsh",
