@@ -34,6 +34,7 @@ const EDITORS: &[&str] = &[
     "workbuddy",
     "workbuddy ai",
     "workbuddyai",
+    "zcode",
 ];
 const TERMINALS: &[&str] = &[
     "terminal",
