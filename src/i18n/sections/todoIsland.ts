@@ -63,6 +63,11 @@ export type TodoIslandText = {
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
     recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
+    recurrenceCount: string;
+    changeRecurrenceCount: (count: number) => string;
+    unlimitedRecurrence: string;
+    recurrenceTimes: (count: number) => string;
+    customRecurrenceCount: string;
     noRecurrence: string;
     hoverColor: (colorName: string) => string;
     hoverTime: (time: string) => string;
@@ -181,6 +186,11 @@ export const zhCN: TodoIslandText = {
       yearly: (n) => `每 ${n} 年重复`,
       lunarYearly: (n) => `每 ${n} 年重复（农历）`,
     },
+    recurrenceCount: "重复次数…",
+    changeRecurrenceCount: (count) => `重复次数（剩 ${count} 次）…`,
+    unlimitedRecurrence: "不限次数",
+    recurrenceTimes: (count) => `${count} 次`,
+    customRecurrenceCount: "自定义重复次数",
     noRecurrence: "取消重复",
     hoverColor: (colorName) => `颜色：${colorName}`,
     hoverTime: (time) => `时间：${time}`,
@@ -297,6 +307,11 @@ export const en: TodoIslandText = {
       yearly: (n) => `Repeat every ${n} years`,
       lunarYearly: (n) => `Repeat every ${n} years (lunar)`,
     },
+    recurrenceCount: "Repeat count…",
+    changeRecurrenceCount: (count) => `Repeat count (${count} left)…`,
+    unlimitedRecurrence: "Unlimited",
+    recurrenceTimes: (count) => `${count}×`,
+    customRecurrenceCount: "Custom repeat count",
     noRecurrence: "Do not repeat",
     hoverColor: (colorName) => `Color: ${colorName}`,
     hoverTime: (time) => `Time: ${time}`,

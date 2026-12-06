@@ -10,6 +10,7 @@ import { parseLeadingTodoTime } from "../leadingTime";
 import { TODO_RECURRENCE_KINDS } from "../recurrence";
 import { hasTodoTags, TODO_COLORS, TODO_PRIORITIES, todoTagHoverLines, type TodoTags } from "../tags";
 import { TodoDateCalendar } from "../TodoDateCalendar";
+import { TodoRecurrenceCountPanel } from "./TodoRecurrenceCountPanel";
 import { TodoTimePanel } from "./TodoTimePanel";
 import type { TodoColor, TodoPriority, TodoRecurrence } from "../types";
 import "./TodoTags.css";
@@ -22,7 +23,7 @@ type Tagged = {
   deadline?: string;
 };
 
-type Popover = "date" | "time";
+type Popover = "date" | "time" | "recurrenceCount";
 
 type Place = { left: number; top: number; ink: string; fill: string };
 
@@ -35,7 +36,14 @@ function TagMarksSpan({ todo, label }: { todo: Tagged; label?: string }) {
     <span className="todo-tag-marks" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {todo.color && <span className="todo-tag-dot" data-color={todo.color} />}
       {todo.priority && <Flag {...FLAG} className={`todo-tag-flag todo-tag-flag--${todo.priority}`} />}
-      {todo.recurrence && <Repeat {...REPEAT} className="todo-tag-repeat" />}
+      {todo.recurrence && (todo.recurrence.remaining !== undefined ? (
+        <span className="todo-tag-repeat">
+          <Repeat {...REPEAT} />
+          <span className="todo-tag-repeat__count">×{todo.recurrence.remaining}</span>
+        </span>
+      ) : (
+        <Repeat {...REPEAT} className="todo-tag-repeat" />
+      ))}
     </span>
   );
 }
@@ -147,9 +155,17 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       label: text.recurrence[kind],
       icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
       disabled: todo.recurrence?.kind === kind && (todo.recurrence?.interval ?? 1) === 1,
-      onSelect: () => onTag({ recurrence: { kind } }),
+      onSelect: () => onTag({ recurrence: { kind, ...(todo.recurrence?.remaining !== undefined ? { remaining: todo.recurrence.remaining } : {}) } }),
     })),
-    ...(todo.recurrence ? [{ key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) }] : []),
+    ...(todo.recurrence ? [
+      {
+        key: "recurrence:count",
+        label: todo.recurrence.remaining !== undefined ? text.changeRecurrenceCount(todo.recurrence.remaining) : text.recurrenceCount,
+        icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
+        onSelect: () => setPopover("recurrenceCount"),
+      },
+      { key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) },
+    ] : []),
     {
       key: "time:pick",
       label: leading ? text.changeTime(leading.timeKey) : text.time,
@@ -187,7 +203,7 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
           ref={popoverRef}
           className="todo-date-calendar"
           role="dialog"
-          aria-label={popover === "time" ? text.time : text.deadline}
+          aria-label={popover === "time" ? text.time : popover === "recurrenceCount" ? text.recurrenceCount : text.deadline}
           style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, "--todo-cal-ink": place?.ink, "--todo-cal-fill": place?.fill } as CSSProperties}
           onClick={(event) => event.stopPropagation()}
         >
@@ -197,6 +213,18 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
               labels={{ custom: text.customTime, set: text.setTime }}
               onPick={(time) => {
                 onTag({ time });
+                closePopover();
+              }}
+            />
+          ) : popover === "recurrenceCount" ? (
+            <TodoRecurrenceCountPanel
+              value={todo.recurrence?.remaining}
+              labels={{ unlimited: text.unlimitedRecurrence, preset: text.recurrenceTimes, custom: text.customRecurrenceCount, set: text.setTime }}
+              onPick={(remaining) => {
+                if (todo.recurrence) {
+                  const { kind, interval } = todo.recurrence;
+                  onTag({ recurrence: { kind, ...(interval !== undefined ? { interval } : {}), ...(remaining !== undefined ? { remaining } : {}) } });
+                }
                 closePopover();
               }}
             />

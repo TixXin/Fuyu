@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
-import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
+import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
@@ -71,15 +71,14 @@ export function useTodos({
   useTodoImageCleanup(latestSourcesRef.current);
 
   completedRef.current = (todo: TodoItem) => {
-    if (!todo.recurrence) return;
-    if (hasPendingRecurringSchedule(scheduledTodos, todo.title, todo.project, todo.recurrence, currentTodoDate)) return;
-    const nextDate = nextOccurrenceDate(currentTodoDate, todo.recurrence, prefs.recurrenceHolidayAware ? holidayMarks : undefined);
-    if (nextDate > currentTodoDate) {
-      scheduleTodo(todo.title, nextDate, todo.project, {
-        priority: todo.priority,
-        color: todo.color,
-        recurrence: todo.recurrence,
-      });
+    const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
+    const plan = planNextOccurrence(todo, latestSourcesRef.current.scheduled, currentTodoDate, marks);
+    if (plan) {
+      const created = scheduleTodo(plan.title, plan.date, plan.project, plan.tags);
+      latestSourcesRef.current = {
+        ...latestSourcesRef.current,
+        scheduled: [...latestSourcesRef.current.scheduled, created],
+      };
     }
   };
   const editProjects = useTodoProjectSync({
