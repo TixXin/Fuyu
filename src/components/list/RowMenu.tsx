@@ -27,9 +27,10 @@ function menuArea(anchor: HTMLElement) {
   return { top, bottom: Math.max(top, bottom), left, right };
 }
 
-export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRef, children }: {
+export function RowMenu({ label, items, tooltip = true, onOpenChange, buttonClassName, triggerRef, children }: {
   label: string;
   items: RowMenuItem[];
+  tooltip?: boolean;
   onOpenChange?: (open: boolean) => void;
   buttonClassName?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -104,7 +105,7 @@ export function RowMenu({ label, items, onOpenChange, buttonClassName, triggerRe
         className={children ? buttonClassName : `island-list-icon-button${open ? " island-list-icon-button--open" : ""}`}
         type="button"
         aria-label={label}
-        title={label}
+        title={tooltip ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={(event) => {
