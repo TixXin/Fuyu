@@ -1,6 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     thread,
@@ -27,16 +28,18 @@ static ANNOUNCE: OnceLock<Announce> = OnceLock::new();
 pub(crate) struct OutsideChanges {
     pub todos: u64,
     pub scheduled: u64,
+    pub archives: u64,
     pub daily_note: u64,
     pub active_todo_id: u64,
 }
 
 impl OutsideChanges {
-    fn record(&mut self, fields: &[&str], revision: u64) {
+    pub(crate) fn record(&mut self, fields: &[&str], revision: u64) {
         for field in fields {
             match *field {
                 "todos" => self.todos = revision,
                 "scheduled" => self.scheduled = revision,
+                "archives" => self.archives = revision,
                 "dailyNote" => self.daily_note = revision,
                 "activeTodoId" => self.active_todo_id = revision,
                 _ => {}
@@ -184,29 +187,92 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> R
     T::deserialize(deserializer).map(Some)
 }
 
-pub(crate) fn without_conflicts(change: &TodosChange, outside: &OutsideChanges) -> (TodosChange, Vec<&'static str>) {
+fn merge_archive_entry(outside: &TodoArchive, incoming: &TodoArchive) -> TodoArchive {
+    let mut seen = HashSet::new();
+    let mut todos = Vec::with_capacity(outside.todos.len() + incoming.todos.len());
+    for todo in outside.todos.iter().chain(incoming.todos.iter()) {
+        if seen.insert(todo.id.clone()) {
+            todos.push(todo.clone());
+        }
+    }
+    let daily_note = if outside.daily_note.trim().is_empty() && !incoming.daily_note.trim().is_empty() {
+        incoming.daily_note.clone()
+    } else {
+        outside.daily_note.clone()
+    };
+    let saved_at = if incoming.saved_at.as_f64().unwrap_or(0.0) > outside.saved_at.as_f64().unwrap_or(0.0) {
+        incoming.saved_at.clone()
+    } else {
+        outside.saved_at.clone()
+    };
+    let mut extra = incoming.extra.clone();
+    for (key, value) in &outside.extra {
+        extra.insert(key.clone(), value.clone());
+    }
+    TodoArchive {
+        date: outside.date.clone(),
+        todos,
+        daily_note,
+        saved_at,
+        saved_to_disk: outside.saved_to_disk || incoming.saved_to_disk,
+        file_path: outside.file_path.clone().or_else(|| incoming.file_path.clone()),
+        updated_at: outside.updated_at.clone(),
+        extra,
+    }
+}
+
+pub(crate) fn merge_archives(outside: &[TodoArchive], incoming: &[TodoArchive]) -> Vec<TodoArchive> {
+    let mut by_date: HashMap<String, TodoArchive> = HashMap::new();
+    for archive in outside {
+        by_date
+            .entry(archive.date.clone())
+            .and_modify(|kept| *kept = merge_archive_entry(kept, archive))
+            .or_insert_with(|| archive.clone());
+    }
+    for archive in incoming {
+        by_date
+            .entry(archive.date.clone())
+            .and_modify(|kept| *kept = merge_archive_entry(kept, archive))
+            .or_insert_with(|| archive.clone());
+    }
+    let mut merged: Vec<TodoArchive> = by_date.into_values().collect();
+    merged.sort_by(|a, b| b.date.cmp(&a.date));
+    merged
+}
+
+pub(crate) fn without_conflicts(
+    change: &TodosChange,
+    outside: &OutsideChanges,
+    current_archives: &[TodoArchive],
+) -> (TodosChange, Vec<&'static str>) {
     let Some(base) = change.base_revision else {
         return (change.clone(), Vec::new());
     };
     let mut kept = change.clone();
-    let mut dropped = Vec::new();
+    let mut conflicts = Vec::new();
     if kept.todos.is_some() && outside.todos > base {
         kept.todos = None;
-        dropped.push("todos");
+        conflicts.push("todos");
     }
     if kept.scheduled.is_some() && outside.scheduled > base {
         kept.scheduled = None;
-        dropped.push("scheduled");
+        conflicts.push("scheduled");
+    }
+    if let Some(archives) = &change.archives {
+        if outside.archives > base {
+            kept.archives = Some(merge_archives(current_archives, archives));
+            conflicts.push("archives");
+        }
     }
     if kept.daily_note.is_some() && outside.daily_note > base {
         kept.daily_note = None;
-        dropped.push("dailyNote");
+        conflicts.push("dailyNote");
     }
     if kept.active_todo_id.is_some() && outside.active_todo_id > base {
         kept.active_todo_id = None;
-        dropped.push("activeTodoId");
+        conflicts.push("activeTodoId");
     }
-    (kept, dropped)
+    (kept, conflicts)
 }
 
 pub(crate) fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
@@ -253,7 +319,7 @@ pub(crate) fn apply(change: &TodosChange) -> Result<AppliedTodosChange, String> 
     let Source::File(loaded) = &mut *source else {
         return Err("The todos are not kept in todos.json right now.".into());
     };
-    let (change, conflicts) = without_conflicts(change, &loaded.outside);
+    let (change, conflicts) = without_conflicts(change, &loaded.outside, &loaded.file.data.archives);
     let data = stamped(&loaded.file.data, patched(&loaded.file.data, &change));
     if data != loaded.file.data {
         let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
