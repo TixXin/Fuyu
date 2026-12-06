@@ -15,7 +15,7 @@ import "./IslandGlassWallpaper.css";
 const MAC_FAILED: LiveBackdropState = { state: "failed", reason: "unsupported" };
 const MAC_LIVE: LiveBackdropState = { state: "live" };
 
-export function IslandGlassLayer({ glass, captureSource }: { glass?: IslandGlassView; captureSource?: GlassCaptureSource }) {
+export function IslandGlassLayer({ glass, captureSource, collapsed = false }: { glass?: IslandGlassView; captureSource?: GlassCaptureSource; collapsed?: boolean }) {
   const [shaderFailed, setShaderFailed] = useState(false);
   const shader = glass?.shader === true && !shaderFailed;
   const fail = useCallback(() => setShaderFailed(true), []);
@@ -81,7 +81,7 @@ export function IslandGlassLayer({ glass, captureSource }: { glass?: IslandGlass
         </span>
       )}
       {glass && shader && (
-        <IslandGlassShader palette={glass.palette} paused={glass.paused} strength={glass.strength} onFail={fail} />
+        <IslandGlassShader palette={glass.palette} paused={glass.paused} collapsed={collapsed} strength={glass.strength} onFail={fail} />
       )}
       <span className="island__glass-sheen" />
       <span className="island__glass-refraction" />

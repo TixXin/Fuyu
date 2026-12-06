@@ -198,7 +198,21 @@ async function runChecks() {
       check(island.classList.contains("island--glass-morph-liquid"), "形变设成液体");
     }
 
-    await set({ settings: { glassStyle: "static" } });
+    await set({ settings: { glassStyle: "shader", glassFlowWhen: "always" } });
+    await set({ expanded: false });
+    if (islands().every((island) => island.querySelector(".island__glass-shader") !== null)) {
+      const flushFrames = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
+      await flushFrames();
+      await settle(() => islands().every((island) => island.getAnimations({ subtree: true }).every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity)));
+      await flushFrames();
+      let collapsedRafCount = 0;
+      const originalRaf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb: FrameRequestCallback) => { collapsedRafCount += 1; return originalRaf(cb); };
+      try { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); }); } finally { window.requestAnimationFrame = originalRaf; }
+      check(collapsedRafCount === 0, "着色器在收起态彻底停掉 rAF 循环");
+    }
+
+    await set({ expanded: true, settings: { glassStyle: "static" } });
     check(islands().every((island) => playState(island) === "paused"), "静态风格不动");
 
     await set({ settings: { glassBackdrop: "wallpaper", glassBlur: 20, glassSaturation: 150 } });
