@@ -6,6 +6,8 @@ import "../../src/windows/island/IslandApp";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { applyIslandNotch, notchExpandedExtra, notchFittedWidth, notchPanelWidth } from "../../src/windows/island/notch";
 import { islandFormLayout, PILL_TOP_GAP } from "../../src/windows/island/islandForm";
+import { defaultNotchRingSettings, notchRingLook } from "../../src/lib/settings/notchRingSettings";
+import type { NotchRingView } from "../../src/windows/island/notch-ring/NotchRing";
 import type { IslandForm } from "../../src/lib/settings/types";
 import type { IslandNotch } from "../../src/windows/island/api";
 import type { PluginNotificationsController } from "../../src/features/messages/island/usePluginNotifications";
@@ -19,6 +21,13 @@ const automated = new URLSearchParams(location.search).has("test");
 const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
 const SIMULATED: IslandNotch = { width: 72, height: 32, simulated: true };
 const REAL: IslandNotch = { width: 200, height: 32 };
+const MAC_RING = defaultNotchRingSettings(true);
+const RING: NotchRingView = {
+  island: { ...notchRingLook(MAC_RING, "Island"), style: "hairline" },
+  panel: notchRingLook(MAC_RING, "Panel"),
+  accent: "#74d6ff",
+  paused: false,
+};
 mockIPC((command) => {
   if (command === "list_plugin_views") return { views: [], status: [] };
   if (command === "get_qq_mail_state") return [];
@@ -38,7 +47,7 @@ function Fixture() {
   return <div className={state.light ? "stage island-light" : "stage"} style={{ "--collapsed-island-width": `${width}px`, "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, "--expanded-island-width": `${state.popup ? notchPanelWidth(400, state.notch, 1, true) : notchPanelWidth(560, state.notch, 1, false)}px`, "--expanded-island-height": "306px" } as CSSProperties}>
     <IslandShell
       mode={state.expanded ? "expanded" : "collapsed"} page={state.popup ? "agents" : "todo"} popup={state.popup} isTucked={state.tucked} tuckLipWidth={state.lip} isDetached={islandFormLayout({ islandForm: state.form, marginY: 0, menuBarPlacement: "notch" }).marginY > 0} showTitle={false}
-      showCollapsedText={!state.notch} appearanceMode="classic" nativeGlassState="disabled"
+      showCollapsedText={!state.notch} appearanceMode="classic" nativeGlassState="disabled" notchRing={RING}
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as never}
       onOpenPage={() => {}}
       onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
@@ -106,6 +115,7 @@ async function runChecks() {
     check(gap && Math.abs(box(gap).width - 72) < 1 && Math.abs(box(gap).left + box(gap).width / 2 - (box(island()).left + box(island()).width / 2)) < 1, "中间空出约 30%（72px），正好在正中");
     check(bar().querySelector(".island__notch-wing--left .island__pulse"), "Agent 灯在左翼");
     check(bar().scrollWidth <= bar().clientWidth + 1, "两翼的内容不撑出刘海");
+    check(!document.querySelector(".notch-ring"), "模拟刘海收起时不画摄像头刘海内圈");
     check(notchExpandedExtra(SIMULATED, 1, true) === 0 && notchPanelWidth(560, SIMULATED, 1, false) === 560, "模拟刘海展开时不加高、不加宽");
     await set({ light: true });
     await settleTransitions();
@@ -114,6 +124,7 @@ async function runChecks() {
     await settleTransitions();
     const header = document.querySelector<HTMLElement>(".island__header")!;
     check(getComputedStyle(header).display !== "grid" || !getComputedStyle(header).gridTemplateColumns.includes("88px"), "模拟刘海展开后标签栏不让出中间");
+    check(!document.querySelector(".notch-ring"), "模拟刘海展开面板（如 MacBook 合盖外接无刘海屏）不画摄像头刘海内圈");
     check(!getComputedStyle(island()).backgroundImage.includes("linear-gradient"), "浅色岛展开后跟主题，顶部不变黑");
     await set({ light: false });
     await settleTransitions();
@@ -126,7 +137,10 @@ async function runChecks() {
     await settleTransitions();
     check(Math.abs(box(island()).width - 240) < 1 && Math.abs(box(island()).height - 32) < 1, "模拟刘海贴边收起时同宽（窗口上滑露 6px，由原生端移动）");
 
-    await set({ notch: REAL, tucked: true });
+    await set({ notch: REAL, tucked: false, expanded: true });
+    await settleTransitions();
+    check(Boolean(document.querySelector(".notch-ring")), "真刘海展开面板照常画摄像头刘海内圈");
+    await set({ expanded: false, tucked: true });
     await settleTransitions();
     check(document.documentElement.dataset.islandNotch === "on" && Math.abs(box(island()).width - (REAL.width - 4)) < 1, "真刘海收起照旧缩进刘海里");
 

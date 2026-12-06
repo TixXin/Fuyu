@@ -80,7 +80,7 @@ pub(super) fn collapsed_size(collapsed_width: f64, scale: f64, notch: Notch, tuc
     if tucked && !notch.simulated {
         return (((notch.width - 2.0 * TUCKED_NOTCH_INSET) / scale).max(1.0), height);
     }
-    let height = if tucked { height } else { height + ring_extra };
+    let height = if tucked || notch.simulated { height } else { height + ring_extra };
     let height = if drop && !tucked { height + NOTCH_DROP_HEIGHT } else { height };
     (collapsed_width.max(notch.width / scale + 2.0 * MIN_NOTCH_WING), height)
 }
@@ -222,6 +222,7 @@ mod tests {
         assert_eq!(collapsed_size(220.0, 1.0, NOTCH, false, false, 5.0).1, 37.0);
         assert_eq!(collapsed_size(220.0, 1.0, NOTCH, false, true, 5.0).1, 37.0 + NOTCH_DROP_HEIGHT);
         assert_eq!(collapsed_size(340.0, 1.0, NOTCH, true, false, 5.0).1, 32.0);
+        assert_eq!(collapsed_size(240.0, 1.0, Notch::simulated(1.0), false, false, 5.0).1, 32.0);
         assert_eq!(notch_ring_extra(Some(40.0)), MAX_NOTCH_RING_EXTRA);
         assert_eq!(notch_ring_extra(Some(f64::NAN)), 0.0);
         assert_eq!(notch_ring_extra(None), 0.0);
