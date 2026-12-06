@@ -38,11 +38,19 @@ pub(crate) enum Leave {
 pub(crate) type Mark = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[derive(Clone)]
-struct Request {
-    rect: (f64, f64, f64, f64),
-    scale: f64,
-    leave: Leave,
-    mark: Option<Mark>,
+pub(crate) struct Area {
+    pub(crate) rect: (f64, f64, f64, f64),
+    pub(crate) scale: f64,
+    pub(crate) leave: Leave,
+    pub(crate) mark: Option<Mark>,
+}
+
+pub(crate) struct Pending(mpsc::Receiver<Option<Shot>>);
+
+impl Pending {
+    pub(crate) fn wait(self) -> Option<Shot> {
+        self.0.recv_timeout(WAIT).ok().flatten()
+    }
 }
 
 pub(crate) fn prewarm() {
@@ -56,30 +64,41 @@ pub(crate) fn prewarm() {
 }
 
 pub(crate) fn capture(rect: (f64, f64, f64, f64), scale: f64, leave: Leave) -> Option<Shot> {
-    capture_marked(rect, scale, leave, None)
+    capture_all(vec![Area { rect, scale, leave, mark: None }]).pop()?.wait()
 }
 
-pub(crate) fn capture_marked(rect: (f64, f64, f64, f64), scale: f64, leave: Leave, mark: Option<Mark>) -> Option<Shot> {
-    if rect.2 <= 0.0 || rect.3 <= 0.0 || !scale.is_finite() || scale <= 0.0 {
-        return None;
+pub(crate) fn capture_all(areas: Vec<Area>) -> Vec<Pending> {
+    let mut pending = Vec::with_capacity(areas.len());
+    let mut asked = Vec::with_capacity(areas.len());
+    for area in areas {
+        let (sender, receiver) = mpsc::channel::<Option<Shot>>();
+        pending.push(Pending(receiver));
+        if area.rect.2 <= 0.0 || area.rect.3 <= 0.0 || !area.scale.is_finite() || area.scale <= 0.0 {
+            let _ = sender.send(None);
+        } else {
+            asked.push((area, sender));
+        }
     }
-    let request = Request { rect, scale, leave, mark };
-    let (sender, receiver) = mpsc::channel::<Option<Shot>>();
+    if asked.is_empty() {
+        return pending;
+    }
     let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
         let content = unsafe { content.as_ref() };
-        if let Some(mark) = &request.mark {
-            mark("listed");
-        }
         if content.is_none() {
             eprintln!("screen capture: the list of screens could not be read: {}", reason(error));
         }
-        let started = content.is_some_and(|content| shoot(content, request.clone(), sender.clone()));
-        if !started {
-            let _ = sender.send(None);
+        for (area, sender) in &asked {
+            if let Some(mark) = &area.mark {
+                mark("listed");
+            }
+            let started = content.is_some_and(|content| shoot(content, area.clone(), sender.clone()));
+            if !started {
+                let _ = sender.send(None);
+            }
         }
     });
     unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, &handler) };
-    receiver.recv_timeout(WAIT).ok().flatten()
+    pending
 }
 
 pub(crate) fn capture_window(window_id: u32, scale: f64, ignore_shadows: bool) -> Option<Shot> {
@@ -134,7 +153,7 @@ fn contains(frame: CGRect, point: (f64, f64)) -> bool {
     point.0 >= frame.origin.x && point.0 < frame.origin.x + frame.size.width && point.1 >= frame.origin.y && point.1 < frame.origin.y + frame.size.height
 }
 
-fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Option<Shot>>) -> bool {
+fn shoot(content: &SCShareableContent, request: Area, sender: mpsc::Sender<Option<Shot>>) -> bool {
     let (x, y, width, height) = request.rect;
     let centre = (x + width / 2.0, y + height / 2.0);
     let displays = unsafe { content.displays() };

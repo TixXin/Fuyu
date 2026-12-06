@@ -133,13 +133,15 @@ fn open(app: &AppHandle, mode: Mode, pressed: Option<Instant>) -> Result<(), Str
         let monitors_ref = &monitors;
         scope.spawn(move || {
             super::timing::opened("grab-start");
+            let batch = super::capture::start(monitors_ref);
+            let batch = &batch;
             let grabs: Vec<Option<super::capture::Grab>> = thread::scope(|inner| {
                 let shots: Vec<_> = monitors_ref
                     .iter()
                     .enumerate()
                     .map(|(index, monitor)| {
                         inner.spawn(move || {
-                            let grab = super::capture::monitor(monitor);
+                            let grab = batch.monitor(index, monitor);
                             super::timing::opened(&format!("grabbed {} {}", label(index), if grab.is_some() { "ok" } else { "failed" }));
                             grab
                         })
