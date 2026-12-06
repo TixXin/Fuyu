@@ -76,6 +76,8 @@ async function runChecks() {
   try {
     for (let tries = 0; tries < 50 && !calls.some((call) => call.command === "screenshot_overlay_ready"); tries += 1) await wait(20);
     check(document.querySelector<HTMLCanvasElement>(".screenshot-overlay__picture")?.width === WIDTH, "The frozen picture is drawn at the monitor's size, then the overlay says it is ready");
+    const sessionListen = calls.find((call) => call.command === "plugin:event|listen" && (call.payload as { event?: string }).event === "screenshot-session")?.payload as { target?: { kind?: string; label?: string } } | undefined;
+    check(sessionListen?.target?.kind === "WebviewWindow" && sessionListen.target.label === "screenshot-0", "Each overlay listens only for its own screen's session, so another screen's size cannot replace its own");
     const sheet = () => document.querySelector<HTMLElement>(".screenshot-sheet");
     check(sheet()?.textContent?.includes("复制颜色") && sheet()?.textContent?.includes("标注工具") && sheet()?.textContent?.includes("删除选中标注"), "The cheat sheet lists the selecting, finishing and tool keys");
     const sheetBefore = { text: sheet()!.textContent, width: sheet()!.offsetWidth, height: sheet()!.offsetHeight };

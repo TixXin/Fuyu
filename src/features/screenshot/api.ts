@@ -164,7 +164,7 @@ export function openScreenshotLink(url: string) {
 }
 
 export function listenScreenshotSession(handler: EventCallback<ScreenshotSession>) {
-  return listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
+  return getCurrentWebviewWindow().listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
 }
 
 export function listenScreenshotEnded(handler: EventCallback<unknown>) {
