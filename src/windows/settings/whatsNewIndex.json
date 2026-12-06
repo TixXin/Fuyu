@@ -327,7 +327,7 @@
     },
     {
       "page": "clipboardHistory",
-      "since": "next",
+      "since": "0.3.16-beta.6",
       "zh-CN": {
         "group": "导入导出",
         "title": "历史存储方式"
@@ -351,7 +351,7 @@
     },
     {
       "page": "screenshot",
-      "since": "next",
+      "since": "0.3.16-beta.6",
       "zh-CN": {
         "group": "截完之后",
         "title": "选好区域后"
@@ -363,7 +363,7 @@
     },
     {
       "page": "screenshot",
-      "since": "next",
+      "since": "0.3.16-beta.6",
       "zh-CN": {
         "group": "截完之后",
         "title": "文件名"

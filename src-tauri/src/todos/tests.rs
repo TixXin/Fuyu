@@ -324,8 +324,12 @@ mod call_tests {
     use serde_json::{json, Value};
 
     use super::super::calls::{new_todo_id, newly_completed, run, todos_reason};
-    use super::super::model::TodosData;
-    use super::super::service::{changed_fields, without_conflicts, OutsideChanges, TodosChange};
+    use super::super::model::{TodosData, TodosFile, FILE_VERSION};
+    use super::super::service::{changed_fields, patched, without_conflicts, OutsideChanges, TodosChange};
+    use super::super::stamps::{fill_missing, restamp};
+    use super::super::store::{load, save};
+    use super::temp_dir;
+    use crate::sync::{Clock, Hlc};
 
     fn data() -> TodosData {
         serde_json::from_value(json!({
@@ -565,7 +569,7 @@ mod call_tests {
 
     #[test]
     fn island_saves_keep_fields_a_plugin_changed_after_the_window_saw_them() {
-        let outside = OutsideChanges { todos: 7, scheduled: 0, daily_note: 3, active_todo_id: 0 };
+        let outside = OutsideChanges { todos: 7, scheduled: 0, archives: 0, daily_note: 3, active_todo_id: 0 };
         let change = |base: Option<u64>| TodosChange {
             base_revision: base,
             todos: Some(vec![]),
@@ -573,18 +577,138 @@ mod call_tests {
             date: Some("2026-11-06".into()),
             ..Default::default()
         };
-        let (kept, conflicts) = without_conflicts(&change(Some(5)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(5)), &outside, &[]);
         assert_eq!(conflicts, vec!["todos"]);
         assert!(kept.todos.is_none() && kept.daily_note.is_some() && kept.date.is_some());
-        let (kept, conflicts) = without_conflicts(&change(Some(2)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(2)), &outside, &[]);
         assert_eq!(conflicts, vec!["todos", "dailyNote"]);
         assert!(kept.daily_note.is_none());
-        let (kept, conflicts) = without_conflicts(&change(Some(7)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(7)), &outside, &[]);
         assert!(conflicts.is_empty() && kept.todos.is_some());
-        assert!(without_conflicts(&change(None), &outside).1.is_empty());
+        assert!(without_conflicts(&change(None), &outside, &[]).1.is_empty());
         let mut later = super::super::model::TodosData { daily_note: "x".into(), ..data() };
         later.todos.clear();
         assert_eq!(changed_fields(&data(), &later), vec!["todos", "dailyNote"]);
+    }
+
+    #[test]
+    fn stale_archive_saves_merge_by_date_instead_of_wiping_synced_archives() {
+        const WALL: u64 = 1_800_000_000_000;
+        let dir = temp_dir("stale-archive-merge");
+        let path = dir.join("todos.json");
+        let mut initial = data();
+        initial.archives = serde_json::from_value(json!([
+            { "date": "2026-11-02", "todos": [{ "id": "old", "title": "earlier", "completed": true, "createdAt": 1 }], "dailyNote": "", "savedAt": 10, "savedToDisk": false }
+        ]))
+        .expect("initial archives");
+        fill_missing(&mut initial, "deva");
+
+        let b_stamp = Hlc::from_millis(WALL - 5_000, "devb");
+        let mut synced = initial.clone();
+        synced.archives = serde_json::from_value(json!([
+            {
+                "date": "2026-11-04",
+                "todos": [
+                    { "id": "b_only", "title": "from B", "completed": true, "createdAt": 20, "updatedAt": b_stamp.to_string(), "deviceId": "devb" },
+                    { "id": "dup", "title": "B version", "completed": true, "createdAt": 21, "updatedAt": b_stamp.to_string(), "deviceId": "devb" }
+                ],
+                "dailyNote": "B note",
+                "savedAt": 200,
+                "savedToDisk": false,
+                "updatedAt": b_stamp.to_string()
+            },
+            {
+                "date": "2026-11-03",
+                "todos": [
+                    { "id": "b_day3", "title": "synced day 3", "completed": true, "createdAt": 15, "updatedAt": b_stamp.to_string(), "deviceId": "devb" }
+                ],
+                "dailyNote": "",
+                "savedAt": 150,
+                "savedToDisk": false,
+                "updatedAt": b_stamp.to_string()
+            },
+            serde_json::to_value(&initial.archives[0]).expect("old archive")
+        ]))
+        .expect("synced archives");
+
+        let mut outside = OutsideChanges::default();
+        let fields = changed_fields(&initial, &synced);
+        assert_eq!(fields, vec!["archives"]);
+        outside.record(&fields, 4);
+        assert_eq!(outside.archives, 4);
+
+        let stale_window_write: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 3,
+            "date": "2026-11-06",
+            "archives": [
+                {
+                    "date": "2026-11-05",
+                    "todos": [{ "id": "a_new", "title": "today on A", "completed": true, "createdAt": 30 }],
+                    "dailyNote": "A today",
+                    "savedAt": 300,
+                    "savedToDisk": true,
+                    "filePath": "D:\\notes\\2026-11-05.md"
+                },
+                {
+                    "date": "2026-11-04",
+                    "todos": [
+                        { "id": "dup", "title": "stale A version", "completed": false, "createdAt": 21 },
+                        { "id": "a_only", "title": "also on A", "completed": true, "createdAt": 22 }
+                    ],
+                    "dailyNote": "",
+                    "savedAt": 250,
+                    "savedToDisk": true,
+                    "filePath": "D:\\notes\\2026-11-04.md"
+                },
+                {
+                    "date": "2026-11-02",
+                    "todos": [{ "id": "old", "title": "earlier", "completed": true, "createdAt": 1 }],
+                    "dailyNote": "",
+                    "savedAt": 10,
+                    "savedToDisk": false
+                }
+            ]
+        }))
+        .expect("stale change");
+
+        let (kept, conflicts) = without_conflicts(&stale_window_write, &outside, &synced.archives);
+        assert_eq!(conflicts, vec!["archives"]);
+        let mut clock = Clock::new("deva");
+        let merged_data = restamp(&synced, patched(&synced, &kept), &mut clock, WALL);
+        assert!(merged_data.tombstones.is_empty());
+
+        let saved_file = TodosFile { version: FILE_VERSION, revision: 5, migration: None, data: merged_data };
+        save(&path, &saved_file).expect("save merged");
+        let loaded = load(&path).expect("load merged").expect("file").data;
+
+        let dates: Vec<&str> = loaded.archives.iter().map(|archive| archive.date.as_str()).collect();
+        assert_eq!(dates, vec!["2026-11-05", "2026-11-04", "2026-11-03", "2026-11-02"]);
+        assert_eq!(loaded.archives[0].todos[0].id, "a_new");
+        assert_eq!(loaded.archives[2].todos[0].id, "b_day3");
+        assert_eq!(loaded.archives[2].updated_at, Some(b_stamp.clone()));
+        assert_eq!(loaded.archives[3], initial.archives[0]);
+
+        let day4 = &loaded.archives[1];
+        let day4_ids: Vec<&str> = day4.todos.iter().map(|todo| todo.id.as_str()).collect();
+        assert_eq!(day4_ids, vec!["b_only", "dup", "a_only"]);
+        assert_eq!(day4.todos[1].title, "B version");
+        assert!(day4.todos[1].completed);
+        assert_eq!(day4.todos[1].updated_at, Some(b_stamp));
+        assert_eq!(day4.todos[2].device_id.as_deref(), Some("deva"));
+        assert_eq!(day4.daily_note, "B note");
+        assert!(day4.saved_to_disk);
+        assert_eq!(day4.file_path.as_deref(), Some("D:\\notes\\2026-11-04.md"));
+
+        let fresh_prune: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 4,
+            "archives": [serde_json::to_value(&loaded.archives[0]).expect("keep newest")]
+        }))
+        .expect("fresh change");
+        let (pruned, prune_conflicts) = without_conflicts(&fresh_prune, &outside, &loaded.archives);
+        assert!(prune_conflicts.is_empty());
+        assert_eq!(patched(&loaded, &pruned).archives.len(), 1);
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
