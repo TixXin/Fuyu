@@ -55,7 +55,7 @@ export function getScreenshotTargets() {
 }
 
 export function listenScreenshotTargets(handler: EventCallback<number>) {
-  return listen<number>(SCREENSHOT_TARGETS_EVENT, handler);
+  return getCurrentWebviewWindow().listen<number>(SCREENSHOT_TARGETS_EVENT, handler);
 }
 
 export function screenshotOverlayReady(session: number) {
@@ -130,7 +130,7 @@ export function listenLongStarted(handler: EventCallback<string>) {
 }
 
 export function listenLongProgress(handler: EventCallback<LongProgress>) {
-  return listen<LongProgress>(SCREENSHOT_LONG_PROGRESS_EVENT, handler);
+  return getCurrentWebviewWindow().listen<LongProgress>(SCREENSHOT_LONG_PROGRESS_EVENT, handler);
 }
 
 export function reportLongBar(rect: PixelRect) {
@@ -164,7 +164,7 @@ export function openScreenshotLink(url: string) {
 }
 
 export function listenScreenshotSession(handler: EventCallback<ScreenshotSession>) {
-  return listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
+  return getCurrentWebviewWindow().listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
 }
 
 export function listenScreenshotEnded(handler: EventCallback<unknown>) {

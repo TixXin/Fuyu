@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type EventCallback } from "@tauri-apps/api/event";
+import type { EventCallback } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { rawBytes, type SaveTarget } from "../api";
 import type { OcrWord } from "../redact";
 import { beautifyRequest, type BeautifyStyle } from "../beautify";
@@ -15,7 +16,7 @@ export function getPinInfo() {
 }
 
 export function listenPinAssigned(handler: EventCallback<PinInfo>) {
-  return listen<PinInfo>(PIN_ASSIGNED_EVENT, handler);
+  return getCurrentWebviewWindow().listen<PinInfo>(PIN_ASSIGNED_EVENT, handler);
 }
 
 export function getPinImage() {

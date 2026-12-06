@@ -32,6 +32,14 @@ mockIPC((command, payload) => {
   }
 }, { shouldMockEvents: true });
 mockWindows("pin-1");
+type Internals = { invoke: (command: string, payload: unknown, options?: unknown) => Promise<unknown> };
+const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
+const mockedInvoke = internals.invoke;
+const listens: { event?: string; target?: { kind?: string; label?: string } }[] = [];
+internals.invoke = (command, payload, options) => {
+  if (command === "plugin:event|listen") listens.push(payload as (typeof listens)[number]);
+  return mockedInvoke(command, payload, options);
+};
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -60,6 +68,8 @@ async function runChecks() {
   try {
     await wait(100);
     check(!frame() && called("screenshot_pin_ready").length === 0, "A ready pin window with no picture yet shows nothing and stays hidden");
+    const assigned = listens.find((listen) => listen.event === "screenshot-pin-assigned");
+    check(assigned?.target?.kind === "WebviewWindow" && assigned.target.label === "pin-1", "Each pin listens only for its own assignment, so another pin's size or look never lands on it");
 
     await act(async () => { await emit("screenshot-pin-assigned", { width: WIDTH, height: HEIGHT }); });
     for (let tries = 0; tries < 50 && called("screenshot_pin_ready").length === 0; tries += 1) await wait(20);
