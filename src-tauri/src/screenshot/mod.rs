@@ -84,6 +84,9 @@ pub async fn screenshot_configure(
     delay_seconds: Option<u8>,
 ) {
     hotkeys::configure(enabled, shortcuts, print_screen);
+    if !enabled {
+        session::discard_parked(&app);
+    }
     if let Some(seconds) = delay_seconds {
         delay::set_default_seconds(seconds);
     }
