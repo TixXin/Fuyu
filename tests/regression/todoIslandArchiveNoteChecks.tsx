@@ -108,6 +108,75 @@ export async function runTodoIslandArchiveNoteChecks({ keptPath, pinned, removed
         enDays.every((row) => row.scrollWidth <= row.clientWidth + 1),
       "英文与窄窗口下归档列表同时支持待办加笔记、纯图片笔记与空归档，且无原生 tooltip 与横向溢出",
     );
+
+    const longReviewArchive: TodoArchive = {
+      date: "2026-12-06",
+      todos: Array.from({ length: 10 }, (_, index) => ({
+        id: `lr-${index}`,
+        title: `归档待办条目 ${index + 1}`,
+        completed: index === 0,
+        createdAt: index,
+        project: index < 3 ? "浮屿" : index < 6 ? "论文" : "求职",
+      })),
+      dailyNote: "第一条跨日笔记\n第二条跨日笔记\n第三条跨日笔记",
+      savedAt: 0,
+      savedToDisk: false,
+    };
+    const noop = () => undefined;
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <I18nProvider>
+            <div style={{ width: 420, height: 240 }}>
+              <TodoIslandPage
+                todos={[]}
+                dailyNote=""
+                draft=""
+                activeTodoId={null}
+                currentDate="2026-12-07"
+                pageMode="review"
+                archives={[longReviewArchive]}
+                selectedArchive={longReviewArchive}
+                saveState="idle"
+                enableTodoReorder={false}
+                scrollStartRows={5}
+                draftDate={null}
+                scheduledTodos={[]}
+                projects={[]}
+                canCreateProject={false}
+                onDraftChange={noop}
+                onDraftDateChange={noop}
+                onAddTodo={() => false}
+                onCreateProject={() => undefined}
+                onShowUpcoming={noop}
+                onDeleteScheduledTodo={noop}
+                onTagScheduledTodo={noop}
+                onToggleTodo={noop}
+                onUpdateTodo={noop}
+                onTagTodo={noop}
+                onStartTodo={noop}
+                onDeleteTodo={noop}
+                onReorderTodo={noop}
+                onSaveToday={noop}
+                onShowArchive={noop}
+                onShowDaily={noop}
+                onShowToday={noop}
+                onDailyNoteChange={noop}
+                onSelectArchive={noop}
+              />
+            </div>
+          </I18nProvider>
+        </StrictMode>,
+      );
+    });
+    const reviewBody = host.querySelector<HTMLElement>(".todo-island__review-body")!;
+    const reviewList = host.querySelector<HTMLElement>(".todo-island__review-body .todo-island__list")!;
+    const reviewNote = host.querySelector<HTMLElement>(".todo-island__review-note")!;
+    check(
+      reviewBody.scrollHeight > reviewBody.clientHeight &&
+        reviewList.getBoundingClientRect().bottom <= reviewNote.getBoundingClientRect().top + 1,
+      "回看页多条分组待办溢出容器时，待办列表完整撑开且不与下方当日笔记重叠",
+    );
   } finally {
     try { await act(async () => { root.unmount(); }); } catch { void 0; }
     host.remove();
