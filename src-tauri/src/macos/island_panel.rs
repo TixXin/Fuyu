@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindowAnimationBehavior};
 use tauri::{Manager, WebviewWindow};
 use tauri_nspanel::{tauri_panel, CollectionBehavior, ManagerExt, PanelHandle, PanelLevel, StyleMask, WebviewWindowExt};
 
@@ -89,6 +89,7 @@ const STARTUP_WAKE_LIMIT: u32 = 40;
 
 pub(crate) fn make_overlay_panel(window: &WebviewWindow) -> Result<u32, String> {
     let panel = window.to_panel::<OverlayPanel>().map_err(|error| error.to_string())?;
+    panel.as_panel().setAnimationBehavior(NSWindowAnimationBehavior::None);
     panel.set_level(PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR + OVERLAY_ABOVE_ISLAND);
     panel.set_collection_behavior(
         CollectionBehavior::new()
