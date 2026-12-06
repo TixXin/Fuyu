@@ -62,7 +62,11 @@ export type TodoIslandText = {
     color: Record<TodoColor, string>;
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
+    recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
     noRecurrence: string;
+    hoverColor: (colorName: string) => string;
+    hoverTime: (time: string) => string;
+    hoverDeadline: (date: string) => string;
     deadline: string;
     changeDeadline: (date: string) => string;
     clearDeadline: string;
@@ -169,7 +173,18 @@ export const zhCN: TodoIslandText = {
     color: { red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" },
     noColor: "不设颜色",
     recurrence: { daily: "每天重复", workdays: "法定工作日重复", weekly: "每周重复", monthly: "每月重复", yearly: "每年重复", lunarYearly: "每年重复（农历）" },
+    recurrenceEvery: {
+      daily: (n) => `每 ${n} 天重复`,
+      workdays: (n) => `每 ${n} 个法定工作日重复`,
+      weekly: (n) => `每 ${n} 周重复`,
+      monthly: (n) => `每 ${n} 个月重复`,
+      yearly: (n) => `每 ${n} 年重复`,
+      lunarYearly: (n) => `每 ${n} 年重复（农历）`,
+    },
     noRecurrence: "取消重复",
+    hoverColor: (colorName) => `颜色：${colorName}`,
+    hoverTime: (time) => `时间：${time}`,
+    hoverDeadline: (date) => `截止日：${date}`,
     deadline: "截止日…",
     changeDeadline: (date) => `更改截止日（${date}）`,
     clearDeadline: "清除截止日",
@@ -274,7 +289,18 @@ export const en: TodoIslandText = {
     color: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" },
     noColor: "No color",
     recurrence: { daily: "Repeat daily", workdays: "Repeat on workdays", weekly: "Repeat weekly", monthly: "Repeat monthly", yearly: "Repeat yearly", lunarYearly: "Repeat yearly (lunar)" },
+    recurrenceEvery: {
+      daily: (n) => `Repeat every ${n} days`,
+      workdays: (n) => `Repeat every ${n} workdays`,
+      weekly: (n) => `Repeat every ${n} weeks`,
+      monthly: (n) => `Repeat every ${n} months`,
+      yearly: (n) => `Repeat every ${n} years`,
+      lunarYearly: (n) => `Repeat every ${n} years (lunar)`,
+    },
     noRecurrence: "Do not repeat",
+    hoverColor: (colorName) => `Color: ${colorName}`,
+    hoverTime: (time) => `Time: ${time}`,
+    hoverDeadline: (date) => `Deadline: ${date}`,
     deadline: "Deadline…",
     changeDeadline: (date) => `Change deadline (${date})`,
     clearDeadline: "Clear deadline",
