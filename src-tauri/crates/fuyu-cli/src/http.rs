@@ -122,8 +122,9 @@ mod tests {
     #[test]
     fn closed_port_is_unreachable() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
-        assert!(matches!(request(port, "t", "GET", "/v1/health", None, Duration::from_secs(1)), Err(Failure::Unreachable(_))));
+        let held = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let reply = request(port, "t", "GET", "/v1/health", None, Duration::from_secs(1));
+        assert!(matches!(reply, Err(Failure::Unreachable(_))), "{reply:?}");
     }
 }
