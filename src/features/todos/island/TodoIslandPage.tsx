@@ -9,6 +9,7 @@ import { useTodoImageUpload } from "../useTodoImageUpload";
 import { useTodoPrefs } from "../useTodoPrefs";
 import { TodoIslandArchive } from "./TodoIslandArchive";
 import { TodoIslandHeader } from "./TodoIslandHeader";
+import { TodoIslandNotes } from "./TodoIslandNotes";
 import { TodoIslandTasks } from "./TodoIslandTasks";
 import { TodoNoteImages } from "./TodoNoteImages";
 import "../../../components/list/IslandList.css";
@@ -92,32 +93,44 @@ export function TodoIslandPage(props: TodoPageProps) {
         </div>
       ) : tasks)}
       {pageMode === "daily" && (
-        <div
-          className={dailyUpload.dragOver ? "todo-island__daily todo-island__daily--drop" : "todo-island__daily"}
-          {...dailyUpload.dragProps}
-        >
-          <textarea
-            className="todo-island__note"
-            value={props.dailyNote}
-            placeholder={t.todoIsland.notePlaceholder}
-            aria-label={t.notebook.dailyNoteLabel}
-            spellCheck={false}
-            onChange={(event) => props.onDailyNoteChange(event.currentTarget.value)}
-            onPaste={dailyUpload.handlePaste}
+        props.notes !== undefined && props.onCreateNote && props.onUpdateNote && props.onTogglePinNote && props.onDeleteNote ? (
+          <TodoIslandNotes
+            notes={props.notes}
+            onCreateNote={props.onCreateNote}
+            onUpdateNote={props.onUpdateNote}
+            onUpdateNoteTitle={props.onUpdateNoteTitle}
+            onTogglePinNote={props.onTogglePinNote}
+            onDeleteNote={props.onDeleteNote}
+            onRemoveNoteImage={props.onRemoveNoteImage}
           />
-          <TodoNoteImages
-            text={props.dailyNote}
-            reading={dailyUpload.reading}
-            error={dailyUpload.error}
-            onRemove={(path) => {
-              if (props.onRemoveDailyNoteImage) {
-                props.onRemoveDailyNoteImage(path);
-              } else {
-                props.onDailyNoteChange(removeNoteImageTag(props.dailyNote, path));
-              }
-            }}
-          />
-        </div>
+        ) : (
+          <div
+            className={dailyUpload.dragOver ? "todo-island__daily todo-island__daily--drop" : "todo-island__daily"}
+            {...dailyUpload.dragProps}
+          >
+            <textarea
+              className="todo-island__note"
+              value={props.dailyNote}
+              placeholder={t.todoIsland.notePlaceholder}
+              aria-label={t.notebook.dailyNoteLabel}
+              spellCheck={false}
+              onChange={(event) => props.onDailyNoteChange(event.currentTarget.value)}
+              onPaste={dailyUpload.handlePaste}
+            />
+            <TodoNoteImages
+              text={props.dailyNote}
+              reading={dailyUpload.reading}
+              error={dailyUpload.error}
+              onRemove={(path) => {
+                if (props.onRemoveDailyNoteImage) {
+                  props.onRemoveDailyNoteImage(path);
+                } else {
+                  props.onDailyNoteChange(removeNoteImageTag(props.dailyNote, path));
+                }
+              }}
+            />
+          </div>
+        )
       )}
       {pageMode === "upcoming" && <ScheduledTodoList todos={props.scheduledTodos} onDelete={props.onDeleteScheduledTodo} onTag={props.onTagScheduledTodo} />}
       {pageMode === "archive" && <TodoIslandArchive archives={props.archives} todos={props.todos} currentDate={props.currentDate} showWeekSummary={prefs.showWeekSummary} onSelect={props.onSelectArchive} />}
