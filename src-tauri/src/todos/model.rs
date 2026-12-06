@@ -120,6 +120,27 @@ pub struct TodoArchive {
     pub extra: Unknown,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoNote {
+    pub id: String,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
+    pub created_at: Number,
+    pub modified_at: Number,
+    #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Hlc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TodosData {
@@ -129,6 +150,8 @@ pub struct TodosData {
     pub archives: Vec<TodoArchive>,
     pub daily_note: String,
     pub active_todo_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<TodoNote>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub daily_note_updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -203,6 +226,18 @@ impl KeepsUnknown for TodoArchive {
     }
 }
 
+impl KeepsUnknown for TodoNote {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
 pub(crate) fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
     let before: HashMap<&str, &T> = old.iter().map(|item| (item.key(), item)).collect();
     for item in new {
@@ -240,6 +275,11 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
         }
         for todo in &archive.todos {
             check_todo(todo)?;
+        }
+    }
+    for note in &data.notes {
+        if note.id.trim().is_empty() {
+            return Err("A note has no id.".into());
         }
     }
     if data.active_todo_id.as_deref() == Some("") {

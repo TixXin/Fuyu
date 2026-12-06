@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{
     calls::{self, todos_reason, CallError},
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
-    model::{keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodosData, TodosFile},
+    model::{keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile},
     stamps,
     store::{self, LoadError},
 };
@@ -30,6 +30,7 @@ pub(crate) struct OutsideChanges {
     pub scheduled: u64,
     pub archives: u64,
     pub daily_note: u64,
+    pub notes: u64,
     pub active_todo_id: u64,
 }
 
@@ -41,6 +42,7 @@ impl OutsideChanges {
                 "scheduled" => self.scheduled = revision,
                 "archives" => self.archives = revision,
                 "dailyNote" => self.daily_note = revision,
+                "notes" => self.notes = revision,
                 "activeTodoId" => self.active_todo_id = revision,
                 _ => {}
             }
@@ -55,6 +57,7 @@ pub(crate) fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static s
         ("scheduled", old.scheduled != new.scheduled),
         ("archives", old.archives != new.archives),
         ("dailyNote", old.daily_note != new.daily_note),
+        ("notes", old.notes != new.notes),
         ("activeTodoId", old.active_todo_id != new.active_todo_id),
     ]
     .into_iter()
@@ -179,6 +182,7 @@ pub struct TodosChange {
     pub scheduled: Option<Vec<ScheduledTodo>>,
     pub archives: Option<Vec<TodoArchive>>,
     pub daily_note: Option<String>,
+    pub notes: Option<Vec<TodoNote>>,
     #[serde(default, deserialize_with = "present")]
     pub active_todo_id: Option<Option<String>>,
 }
@@ -268,6 +272,10 @@ pub(crate) fn without_conflicts(
         kept.daily_note = None;
         conflicts.push("dailyNote");
     }
+    if kept.notes.is_some() && outside.notes > base {
+        kept.notes = None;
+        dropped.push("notes");
+    }
     if kept.active_todo_id.is_some() && outside.active_todo_id > base {
         kept.active_todo_id = None;
         conflicts.push("activeTodoId");
@@ -294,6 +302,10 @@ pub(crate) fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
     }
     if let Some(note) = &change.daily_note {
         next.daily_note = note.clone();
+    }
+    if let Some(notes) = &change.notes {
+        next.notes = notes.clone();
+        keep_unknown(&data.notes, &mut next.notes);
     }
     if let Some(active) = &change.active_todo_id {
         next.active_todo_id = active.clone();
