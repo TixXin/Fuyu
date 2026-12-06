@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import type { GlassPalette } from "../../lib/theme/glassPalette";
-import { createGlassShader, type GlassShader } from "./glassShader";
+import { createGlassShader, startGlassShaderLoop, type GlassShader } from "./glassShader";
 
-const FRAME_MS = 1000 / 30;
-
-export function IslandGlassShader({ palette, paused, strength, onFail }: {
+export function IslandGlassShader({ palette, paused, collapsed = false, strength, onFail }: {
   palette: GlassPalette;
   paused: boolean;
+  collapsed?: boolean;
   strength: number;
   onFail: () => void;
 }) {
@@ -39,23 +38,15 @@ export function IslandGlassShader({ palette, paused, strength, onFail }: {
   useEffect(() => {
     const shader = shaderRef.current;
     if (!shader) return;
-    if (paused) {
-      shader.draw(timeRef.current, palette, opacity);
-      return;
-    }
-    let frame = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      frame = window.requestAnimationFrame(tick);
-      if (now - last < FRAME_MS) return;
-      timeRef.current += (now - last) / 1000;
-      last = now;
-      shader.draw(timeRef.current, palette, opacity);
-    };
-    shader.draw(timeRef.current, palette, opacity);
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [paused, palette, opacity]);
+    return startGlassShaderLoop({
+      paused,
+      collapsed,
+      onDraw: (deltaSeconds) => {
+        timeRef.current += deltaSeconds;
+        shader.draw(timeRef.current, palette, opacity);
+      },
+    });
+  }, [paused, collapsed, palette, opacity]);
 
   return <canvas ref={canvasRef} className="island__glass-shader" />;
 }

@@ -10,3 +10,9 @@ export function cardLeft(center: number, width: number, viewport: number, pointe
   const before = pointerX - CURSOR_LEFT - width;
   return before >= EDGE ? before : clamp(pointerX + CURSOR_RIGHT);
 }
+
+export function cardTop(anchorTop: number, anchorBottom: number, height: number, bottomLimit: number) {
+  const below = anchorBottom + CARD_OFFSET;
+  const above = anchorTop - CARD_OFFSET - height;
+  return below + height > bottomLimit && above >= 0 ? above : below;
+}

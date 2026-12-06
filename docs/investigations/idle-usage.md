@@ -6,7 +6,7 @@
 
 - 构建：`pnpm tauri build --debug --no-bundle`，加 `CARGO_PROFILE_DEV_OPT_LEVEL=3`、`CARGO_PROFILE_DEV_DEBUG=0`。前端是正式打包的产物，Rust 按 release 的级别优化，CPU 接近正式版。用 debug 构建是为了能带 `FOCUSD_DEV_LANE=4` 以 `com.focusd.island.lane-4` 的身份运行：单独的数据目录和单实例锁，可以和用户正在用的岛屿同时开，默认设置、没有插件。
 - 统计：岛屿进程和它启动的全部子进程（WebView2、插件），启动 20 秒后采样 60 秒，CPU 为这 60 秒里占用的处理器时间除以 60 秒（单核占比）。私有内存为 `PrivateMemorySize64`，工作集为 `WorkingSet64`，WebView2 的数字每次相差几十 MB。
-- 机器：Windows 11，20 个逻辑核，WebView2 156。
+- 机器：Windows 11，20 个逻辑核，60 Hz 显示输出，WebView2 156。
 
 ## 结果（收起、闲着）
 
@@ -52,7 +52,7 @@
 
 ## Windows 正式包复测（C191.6，2026-12-02）
 
-- 包和机器：0.3.15-beta.4 官方安装包，不是上面的 debug 构建。winrel：Windows 11，20 个逻辑核，WebView2 158.0.4370.45。
+- 包和机器：0.3.15-beta.4 官方安装包，不是上面的 debug 构建。winrel：Windows 11，20 个逻辑核，60 Hz 虚拟显示器，WebView2 158.0.4370.45。
 - 数据和设置：用的是这台机器上日常那份，装了官方插件（多一个 node 插件宿主进程），本机接口开着。
 - 状态：没打开任何 AI 功能（「截图问 AI」关着，快问、划词动作条没开），没配模型密钥；没放音乐。
 - 测法：岛收起、设置窗口关着，同上面「测法」，统计岛屿进程和它的全部子进程，采样 60 秒。
@@ -69,7 +69,7 @@
 
 ## 截图选区窗口复用（C204.10，2026-12-05）
 
-Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后一次截图后 3 分钟销毁（为什么、耗时变化见 [screenshot-latency.md](screenshot-latency.md)「复用」）。测试机 winrel，单屏 2560×1440，自建 release exe，日常那份数据和插件；统计岛屿进程和它的全部子进程，采样 60 秒（「隐藏着」那行 30 秒）。
+Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后一次截图后 3 分钟销毁（为什么、耗时变化见 [screenshot-latency.md](screenshot-latency.md)「复用」）。测试机 winrel，单屏 2560×1440 @ 60 Hz，自建 release exe，日常那份数据和插件；统计岛屿进程和它的全部子进程，采样 60 秒（「隐藏着」那行 30 秒）。
 
 | | 进程数 | CPU（单核） | 私有内存 | 工作集 |
 |---|---|---|---|---|
@@ -81,3 +81,15 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 
 - 隐藏着的选区窗口多一个 WebView2 渲染进程，私有内存多 80–120 MB，CPU 没有明显变化。
 - 销毁后回到复用前截过图的水平。没截过图时和以前一样，不多占。
+
+## 显示器刷新率口径与高刷屏收起闲置优化（#1522，2026-12-06）
+
+上面的 6.4%–10% 单核占比都是在 **60 Hz** 显示输出下测的。macOS 的 WKWebView 默认把页面渲染压在近 60 fps（见 [expansion-performance.md](expansion-performance.md)「第二轮」），Windows 的 WebView2 没有这层默认上限，只要页面里有正在跑的 `infinite` CSS 动画或每帧重挂的 `requestAnimationFrame`，合成与回调频率就会跟着显示器刷新率走。用户在 2560×1440 @ 164 Hz 显示器上按上面同一口径实测 0.3.16-beta.4：岛收起无操作时整棵进程树占单核 76%，把页面 `requestAnimationFrame` 节流到 60 fps 后回落到 11%，隐藏窗口或冻结页面后为 14%–15%。
+
+已做的收起闲置无感优化（不改视觉节奏、不加设置开关）：
+
+- 水母状态灯（`JellyfishMark`）空闲态的游动（10 秒一次）和眨眼（5.8 秒一次），以及中心图案（`CenterPattern`）的眼睛眨动、小鸟歪头/啄食/扑翅、小猫歪头/眨眼/抖耳，原来是 80%–96% 时间停在原位但一直挂着 `running` 的 `infinite` CSS 动画；改为静止段保持 `paused`，只按原周期触发单次动作，播完立即停回静止帧。
+- `CenterPattern` 渲染水母图案（`pattern="mark"`）时补传 `paused`，展开面板、贴边收起、游戏免打扰和设置缩略图里一并停下矢量与像素水母的闲置计时。
+- 液态玻璃着色器（`IslandGlassShader`）由每帧空转 `requestAnimationFrame` 再丢帧，改为按 30 fps 间隔定时请求单次 `requestAnimationFrame`，并在暂停或岛收起时彻底停掉循环。
+
+144 Hz / 164 Hz+ 实体高刷屏上的复测数据待真机采样后补入。

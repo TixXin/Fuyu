@@ -57,12 +57,28 @@ export type TodoIslandText = {
   itemNoteLabel: string;
   tags: {
     menu: (title: string) => string;
+    groups: {
+      deadline: string;
+      time: string;
+      priority: string;
+      color: string;
+      recurrence: string;
+    };
     priority: Record<TodoPriority, string>;
     noPriority: string;
     color: Record<TodoColor, string>;
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
+    recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
+    recurrenceCount: string;
+    changeRecurrenceCount: (count: number) => string;
+    unlimitedRecurrence: string;
+    recurrenceTimes: (count: number) => string;
+    customRecurrenceCount: string;
     noRecurrence: string;
+    hoverColor: (colorName: string) => string;
+    hoverTime: (time: string) => string;
+    hoverDeadline: (date: string) => string;
     deadline: string;
     changeDeadline: (date: string) => string;
     clearDeadline: string;
@@ -164,12 +180,29 @@ export const zhCN: TodoIslandText = {
   itemNoteLabel: "任务备注",
   tags: {
     menu: (title) => `「${title}」的优先级、颜色和重复`,
+    groups: { deadline: "截止日", time: "时间", priority: "优先级", color: "颜色", recurrence: "重复" },
     priority: { high: "高优先级", medium: "中优先级", low: "低优先级" },
     noPriority: "不设优先级",
     color: { red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" },
     noColor: "不设颜色",
     recurrence: { daily: "每天重复", workdays: "法定工作日重复", weekly: "每周重复", monthly: "每月重复", yearly: "每年重复", lunarYearly: "每年重复（农历）" },
+    recurrenceEvery: {
+      daily: (n) => `每 ${n} 天重复`,
+      workdays: (n) => `每 ${n} 个法定工作日重复`,
+      weekly: (n) => `每 ${n} 周重复`,
+      monthly: (n) => `每 ${n} 个月重复`,
+      yearly: (n) => `每 ${n} 年重复`,
+      lunarYearly: (n) => `每 ${n} 年重复（农历）`,
+    },
+    recurrenceCount: "重复次数…",
+    changeRecurrenceCount: (count) => `重复次数（剩 ${count} 次）…`,
+    unlimitedRecurrence: "不限次数",
+    recurrenceTimes: (count) => `${count} 次`,
+    customRecurrenceCount: "自定义重复次数",
     noRecurrence: "取消重复",
+    hoverColor: (colorName) => `颜色：${colorName}`,
+    hoverTime: (time) => `时间：${time}`,
+    hoverDeadline: (date) => `截止日：${date}`,
     deadline: "截止日…",
     changeDeadline: (date) => `更改截止日（${date}）`,
     clearDeadline: "清除截止日",
@@ -269,12 +302,29 @@ export const en: TodoIslandText = {
   itemNoteLabel: "Task note",
   tags: {
     menu: (title) => `Priority, color and repeat of ${title}`,
+    groups: { deadline: "Deadline", time: "Time", priority: "Priority", color: "Color", recurrence: "Repeat" },
     priority: { high: "High priority", medium: "Medium priority", low: "Low priority" },
     noPriority: "No priority",
     color: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" },
     noColor: "No color",
     recurrence: { daily: "Repeat daily", workdays: "Repeat on workdays", weekly: "Repeat weekly", monthly: "Repeat monthly", yearly: "Repeat yearly", lunarYearly: "Repeat yearly (lunar)" },
+    recurrenceEvery: {
+      daily: (n) => `Repeat every ${n} days`,
+      workdays: (n) => `Repeat every ${n} workdays`,
+      weekly: (n) => `Repeat every ${n} weeks`,
+      monthly: (n) => `Repeat every ${n} months`,
+      yearly: (n) => `Repeat every ${n} years`,
+      lunarYearly: (n) => `Repeat every ${n} years (lunar)`,
+    },
+    recurrenceCount: "Repeat count…",
+    changeRecurrenceCount: (count) => `Repeat count (${count} left)…`,
+    unlimitedRecurrence: "Unlimited",
+    recurrenceTimes: (count) => `${count}×`,
+    customRecurrenceCount: "Custom repeat count",
     noRecurrence: "Do not repeat",
+    hoverColor: (colorName) => `Color: ${colorName}`,
+    hoverTime: (time) => `Time: ${time}`,
+    hoverDeadline: (date) => `Deadline: ${date}`,
     deadline: "Deadline…",
     changeDeadline: (date) => `Change deadline (${date})`,
     clearDeadline: "Clear deadline",
