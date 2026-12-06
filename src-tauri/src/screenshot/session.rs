@@ -125,8 +125,19 @@ fn open(app: &AppHandle, mode: Mode) -> Result<(), String> {
         let app_ref = app;
         let monitors_ref = &monitors;
         scope.spawn(move || {
+            super::timing::opened("grab-start");
             let grabs: Vec<Option<super::capture::Grab>> = thread::scope(|inner| {
-                let shots: Vec<_> = monitors_ref.iter().map(|monitor| inner.spawn(move || super::capture::monitor(monitor))).collect();
+                let shots: Vec<_> = monitors_ref
+                    .iter()
+                    .enumerate()
+                    .map(|(index, monitor)| {
+                        inner.spawn(move || {
+                            let grab = super::capture::monitor(monitor);
+                            super::timing::opened(&format!("grabbed {} {}", label(index), if grab.is_some() { "ok" } else { "failed" }));
+                            grab
+                        })
+                    })
+                    .collect();
                 shots.into_iter().map(|shot| shot.join().ok().flatten()).collect()
             });
             finish_grabs(app_ref, id, grabs);
@@ -241,6 +252,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
         (session.shown.clone(), session.pointer_label.clone())
     };
     for label in &failed {
+        eprintln!("screenshot: {label} could not be captured, so that screen gets no selection window");
         if let Some(window) = app.get_webview_window(label) {
             super::capture::close_overlay(app, window);
         }
@@ -322,13 +334,14 @@ fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
     for (index, monitor) in monitors.iter().enumerate() {
         let (name, wanted) = (label(index), placement(monitor));
         rebuild_if_moved(app, &name, wanted);
-        let window = overlay_window(app, &name)?;
+        let window = overlay_window(app, &name, monitor)?;
         screen::set_window_size(&window, screen::monitor_size(monitor))?;
         screen::set_window_position(&window, screen::monitor_origin(monitor))?;
         let mut placed = placed();
         placed.retain(|(placed_name, _)| placed_name != &name);
         placed.push((name, wanted));
     }
+    super::timing::opened("placed");
     for (name, window) in app.webview_windows() {
         let index = name.strip_prefix(WINDOW_PREFIX).and_then(|index| index.parse::<usize>().ok());
         if index.is_some_and(|index| index >= monitors.len()) {
@@ -344,7 +357,7 @@ pub(crate) fn building() -> std::sync::MutexGuard<'static, ()> {
     BUILDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+fn overlay_window(app: &AppHandle, label: &str, monitor: &Monitor) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
@@ -352,7 +365,7 @@ fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String>
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?window=screenshot".into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?window=screenshot".into()))
         .title("Fuyu")
         .transparent(true)
         .decorations(false)
@@ -362,12 +375,32 @@ fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String>
         .shadow(false)
         .focused(false)
         .accept_first_mouse(true)
-        .visible(false)
-        .build()
-        .map_err(|error| error.to_string())?;
+        .visible(false);
+    let window = awake_while_hidden(at_monitor(builder, monitor)).build().map_err(|error| error.to_string())?;
     super::capture::prepare_overlay(app, &window);
     crate::webview_memory::hidden(&window);
     Ok(window)
+}
+
+#[cfg(target_os = "macos")]
+fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, monitor: &Monitor) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let (origin, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
+    builder.inner_size(f64::from(size.width), f64::from(size.height)).position(f64::from(origin.x), f64::from(origin.y))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, _monitor: &Monitor) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    builder
+}
+
+#[cfg(target_os = "macos")]
+fn awake_while_hidden(builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn awake_while_hidden(builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    builder
 }
 
 pub(crate) fn current(label: &str) -> Option<OverlaySession> {
@@ -413,8 +446,12 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
             }
             (session.captured, session.captured && session.pointer_label == label)
         }
-        _ => return,
+        _ => {
+            super::timing::opened(&format!("ready-ignored {}", window.label()));
+            return;
+        }
     };
+    super::timing::opened(&format!("ready {}", window.label()));
     if show {
         let _ = window.show();
         super::timing::shown();

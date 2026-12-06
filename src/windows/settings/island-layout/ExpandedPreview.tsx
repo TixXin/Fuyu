@@ -41,7 +41,7 @@ type ExpandedPreviewProps = {
 
 export function ExpandedPreview({ settings, rows, current, screenshotOn, panel, library, selected, onPage, onWidget, onPanel }: ExpandedPreviewProps) {
   const text = useTranslation().settings.islandPages;
-  const notch = useIslandNotchShown();
+  const notch = useIslandNotchShown(true);
   const { ref, width: stageWidth } = useStageWidth();
   const size = islandPageSize(settings, current?.id ?? FUYU_PAGE_ID);
   const zoom = stageWidth ? Math.min(1, stageWidth / size.width) : 1;

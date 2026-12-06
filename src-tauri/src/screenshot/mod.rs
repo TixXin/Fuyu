@@ -181,8 +181,10 @@ pub fn screenshot_session(window: WebviewWindow) -> Option<OverlaySession> {
 pub async fn screenshot_frame(window: WebviewWindow) -> Result<tauri::ipc::Response, UserError> {
     wait_for_capture().await;
     let Some((id, width, height, rgba)) = session::frame_with_meta(window.label()) else {
+        timing::opened(&format!("frame {} missing", window.label()));
         return Err(errors::closed());
     };
+    timing::opened(&format!("frame {} {width}x{height}", window.label()));
     if deliver_shared_frame(&window, id, width, height, &rgba).await {
         return Ok(tauri::ipc::Response::new(Vec::new()));
     }
