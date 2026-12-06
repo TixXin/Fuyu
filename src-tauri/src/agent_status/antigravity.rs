@@ -1,8 +1,10 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+    time::SystemTime,
 };
 
 use serde_json::{json, Value};
@@ -24,9 +26,15 @@ const SAVED_DIR: &str = "agent-antigravity";
 const DATA_DIRS: [&str; 3] = ["antigravity", "antigravity-ide", "antigravity-cli"];
 const HOOK_NAME: &str = "fuyu";
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
+const MAX_CACHED_FILES: usize = 128;
+const SESSION_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
 const HEAD_READ_BYTES: u64 = 512 * 1024;
 const HEAD_READ_LINES: usize = 16;
 const EFFORTS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+type Stamp = (u64, Option<SystemTime>);
+
+static SESSION_CACHE: Mutex<SessionCache> = Mutex::new(SessionCache::new());
 
 pub(super) const HARNESS: Harness = Harness {
     id: PROVIDER,
@@ -47,8 +55,185 @@ pub(super) const HARNESS: Harness = Harness {
 struct Saved {
     at: i64,
     running: bool,
-    input: Value,
+    input: HookInput,
     path: PathBuf,
+}
+
+#[derive(Clone)]
+struct HookInput {
+    conversation_id: String,
+    cwd: Option<String>,
+    prompt: Option<String>,
+    model: Option<String>,
+    effort: Option<String>,
+    brain_dir: Option<PathBuf>,
+    transcript_path: Option<PathBuf>,
+}
+
+struct CachedEntry<T> {
+    stamp: Stamp,
+    value: T,
+    last_seen_ms: i64,
+}
+
+#[derive(Clone, Default)]
+struct TranscriptTail {
+    last_message: Option<String>,
+    reply_marker: Option<&'static str>,
+    reply_asks: bool,
+    running_tool: Option<ToolCall>,
+    context_tokens: Option<u64>,
+}
+
+#[derive(Default)]
+struct TranscriptEntry {
+    head: Option<Option<HeadKind>>,
+    tail: Option<TranscriptTail>,
+}
+
+struct SessionCache {
+    hooks: Option<HashMap<PathBuf, CachedEntry<Option<HookInput>>>>,
+    annotations: Option<HashMap<PathBuf, CachedEntry<Annotation>>>,
+    transcripts: Option<HashMap<PathBuf, CachedEntry<TranscriptEntry>>>,
+}
+
+impl SessionCache {
+    const fn new() -> Self {
+        Self { hooks: None, annotations: None, transcripts: None }
+    }
+
+    fn hook_input(&mut self, path: &Path, stamp: Stamp, now: i64) -> Option<HookInput> {
+        load_cached(&mut self.hooks, path, stamp, now, read_hook_input).flatten()
+    }
+
+    fn annotation(&mut self, path: &Path, now: i64) -> Option<Annotation> {
+        let Some(stamp) = file_stamp(path) else {
+            if let Some(entries) = &mut self.annotations {
+                entries.remove(path);
+            }
+            return None;
+        };
+        load_cached(&mut self.annotations, path, stamp, now, |p| {
+            fs::read_to_string(p).ok().map(|text| parse_annotation(&text))
+        })
+    }
+
+    fn transcript_entry(&mut self, path: &Path, stamp: Stamp, now: i64) -> &mut TranscriptEntry {
+        let entries = self.transcripts.get_or_insert_with(HashMap::new);
+        let cached = entries.entry(path.to_path_buf()).or_insert_with(|| CachedEntry {
+            stamp,
+            value: TranscriptEntry::default(),
+            last_seen_ms: now,
+        });
+        if cached.stamp != stamp {
+            cached.stamp = stamp;
+            cached.value = TranscriptEntry::default();
+        }
+        cached.last_seen_ms = now;
+        &mut cached.value
+    }
+
+    fn transcript_head(&mut self, path: &Path, now: i64) -> Option<HeadKind> {
+        let Some((resolved, stamp)) = resolve_head_transcript(path) else {
+            if let Some(entries) = &mut self.transcripts {
+                entries.remove(path);
+                entries.remove(&path.with_file_name("transcript.jsonl"));
+            }
+            return None;
+        };
+        let entry = self.transcript_entry(&resolved, stamp, now);
+        if let Some(head) = &entry.head {
+            return head.clone();
+        }
+        let head = read_transcript_head(&resolved)?;
+        entry.head = Some(head.clone());
+        head
+    }
+
+    fn transcript_tail(&mut self, path: &Path, now: i64) -> Option<TranscriptTail> {
+        let Some(stamp) = file_stamp(path) else {
+            if let Some(entries) = &mut self.transcripts {
+                entries.remove(path);
+            }
+            return None;
+        };
+        Some(
+            self.transcript_entry(path, stamp, now)
+                .tail
+                .get_or_insert_with(|| read_transcript_tail(path))
+                .clone(),
+        )
+    }
+
+    fn prune(&mut self, saved_dir: &Path, seen_hooks: &HashSet<PathBuf>, now: i64) {
+        prune_map(&mut self.hooks, now, |path| path.parent() != Some(saved_dir) || seen_hooks.contains(path));
+        prune_map(&mut self.annotations, now, |_| true);
+        prune_map(&mut self.transcripts, now, |_| true);
+    }
+}
+
+fn load_cached<T: Clone>(
+    map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>,
+    path: &Path,
+    stamp: Stamp,
+    now: i64,
+    read: impl FnOnce(&Path) -> Option<T>,
+) -> Option<T> {
+    let entries = map.get_or_insert_with(HashMap::new);
+    if let Some(cached) = entries.get_mut(path).filter(|cached| cached.stamp == stamp) {
+        cached.last_seen_ms = now;
+        return Some(cached.value.clone());
+    }
+    let value = read(path)?;
+    entries.insert(path.to_path_buf(), CachedEntry { stamp, value: value.clone(), last_seen_ms: now });
+    Some(value)
+}
+
+fn prune_map<T>(map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>, now: i64, keep: impl Fn(&Path) -> bool) {
+    let Some(entries) = map else {
+        return;
+    };
+    for cached in entries.values_mut() {
+        if cached.last_seen_ms > now {
+            cached.last_seen_ms = now;
+        }
+    }
+    entries.retain(|path, cached| keep(path) && now.saturating_sub(cached.last_seen_ms) <= SESSION_CACHE_TTL_MS);
+    if entries.len() > MAX_CACHED_FILES {
+        let mut order: Vec<(PathBuf, i64)> = entries.iter().map(|(path, cached)| (path.clone(), cached.last_seen_ms)).collect();
+        order.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
+        for (path, _) in order.into_iter().take(entries.len() - MAX_CACHED_FILES) {
+            entries.remove(&path);
+        }
+    }
+}
+
+fn file_stamp(path: &Path) -> Option<Stamp> {
+    let meta = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    Some((meta.len(), meta.modified().ok()))
+}
+
+fn read_hook_input(path: &Path) -> Option<Option<HookInput>> {
+    let text = fs::read_to_string(path).ok()?;
+    Some(serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}').trim()).ok().and_then(parse_hook_input))
+}
+
+fn parse_hook_input(input: Value) -> Option<HookInput> {
+    let conversation_id = text(&input["conversationId"])?;
+    let cwd = text(&input["cwd"]).or_else(|| {
+        input["workspacePaths"]
+            .as_array()
+            .and_then(|paths| paths.iter().find_map(text))
+            .map(|path| path.strip_prefix("file:///").map(str::to_string).unwrap_or(path))
+    });
+    let prompt = input["lastUserInput"].as_str().and_then(prompt_title);
+    let (model, effort) = text(&input["modelName"]).map(|name| model_and_effort(&name)).unzip();
+    let brain_dir = text(&input["artifactDirectoryPath"])
+        .as_deref()
+        .and_then(brain_root)
+        .or_else(|| text(&input["transcriptPath"]).as_deref().and_then(brain_root));
+    let transcript_path = text(&input["transcriptPath"]).map(PathBuf::from);
+    Some(HookInput { conversation_id, cwd, prompt, model, effort: effort.flatten(), brain_dir, transcript_path })
 }
 
 #[cfg(test)]
@@ -63,13 +248,29 @@ pub(super) fn sessions_at(
     now: i64,
     window_ms: i64,
 ) -> Vec<AgentSessionSummary> {
+    let mut cache = SESSION_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    scan_sessions(&mut cache, app_dir, home_dir, local, now, window_ms)
+}
+
+fn scan_sessions(
+    cache: &mut SessionCache,
+    app_dir: &Path,
+    home_dir: Option<&Path>,
+    local: bool,
+    now: i64,
+    window_ms: i64,
+) -> Vec<AgentSessionSummary> {
+    let saved_dir = app_dir.join(SAVED_DIR);
+    let may_discard = super::may_change_hook_files();
+    let mut seen_hooks: HashSet<PathBuf> = HashSet::new();
     let mut newest: HashMap<String, Saved> = HashMap::new();
-    let discard = |path: &Path| {
-        if super::may_change_hook_files() {
+    let discard = |path: &Path, seen: &mut HashSet<PathBuf>| {
+        if may_discard {
             let _ = fs::remove_file(path);
+            seen.remove(path);
         }
     };
-    for entry in fs::read_dir(app_dir.join(SAVED_DIR)).into_iter().flatten().flatten() {
+    for entry in fs::read_dir(&saved_dir).into_iter().flatten().flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         let running = match name.split_once('-') {
@@ -77,39 +278,39 @@ pub(super) fn sessions_at(
             Some(("stop", rest)) if rest.ends_with(".json") => false,
             _ => continue,
         };
-        let Some(at) = entry.metadata().ok().and_then(|meta| meta.modified().ok()).and_then(system_time_to_unix_millis) else {
-            continue;
-        };
-        if now - at > MAX_AGE_MS {
-            discard(&path);
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_file() {
             continue;
         }
-        let Some(input) = fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}').trim()).ok())
-        else {
+        let Ok(modified) = meta.modified() else { continue };
+        let Some(at) = system_time_to_unix_millis(modified) else { continue };
+        if now - at > MAX_AGE_MS {
+            discard(&path, &mut seen_hooks);
             continue;
-        };
-        let Some(id) = text(&input["conversationId"]) else {
-            continue;
-        };
+        }
+        seen_hooks.insert(path.clone());
+        let Some(input) = cache.hook_input(&path, (meta.len(), Some(modified)), now) else { continue };
+        let id = input.conversation_id.clone();
         match newest.get(&id) {
-            Some(known) if known.at > at => discard(&path),
+            Some(known) if known.at > at => discard(&path, &mut seen_hooks),
             _ => {
                 if let Some(older) = newest.insert(id, Saved { at, running, input, path }) {
-                    discard(&older.path);
+                    discard(&older.path, &mut seen_hooks);
                 }
             }
         }
     }
-    newest
+    let sessions = newest
         .into_iter()
         .filter(|(_, saved)| now - saved.at <= window_ms)
-        .filter_map(|(id, saved)| summary(id, &saved, home_dir, local, now))
-        .collect()
+        .filter_map(|(id, saved)| summary(cache, id, &saved, home_dir, local, now))
+        .collect();
+    cache.prune(&saved_dir, &seen_hooks, now);
+    sessions
 }
 
 fn summary(
+    cache: &mut SessionCache,
     session_id: String,
     saved: &Saved,
     home_dir: Option<&Path>,
@@ -117,45 +318,49 @@ fn summary(
     now: i64,
 ) -> Option<AgentSessionSummary> {
     let input = &saved.input;
-    let annotation = read_annotation(input, &session_id, home_dir, local);
+    let annotation = read_annotation(cache, input, &session_id, home_dir, local, now);
     if annotation.archived {
         return None;
     }
-    let cwd = text(&input["cwd"]).or_else(|| {
-        input["workspacePaths"]
-            .as_array()
-            .and_then(|paths| paths.iter().find_map(text))
-            .map(|path| path.strip_prefix("file:///").map(str::to_string).unwrap_or(path))
-    });
-    let prompt = input["lastUserInput"].as_str().and_then(prompt_title);
-    let first_prompt = match (&annotation.title, local.then(|| read_transcript_head(input)).flatten()) {
-        (Some(_), _) => None,
-        (None, Some(HeadKind::Subagent)) => return None,
-        (None, Some(HeadKind::Prompt(first))) => first,
-        (None, None) => prompt.clone(),
+    let first_prompt = if annotation.title.is_some() {
+        None
+    } else {
+        match input
+            .transcript_path
+            .as_deref()
+            .filter(|_| local)
+            .and_then(|path| cache.transcript_head(path, now))
+        {
+            Some(HeadKind::Subagent) => return None,
+            Some(HeadKind::Prompt(first)) => first,
+            None => input.prompt.clone(),
+        }
     };
-    let (title, title_source) = pick_title(None, annotation.title, first_prompt, cwd.as_deref().and_then(folder_title));
+    let (title, title_source) = pick_title(None, annotation.title, first_prompt, input.cwd.as_deref().and_then(folder_title));
     let state = if saved.running { TurnState::Working } else { TurnState::Done };
-    let transcript = local.then(|| transcript(input)).flatten();
-    let reply = transcript.as_deref().and_then(last_reply).map(|reply| reply_ending(&reply)).unwrap_or_default();
-    let (model, effort) = text(&input["modelName"]).map(|name| model_and_effort(&name)).unzip();
+    let tail = input
+        .transcript_path
+        .as_deref()
+        .filter(|_| local)
+        .and_then(|path| cache.transcript_tail(path, now))
+        .unwrap_or_default();
     Some(AgentSessionSummary {
         provider: PROVIDER,
         session_id,
-        cwd,
+        cwd: input.cwd.clone(),
         title,
         title_source,
-        model,
-        effort: effort.flatten(),
+        model: input.model.clone(),
+        effort: input.effort.clone(),
         phase: session_phase(state, now - saved.at, AGENT_RUNNING_STALE_AFTER_MS),
-        last_message: reply.message,
-        reply_marker: reply.marker,
-        reply_asks: reply.asks,
+        last_message: tail.last_message,
+        reply_marker: tail.reply_marker,
+        reply_asks: tail.reply_asks,
         updated_at: saved.at,
         host: None,
         turn_started_at: None,
-        last_prompt: prompt,
-        current_tool: transcript.as_deref().filter(|_| saved.running).and_then(running_tool),
+        last_prompt: input.prompt.clone(),
+        current_tool: tail.running_tool.filter(|_| saved.running),
         permission_mode: None,
         subagents: 0,
         background_tasks: 0,
@@ -164,17 +369,18 @@ fn summary(
         closed: false,
         remote_host: None,
         parent_id: None,
-        context_tokens: transcript.as_deref().and_then(context_tokens),
+        context_tokens: tail.context_tokens,
         context_percent: None,
     })
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Annotation {
     title: Option<String>,
     archived: bool,
 }
 
+#[derive(Clone)]
 enum HeadKind {
     Subagent,
     Prompt(Option<String>),
@@ -188,19 +394,22 @@ fn brain_root(path: &str) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-fn read_annotation(input: &Value, session_id: &str, home_dir: Option<&Path>, local: bool) -> Annotation {
+fn read_annotation(
+    cache: &mut SessionCache,
+    input: &HookInput,
+    session_id: &str,
+    home_dir: Option<&Path>,
+    local: bool,
+    now: i64,
+) -> Annotation {
     if session_id.is_empty() || session_id == "." || session_id == ".." || session_id.contains(['/', '\\', ':']) {
         return Annotation::default();
     }
     let file_name = format!("{session_id}.pbtxt");
     let mut dirs = Vec::new();
     if local {
-        if let Some(dir) = text(&input["artifactDirectoryPath"])
-            .as_deref()
-            .and_then(brain_root)
-            .or_else(|| text(&input["transcriptPath"]).as_deref().and_then(brain_root))
-        {
-            dirs.push(dir);
+        if let Some(dir) = &input.brain_dir {
+            dirs.push(dir.clone());
         }
     }
     if let Some(home) = home_dir {
@@ -213,8 +422,7 @@ fn read_annotation(input: &Value, session_id: &str, home_dir: Option<&Path>, loc
         }
     }
     dirs.into_iter()
-        .find_map(|dir| fs::read_to_string(dir.join("annotations").join(&file_name)).ok())
-        .map(|content| parse_annotation(&content))
+        .find_map(|dir| cache.annotation(&dir.join("annotations").join(&file_name), now))
         .unwrap_or_default()
 }
 
@@ -344,12 +552,24 @@ fn read_pbtxt_string(bytes: &[u8], index: &mut usize) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn read_transcript_head(input: &Value) -> Option<HeadKind> {
-    let raw_path = text(&input["transcriptPath"])?;
-    let path = Path::new(&raw_path);
-    let file = File::open(path)
-        .or_else(|_| File::open(path.with_file_name("transcript.jsonl")))
-        .ok()?;
+#[cfg(test)]
+static HEAD_READS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn resolve_head_transcript(path: &Path) -> Option<(PathBuf, Stamp)> {
+    if let Some(stamp) = file_stamp(path) {
+        return Some((path.to_path_buf(), stamp));
+    }
+    let fallback = path.with_file_name("transcript.jsonl");
+    if fallback == path {
+        return None;
+    }
+    file_stamp(&fallback).map(|stamp| (fallback, stamp))
+}
+
+fn read_transcript_head(path: &Path) -> Option<Option<HeadKind>> {
+    #[cfg(test)]
+    HEAD_READS.lock().unwrap_or_else(PoisonError::into_inner).push(path.to_path_buf());
+    let file = File::open(path).ok()?;
     let mut saw_record = false;
     for line in BufReader::new(file.take(HEAD_READ_BYTES))
         .lines()
@@ -362,7 +582,7 @@ fn read_transcript_head(input: &Value) -> Option<HeadKind> {
         if !saw_record {
             saw_record = true;
             if record["type"] == "SYSTEM_MESSAGE" {
-                return Some(HeadKind::Subagent);
+                return Some(Some(HeadKind::Subagent));
             }
         }
         if record["type"] == "USER_INPUT" {
@@ -370,14 +590,24 @@ fn read_transcript_head(input: &Value) -> Option<HeadKind> {
                 .as_str()
                 .map(|content| tag_content(content, "USER_REQUEST").unwrap_or(content))
                 .and_then(prompt_title);
-            return Some(HeadKind::Prompt(first));
+            return Some(Some(HeadKind::Prompt(first)));
         }
     }
-    saw_record.then_some(HeadKind::Prompt(None))
+    Some(saw_record.then_some(HeadKind::Prompt(None)))
 }
 
-fn transcript(input: &Value) -> Option<String> {
-    text(&input["transcriptPath"]).and_then(|path| read_tail(Path::new(&path)))
+fn read_transcript_tail(path: &Path) -> TranscriptTail {
+    let Some(tail) = read_tail(path) else {
+        return TranscriptTail::default();
+    };
+    let reply = last_reply(&tail).map(|reply| reply_ending(&reply)).unwrap_or_default();
+    TranscriptTail {
+        last_message: reply.message,
+        reply_marker: reply.marker,
+        reply_asks: reply.asks,
+        running_tool: running_tool(&tail),
+        context_tokens: context_tokens(&tail),
+    }
 }
 
 fn model_and_effort(name: &str) -> (String, Option<String>) {
