@@ -17,6 +17,7 @@ pub(crate) const WINDOW_PREFIX: &str = "screenshot-";
 const SESSION_EVENT: &str = "screenshot-session";
 const CAPTURE_SETTLE: Duration = Duration::from_millis(80);
 const CAPTURE_WAIT: Duration = Duration::from_secs(5);
+const REBUILD_WAIT: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +75,9 @@ static CAPTURED: Condvar = Condvar::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static STARTING: AtomicBool = AtomicBool::new(false);
 static ISLAND_KEPT_OPEN: AtomicBool = AtomicBool::new(false);
+static PLACED: Mutex<Vec<(String, Placement)>> = Mutex::new(Vec::new());
+
+type Placement = (i32, i32, u32, u32, u64);
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -291,11 +295,39 @@ fn contains(monitor: &Monitor, (x, y): (i32, i32)) -> bool {
     (position.x..right).contains(&x) && (position.y..bottom).contains(&y)
 }
 
+fn placement(monitor: &Monitor) -> Placement {
+    let (origin, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
+    (origin.x, origin.y, size.width, size.height, monitor.scale_factor().to_bits())
+}
+
+fn placed() -> std::sync::MutexGuard<'static, Vec<(String, Placement)>> {
+    PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn rebuild_if_moved(app: &AppHandle, label: &str, wanted: Placement) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    if placed().iter().any(|(name, at)| name == label && *at == wanted) {
+        return;
+    }
+    super::capture::close_overlay(app, window);
+    let deadline = Instant::now() + REBUILD_WAIT;
+    while app.get_webview_window(label).is_some() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
     for (index, monitor) in monitors.iter().enumerate() {
-        let window = overlay_window(app, &label(index))?;
+        let (name, wanted) = (label(index), placement(monitor));
+        rebuild_if_moved(app, &name, wanted);
+        let window = overlay_window(app, &name)?;
         screen::set_window_size(&window, screen::monitor_size(monitor))?;
         screen::set_window_position(&window, screen::monitor_origin(monitor))?;
+        let mut placed = placed();
+        placed.retain(|(placed_name, _)| placed_name != &name);
+        placed.push((name, wanted));
     }
     for (name, window) in app.webview_windows() {
         let index = name.strip_prefix(WINDOW_PREFIX).and_then(|index| index.parse::<usize>().ok());
@@ -476,15 +508,24 @@ pub(crate) fn end_if(app: &AppHandle, id: u64) {
 pub(crate) fn end(app: &AppHandle) {
     let ended = session().take().is_some();
     CAPTURED.notify_all();
+    let overlays = app.webview_windows().into_iter().filter(|(name, _)| name.starts_with(WINDOW_PREFIX)).map(|(_, window)| window).collect();
+    super::capture::finish_overlays(app, overlays);
+    if ended {
+        crate::clipboard_history::refocus_popup(app);
+    }
+    release_island(app);
+}
+
+pub(crate) fn discard_parked(app: &AppHandle) {
+    if session().is_some() || STARTING.load(Ordering::SeqCst) {
+        return;
+    }
     for (name, window) in app.webview_windows() {
         if name.starts_with(WINDOW_PREFIX) {
             super::capture::close_overlay(app, window);
         }
     }
-    if ended {
-        crate::clipboard_history::refocus_popup(app);
-    }
-    release_island(app);
+    placed().clear();
 }
 
 pub(crate) fn keeps_island_open() -> bool {

@@ -531,6 +531,10 @@ fn read_paragraphs(picture: &Picture) -> String {
     crate::platform::ocr::recognize_words(picture.width, picture.height, &picture.rgba).map(|lines| ocr_layout::lay_out(&lines)).unwrap_or_default()
 }
 
+pub(crate) fn discard_parked_overlays(app: &AppHandle) {
+    session::discard_parked(app);
+}
+
 pub(crate) fn pixels_fit(len: usize, width: u32, height: u32) -> bool {
     width > 0 && height > 0 && (width as usize).checked_mul(height as usize).and_then(|pixels| pixels.checked_mul(4)) == Some(len)
 }

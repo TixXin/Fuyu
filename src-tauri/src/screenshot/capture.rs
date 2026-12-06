@@ -1,11 +1,19 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
-use tauri::{AppHandle, Monitor, WebviewWindow};
+use tauri::{AppHandle, Emitter, Monitor, WebviewWindow};
 
 use super::blank;
 use crate::win32;
 
 const WGC_WAIT: Duration = Duration::from_millis(800);
+const ENDED_EVENT: &str = "screenshot-ended";
+const KEEP_PARKED: Duration = Duration::from_secs(3 * 60);
+
+static PARKED: AtomicU64 = AtomicU64::new(0);
 
 pub(super) struct Grab {
     pub(super) origin: (i32, i32),
@@ -68,6 +76,26 @@ pub(super) fn close_overlay(_app: &AppHandle, window: WebviewWindow) {
     if let Err(error) = window.destroy() {
         eprintln!("could not close a screenshot window: {error}");
     }
+}
+
+pub(super) fn finish_overlays(app: &AppHandle, windows: Vec<WebviewWindow>) {
+    if windows.is_empty() {
+        return;
+    }
+    for window in &windows {
+        let _ = app.emit_to(window.label(), ENDED_EVENT, ());
+        let _ = window.set_ignore_cursor_events(true);
+        let _ = window.hide();
+        crate::webview_memory::hidden(window);
+    }
+    let parked = PARKED.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(KEEP_PARKED);
+        if PARKED.load(Ordering::SeqCst) == parked {
+            super::session::discard_parked(&app);
+        }
+    });
 }
 
 pub(super) fn take_foreground(window: &WebviewWindow) {

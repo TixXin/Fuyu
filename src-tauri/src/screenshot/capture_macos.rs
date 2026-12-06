@@ -110,6 +110,12 @@ pub(super) fn close_overlay(app: &AppHandle, window: WebviewWindow) {
     }
 }
 
+pub(super) fn finish_overlays(app: &AppHandle, windows: Vec<WebviewWindow>) {
+    for window in windows {
+        close_overlay(app, window);
+    }
+}
+
 pub(super) fn prepare_pin(_window: &WebviewWindow) {}
 
 pub(super) fn drag_file(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {

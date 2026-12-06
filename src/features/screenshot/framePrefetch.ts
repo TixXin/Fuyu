@@ -140,6 +140,7 @@ export function createFramePrefetcher<TSession extends { id: number; width: numb
       prefetchedFrame = null;
       resolvedSession = null;
       resolvedRawFrame = null;
+      sharedFrames.clear();
     },
     peekSession(): TSession | null {
       return resolvedSession;

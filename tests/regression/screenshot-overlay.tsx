@@ -311,6 +311,8 @@ async function runChecks() {
 
     const before = calls.filter((call) => call.command === "screenshot_finish").length;
     await act(async () => { await emit("screenshot-ended"); });
+    const frozen = document.querySelector<HTMLCanvasElement>(".screenshot-overlay__picture");
+    check(frozen?.width === 0 && frozen.height === 0 && !document.querySelector(".screenshot-overlay__selection") && !document.querySelector(".screenshot-overlay__annotations"), "When a screenshot ends the kept window drops the frozen screen, the selection and the marks, so a hidden window holds no old picture");
     await act(async () => { await emit("screenshot-session", { id: 2, mode: "copy", width: WIDTH, height: HEIGHT, underPointer: true }); });
     for (let tries = 0; tries < 50 && calls.filter((call) => call.command === "screenshot_overlay_ready").length < 2; tries += 1) await wait(20);
     check(document.querySelector(".screenshot-overlay__hint")?.textContent?.includes("选好就复制"), "Ctrl+Shift+2 says the region is copied once chosen");
