@@ -2,6 +2,8 @@ mod background;
 mod beautify;
 #[cfg(any(windows, test))]
 mod blank;
+#[cfg(any(windows, test))]
+pub(crate) mod hdr;
 #[cfg_attr(target_os = "macos", path = "capture_macos.rs")]
 mod capture;
 #[cfg_attr(target_os = "macos", path = "clipboard_macos.rs")]
@@ -275,23 +277,24 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     let native_handle = if window_shadow { number("x-window-id").and_then(session::native_window) } else { None };
     let scale = session::scale(window.label()).unwrap_or_else(|| window.scale_factor().unwrap_or(1.0));
     let mut used_native_shadow = false;
-    if window_shadow {
-        if body.is_empty() {
-            if let Some(handle) = native_handle {
-                if let Some((w, h, rgba)) = tauri::async_runtime::spawn_blocking(move || capture::window_with_native_shadow(handle, scale)).await.ok().flatten() {
-                    picture = Picture { width: w, height: h, rgba };
-                    used_native_shadow = true;
-                } else if let Some((w, h, rgba)) = tauri::async_runtime::spawn_blocking(move || capture::window_image(handle, scale)).await.ok().flatten() {
-                    picture = Picture { width: w, height: h, rgba };
+    if let Some(handle) = native_handle {
+        let annotated = !body.is_empty();
+        (picture, used_native_shadow) = tauri::async_runtime::spawn_blocking(move || {
+            if !annotated {
+                if let Some((w, h, rgba)) = capture::window_with_native_shadow(handle, scale) {
+                    return (Picture { width: w, height: h, rgba }, true);
                 }
             }
-        } else if let Some(handle) = native_handle {
-            if let Some((w, h, rgba)) = tauri::async_runtime::spawn_blocking(move || capture::window_image(handle, scale)).await.ok().flatten() {
-                if (w, h) == (picture.width, picture.height) {
-                    picture = Picture { width: w, height: h, rgba };
+            let reference = Some((picture.width, picture.height, picture.rgba.as_slice()));
+            if let Some((w, h, rgba)) = capture::window_image(handle, scale, reference) {
+                if !annotated || (w, h) == (picture.width, picture.height) {
+                    return (Picture { width: w, height: h, rgba }, false);
                 }
             }
-        }
+            (picture, false)
+        })
+        .await
+        .map_err(errors::failed)?;
     }
     if !body.is_empty() {
         let patch = PixelRect {

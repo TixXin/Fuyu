@@ -13,6 +13,7 @@ pub(crate) mod console_host;
 pub(crate) mod credentials;
 pub(crate) mod desktop;
 pub(crate) mod desktop_duplication;
+pub(crate) mod display_config;
 pub(crate) mod message_box;
 pub(crate) mod devnode;
 pub(crate) mod dpapi;

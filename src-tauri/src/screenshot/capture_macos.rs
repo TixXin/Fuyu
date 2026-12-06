@@ -64,12 +64,26 @@ pub(super) fn monitor(monitor: &Monitor) -> Option<Grab> {
     Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
 }
 
-pub(super) fn area((x, y, width, height): (i32, i32, u32, u32), scale: f64) -> Option<(u32, u32, Vec<u8>)> {
-    let rect = (f64::from(x), f64::from(y), f64::from(width), f64::from(height));
-    screen_capture::capture(rect, scale, Leave::OwnWindows).map(|shot| (shot.width, shot.height, shot.rgba))
+pub(super) struct AreaCapture {
+    rect: (f64, f64, f64, f64),
+    scale: f64,
 }
 
-pub(super) fn window_image(window_id: u64, scale: f64) -> Option<(u32, u32, Vec<u8>)> {
+impl AreaCapture {
+    pub(super) fn open((x, y, width, height): (i32, i32, u32, u32), scale: f64) -> Self {
+        Self { rect: (f64::from(x), f64::from(y), f64::from(width), f64::from(height)), scale }
+    }
+
+    pub(super) fn grab(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+        screen_capture::capture(self.rect, self.scale, Leave::OwnWindows).map(|shot| (shot.width, shot.height, shot.rgba))
+    }
+}
+
+pub(super) fn window_image(
+    window_id: u64,
+    scale: f64,
+    _reference: Option<(u32, u32, &[u8])>,
+) -> Option<(u32, u32, Vec<u8>)> {
     let id = u32::try_from(window_id).ok()?;
     screen_capture::capture_window(id, scale, true).map(|shot| (shot.width, shot.height, shot.rgba))
 }
