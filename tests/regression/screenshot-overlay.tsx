@@ -31,6 +31,12 @@ const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TA
 const mockedInvoke = internals.invoke;
 internals.invoke = (command, payload, options) => {
   calls.push({ command, payload, headers: options?.headers ?? {} });
+  if (command === "plugin:event|listen" && (payload as { event?: string }).event === "screenshot-targets") {
+    return new Promise((resolve) => setTimeout(resolve, 30)).then(() => mockedInvoke(command, payload, options)).then((handle) => {
+      calls.push({ command: "listening:screenshot-targets", payload: null, headers: {} });
+      return handle;
+    });
+  }
   return mockedInvoke(command, payload, options);
 };
 
@@ -82,6 +88,9 @@ async function runChecks() {
     };
     check(ownListen("screenshot-session"), "Each overlay listens only for its own screen's session, so another screen's size cannot replace its own");
     check(ownListen("screenshot-targets") && ownListen("screenshot-long-progress"), "…and only for its own targets and long-screenshot progress");
+    for (let tries = 0; tries < 50 && !calls.some((call) => call.command === "screenshot_targets"); tries += 1) await wait(20);
+    const firstRead = calls.findIndex((call) => call.command === "screenshot_targets");
+    check(firstRead > calls.findIndex((call) => call.command === "listening:screenshot-targets") && calls.some((call) => call.command === "listening:screenshot-targets"), "The overlay reads its window targets only once it is listening for them, so targets that arrive in between are not lost");
     const sheet = () => document.querySelector<HTMLElement>(".screenshot-sheet");
     check(sheet()?.textContent?.includes("复制颜色") && sheet()?.textContent?.includes("标注工具") && sheet()?.textContent?.includes("删除选中标注"), "The cheat sheet lists the selecting, finishing and tool keys");
     const sheetBefore = { text: sheet()!.textContent, width: sheet()!.offsetWidth, height: sheet()!.offsetHeight };
