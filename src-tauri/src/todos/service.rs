@@ -274,7 +274,7 @@ pub(crate) fn without_conflicts(
     }
     if kept.notes.is_some() && outside.notes > base {
         kept.notes = None;
-        dropped.push("notes");
+        conflicts.push("notes");
     }
     if kept.active_todo_id.is_some() && outside.active_todo_id > base {
         kept.active_todo_id = None;
