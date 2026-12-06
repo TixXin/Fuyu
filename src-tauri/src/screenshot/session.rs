@@ -334,7 +334,7 @@ fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
     for (index, monitor) in monitors.iter().enumerate() {
         let (name, wanted) = (label(index), placement(monitor));
         rebuild_if_moved(app, &name, wanted);
-        let window = overlay_window(app, &name)?;
+        let window = overlay_window(app, &name, monitor)?;
         screen::set_window_size(&window, screen::monitor_size(monitor))?;
         screen::set_window_position(&window, screen::monitor_origin(monitor))?;
         let mut placed = placed();
@@ -357,7 +357,7 @@ pub(crate) fn building() -> std::sync::MutexGuard<'static, ()> {
     BUILDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+fn overlay_window(app: &AppHandle, label: &str, monitor: &Monitor) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
@@ -365,7 +365,7 @@ fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String>
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?window=screenshot".into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?window=screenshot".into()))
         .title("Fuyu")
         .transparent(true)
         .decorations(false)
@@ -375,12 +375,22 @@ fn overlay_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String>
         .shadow(false)
         .focused(false)
         .accept_first_mouse(true)
-        .visible(false)
-        .build()
-        .map_err(|error| error.to_string())?;
+        .visible(false);
+    let window = at_monitor(builder, monitor).build().map_err(|error| error.to_string())?;
     super::capture::prepare_overlay(app, &window);
     crate::webview_memory::hidden(&window);
     Ok(window)
+}
+
+#[cfg(target_os = "macos")]
+fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, monitor: &Monitor) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let (origin, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
+    builder.inner_size(f64::from(size.width), f64::from(size.height)).position(f64::from(origin.x), f64::from(origin.y))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, _monitor: &Monitor) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    builder
 }
 
 pub(crate) fn current(label: &str) -> Option<OverlaySession> {
