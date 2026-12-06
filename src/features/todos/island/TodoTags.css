@@ -71,7 +71,17 @@
 }
 
 .todo-tag-repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   color: var(--info-text, #64b5f6);
+}
+
+.todo-tag-repeat__count {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .todo-island-row__tail {
