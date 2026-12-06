@@ -4,6 +4,8 @@
 >
 > 之前的清单式调研不重复：开源灵动岛名单见 [dynamic-island-desktop-projects.md](dynamic-island-desktop-projects.md)，Mac 刘海应用格局见 [macos-notch-apps.md](macos-notch-apps.md)，eIsland 见 [eisland.md](eisland.md)，剪贴板见 [clipboard-apps.md](clipboard-apps.md)，截图见 [screenshot-tools.md](screenshot-tools.md)，各家代理接入见 [agent-harnesses.md](agent-harnesses.md)。
 
+> 2026-12-06 更新：文末「不做」里的「常驻扫屏 / 屏幕感知 / 长期记忆」，用户定为「暂不做，满足条件再开」；产品目标也定为「全面」。以 [roadmap-plan.md](../architecture/roadmap-plan.md) 第二节的「不做清单」为准。
+
 ## 结论
 
 1. **品类在两头被挤压。**
@@ -119,7 +121,7 @@
 | 会议纪要（离线识别 + 大模型） | 豆包、各家会议工具 | 中 | 高 |
 | 防休眠、Wi‑Fi / 蓝牙开关 | Atoll、NotchNook | 低 | 低（适合插件） |
 
-**不做**：常驻扫屏 / 屏幕感知 / 长期记忆（隐私争议，见 Recall）；窗口管理（系统自带够用）；Widgets 面板组件；转发 iPhone 实时活动（系统私有）；锁功能收费、限插件数。
+**不做**：常驻扫屏 / 屏幕感知 / 长期记忆（隐私争议，见 Recall；2026-12-06 改为「暂不做」，见开头的更新）；窗口管理（系统自带够用）；Widgets 面板组件；转发 iPhone 实时活动（系统私有）；锁功能收费、限插件数。
 
 ## 来源
 
