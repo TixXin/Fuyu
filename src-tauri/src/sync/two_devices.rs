@@ -232,6 +232,25 @@ fn todos_move_between_lists_and_archives_by_their_newest_place() {
     assert!(archive.get("filePath").is_none());
 }
 
+#[test]
+fn standalone_notes_sync_edits_pins_and_deletions() {
+    let (folder, mut a, mut b) = pair("notes");
+    let s1 = a.stamp();
+    let s2 = b.stamp();
+    a.todos.data["notes"] = json!([{ "id": "n1", "content": "long-term memo", "pinned": true, "createdAt": 1, "modifiedAt": 10, "updatedAt": s1.to_string(), "deviceId": "deva" }]);
+    b.todos.data["notes"] = json!([{ "id": "n2", "content": "quick thought", "createdAt": 2, "modifiedAt": 20, "updatedAt": s2.to_string(), "deviceId": "devb" }]);
+    settle(&folder, &mut a, &mut b);
+    assert_eq!(a.todos.data["notes"].as_array().expect("a notes").len(), 2);
+    assert_eq!(b.todos.data["notes"].as_array().expect("b notes").len(), 2);
+    let del = a.stamp();
+    a.todos.data["notes"] = json!([a.todos.data["notes"][0].clone()]);
+    a.todos.data["tombstones"] = json!([{ "id": "n2", "deletedAt": del.to_string(), "deviceId": "deva" }]);
+    settle(&folder, &mut a, &mut b);
+    assert_eq!(b.todos.data["notes"].as_array().expect("b notes after delete").len(), 1);
+    assert_eq!(b.todos.data["notes"][0]["id"], "n1");
+    assert_eq!(b.todos.data["notes"][0]["pinned"], true);
+}
+
 fn settings_keys(theme: &str, music: bool, width: u32, projects: Value) -> Map<String, Value> {
     let settings = json!({ "themeMode": theme, "musicEnabled": music, "panelWidth": width, "todoProjects": projects });
     let mut keys = Map::new();

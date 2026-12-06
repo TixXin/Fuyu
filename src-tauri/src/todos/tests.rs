@@ -569,7 +569,7 @@ mod call_tests {
 
     #[test]
     fn island_saves_keep_fields_a_plugin_changed_after_the_window_saw_them() {
-        let outside = OutsideChanges { todos: 7, scheduled: 0, archives: 0, daily_note: 3, active_todo_id: 0 };
+        let outside = OutsideChanges { todos: 7, scheduled: 0, archives: 0, daily_note: 3, notes: 4, active_todo_id: 0 };
         let change = |base: Option<u64>| TodosChange {
             base_revision: base,
             todos: Some(vec![]),
@@ -1185,6 +1185,45 @@ mod unknown_field_tests {
         let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
         assert_ne!(after.todos[0].updated_at, original_stamp);
         assert_eq!(after.todos[1].updated_at, before.todos[1].updated_at);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn notes_round_trip_stamp_and_bury_on_delete() {
+        let dir = temp_dir("notes-round-trip");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-07",
+            "todos": [],
+            "scheduled": [],
+            "archives": [],
+            "dailyNote": "",
+            "activeTodoId": null,
+            "notes": [
+                { "id": "n1", "content": "置顶备忘", "pinned": true, "createdAt": 100, "modifiedAt": 200 },
+                { "id": "n2", "content": "普通笔记", "createdAt": 150, "modifiedAt": 150 }
+            ]
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["notes"][0]["pinned"], json!(true));
+        assert!(encoded["notes"][1].get("pinned").is_none());
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let n1_stamp = before.notes[0].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "notes": [
+                { "id": "n1", "content": "置顶备忘（更新）", "pinned": true, "createdAt": 100, "modifiedAt": 300 }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.notes[0].updated_at, n1_stamp);
+        assert!(after.tombstones.iter().any(|tombstone| tombstone.id == "n2"));
         let _ = fs::remove_dir_all(dir);
     }
 }

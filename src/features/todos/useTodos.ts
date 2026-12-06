@@ -16,6 +16,7 @@ import { useTodoFileField } from "./useTodoFileField";
 import { useTodoFocusTimer, type FocusCreditKind } from "./useTodoFocusTimer";
 import { discardUnreferencedTodoImages, useTodoImageCleanup } from "./useTodoImageCleanup";
 import { useTodoList } from "./useTodoList";
+import { useTodoNotes } from "./useTodoNotes";
 import { useTodoPrefs } from "./useTodoPrefs";
 import { useTodoProjectSync } from "./useTodoProjectSync";
 import { useTodoRollover } from "./useTodoRollover";
@@ -66,8 +67,15 @@ export function useTodos({
   );
   const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
-  const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, archives });
-  latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, archives };
+  const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
+  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
+    dailyNote,
+    currentDate: currentTodoDate,
+    archives,
+    noteTemplate: prefs.noteTemplate,
+    latestSourcesRef,
+  });
+  latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, notes, archives };
   useTodoImageCleanup(latestSourcesRef.current);
 
   completedRef.current = (todo: TodoItem) => {
@@ -237,6 +245,7 @@ export function useTodos({
     notebookProps: {
       todos,
       dailyNote,
+      notes,
       draft: draftTodo,
       activeTodoId,
       currentDate: currentTodoDate,
@@ -272,6 +281,12 @@ export function useTodos({
       onShowToday: showToday,
       onDailyNoteChange: updateDailyNote,
       onRemoveDailyNoteImage: removeDailyNoteImage,
+      onCreateNote: createNote,
+      onUpdateNote: updateNote,
+      onUpdateNoteTitle: updateNoteTitle,
+      onTogglePinNote: togglePinNote,
+      onDeleteNote: deleteNote,
+      onRemoveNoteImage: removeNoteImage,
       onSelectArchive: selectArchive,
     },
   };

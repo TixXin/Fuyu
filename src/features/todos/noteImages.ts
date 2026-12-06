@@ -25,6 +25,7 @@ export type TodoImageReferenceSources = {
   todos?: readonly { note?: string }[];
   scheduled?: readonly { note?: string }[];
   dailyNote?: string;
+  notes?: readonly { id?: string; content: string }[];
   archives?: readonly { date: string; todos: readonly { note?: string }[]; dailyNote: string; savedToDisk?: boolean; filePath?: string }[];
 };
 
@@ -162,6 +163,7 @@ export function unreferencedNoteImages(
   for (const todo of sources.todos ?? []) collect(todo.note);
   for (const todo of sources.scheduled ?? []) collect(todo.note);
   collect(sources.dailyNote);
+  for (const note of sources.notes ?? []) collect(note.content);
   for (const archive of sources.archives ?? []) {
     collect(archive.dailyNote);
     for (const todo of archive.todos) collect(todo.note);
@@ -176,6 +178,13 @@ export function droppedNoteImages(before: TodoImageReferenceSources, after: Todo
   };
   if (before.todos !== after.todos) collect(before.todos);
   if (before.scheduled !== after.scheduled) collect(before.scheduled);
+  if (before.notes !== after.notes) {
+    const kept = new Set((after.notes ?? []).map((note) => note.id).filter(Boolean));
+    for (const note of before.notes ?? []) {
+      if (note.id && kept.has(note.id)) continue;
+      candidates.push(...noteImagePaths(note.content));
+    }
+  }
   if (before.archives !== after.archives) {
     const kept = new Set((after.archives ?? []).map((archive) => archive.date));
     for (const archive of before.archives ?? []) {

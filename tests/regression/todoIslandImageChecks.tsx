@@ -13,6 +13,8 @@ import {
   TODO_ARCHIVE_STORAGE_KEY,
   TODO_DATE_STORAGE_KEY,
   TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
+  TODO_NOTES_SEEDED_STORAGE_KEY,
+  TODO_NOTES_STORAGE_KEY,
   TODOS_STORAGE_KEY,
 } from "../../src/features/todos/storage";
 import type { ScheduledTodo, TodoItem } from "../../src/features/todos/types";
@@ -28,6 +30,8 @@ const STORAGE_KEYS = [
   SCHEDULED_TODOS_STORAGE_KEY,
   TODO_ARCHIVE_STORAGE_KEY,
   DAILY_NOTE_STORAGE_KEY,
+  TODO_NOTES_STORAGE_KEY,
+  TODO_NOTES_SEEDED_STORAGE_KEY,
   ACTIVE_TODO_STORAGE_KEY,
   TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
 ];
@@ -207,6 +211,8 @@ export async function runTodoIslandImageChecks({
     check(removedPaths.includes("/kept/pasted.png"), "草稿中移除粘贴的图片时立即清理 kept 文件");
 
     await click(host.querySelectorAll<HTMLElement>(".todo-island__tab")[1]);
+    await click(host.querySelector<HTMLElement>(".todo-notes__add"));
+    await settle(() => Boolean(host.querySelector<HTMLTextAreaElement>(".todo-island__note")));
     const dailyTextarea = host.querySelector<HTMLTextAreaElement>(".todo-island__note")!;
     await pasteInto(dailyTextarea);
     await settle(() => dailyTextarea.value.includes("/kept/pasted_2.png"));
