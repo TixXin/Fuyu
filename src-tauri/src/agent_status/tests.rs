@@ -1149,12 +1149,13 @@ fn a_session_with_a_broken_parent_chain_finds_its_host_in_its_environment() {
     assert_eq!(app_display_name("antigravity ide", None), "Antigravity IDE");
     assert_eq!(app_display_name("claude", None), "Claude");
     assert_eq!(app_display_name("ghostty", None), "Ghostty");
+    assert_eq!(app_display_name("zcode", None), "ZCode");
 }
 
 #[test]
 fn picks_the_project_window_across_macos_titles_and_added_editors() {
     use super::window_focus::{
-        best_window, should_query_ax_windows, window_of_process_chain, SessionHints, WindowCandidate,
+        best_window, preferred_window, should_query_ax_windows, window_of_process_chain, SessionHints, WindowCandidate,
     };
 
     let candidate = |title: &str, app: &str| WindowCandidate {
@@ -1167,8 +1168,10 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
         candidate("Fuyu — main.rs", "zed"),
         candidate("shop – lib.rs", "rustrover"),
         candidate("Fuyu", "trae cn"),
+        candidate("ZCode", "zcode"),
+        candidate("Fuyu - ZCode", "zcode"),
     ];
-    let owners = [42, 42, 70, 80, 90];
+    let owners = [42, 42, 70, 80, 90, 95, 96];
     let hints = |folder| SessionHints {
         folder: Some(folder),
         ..SessionHints::default()
@@ -1177,6 +1180,15 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
     assert_eq!(window_of_process_chain(&windows, &owners, &[100, 42], &hints("blog")), Some(0));
     assert_eq!(best_window(&windows[2..], &hints("fuyu")), Some(0));
     assert_eq!(best_window(&windows[4..], &hints("fuyu")), Some(0));
+    assert_eq!(best_window(&windows[5..], &hints("fuyu")), Some(1));
+    assert_eq!(
+        preferred_window(&windows[..6], &SessionHints::default(), &["zcode".to_string()]),
+        Some(5)
+    );
+    assert_eq!(
+        preferred_window(&windows, &hints("fuyu"), &["zcode".to_string()]),
+        Some(6)
+    );
 
     let prefer = vec!["antigravity ide".to_string()];
     assert!(should_query_ax_windows("cursor", 42, true, false, &[100, 42], &prefer));
@@ -1184,6 +1196,7 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
     assert!(should_query_ax_windows("antigravity ide", 66, false, true, &[], &prefer));
     assert!(!should_query_ax_windows("cursor", 42, false, true, &[], &prefer));
     assert!(should_query_ax_windows("zed", 70, false, false, &[], &[]));
+    assert!(should_query_ax_windows("zcode", 95, false, false, &[], &[]));
     assert!(!should_query_ax_windows("safari", 88, false, false, &[], &[]));
     assert!(!should_query_ax_windows("finder", 42, true, false, &[42], &[]));
 }

@@ -14,7 +14,7 @@ use super::window_focus::{self, app_name, SessionHints};
 use super::workbuddy_focus::{self, Missing};
 #[cfg(windows)]
 use super::wt_focus;
-use super::{antigravity, antigravity_focus, claude_code, claude_desktop_focus, cursor, cursor_focus, dsh, opencode, pi, trae, workbuddy};
+use super::{antigravity, antigravity_focus, claude_code, claude_desktop_focus, cursor, cursor_focus, dsh, opencode, pi, trae, workbuddy, zcode};
 use crate::system::windows_home_dir;
 use crate::platform;
 
@@ -199,6 +199,7 @@ fn provider_apps(
             cursor::PROVIDER => Some("cursor".to_string()),
             trae::PROVIDER => Some(trae::APP.to_string()),
             trae::CN_PROVIDER => Some(trae::CN_APP.to_string()),
+            zcode::PROVIDER => Some(zcode::APP.to_string()),
             _ => None,
         }
         .into_iter()
@@ -590,8 +591,8 @@ pub(super) fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef])
 
 #[cfg(test)]
 mod tests {
-    use super::{is_exact_focus, session_belongs_to_orca_record, FocusSteps};
-    use super::super::{session_memory::SeenSession, session_records::SessionRecord};
+    use super::{is_exact_focus, provider_apps, session_belongs_to_orca_record, FocusSteps};
+    use super::super::{focus_log::Attempt, session_memory::SeenSession, session_records::SessionRecord, zcode};
 
     #[test]
     fn distinguishes_exact_tab_focus_from_window_only_focus() {
@@ -636,5 +637,11 @@ mod tests {
             seen_at: 0,
         };
         assert!(!session_belongs_to_orca_record(None, Some(&seen_other), false));
+    }
+
+    #[test]
+    fn resolves_zcode_as_preferred_provider_app() {
+        let mut log = Attempt::new(zcode::PROVIDER, Some("sess_1"));
+        assert_eq!(provider_apps(zcode::PROVIDER, None, &mut log), vec![zcode::APP.to_string()]);
     }
 }
