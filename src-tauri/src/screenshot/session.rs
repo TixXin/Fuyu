@@ -376,7 +376,7 @@ fn overlay_window(app: &AppHandle, label: &str, monitor: &Monitor) -> Result<Web
         .focused(false)
         .accept_first_mouse(true)
         .visible(false);
-    let window = at_monitor(builder, monitor).build().map_err(|error| error.to_string())?;
+    let window = awake_while_hidden(at_monitor(builder, monitor)).build().map_err(|error| error.to_string())?;
     super::capture::prepare_overlay(app, &window);
     crate::webview_memory::hidden(&window);
     Ok(window)
@@ -390,6 +390,16 @@ fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, moni
 
 #[cfg(not(target_os = "macos"))]
 fn at_monitor<'a>(builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, _monitor: &Monitor) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    builder
+}
+
+#[cfg(target_os = "macos")]
+fn awake_while_hidden(builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn awake_while_hidden(builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
     builder
 }
 
