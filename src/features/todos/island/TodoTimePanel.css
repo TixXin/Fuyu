@@ -19,6 +19,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.todo-date-calendar .todo-time-panel__chip--wide {
+  grid-column: span 2;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .todo-date-calendar .todo-time-panel__chip:hover {
   color: rgba(var(--cal-ink), 0.96);
   background: rgba(var(--cal-ink), 0.12);
@@ -60,6 +68,12 @@
 
 .todo-time-panel__custom input::-webkit-calendar-picker-indicator {
   display: none;
+}
+
+.todo-time-panel__custom input::-webkit-inner-spin-button,
+.todo-time-panel__custom input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .todo-time-panel__custom input:focus-visible {

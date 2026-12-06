@@ -62,6 +62,11 @@ export type TodoIslandText = {
     color: Record<TodoColor, string>;
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
+    recurrenceCount: string;
+    changeRecurrenceCount: (count: number) => string;
+    unlimitedRecurrence: string;
+    recurrenceTimes: (count: number) => string;
+    customRecurrenceCount: string;
     noRecurrence: string;
     deadline: string;
     changeDeadline: (date: string) => string;
@@ -169,6 +174,11 @@ export const zhCN: TodoIslandText = {
     color: { red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" },
     noColor: "不设颜色",
     recurrence: { daily: "每天重复", workdays: "法定工作日重复", weekly: "每周重复", monthly: "每月重复", yearly: "每年重复", lunarYearly: "每年重复（农历）" },
+    recurrenceCount: "重复次数…",
+    changeRecurrenceCount: (count) => `重复次数（剩 ${count} 次）…`,
+    unlimitedRecurrence: "不限次数",
+    recurrenceTimes: (count) => `${count} 次`,
+    customRecurrenceCount: "自定义重复次数",
     noRecurrence: "取消重复",
     deadline: "截止日…",
     changeDeadline: (date) => `更改截止日（${date}）`,
@@ -274,6 +284,11 @@ export const en: TodoIslandText = {
     color: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" },
     noColor: "No color",
     recurrence: { daily: "Repeat daily", workdays: "Repeat on workdays", weekly: "Repeat weekly", monthly: "Repeat monthly", yearly: "Repeat yearly", lunarYearly: "Repeat yearly (lunar)" },
+    recurrenceCount: "Repeat count…",
+    changeRecurrenceCount: (count) => `Repeat count (${count} left)…`,
+    unlimitedRecurrence: "Unlimited",
+    recurrenceTimes: (count) => `${count}×`,
+    customRecurrenceCount: "Custom repeat count",
     noRecurrence: "Do not repeat",
     deadline: "Deadline…",
     changeDeadline: (date) => `Change deadline (${date})`,
