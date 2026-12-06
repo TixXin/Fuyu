@@ -55,8 +55,11 @@ pub(crate) fn capture(rect: (f64, f64, f64, f64), scale: f64, leave: Leave) -> O
     }
     let request = Request { rect, scale, leave };
     let (sender, receiver) = mpsc::channel::<Option<Shot>>();
-    let handler = RcBlock::new(move |content: *mut SCShareableContent, _error: *mut NSError| {
+    let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
         let content = unsafe { content.as_ref() };
+        if content.is_none() {
+            eprintln!("screen capture: the list of screens could not be read: {}", reason(error));
+        }
         let started = content.is_some_and(|content| shoot(content, request.clone(), sender.clone()));
         if !started {
             let _ = sender.send(None);
@@ -123,6 +126,7 @@ fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Op
     let centre = (x + width / 2.0, y + height / 2.0);
     let displays = unsafe { content.displays() };
     let Some(display) = displays.iter().find(|display| contains(unsafe { display.frame() }, centre)) else {
+        eprintln!("screen capture: no screen contains the point {centre:?}");
         return false;
     };
     let frame = unsafe { display.frame() };
@@ -152,12 +156,19 @@ fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Op
         config.setShowsCursor(false);
         config.setCaptureResolution(SCCaptureResolutionType::Best);
     }
-    let handler = RcBlock::new(move |image: *mut CGImage, _error: *mut NSError| {
+    let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
         let image = unsafe { image.as_ref() };
+        if image.is_none() {
+            eprintln!("screen capture: the screen at {:?} could not be captured: {}", (x, y), reason(error));
+        }
         let _ = sender.send(image.and_then(to_rgba));
     });
     unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &config, Some(&handler)) };
     true
+}
+
+fn reason(error: *mut NSError) -> String {
+    unsafe { error.as_ref() }.map_or_else(|| "no reason given".to_string(), |error| error.localizedDescription().to_string())
 }
 
 fn is_own(pid: i32) -> bool {

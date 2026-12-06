@@ -12,6 +12,17 @@
 | `shown` | 开始截图 → 第一个选区窗口显示出来（窗口建好、前端画完冻结画面并报告就绪，且已截完） |
 | `copied` | 选区窗口发出「复制」→ PNG 编好、写进历史、放上剪贴板、岛上的卡片发出 |
 
+下面几行用来拆开看 `captured` 和 `shown` 之间花在哪（[C204.11](../tasks/C/C204.11.md) 加），都从开始截图算起，每块屏各记一行，后面带窗口名（`screenshot-0`、`screenshot-1`…）：
+
+| 阶段 | 什么时候记 |
+|---|---|
+| `placed` | 所有选区窗口建好、摆好位置 |
+| `grab-start` | 收好岛、藏好提示，开始抓屏 |
+| `grabbed <窗口> ok` / `failed` | 这块屏抓完或抓失败（失败时日志里还有一行带系统给的原因） |
+| `frame <窗口> <宽>x<高>` | 这块屏的选区页面来取冻结画面（`missing` 表示会话里已经没有这块屏） |
+| `ready <窗口>` | 这块屏的选区页面画完冻结画面、报告就绪 |
+| `ready-ignored <窗口>` | 报告就绪时会话已经结束或换了一次，没理会 |
+
 代码在 `src-tauri/src/screenshot/timing.rs`。
 
 先退出浮屿，再在设了这个变量的终端里启动它的程序：Windows 是安装目录里的 `fuyu.exe`（PowerShell 里 `$env:FUYU_SCREENSHOT_TIMING = "$env:TEMP\fuyu-shot.tsv"` 后运行），Mac 是 `Fuyu.app/Contents/MacOS/` 下的那个程序。

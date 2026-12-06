@@ -125,8 +125,19 @@ fn open(app: &AppHandle, mode: Mode) -> Result<(), String> {
         let app_ref = app;
         let monitors_ref = &monitors;
         scope.spawn(move || {
+            super::timing::opened("grab-start");
             let grabs: Vec<Option<super::capture::Grab>> = thread::scope(|inner| {
-                let shots: Vec<_> = monitors_ref.iter().map(|monitor| inner.spawn(move || super::capture::monitor(monitor))).collect();
+                let shots: Vec<_> = monitors_ref
+                    .iter()
+                    .enumerate()
+                    .map(|(index, monitor)| {
+                        inner.spawn(move || {
+                            let grab = super::capture::monitor(monitor);
+                            super::timing::opened(&format!("grabbed {} {}", label(index), if grab.is_some() { "ok" } else { "failed" }));
+                            grab
+                        })
+                    })
+                    .collect();
                 shots.into_iter().map(|shot| shot.join().ok().flatten()).collect()
             });
             finish_grabs(app_ref, id, grabs);
@@ -241,6 +252,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
         (session.shown.clone(), session.pointer_label.clone())
     };
     for label in &failed {
+        eprintln!("screenshot: {label} could not be captured, so that screen gets no selection window");
         if let Some(window) = app.get_webview_window(label) {
             super::capture::close_overlay(app, window);
         }
@@ -329,6 +341,7 @@ fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
         placed.retain(|(placed_name, _)| placed_name != &name);
         placed.push((name, wanted));
     }
+    super::timing::opened("placed");
     for (name, window) in app.webview_windows() {
         let index = name.strip_prefix(WINDOW_PREFIX).and_then(|index| index.parse::<usize>().ok());
         if index.is_some_and(|index| index >= monitors.len()) {
@@ -413,8 +426,12 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
             }
             (session.captured, session.captured && session.pointer_label == label)
         }
-        _ => return,
+        _ => {
+            super::timing::opened(&format!("ready-ignored {}", window.label()));
+            return;
+        }
     };
+    super::timing::opened(&format!("ready {}", window.label()));
     if show {
         let _ = window.show();
         super::timing::shown();
