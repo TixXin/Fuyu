@@ -292,6 +292,22 @@ export type SettingsPluginPageText = {
     showLess: string;
     footnote: string;
     marketSource: (name: string, time: string) => string;
+    self: {
+      title: string;
+      note: string;
+      cpu: string;
+      cpuTitle: (cores: number, wholeMachine: string) => string;
+      memory: string;
+      memoryTitle: string;
+      memoryTitleMac: string;
+      measuring: string;
+      unavailable: string;
+      groups: Record<"main" | "webview" | "other", string>;
+      webviewMac: string;
+      processes: (count: number) => string;
+      reference: string;
+      referenceMac: string;
+    };
   };
   hub: {
     listLabel: string;
@@ -624,6 +640,22 @@ export const zhCN: SettingsPluginPageText = {
     showLess: "收起",
     footnote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。",
     marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
+    self: {
+      title: "浮屿自身",
+      note: "主进程、网页渲染和插件进程加在一起，每 2 秒刷新",
+      cpu: "CPU（单核）",
+      cpuTitle: (cores, wholeMachine) => `按一个核算。任务管理器按全部 ${cores} 个核算，相当于 ${wholeMachine}。`,
+      memory: "内存",
+      memoryTitle: "每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。",
+      memoryTitleMac: "每个进程的 phys_footprint 加起来，和活动监视器「内存」一栏同一个口径。",
+      measuring: "正在测",
+      unavailable: "读不到浮屿的进程信息。",
+      groups: { main: "主进程", webview: "网页渲染（WebView2）", other: "插件和其他" },
+      webviewMac: "网页渲染（WebKit）",
+      processes: (count) => `${count} 个进程`,
+      reference: "参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+      referenceMac: "参考：Mac 上还没有实测的闲置数；Windows 正式包收起闲置时约 CPU 6%（单核）、内存 430 MB 上下。现在设置窗口开着，多一个网页渲染进程。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+    },
   },
   hub: {
     listLabel: "已安装的插件",
@@ -956,6 +988,22 @@ export const en: SettingsPluginPageText = {
     showLess: "Show less",
     footnote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
     marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
+    self: {
+      title: "Fuyu itself",
+      note: "Main process, web rendering and plugins together, refreshed every 2 seconds",
+      cpu: "CPU (one core)",
+      cpuTitle: (cores, wholeMachine) => `Counted against one core. Task Manager counts all ${cores} cores, which makes this ${wholeMachine}.`,
+      memory: "Memory",
+      memoryTitle: "Each process's private working set added up; the same measure as Task Manager's Memory column.",
+      memoryTitleMac: "Each process's phys_footprint added up; the same measure as Activity Monitor's Memory column.",
+      measuring: "Measuring",
+      unavailable: "Couldn't read Fuyu's processes.",
+      groups: { main: "Main process", webview: "Web rendering (WebView2)", other: "Plugins and others" },
+      webviewMac: "Web rendering (WebKit)",
+      processes: (count) => (count === 1 ? "1 process" : `${count} processes`),
+      reference: "For comparison: the Windows release, collapsed and idle with Settings closed, uses about 6% CPU (one core) and around 430 MB for the whole process tree (measured December 2026, plugin host included). Settings being open adds a web rendering process, usually 5% CPU and 100-odd MB more. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+      referenceMac: "For comparison: there are no idle numbers for the Mac yet; the Windows release, collapsed and idle, uses about 6% CPU (one core) and around 430 MB. Settings being open adds a web rendering process. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+    },
   },
   hub: {
     listLabel: "Installed plugins",

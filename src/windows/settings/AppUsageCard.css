@@ -1,0 +1,45 @@
+.app-usage {
+  display: grid;
+  gap: 10px;
+}
+
+.app-usage__groups {
+  display: grid;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-usage__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px 84px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--color-white-a06);
+}
+
+.app-usage__row:last-child {
+  border-bottom: 0;
+}
+
+.app-usage__name {
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-usage__count {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.app-usage__num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.app-usage__reference {
+  color: var(--text-3);
+}

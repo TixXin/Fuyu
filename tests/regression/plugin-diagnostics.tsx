@@ -58,6 +58,13 @@ try {
     await settle();
   }
   const safe = stage("safe");
+  const usage = safe.querySelector<HTMLElement>("[data-app-usage]");
+  const groups = () => [...(usage?.querySelectorAll<HTMLElement>("[data-usage-group]") ?? [])].map((row) => `${row.dataset.usageGroup}:${row.querySelector(".app-usage__count")?.textContent}`).join("|");
+  check(usage?.dataset.appUsage === "ready" && usage.querySelector("[data-usage='memory']")?.textContent === "340.0 MB" && groups() === `main:${t.page.diagnostics.self.processes(1)}|webview:${t.page.diagnostics.self.processes(2)}|other:${t.page.diagnostics.self.processes(1)}`,
+    "The top card adds up Fuyu's own processes, web rendering included, in three groups");
+  check(usage?.querySelector(".app-usage__reference")?.textContent?.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
+  for (let tries = 0; tries < 80 && usage?.querySelector("[data-usage='cpu']")?.textContent !== "0.0%"; tries += 1) await settle(50);
+  check(usage?.querySelector("[data-usage='cpu']")?.textContent === "0.0%", "CPU appears from the second reading on, counted from the time used between readings");
   check(safe.querySelector("[data-process='open']") && safe.querySelector("[data-measure='private-working-set']")?.textContent === "25.2 MB", "The process card shows memory measured by Fuyu and names the measure");
   check(stage("running").querySelector("[data-measure='rss']")?.textContent === "42.0 MB", "Without Fuyu's measurement it falls back to the process's own number");
   check(safe.querySelector("[data-banner='safe-mode']")?.textContent!.includes(t.page.banners.safeShift), "Safe mode is explained here too");

@@ -5642,6 +5642,20 @@
       }
     },
     {
+      "page": "aboutHelp",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "浮屿占用",
+        "description": "浮屿连同网页渲染和插件进程一共占的 CPU 和内存。现在：CPU 正在测（单核）· 内存 190.0 MB"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Fuyu's usage",
+        "description": "CPU and memory Fuyu uses, with its web rendering and plugin processes.Now: CPU Measuring (one core) · memory 190.0 MB"
+      },
+      "since": "next"
+    },
+    {
       "page": "behavior",
       "zh-CN": {
         "group": "展开",

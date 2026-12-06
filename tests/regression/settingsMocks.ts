@@ -279,6 +279,8 @@ mockIPC((command, payload) => {
     case "get_v2_plugin_migration":
     case "dismiss_v2_plugin_migration":
       return { official: [], other: [], islandPending: false, settingsPending: false };
+    case "get_app_usage":
+      return [{ pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * 1024 * 1024 }, { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * 1024 * 1024 }];
     case "get_network_proxy":
       return { mode: "system", scheme: "http", host: "", port: null, username: "", hasPassword: false, bypass: "", systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     case "save_network_proxy": {

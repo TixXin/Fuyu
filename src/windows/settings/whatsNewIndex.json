@@ -492,6 +492,18 @@
         "group": "For AI tools (MCP)",
         "title": "fuyu command"
       }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "next",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "浮屿占用"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Fuyu's usage"
+      }
     }
   ]
 }

@@ -93,3 +93,14 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 - 液态玻璃着色器（`IslandGlassShader`）由每帧空转 `requestAnimationFrame` 再丢帧，改为按 30 fps 间隔定时请求单次 `requestAnimationFrame`，并在暂停或岛收起时彻底停掉循环。
 
 144 Hz / 164 Hz+ 实体高刷屏上的复测数据待真机采样后补入。
+
+## 设置里能直接看（D149，2026-12-06）
+
+「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
+
+- CPU：两次读之间各进程用掉的处理器时间（Windows `GetProcessTimes`，Mac `proc_pid_rusage` 换算成毫秒）除以间隔，按单核算，和上面几张表一样；悬停能看到折成全部核的数字（任务管理器的算法）。
+- 内存：各进程的私有工作集（Windows，和任务管理器「内存」一栏一样）或 `phys_footprint`（Mac，和活动监视器一样）相加。上面几张表的「私有内存」是 `PrivateMemorySize64`（提交大小），一般比私有工作集大，所以设置里的数会比表里的低一些。
+- Mac 上从终端起的开发版（`pnpm tauri dev`）不准：它的负责进程是终端，WebKit 进程也记在终端名下，只算得到主进程。正常打开的 `Fuyu.app` 自己是负责进程（2026-12-06 在本机用同为 Tauri 应用的 CC Switch 对照过：它的 WebKit 进程的负责进程就是它自己）。
+- 页面上写的参考数取自上面「Windows 正式包复测」：收起闲置约 6%、430 MB 上下，设置窗口开着时多一个渲染进程（约 +5%、+120 MB）。
+
+待补：用设置里的读数在 winrel 上按上面的测法复测一次，把参考数换成同一个口径；Mac 正式包的闲置数。
