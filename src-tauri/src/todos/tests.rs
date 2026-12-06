@@ -1076,7 +1076,7 @@ mod unknown_field_tests {
     use serde_json::{json, Value};
     use std::fs;
 
-    use super::super::model::{TodosData, FILE_VERSION};
+    use super::super::model::{TodosData, TodosFile, FILE_VERSION};
     use super::super::service::{patched, TodosChange};
     use super::super::stamps::{fill_missing, restamp};
     use super::super::store::{load, save};
@@ -1148,5 +1148,43 @@ mod unknown_field_tests {
         assert_eq!(data.scheduled[0].note, None);
         let text = serde_json::to_string(&data).expect("encode");
         assert_eq!(text, r#"{"date":"2026-11-09","todos":[],"scheduled":[{"id":"s1","title":"交报销","date":"2026-11-12","createdAt":2}],"archives":[],"dailyNote":"","activeTodoId":null}"#);
+    }
+
+    #[test]
+    fn recurrence_remaining_round_trips_and_omits_when_unset() {
+        let dir = temp_dir("recurrence-remaining");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-06",
+            "todos": [
+                { "id": "t1", "title": "背单词", "completed": false, "createdAt": 1, "recurrence": { "kind": "daily", "remaining": 3 } },
+                { "id": "t2", "title": "周报", "completed": false, "createdAt": 2, "recurrence": { "kind": "weekly" } }
+            ],
+            "scheduled": [{ "id": "s1", "title": "背单词", "date": "2026-12-07", "createdAt": 3, "recurrence": { "kind": "daily", "remaining": 2 } }],
+            "archives": [], "dailyNote": "", "activeTodoId": null
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["todos"][0]["recurrence"], json!({ "kind": "daily", "remaining": 3 }));
+        assert_eq!(encoded["todos"][1]["recurrence"], json!({ "kind": "weekly" }));
+        assert_eq!(encoded["scheduled"][0]["recurrence"], json!({ "kind": "daily", "remaining": 2 }));
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let original_stamp = before.todos[0].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [
+                { "id": "t1", "title": "背单词", "completed": false, "createdAt": 1, "recurrence": { "kind": "daily", "remaining": 5 } },
+                { "id": "t2", "title": "周报", "completed": false, "createdAt": 2, "recurrence": { "kind": "weekly" } }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.todos[0].updated_at, original_stamp);
+        assert_eq!(after.todos[1].updated_at, before.todos[1].updated_at);
+        let _ = fs::remove_dir_all(dir);
     }
 }

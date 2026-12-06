@@ -1,4 +1,6 @@
 import { useId, type CSSProperties } from "react";
+import { jellyIdleBursts } from "../../lib/theme/idleBursts";
+import { useIdleBursts } from "../../lib/theme/useIdleBursts";
 import { useJellyfishStyle } from "./jellyfishStyleContext";
 import { PixelJellyfish } from "./PixelJellyfish";
 import { useLivelyJelly, type LivelyJelly } from "./useLivelyJelly";
@@ -135,6 +137,7 @@ export function JellyfishMark({ lively = false, mood, paused, height }: Jellyfis
 function VectorJellyfish({ mood, paused = false, height, look, wrap, onPoke }: DrawnJellyfishProps) {
   const shade = `center-jelly-shade-${useId().replace(/:/g, "")}`;
   const shadeFill = `url(#${shade})`;
+  useIdleBursts(wrap, jellyIdleBursts(mood), paused);
   return (
     <span
       ref={wrap}

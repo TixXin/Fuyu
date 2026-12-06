@@ -10,6 +10,7 @@ export type TodoRecurrenceKind = "daily" | "workdays" | "weekly" | "monthly" | "
 export type TodoRecurrence = {
   kind: TodoRecurrenceKind;
   interval?: number;
+  remaining?: number;
 };
 
 export type TodoPageMode = "today" | "daily" | "archive" | "review" | "upcoming";

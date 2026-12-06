@@ -24,6 +24,8 @@ pub struct TodoRecurrence {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
