@@ -23,6 +23,8 @@
 | `ready <窗口>` | 这块屏的选区页面画完冻结画面、报告就绪 |
 | `ready-ignored <窗口>` | 报告就绪时会话已经结束或换了一次，没理会 |
 
+另有一行 `opening` 不从开始截图算，记的是快捷键回调（或托盘、命令）要求截图 → 开始截图，也就是上面所有行的起点之前那一段（C204.11 补）。系统把按键交给浮屿之前的时间量不到。
+
 代码在 `src-tauri/src/screenshot/timing.rs`。
 
 先退出浮屿，再在设了这个变量的终端里启动它的程序：Windows 是安装目录里的 `fuyu.exe`（PowerShell 里 `$env:FUYU_SCREENSHOT_TIMING = "$env:TEMP\fuyu-shot.tsv"` 后运行），Mac 是 `Fuyu.app/Contents/MacOS/` 下的那个程序。
