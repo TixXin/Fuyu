@@ -290,7 +290,7 @@ export function IslandShell({
         }}
       >
         <div className="island__surface">
-          {isLiquidGlass && <IslandGlassLayer glass={glass} />}
+          {isLiquidGlass && <IslandGlassLayer glass={glass} collapsed={!isExpanded} />}
           {notchRing && notch && !notch.simulated && !side && !part && !isDetached && !isTucked && <NotchRing view={notchRing} expanded={isExpanded} notch={notch} glow={contributed.glow} playback={contributed.playback} />}
           {side && (
             <IslandSideHandle
