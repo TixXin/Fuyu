@@ -68,7 +68,7 @@ export function useTodos({
   const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
-  const { notes, createNote, updateNote, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
+  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
     dailyNote,
     currentDate: currentTodoDate,
     archives,
@@ -283,6 +283,7 @@ export function useTodos({
       onRemoveDailyNoteImage: removeDailyNoteImage,
       onCreateNote: createNote,
       onUpdateNote: updateNote,
+      onUpdateNoteTitle: updateNoteTitle,
       onTogglePinNote: togglePinNote,
       onDeleteNote: deleteNote,
       onRemoveNoteImage: removeNoteImage,

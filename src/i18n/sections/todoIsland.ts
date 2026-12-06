@@ -35,6 +35,11 @@ export type TodoIslandText = {
     emptyHint: string;
     untitled: string;
     editorPlaceholder: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    generateTitle: string;
+    generatingTitle: string;
+    titleAiUnavailable: string;
   };
   inProgress: string;
   inProgressElapsed: (elapsed: string) => string;
@@ -166,7 +171,12 @@ export const zhCN: TodoIslandText = {
     emptyTitle: "还没有笔记",
     emptyHint: "跨天不会清空，常看的备忘可以置顶",
     untitled: "空白笔记",
-    editorPlaceholder: "写点什么…（首行作为标题，支持粘贴或拖入图片）",
+    editorPlaceholder: "写点什么…（支持粘贴或拖入图片）",
+    titleLabel: "笔记标题",
+    titlePlaceholder: "添加标题（可选，留空默认取正文首行）",
+    generateTitle: "用 AI 生成标题",
+    generatingTitle: "正在生成标题…",
+    titleAiUnavailable: "请先在「设置 → 翻译」里配置 AI 服务或本地模型",
   },
   inProgress: "进行中",
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
@@ -301,7 +311,12 @@ export const en: TodoIslandText = {
     emptyTitle: "No notes yet",
     emptyHint: "Notes stay across days; pin the ones you keep coming back to",
     untitled: "Untitled note",
-    editorPlaceholder: "Write a note… (first line becomes the title; paste or drop images)",
+    editorPlaceholder: "Write a note… (paste or drop images)",
+    titleLabel: "Note title",
+    titlePlaceholder: "Add a title (optional; defaults to first line)",
+    generateTitle: "Generate title with AI",
+    generatingTitle: "Generating title…",
+    titleAiUnavailable: "Configure an AI service or local model in Settings → Translation first",
   },
   inProgress: "In progress",
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,

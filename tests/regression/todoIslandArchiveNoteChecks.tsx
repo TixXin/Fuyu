@@ -97,8 +97,11 @@ export async function runTodoIslandArchiveNoteChecks({ keptPath, pinned, removed
 
     await click(host.querySelector<HTMLElement>(".todo-notes__add"));
     await settle(() => Boolean(host.querySelector<HTMLTextAreaElement>(".todo-island__note")));
+    const titleInput = host.querySelector<HTMLInputElement>(".todo-notes__title-input")!;
     const noteEditor = host.querySelector<HTMLTextAreaElement>(".todo-island__note")!;
     await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(titleInput, "我的置顶标题");
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(noteEditor, "长期置顶备忘\n过几天再核对");
       noteEditor.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -110,9 +113,10 @@ export async function runTodoIslandArchiveNoteChecks({ keptPath, pinned, removed
     check(
       sectionLabels.join("|") === "置顶|全部笔记" &&
         noteRows[0].dataset.pinned === "true" &&
-        noteRows[0].textContent?.includes("长期置顶备忘") === true &&
+        noteRows[0].querySelector(".todo-notes__title")?.textContent === "我的置顶标题" &&
+        noteRows[0].querySelector(".todo-notes__preview")?.textContent?.includes("长期置顶备忘") === true &&
         noteRows[1].textContent?.includes("前日随手记") === true,
-      "置顶笔记排在顶部「置顶」分组，普通笔记排在「全部笔记」",
+      "显式标题与置顶分组生效，正文首行自动作为摘要预览",
     );
     await click(noteRows[0].querySelector<HTMLElement>(".todo-notes__delete"));
     await settle(() => host.querySelectorAll(".todo-notes__row").length === 1);

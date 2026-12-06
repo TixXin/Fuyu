@@ -4,14 +4,25 @@ import { readArchiveNote } from "./archiveNote.ts";
 import { createTodoId } from "./normalize.ts";
 import type { TodoArchive, TodoNote } from "./types";
 
+const MAX_NOTE_TITLE_CHARS = 120;
+
+function normalizeTitle(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  if (!trimmed) return undefined;
+  return [...trimmed].slice(0, MAX_NOTE_TITLE_CHARS).join("");
+}
+
 export function normalizeTodoNoteItem(raw: Partial<TodoNote> | null | undefined, now = Date.now()): TodoNote | null {
   if (!raw || typeof raw !== "object") return null;
   const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : createTodoId();
+  const title = normalizeTitle(raw.title);
   const content = typeof raw.content === "string" ? raw.content : "";
   const createdAt = typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) && raw.createdAt > 0 ? raw.createdAt : now;
   const modifiedAt = typeof raw.modifiedAt === "number" && Number.isFinite(raw.modifiedAt) && raw.modifiedAt > 0 ? raw.modifiedAt : createdAt;
   return {
     id,
+    ...(title ? { title } : {}),
     content,
     ...(raw.pinned ? { pinned: true } : {}),
     createdAt,
@@ -54,19 +65,65 @@ export function sortTodoNotes(notes: readonly TodoNote[]): TodoNote[] {
   });
 }
 
-export function readNoteSummary(content: string | null | undefined) {
+function stripLeadingMarker(line: string) {
+  return line.replace(/^(?:#{1,6}\s+|[-*+•]\s+|\d+[.)、]\s+)/u, "").trim();
+}
+
+export function cleanGeneratedTitle(raw: string): string {
+  const first = raw
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean) ?? "";
+  const unquoted = first.replace(/^["'“”‘’「」『』《》【】]+|["'“”‘’「」『』《》【】]+$/gu, "").trim();
+  const stripped = stripLeadingMarker(unquoted)
+    .replace(/[。.!！?？:：;；]+$/u, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return [...stripped].slice(0, 40).join("");
+}
+
+export function readNoteSummary(content: string | null | undefined, explicitTitle?: string | null) {
   const { body, imageCount, hasNote } = readArchiveNote(content);
   const lines = body
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+  const customTitle = normalizeTitle(explicitTitle);
+  if (customTitle) {
+    return {
+      title: customTitle,
+      preview: lines.map(stripLeadingMarker).filter(Boolean).join(" · "),
+      body,
+      imageCount,
+      hasContent: true,
+    };
+  }
+  const firstLine = lines[0] ? stripLeadingMarker(lines[0]) || lines[0] : "";
   return {
-    title: lines[0] ?? "",
-    preview: lines.slice(1).join(" · "),
+    title: firstLine,
+    preview: lines.slice(1).map(stripLeadingMarker).filter(Boolean).join(" · "),
     body,
     imageCount,
     hasContent: hasNote,
   };
+}
+
+export function updateTodoNoteTitle(notes: readonly TodoNote[], id: string, rawTitle: string, now = Date.now()): TodoNote[] {
+  const nextTitle = normalizeTitle(rawTitle);
+  let changed = false;
+  const next = notes.map((note) => {
+    if (note.id !== id) return note;
+    if ((note.title ?? undefined) === nextTitle) return note;
+    changed = true;
+    if (!nextTitle) {
+      const rest = { ...note };
+      delete rest.title;
+      return { ...rest, modifiedAt: now };
+    }
+    return { ...note, title: nextTitle, modifiedAt: now };
+  });
+  return changed ? next : [...notes];
 }
 
 export function createTodoNote(content = "", now = Date.now(), id = createTodoId(), pinned = false): TodoNote {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  cleanGeneratedTitle,
   createTodoNote,
   deleteTodoNote,
   parseTodoNotes,
@@ -9,6 +10,7 @@ import {
   sortTodoNotes,
   toggleTodoNotePin,
   updateTodoNoteContent,
+  updateTodoNoteTitle,
 } from "../../src/features/todos/notes.ts";
 import { droppedNoteImages, unreferencedNoteImages } from "../../src/features/todos/noteImages.ts";
 
@@ -38,15 +40,28 @@ test("updateTodoNoteContent updates modifiedAt while toggleTodoNotePin preserves
 });
 
 test("readNoteSummary splits title, second-line preview, and image count", () => {
-  const summary = readNoteSummary("  项目备忘 \n第二行细节\n![截图](</kept/a.png>)\n第三行");
+  const summary = readNoteSummary("  - 项目备忘 \n- 第二行细节\n![截图](</kept/a.png>)\n第三行");
   assert.equal(summary.title, "项目备忘");
   assert.equal(summary.preview, "第二行细节 · 第三行");
   assert.equal(summary.imageCount, 1);
   assert.equal(summary.hasContent, true);
+  const withExplicit = readNoteSummary("第一行正文\n第二行正文", "自定义标题");
+  assert.equal(withExplicit.title, "自定义标题");
+  assert.equal(withExplicit.preview, "第一行正文 · 第二行正文");
   const imageOnly = readNoteSummary("![截图](</kept/a.png>)");
   assert.equal(imageOnly.title, "");
   assert.equal(imageOnly.imageCount, 1);
   assert.equal(imageOnly.hasContent, true);
+});
+
+test("updateTodoNoteTitle and cleanGeneratedTitle normalize custom and AI titles", () => {
+  const initial = [createTodoNote("内容", 100, "n1")];
+  const titled = updateTodoNoteTitle(initial, "n1", "  AI 写作与文献思路  ", 200);
+  assert.equal(titled[0].title, "AI 写作与文献思路");
+  assert.equal(titled[0].modifiedAt, 200);
+  const cleared = updateTodoNoteTitle(titled, "n1", "   ", 300);
+  assert.equal("title" in cleared[0], false);
+  assert.equal(cleanGeneratedTitle("「# 写作风格与 AI 交互。」\n多余解释"), "写作风格与 AI 交互");
 });
 
 test("seedNotesFromLegacy imports non-empty dailyNote and archived notes once, skipping template and empty days", () => {

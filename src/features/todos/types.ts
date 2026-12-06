@@ -68,6 +68,7 @@ export type TodoArchive = {
 
 export type TodoNote = {
   id: string;
+  title?: string;
   content: string;
   pinned?: boolean;
   createdAt: number;
@@ -129,6 +130,7 @@ export type TodoPageProps = {
   onRemoveDailyNoteImage?: (path: string) => void;
   onCreateNote?: (content?: string) => TodoNote;
   onUpdateNote?: (id: string, content: string) => void;
+  onUpdateNoteTitle?: (id: string, title: string) => void;
   onTogglePinNote?: (id: string) => void;
   onDeleteNote?: (id: string) => void;
   onRemoveNoteImage?: (id: string, path: string) => void;

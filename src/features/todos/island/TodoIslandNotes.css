@@ -6,6 +6,11 @@
   gap: 8px;
 }
 
+.todo-notes--editing {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 6px;
+}
+
 .todo-notes__add {
   height: 32px;
   display: inline-flex;
@@ -169,4 +174,72 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+
+.todo-notes__title-group {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.todo-notes__title-row {
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  background: var(--todo-surface);
+  border: 1px solid var(--todo-line);
+  border-radius: var(--todo-radius);
+  corner-shape: var(--island-corner-shape, round);
+  transition: border-color var(--motion-base) var(--motion-ease), background var(--motion-base) var(--motion-ease);
+}
+
+.todo-notes__title-row:focus-within {
+  border-color: rgba(var(--todo-accent-rgb), 0.55);
+}
+
+.todo-notes__title-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.todo-notes__title-input::placeholder {
+  color: var(--text-placeholder);
+  font-weight: 500;
+}
+
+.todo-notes__generate {
+  color: var(--todo-accent);
+}
+
+.todo-notes__generate--busy svg {
+  animation: todoNotesSpin 900ms linear infinite;
+}
+
+.todo-notes__title-error {
+  min-width: 0;
+  padding: 0 4px;
+  color: var(--warning-text, #e0a43a);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+@keyframes todoNotesSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-notes__generate--busy svg {
+    animation: none;
+  }
 }

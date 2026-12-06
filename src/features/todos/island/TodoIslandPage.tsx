@@ -98,6 +98,7 @@ export function TodoIslandPage(props: TodoPageProps) {
             notes={props.notes}
             onCreateNote={props.onCreateNote}
             onUpdateNote={props.onUpdateNote}
+            onUpdateNoteTitle={props.onUpdateNoteTitle}
             onTogglePinNote={props.onTogglePinNote}
             onDeleteNote={props.onDeleteNote}
             onRemoveNoteImage={props.onRemoveNoteImage}

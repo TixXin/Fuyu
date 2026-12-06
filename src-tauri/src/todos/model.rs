@@ -128,6 +128,8 @@ fn is_false(value: &bool) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct TodoNote {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub content: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub pinned: bool,

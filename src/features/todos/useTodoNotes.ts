@@ -7,6 +7,7 @@ import {
   seedNotesFromLegacy,
   toggleTodoNotePin,
   updateTodoNoteContent,
+  updateTodoNoteTitle,
 } from "./notes.ts";
 import { isTodoNotesSeeded, loadTodoNotes, markTodoNotesSeeded, saveTodoNotes } from "./storage.ts";
 import { subscribeTodoFile } from "./todoStore.ts";
@@ -66,6 +67,10 @@ export function useTodoNotes({
     });
   }, [latestSourcesRef]);
 
+  const updateNoteTitle = useCallback((id: string, title: string) => {
+    setNotes((current) => updateTodoNoteTitle(current, id, title));
+  }, []);
+
   const togglePinNote = useCallback((id: string) => {
     setNotes((current) => toggleTodoNotePin(current, id));
   }, []);
@@ -90,6 +95,7 @@ export function useTodoNotes({
     notes,
     createNote,
     updateNote,
+    updateNoteTitle,
     togglePinNote,
     deleteNote,
     removeNoteImage,
