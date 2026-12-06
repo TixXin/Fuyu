@@ -179,8 +179,7 @@ async function runTodoOverlayChecks() {
   check(collapses === 0, "截止日期弹窗打开时点面板空白处不收起岛");
 
   await openTagMenu();
-  const timeItems = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")];
-  const timeItem = timeItems[timeItems.length - 1];
+  const timeItem = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")].find((item) => /定在几点|Set a time/.test(item.textContent ?? ""))!;
   timeItem.scrollIntoView({ block: "nearest" });
   const timeItemSpot = centerSpot(timeItem);
   await pressAt(timeItemSpot.x, timeItemSpot.y);
