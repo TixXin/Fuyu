@@ -88,8 +88,9 @@ pub(crate) fn start(app: &AppHandle, mode: Mode) {
         return;
     }
     let app = app.clone();
+    let pressed = super::timing::now();
     thread::spawn(move || {
-        if let Err(error) = open(&app, mode) {
+        if let Err(error) = open(&app, mode, pressed) {
             eprintln!("screenshot failed: {error}");
             crate::clipboard_history::refocus_popup(&app);
             release_island(&app);
@@ -102,8 +103,9 @@ fn label(index: usize) -> String {
     format!("{WINDOW_PREFIX}{index}")
 }
 
-fn open(app: &AppHandle, mode: Mode) -> Result<(), String> {
+fn open(app: &AppHandle, mode: Mode, pressed: Option<Instant>) -> Result<(), String> {
     super::timing::opening();
+    super::timing::finished("opening", pressed);
     super::source::remember();
     super::capture::ensure_access()?;
     let island_shown = hold_island(app);
