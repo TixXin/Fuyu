@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import { I18nProvider } from "../../src/i18n";
 import { ScreenshotOverlay } from "../../src/windows/screenshot/ScreenshotOverlay";
+import { drag, key, overlay, pointer, typeInto } from "./screenshotOverlayInput";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -55,16 +56,6 @@ const check = (condition: unknown, message: string) => {
   messages.push(`PASS ${message}`);
 };
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-const overlay = () => document.querySelector<HTMLElement>(".screenshot-overlay")!;
-const pointer = (type: string, x: number, y: number, button = 0) =>
-  act(async () => { overlay().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button, pointerId: 1, isPrimary: true })); });
-const drag = async (from: [number, number], to: [number, number]) => {
-  await pointer("pointerdown", ...from);
-  await pointer("pointermove", (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
-  await pointer("pointermove", ...to);
-  await pointer("pointerup", ...to);
-};
-const key = (init: KeyboardEventInit, target: EventTarget = window) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`.screenshot-overlay__toolbar button[aria-label="${label}"]`);
 const click = (label: string) => act(async () => { button(label)!.click(); });
 const layerPixel = (x: number, y: number) => {
@@ -73,10 +64,6 @@ const layerPixel = (x: number, y: number) => {
 };
 const isRed = ([r, g, b, a]: number[]) => a > 200 && r > 200 && g < 90 && b < 90;
 const last = (command: string) => [...calls].reverse().find((call) => call.command === command);
-const typeInto = (box: HTMLTextAreaElement, text: string) => act(async () => {
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-});
 
 async function runChecks() {
   try {
