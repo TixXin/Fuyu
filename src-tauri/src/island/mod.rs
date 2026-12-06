@@ -312,6 +312,9 @@ pub fn set_island_interaction(
     if state.game_passthrough && !previous_state.game_passthrough {
         focus::hand_focus_to_game(&window);
     }
+    if (state.glass_enabled, state.glass_native) != (previous_state.glass_enabled, previous_state.glass_native) {
+        crate::screenshot::discard_parked_overlays(&app);
+    }
     apply_glass_material(&window, state, glass_frame)
 }
 

@@ -84,6 +84,9 @@ pub async fn screenshot_configure(
     delay_seconds: Option<u8>,
 ) {
     hotkeys::configure(enabled, shortcuts, print_screen);
+    if !enabled {
+        session::discard_parked(&app);
+    }
     if let Some(seconds) = delay_seconds {
         delay::set_default_seconds(seconds);
     }
@@ -529,6 +532,10 @@ async fn read_text(picture: Picture) -> String {
 
 fn read_paragraphs(picture: &Picture) -> String {
     crate::platform::ocr::recognize_words(picture.width, picture.height, &picture.rgba).map(|lines| ocr_layout::lay_out(&lines)).unwrap_or_default()
+}
+
+pub(crate) fn discard_parked_overlays(app: &AppHandle) {
+    session::discard_parked(app);
 }
 
 pub(crate) fn pixels_fit(len: usize, width: u32, height: u32) -> bool {

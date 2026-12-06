@@ -99,3 +99,13 @@ test("raw ArrayBuffer responses work and reset drops stale session cache", async
   const secondSession = await prefetcher.fetchSession();
   assert.equal(secondSession?.id, 13);
 });
+
+test("reset forgets a shared frame nobody took, so a kept window cannot show the last screen again", () => {
+  const env = setupMockEnv();
+  const prefetcher = createFramePrefetcher({ getSession: async () => null, getFrame: async () => new ArrayBuffer(0) });
+  prefetcher.prefetch();
+  env.emitShared(20, 1, 1, [1, 2, 3, 255]);
+  assert.deepEqual(Array.from(prefetcher.peekFrame(20, 1, 1) ?? []), [1, 2, 3, 255]);
+  prefetcher.reset();
+  assert.equal(prefetcher.peekFrame(20, 1, 1), null);
+});
