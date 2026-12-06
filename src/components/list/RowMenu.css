@@ -8,8 +8,6 @@
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: rgba(var(--row-ink), 0.2) transparent;
-  scrollbar-width: thin;
   color: rgba(var(--row-ink), 0.88);
   background: var(--row-menu-fill, #000);
   border-radius: 12px;
@@ -19,6 +17,11 @@
   font-family: var(--font-ui);
   font-size: 12.5px;
   animation: rowMenuIn var(--motion-fast) var(--motion-ease) both;
+}
+
+.row-menu--grouped {
+  scrollbar-color: rgba(var(--row-ink), 0.2) transparent;
+  scrollbar-width: thin;
 }
 
 .row-menu__group {
@@ -53,7 +56,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
   min-height: 28px;
   padding: 0 8px;
   color: inherit;
@@ -63,6 +65,10 @@
   border: 0;
   border-radius: 7px;
   cursor: pointer;
+}
+
+.row-menu--grouped .row-menu__item {
+  min-width: 0;
 }
 
 .row-menu__item svg {

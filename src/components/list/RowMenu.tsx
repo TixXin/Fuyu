@@ -172,7 +172,7 @@ export function RowMenu({ label, items, groups, onOpenChange, buttonClassName, t
       {open && createPortal(
         <div
           ref={menuRef}
-          className="row-menu"
+          className={groups ? "row-menu row-menu--grouped" : "row-menu"}
           role="menu"
           aria-label={label}
           style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, maxHeight: place?.maxHeight, width: MENU_WIDTH, "--row-menu-ink": place?.ink, "--row-menu-fill": place?.fill } as CSSProperties}

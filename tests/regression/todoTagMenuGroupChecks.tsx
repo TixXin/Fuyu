@@ -168,17 +168,25 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
 
     await click(host.querySelector<HTMLElement>(".todo-island__header button[aria-haspopup='menu']"));
     await settle(() => Boolean(menu()));
+    const flatMenuStyle = getComputedStyle(menu()!);
+    const flatItemStyle = getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!);
     check(
-      menu()!.querySelectorAll("[role='group']").length === 0 && menu()!.querySelectorAll("[role='separator']").length === 0,
-      "未传分组的通用 RowMenu 保持扁平结构，不渲染分组或分隔线",
+      menu()!.querySelectorAll("[role='group']").length === 0
+        && menu()!.querySelectorAll("[role='separator']").length === 0
+        && flatMenuStyle.scrollbarWidth === "auto"
+        && flatItemStyle.minWidth === "auto",
+      "未传分组的通用 RowMenu 保持扁平结构及原有滚动条与菜单项尺寸样式",
     );
     await closeAny();
 
     await click(host.querySelector<HTMLElement>(".todo-island__project-pick"));
     await settle(() => Boolean(menu()));
     check(
-      menu()!.querySelectorAll("[role='group']").length === 0 && menu()!.querySelectorAll("[role='separator']").length === 0,
-      "待办添加框的项目菜单保持无分组原貌",
+      menu()!.querySelectorAll("[role='group']").length === 0
+        && menu()!.querySelectorAll("[role='separator']").length === 0
+        && getComputedStyle(menu()!).scrollbarWidth === "auto"
+        && getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!).minWidth === "auto",
+      "待办添加框的项目菜单保持无分组原貌与默认滚动条、尺寸样式",
     );
     await closeAny();
 
@@ -188,8 +196,10 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     const plainGroups = groupSummary();
     check(
       plainGroups.map((entry) => entry.heading).join("|") === "截止日|时间|优先级|颜色|重复"
-        && menu()!.querySelectorAll("[role='separator']").length === 4,
-      "今日待办旗帜菜单按截止日、时间、优先级、颜色、重复分为五组并带四条分隔线",
+        && menu()!.querySelectorAll("[role='separator']").length === 4
+        && getComputedStyle(menu()!).scrollbarWidth === "thin"
+        && getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!).minWidth === "0px",
+      "今日待办旗帜菜单按截止日、时间、优先级、颜色、重复分为五组并带四条分隔线与分组专属样式",
     );
     check(
       plainGroups.map((entry) => entry.items.join(",")).join("|")
