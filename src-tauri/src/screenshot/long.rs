@@ -198,9 +198,9 @@ where
 
 fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u64, (area, density): ((i32, i32, u32, u32), f64), origin: (i32, i32), scale: f64) -> (Ending, Picture) {
     let (x, y, width, height) = area;
-    let capture = || capture::area(area, density).map(|(_, _, rgba)| rgba);
     thread::sleep(START_DELAY);
-    let Some((width_px, height_px, first)) = capture::area(area, density) else {
+    let mut stream = capture::AreaCapture::open(area, density);
+    let Some((width_px, height_px, first)) = stream.grab() else {
         return (Ending::Cancel, Picture { width: 1, height: 1, rgba: vec![0; 4] });
     };
     let centre = (x + (width / 2) as i32, y + (height / 2) as i32);
@@ -253,7 +253,7 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
             emit(state, frames, &stitcher, false, sideways);
         }
         thread::sleep(TICK);
-        let Some(frame) = capture() else { continue };
+        let Some((_, _, frame)) = stream.grab() else { continue };
         if frame != previous {
             previous = frame;
             tried = false;
