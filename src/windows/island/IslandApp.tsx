@@ -197,7 +197,7 @@ export function IslandApp() {
   const accent = useAccentColor(settings);
   const notchRim = useNotchRimView(settings, accent, game.quiet);
   const notchRing = useNotchRingView(settings, accent, game.quiet);
-  const ringExtra = notch && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
+  const ringExtra = notch && !notch.simulated && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
   const devicePixelRatio = useDevicePixelRatio();
   const reducedMotion = useReducedMotion();
   const { glass, glassStyle, layerState } = useIslandGlass({ settings, background: look.islandBackgroundColor, accent, cover: style.tint, mode, isTucked, quiet: game.quiet, reducedMotion });
