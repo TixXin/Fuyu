@@ -5,6 +5,11 @@ import { formatAge } from "../../components/list/formatAgo.ts";
 
 export const USAGE_STALE_MS = 15 * 60_000;
 
+export function walletAmount(amount: string) {
+  const match = /^(-?\d+)\.(\d{3,})$/.exec(amount.trim());
+  return match ? `${match[1]}.${match[2].slice(0, 2)}` : amount;
+}
+
 export function untilReset(resetsAt: number | null, now: number) {
   if (resetsAt === null || resetsAt <= now) return null;
   const minutes = Math.ceil((resetsAt - now) / 60_000);
