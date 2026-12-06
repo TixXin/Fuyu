@@ -1,6 +1,8 @@
-import { useId, type CSSProperties } from "react";
+import { useId, useRef, type CSSProperties } from "react";
 import type { CenterMood, CenterPatternId } from "./patterns";
 import { JellyfishMark } from "../../components/jellyfish/JellyfishMark";
+import { centerPatternBursts } from "../../lib/theme/idleBursts";
+import { useIdleBursts } from "../../lib/theme/useIdleBursts";
 import { PatternEyes } from "./PatternEyes";
 import "./CenterPattern.css";
 
@@ -12,8 +14,11 @@ type CenterPatternProps = {
 };
 
 export function CenterPattern({ pattern, paused = false, height = 22, mood = "idle" }: CenterPatternProps) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useIdleBursts(ref, centerPatternBursts(pattern), paused);
   return (
     <span
+      ref={ref}
       className="center-pattern"
       data-pattern={pattern}
       data-paused={paused || undefined}
@@ -24,7 +29,7 @@ export function CenterPattern({ pattern, paused = false, height = 22, mood = "id
       {pattern === "bird" && <Bird />}
       {pattern === "orb" && <Orb />}
       {pattern === "cat" && <Cat />}
-      {pattern === "mark" && <JellyfishMark mood={mood} />}
+      {pattern === "mark" && <JellyfishMark mood={mood} paused={paused} />}
     </span>
   );
 }

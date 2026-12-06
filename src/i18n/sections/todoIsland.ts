@@ -57,6 +57,13 @@ export type TodoIslandText = {
   itemNoteLabel: string;
   tags: {
     menu: (title: string) => string;
+    groups: {
+      deadline: string;
+      time: string;
+      priority: string;
+      color: string;
+      recurrence: string;
+    };
     priority: Record<TodoPriority, string>;
     noPriority: string;
     color: Record<TodoColor, string>;
@@ -173,6 +180,7 @@ export const zhCN: TodoIslandText = {
   itemNoteLabel: "任务备注",
   tags: {
     menu: (title) => `「${title}」的优先级、颜色和重复`,
+    groups: { deadline: "截止日", time: "时间", priority: "优先级", color: "颜色", recurrence: "重复" },
     priority: { high: "高优先级", medium: "中优先级", low: "低优先级" },
     noPriority: "不设优先级",
     color: { red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" },
@@ -294,6 +302,7 @@ export const en: TodoIslandText = {
   itemNoteLabel: "Task note",
   tags: {
     menu: (title) => `Priority, color and repeat of ${title}`,
+    groups: { deadline: "Deadline", time: "Time", priority: "Priority", color: "Color", recurrence: "Repeat" },
     priority: { high: "High priority", medium: "Medium priority", low: "Low priority" },
     noPriority: "No priority",
     color: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" },
