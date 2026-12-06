@@ -577,3 +577,321 @@ fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
     ];
     assert_eq!(lay_out(&columns), "Left column text goes\nRight column text here", "lines side by side in two columns are not joined");
 }
+
+fn srgb_u8_to_linear(channel: u8) -> f32 {
+    let x = f32::from(channel) / 255.0;
+    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+}
+
+fn f32_to_f16_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let mant = bits & 0x007f_ffff;
+    if exp == 255 {
+        return if mant == 0 { sign | 0x7c00 } else { sign | 0x7e00 };
+    }
+    let unbias = exp - 127 + 15;
+    if unbias >= 31 {
+        return sign | 0x7c00;
+    }
+    if unbias <= 0 {
+        if unbias < -10 {
+            return sign;
+        }
+        let full_mant = mant | 0x0080_0000;
+        let shift = (14 - unbias) as u32;
+        let rounded = (full_mant + (1 << (shift - 1))) >> shift;
+        return sign | (rounded as u16);
+    }
+    let rounded_mant = mant + 0x0000_1000;
+    if rounded_mant & 0x0080_0000 != 0 {
+        let next_exp = unbias + 1;
+        if next_exp >= 31 {
+            return sign | 0x7c00;
+        }
+        return sign | ((next_exp as u16) << 10);
+    }
+    sign | ((unbias as u16) << 10) | ((rounded_mant >> 13) as u16)
+}
+
+fn pack_fp16_pixel([r, g, b]: [f32; 3], a: f32) -> [u8; 8] {
+    let [rb, gb, bb, ab] = [r, g, b, a].map(f32_to_f16_bits);
+    [
+        (rb & 0xff) as u8,
+        (rb >> 8) as u8,
+        (gb & 0xff) as u8,
+        (gb >> 8) as u8,
+        (bb & 0xff) as u8,
+        (bb >> 8) as u8,
+        (ab & 0xff) as u8,
+        (ab >> 8) as u8,
+    ]
+}
+
+#[test]
+fn hdr_display_config_flags_and_abi_layouts_match_windows_headers() {
+    use std::mem::{align_of, offset_of, size_of};
+    use super::hdr::{
+        display_abi::{
+            nul_trimmed, DeviceInfoHeader, GetAdvancedColorInfo, GetAdvancedColorInfo2, Luid, ModeInfo, PathInfo,
+            PathSourceInfo, PathTargetInfo, SdrWhiteLevel, SourceDeviceName,
+        },
+        is_hdr_color_info, is_hdr_color_info_v2, sdr_white_scale,
+    };
+
+    assert!(!is_hdr_color_info(0b0001), "supported but disabled is SDR");
+    assert!(is_hdr_color_info(0b0011), "advancedColorEnabled without wideColorEnforced or forceDisabled is HDR");
+    assert!(!is_hdr_color_info(0b0111), "wideColorEnforced (ACM/WCG without HDR) stays on SDR path");
+    assert!(!is_hdr_color_info(0b1011), "forceDisabled stays on SDR path");
+
+    assert!(!is_hdr_color_info_v2(0b0011, 0), "mode 0 is SDR");
+    assert!(!is_hdr_color_info_v2(0b0011, 1), "mode 1 is WCG/ACM, not HDR");
+    assert!(is_hdr_color_info_v2(0b0011, 2), "mode 2 with advancedColorActive is HDR");
+    assert!(!is_hdr_color_info_v2(0b0001, 2), "inactive advancedColor stays SDR");
+
+    assert!((sdr_white_scale(6000) - 6.0).abs() < 1e-5);
+    assert!((sdr_white_scale(1000) - 1.0).abs() < 1e-5);
+    assert!((sdr_white_scale(0) - 1.0).abs() < 1e-5);
+
+    assert_eq!(size_of::<Luid>(), 8);
+    assert_eq!(size_of::<DeviceInfoHeader>(), 20);
+    assert_eq!(offset_of!(DeviceInfoHeader, adapter_id), 8);
+    assert_eq!(offset_of!(DeviceInfoHeader, id), 16);
+    assert_eq!(size_of::<SourceDeviceName>(), 84);
+    assert_eq!(offset_of!(SourceDeviceName, view_gdi_device_name), 20);
+    assert_eq!(size_of::<GetAdvancedColorInfo>(), 32);
+    assert_eq!(offset_of!(GetAdvancedColorInfo, value), 20);
+    assert_eq!(size_of::<GetAdvancedColorInfo2>(), 36);
+    assert_eq!(offset_of!(GetAdvancedColorInfo2, active_color_mode), 32);
+    assert_eq!(size_of::<SdrWhiteLevel>(), 24);
+    assert_eq!(offset_of!(SdrWhiteLevel, sdr_white_level), 20);
+    assert_eq!(size_of::<PathSourceInfo>(), 20);
+    assert_eq!(size_of::<PathTargetInfo>(), 48);
+    assert_eq!(size_of::<PathInfo>(), 72);
+    assert_eq!(offset_of!(PathInfo, target_info), 20);
+    assert_eq!(offset_of!(PathInfo, flags), 68);
+    assert_eq!(size_of::<ModeInfo>(), 64);
+    assert_eq!(align_of::<ModeInfo>(), 8);
+    assert_eq!(nul_trimmed(&[b'D' as u16, b'1' as u16, 0, b'X' as u16]), &[b'D' as u16, b'1' as u16]);
+}
+
+#[test]
+fn hdr_scrgb_fp16_pixels_at_boosted_sdr_white_restore_browser_colors_and_roll_off_highlights() {
+    use super::hdr::{
+        f16_to_f32, resolve_window_white_scale, scrgb_fp16_rect_to_rgba, scrgb_fp16_to_rgba, sdr_white_scale,
+        tone_map_rgb, Fp16View,
+    };
+
+    assert_eq!(f16_to_f32(0x0000), 0.0);
+    assert_eq!(f16_to_f32(0x3c00), 1.0);
+    assert_eq!(f16_to_f32(0x4600), 6.0);
+    assert!(f16_to_f32(0x7c00).is_infinite());
+    assert!(f16_to_f32(0x7e00).is_nan());
+
+    let white_scale = sdr_white_scale(6000);
+    let cases: [([u8; 3], [u8; 3], u8); 7] = [
+        ([51, 51, 51], [51, 51, 51], 1),
+        ([102, 102, 102], [102, 102, 102], 1),
+        ([243, 243, 243], [243, 243, 243], 0),
+        ([244, 244, 244], [244, 244, 244], 1),
+        ([124, 58, 237], [124, 58, 237], 1),
+        ([64, 169, 255], [64, 169, 255], 1),
+        ([255, 255, 255], [255, 255, 255], 0),
+    ];
+
+    let row_pitch = cases.len() * 8 + 16;
+    let mut buffer = vec![0xcd_u8; row_pitch * 2];
+    for (index, (src_rgb, _, _)) in cases.iter().enumerate() {
+        let scrgb = src_rgb.map(|c| srgb_u8_to_linear(c) * 6.0);
+        let packed = pack_fp16_pixel(scrgb, 1.0);
+        for row in 0..2 {
+            let offset = row * row_pitch + index * 8;
+            buffer[offset..offset + 8].copy_from_slice(&packed);
+        }
+    }
+
+    let view = Fp16View { bytes: &buffer, row_pitch, x: 0, y: 0, width: cases.len(), height: 2 };
+    assert!((resolve_window_white_scale(view, white_scale, None) - 6.0).abs() < 1e-5);
+    let rgba = scrgb_fp16_to_rgba(&buffer, cases.len(), 2, row_pitch, white_scale).expect("converts pitched fp16");
+    assert_eq!(rgba.len(), cases.len() * 2 * 4);
+    for (index, (_, expected, tolerance)) in cases.iter().enumerate() {
+        let got = &rgba[index * 4..index * 4 + 4];
+        assert_eq!(got[3], 255);
+        for ch in 0..3 {
+            let diff = got[ch].abs_diff(expected[ch]);
+            assert!(diff <= *tolerance, "case {index} channel {ch}: got {:?}, expected {:?}", &got[..3], expected);
+        }
+    }
+
+    let sub = scrgb_fp16_rect_to_rgba(
+        Fp16View { bytes: &buffer, row_pitch, x: 2, y: 1, width: 2, height: 1 },
+        white_scale,
+    )
+    .expect("converts cropped fp16 subrect");
+    assert_eq!(sub, [243, 243, 243, 255, 244, 244, 244, 255]);
+
+    assert_eq!(tone_map_rgb([6.0, 6.0, 6.0], white_scale), [255, 255, 255]);
+    assert_eq!(tone_map_rgb([18.0, 18.0, 18.0], white_scale), [255, 255, 255]);
+
+    let hdr_blue = tone_map_rgb([0.2 * 6.0, 1.5 * 6.0, 3.0 * 6.0], white_scale);
+    assert!(
+        hdr_blue[0] < hdr_blue[1] && hdr_blue[1] + 20 < hdr_blue[2] && hdr_blue[2] == 255,
+        "colored HDR highlight keeps blue well above green instead of clipping to cyan: {hdr_blue:?}"
+    );
+
+    assert_eq!(tone_map_rgb([-2.0, f32::NAN, f32::INFINITY], white_scale), [0, 0, 255]);
+    assert!(scrgb_fp16_to_rgba(&buffer, 0, 2, row_pitch, white_scale).is_none());
+    assert!(scrgb_fp16_to_rgba(&buffer, cases.len(), 2, cases.len() * 8 - 1, white_scale).is_none());
+    assert!(scrgb_fp16_to_rgba(&buffer[..row_pitch], cases.len(), 2, row_pitch, white_scale).is_none());
+}
+
+#[test]
+fn hdr_window_white_scale_handles_dark_boosted_pages_low_sliders_and_unboosted_sdr_windows() {
+    use super::hdr::{resolve_window_white_scale, scrgb_fp16_rect_to_rgba, Fp16View};
+
+    let dark_page: [[u8; 3]; 4] = [[13, 17, 23], [30, 30, 30], [51, 51, 51], [102, 102, 102]];
+    let mut dark_boosted_fp16 = Vec::new();
+    let mut dark_reference = Vec::new();
+    for rgb in dark_page {
+        let scrgb = rgb.map(|c| srgb_u8_to_linear(c) * 6.0);
+        assert!(scrgb.iter().all(|&v| v <= 1.0), "all dark-page scRGB channels stay <= 1.0 even at 6.0x");
+        dark_boosted_fp16.extend_from_slice(&pack_fp16_pixel(scrgb, 1.0));
+        dark_reference.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+    }
+    let dark_view = Fp16View { bytes: &dark_boosted_fp16, row_pitch: 32, x: 0, y: 0, width: 4, height: 1 };
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, Some((4, 1, &dark_reference))) - 6.0).abs() < 1e-5,
+        "boosted dark webpage with no channel > 1.0 still resolves to 6.0x"
+    );
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, None) - 6.0).abs() < 1e-5,
+        "without reference, dark window still defaults to monitor scale rather than washing out"
+    );
+    let restored = scrgb_fp16_rect_to_rgba(dark_view, 6.0).expect("restores dark page");
+    assert_eq!(restored, dark_reference);
+
+    let mut occluded_ref = dark_reference.clone();
+    occluded_ref[0..8].copy_from_slice(&[255, 255, 255, 255, 255, 255, 255, 255]);
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, Some((4, 1, &occluded_ref))) - 6.0).abs() < 1e-5,
+        "partially occluded window ignores covered pixels and keeps 6.0x"
+    );
+
+    let mid_gray = [128u8, 128, 128];
+    let low_slider_fp16 = pack_fp16_pixel(mid_gray.map(|c| srgb_u8_to_linear(c) * 1.5), 1.0);
+    let low_slider_ref = [128u8, 128, 128, 255];
+    let low_view = Fp16View { bytes: &low_slider_fp16, row_pitch: 8, x: 0, y: 0, width: 1, height: 1 };
+    assert!((resolve_window_white_scale(low_view, 1.5, Some((1, 1, &low_slider_ref))) - 1.5).abs() < 1e-5);
+
+    let mut unboosted_fp16 = Vec::new();
+    for rgb in dark_page {
+        unboosted_fp16.extend_from_slice(&pack_fp16_pixel(rgb.map(srgb_u8_to_linear), 1.0));
+    }
+    let unboosted_view = Fp16View { bytes: &unboosted_fp16, row_pitch: 32, x: 0, y: 0, width: 4, height: 1 };
+    assert!(
+        (resolve_window_white_scale(unboosted_view, 6.0, Some((4, 1, &dark_reference))) - 1.0).abs() < 1e-5,
+        "unboosted 8-bit SDR window surface resolves to 1.0x against monitor reference"
+    );
+}
+
+#[test]
+fn hdr_monitor_and_area_capture_pick_fp16_only_for_hdr_screens_and_fall_back_safely() {
+    use std::cell::Cell;
+    use super::hdr::{capture_area, hdr_slices_in_area, pick_monitor, HdrAreaSlice, MonitorHdrSlice};
+
+    let overexposed_gdi = vec![255, 255, 255, 255];
+    let corrected_hdr = vec![51, 51, 51, 255];
+    let fallback_wgc = vec![90, 90, 90, 255];
+
+    let hdr_called = Cell::new(false);
+    let sdr_shot = pick_monitor(
+        None,
+        false,
+        |_| {
+            hdr_called.set(true);
+            Some(corrected_hdr.clone())
+        },
+        || Some(overexposed_gdi.clone()),
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(sdr_shot.as_deref(), Some(overexposed_gdi.as_slice()));
+    assert!(!hdr_called.get(), "SDR monitors never start FP16 WGC capture");
+
+    let gdi_called = Cell::new(false);
+    let hdr_shot = pick_monitor(
+        Some(6.0),
+        false,
+        |scale| {
+            assert!((scale - 6.0).abs() < 1e-5);
+            Some(corrected_hdr.clone())
+        },
+        || {
+            gdi_called.set(true);
+            Some(overexposed_gdi.clone())
+        },
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(hdr_shot.as_deref(), Some(corrected_hdr.as_slice()));
+    assert!(!gdi_called.get(), "HDR monitors bypass GDI BitBlt when FP16 capture succeeds");
+
+    let degraded = pick_monitor(
+        Some(6.0),
+        false,
+        |_| None,
+        || Some(overexposed_gdi.clone()),
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(degraded.as_deref(), Some(overexposed_gdi.as_slice()), "failed FP16 capture falls back to standard path");
+
+    let monitors = [
+        MonitorHdrSlice { rect: (0, 0, 100, 100), white_scale: Some(6.0) },
+        MonitorHdrSlice { rect: (100, 0, 200, 100), white_scale: None },
+    ];
+    assert_eq!(hdr_slices_in_area((110, 10, 20, 20), &monitors), []);
+    assert_eq!(
+        hdr_slices_in_area((99, 0, 2, 1), &monitors),
+        [HdrAreaSlice { rect: (99, 0, 1, 1), white_scale: 6.0 }]
+    );
+
+    let gdi_area_calls = Cell::new(0usize);
+    let stream_frames = Cell::new(0u8);
+    for expected_v in [51u8, 60, 72] {
+        let single_hdr = capture_area(
+            (10, 10, 2, 1),
+            &monitors,
+            |_| {
+                gdi_area_calls.set(gdi_area_calls.get() + 1);
+                Some(vec![255; 8])
+            },
+            |rect, scale| {
+                assert_eq!(rect, (10, 10, 2, 1));
+                assert!((scale - 6.0).abs() < 1e-5);
+                stream_frames.set(stream_frames.get() + 1);
+                Some(vec![expected_v, expected_v, expected_v, 255, 102, 102, 102, 255])
+            },
+        );
+        assert_eq!(single_hdr.as_deref(), Some(&[expected_v, expected_v, expected_v, 255, 102, 102, 102, 255][..]));
+    }
+    assert_eq!(stream_frames.get(), 3);
+    assert_eq!(gdi_area_calls.get(), 0);
+
+    let cross = capture_area(
+        (99, 0, 2, 1),
+        &monitors,
+        |rect| {
+            assert_eq!(rect, (99, 0, 2, 1));
+            Some(vec![255, 255, 255, 255, 244, 244, 244, 255])
+        },
+        |rect, scale| {
+            assert_eq!(rect, (99, 0, 1, 1));
+            assert!((scale - 6.0).abs() < 1e-5);
+            Some(vec![51, 51, 51, 255])
+        },
+    );
+    assert_eq!(
+        cross.as_deref(),
+        Some(&[51, 51, 51, 255, 244, 244, 244, 255][..]),
+        "cross-monitor region replaces the HDR half while keeping the SDR half"
+    );
+}
