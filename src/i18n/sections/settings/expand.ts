@@ -64,6 +64,7 @@ export type SettingsExpandText = {
   tuckHintBreatheHint: string;
   motion: string;
   motionHint: string;
+  motionUnified: string;
   motionPop: string;
   motionLively: string;
   motionSpring: string;
@@ -218,6 +219,7 @@ export const zhCN: SettingsExpandText = {
   tuckHintBreatheHint: "提示呼吸：记号慢慢明暗变化；系统开了减少动画时一直常亮",
   motion: "开合动画",
   motionHint: "鼠标移到格子上就演一次，点一下选用",
+  motionUnified: "一体弹",
   motionPop: "弹开",
   motionLively: "灵动",
   motionSpring: "弹性（同官网）",
@@ -330,7 +332,8 @@ export const zhCN: SettingsExpandText = {
   holdsHint: "有正在进行的待办、Agent 在等你、音乐播放中、有未读消息时，岛一直留在屏幕上；音乐这项和「音乐」页里的是同一个开关",
   holdChips: { todo: "待办", agent: "Agent", music: "音乐", messages: "消息" },
   motionHints: {
-    pop: "默认。一下子张开，宽和高都冲过头一点再回来，收起时不回弹",
+    unified: "默认。宽、高、圆角跟着同一根弹簧一起张开，冲过头一点再回来；内容从顶上由小放大，收起时轻轻一收就停",
+    pop: "一下子张开，宽和高都冲过头一点再回来，收起时不回弹",
     lively: "快速冲出去、微微回一下，内容由模糊变清楚",
     spring: "和官网上的岛一样的弹簧",
     snappy: "很快到位，几乎不晃",
@@ -430,6 +433,7 @@ export const en: SettingsExpandText = {
   tuckHintBreatheHint: "Breathing hint: the mark slowly fades in and out; it stays steady when the system reduces motion",
   motion: "Open and close",
   motionHint: "Point at a tile to play it once, click to use it",
+  motionUnified: "Unified",
   motionPop: "Pop",
   motionLively: "Lively",
   motionSpring: "Spring (as the website)",
@@ -542,7 +546,8 @@ export const en: SettingsExpandText = {
   holdsHint: "While a todo is in progress, an agent waits for you, music plays or messages are unread, the island stays on screen; Music is the same switch as on the Music page",
   holdChips: { todo: "Todo", agent: "Agent", music: "Music", messages: "Messages" },
   motionHints: {
-    pop: "The default. Springs open, overshoots a little and comes back; closes without a bounce",
+    unified: "The default. Width, height and corners spring open together on one spring and settle back; content grows from the top, and it closes with one small, quick settle",
+    pop: "Springs open, overshoots a little and comes back; closes without a bounce",
     lively: "Shoots out with a slight bounce; the content sharpens from a blur",
     spring: "The same spring as the island on the website",
     snappy: "Gets there fast with barely a wobble",
