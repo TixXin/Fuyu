@@ -4,12 +4,32 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { TodoIslandArchive } from "../../src/features/todos/island/TodoIslandArchive";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import { addDays } from "../../src/features/todos/schedule";
-import { ACTIVE_TODO_STORAGE_KEY, DAILY_NOTE_STORAGE_KEY, SCHEDULED_TODOS_STORAGE_KEY, TODO_ARCHIVE_STORAGE_KEY, TODO_DATE_STORAGE_KEY, TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY, TODOS_STORAGE_KEY } from "../../src/features/todos/storage";
+import {
+  ACTIVE_TODO_STORAGE_KEY,
+  DAILY_NOTE_STORAGE_KEY,
+  SCHEDULED_TODOS_STORAGE_KEY,
+  TODO_ARCHIVE_STORAGE_KEY,
+  TODO_DATE_STORAGE_KEY,
+  TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
+  TODO_NOTES_SEEDED_STORAGE_KEY,
+  TODO_NOTES_STORAGE_KEY,
+  TODOS_STORAGE_KEY,
+} from "../../src/features/todos/storage";
 import type { TodoArchive } from "../../src/features/todos/types";
 import { useTodos } from "../../src/features/todos/useTodos";
 import { getLocalDateString } from "../../src/utils/date";
 
-const STORAGE_KEYS = [TODO_DATE_STORAGE_KEY, TODOS_STORAGE_KEY, SCHEDULED_TODOS_STORAGE_KEY, TODO_ARCHIVE_STORAGE_KEY, DAILY_NOTE_STORAGE_KEY, ACTIVE_TODO_STORAGE_KEY, TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY];
+const STORAGE_KEYS = [
+  TODO_DATE_STORAGE_KEY,
+  TODOS_STORAGE_KEY,
+  SCHEDULED_TODOS_STORAGE_KEY,
+  TODO_ARCHIVE_STORAGE_KEY,
+  DAILY_NOTE_STORAGE_KEY,
+  TODO_NOTES_STORAGE_KEY,
+  TODO_NOTES_SEEDED_STORAGE_KEY,
+  ACTIVE_TODO_STORAGE_KEY,
+  TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
+];
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 const settle = async (done: () => boolean, ms = 2000) => { for (let spent = 0; !done() && spent < ms; spent += 50) await wait(50); };
 const click = (element: HTMLElement | null) => act(async () => { element!.click(); });
@@ -59,8 +79,48 @@ export async function runTodoIslandArchiveNoteChecks({ keptPath, pinned, removed
   try {
     await act(async () => { root.render(<StrictMode><I18nProvider><RolloverHarness /></I18nProvider></StrictMode>); });
     await click(host.querySelectorAll<HTMLElement>(".todo-island__tab")[1]);
-    await settle(() => (host.querySelector<HTMLTextAreaElement>(".todo-island__note")?.value ?? "x") === "");
-    check(host.querySelector<HTMLTextAreaElement>(".todo-island__note")?.value === "" && !removedPaths.includes(keptPath), "跨天重置后今日笔记清空，但已归档历史笔记引用的截图不会被误删");
+    await settle(() => host.querySelectorAll(".todo-notes__row").length === 1);
+    const seededRow = host.querySelector<HTMLElement>(".todo-notes__row")!;
+    check(
+      seededRow.textContent?.includes("前日随手记") === true &&
+        seededRow.textContent?.includes("记录接口调整") === true &&
+        !removedPaths.includes(keptPath) &&
+        seededRow.scrollWidth <= seededRow.clientWidth + 1,
+      "跨天后原有笔记自动迁入独立笔记列表并持续保留，窄窗口不溢出，附图不被误删",
+    );
+
+    await click(host.querySelector<HTMLElement>(".todo-notes__add"));
+    await settle(() => Boolean(host.querySelector(".todo-notes--editing")));
+    await click(host.querySelector<HTMLElement>(".todo-island__back"));
+    await settle(() => host.querySelectorAll(".todo-notes__row").length === 1);
+    check(host.querySelectorAll(".todo-notes__row").length === 1, "新建空白笔记后直接返回会自动丢弃，不留空条");
+
+    await click(host.querySelector<HTMLElement>(".todo-notes__add"));
+    await settle(() => Boolean(host.querySelector<HTMLTextAreaElement>(".todo-island__note")));
+    const titleInput = host.querySelector<HTMLInputElement>(".todo-notes__title-input")!;
+    const noteEditor = host.querySelector<HTMLTextAreaElement>(".todo-island__note")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(titleInput, "我的置顶标题");
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(noteEditor, "长期置顶备忘\n过几天再核对");
+      noteEditor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(host.querySelector<HTMLElement>(".todo-notes__editor-actions .todo-notes__pin"));
+    await click(host.querySelector<HTMLElement>(".todo-island__back"));
+    await settle(() => host.querySelectorAll(".todo-notes__row").length === 2);
+    const noteRows = [...host.querySelectorAll<HTMLElement>(".todo-notes__row")];
+    const sectionLabels = [...host.querySelectorAll<HTMLElement>(".todo-notes__list .todo-island__section-label")].map((el) => el.textContent);
+    check(
+      sectionLabels.join("|") === "置顶|全部笔记" &&
+        noteRows[0].dataset.pinned === "true" &&
+        noteRows[0].querySelector(".todo-notes__title")?.textContent === "我的置顶标题" &&
+        noteRows[0].querySelector(".todo-notes__preview")?.textContent?.includes("长期置顶备忘") === true &&
+        noteRows[1].textContent?.includes("前日随手记") === true,
+      "显式标题与置顶分组生效，正文首行自动作为摘要预览",
+    );
+    await click(noteRows[0].querySelector<HTMLElement>(".todo-notes__delete"));
+    await settle(() => host.querySelectorAll(".todo-notes__row").length === 1);
+    check(host.querySelectorAll(".todo-notes__row").length === 1 && !host.querySelector(".todo-notes__list .todo-island__section-label"), "删除置顶笔记后列表即时更新且移除置顶分组头");
 
     await click([...host.querySelectorAll<HTMLElement>(".todo-island__tab")].find((tab) => tab.textContent === "归档")!);
     await settle(() => host.querySelectorAll(".todo-island__archive-day").length === 1);
@@ -107,6 +167,75 @@ export async function runTodoIslandArchiveNoteChecks({ keptPath, pinned, removed
         host.querySelectorAll("[title]").length === 0 &&
         enDays.every((row) => row.scrollWidth <= row.clientWidth + 1),
       "英文与窄窗口下归档列表同时支持待办加笔记、纯图片笔记与空归档，且无原生 tooltip 与横向溢出",
+    );
+
+    const longReviewArchive: TodoArchive = {
+      date: "2026-12-06",
+      todos: Array.from({ length: 10 }, (_, index) => ({
+        id: `lr-${index}`,
+        title: `归档待办条目 ${index + 1}`,
+        completed: index === 0,
+        createdAt: index,
+        project: index < 3 ? "浮屿" : index < 6 ? "论文" : "求职",
+      })),
+      dailyNote: "第一条跨日笔记\n第二条跨日笔记\n第三条跨日笔记",
+      savedAt: 0,
+      savedToDisk: false,
+    };
+    const noop = () => undefined;
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <I18nProvider>
+            <div style={{ width: 420, height: 240 }}>
+              <TodoIslandPage
+                todos={[]}
+                dailyNote=""
+                draft=""
+                activeTodoId={null}
+                currentDate="2026-12-07"
+                pageMode="review"
+                archives={[longReviewArchive]}
+                selectedArchive={longReviewArchive}
+                saveState="idle"
+                enableTodoReorder={false}
+                scrollStartRows={5}
+                draftDate={null}
+                scheduledTodos={[]}
+                projects={[]}
+                canCreateProject={false}
+                onDraftChange={noop}
+                onDraftDateChange={noop}
+                onAddTodo={() => false}
+                onCreateProject={() => undefined}
+                onShowUpcoming={noop}
+                onDeleteScheduledTodo={noop}
+                onTagScheduledTodo={noop}
+                onToggleTodo={noop}
+                onUpdateTodo={noop}
+                onTagTodo={noop}
+                onStartTodo={noop}
+                onDeleteTodo={noop}
+                onReorderTodo={noop}
+                onSaveToday={noop}
+                onShowArchive={noop}
+                onShowDaily={noop}
+                onShowToday={noop}
+                onDailyNoteChange={noop}
+                onSelectArchive={noop}
+              />
+            </div>
+          </I18nProvider>
+        </StrictMode>,
+      );
+    });
+    const reviewBody = host.querySelector<HTMLElement>(".todo-island__review-body")!;
+    const reviewList = host.querySelector<HTMLElement>(".todo-island__review-body .todo-island__list")!;
+    const reviewNote = host.querySelector<HTMLElement>(".todo-island__review-note")!;
+    check(
+      reviewBody.scrollHeight > reviewBody.clientHeight &&
+        reviewList.getBoundingClientRect().bottom <= reviewNote.getBoundingClientRect().top + 1,
+      "回看页多条分组待办溢出容器时，待办列表完整撑开且不与下方当日笔记重叠",
     );
   } finally {
     try { await act(async () => { root.unmount(); }); } catch { void 0; }

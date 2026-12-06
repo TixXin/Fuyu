@@ -1,6 +1,7 @@
-import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
+import type { ScheduledTodo, TodoArchive, TodoItem, TodoNote } from "./types";
 import type { LocalTodoKeys } from "./api";
 import { readJson, readString, removeItem, writeJson, writeString } from "../../lib/storage.ts";
+import { normalizeTodoNotes, parseTodoNotes } from "./notes.ts";
 import {
   createTodoId,
   normalizeTodo,
@@ -20,6 +21,8 @@ export const ACTIVE_TODO_STORAGE_KEY = "fuyu-active-todo";
 export const TODO_DATE_STORAGE_KEY = "fuyu-current-date";
 export const TODO_ARCHIVE_STORAGE_KEY = "fuyu-archives";
 export const DAILY_NOTE_STORAGE_KEY = "fuyu-daily-note";
+export const TODO_NOTES_STORAGE_KEY = "fuyu-notes";
+export const TODO_NOTES_SEEDED_STORAGE_KEY = "fuyu-notes-seeded-v1";
 export const TODOS_MIGRATED_STORAGE_KEY = "fuyu-todos-migrated-v1";
 export const TODO_SAVE_DIRECTORY_STORAGE_KEY = "fuyu-save-directory";
 export const TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY =
@@ -84,6 +87,20 @@ export function loadDailyNote() {
   return todoFileData()?.dailyNote ?? readString(DAILY_NOTE_STORAGE_KEY) ?? "";
 }
 
+export function loadTodoNotes(): TodoNote[] {
+  const file = todoFileData();
+  if (file) return normalizeTodoNotes(file.notes ?? []);
+  return parseTodoNotes(readString(TODO_NOTES_STORAGE_KEY));
+}
+
+export function isTodoNotesSeeded() {
+  return readString(TODO_NOTES_SEEDED_STORAGE_KEY) !== null;
+}
+
+export function markTodoNotesSeeded() {
+  writeString(TODO_NOTES_SEEDED_STORAGE_KEY, "1");
+}
+
 export function saveSaveDirectory(directory: string) {
   return writeString(TODO_SAVE_DIRECTORY_STORAGE_KEY, directory);
 }
@@ -114,6 +131,12 @@ export function saveActiveTodoId(activeTodoId: string | null) {
 export function saveDailyNote(dailyNote: string) {
   if (todoFileData()) queueTodoChange({ dailyNote });
   else writeString(DAILY_NOTE_STORAGE_KEY, dailyNote);
+}
+
+export function saveTodoNotes(notes: TodoNote[]) {
+  const cleaned = normalizeTodoNotes(notes);
+  if (todoFileData()) queueTodoChange({ notes: cleaned });
+  else writeString(TODO_NOTES_STORAGE_KEY, JSON.stringify(cleaned));
 }
 
 export function saveCurrentTodoDate(date: string) {

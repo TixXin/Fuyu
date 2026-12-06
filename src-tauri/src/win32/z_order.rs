@@ -46,3 +46,7 @@ pub(crate) fn is_topmost(window: HWND) -> bool {
 pub(crate) fn is_popup_like(window: HWND) -> bool {
     ex_style(window) & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) != 0
 }
+
+pub(crate) fn is_click_through(window: HWND) -> bool {
+    ex_style(window) & WS_EX_TRANSPARENT.0 != 0
+}

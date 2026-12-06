@@ -23,6 +23,24 @@ export type TodoIslandText = {
   noArchives: string;
   noArchiveTasks: string;
   archiveNoteTitle: string;
+  notes: {
+    newNote: string;
+    pinnedSection: string;
+    allSection: string;
+    pin: string;
+    unpin: string;
+    deleteNote: string;
+    backToNotes: string;
+    emptyTitle: string;
+    emptyHint: string;
+    untitled: string;
+    editorPlaceholder: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    generateTitle: string;
+    generatingTitle: string;
+    titleAiUnavailable: string;
+  };
   inProgress: string;
   inProgressElapsed: (elapsed: string) => string;
   todayDone: (done: number, total: number) => string;
@@ -142,6 +160,24 @@ export const zhCN: TodoIslandText = {
   noArchives: "还没有保存过的清单",
   noArchiveTasks: "这天没有记下待办",
   archiveNoteTitle: "当日笔记",
+  notes: {
+    newNote: "新建笔记",
+    pinnedSection: "置顶",
+    allSection: "全部笔记",
+    pin: "置顶笔记",
+    unpin: "取消置顶",
+    deleteNote: "删除笔记",
+    backToNotes: "返回笔记列表",
+    emptyTitle: "还没有笔记",
+    emptyHint: "跨天不会清空，常看的备忘可以置顶",
+    untitled: "空白笔记",
+    editorPlaceholder: "写点什么…（支持粘贴或拖入图片）",
+    titleLabel: "笔记标题",
+    titlePlaceholder: "添加标题（可选，留空默认取正文首行）",
+    generateTitle: "用 AI 生成标题",
+    generatingTitle: "正在生成标题…",
+    titleAiUnavailable: "请先在「设置 → 翻译」里配置 AI 服务或本地模型",
+  },
   inProgress: "进行中",
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
   todayDone: (done, total) => `今天完成 ${done}/${total}`,
@@ -264,6 +300,24 @@ export const en: TodoIslandText = {
   noArchives: "No saved lists yet",
   noArchiveTasks: "No tasks were written down",
   archiveNoteTitle: "Daily note",
+  notes: {
+    newNote: "New note",
+    pinnedSection: "Pinned",
+    allSection: "All notes",
+    pin: "Pin note",
+    unpin: "Unpin note",
+    deleteNote: "Delete note",
+    backToNotes: "Back to notes",
+    emptyTitle: "No notes yet",
+    emptyHint: "Notes stay across days; pin the ones you keep coming back to",
+    untitled: "Untitled note",
+    editorPlaceholder: "Write a note… (paste or drop images)",
+    titleLabel: "Note title",
+    titlePlaceholder: "Add a title (optional; defaults to first line)",
+    generateTitle: "Generate title with AI",
+    generatingTitle: "Generating title…",
+    titleAiUnavailable: "Configure an AI service or local model in Settings → Translation first",
+  },
   inProgress: "In progress",
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,
   todayDone: (done, total) => `${done} of ${total} done today`,
