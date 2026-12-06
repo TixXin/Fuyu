@@ -10,6 +10,7 @@ import type { PluginHostView } from "../../src/windows/settings/usePluginHostSta
 
 const { PluginDiagnosticsView } = await import("../../src/windows/settings/PluginDiagnosticsPage");
 const { takePluginDetailRequest } = await import("../../src/windows/settings/pluginPageHandoff");
+Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 10 });
 
 const t = TRANSLATIONS[locale].settings.pluginHost;
 const NOW = HOST.startedAt + 65_000;
