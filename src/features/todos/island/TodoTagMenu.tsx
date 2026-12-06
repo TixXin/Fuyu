@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { CalendarClock, Clock, Flag, Repeat } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { IslandHoverCard } from "../../../components/IslandHoverCard";
 import { RowMenu, type RowMenuGroup } from "../../../components/list/RowMenu";
 import { getLocalDateString } from "../../../utils/date";
 import { placeCalendar } from "../datePicker";
 import { parseLeadingTodoTime } from "../leadingTime";
 import { TODO_RECURRENCE_KINDS } from "../recurrence";
-import { TODO_COLORS, TODO_PRIORITIES, type TodoTags } from "../tags";
+import { hasTodoTags, TODO_COLORS, TODO_PRIORITIES, todoTagHoverLines, type TodoTags } from "../tags";
 import { TodoDateCalendar } from "../TodoDateCalendar";
 import { TodoRecurrenceCountPanel } from "./TodoRecurrenceCountPanel";
 import { TodoTimePanel } from "./TodoTimePanel";
@@ -28,11 +29,11 @@ type Place = { left: number; top: number; ink: string; fill: string };
 
 const FLAG = { size: 13, strokeWidth: 2, "aria-hidden": true } as const;
 const REPEAT = { size: 12, strokeWidth: 2.1, "aria-hidden": true } as const;
+const HOVER_PORTAL = ".stage, .side-dock-root, .plugin-window-stage";
 
-export function TodoTagMarks({ todo }: { todo: Tagged }) {
-  if (!todo.priority && !todo.color && !todo.recurrence) return null;
+function TagMarksSpan({ todo, label }: { todo: Tagged; label?: string }) {
   return (
-    <span className="todo-tag-marks" aria-hidden="true">
+    <span className="todo-tag-marks" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {todo.color && <span className="todo-tag-dot" data-color={todo.color} />}
       {todo.priority && <Flag {...FLAG} className={`todo-tag-flag todo-tag-flag--${todo.priority}`} />}
       {todo.recurrence && (todo.recurrence.remaining !== undefined ? (
@@ -47,16 +48,29 @@ export function TodoTagMarks({ todo }: { todo: Tagged }) {
   );
 }
 
+export function TodoTagMarks({ todo }: { todo: Tagged }) {
+  const text = useTranslation().todoIsland.tags;
+  if (!hasTodoTags(todo)) return null;
+  const lines = todoTagHoverLines(todo, text);
+  return (
+    <IslandHoverCard lines={lines} alignTo=":scope" portalTo={HOVER_PORTAL} anchorClassName="todo-tag-marks-hover">
+      <TagMarksSpan todo={todo} label={lines.map((line) => line.text).join(" · ")} />
+    </IslandHoverCard>
+  );
+}
+
 export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: string; onTag: (tags: TodoTags) => void }) {
   const t = useTranslation();
   const text = t.todoIsland.tags;
   const anchorRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [popover, setPopover] = useState<Popover | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const effectiveToday = today ?? getLocalDateString();
-  const tagged = Boolean(todo.priority || todo.color || todo.recurrence);
+  const tagged = hasTodoTags(todo);
   const leading = parseLeadingTodoTime(todo.title);
+  const hoverLines = tagged ? todoTagHoverLines(todo, text) : [];
 
   useLayoutEffect(() => {
     const anchorEl = anchorRef.current;
@@ -192,12 +206,28 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
   ];
 
   const selectedDate = todo.deadline && todo.deadline >= effectiveToday ? todo.deadline : effectiveToday;
+  const menuTrigger = (
+    <RowMenu
+      label={text.menu(todo.title)}
+      tooltip={!tagged}
+      onOpenChange={setMenuOpen}
+      groups={groups}
+      triggerRef={anchorRef}
+      buttonClassName={`todo-tag-button${tagged ? " todo-tag-button--set" : ""}`}
+    >
+      {tagged ? <TagMarksSpan todo={todo} /> : <Flag {...FLAG} className="todo-tag-flag" />}
+    </RowMenu>
+  );
 
   return (
     <>
-      <RowMenu label={text.menu(todo.title)} groups={groups} triggerRef={anchorRef} buttonClassName={`todo-tag-button${tagged ? " todo-tag-button--set" : ""}`}>
-        {tagged ? <TodoTagMarks todo={todo} /> : <Flag {...FLAG} className="todo-tag-flag" />}
-      </RowMenu>
+      {tagged ? (
+        <IslandHoverCard lines={hoverLines} suppressed={menuOpen || popover !== null} alignTo=":scope" portalTo={HOVER_PORTAL}>
+          {menuTrigger}
+        </IslandHoverCard>
+      ) : (
+        menuTrigger
+      )}
       {popover && createPortal(
         <div
           ref={popoverRef}

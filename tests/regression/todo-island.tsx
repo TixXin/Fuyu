@@ -12,6 +12,7 @@ import { runTodoComposerRetryChecks } from "./todoComposerRetryChecks";
 import { runTodoFileCleanupChecks } from "./todoFileCleanupChecks";
 import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 import { runTodoTagMenuGroupChecks } from "./todoTagMenuGroupChecks";
+import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
 import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -360,6 +361,7 @@ try {
   await runTodoIslandRecurrenceCountChecks({ check });
   await runTodoFileCleanupChecks({ removedPaths: removedKept, check });
   await runTodoTagMenuGroupChecks({ check });
+  await runTodoTagHoverChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
