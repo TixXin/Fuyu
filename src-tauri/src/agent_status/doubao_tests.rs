@@ -19,6 +19,7 @@ fn matches_doubao_process_via_snapshot_fallback_and_excludes_browsers() {
         Some(r"C:\Users\me\AppData\Local\Doubao\Application\app\Doubao.exe"),
         Some("Doubao.exe"),
     ));
+    assert!(is_doubao_process(Some("/Applications/Doubao.app/Contents/MacOS/doubao"), None));
     assert!(is_doubao_process(None, Some("Doubao.exe")));
     assert!(is_doubao_process(None, Some("doubao.exe")));
     assert!(!is_doubao_process(None, None));
