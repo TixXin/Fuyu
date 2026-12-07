@@ -155,21 +155,20 @@ try {
   await openPage("overview");
   await click(overviewSwitch("translation"));
   check(pluginOn("translation") === false && !listed().includes("translation") && listed().includes("aiServices"), "Turning translation off leaves AI services in the sidebar");
+  localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "deepseek" }));
   await openPage("aiServices");
-  const offSwitch = () => [...document.querySelectorAll<HTMLInputElement>(".editor-panel input[role='switch']")].find((input) => !input.closest(".settings-disabled-area"));
   check(
     !offPage("translation")
-      && document.querySelector(".settings-disabled-area--disabled")?.getAttribute("aria-disabled") === "true"
-      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "用到 AI 的功能"
-      && offSwitch()?.checked === false
-      && element(".editor-panel").textContent!.includes("快捷翻译关着"),
-    "With translation off, the AI services page still opens: a Quick translation is off card on top, the AI feature switches grayed out, and none of the service rows that need translation",
+      && !document.querySelector(".settings-disabled-area--disabled")
+      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "默认服务|用到 AI 的功能"
+      && !element(".editor-panel").textContent!.includes("快捷翻译关着"),
+    "With translation off, the AI services page stays fully usable with default service controls and AI feature switches",
   );
-  localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "deepseek" }));
-  await act(async () => { offSwitch()!.click(); });
-  await wait(40);
-  check(pluginOn("translation") === true && !document.querySelector(".settings-disabled-area--disabled") && !offSwitch() && listed().includes("translation") && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "默认服务|用到 AI 的功能", "The card turns translation back on right there and brings back the service settings");
   await checkReasoningEffort(check);
+  await openPage("overview");
+  await click(overviewSwitch("translation"));
+  await wait(40);
+  check(pluginOn("translation") === true && listed().includes("translation"), "Turning translation back on lists it in the sidebar again");
   await openPage("todos");
   check(!document.querySelector(".feature-off") && document.querySelector(".feature-header") && !document.querySelector(".feature-header input"), "The todos page is back, still without a switch");
 
