@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { targetDir, TARGET_ROOT_ENV } from "../build-dirs.mjs";
 import { backgroundBuildEnv } from "../build-load.mjs";
 import { pruneMainTarget } from "../prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
@@ -40,14 +41,15 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     log("[heavy:remote] 改在本机跑。");
   }
   const defaultTarget = isCargoBuild(command) && !explicitCargoTargetDir(command, env);
+  const cargoTargetDir = env[TARGET_ROOT_ENV]?.trim() ? targetDir("", "agents", env) : DEFAULT_CARGO_TARGET_DIR;
   if (defaultTarget) {
-    log(`[heavy] 未指定构建目录，默认设 CARGO_TARGET_DIR=${DEFAULT_CARGO_TARGET_DIR}`);
+    log(`[heavy] 未指定构建目录，默认设 CARGO_TARGET_DIR=${cargoTargetDir}`);
   }
   const jobEnv = {
     ...env,
     [HEAVY_ENV]: "1",
     ...backgroundBuildEnv(env),
-    ...(defaultTarget ? { CARGO_TARGET_DIR: DEFAULT_CARGO_TARGET_DIR } : {}),
+    ...(defaultTarget ? { CARGO_TARGET_DIR: cargoTargetDir } : {}),
   };
   const options = { stdio: "inherit", shell: process.platform === "win32", env: jobEnv };
   if (env[HEAVY_ENV] === "1") return spawn(command[0], command.slice(1), options).status ?? 1;

@@ -3,13 +3,14 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TARGET_ROOT_ENV } from "../build-dirs.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
 export const LOCAL_TESTS_ENV = "FUYU_HEAVY_LOCAL_TESTS";
 const DEFAULT_ROOT = "C:/fuyu-runner";
 const DEFAULT_WORKTREES = 3;
-const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, LOCAL_TESTS_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG"]);
+const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, LOCAL_TESTS_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG", TARGET_ROOT_ENV]);
 const HOST = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const PATIENCE_MS = 30 * 60_000;
 const SHELL_TESTS = /(^|[\s;&|(`])(node(\s+--?[\w-]+(=\S+)?)*\s+--test\b|pnpm(\s+-[-\w]+(\s+(?!-)\S+)?)*\s+(run\s+)?(test|check|lint)(?=$|[\s;&|)])|(\S*[\\/])?tsc(?=$|[\s;&|)]))/;
@@ -184,7 +185,8 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, env: forwardedEnv(env) };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
   const script = path.join(local, `${id}.ps1`);
-  writeFileSync(script, jobScript(params, `${readFileSync(path.join(HERE, "remote-lock.ps1"), "utf8")}\n${body}`), "utf8");
+  const helpers = [readFileSync(path.join(HERE, "remote-lock.ps1"), "utf8"), readFileSync(path.join(HERE, "remote-target.ps1"), "utf8")].join("\n");
+  writeFileSync(script, jobScript(params, `${helpers}\n${body}`), "utf8");
   const uploaded = spawnSync("scp", ["-q", ...SSH, script, `${config.host}:${config.root}/out/${id}.ps1`], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
   rmSync(local, { recursive: true, force: true });
   const launched = uploaded.status === 0 ? ssh(config, jobScript({ step: "start", root: config.root, id }, body), ["ignore", "pipe", "pipe"]) : uploaded;
