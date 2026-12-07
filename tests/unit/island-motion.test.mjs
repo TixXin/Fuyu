@@ -82,10 +82,11 @@ test("the spring opening is what the island did before the setting", () => {
   assert.equal(variables["--island-motion-layer"], "120ms");
 });
 
-test("saved settings without the field, or with an unknown one, open with pop; a saved lively or spring stays", () => {
-  assert.equal(DEFAULT_SETTINGS.islandMotion, "pop");
-  assert.equal(normalizeSettings({}).islandMotion, "pop");
-  assert.equal(normalizeSettings({ islandMotion: "wobble" }).islandMotion, "pop");
+test("saved settings without the field, or with an unknown one, open with unified; a saved pop, lively or spring stays", () => {
+  assert.equal(DEFAULT_SETTINGS.islandMotion, "unified");
+  assert.equal(normalizeSettings({}).islandMotion, "unified");
+  assert.equal(normalizeSettings({ islandMotion: "wobble" }).islandMotion, "unified");
+  assert.equal(normalizeSettings({ islandMotion: "pop" }).islandMotion, "pop");
   assert.equal(normalizeSettings({ islandMotion: "lively" }).islandMotion, "lively");
   assert.equal(normalizeSettings({ islandMotion: "spring" }).islandMotion, "spring");
   assert.equal(normalizeSettings({ islandMotion: "fast" }).islandMotion, "fast");
@@ -136,4 +137,28 @@ test("saved settings without a bounce strength, or with an unknown one, use regu
   assert.equal(normalizeSettings({ islandBounce: "wild" }).islandBounce, "regular");
   assert.equal(normalizeSettings({ islandBounce: "subtle" }).islandBounce, "subtle");
   assert.equal(normalizeSettings({ islandBounce: "bouncy" }).islandBounce, "bouncy");
+});
+
+test("unified opens on SuperIsland's spring and closes with a short, quick rebound; the height stays inside the window", () => {
+  const open = islandMotionTiming("unified", "open");
+  const close = islandMotionTiming("unified", "close");
+  for (const timing of [open, close]) {
+    assert.equal(timing.width, timing.height);
+    assert.equal(timing.radius, timing.height);
+    assert.equal(timing.contentScale, 0.5);
+  }
+  const width = points(open.widthEase);
+  const widthPeak = Math.max(...width);
+  assert.ok(widthPeak > 1.08 && widthPeak < 1.11, `width out ${widthPeak}`);
+  const peakMs = width.indexOf(widthPeak) / (width.length - 1) * open.width;
+  assert.ok(peakMs > 280 && peakMs < 340, `width peak at ${peakMs}ms`);
+  assert.ok((Math.max(...points(open.heightEase)) - 1) * PANEL_TRAVEL <= WINDOW_SPARE, "open height stays inside the window");
+  assert.equal(open.fadeDelay, 0);
+  for (const timing of [open, close]) {
+    for (const key of ["widthEase", "heightEase", "radiusEase"]) assert.ok(Math.abs(points(timing[key]).at(-2) - 1) < 0.01, `${key} has settled by its last step`);
+  }
+  assert.ok(close.width <= 400 && close.width < open.width, "closing settles quicker than opening");
+  const closeDip = Math.max(...points(close.widthEase)) - 1;
+  assert.ok(closeDip > 0 && closeDip <= 0.02, `close width dips past the bar only a little ${closeDip}`);
+  assert.ok(Math.max(...points(close.heightEase)) - 1 <= 0.005, "close height does not squash the bar");
 });

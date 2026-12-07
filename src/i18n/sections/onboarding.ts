@@ -80,7 +80,7 @@ export type OnboardingText = {
     jellyPixel: string;
     motionTitle: string;
     playMotion: string;
-    motions: Record<"pop" | "lively" | "snappy" | "soft" | "none", string>;
+    motions: Record<"unified" | "pop" | "lively" | "snappy" | "soft" | "none", string>;
   };
   outfit: {
     title: string;
@@ -371,6 +371,7 @@ export const zhCN: OnboardingText = {
     motionTitle: "开合动画",
     playMotion: "真岛试播",
     motions: {
+      unified: "一体弹",
       pop: "Q 弹",
       lively: "灵动",
       snappy: "利落",
@@ -703,6 +704,7 @@ export const en: OnboardingText = {
     motionTitle: "Open/close motion",
     playMotion: "Play live",
     motions: {
+      unified: "Unified",
       pop: "Pop",
       lively: "Lively",
       snappy: "Snappy",

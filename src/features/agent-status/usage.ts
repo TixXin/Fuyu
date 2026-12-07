@@ -1,4 +1,4 @@
-import { liveUsage } from "../../lib/agent-usage/usage.ts";
+import { liveUsage, walletAmount } from "../../lib/agent-usage/usage.ts";
 import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
 import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
@@ -65,7 +65,7 @@ export function creditFigures(usage: HoverUsage | undefined): CreditFigures | nu
   if (!usage) return null;
   if (usage.credits) return { kind: "credits", today: usage.credits.today, sevenDay: usage.credits.sevenDay, ...(usage.plan ? { plan: usage.plan } : {}) };
   const wallet = usage.wallets[0];
-  return wallet ? { kind: "balance", currency: wallet.currency, total: wallet.total } : null;
+  return wallet ? { kind: "balance", currency: wallet.currency, total: walletAmount(wallet.total) } : null;
 }
 
 function percentOf(usages: AgentUsages, source: AgentUsageSource): AgentUsage | null {

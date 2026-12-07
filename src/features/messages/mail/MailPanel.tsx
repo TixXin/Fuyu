@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowUpRight, Check, CheckCheck, Copy, Image, ImageOff, KeyRound, LoaderCircle, MailCheck, PenSquare, Power, RefreshCw, Reply, Settings2 } from "lucide-react";
 import DOMPurify from "dompurify";
 import { copyMessageText } from "../../../lib/api";
+import { useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { mailCopyableText } from "../messageCopy";
 import { extractVerificationCode } from "../otp";
 import { useMessageOtpCopyEnabled } from "../plugin/useSourceSwitches";
@@ -102,6 +103,7 @@ export function MailPanel({ controller, navigation, onRead, onBack, onOpenSettin
   const otpCode = useMemo(() => !otpEnabled || !selectedMail ? null : extractVerificationCode(selectedMail.subject, content?.contentType === "text/html" ? html : (content?.content ?? ""), content?.contentType ?? "text/plain"), [content, html, otpEnabled, selectedMail]);
   const bodyCopied = Boolean(selectedMail && copiedMailId === selectedMail.id);
   const otpCopied = Boolean(selectedMail && copiedOtpMailId === selectedMail.id);
+  useIslandBack(Boolean(selectedMail && !compose), onBack ?? closeReader, 1);
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);

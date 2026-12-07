@@ -1,5 +1,6 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
+pub(crate) mod app_usage;
 mod command_flags;
 pub(crate) mod download_mirrors;
 pub(crate) mod fullscreen;
@@ -87,6 +88,7 @@ macro_rules! tauri_commands {
             crate::system::todo_export::get_default_todo_save_directory,
             crate::system::todo_export::get_legacy_todo_save_directory,
             crate::system::fullscreen::get_foreground_fullscreen,
+            crate::system::app_usage::get_app_usage,
             crate::system::accent_color::get_windows_accent_color,
             crate::system::startup::get_launch_at_startup,
             crate::system::startup::set_launch_at_startup,

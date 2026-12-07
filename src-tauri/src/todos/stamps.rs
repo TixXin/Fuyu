@@ -1,7 +1,7 @@
 use serde_json::Number;
 use std::collections::{HashMap, HashSet};
 
-use super::model::{ScheduledTodo, TodoArchive, TodoItem, TodosData, TodosFile, FILE_VERSION};
+use super::model::{ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile, FILE_VERSION};
 use crate::sync::{record, Clock, Hlc};
 
 fn millis(number: &Number) -> u64 {
@@ -46,6 +46,18 @@ impl Stamped for ScheduledTodo {
     }
 }
 
+impl Stamped for TodoNote {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn stamps(&mut self) -> (&mut Option<Hlc>, &mut Option<String>) {
+        (&mut self.updated_at, &mut self.device_id)
+    }
+    fn created_at(&self) -> &Number {
+        &self.created_at
+    }
+}
+
 fn set<T: Stamped>(item: &mut T, stamp: Hlc) {
     let (updated_at, device_id) = item.stamps();
     *device_id = Some(stamp.device.clone());
@@ -66,6 +78,7 @@ fn fill_items<T: Stamped>(items: &mut [T], device: &str) {
 pub(crate) fn fill_missing(data: &mut TodosData, device: &str) {
     fill_items(&mut data.todos, device);
     fill_items(&mut data.scheduled, device);
+    fill_items(&mut data.notes, device);
     for archive in &mut data.archives {
         fill_items(&mut archive.todos, device);
         if archive.updated_at.is_none() {
@@ -107,12 +120,14 @@ fn restamp_archives(old: &[TodoArchive], new: &mut [TodoArchive], clock: &mut Cl
 
 fn ids(data: &TodosData) -> HashSet<&str> {
     let archived = data.archives.iter().flat_map(|archive| archive.todos.iter().map(|todo| todo.id.as_str()));
-    data.todos.iter().map(|todo| todo.id.as_str()).chain(data.scheduled.iter().map(|todo| todo.id.as_str())).chain(archived).collect()
+    let notes = data.notes.iter().map(|note| note.id.as_str());
+    data.todos.iter().map(|todo| todo.id.as_str()).chain(data.scheduled.iter().map(|todo| todo.id.as_str())).chain(archived).chain(notes).collect()
 }
 
 pub(crate) fn restamp(old: &TodosData, mut new: TodosData, clock: &mut Clock, wall: u64) -> TodosData {
     restamp_items(&old.todos, &mut new.todos, clock, wall);
     restamp_items(&old.scheduled, &mut new.scheduled, clock, wall);
+    restamp_items(&old.notes, &mut new.notes, clock, wall);
     restamp_archives(&old.archives, &mut new.archives, clock, wall);
     new.daily_note_updated_at = if new.daily_note == old.daily_note { old.daily_note_updated_at.clone() } else { Some(clock.tick(wall)) };
     let (before, after) = (ids(old), ids(&new));
@@ -135,7 +150,8 @@ pub(crate) fn restamp(old: &TodosData, mut new: TodosData, clock: &mut Clock, wa
 pub(crate) fn all(data: &TodosData) -> impl Iterator<Item = &Hlc> {
     let items = data.todos.iter().filter_map(|todo| todo.updated_at.as_ref());
     let scheduled = data.scheduled.iter().filter_map(|todo| todo.updated_at.as_ref());
+    let notes = data.notes.iter().filter_map(|note| note.updated_at.as_ref());
     let archives = data.archives.iter().flat_map(|archive| archive.updated_at.iter().chain(archive.todos.iter().filter_map(|todo| todo.updated_at.as_ref())));
     let tombstones = data.tombstones.iter().map(|tombstone| &tombstone.deleted_at);
-    items.chain(scheduled).chain(archives).chain(tombstones).chain(data.daily_note_updated_at.iter())
+    items.chain(scheduled).chain(notes).chain(archives).chain(tombstones).chain(data.daily_note_updated_at.iter())
 }

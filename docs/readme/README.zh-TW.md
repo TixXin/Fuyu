@@ -6,7 +6,7 @@
 
   <p><b>一座島，收納桌面上的零碎</b></p>
 
-  <p>Windows 和 macOS 上的桌面動態島：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態，全都在螢幕頂端的一座小島上。</p>
+  <p>裝這一個就夠了：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態這些常用的小工具，都在螢幕頂端的這座島裡，背景有事它會來找你。Windows 和 macOS 都有，免費開源。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="下載 Windows 版（x64）" width="156" height="38"></a>
@@ -45,7 +45,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>本文譯自 2026-12-04 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
+  <p><sub>本文譯自 2026-12-06 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
 
   <p>
     <a href="https://fuyu.ing/zh/">官網</a>

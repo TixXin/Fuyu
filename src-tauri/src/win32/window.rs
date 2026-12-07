@@ -93,17 +93,20 @@ pub(crate) fn is_cloaked(window: HWND) -> bool {
     read.is_ok() && cloaked != 0
 }
 
-pub(crate) fn covers_its_monitor(window: HWND) -> bool {
-    let Some(rect) = window_rect(window) else {
-        return false;
-    };
+pub(crate) fn monitor_rects(window: HWND) -> Option<(RECT, RECT)> {
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool()
-        && rect.left <= info.rcMonitor.left
-        && rect.top <= info.rcMonitor.top
-        && rect.right >= info.rcMonitor.right
-        && rect.bottom >= info.rcMonitor.bottom
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcMonitor, info.rcWork))
+}
+
+pub(crate) fn covers_its_monitor(window: HWND) -> bool {
+    let (Some(rect), Some((monitor, _))) = (window_rect(window), monitor_rects(window)) else {
+        return false;
+    };
+    rect.left <= monitor.left
+        && rect.top <= monitor.top
+        && rect.right >= monitor.right
+        && rect.bottom >= monitor.bottom
 }
 
 fn is_overlay_or_desktop(window: HWND) -> bool {
