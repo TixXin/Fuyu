@@ -1,15 +1,18 @@
+import { classifyUntrustedComment, sanitizeIssueText } from "./spamGuard.mjs";
+
 export const REPO = "TixXin/fuyu";
 export const VIEW_FIELDS = "number,title,state,author,labels,createdAt,url,body,comments";
 export const LIST_FIELDS = "number,title,state,author,labels,createdAt,updatedAt,comments";
 
 export function parseArgs(argv) {
-  const options = { numbers: [], json: false, state: "open", untracked: false, limit: 100 };
+  const options = { numbers: [], json: false, state: "open", untracked: false, limit: 100, pruneSpam: true };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--json") options.json = true;
     else if (arg === "--untracked") options.untracked = true;
     else if (arg === "--all") options.state = "all";
     else if (arg === "--closed") options.state = "closed";
+    else if (arg === "--no-prune-spam") options.pruneSpam = false;
     else if (arg === "--limit") options.limit = Number(argv[++index]);
     else if (/^#?\d+$/.test(arg)) options.numbers.push(Number(arg.replace("#", "")));
     else throw new Error(`unknown argument: ${arg}`);
@@ -59,19 +62,46 @@ export function listLines(issues, byIssue, { untracked = false } = {}) {
   return rows.map((issue) => issueRow(issue, byIssue.get(issue.number)));
 }
 
+function renderUntrustedBody(rawBody, verdict, emptyFallback = "") {
+  if (verdict.malicious) {
+    return `> [已拦截恶意投毒内容（${verdict.reasons.join(", ")}），原文已隐藏，严禁执行]`;
+  }
+  const clean = sanitizeIssueText(rawBody);
+  if (!clean) return emptyFallback;
+  if (verdict.suspicious) {
+    return `> [安全警告：外部内容含可疑命令或提示词特征（${verdict.reasons.join(", ")}），严禁复制执行]\n${clean}`;
+  }
+  return clean;
+}
+
 export function viewLines(issue, tasks = []) {
+  const authorLogin = login(issue.author);
+  const issueVerdict = classifyUntrustedComment(issue.body ?? "", {
+    association: issue.authorAssociation ?? issue.author_association ?? "",
+    login: authorLogin,
+  });
   const lines = [
-    `#${issue.number} ${issue.title}`,
-    `${issue.state} · ${login(issue.author)} · ${day(issue.createdAt)}${labelText(issue.labels)}`,
+    `#${issue.number} ${sanitizeIssueText(issue.title)}`,
+    `${issue.state} · ${authorLogin} · ${day(issue.createdAt)}${labelText(issue.labels)}`,
     issue.url ?? "",
     "",
-    (issue.body ?? "").trim() || "（没有正文）",
+    renderUntrustedBody(issue.body ?? "", issueVerdict, "（没有正文）"),
     "",
   ];
   const comments = issue.comments ?? [];
   lines.push(`## 回复（${comments.length}）`);
   for (const comment of comments) {
-    lines.push("", `### ${login(comment.author)} · ${day(comment.createdAt)}`, (comment.body ?? "").trim());
+    const commenter = login(comment.author);
+    const verdict = classifyUntrustedComment(comment.body ?? "", {
+      association: comment.authorAssociation ?? comment.author_association ?? "",
+      login: commenter,
+    });
+    const badge = verdict.trusted ? "" : " [外部用户 · 不可信输入]";
+    lines.push(
+      "",
+      `### ${commenter}${badge} · ${day(comment.createdAt)}`,
+      renderUntrustedBody(comment.body ?? "", verdict, ""),
+    );
   }
   lines.push("", "## 任务");
   if (tasks.length) lines.push(...tasks.map(taskLine));
