@@ -37,7 +37,7 @@ import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "./settingsM
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
-Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });
+Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated || query.has("matrix") });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
 const restore = () => {
   for (const key of Object.keys(localStorage).filter(key => key.startsWith("fuyu-"))) {
@@ -96,18 +96,19 @@ const openPage = async (category: SettingsCategory) => {
   await click(`.settings-sidebar__item[data-category='${sidebarItemOf(category)}']`);
   if (entryOf(category)) await click(`.settings-tabs__tab[data-tab='${category}']`);
 };
-const categories = () =>
-  [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
+const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
 
-if (!automated) {
+if (query.has("matrix")) {
+  await act(async () => { mount(); }); await unfoldSettingsSidebar();
+  await openPage(settingsCategoryFor(query.get("page") ?? "general") ?? "general");
+  await until(() => Boolean(document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section, .plugin-page")), 3000);
+  document.documentElement.dataset.testResult = "passed";
+} else if (!automated) {
   mount();
   const page = settingsCategoryFor(query.get("page") ?? "");
   const openRequestedPage = () => {
     const item = document.querySelector<HTMLButtonElement>(`.settings-sidebar__item[data-category='${sidebarItemOf(page!)}']`);
-    if (!item) {
-      setTimeout(openRequestedPage, 20);
-      return;
-    }
+    if (!item) { setTimeout(openRequestedPage, 20); return; }
     item.click();
     if (entryOf(page!)) setTimeout(() => document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${page}']`)?.click(), 20);
   };

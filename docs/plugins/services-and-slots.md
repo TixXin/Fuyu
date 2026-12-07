@@ -128,21 +128,41 @@ ctx.slots.add("island.page/v1", {
 
 ```tsx
 function WeatherWidget({ size, width, height }: { size: "s" | "m" | "l" | "w"; width: number; height: number }) {
-  return <div className="my-weather">{width >= 200 ? <Wide /> : <Small />}</div>;
+  const wide = width >= 200;
+  const extraWide = width >= 340;
+  const tall = height >= 190;
+  return (
+    <div className="my-weather" data-size={size}>
+      {tall ? <ForecastList width={width} height={height} /> : extraWide ? <HourlyStrip /> : wide ? <SummaryWithStats /> : <CompactTemp />}
+    </div>
+  );
 }
 
 ctx.slots.add("island.widget/v1", {
   id: "@me/weather",
-  sizes: ["bar", "s", "m", "l"],
+  sizes: ["bar", "s", "m", "l", "w"],
   label: { "zh-CN": "天气", en: "Weather" },
   icon: WeatherIcon,
   component: WeatherWidget,
 });
 ```
 
-- `sizes` 只写画得好的那几档；写了 `"bar"` 时，同 id 的 `island.collapsed/v1` 项就是它在收起条上的样子。
-- 面板可以「自己摆」：用户把框拉得比这一档的格子大，所以按 `width`、`height` 排版，不只看 `size`。
+#### 尺寸档与像素约定
+
+面板网格固定为单格 `120 × 120` px、格间距 `8` px（标准 4 列总宽 `504` px）。格子容器自带左右各 `12` px、上下各 `11` px 内边距，宿主传给组件的 `{ width, height }` 是**扣除内边距后的可用内容像素**：
+
+| `size` | 格数（列×行） | 网格外框（px） | 传入组件的 `{ width, height }`（px） | 建议内容 |
+|---|---|---|---|---|
+| `"bar"` | — | — | 不走本组件渲染（复用同 `id` 的 `island.collapsed/v1`） | 收起条芯片形态 |
+| `"s"` | `1 × 1` | `120 × 120` | `96 × 98` | 单指标、图标加主读数、紧凑状态卡 |
+| `"m"` | `2 × 1` | `248 × 120` | `224 × 98` | 横向主次信息（主读数 + 2–3 条副指标） |
+| `"l"` | `2 × 2` | `248 × 248` | `224 × 226` | 顶部摘要 + 多行列表或趋势条 |
+| `"w"` | `4 × 1` | `504 × 120` | `480 × 98` | 通栏横条（逐小时曲线、歌词、快捷操作行） |
+
+- `sizes` 只写画得好的那几档；写了 `"bar"` 时，同 `id` 的 `island.collapsed/v1` 项就是它在收起条上的样子。没有对应组件的收起条项目，宿主视作仅支持 `"bar"` 的组件。
+- **按 `width`、`height` 响应式排版，不只看 `size`**：面板支持「自己摆（自由摆放）」模式（按 `8` px 步进拉伸），用户可以把组件拉得比原档位更大或改变宽高比，后续复用同一插槽的桌面小组件形态也可能给出非基准像素。参考官方天气插件（`plugins/v3/official/weather/src/widget.tsx`），用像素断点切换布局（例如 `width >= 200` 展开副指标、`width >= 340` 展示横向时段、`height >= 190` 展开列表并按 `height` 计算可见行数），根容器写 `width: 100%; height: 100%; min-width: 0; overflow: hidden` 防溢出。
 - `icon` 要只画一个 `<svg>`、颜色用 `currentColor`、收 `size`：设置窗口不加载插件代码，岛把它画一次，把 SVG 文本报给设置。不写 `icon` 时设置里显示拼图块。
+- 缺配置或点击进入完整视图时，可直接调 `ctx.settings.open()` / `ctx.island.open()`。
 - 一个插件最多 8 个组件。旧版本的浮屿不收第三方组件，登记时会抛 `forbidden`，想兼容旧版本就包一层 `try`，官方插件天气就是这样写的（`plugins/v3/official/weather/src/island.tsx`）。
 
 ### 侧边翼快捷条的按钮（`side-dock.action/v1`）
@@ -168,15 +188,24 @@ ctx.slots.add("side-dock.action/v1", {
 
 ### 插槽主题变量（`SLOT_THEME`）
 
-第三方插件的界面包裹在主题容器中，请使用下列 CSS 变量以同时适配深色岛与浅色岛：
+插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 14 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
 
-- 文字：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
-- 表面与边框：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
-- 强调色：`--fuyu-plugin-accent`、`--fuyu-plugin-on-accent`
-- 状态色：`--fuyu-plugin-warning`（警告，深色岛是亮黄，浅色岛是深琥珀）、`--fuyu-plugin-danger`（危险、超限，深色岛是浅红，浅色岛是深红），都是能直接当文字色的深浅
-- 字体与圆角：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
+- **文字**：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
+- **表面与边框**：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
+- **强调色**：`--fuyu-plugin-accent`、`--fuyu-plugin-on-accent`
+- **状态色**（均按深浅底可读文字对比度调校，可直接作文字色或图标色）：
+  - `--fuyu-plugin-success`（成功、正常、完成：深色岛为柔和亮绿，浅色岛为深绿）
+  - `--fuyu-plugin-warning`（警告、临近阈值：深色岛为亮黄，浅色岛为深琥珀）
+  - `--fuyu-plugin-danger`（错误、危险、超限：深色岛为浅红，浅色岛为深红）
+  - `--fuyu-plugin-info`（信息、运行中提示：深色岛为亮蓝，浅色岛为深蓝）
+- **字体与圆角**：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
 
-主题容器还设了 `color-scheme`：深色岛是 `dark`，浅色岛是 `light`，插件的元素会继承它（容器是 `display: contents`，不影响布局，继承照常）。所以插件可以直接写 `light-dark(浅色岛的值, 深色岛的值)`，跟着岛的深浅变；岛上、设置窗口和插件独立窗口里都一样。
+主题容器 `.plugin-slot` 同时设置 `color-scheme`：深色岛为 `dark`，浅色岛（`.island-light` 或 `[data-theme="light"]`）为 `light`，插件内的元素会自动继承它（容器为 `display: contents`，不影响布局，继承照常）。因此：
+
+- 需要令牌以外的语义色时，直接写 `light-dark(浅色岛的值, 深色岛的值)`，或配套提供 `.island-light` / `[data-theme="light"]` 覆盖；不要写裸色值（`#hex`、`rgb()`、`hsl()`、`white`、`black`），也不要写两端相同的 `light-dark(a, a)` 或给 `--fuyu-plugin-*` 写单色回退（如 `var(--fuyu-plugin-text, #fff)`）。
+- 不要写 `@media (prefers-color-scheme: ...)` 或 `color-scheme: light dark`——它们会跟着操作系统主题走，而不是浮屿自己的深浅主题。
+- 不要引用浮屿宿主内部未公开的 CSS 变量；样式表里只用 `--fuyu-plugin-*` 和插件自己声明的局部 `--*` 变量。
+- 岛上、设置窗口、插件独立窗口，以及 `fuyu-plugin preview` / `shots` 的容器使用同一套令牌定义；仓内官方插件与脚手架模板由 `pnpm run check:plugins` 门禁强制校验（见[自动检查和代码规则](ci.md#官方插件与模板门禁checkplugins)）。
 
 ### 存密钥（`secrets/v1`）
 
@@ -296,13 +325,33 @@ export function apply(ctx) {
 
 ## 六、界面语言（`ctx.locale`）
 
-插件在宿主和各窗口都能通过 `ctx.locale` 读取浮屿设置里选择的界面语言（`"zh-CN"` 或 `"en"`），不用再猜 `navigator.language` 或 `Intl`，宿主在窗口连上之前也能拿到和设置一致的语言。
+插件在宿主和各窗口都能通过 `ctx.locale` 读取浮屿设置里选择的界面语言（`"zh-CN"` 或 `"en"`），不用再猜 `navigator.language` 或读 `localStorage["fuyu-locale"]`。用户在浮屿设置切换语言时，主岛、设置窗口和插件独立窗口会立即同步到 `ctx.locale`（内核经 `@fuyu/plugin-base/client` 的 `bindDocumentLocale()` 与 `createPluginLocaleClient()` 实时透传，即使宿主进程正在重连也不会丢失语言状态），宿主在窗口连上之前也能拿到一致的语言。
+
+```tsx
+// 窗口代码：推荐封装一个小的 React Hook 订阅 ctx.locale（脚手架模板 src/text.ts 自带）
+import { useCallback, useSyncExternalStore } from "react";
+import type { Context, LocaleId } from "fuyu-plugin";
+
+export function usePluginLocale(ctx: Context): LocaleId {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const off = ctx.locale?.onChange(() => notify());
+      return () => {
+        if (typeof off === "function") void off();
+      };
+    },
+    [ctx],
+  );
+  const read = useCallback((): LocaleId => (ctx.locale?.current === "en" ? "en" : "zh-CN"), [ctx]);
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+// 组件里按当前语言取文案（或直接 ctx.locale.pick(...)）
+const locale = usePluginLocale(ctx);
+const label = ctx.locale.pick({ "zh-CN": "开始倒计时", en: "Start countdown" });
+```
 
 ```ts
-// 窗口代码（直接使用）
-const label = ctx.locale.pick({ "zh-CN": "开始倒计时", en: "Start countdown" });
-ctx.locale.onChange((next) => setLocale(next));
-
 // 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "locale"（要兼容旧版本可写 optional）
 export const inject = ["clients", "locale"];
 export function apply(ctx) {
@@ -316,6 +365,8 @@ export function apply(ctx) {
 - `ctx.locale.current`：当前界面语言，固定为 `"zh-CN"` 或 `"en"`。
 - `ctx.locale.onChange(fn)`：监听设置切换语言；返回取消订阅函数，插件停用时也会自动解除。
 - `ctx.locale.pick(map)`：按当前语言从 `{ "zh-CN": "…", en: "…" }` 中选文案，缺哪种回退另一种，传入字符串时原样返回（去除首尾空白）。
+- **在仓内内置插件或直接使用 `@fuyu/plugin-base` 的 React 宿主里**：可直接从 `@fuyu/plugin-base/client/react` 导入现成的 `usePluginLocale(ctx, fallback?)`（以及从 `@fuyu/plugin-base/client` 导入 `bindDocumentLocale()`、`createPluginLocaleClient()`）。通过 `fuyu-plugin build` 打包的外部插件窗口代码只共享 `react`、`react/jsx-runtime` 和 `fuyu-plugin/ui`，照上面的 10 行 Hook 包装 `ctx.locale` 即可。
+- **避免反模式**：不要读取 `localStorage["fuyu-locale"]`，也不要在模块顶层按 `navigator.language` 计算静态 `export const text = ...`（否则用户切换浮屿语言后界面不会更新）；仓内门禁 `pnpm run check:plugins` 会拦截这两种写法。
 - 该接口为正式接口（非实验接口）。要兼容旧版本浮屿时，窗口代码可写 `ctx.locale?.current`，宿主代码把 `"locale"` 放进 `fuyu.inject.optional` 并写 `locale: { required: false }`。
 
 ---

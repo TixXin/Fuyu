@@ -2,7 +2,13 @@ export const MIN_CONTRAST = 3;
 
 export const SKIPPED_PAGES = ["screenshot-overlay.html"];
 
-export const LIGHT_AUDIT = `(async () => {
+const LIGHT_STYLE_ID = "fuyu-contrast-light";
+const FREEZE_STYLE_ID = "fuyu-contrast-freeze";
+
+export function buildContrastAudit(theme = "light", { settleMs = 300 } = {}) {
+  const isLight = theme === "light";
+  const baseRgb = isLight ? "rgb(242, 242, 245)" : "rgb(19, 20, 23)";
+  return `(async () => {
   const LIGHT = "#f2f2f5";
   const fixtureRules = [];
   const collect = (rules) => {
@@ -13,26 +19,52 @@ export const LIGHT_AUDIT = `(async () => {
   };
   for (const sheet of document.styleSheets) {
     const node = sheet.ownerNode;
-    if (node && node.tagName === "STYLE" && !node.hasAttribute("data-vite-dev-id")) {
+    if (node && node.tagName === "STYLE" && !node.hasAttribute("data-vite-dev-id") && node.id !== "${LIGHT_STYLE_ID}" && node.id !== "${FREEZE_STYLE_ID}" && node.id !== "fuyu-matrix-narrow-clamp") {
       try { collect(sheet.cssRules); } catch {}
     }
   }
   const bgSelectors = fixtureRules.filter((r) => r.style.background || r.style.backgroundColor).map((r) => r.selectorText);
   const inkSelectors = fixtureRules.filter((r) => r.style.color).map((r) => r.selectorText);
-  const style = document.createElement("style");
-  style.textContent = [
-    "*, *::before, *::after { transition: none !important; animation: none !important; }",
-    "html.island-light, html.island-light * { --island-fill: rgba(242, 242, 245, 1) !important; --island-background-color: #f2f2f5 !important; --island-ink-rgb: 24, 24, 30 !important; --task-text-color: #1c1c1f !important; --glass-tint-color: rgba(242, 242, 245, 1) !important; --glass-collapsed-tint-color: rgba(242, 242, 245, 1) !important; }",
-    "html.island-light, html.island-light body { background: " + LIGHT + " !important; }",
-    ...bgSelectors.map((s) => ":is(" + s + ") { background: " + LIGHT + " !important; }"),
-    ...inkSelectors.map((s) => ":is(" + s + ") { color: #18181e !important; }"),
-  ].join("\\n");
-  document.head.appendChild(style);
-  document.documentElement.classList.add("island-light");
-  for (const [root, modifier] of [["settings-stage", "settings-stage--light"], ["onboarding", "onboarding--light"]]) {
-    document.querySelectorAll("." + root).forEach((el) => el.classList.add(modifier));
+  if (!document.getElementById("${FREEZE_STYLE_ID}")) {
+    const freeze = document.createElement("style");
+    freeze.id = "${FREEZE_STYLE_ID}";
+    freeze.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; }";
+    document.head.appendChild(freeze);
   }
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  const tracked = (window.__fuyuMatrixLight ??= []);
+  const existing = document.getElementById("${LIGHT_STYLE_ID}");
+  if (${isLight}) {
+    if (!existing) {
+      const style = document.createElement("style");
+      style.id = "${LIGHT_STYLE_ID}";
+      style.textContent = [
+        "html.island-light, html.island-light * { --island-fill: rgba(242, 242, 245, 1) !important; --island-background-color: #f2f2f5 !important; --island-ink-rgb: 24, 24, 30 !important; --task-text-color: #1c1c1f !important; --glass-tint-color: rgba(242, 242, 245, 1) !important; --glass-collapsed-tint-color: rgba(242, 242, 245, 1) !important; }",
+        "html.island-light, html.island-light body { background: " + LIGHT + " !important; }",
+        ...bgSelectors.map((s) => ":is(" + s + ") { background: " + LIGHT + " !important; }"),
+        ...inkSelectors.map((s) => ":is(" + s + ") { color: #18181e !important; }"),
+      ].join("\\n");
+      document.head.appendChild(style);
+    }
+    if (!document.documentElement.classList.contains("island-light")) {
+      document.documentElement.classList.add("island-light");
+      tracked.push([document.documentElement, "island-light"]);
+    }
+    for (const [root, modifier] of [["settings-stage", "settings-stage--light"], ["onboarding", "onboarding--light"]]) {
+      document.querySelectorAll("." + root).forEach((el) => {
+        if (!el.classList.contains(modifier)) {
+          el.classList.add(modifier);
+          tracked.push([el, modifier]);
+        }
+      });
+    }
+  } else {
+    existing?.remove();
+    while (tracked.length > 0) {
+      const [el, cls] = tracked.pop();
+      el.classList.remove(cls);
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, ${settleMs}));
 
   const parse = (c) => {
     const srgb = c.match(/^color\\(srgb ([^)]+)\\)/);
@@ -61,7 +93,7 @@ export const LIGHT_AUDIT = `(async () => {
       if (c.a > 0) layers.push(c);
       if (c.a >= 0.98) break;
     }
-    let base = parse("rgb(242, 242, 245)");
+    let base = parse("${baseRgb}");
     for (let i = layers.length - 1; i >= 0; i -= 1) base = over(layers[i], base);
     return base;
   };
@@ -74,6 +106,7 @@ export const LIGHT_AUDIT = `(async () => {
   for (const el of document.body.querySelectorAll("*")) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     if (el.closest("pre, #results, script, style, [aria-hidden='true'], :disabled, [hidden]")) continue;
+    if (${!isLight} && el.closest(".frame--light:not(.island-light)")) continue;
     if (matches(el, inkSelectors)) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility !== "visible" || cs.display === "none") continue;
@@ -101,6 +134,10 @@ export const LIGHT_AUDIT = `(async () => {
   }
   return JSON.stringify([...found.values()].sort((a, b) => a.ratio - b.ratio));
 })()`;
+}
+
+export const LIGHT_AUDIT = buildContrastAudit("light");
+export const DARK_AUDIT = buildContrastAudit("dark");
 
 export const pageName = (page) => page.split("?")[0];
 
@@ -109,10 +146,17 @@ export function unexpected(findings, allowlist, page) {
   return findings.filter(({ key }) => !allowed.has(key));
 }
 
-export async function auditLight(session, page, allowlist) {
+export async function auditTheme(session, page, allowlist, theme = "light", options = {}) {
   if (SKIPPED_PAGES.includes(pageName(page))) return [];
-  const { result } = await session.send("Runtime.evaluate", { expression: LIGHT_AUDIT, awaitPromise: true, returnByValue: true });
+  const expression = options.settleMs !== undefined
+    ? buildContrastAudit(theme, options)
+    : (theme === "light" ? LIGHT_AUDIT : DARK_AUDIT);
+  const { result } = await session.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   let findings = [];
   try { findings = JSON.parse(result?.value ?? "[]"); } catch { findings = []; }
   return unexpected(findings, allowlist, page);
+}
+
+export async function auditLight(session, page, allowlist) {
+  return auditTheme(session, page, allowlist, "light");
 }

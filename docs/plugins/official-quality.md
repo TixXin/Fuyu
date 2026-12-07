@@ -20,10 +20,11 @@
 
 ## 3. 中英文、两个平台
 
-- 所有用户看得到的文字都有简体中文和英文，跟随浮屿的界面语言。
+- 所有用户看得到的文字都有简体中文和英文，通过 `ctx.locale`（或 React 侧 `usePluginLocale`）实时跟随浮屿的界面语言切换；不要读 `localStorage["fuyu-locale"]`，也不要在模块顶层按 `navigator.language` 冻结文案。
 - 清单的 `platforms` 写 `windows` 和 `macos`。某项功能只在一个平台上有，另一个平台的页面和设置里不出这一项，README 写明。
-- 颜色用插件主题变量（`--fuyu-plugin-*`，见[服务、接缝与插槽](services-and-slots.md)），深色岛和浅色岛都看得清；自己的颜色写在 `light-dark()` 里。
+- 颜色用插件主题变量（14 个 `--fuyu-plugin-*`，含 `--fuyu-plugin-success` / `--fuyu-plugin-warning` / `--fuyu-plugin-danger` / `--fuyu-plugin-info`，见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)），深色岛和浅色岛都看得清；额外语义色写在 `light-dark()` 或浅色覆盖里，不写 `@media (prefers-color-scheme)`。
 - 窄面板（默认宽度）下文字和按钮不溢出。
+- 上述主题令牌与多语言规则由浮屿仓库的 `pnpm run check:plugins` 门禁强制检查（见[自动检查和代码规则](ci.md#官方插件与模板门禁checkplugins)）。
 
 ## 4. 名字和描述统一
 
@@ -87,6 +88,6 @@
 ## 7. 发版
 
 - 每次改动 `version` 加一档（新功能加次版本号，只修问题加修订号），写 `CHANGELOG.md`。
-- 跑插件自己的 `typecheck`、`lint`（有的话）、`check`、`build`，以及 `pnpm test`（含官方插件套件 `tests/unit/official-plugins-v3.test.mjs`）。
+- 跑插件自己的 `typecheck`、`lint`（有的话）、`check`、`build`，以及仓库的 `pnpm run check:plugins` 和 `pnpm test`（含官方插件套件 `tests/unit/official-plugins-v3.test.mjs`）。
 - `fuyu-plugin preview` 看一眼市场卡片和详情页：说明有没有被截掉、封面和截图的裁切、README 排出来的样子（用法见[命令行](cli.md#preview)）。
 - 打包装进开发版，在真岛上看过深色、浅色、窄面板，再交给插件开发总控上架（流程见[发布](publish.md)）。
