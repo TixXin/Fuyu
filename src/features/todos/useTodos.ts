@@ -68,7 +68,7 @@ export function useTodos({
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
   useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, { enabled: remindersEnabled, gameQuiet });
-  const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
+  const { archives, setArchives, upsertArchive, refreshArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
@@ -199,6 +199,7 @@ export function useTodos({
     dailyNote,
     prefs,
     upsertArchive,
+    refreshArchive,
     onMissingSaveDirectory,
   });
 
@@ -244,6 +245,7 @@ export function useTodos({
     saveDirectory,
     saveTodosToDisk,
     upsertArchive,
+    refreshArchive,
     onStartDay: startDay,
   });
 
