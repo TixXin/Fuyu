@@ -83,6 +83,9 @@ test("real heavy or test commands stay blocked even alongside harmless or queued
   assert.match(heavyGate("echo ok && node --test tests/a.test.mjs", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("pnpm heavy -- node --test a.test.mjs && pnpm check", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("bash -c \"pnpm lint\"", {}, remote), /pnpm test:changed/);
+  assert.match(heavyGate("node scripts/run-regression.mjs settings", {}, remote), /pnpm test:changed/);
+  assert.match(heavyGate("node scripts/test-changed.mjs --plan", {}, remote), /pnpm test:changed/);
+  assert.equal(heavyGate("node scripts/test-changed.mjs --dry-run", {}, remote), null);
   assert.match(heavyGate("$env:CARGO_TARGET_DIR = 'src-tauri\\target\\private'; pnpm heavy -- cargo test", env, undefined, { powershell: true }), /private/);
   assert.equal(heavyGate("@'\ncargo test\npnpm check\n'@ | Set-Content notes.md", {}, remote, { powershell: true }), null);
 });

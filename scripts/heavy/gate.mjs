@@ -137,6 +137,11 @@ function isLocalTest(words) {
       if (flag === "-e" || flag === "--eval" || flag === "-p" || flag === "--print") return false;
       i += NODE_VALUE_FLAGS.has(flag) && !flag.includes("=") && i + 1 < words.length ? 2 : 1;
     }
+    if (i < words.length) {
+      const script = words[i].replaceAll("\\", "/");
+      if (script.endsWith("scripts/run-regression.mjs")) return true;
+      if (script.endsWith("scripts/test-changed.mjs") && words.slice(i + 1).includes("--plan")) return true;
+    }
     return false;
   }
   const pnpm = pnpmSubcommand(words);
@@ -267,7 +272,7 @@ function inspectCommands(text, { powershell = false, depth = 0 } = {}, summary =
   return summary;
 }
 
-export function heavyGate(command, env = process.env, remote = () => remoteConfig(env), { powershell = false } = {}) {
+export function heavyGate(command, env = process.env, remote = () => remoteConfig(env, undefined, { tests: true }), { powershell = false } = {}) {
   if (env.FUYU_HEAVY_GATE === "off") return null;
   const text = String(command ?? "");
   const summary = inspectCommands(text, { powershell });
@@ -299,7 +304,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
   if (!SHELL_TOOLS.includes(input.tool_name)) process.exit(0);
-  const message = heavyGate(input.tool_input?.command, process.env, () => remoteConfig(process.env), { powershell: input.tool_name === "PowerShell" });
+  const message = heavyGate(input.tool_input?.command, process.env, () => remoteConfig(process.env, undefined, { tests: true }), { powershell: input.tool_name === "PowerShell" });
   if (message) {
     process.stderr.write(`${message}\n`);
     process.exit(2);
