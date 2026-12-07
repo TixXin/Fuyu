@@ -102,4 +102,32 @@ test("todoTagHoverLines returns empty when no tags are configured and lists only
       { text: "Deadline: 2026-12-01" },
     ],
   );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "16:00 周报", recurrence: { kind: "weekly", weekdays: [1, 5] } },
+      todoZh.tags,
+    ),
+    [{ text: "每周一、五重复" }, { text: "时间：16:00" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "交房租", recurrence: { kind: "monthly", monthDay: 15 } },
+      todoEn.tags,
+    ),
+    [{ text: "Repeat monthly on the 15th" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "09:00 域名续费", recurrence: { kind: "yearly", month: 11, monthDay: 19 } },
+      todoZh.tags,
+    ),
+    [{ text: "每年 11 月 19 日重复" }, { text: "时间：09:00" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "09:00 Domain renewal", recurrence: { kind: "yearly", month: 11, monthDay: 19 } },
+      todoEn.tags,
+    ),
+    [{ text: "Repeat yearly on Nov 19" }, { text: "Time: 09:00" }],
+  );
 });

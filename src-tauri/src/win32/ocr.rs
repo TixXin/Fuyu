@@ -1,11 +1,18 @@
 use serde::{Deserialize, Serialize};
 use windows::{
+    core::HSTRING,
+    Globalization::Language,
     Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap},
-    Media::Ocr::{OcrEngine, OcrResult},
+    Media::Ocr::OcrEngine,
     Storage::Streams::DataWriter,
 };
 
 use super::{com::WinRtApartment, ocr_worker::Mode};
+use crate::ocr_language::{
+    latin_recognizer,
+    merge::{merge, wants_latin, ReadLine},
+    Recognizer, Recognizers,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct OcrWord {
@@ -24,47 +31,85 @@ pub(crate) fn recognize_words(width: u32, height: u32, rgba: &[u8]) -> Option<Ve
     super::ocr_worker::ask(Mode::Words, width, height, rgba).flatten()
 }
 
+pub(crate) fn recognizers() -> Option<Recognizers> {
+    super::ocr_worker::ask(Mode::Languages, 0, 0, &[]).flatten()
+}
+
 pub(super) fn recognize_here(width: u32, height: u32, rgba: &[u8]) -> Option<String> {
-    with_result(width, height, rgba, |result| {
-        let lines: Vec<String> = result
-            .Lines()
-            .ok()?
-            .into_iter()
-            .filter_map(|line| line.Text().ok())
-            .map(|text| join_cjk(&text.to_string_lossy()))
-            .filter(|line| !line.trim().is_empty())
-            .collect();
-        (!lines.is_empty()).then(|| lines.join("\n"))
-    })
+    let lines: Vec<String> = read_lines(width, height, rgba)?
+        .into_iter()
+        .map(|line| join_cjk(&line.text))
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 pub(super) fn recognize_words_here(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<Vec<OcrWord>>> {
-    with_result(width, height, rgba, |result| {
-        let lines = result
-            .Lines()
-            .ok()?
-            .into_iter()
-            .map(|line| {
-                line.Words()
-                    .map(|words| {
-                        words
-                            .into_iter()
-                            .filter_map(|word| {
-                                let text = word.Text().ok()?.to_string_lossy();
-                                let rect = word.BoundingRect().ok()?;
-                                Some(OcrWord { text, x: rect.X, y: rect.Y, width: rect.Width, height: rect.Height })
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default()
-            })
-            .filter(|words| !words.is_empty())
-            .collect();
-        Some(lines)
-    })
+    Some(read_lines(width, height, rgba)?.into_iter().map(|line| line.words).filter(|words| !words.is_empty()).collect())
 }
 
-fn with_result<T>(width: u32, height: u32, rgba: &[u8], read: impl FnOnce(&OcrResult) -> Option<T>) -> Option<T> {
+pub(super) fn recognizers_here() -> Option<Recognizers> {
+    let _apartment = WinRtApartment::multithreaded().ok()?;
+    let engine = default_engine().and_then(|engine| tag_of(&engine));
+    Some(Recognizers { engine, installed: installed() })
+}
+
+fn installed() -> Vec<Recognizer> {
+    OcrEngine::AvailableRecognizerLanguages()
+        .map(|languages| {
+            languages
+                .into_iter()
+                .filter_map(|language| {
+                    let tag = language.LanguageTag().ok()?.to_string_lossy();
+                    let name = language.DisplayName().map(|name| name.to_string_lossy()).unwrap_or_else(|_| tag.clone());
+                    Some(Recognizer { tag, name })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn engine_for(tag: &str) -> Option<OcrEngine> {
+    let language = Language::CreateLanguage(&HSTRING::from(tag)).ok()?;
+    OcrEngine::TryCreateFromLanguage(&language).ok()
+}
+
+fn default_engine() -> Option<OcrEngine> {
+    OcrEngine::TryCreateFromUserProfileLanguages().ok().or_else(|| installed().iter().find_map(|recognizer| engine_for(&recognizer.tag)))
+}
+
+fn tag_of(engine: &OcrEngine) -> Option<String> {
+    Some(engine.RecognizerLanguage().ok()?.LanguageTag().ok()?.to_string_lossy())
+}
+
+fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> Option<Vec<ReadLine>> {
+    let result = engine.RecognizeAsync(bitmap).ok()?.join().ok()?;
+    let lines = result
+        .Lines()
+        .ok()?
+        .into_iter()
+        .filter_map(|line| {
+            let text = line.Text().ok()?.to_string_lossy();
+            let words = line
+                .Words()
+                .map(|words| {
+                    words
+                        .into_iter()
+                        .filter_map(|word| {
+                            let text = word.Text().ok()?.to_string_lossy();
+                            let rect = word.BoundingRect().ok()?;
+                            Some(OcrWord { text, x: rect.X, y: rect.Y, width: rect.Width, height: rect.Height })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            Some(ReadLine { text, words })
+        })
+        .collect();
+    Some(lines)
+}
+
+fn read_lines(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<ReadLine>> {
     let _apartment = WinRtApartment::multithreaded().ok()?;
     let max = OcrEngine::MaxImageDimension().ok()?;
     if width == 0 || height == 0 || width > max || height > max || rgba.len() != (width * height * 4) as usize {
@@ -85,9 +130,19 @@ fn with_result<T>(width: u32, height: u32, rgba: &[u8], read: impl FnOnce(&OcrRe
         BitmapAlphaMode::Premultiplied,
     )
     .ok()?;
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
-    let result = engine.RecognizeAsync(&bitmap).ok()?.join().ok()?;
-    read(&result)
+    let engine = default_engine()?;
+    let first = read(&engine, &bitmap)?;
+    let latin = tag_of(&engine)
+        .filter(|tag| wants_latin(tag, &first))
+        .and_then(|_| {
+            let installed = installed();
+            latin_recognizer(installed.iter().map(|recognizer| recognizer.tag.as_str())).and_then(engine_for)
+        })
+        .and_then(|engine| read(&engine, &bitmap));
+    Some(match latin {
+        Some(latin) => merge(first, latin),
+        None => first,
+    })
 }
 
 fn is_cjk(c: char) -> bool {

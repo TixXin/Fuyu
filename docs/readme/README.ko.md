@@ -212,7 +212,7 @@ Fuyu는 모두가 함께 만들고 있습니다. 여러분도 한 조각을 보�
 - **코드, 문서, 번역 고치기**: 바로 PR을 보내 주세요. 보내는 방법과 보내기 전에 돌릴 검사는 [CONTRIBUTING.md](../../CONTRIBUTING.md)를, 코드 구성은 [AGENTS.md](../../AGENTS.md)를 참고하세요(중국어).
 - **플러그인 만들기**: 섬 본체를 고칠 필요 없이, 완성하면 [플러그인 마켓](https://github.com/TixXin/fuyu-plugins)에 올리면 됩니다.
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Fuyu의 기여자들"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu의 기여자들"></a>
 
 ## Star 추이
 

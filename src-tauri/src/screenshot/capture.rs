@@ -11,6 +11,7 @@ use crate::win32;
 const WGC_WAIT: Duration = Duration::from_millis(800);
 const ENDED_EVENT: &str = "screenshot-ended";
 const KEEP_PARKED: Duration = Duration::from_secs(3 * 60);
+pub(super) const PARKS_OVERLAYS: bool = true;
 
 static PARKED: AtomicU64 = AtomicU64::new(0);
 

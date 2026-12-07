@@ -74,10 +74,57 @@ export type TodoTagHoverText = {
   color: Record<TodoColor, string>;
   recurrence: Record<TodoRecurrenceKind, string>;
   recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
+  recurrenceOnWeekdays?: (weekdays: readonly number[], interval: number) => string;
+  recurrenceOnMonthDay?: (day: number, interval: number) => string;
+  recurrenceOnYearDate?: (month: number, day: number, interval: number) => string;
+  recurrenceOnLunarDate?: (month: number, day: number, interval: number) => string;
   hoverColor: (colorName: string) => string;
   hoverTime: (time: string) => string;
   hoverDeadline: (date: string) => string;
 };
+
+export function formatRecurrenceSummary(
+  recurrence: TodoRecurrence | undefined,
+  summaryText: {
+    weekdays: (weekdays: readonly number[]) => string;
+    monthDay: (day: number) => string;
+    yearDate: (month: number, day: number) => string;
+    lunarDate: (month: number, day: number) => string;
+  },
+): string | null {
+  const normalized = readRecurrence(recurrence);
+  if (!normalized) return null;
+  if (normalized.kind === "weekly" && normalized.weekdays?.length) {
+    return summaryText.weekdays(normalized.weekdays);
+  }
+  if (normalized.kind === "monthly" && normalized.monthDay !== undefined) {
+    return summaryText.monthDay(normalized.monthDay);
+  }
+  if (normalized.kind === "yearly" && normalized.month !== undefined && normalized.monthDay !== undefined) {
+    return summaryText.yearDate(normalized.month, normalized.monthDay);
+  }
+  if (normalized.kind === "lunarYearly" && normalized.month !== undefined && normalized.monthDay !== undefined) {
+    return summaryText.lunarDate(normalized.month, normalized.monthDay);
+  }
+  return null;
+}
+
+export function formatRecurrenceHoverLine(recurrence: TodoRecurrence, text: TodoTagHoverText): string {
+  const interval = recurrence.interval ?? 1;
+  if (recurrence.kind === "weekly" && recurrence.weekdays?.length && text.recurrenceOnWeekdays) {
+    return text.recurrenceOnWeekdays(recurrence.weekdays, interval);
+  }
+  if (recurrence.kind === "monthly" && recurrence.monthDay !== undefined && text.recurrenceOnMonthDay) {
+    return text.recurrenceOnMonthDay(recurrence.monthDay, interval);
+  }
+  if (recurrence.kind === "yearly" && recurrence.month !== undefined && recurrence.monthDay !== undefined && text.recurrenceOnYearDate) {
+    return text.recurrenceOnYearDate(recurrence.month, recurrence.monthDay, interval);
+  }
+  if (recurrence.kind === "lunarYearly" && recurrence.month !== undefined && recurrence.monthDay !== undefined && text.recurrenceOnLunarDate) {
+    return text.recurrenceOnLunarDate(recurrence.month, recurrence.monthDay, interval);
+  }
+  return interval > 1 ? text.recurrenceEvery[recurrence.kind](interval) : text.recurrence[recurrence.kind];
+}
 
 export function todoTagHoverLines(
   todo: { title: string; priority?: unknown; color?: unknown; recurrence?: unknown; deadline?: unknown; time?: unknown },
@@ -91,8 +138,7 @@ export function todoTagHoverLines(
   if (priority) lines.push({ text: text.priority[priority] });
   if (color) lines.push({ text: text.hoverColor(text.color[color]), color: TODO_COLOR_SWATCHES[color] });
   if (recurrence) {
-    const interval = recurrence.interval ?? 1;
-    lines.push({ text: interval > 1 ? text.recurrenceEvery[recurrence.kind](interval) : text.recurrence[recurrence.kind] });
+    lines.push({ text: formatRecurrenceHoverLine(recurrence, text) });
   }
   const timeKey = parseLeadingTodoTime(todo.title)?.timeKey ?? (typeof todo.time === "string" ? normalizeTodoTime(todo.time) : null);
   if (timeKey) lines.push({ text: text.hoverTime(timeKey) });

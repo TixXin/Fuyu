@@ -10,6 +10,7 @@ import { FEATURE_PAGES, entryOf, sidebarItemOf, type SettingsCategory } from "..
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../src/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { mockBuiltinPlugins } from "./settingsMocks";
+import { checkReadLanguages } from "./settings-read-languages";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -77,6 +78,8 @@ try {
     await openPage(page);
     check(document.querySelector(".feature-header") && !document.querySelector(".feature-header--off"), `The ${page} page starts with its feature header`);
   }
+  await openPage("screenshot");
+  await checkReadLanguages(check);
   await openPage("agents");
   check(!document.querySelector(".feature-off") && !document.querySelector(".feature-header--off"), "The agents page starts enabled");
 
