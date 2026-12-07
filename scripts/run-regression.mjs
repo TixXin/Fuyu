@@ -202,16 +202,10 @@ const READ_STATE = `(() => {
   });
 })()`;
 
-export async function clearPageStorage(session, url) {
-  const { origin } = new URL(url);
-  await session.send("Page.navigate", { url: "about:blank" });
-  await session.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-  await session.send("DOMStorage.clear", { storageId: { securityOrigin: origin, isLocalStorage: false } });
-}
-
-export async function runPage(session, url) {
-  await clearPageStorage(session, url);
+export async function runPage(session, url, { beforeNavigate } = {}) {
+  await session.freshPage();
   session.errors.length = 0;
+  if (beforeNavigate) await beforeNavigate();
   await session.send("Page.navigate", { url });
   const deadline = Date.now() + PAGE_TIMEOUT_MS;
   let state = {};
@@ -254,7 +248,7 @@ export async function withRegressionVite(root, firstPage, use) {
 export async function withBrowser(use) {
   const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
   const language = process.env.REGRESSION_LANG ?? "zh-CN";
-  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`,"--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
+  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-component-update", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--disable-crash-reporter", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`, "--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
   const entry = { browser, profile };
   if (liveBrowsers.size === 0) for (const signal of EXIT_SIGNALS) process.on(signal, stopOnSignal);
   liveBrowsers.add(entry);
@@ -305,9 +299,10 @@ export function recordSnapshotOutcome(page, variant, outcome, snapshotTally, { c
 async function checkPage({ root, session, base, page, update, contrastAllowlist, snapshotTally, coverage }) {
   const lines = [];
   const log = (line) => lines.push(line);
-  if (coverage) await coverage.start(session);
   const started = Date.now();
-  const { outcome, state, errors } = await runPage(session, base + page);
+  const { outcome, state, errors } = await runPage(session, base + page, {
+    beforeNavigate: coverage ? () => coverage.start(session) : undefined,
+  });
   if (coverage) await coverage.finish(session, page, outcome === "passed");
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   log(`${outcome === "passed" ? "✓" : "✗"} ${page}  ${outcome}, ${passedChecks(state.text ?? "")} checks, ${seconds}s`);
@@ -374,7 +369,7 @@ async function main() {
   const queue = jobs > 1 ? slowestFirst(pages, timings) : [...pages];
   const coverage = wantsCoverage({ words, shard }) ? coverageRecorder({ root }) : null;
   await withRegressionVite(root, pages[0], (base) => Promise.all(Array.from({ length: jobs }, () => withBrowser(async (session) => {
-    await prepareSnapshotBrowser(session);
+    session.onFreshPage(() => prepareSnapshotBrowser(session));
     while (queue.length) {
       const result = await checkPage({ root, session, base, page: queue.shift(), update, contrastAllowlist, snapshotTally, coverage });
       if (!result.passed) failed += 1;

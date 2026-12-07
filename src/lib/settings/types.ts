@@ -44,6 +44,7 @@ export type PageSwitchIndicator = "stretch" | "slide" | "jump";
 export type PageSwitchSpeed = "fast" | "normal" | "slow";
 export type WidgetEntrance = "shuffle" | "fade" | "spread" | "curtain" | "wave" | "ripple" | "skeleton" | "trace" | "glow" | "drop" | "bubble" | "focus" | "flip";
 export type ShelfDoubleClick = "open" | "reveal";
+export type PowerMode = "normal" | "smart" | "saver";
 
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
@@ -203,6 +204,7 @@ export type IslandSettings = CalendarSettingValues &
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
   gameModeApps: GameModeApp[];
+  powerMode: PowerMode;
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;
   pageArrowKeys: boolean;

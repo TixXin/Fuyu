@@ -14,6 +14,7 @@ export function AgentHooksSummary({
   hookErrors,
   hookDone,
   dshBridge,
+  envDataHome = false,
   busy: bulkBusy,
   onInstallHooks,
   onInstallAll,
@@ -25,6 +26,7 @@ export function AgentHooksSummary({
   hookErrors: Record<string, string>;
   hookDone: string[];
   dshBridge: string | null;
+  envDataHome?: boolean;
   busy: boolean;
   onInstallHooks: (providers: string[]) => void;
   onInstallAll: () => void;
@@ -83,11 +85,11 @@ export function AgentHooksSummary({
           </span>
         </span>
       ) : null}
-      {devBuild ? <span className="agent-hooks-message">{t.hooksDevBuild}</span> : null}
+      {devBuild ? <span className="agent-hooks-message">{t.hooksDevBuild}</span> : envDataHome ? <span className="agent-hooks-message">{t.hooksEnvHome}</span> : null}
     </>
   );
 
-  if (!bar && errors.length === 0 && done.length === 0 && !dshBridge && !devBuild) return null;
+  if (!bar && errors.length === 0 && done.length === 0 && !dshBridge && !devBuild && !envDataHome) return null;
   return (
     <div className="agent-hooks-summary-stack">
       {bar}

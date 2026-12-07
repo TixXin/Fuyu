@@ -34,6 +34,8 @@ Rust 里取目录一律用 `home_dir::fuyu_home(app.path())`，不直接用 `app
 
 每一步做完记在 `home-migration.json`（`{ from, at, hooks, todos, hooksHome }`），只做一次。`hooksHome` 是上次重装钩子时的家目录（2026-11-26 起）：启动时家目录的实际路径和它不一样，就再重装一次钩子，例如把整个 `~\.fuyu` 连同 `home-migration.json` 手动拷进便携版的 `data\`、U 盘换了盘符。没有这一项的旧文件按「钩子指向默认的 `~\.fuyu`」算，所以从旧版拷过来的数据也会重装；家目录就是 `~\.fuyu` 的只补记、不重装。
 
+**由环境变量 `FUYU_HOME` 指定时不自动改动全局 Agent 钩子**（D155，#1575）：各家 Agent 的钩子配置（如 `~/.claude/settings.json`、`~/.codex/config.toml`、`~/.cursor/hooks.json` 等）整台电脑只有一份。家目录来自 `FUYU_HOME` 时，浮屿会暂停全部自动或后台的钩子修改——包括启动后的迁移重装（`home_dir::after_start`、`rename_migration::after_start`）、启动自检（`agent_status::init` 的重装恢复、旧格式升级、回复标记升级）以及前端后台的自动安装/自动更新，也不会改写 `home-migration.json` 里的 `hooksHome`；在设置 → AI Agent 里打开某个 Agent 的显示开关时也不会顺手装钩子。退出这个浮屿、回到平时用的浮屿后，原有钩子配置与启动前完全一致。若确实把 `FUYU_HOME` 当长期家目录，可在设置 → AI Agent 里手动点击安装、修复或全部重装（设置页会先提示这会改写本机全局 Agent 钩子配置）。
+
 ## 在设置里更换（D30.4）
 
 设置 → 通用 →「数据文件夹」显示当前的家目录，可以填一个新路径后点「更换」，或「改回默认」。命令 `set_data_home`：

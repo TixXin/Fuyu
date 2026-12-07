@@ -121,7 +121,11 @@ fn idle_now() -> ContextIdle {
 }
 
 fn power_now() -> ContextPower {
-    crate::platform::power::power_source().map_or(ContextPower { on_battery: None, percent: None, saver: None }, |source| ContextPower { on_battery: Some(!source.plugged_in), percent: source.battery, saver: None })
+    let saver = Some(crate::platform::power::is_low_power_mode());
+    crate::platform::power::power_source().map_or(
+        ContextPower { on_battery: None, percent: None, saver },
+        |source| ContextPower { on_battery: Some(!source.plugged_in), percent: source.battery, saver },
+    )
 }
 
 fn network_now() -> ContextNetwork {

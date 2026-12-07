@@ -48,6 +48,10 @@ export function autoHookTargets(
   return [...new Set(targets)].filter((provider) => !tried.has(autoHookKey(state, provider)));
 }
 
+export function allowsAutoHooks(options: { devBuild: boolean; homeSource: string | null | undefined }) {
+  return !options.devBuild && options.homeSource !== null && options.homeSource !== undefined && options.homeSource !== "env";
+}
+
 export function autoHookKey(state: AgentHooksState | null, provider: string) {
   return `${provider}:${hookStateOf(state, provider) ?? "unknown"}:${state?.scriptsOutdated === true}`;
 }
