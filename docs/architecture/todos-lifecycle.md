@@ -1,6 +1,6 @@
 # 待办与笔记「实体—归档—循环—提醒」统一生命周期方案
 
-任务：[D182](../tasks/0-archive/D/D182.md)（issue #1733；子任务 [D182.1](../tasks/0-archive/D/D182.1.md) / [D182.2](../tasks/0-archive/D/D182.2.md) / [D182.3](../tasks/0-archive/D/D182.3.md) / [D182.4](../tasks/0-archive/D/D182.4.md)），对应反馈集群 P1#4（覆盖 `FB-56~68` 及相关历史回归）。本文三项关键决策已于 2026-12-07 经总管审定，按 Phase 逐批落地。
+任务：[D182](../tasks/D/D182.md)（issue #1733；子任务 [D182.1](../tasks/0-archive/D/D182.1.md) / [D182.2](../tasks/0-archive/D/D182.2.md) / [D182.3](../tasks/0-archive/D/D182.3.md) / [D182.4](../tasks/0-archive/D/D182.4.md)），对应反馈集群 P1#4（覆盖 `FB-56~68` 及相关历史回归）。本文三项关键决策已于 2026-12-07 经总管审定，按 Phase 逐批落地。
 
 ## 1. 背景与问题聚类
 
