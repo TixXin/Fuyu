@@ -62,6 +62,7 @@
 | `countdown` | `#6f7dfa` | `calendar-clock` |
 | `ecdict` | `#3b94f5` | `book-a` |
 | `github-issues` | `#9575f5` | `circle-dot` |
+| `health-reminders` | `#34d399` | `heart-pulse` |
 | `image-host` | `#9cb52a` | `image-up` |
 | `launcher` | `#e0a020` | `rocket` |
 | `now-playing` | `#f0559a` | `music-2` |

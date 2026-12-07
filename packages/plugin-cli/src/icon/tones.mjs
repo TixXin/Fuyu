@@ -5,6 +5,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/ecdict": { color: "#3b94f5", glyph: "book-a" },
   "@fuyu/file-search": { color: "#3fae8f", glyph: "file-search" },
   "@fuyu/github-issues": { color: "#9575f5", glyph: "circle-dot" },
+  "@fuyu/health-reminders": { color: "#34d399", glyph: "heart-pulse" },
   "@fuyu/image-host": { color: "#9cb52a", glyph: "image-up" },
   "@fuyu/launcher": { color: "#e0a020", glyph: "rocket" },
   "@fuyu/now-playing": { color: "#f0559a", glyph: "music-2" },

@@ -19,7 +19,7 @@ const OFFICIAL_PLUGINS = [
   "todo-ring",
   "now-playing",
   "weather",
-  "github-issues",
+  "github-issues", "health-reminders",
   "system-monitor",
   "launcher",
   "calculator",
