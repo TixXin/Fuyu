@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
+import "../../../components/settings/SettingsInput.css";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { MessageSourceIcon } from "../MessageSourceIcon";
@@ -9,6 +10,7 @@ import type { ImSourceId } from "../im-sources/imSourcesState";
 import type { ImSourcesController } from "../im-sources/useImSources";
 import type { QQNotificationsController } from "../qq-notifications/QQNotifications";
 import type { WeChatRemindersController } from "../wechat/WeChatReminders";
+import { formatWatchContacts, parseWatchContacts } from "../wechat/watchFilter";
 import { MessageSourceRow } from "./MessageSourceRow";
 import { chatCapability, chatTone, needsAccess, type ChatSource, type ChatSourceState } from "./sourceRows.ts";
 
@@ -68,8 +70,20 @@ export function QQSourceRows({ controller }: { controller: QQNotificationsContro
 
 export function WeChatSourceRows({ controller }: { controller: WeChatRemindersController }) {
   const t = useTranslation();
-  const { snapshot, busy, actionError, setEnabled, setExposeUi, setHideTaskbarButton } = controller;
+  const { snapshot, watchContacts, watchAllowMentions, busy, actionError, setEnabled, setExposeUi, setHideTaskbarButton, setWatchFilter } = controller;
   const options = snapshot.enabled && !isMacOS;
+  const formattedContacts = formatWatchContacts(watchContacts);
+  const [draftContacts, setDraftContacts] = useState(formattedContacts);
+  useEffect(() => setDraftContacts(formattedContacts), [formattedContacts]);
+
+  const commitWatchContacts = () => {
+    const parsed = parseWatchContacts(draftContacts);
+    const nextText = formatWatchContacts(parsed);
+    setDraftContacts(nextText);
+    if (nextText !== formattedContacts) {
+      void setWatchFilter(parsed, watchAllowMentions);
+    }
+  };
 
   return (
     <>
@@ -91,13 +105,41 @@ export function WeChatSourceRows({ controller }: { controller: WeChatRemindersCo
         />
       )}
       {options && snapshot.exposeUi && (
-        <SettingsToggleRow
-          title={t.wechat.hideTaskbarButton}
-          description={t.wechat.hideTaskbarButtonDescription}
-          checked={snapshot.hideTaskbarButton}
-          indent
-          onChange={(enabled) => void setHideTaskbarButton(enabled)}
-        />
+        <>
+          <SettingsToggleRow
+            title={t.wechat.hideTaskbarButton}
+            description={t.wechat.hideTaskbarButtonDescription}
+            checked={snapshot.hideTaskbarButton}
+            indent
+            onChange={(enabled) => void setHideTaskbarButton(enabled)}
+          />
+          <SettingsRow
+            title={t.wechat.watchContacts}
+            description={t.wechat.watchContactsDescription}
+            labelFor="wechat-watch-contacts"
+            indent
+          >
+            <textarea
+              id="wechat-watch-contacts"
+              className="settings-input source-row__contacts"
+              rows={3}
+              spellCheck={false}
+              value={draftContacts}
+              placeholder={t.wechat.watchContactsPlaceholder}
+              disabled={busy}
+              onChange={(event) => setDraftContacts(event.currentTarget.value)}
+              onBlur={commitWatchContacts}
+            />
+          </SettingsRow>
+          <SettingsToggleRow
+            title={t.wechat.watchAllowMentions}
+            description={t.wechat.watchAllowMentionsDescription}
+            checked={watchAllowMentions}
+            disabled={busy || watchContacts.length === 0}
+            indent
+            onChange={(enabled) => void setWatchFilter(watchContacts, enabled)}
+          />
+        </>
       )}
     </>
   );
