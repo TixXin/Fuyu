@@ -1,0 +1,83 @@
+:root {
+  --todo-alert-soon-bg: rgba(242, 210, 122, 0.07);
+  --todo-alert-soon-hover: rgba(242, 210, 122, 0.12);
+  --todo-alert-due-bg: rgba(242, 210, 122, 0.12);
+  --todo-alert-due-hover: rgba(242, 210, 122, 0.17);
+  --todo-alert-overdue-bg: rgba(255, 107, 107, 0.09);
+  --todo-alert-overdue-hover: rgba(255, 107, 107, 0.14);
+}
+
+.island-light {
+  --todo-alert-soon-bg: rgba(154, 103, 0, 0.07);
+  --todo-alert-soon-hover: rgba(154, 103, 0, 0.12);
+  --todo-alert-due-bg: rgba(154, 103, 0, 0.11);
+  --todo-alert-due-hover: rgba(154, 103, 0, 0.16);
+  --todo-alert-overdue-bg: rgba(192, 40, 63, 0.08);
+  --todo-alert-overdue-hover: rgba(192, 40, 63, 0.13);
+}
+
+.todo-island-row--alert[data-alert="approaching"]:not(.todo-island-row--active) {
+  background: var(--todo-alert-soon-bg);
+}
+
+.todo-island-row--alert[data-alert="approaching"]:not(.todo-island-row--active):hover,
+.todo-island-row--alert[data-alert="approaching"]:not(.todo-island-row--active):focus-within {
+  background: var(--todo-alert-soon-hover);
+}
+
+.todo-island-row--alert[data-alert="due"]:not(.todo-island-row--active) {
+  background: var(--todo-alert-due-bg);
+}
+
+.todo-island-row--alert[data-alert="due"]:not(.todo-island-row--active):hover,
+.todo-island-row--alert[data-alert="due"]:not(.todo-island-row--active):focus-within {
+  background: var(--todo-alert-due-hover);
+}
+
+.todo-island-row--alert[data-alert="overdue"]:not(.todo-island-row--active) {
+  background: var(--todo-alert-overdue-bg);
+}
+
+.todo-island-row--alert[data-alert="overdue"]:not(.todo-island-row--active):hover,
+.todo-island-row--alert[data-alert="overdue"]:not(.todo-island-row--active):focus-within {
+  background: var(--todo-alert-overdue-hover);
+}
+
+.todo-island-row--alert:not(.todo-island-row--active)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-text, #f2d27a);
+}
+
+.todo-island-row--alert[data-alert="overdue"]:not(.todo-island-row--active)::before {
+  background: var(--error-text, #ff8a8a);
+}
+
+.todo-island-row--alert .todo-island-row__title {
+  font-weight: 600;
+}
+
+.todo-island-row--alert[data-alert="approaching"] .todo-island-row__check:not([aria-pressed="true"]),
+.todo-island-row--alert[data-alert="due"] .todo-island-row__check:not([aria-pressed="true"]) {
+  border-color: var(--warning-text, #f2d27a);
+}
+
+.todo-island-row--alert[data-alert="overdue"] .todo-island-row__check:not([aria-pressed="true"]) {
+  border-color: var(--error-text, #ff8a8a);
+}
+
+.todo-island-row__timed-alert[data-stage="approaching"],
+.todo-island-row__timed-alert[data-stage="due"] {
+  color: var(--warning-text, #f2d27a);
+  font-weight: 600;
+}
+
+.todo-island-row__timed-alert[data-stage="overdue"] {
+  color: var(--error-text, #ff8a8a);
+  font-weight: 600;
+}

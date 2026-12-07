@@ -3,6 +3,7 @@ import { useTranslation } from "../../../i18n";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { todoLine } from "./islandState";
 import { OWNER } from "./owner.ts";
+import "./CollapsedTodoAlert.css";
 
 type SideContext = {
   onOpenPage: (page: "todo") => void;
@@ -12,11 +13,13 @@ const sideSlot = defineSlot<SideContext>("island.side/v1");
 
 function TodoRow({ onOpenPage }: SideContext) {
   const t = useTranslation();
-  const count = todoLine.use().count ?? 0;
+  const { count: rawCount, countAlertStage } = todoLine.use();
+  const count = rawCount ?? 0;
   return (
     <button
       type="button"
       className="island-side-cell"
+      data-todo-alert={countAlertStage ?? undefined}
       aria-label={t.island.pendingTodos(count)}
       onClick={(event) => {
         event.stopPropagation();

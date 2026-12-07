@@ -22,10 +22,15 @@ export function diffDays(fromDate: string, toDate: string): number {
   return Math.round((parseUtcDayMs(toDate) - parseUtcDayMs(fromDate)) / MS_PER_DAY);
 }
 
-export function deadlineStatus(deadline: string | undefined, today: string): { daysLeft: number; tone: DeadlineTone } | null {
+export function deadlineStatus(
+  deadline: string | undefined,
+  today: string,
+  approachingDays = 1,
+): { daysLeft: number; tone: DeadlineTone } | null {
   if (!isDateString(deadline) || !isDateString(today)) return null;
   const daysLeft = diffDays(today, deadline);
-  const tone: DeadlineTone = daysLeft < 0 ? "overdue" : daysLeft <= 1 ? "soon" : "normal";
+  const soonWindow = Math.max(0, Math.trunc(approachingDays));
+  const tone: DeadlineTone = daysLeft < 0 ? "overdue" : daysLeft === 0 || (soonWindow > 0 && daysLeft <= soonWindow) ? "soon" : "normal";
   return { daysLeft, tone };
 }
 
@@ -34,17 +39,18 @@ export function formatDeadlineBadge(
   today: string,
   localeTag: string,
   text: DeadlineFormatText,
+  approachingDays = 1,
 ): { label: string; tone: DeadlineTone } | null {
-  const status = deadlineStatus(deadline, today);
+  const status = deadlineStatus(deadline, today, approachingDays);
   if (!status || !deadline) return null;
   if (status.daysLeft < 0) return { label: text.overdue(-status.daysLeft), tone: "overdue" };
   if (status.daysLeft === 0) return { label: text.dueToday, tone: "soon" };
-  if (status.daysLeft === 1) return { label: text.dueTomorrow, tone: "soon" };
+  if (status.daysLeft === 1) return { label: text.dueTomorrow, tone: status.tone };
   const dateObj = new Date(`${deadline}T00:00:00`);
   const formatted = status.daysLeft <= 6
     ? new Intl.DateTimeFormat(localeTag, { weekday: "short" }).format(dateObj)
     : new Intl.DateTimeFormat(localeTag, { month: "numeric", day: "numeric" }).format(dateObj);
-  return { label: text.dueOn(formatted), tone: "normal" };
+  return { label: text.dueOn(formatted), tone: status.tone };
 }
 
 export function carriedDaysCount(carriedFrom: string | undefined, today: string): number {
