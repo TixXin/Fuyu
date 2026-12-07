@@ -146,10 +146,10 @@ test("ask sends the whole conversation to Rust and streams the answer back", asy
 
 test("status says whether the chosen engine is set up and local, and plugin engines cannot answer", async () => {
   const { rust, ai, host } = await open({
-    "translator.askStatus": (params) => (params.provider === "custom" ? { engine: "custom", ready: true, local: true } : { engine: "deepseek", ready: false, local: "no" }),
+    "translator.askStatus": (params) => (params.provider === "custom" ? { engine: "custom", ready: true, local: true, images: true } : { engine: "deepseek", ready: false, local: "no", images: "yes" }),
   });
   assert.deepEqual(await ai.status({}), { engine: "deepseek", ready: false, local: false, images: false });
-  assert.deepEqual(await ai.status({ engine: { engine: "custom", model: "qwen3" } }), { engine: "custom", ready: true, local: true, images: false });
+  assert.deepEqual(await ai.status({ engine: { engine: "custom", model: "qwen3" } }), { engine: "custom", ready: true, local: true, images: true });
   await assert.rejects(ai.status({ engine: { engine: "custom", secret: "x" } }), { code: "bad-params" });
   assert.deepEqual(rust.asked("translator.askStatus"), [{}, { provider: "custom", model: "qwen3" }]);
   await host.ctx.plugin({
@@ -333,4 +333,45 @@ test("when the built-in translation plugin is disabled, another plugin can repla
   });
   assert.deepEqual(await translator.translate({ text: "hi" }), { text: "replaced:hi", engine: "custom-plugin" });
   await replacement.dispose();
+});
+
+test("omitting engine routes to a plugin-registered engine when saved as default, and falls back to Rust otherwise", async () => {
+  let defaultEngine = { provider: "deepl", model: "deepl-saved" };
+  const { host, rust, translator, ai } = await open({
+    "translator.defaultEngine": () => defaultEngine,
+    "translator.translate": (params) => ({ text: `rust:${params.text}`, engine: "siliconflow" }),
+    "translator.askStatus": () => ({ engine: "siliconflow", ready: true, local: false, images: true }),
+  });
+  let registered = false;
+  const offChanged = translator.on("changed", () => {
+    registered = true;
+  });
+  const deeplFiber = await host.ctx.plugin({
+    name: "deepl-default",
+    inject: ["translator.engines"],
+    apply(ctx) {
+      ctx.translatorEngines.register({
+        engine: "deepl",
+        defaultModel: "deepl-pro",
+        translate: ({ text, direction, model }) => ({ text: `[${direction}:${model}] ${text}` }),
+        rewrite: ({ text, task, model }) => `[${task}:${model}] ${text}`,
+      });
+    },
+  });
+  assert.ok(await until(() => registered));
+  await offChanged();
+  assert.deepEqual(await translator.translate({ text: "你好", direction: "zh-en" }), { text: "[zh-en:deepl-saved] 你好", engine: "deepl" });
+  assert.deepEqual(await translator.rewrite({ text: "hello", task: "polish" }), { text: "[polish:deepl-saved] hello", engine: "deepl" });
+  assert.deepEqual(await ai.status({}), { engine: "deepl", ready: false, local: false, images: false });
+  await assert.rejects(ai.ask({ messages: [{ role: "user", text: "hi" }] }), { code: "unsupported" });
+  assert.equal(rust.asked("translator.translate").length, 0);
+  assert.equal(rust.asked("translator.askStatus").length, 0);
+
+  defaultEngine = { provider: "siliconflow", model: "Qwen/Qwen3-8B" };
+  assert.deepEqual(await translator.translate({ text: "hi", direction: "en-zh" }), { text: "rust:hi", engine: "siliconflow" });
+  assert.deepEqual(await ai.status({}), { engine: "siliconflow", ready: true, local: false, images: true });
+  assert.deepEqual(rust.asked("translator.translate"), [{ text: "hi", direction: "en-zh" }]);
+  assert.deepEqual(rust.asked("translator.askStatus"), [{}]);
+
+  await deeplFiber.dispose();
 });

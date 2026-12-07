@@ -48,9 +48,17 @@ export function apply(ctx) {
       throw fromRust(error);
     });
 
+  const resolveEngine = async (method, params) => {
+    const engine = engineOf(method, params);
+    if (engine.provider || registry.ids().length === 0) return engine;
+    const saved = await call("defaultEngine", null).catch(() => null);
+    if (!saved?.provider || !registry.has(saved.provider)) return engine;
+    return { provider: saved.provider, model: engine.model ?? saved.model ?? null };
+  };
+
   const provider = ctx.services.provide(translatorV1, {
     translate: async (params) => {
-      const engine = engineOf("translate", params);
+      const engine = await resolveEngine("translate", params);
       const custom = engine.provider ? registry.get(engine.provider) : null;
       if (custom) {
         return custom.translate({ text: params.text, direction: params.direction ?? "auto", model: engine.model ?? null });
@@ -58,7 +66,7 @@ export function apply(ctx) {
       return translated(await call("translate", { text: params.text, direction: params.direction ?? "auto", ...engine }));
     },
     rewrite: async (params, caller) => {
-      const engine = engineOf("rewrite", params);
+      const engine = await resolveEngine("rewrite", params);
       const custom = engine.provider ? registry.get(engine.provider) : null;
       if (custom) {
         if (!custom.rewrite) {
@@ -85,7 +93,7 @@ export function apply(ctx) {
 
   ctx.services.provide(aiV1, {
     ask: async (params, caller) => {
-      const engine = engineOf("ask", params);
+      const engine = await resolveEngine("ask", params);
       if (engine.provider && registry.get(engine.provider)) {
         throw translatorError("unsupported", `translation engine ${engine.provider} does not support ask`);
       }
@@ -97,10 +105,10 @@ export function apply(ctx) {
       return { text: result?.text, engine: result?.engine, local: result?.local === true };
     },
     status: async (params) => {
-      const engine = engineOf("status", params ?? {});
+      const engine = await resolveEngine("status", params ?? {});
       if (engine.provider && registry.get(engine.provider)) return { engine: engine.provider, ready: false, local: false, images: false };
       const result = await call("askStatus", { ...engine });
-      return { engine: result?.engine, ready: result?.ready === true, local: result?.local === true, images: false };
+      return { engine: result?.engine, ready: result?.ready === true, local: result?.local === true, images: result?.images === true };
     },
   });
 
