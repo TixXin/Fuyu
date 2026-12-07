@@ -119,6 +119,69 @@ export async function checkAiPurposeOverrides(check: Check, openAiServices: () =
     const deleteButton = [...document.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent === "删除已保存密钥");
     await act(async () => { deleteButton?.click(); });
+
+    await pickOption("服务商", "custom");
+    await changeInput(inputByLabel("接口地址")!, "https://relay.example.com/v1");
+    await changeInput(inputByLabel("模型")!, "gpt-4.1-mini");
+    await changeInput(inputByLabel("配置名称（留空自动命名）")!, "中转主线路");
+    const saveProfileBtn = [...document.querySelectorAll<HTMLButtonElement>(".ai-profiles__save button")]
+      .find((button) => button.textContent === "保存当前");
+    await act(async () => { saveProfileBtn?.click(); });
+    check(
+      await until(() => document.querySelectorAll(".ai-profiles__item").length === 1)
+        && document.querySelector(".ai-profiles__name")?.textContent === "中转主线路",
+      "Custom endpoint profile saves with its URL and model",
+    );
+
+    const copyBtn = [...document.querySelectorAll<HTMLButtonElement>(".ai-profiles__item button")]
+      .find((button) => button.textContent === "复制");
+    await act(async () => { copyBtn?.click(); });
+    check(
+      await until(() => document.querySelectorAll(".ai-profiles__item").length === 2)
+        && [...document.querySelectorAll(".ai-profiles__name")].map((node) => node.textContent).join("|") === "中转主线路|中转主线路 (副本)",
+      "One-click duplicate clones the custom endpoint profile with a copy name and activates it",
+    );
+    await changeInput(inputByLabel("模型")!, "claude-sonnet-4");
+    check(
+      [...document.querySelectorAll(".ai-profiles__summary")][1]?.textContent?.includes("claude-sonnet-4"),
+      "Editing the model updates the active duplicated custom profile without altering the original",
+    );
+
+    const profileItems = [...document.querySelectorAll<HTMLElement>(".ai-profiles__item")];
+    const copySwitch = profileItems[1].querySelector<HTMLInputElement>("input[type='checkbox']");
+    await act(async () => { copySwitch?.click(); });
+    const copyUseBtn = [...profileItems[1].querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent === "使用");
+    check(
+      copyUseBtn?.disabled === true && inputByLabel("模型")?.value === "gpt-4.1-mini",
+      "Disabling the active custom profile falls back to the remaining enabled profile and disables Use",
+    );
+
+    const moonshotToggle = document.querySelector<HTMLInputElement>('[data-provider-toggle="moonshot"] input[type="checkbox"]');
+    await act(async () => { moonshotToggle?.click(); });
+    const providerChoicesAfterOff = await openOptions("服务商");
+    check(!providerChoicesAfterOff.includes("moonshot"), "Quick-disabling a provider removes it from the provider dropdown");
+
+    const customToggle = document.querySelector<HTMLInputElement>('[data-provider-toggle="custom"] input[type="checkbox"]');
+    await act(async () => { customToggle?.click(); });
+    check(
+      await until(() => combo("服务商")?.textContent?.trim() !== "自定义（OpenAI 兼容）"),
+      "Quick-disabling the currently selected provider switches to the next enabled provider automatically",
+    );
+
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('[data-provider-toggle="moonshot"] input[type="checkbox"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('[data-provider-toggle="custom"] input[type="checkbox"]')?.click();
+    });
+    for (let index = 0; index < 2; index += 1) {
+      const removeBtn = [...document.querySelectorAll<HTMLButtonElement>(".ai-profiles__actions button")]
+        .find((node) => node.textContent === "删除");
+      if (!removeBtn) break;
+      await act(async () => { removeBtn.click(); });
+    }
+    check(document.querySelectorAll(".ai-profiles__item").length === 0, "Deleting saved custom profiles clears the list cleanly");
   } finally {
     if (previous === null) localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, previous);

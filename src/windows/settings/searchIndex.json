@@ -4933,6 +4933,19 @@
     {
       "page": "aiServices",
       "zh-CN": {
+        "group": "默认服务",
+        "title": "服务商快捷启停",
+        "description": "停用的服务商将从上方下拉列表中隐藏，已存模型和密钥不受影响"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Provider quick toggles",
+        "description": "Disabled providers are hidden from the selector above while keeping their saved models and API keys"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
         "group": "按用途指定",
         "title": "翻译",
         "description": "快捷翻译、划词翻译、翻译小组件、截图翻译和宿主翻译调用"
