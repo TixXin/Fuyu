@@ -11,6 +11,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/pomodoro": { color: "#f25a4c", glyph: null },
   "@fuyu/stock": { color: "#e04f5f", glyph: "chart-candlestick" },
   "@fuyu/system-monitor": { color: "#1fb877", glyph: "activity" },
+  "@fuyu/teleprompter": { color: "#7862e8", glyph: "scroll-text" },
   "@fuyu/todo-digest": { color: "#1fb5b5", glyph: "list-checks" },
   "@fuyu/todo-ring": { color: "#4fbf4a", glyph: "circle-check-big" },
   "@fuyu/weather": { color: "#22a8ee", glyph: "cloud-sun" },
