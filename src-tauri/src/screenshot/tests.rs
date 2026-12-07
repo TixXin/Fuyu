@@ -907,3 +907,15 @@ fn a_leftover_selection_window_is_reused_only_where_windows_are_parked_and_unmov
     assert!(!reusable(true, &placed, "screenshot-1", at));
     assert!(!reusable(false, &placed, "screenshot-0", at), "the Mac destroys its selection windows, so one that is still there is on its way out");
 }
+
+#[test]
+fn a_press_dropped_while_the_last_screenshot_was_closing_is_replayed_only_when_it_closed_right_after() {
+    use super::session::{replayable, Mode};
+    use std::time::{Duration, Instant};
+
+    let pressed = Instant::now();
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(20)), Some(Mode::Region));
+    assert_eq!(replayable(Some((pressed, Mode::Text)), pressed + Duration::from_millis(250)), Some(Mode::Text));
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900)), None, "the selection stayed up, so the press was a stray one");
+    assert_eq!(replayable(None, pressed), None);
+}

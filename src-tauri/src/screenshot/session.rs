@@ -18,6 +18,7 @@ const SESSION_EVENT: &str = "screenshot-session";
 const CAPTURE_SETTLE: Duration = Duration::from_millis(80);
 const CAPTURE_WAIT: Duration = Duration::from_secs(5);
 const REBUILD_WAIT: Duration = Duration::from_millis(500);
+const REPLAY_WITHIN: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,8 +77,17 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static STARTING: AtomicBool = AtomicBool::new(false);
 static ISLAND_KEPT_OPEN: AtomicBool = AtomicBool::new(false);
 static PLACED: Mutex<Vec<(String, Placement)>> = Mutex::new(Vec::new());
+static DROPPED: Mutex<Option<(Instant, Mode)>> = Mutex::new(None);
 
 pub(super) type Placement = (i32, i32, u32, u32, u64);
+
+fn dropped() -> std::sync::MutexGuard<'static, Option<(Instant, Mode)>> {
+    DROPPED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub(super) fn replayable(dropped: Option<(Instant, Mode)>, now: Instant) -> Option<Mode> {
+    dropped.filter(|(at, _)| now.saturating_duration_since(*at) <= REPLAY_WITHIN).map(|(_, mode)| mode)
+}
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -86,8 +96,10 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 pub(crate) fn start(app: &AppHandle, mode: Mode) {
     if session().is_some() {
         super::timing::since_last("start-ignored session-open");
+        *dropped() = Some((Instant::now(), mode));
         return;
     }
+    *dropped() = None;
     if STARTING.swap(true, Ordering::SeqCst) {
         super::timing::since_last("start-ignored starting");
         return;
@@ -610,6 +622,11 @@ pub(crate) fn end(app: &AppHandle) {
         crate::clipboard_history::refocus_popup(app);
     }
     release_island(app);
+    let again = replayable(dropped().take(), Instant::now());
+    if let Some(mode) = again.filter(|_| ended) {
+        super::timing::since_last("start-replayed");
+        start(app, mode);
+    }
 }
 
 pub(crate) fn discard_parked(app: &AppHandle) {
