@@ -26,7 +26,9 @@ if ($Mode -eq "race") {
     $kept += $taken
     "$r $($taken.n)"
   }
-  Set-Content -Path (Join-Path $Dir "result-$PID") -Value $rows
+  Set-Content -Path (Join-Path $Dir "rows-$PID") -Value $rows
+  Rename-Item -Path (Join-Path $Dir "rows-$PID") -NewName "result-$PID"
+  while (-not (Test-Path (Join-Path $Dir "stop"))) { Start-Sleep -Milliseconds 20 }
   exit 0
 }
 $taken = Enter-Checkout $Dir $Count
@@ -106,14 +108,20 @@ test("jobs that reach the runner in the same instant each get a checkout of thei
     const ticks = BigInt(Date.now() + 300) * 10000n + 621355968000000000n;
     writeFileSync(path.join(dir, "go.tmp"), `${ticks}\n`);
     renameSync(path.join(dir, "go.tmp"), path.join(dir, "go"));
-    assert.deepEqual(await Promise.all(exits), Array(jobs).fill(0));
+    const results = () => readdirSync(dir).filter((name) => name.startsWith("result-"));
+    while (results().length < jobs) {
+      assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it had been through every round");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const taken = Array.from({ length: rounds }, () => []);
-    for (const name of readdirSync(dir).filter((entry) => entry.startsWith("result-"))) {
+    for (const name of results()) {
       for (const line of readFileSync(path.join(dir, name), "utf8").replace(/\r/g, "").split("\n").filter(Boolean)) {
         const [round, slot] = line.split(" ").map(Number);
         taken[round].push(slot);
       }
     }
+    writeFileSync(path.join(dir, "stop"), "");
+    assert.deepEqual(await Promise.all(exits), Array(jobs).fill(0));
     const shared = taken.map((slots, round) => ({ round, slots: slots.sort() })).filter(({ slots }) => new Set(slots).size !== jobs || slots.length !== jobs);
     assert.deepEqual(shared, [], "rounds in which two jobs were handed the same checkout");
   } finally {
