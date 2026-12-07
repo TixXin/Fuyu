@@ -413,7 +413,6 @@ export type ErrorCode =
   | "qq.requestAccessStart"
   | "qq.requestAccess"
   | "qq.accessFailed"
-  | "im.notInstalled"
   | "im.permissionDenied"
   | "im.permissionRequired"
   | "im.pollFailed"
@@ -882,7 +881,6 @@ export const zhCN: ErrorsText = {
     "qq.requestAccessStart": "无法发起通知授权。",
     "qq.requestAccess": "无法请求 Windows 通知权限。",
     "qq.accessFailed": "Windows 通知授权失败。",
-    "im.notInstalled": "未检测到该聊天应用，请确认已安装后再试。",
     "im.permissionDenied": "系统拒绝了消息通知权限，请在系统设置中重新允许。",
     "im.permissionRequired": "尚未授予消息通知权限，请先授权后再试。",
     "im.pollFailed": "读取消息通知失败，请重试或检查系统通知服务。",
@@ -1348,7 +1346,6 @@ export const en: ErrorsText = {
     "qq.requestAccessStart": "Could not start the notification permission request.",
     "qq.requestAccess": "Could not request Windows notification permission.",
     "qq.accessFailed": "Windows notification authorization failed.",
-    "im.notInstalled": "This chat app was not detected on this device; check that it is installed.",
     "im.permissionDenied": "Notification access was denied; allow it in system settings.",
     "im.permissionRequired": "Notification access has not been granted yet; grant access first.",
     "im.pollFailed": "Could not read message notifications; retry or check the system notification service.",

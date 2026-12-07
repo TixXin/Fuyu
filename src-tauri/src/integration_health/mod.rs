@@ -157,7 +157,6 @@ pub(crate) fn classify_error_code(code: &str) -> IntegrationHealthStatus {
         | "mail.connectAndEnable"
         | "mail.connectThis"
         | "mail.tooMany"
-        | "im.notInstalled"
         | "qq.notInstalled"
         | "qq.unsupportedInstall"
         | "net.proxy"

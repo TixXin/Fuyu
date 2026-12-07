@@ -136,7 +136,6 @@
   "home.notAbsolute",
   "home.portable",
   "http.client",
-  "im.notInstalled",
   "im.permissionDenied",
   "im.permissionRequired",
   "im.pollFailed",

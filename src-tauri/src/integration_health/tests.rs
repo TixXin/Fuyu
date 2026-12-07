@@ -45,7 +45,7 @@ fn error_codes_classify_into_unified_health_statuses() {
     assert_eq!(classify_error_code("mail.rateLimited"), IntegrationHealthStatus::RateLimited);
     assert_eq!(classify_error_code("calendar.address"), IntegrationHealthStatus::ConfigError);
     assert_eq!(classify_error_code("mail.imapServer"), IntegrationHealthStatus::ConfigError);
-    assert_eq!(classify_error_code("im.notInstalled"), IntegrationHealthStatus::ConfigError);
+    assert_eq!(classify_error_code("qq.notInstalled"), IntegrationHealthStatus::ConfigError);
     assert_eq!(classify_error_code("calendar.unreachable"), IntegrationHealthStatus::NetworkFailed);
     assert_eq!(classify_error_code("mail.timeout"), IntegrationHealthStatus::NetworkFailed);
     assert_eq!(classify_error_code("im.pollFailed"), IntegrationHealthStatus::NetworkFailed);

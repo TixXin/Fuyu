@@ -5,10 +5,12 @@ use serde::Serialize;
 
 use super::specs::ImSourceSpec;
 use crate::integration_health::{
-    redact_sensitive_text, HealthTracker, IntegrationHealth, IntegrationHealthStatus,
+    classify_error_code, redact_sensitive_text, HealthTracker, IntegrationHealth,
+    IntegrationHealthStatus,
 };
 #[cfg(any(windows, test))]
 use crate::toast_notifications::{ToastItem, ToastPoll};
+use crate::user_error::UserError;
 
 pub(crate) const MAX_ITEMS: usize = 20;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -144,7 +146,9 @@ impl SourceState {
         }
     }
 
-    fn record_problem(&mut self, now_ms: i64, status: IntegrationHealthStatus, code: &'static str) {
+    fn record_problem(&mut self, now_ms: i64, error: &UserError) {
+        let code = error.code();
+        let status = classify_error_code(code);
         let current = self.health.snapshot();
         let status_changed = current.status != status || current.error_code.as_deref() != Some(code);
         let interval_elapsed = self
@@ -306,18 +310,30 @@ impl SourceState {
                 self.toast_baseline = None;
                 self.snapshot.status = ImSourceStatus::PermissionDenied;
                 self.snapshot.error = None;
-                self.record_problem(now_ms, IntegrationHealthStatus::AuthFailed, "im.permissionDenied");
+                let error = UserError::new(
+                    "im.permissionDenied",
+                    "Notification access was denied; allow it in system settings.",
+                );
+                self.record_problem(now_ms, &error);
             }
             ToastPoll::PermissionRequired => {
                 self.toast_baseline = None;
                 self.snapshot.status = ImSourceStatus::PermissionRequired;
                 self.snapshot.error = None;
-                self.record_problem(now_ms, IntegrationHealthStatus::AuthFailed, "im.permissionRequired");
+                let error = UserError::new(
+                    "im.permissionRequired",
+                    "Notification access has not been granted yet; grant access first.",
+                );
+                self.record_problem(now_ms, &error);
             }
             ToastPoll::Error(error) => {
                 self.snapshot.status = ImSourceStatus::Error;
                 self.snapshot.error = Some(redact_sensitive_text(&error, &[]));
-                self.record_problem(now_ms, IntegrationHealthStatus::NetworkFailed, "im.pollFailed");
+                let user_error = UserError::new(
+                    "im.pollFailed",
+                    "Could not read message notifications; retry or check the system notification service.",
+                );
+                self.record_problem(now_ms, &user_error);
             }
         }
         if self.snapshot == before && newest_id.is_none() {
@@ -398,7 +414,11 @@ impl SourceState {
             BadgeReading::NotAllowed => {
                 self.snapshot.status = ImSourceStatus::PermissionRequired;
                 self.snapshot.error = None;
-                self.record_problem(now_ms, IntegrationHealthStatus::AuthFailed, "im.permissionRequired");
+                let error = UserError::new(
+                    "im.permissionRequired",
+                    "Notification access has not been granted yet; grant access first.",
+                );
+                self.record_problem(now_ms, &error);
             }
             BadgeReading::NotInDock => {
                 self.snapshot.status = ImSourceStatus::Listening;
