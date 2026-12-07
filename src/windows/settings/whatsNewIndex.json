@@ -183,7 +183,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
         "title": "最近用过的应用"
@@ -195,7 +195,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
         "title": "手动添加"
@@ -315,7 +315,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "翻译服务",
         "title": "思考深度"
@@ -435,7 +435,7 @@
     },
     {
       "page": "screenshot",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "识别文字",
         "title": "识别语言"
@@ -543,7 +543,7 @@
     },
     {
       "page": "aboutHelp",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "帮助",
         "title": "在岛上显示小贴士"
@@ -555,7 +555,7 @@
     },
     {
       "page": "aboutHelp",
-      "since": "next",
+      "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "帮助",
         "title": "浮屿占用"
