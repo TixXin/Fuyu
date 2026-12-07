@@ -15,6 +15,7 @@ pub(crate) mod camera;
 pub(crate) mod capture_targets;
 pub(crate) mod control_frames;
 pub(crate) mod desktop;
+pub(crate) mod desktop_layer;
 pub(crate) mod display_name;
 pub(crate) mod dock_badges;
 pub(crate) mod drag_grid;

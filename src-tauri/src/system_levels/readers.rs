@@ -4,10 +4,13 @@ use crate::win32::{
     audio::{
         AudioDevices, EndpointEpochs, EndpointNotificationSubscription, VolumeSubscription,
     },
+    audio_outputs,
     brightness::DisplayBrightness,
     com::ComApartment,
     monitor_ddc,
 };
+
+use super::outputs::{classify_windows_output, sort_outputs, AudioOutputDevice};
 
 
 pub(super) struct AudioThread {
@@ -132,4 +135,44 @@ pub(super) fn set_volume_now(level: f32) -> bool {
         return false;
     };
     default_volume().is_some_and(|volume| volume.set_level(level).is_ok())
+}
+
+pub(super) fn read_volume_now() -> Option<(u32, bool)> {
+    let _apartment = ComApartment::multithreaded().ok()?;
+    default_volume().and_then(|volume| {
+        let level = volume.level().ok()?.clamp(0.0, 1.0);
+        Some(((level * 100.0).round() as u32, volume.muted().ok()?))
+    })
+}
+
+pub(super) fn list_outputs_now() -> Vec<AudioOutputDevice> {
+    let Ok(_apartment) = ComApartment::multithreaded() else {
+        return Vec::new();
+    };
+    let Ok(devices) = AudioDevices::open() else {
+        return Vec::new();
+    };
+    let default_id = audio_outputs::default_output_id(&devices);
+    let Ok(active) = audio_outputs::active_outputs_from(&devices) else {
+        return Vec::new();
+    };
+    let mut list: Vec<AudioOutputDevice> = active
+        .into_iter()
+        .filter(|info| !info.id.is_empty())
+        .map(|info| {
+            let is_default = default_id.as_deref() == Some(info.id.as_str());
+            let name = if info.name.trim().is_empty() { info.id.clone() } else { info.name };
+            let kind = classify_windows_output(info.form_factor, &info.enumerator, &name);
+            AudioOutputDevice { id: info.id, name, kind, is_default }
+        })
+        .collect();
+    sort_outputs(&mut list);
+    list
+}
+
+pub(super) fn set_default_output_now(id: &str) -> bool {
+    let Ok(_apartment) = ComApartment::multithreaded() else {
+        return false;
+    };
+    audio_outputs::set_default_output(id).is_ok()
 }

@@ -12,6 +12,7 @@ import {
   Search,
   Settings,
   Star,
+  Store,
   Terminal,
   WandSparkles,
   Zap,
@@ -35,6 +36,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   music: Music,
   calendar: CalendarDays,
   wand: WandSparkles,
+  store: Store,
 };
 
 export function SearchIcon({ icon, fallback }: { icon?: string | null; fallback?: string | null }) {

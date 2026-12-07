@@ -1,0 +1,165 @@
+use serde::{Deserialize, Serialize};
+
+pub(crate) const WINDOW_LABEL_PREFIX: &str = "desktop-widgets-";
+const HIT_MARGIN_LOGICAL: f64 = 2.0;
+const OCCLUSION_COVERAGE_NUMERATOR: i64 = 92;
+const OCCLUSION_COVERAGE_DENOMINATOR: i64 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(crate) fn window_label_for_slot(slot: usize) -> String {
+    format!("{WINDOW_LABEL_PREFIX}{slot}")
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn is_desktop_widgets_label(label: &str) -> bool {
+    label == "desktop-widgets" || label.starts_with(WINDOW_LABEL_PREFIX)
+}
+
+pub(crate) fn encode_query_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.as_bytes() {
+        let safe = byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.' | b'~');
+        if safe {
+            out.push(char::from(*byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+pub(crate) fn canvas_url_for_monitor(monitor_key: &str) -> String {
+    format!(
+        "index.html?window=desktop-widgets&monitor={}",
+        encode_query_component(monitor_key)
+    )
+}
+
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub(crate) fn desktop_window_level(desktop_base_level: i32) -> i64 {
+    i64::from(desktop_base_level) + 1
+}
+
+pub(crate) fn point_in_widget_rects(
+    window_left: f64,
+    window_top: f64,
+    scale: f64,
+    rects: &[WidgetRect],
+    cursor_x: f64,
+    cursor_y: f64,
+) -> bool {
+    if rects.is_empty() {
+        return false;
+    }
+    let factor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let logical_x = (cursor_x - window_left) / factor;
+    let logical_y = (cursor_y - window_top) / factor;
+    rects.iter().any(|rect| {
+        if !rect.x.is_finite()
+            || !rect.y.is_finite()
+            || !rect.width.is_finite()
+            || !rect.height.is_finite()
+            || rect.width <= 0.0
+            || rect.height <= 0.0
+        {
+            return false;
+        }
+        let left = rect.x - HIT_MARGIN_LOGICAL;
+        let top = rect.y - HIT_MARGIN_LOGICAL;
+        let right = rect.x + rect.width + HIT_MARGIN_LOGICAL;
+        let bottom = rect.y + rect.height + HIT_MARGIN_LOGICAL;
+        logical_x >= left && logical_x <= right && logical_y >= top && logical_y <= bottom
+    })
+}
+
+pub(crate) fn rect_occludes_work_area(window: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> bool {
+    let (win_left, win_top, win_right, win_bottom) = window;
+    let (work_left, work_top, work_width, work_height) = work;
+    if work_width <= 0 || work_height <= 0 || win_right <= win_left || win_bottom <= win_top {
+        return false;
+    }
+    let work_right = i64::from(work_left) + i64::from(work_width);
+    let work_bottom = i64::from(work_top) + i64::from(work_height);
+    let overlap_w = (i64::from(win_right).min(work_right) - i64::from(win_left).max(i64::from(work_left))).max(0);
+    let overlap_h = (i64::from(win_bottom).min(work_bottom) - i64::from(win_top).max(i64::from(work_top))).max(0);
+    let overlap_area = overlap_w * overlap_h;
+    let work_area = i64::from(work_width) * i64::from(work_height);
+    overlap_area * OCCLUSION_COVERAGE_DENOMINATOR >= work_area * OCCLUSION_COVERAGE_NUMERATOR
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn suspend_due(occluded_since_ms: Option<u64>, now_ms: u64, threshold_ms: u64) -> bool {
+    occluded_since_ms.is_some_and(|since| now_ms.saturating_sub(since) >= threshold_ms)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn pick_monitor_index(
+    preferred_key: Option<&str>,
+    keys: &[String],
+    primary_index: Option<usize>,
+) -> Option<usize> {
+    if keys.is_empty() {
+        return None;
+    }
+    if let Some(found) = preferred_key
+        .filter(|key| !key.trim().is_empty())
+        .and_then(|target| keys.iter().position(|key| key == target))
+    {
+        return Some(found);
+    }
+    primary_index.filter(|&index| index < keys.len()).or(Some(0))
+}
+
+pub(crate) fn normalize_requested_keys(
+    monitor_key: Option<String>,
+    monitor_keys: Option<Vec<String>>,
+) -> Vec<String> {
+    let mut result = Vec::new();
+    let raw = match monitor_keys {
+        Some(list) if !list.is_empty() => list,
+        _ => monitor_key.into_iter().collect(),
+    };
+    for key in raw {
+        let trimmed = key.trim().to_string();
+        if !result.contains(&trimmed) {
+            result.push(trimmed);
+        }
+    }
+    result
+}
+
+pub(crate) fn resolve_active_monitor_keys(
+    requested: &[String],
+    connected: &[String],
+    primary: Option<&str>,
+) -> Vec<String> {
+    if connected.is_empty() {
+        return Vec::new();
+    }
+    let fallback = primary
+        .filter(|key| connected.iter().any(|candidate| candidate == key))
+        .unwrap_or(connected[0].as_str());
+    if requested.is_empty() {
+        return vec![fallback.to_string()];
+    }
+    let mut active = Vec::new();
+    for key in requested {
+        let resolved = if !key.is_empty() && connected.iter().any(|candidate| candidate == key) {
+            key.as_str()
+        } else {
+            fallback
+        };
+        if !active.iter().any(|existing: &String| existing == resolved) {
+            active.push(resolved.to_string());
+        }
+    }
+    active
+}

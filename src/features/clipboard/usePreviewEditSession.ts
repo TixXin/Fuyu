@@ -29,7 +29,9 @@ export function usePreviewEditSession(id: string, onDone: () => void) {
   useEffect(() => {
     let cancelled = false;
     let stop: (() => void) | undefined;
-    void listenClipboardPreviewBlur(() => void finishRef.current("blur")).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    void listenClipboardPreviewBlur(() => void finishRef.current("blur"))
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch(failed("listen for clipboard preview blur"));
     return () => {
       cancelled = true;
       stop?.();

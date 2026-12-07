@@ -8,7 +8,7 @@ import { applyIslandNotch, notchExpandedExtra, notchFittedWidth, notchPanelWidth
 import { islandFormLayout, PILL_TOP_GAP } from "../../src/windows/island/islandForm";
 import { defaultNotchRingSettings, notchRingLook } from "../../src/lib/settings/notchRingSettings";
 import type { NotchRingView } from "../../src/windows/island/notch-ring/NotchRing";
-import type { IslandForm } from "../../src/lib/settings/types";
+import type { IslandForm, TuckStyle } from "../../src/lib/settings/types";
 import type { IslandNotch } from "../../src/windows/island/api";
 import type { PluginNotificationsController } from "../../src/features/messages/island/usePluginNotifications";
 import { useQQNotifications } from "../../src/features/messages/qq-notifications/QQNotifications";
@@ -33,20 +33,20 @@ mockIPC((command) => {
   if (command === "get_qq_mail_state") return [];
 }, { shouldMockEvents: true });
 
-type State = { form: IslandForm; notch: IslandNotch | null; tucked: boolean; expanded: boolean; popup: boolean; light: boolean; lip: number };
+type State = { form: IslandForm; notch: IslandNotch | null; tucked: boolean; expanded: boolean; popup: boolean; light: boolean; lip: number; tuckStyle: TuckStyle; lipHeight: number; dpr: number };
 let change: (next: Partial<State>) => void;
 
 function Fixture() {
-  const [state, setState] = useState<State>({ form: "top", notch: null, tucked: false, expanded: false, popup: false, light: false, lip: 0 });
+  const [state, setState] = useState<State>({ form: "top", notch: null, tucked: false, expanded: false, popup: false, light: false, lip: 0, tuckStyle: "edge", lipHeight: 0, dpr: 1 });
   change = (next) => setState((current) => ({ ...current, ...next }));
   const qq = useQQNotifications(true);
   const wechat = useWeChatReminders(true);
   const qqMail = useMail(true);
   const width = notchFittedWidth(300, state.notch, 1);
   useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: NO_PLUGIN_NOTIFICATIONS, preview: null }, agents: 0, status: { state: "idle", label: "AI Agent 空闲或已完成" }, barText: !state.notch, todoTitle: "写周报和整理会议记录" });
-  return <div className={state.light ? "stage island-light" : "stage"} style={{ "--collapsed-island-width": `${width}px`, "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, "--expanded-island-width": `${state.popup ? notchPanelWidth(400, state.notch, 1, true) : notchPanelWidth(560, state.notch, 1, false)}px`, "--expanded-island-height": "306px" } as CSSProperties}>
+  return <div className={state.light ? "stage island-light" : "stage"} style={{ "--collapsed-island-width": `${width}px`, "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, ...(state.dpr !== 1 ? { "--island-device-pixel": `${1 / state.dpr}px` } : {}), "--expanded-island-width": `${state.popup ? notchPanelWidth(400, state.notch, 1, true) : notchPanelWidth(560, state.notch, 1, false)}px`, "--expanded-island-height": "306px" } as CSSProperties}>
     <IslandShell
-      mode={state.expanded ? "expanded" : "collapsed"} page={state.popup ? "agents" : "todo"} popup={state.popup} isTucked={state.tucked} tuckLipWidth={state.lip} isDetached={islandFormLayout({ islandForm: state.form, marginY: 0, menuBarPlacement: "notch" }).marginY > 0} showTitle={false}
+      mode={state.expanded ? "expanded" : "collapsed"} page={state.popup ? "agents" : "todo"} popup={state.popup} isTucked={state.tucked} tuckStyle={state.tuckStyle} tuckLipHeight={state.lipHeight} tuckLipWidth={state.lip} isDetached={islandFormLayout({ islandForm: state.form, marginY: 0, menuBarPlacement: "notch" }).marginY > 0} showTitle={false}
       showCollapsedText={!state.notch} appearanceMode="classic" nativeGlassState="disabled" notchRing={RING}
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as never}
       onOpenPage={() => {}}
@@ -198,9 +198,45 @@ async function runChecks() {
     await set({ form: "top", notch: null });
     await settleTransitions();
     check(Math.abs(box(island()).width - 120) < 1, "贴顶收起时露出的那一条缩到设置的 120 宽");
-    await set({ tucked: false });
+    const tuckedStyle = getComputedStyle(island());
+    const tuckedBottomLeft = radius("borderBottomLeftRadius");
+    const tuckedBottomRight = parseFloat(tuckedStyle.borderBottomRightRadius);
+    check(island().classList.contains("island--tuck-edge") && Math.abs(tuckedBottomLeft - 10) < 0.2 && Math.abs(tuckedBottomRight - 10) < 0.2, "标准露边（10px）底部两角收敛到可见高度内，保持圆角不切平");
+    check(/^inset\((?:28px|max\(0px, 100% - 10px\)) -120px 0px\)$/.test(tuckedStyle.clipPath), `标准露边只裁屏外顶部，底部保持 0 不切圆角（实测 ${tuckedStyle.clipPath}）`);
+    check(tuckedStyle.filter.includes("blur(0.4px)"), "贴边露边启用边缘柔化减轻非整数缩放锯齿");
+
+    await set({ tuckStyle: "line" });
     await settleTransitions();
+    const lineStyle = getComputedStyle(island());
+    check(Math.abs(radius("borderBottomLeftRadius") - 4) < 0.2 && /^inset\((?:34px|max\(0px, 100% - 4px\)) -120px 0px\)$/.test(lineStyle.clipPath), `极简细线（4px）底部圆角同步收敛到 4px（实测 ${lineStyle.clipPath}）`);
+
+    document.documentElement.dataset.islandTopTuckClipped = "true";
+    try {
+      await set({ tuckStyle: "edge", lipHeight: 0, dpr: 1 });
+      await settleTransitions();
+      const clippedEdge = getComputedStyle(island());
+      check(Math.abs(box(island()).height - 10) < 0.5 && clippedEdge.clipPath === "none" && radius("borderTopLeftRadius") === 0 && Math.abs(radius("borderBottomLeftRadius") - 10) < 0.2, `上下双屏原地裁剪露边：高 10px、顶角直、底角圆、无屏外裁切（实测 h=${box(island()).height.toFixed(1)}, clip=${clippedEdge.clipPath}）`);
+      await set({ tuckStyle: "line" });
+      await settleTransitions();
+      check(Math.abs(box(island()).height - 4) < 0.5, `上下双屏原地裁剪细线：高 4px（实测 h=${box(island()).height.toFixed(1)}）`);
+    } finally {
+      delete document.documentElement.dataset.islandTopTuckClipped;
+    }
+
+    await set({ tuckStyle: "edge", lipHeight: 7, dpr: 1.5 });
+    await settleTransitions();
+    const scaledRadius = radius("borderBottomLeftRadius");
+    check(scaledRadius <= 7 && Math.abs(scaledRadius - 20 / 3) < 0.2, `150% 缩放下自定义 7px 露边圆角向下对齐设备像素（实测 ${scaledRadius.toFixed(2)}px）`);
+
+    await set({ tuckStyle: "hidden", lipHeight: 0, dpr: 1 });
+    await settleTransitions();
+    check(!island().classList.contains("island--tuck-edge"), "贴边隐身不挂露边样式");
+
+    await set({ tucked: false, tuckStyle: "edge" });
+    await settleTransitions();
+    const revealedStyle = getComputedStyle(island());
     check(box(island()).width > 200, "露出来后恢复整座岛的宽度");
+    check(!island().classList.contains("island--tuck-edge") && radius("borderBottomLeftRadius") > 15 && revealedStyle.filter === "none" && revealedStyle.clipPath === "none", "露出后恢复原折叠圆角并去掉滤镜与裁剪，不模糊文字");
     await set({ tucked: true, lip: 400 });
     await settleTransitions();
     check(box(island()).width > 200 && box(island()).width < 400, "露出宽度比岛宽时按岛宽");

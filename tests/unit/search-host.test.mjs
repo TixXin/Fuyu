@@ -177,6 +177,8 @@ test("the search plugin lists plugin commands and third-party sources, runs them
   const summed = await service.query({ seq: 1, text: "1+2", locale: "en" });
   assert.deepEqual(summed.items.map((item) => [item.source, item.title]), [["@someone/sums", "1+2 = 3"]]);
   assert.equal((await service.run({ source: "@someone/sums", id: "1+2", locale: "en" })).copy, "3");
+  assert.ok(catalog.sources.some((source) => source.id === "market" && source.keyword === "m"));
+  assert.ok(catalog.items.some((item) => item.source === "market" && item.id === "home"));
   const command = catalog.items.find((item) => item.source === "commands" && item.title === "Say hello");
   assert.ok(command, JSON.stringify(catalog.items));
   assert.ok(command.keywords.includes("打招呼"));
@@ -202,7 +204,7 @@ test("the search plugin lists plugin commands and third-party sources, runs them
       .filter(([name]) => name.startsWith("service:"))
       .flatMap(([, list]) => list)
       .filter((hook) => hook.ctx?.[Symbol.for("cordis.entry")]?.options?.id === "search").length;
-  assert.equal(searchHooks(), 1);
+  assert.equal(searchHooks(), 2);
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "search").update({ disabled: true });
   assert.ok(await until(() => searchHooks() === 0), "search left a service listener behind");
 });

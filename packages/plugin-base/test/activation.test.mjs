@@ -127,14 +127,35 @@ test("after the host is killed, a woken plugin sleeps again and wakes on the nex
   cleanup.push(space.remove);
   const script = fileURLToPath(new URL("./activation-child.mjs", import.meta.url));
   const run = async () => {
-    const child = spawn(process.execPath, [script, space.dir], { stdio: ["ignore", "pipe", "inherit"] });
-    const line = await new Promise((resolve, reject) => {
-      createInterface({ input: child.stdout }).once("line", (text) => resolve(JSON.parse(text)));
-      child.once("exit", (code) => reject(new Error(`the child exited with ${code}`)));
+    const child = spawn(process.execPath, [script, space.dir], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const closed = new Promise((resolve) => {
+      child.once("close", resolve);
+      child.once("error", resolve);
     });
-    child.kill("SIGKILL");
-    await once(child, "exit");
-    return line;
+    const lines = createInterface({ input: child.stdout });
+    const stop = async () => {
+      lines.close();
+      child.stdin?.end();
+      child.stdin?.destroy();
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      await closed;
+    };
+    cleanup.push(stop);
+    try {
+      const line = await new Promise((resolve, reject) => {
+        lines.once("line", (text) => {
+          lines.close();
+          resolve(JSON.parse(text));
+        });
+        child.once("error", reject);
+        child.once("exit", (code) => reject(new Error(`the child exited with ${code}`)));
+      });
+      return line;
+    } finally {
+      await stop();
+    }
   };
   const first = await run();
   const second = await run();

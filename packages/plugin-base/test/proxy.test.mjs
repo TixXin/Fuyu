@@ -8,8 +8,15 @@ function listen(server) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 }
 
-function close(server) {
-  return new Promise((resolve) => server.close(() => resolve()));
+function close(server, sockets = null) {
+  return new Promise((resolve) => {
+    if (sockets) {
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+    }
+    server.closeAllConnections?.();
+    server.close(() => resolve());
+  });
 }
 
 test("shouldBypassProxy matches loopback, wildcards, suffixes, and <local>", () => {
@@ -32,7 +39,7 @@ test("createProxyFetch forwards HTTP requests with Basic auth and respects bypas
       res.end();
       return;
     }
-    res.writeHead(200, { "content-type": "application/json" });
+    res.writeHead(200, { "content-type": "application/json", connection: "close" });
     res.end(JSON.stringify({ proxied: true, target: req.url }));
   });
   const proxyPort = await listen(proxyServer);
@@ -81,15 +88,19 @@ test("createProxyFetch forwards HTTP requests with Basic auth and respects bypas
 
 test("createProxyFetch routes HTTP traffic through a SOCKS5 proxy with username/password auth", async () => {
   const targetServer = http.createServer((req, res) => {
-    res.writeHead(200, { "content-type": "text/plain" });
+    res.writeHead(200, { "content-type": "text/plain", connection: "close" });
     res.end(`target:${req.url}`);
   });
   const targetPort = await listen(targetServer);
 
+  const socksSockets = new Set();
   const socksServer = net.createServer((client) => {
+    socksSockets.add(client);
+    client.once("close", () => socksSockets.delete(client));
     let stage = 0;
     let buf = Buffer.alloc(0);
     let upstream = null;
+    client.on("close", () => upstream?.destroy());
     client.on("data", (chunk) => {
       if (upstream) {
         upstream.write(chunk);
@@ -129,6 +140,8 @@ test("createProxyFetch routes HTTP traffic through a SOCKS5 proxy with username/
         buf = Buffer.alloc(0);
         stage = 3;
         upstream = net.connect({ host: "127.0.0.1", port: targetPort }, () => {
+          socksSockets.add(upstream);
+          upstream.once("close", () => socksSockets.delete(upstream));
           client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0]));
           if (leftover.length > 0) upstream.write(leftover);
         });
@@ -145,7 +158,7 @@ test("createProxyFetch routes HTTP traffic through a SOCKS5 proxy with username/
     assert.equal(res.status, 200);
     assert.equal(await res.text(), "target:/plugins.json");
   } finally {
-    await close(socksServer);
+    await close(socksServer, socksSockets);
     await close(targetServer);
   }
 });

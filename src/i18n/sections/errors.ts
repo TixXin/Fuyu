@@ -46,6 +46,9 @@ export type ErrorCode =
   | "recording.busy"
   | "recording.idle"
   | "recording.failed"
+  | "recording.invalidFile"
+  | "recording.invalidRange"
+  | "recording.trimUnavailable"
   | "screenshot.off"
   | "screenshot.closed"
   | "screenshot.nothingSelected"
@@ -130,6 +133,7 @@ export type ErrorCode =
   | "calendar.unreachable"
   | "calendar.login"
   | "calendar.status"
+  | "calendar.rateLimited"
   | "calendar.read"
   | "calendar.tooLarge"
   | "calendar.address"
@@ -168,6 +172,12 @@ export type ErrorCode =
   | "pluginsV3.builtinConfigSave"
   | "pluginsV3.invalidDismissTarget"
   | "pluginsV3.migrationSave"
+  | "pluginsV3.nodeImportBroken"
+  | "pluginsV3.nodeImportDisk"
+  | "pluginsV3.nodeImportHashMismatch"
+  | "pluginsV3.nodeImportUnsupported"
+  | "pluginsV3.nodeImportWrongPlatform"
+  | "pluginsV3.nodeImportWrongVersion"
   | "pluginsV3.openFolder"
   | "translation.urlQuery"
   | "translation.modelLong"
@@ -256,6 +266,7 @@ export type ErrorCode =
   | "mail.structure"
   | "mail.subject"
   | "mail.sync"
+  | "mail.rateLimited"
   | "mail.tls"
   | "mail.dns"
   | "mail.offline"
@@ -295,12 +306,17 @@ export type ErrorCode =
   | "actionFile.badName"
   | "actionFile.badContent"
   | "actionFile.tooLarge"
+  | "agentConfigDirs.notAbsolute"
+  | "agentConfigDirs.notDirectory"
+  | "agentConfigDirs.save"
+  | "agentConfigDirs.unknownProvider"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
   | "quickLaunch.target"
   | "quickLaunch.failed"
   | "quickLaunch.notApp"
+  | "systemLevels.audioOutput"
   | "systemLevels.volume"
   | "systemLevels.brightness"
   | "messenger.notInteractive"
@@ -399,6 +415,9 @@ export type ErrorCode =
   | "qq.requestAccessStart"
   | "qq.requestAccess"
   | "qq.accessFailed"
+  | "im.permissionDenied"
+  | "im.permissionRequired"
+  | "im.pollFailed"
   | "qq.openSettings"
   | "qq.openApp"
   | "qq.notInstalled"
@@ -497,6 +516,9 @@ export const zhCN: ErrorsText = {
     "recording.busy": "已经在录屏了。",
     "recording.idle": "现在没有在录屏。",
     "recording.failed": "录屏失败。",
+    "recording.invalidFile": "录屏文件不存在或格式不支持。",
+    "recording.invalidRange": "剪切起止时间无效。",
+    "recording.trimUnavailable": "当前系统缺少剪辑导出工具（macOS 需要安装 ffmpeg）。",
     "screenshot.off": "截图在设置里关着。",
     "screenshot.closed": "截图已经结束了。",
     "screenshot.nothingSelected": "还没有选区域。",
@@ -581,6 +603,7 @@ export const zhCN: ErrorsText = {
     "calendar.unreachable": "连不上日历。",
     "calendar.login": "日历账号或密码不对。",
     "calendar.status": ({ status }) => `日历返回 ${status}。`,
+    "calendar.rateLimited": "日历服务请求过于频繁，已被限流，请稍后重试。",
     "calendar.read": "读取日历失败。",
     "calendar.tooLarge": "日历文件太大。",
     "calendar.address": "日历地址无效。",
@@ -619,6 +642,12 @@ export const zhCN: ErrorsText = {
     "pluginsV3.builtinConfigSave": ({ id }) => `没能保存 ${id} 的设置。`,
     "pluginsV3.invalidDismissTarget": "未知的插件迁移提示目标。",
     "pluginsV3.migrationSave": "没能保存旧版插件迁移状态。",
+    "pluginsV3.nodeImportWrongVersion": ({ expected, found }) => `这个安装包的版本不对：选的是 Node v${found}，浮屿需要 v${expected}。`,
+    "pluginsV3.nodeImportWrongPlatform": ({ expected, found }) => `这个安装包不适合当前电脑：选的是 ${found}，这台电脑需要 ${expected}。`,
+    "pluginsV3.nodeImportHashMismatch": ({ expected }) => `文件内容和官方安装包对不上（SHA-256 校验未通过，期望 ${expected}），已拒绝导入。请重新下载官方压缩包。`,
+    "pluginsV3.nodeImportBroken": "这个文件已损坏，或不是完整的官方 Node.js 压缩包，请重新下载后再导入。",
+    "pluginsV3.nodeImportDisk": ({ path }) => `没能把插件运行环境写进 ${path}，可能是磁盘空间不足或被安全软件拦截。请稍后重试，或把浮屿的数据文件夹加入安全软件信任列表。`,
+    "pluginsV3.nodeImportUnsupported": ({ os, arch }) => `当前系统（${os}/${arch}）没有可用的官方 Node.js 离线安装包。`,
     "pluginsV3.openFolder": "无法打开插件文件夹。",
     "translation.urlQuery": "接口地址不能带查询参数。",
     "translation.modelLong": "模型名称过长。",
@@ -707,6 +736,7 @@ export const zhCN: ErrorsText = {
     "mail.structure": "无法读取邮件结构，请稍后重试。",
     "mail.subject": "主题太长或包含换行。",
     "mail.sync": "无法同步邮箱，请检查网络或稍后重试。",
+    "mail.rateLimited": "邮箱服务器连接或同步过于频繁，已被限流，请稍后重试。",
     "mail.tls": "无法建立加密连接。",
     "mail.dns": ({ host }) => `找不到邮箱服务器 ${host}，请检查服务器地址或网络的 DNS。`,
     "mail.offline": "网络不可用，请确认这台电脑已联网。",
@@ -746,12 +776,17 @@ export const zhCN: ErrorsText = {
     "actionFile.badName": "动作文件名无效，要以 .fuyuaction 结尾。",
     "actionFile.badContent": "这不是有效的动作文件。",
     "actionFile.tooLarge": ({ path }) => `${path} 超过 64 KB，不像是动作文件。`,
+    "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
+    "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
+    "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
+    "agentConfigDirs.save": "没能保存自定义配置目录设置。",
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
     "notificationVerify.start": "无法启动通知验收记录。",
     "quickLaunch.target": "不认识这个快捷启动项。",
     "quickLaunch.failed": "没能打开这个程序。",
     "quickLaunch.notApp": "这不是能打开的应用，可能已经卸载或移走了。",
+    "systemLevels.audioOutput": "没能切换音频输出设备。",
     "systemLevels.volume": "没能调整系统音量。",
     "systemLevels.brightness": "没能调整屏幕亮度。",
     "messenger.notInteractive": ({ name }) => `${name}尚未恢复可交互的主窗口，请从系统托盘打开。`,
@@ -850,6 +885,9 @@ export const zhCN: ErrorsText = {
     "qq.requestAccessStart": "无法发起通知授权。",
     "qq.requestAccess": "无法请求 Windows 通知权限。",
     "qq.accessFailed": "Windows 通知授权失败。",
+    "im.permissionDenied": "系统拒绝了消息通知权限，请在系统设置中重新允许。",
+    "im.permissionRequired": "尚未授予消息通知权限，请先授权后再试。",
+    "im.pollFailed": "读取消息通知失败，请重试或检查系统通知服务。",
     "qq.openSettings": isMacOS ? "无法打开系统辅助功能设置。" : "无法打开 Windows 通知设置。",
     "qq.openApp": "无法打开 QQ。",
     "qq.notInstalled": "未找到 QQ 安装路径。请先打开 QQ，再试一次。",
@@ -945,6 +983,9 @@ export const en: ErrorsText = {
     "recording.busy": "A recording is already running.",
     "recording.idle": "Nothing is being recorded.",
     "recording.failed": "The recording failed.",
+    "recording.invalidFile": "The recording file is unavailable or unsupported.",
+    "recording.invalidRange": "The selected trim range is invalid.",
+    "recording.trimUnavailable": "Trimming or exporting GIF requires ffmpeg on macOS.",
     "screenshot.off": "Screenshots are turned off in Settings.",
     "screenshot.closed": "No screenshot is open.",
     "screenshot.nothingSelected": "Nothing is selected.",
@@ -1029,6 +1070,7 @@ export const en: ErrorsText = {
     "calendar.unreachable": "Could not reach the calendar.",
     "calendar.login": "The calendar account or password is wrong.",
     "calendar.status": ({ status }) => `The calendar answered ${status}.`,
+    "calendar.rateLimited": "The calendar service is rate-limiting requests; try again later.",
     "calendar.read": "Could not read the calendar.",
     "calendar.tooLarge": "The calendar is too large.",
     "calendar.address": "The calendar address is not valid.",
@@ -1067,6 +1109,12 @@ export const en: ErrorsText = {
     "pluginsV3.builtinConfigSave": ({ id }) => `Could not save the settings of ${id}.`,
     "pluginsV3.invalidDismissTarget": "Unknown plugin migration notice target.",
     "pluginsV3.migrationSave": "Could not save the legacy plugin migration state.",
+    "pluginsV3.nodeImportWrongVersion": ({ expected, found }) => `Wrong Node.js version: you picked v${found}, while Fuyu needs v${expected}.`,
+    "pluginsV3.nodeImportWrongPlatform": ({ expected, found }) => `This archive is for a different system (${found}); this computer needs ${expected}.`,
+    "pluginsV3.nodeImportHashMismatch": ({ expected }) => `This file does not match the official archive (SHA-256 mismatch; expected ${expected}) and was rejected. Download the official archive again.`,
+    "pluginsV3.nodeImportBroken": "This file is damaged or is not a complete official Node.js archive. Download it again and try importing.",
+    "pluginsV3.nodeImportDisk": ({ path }) => `Could not write the plugin runtime to ${path}. Check free disk space or add Fuyu's data folder to your security software's trusted list, then try again.`,
+    "pluginsV3.nodeImportUnsupported": ({ os, arch }) => `No official offline Node.js archive is available for ${os}/${arch}.`,
     "pluginsV3.openFolder": "Could not open the plugins folder.",
     "translation.urlQuery": "The service address cannot have query parameters.",
     "translation.modelLong": "The model name is too long.",
@@ -1155,6 +1203,7 @@ export const en: ErrorsText = {
     "mail.structure": "Could not read the mail's structure; try again later.",
     "mail.subject": "The subject is too long or has a line break.",
     "mail.sync": "Could not sync the mailbox; check the network or try again later.",
+    "mail.rateLimited": "The mail server is rate-limiting connections; try again later.",
     "mail.tls": "Could not set up an encrypted connection.",
     "mail.dns": ({ host }) => `Could not find the mail server ${host}; check the server address or the network's DNS.`,
     "mail.offline": "The network is unreachable; check that this computer is online.",
@@ -1194,12 +1243,17 @@ export const en: ErrorsText = {
     "actionFile.badName": "Not a valid action file name; it has to end in .fuyuaction.",
     "actionFile.badContent": "This is not a valid action file.",
     "actionFile.tooLarge": ({ path }) => `${path} is larger than 64 KB, so it is not an action file.`,
+    "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
+    "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
+    "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
+    "agentConfigDirs.save": "Could not save the custom Agent config folders.",
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",
     "notificationVerify.start": "Could not start recording notification verification.",
     "quickLaunch.target": "Unknown quick launch item.",
     "quickLaunch.failed": "Could not open the program.",
     "quickLaunch.notApp": "This isn't an app that can be opened. It may have been uninstalled or moved.",
+    "systemLevels.audioOutput": "Could not switch the audio output device.",
     "systemLevels.volume": "Could not change the system volume.",
     "systemLevels.brightness": "Could not change the screen brightness.",
     "messenger.notInteractive": ({ name }) => `${name} has not restored an interactive main window yet; open it from the system tray.`,
@@ -1298,6 +1352,9 @@ export const en: ErrorsText = {
     "qq.requestAccessStart": "Could not start the notification permission request.",
     "qq.requestAccess": "Could not request Windows notification permission.",
     "qq.accessFailed": "Windows notification authorization failed.",
+    "im.permissionDenied": "Notification access was denied; allow it in system settings.",
+    "im.permissionRequired": "Notification access has not been granted yet; grant access first.",
+    "im.pollFailed": "Could not read message notifications; retry or check the system notification service.",
     "qq.openSettings": isMacOS ? "Could not open Accessibility settings." : "Could not open Windows notification settings.",
     "qq.openApp": "Could not open QQ.",
     "qq.notInstalled": "QQ installation path was not found. Open QQ first and try again.",

@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
-import { constants } from "node:os";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-contrast.mjs";
@@ -39,6 +38,7 @@ export const PAGES = [
   "bottom-island.html?test=1",
   "side-island.html?test=1",
   "side-dock.html?test=1",
+  "desktop-widgets.html?test=1",
   "tuck-hint.html?test=1",
   "island-resize.html?test=1",
   "page-arrows.html?test=1",
@@ -231,18 +231,29 @@ function stopOnSignal(signal) {
   process.exit(128 + (constants.signals[signal] ?? 0));
 }
 
-export async function withRegressionVite(root, firstPage, use) {
+export function regressionViteConfig(root, port, extra = {}) {
+  return {
+    root,
+    logLevel: "silent",
+    ...extra,
+    plugins: [{ name: "fuyu-regression-no-watch", configResolved(config) { config.server.watch = null; } }, ...(extra.plugins ?? [])],
+    server: { port, strictPort: true, host: "127.0.0.1", hmr: false, watch: null, ...(extra.server ?? {}) },
+  };
+}
+
+export async function withRegressionVite(root, firstPage, use, extra) {
   removeStaleProfiles(tmpdir());
   const vitePort = Number(process.env.REGRESSION_PORT ?? await freePort());
   const base = `http://127.0.0.1:${vitePort}/tests/regression/`;
   let vite;
   try {
     const { createServer: createViteServer } = await import("vite");
-    vite = await createViteServer({ root, logLevel: "silent", server: { port: vitePort, strictPort: true, host: "127.0.0.1" } });
+    vite = await createViteServer(regressionViteConfig(root, vitePort, extra));
     await vite.listen();
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     return await use(base);
   } finally {
+    vite?.httpServer?.closeAllConnections?.();
     await vite?.close();
   }
 }
@@ -359,10 +370,7 @@ async function main() {
   if (matched.length === 0) throw new Error(`No regression page matches ${words.join(", ")}.`);
   const timings = readTimings(root);
   const pages = shardOf(matched, shard, timings);
-  if (pages.length === 0) {
-    console.log(`Shard ${shard.index}/${shard.count} has no pages.`);
-    return 0;
-  }
+  if (pages.length === 0) { console.log(`Shard ${shard.index}/${shard.count} has no pages.`); return 0; }
   const jobs = Math.min(options.jobs, pages.length);
   if (shard || jobs > 1) console.log(`${shard ? `Shard ${shard.index}/${shard.count}: ` : ""}${pages.length} pages, ${jobs} browser${jobs > 1 ? "s" : ""}.`);
   let failed = 0;
@@ -386,8 +394,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then((code) => process.exit(code), (error) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  });
+  main().then((code) => process.exit(code), (error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
 }

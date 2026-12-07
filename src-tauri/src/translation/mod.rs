@@ -414,10 +414,7 @@ pub(crate) fn open_translator(app: &AppHandle) {
         return;
     }
     if OPENS_IN_ISLAND.load(Ordering::SeqCst) {
-        if let Some(window) = app.get_webview_window(crate::island::WINDOW_LABEL) {
-            let _ = window.show();
-            crate::island::focus::focus_island_for_shortcut(&window);
-        }
+        crate::island::reveal_for_shortcut(app);
         let _ = app.emit(TRANSLATION_ISLAND_SHORTCUT_EVENT, ());
     } else {
         let _ = toggle_translation_window(app.clone());

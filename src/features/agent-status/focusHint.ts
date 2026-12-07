@@ -8,6 +8,7 @@ const WINDOW_ONLY_PROVIDERS: ReadonlySet<SessionProvider> = new Set([
   "dsh",
   "trae",
   "traeCn",
+  "doubao",
 ]);
 
 function clip(value: string) {

@@ -163,6 +163,20 @@ pub(crate) fn set_enabled(source: &'static str, enabled: bool) {
 }
 
 #[cfg(windows)]
+pub(crate) fn request_poll() {
+    let hub = hub();
+    let any_enabled = hub
+        .dispatcher
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .any_enabled();
+    if any_enabled {
+        hub.dirty.store(true, Ordering::Release);
+        let _ = hub.worker.start();
+    }
+}
+
+#[cfg(windows)]
 pub(crate) fn is_source_running(source: &'static str) -> bool {
     let hub = hub();
     let enabled = hub

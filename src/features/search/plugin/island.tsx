@@ -18,7 +18,7 @@ function SearchPage({ mode, page }: SearchPageProps) {
     return () => setSearchShown(false);
   }, [visible]);
   if (!island) return null;
-  return <SearchPanel visible={visible} openedAt={island.openedAt} query={island.query} collapse={island.collapse} openPage={island.openPage} />;
+  return <SearchPanel visible={visible} openedAt={island.openedAt} query={island.query} collapse={island.collapse} openPage={island.openPage} openMarket={island.openMarket} />;
 }
 
 pageSlot.add({ ...islandPage, component: SearchPage }, OWNER);

@@ -102,6 +102,9 @@ test("every source this computer can read gets a line, in a fixed order, and cre
   assert.equal(shown[0].usage.fiveHour, null);
   assert.deepEqual(usageLines(usages, { ...view, hidden: ["fiveHour", "sevenDay"], agentsOff: [] }).map((line) => line.source), ["codex", "antigravity", "cursor", "workbuddy", "dsh"], "lines with only per-model windows stay");
   assert.deepEqual(usageLines(usages, { ...view, hidden: ["models"], agentsOff: [] }).map((line) => line.source), ["codex", "antigravity", "workbuddy", "dsh"], "a line left with no window drops out");
+  const sub2apiWallet = credit({ provider: "sub2api", wallets: [{ currency: "USD", total: "18.75", toppedUp: "18.75", granted: "0.00" }] });
+  const withSub2Api = availableLines({ ...EMPTY_USAGES, credits: { sub2api: sub2apiWallet } });
+  assert.deepEqual(withSub2Api, [{ source: "sub2api", credit: { kind: "balance", currency: "USD", total: "18.75" } }]);
 });
 
 const at = (hours, minutes) => new Date(2026, 10, 23, hours, minutes).getTime();

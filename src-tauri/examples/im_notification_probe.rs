@@ -7,6 +7,7 @@ mod messages_plugin {
     pub(crate) const FEISHU: &str = "feishu";
     pub(crate) const DINGTALK: &str = "dingtalk";
     pub(crate) const WECOM: &str = "wecom";
+    pub(crate) const LINE: &str = "line";
 }
 
 #[cfg(windows)]

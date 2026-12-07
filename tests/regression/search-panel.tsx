@@ -1,14 +1,18 @@
 import "../../src/styles/tokens.css";
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { searchV1, type SearchQueryItem } from "@fuyu/plugin-services";
+import { askV1, searchV1, type SearchQueryItem } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../src/i18n";
 import { windowServices } from "../../src/features/plugin-kernel/services";
 import { SearchPanel } from "../../src/features/search/SearchPanel";
-import { SEARCH_USAGE_KEY } from "../../src/features/search/storage";
+import { SEARCH_FALLBACKS_KEY } from "../../src/features/search/fallbackStorage";
+import type { MarketFocusTarget } from "../../src/features/search/marketTarget";
+import { SEARCH_PINS_KEY, SEARCH_USAGE_KEY } from "../../src/features/search/storage";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.removeItem(SEARCH_USAGE_KEY);
+localStorage.removeItem(SEARCH_PINS_KEY);
+localStorage.removeItem(SEARCH_FALLBACKS_KEY);
 const copied: string[] = [];
 Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
 
@@ -23,6 +27,7 @@ const SOURCES = [
   { ...source("files", "文件", "Files", 70, "f"), kind: "query" as const },
   { ...source("calc", "计算", "Calculator", 80), kind: "query" as const },
   { ...source("actions", "动作", "Actions", 50), kind: "both" as const },
+  source("market", "插件市场", "Plugin market", 75, "m"),
 ];
 const CATALOG = [
   { source: "launcher", id: "wechat", title: "微信", icon: "app-window", dedupe: "/apps/wechat" },
@@ -31,6 +36,16 @@ const CATALOG = [
   { source: "todos", id: "t1", title: "写周报", subtitle: "工作" },
   { source: "actions", id: "local/github01", title: "用 GitHub 搜", subtitle: "在 GitHub 上搜代码 · gh …", icon: "globe", keyword: "gh", dedupe: "action:local/github01" },
   { source: "actions", id: "local/shout002", title: "大写", subtitle: "喊 …", icon: "wand", keyword: "喊", dedupe: "action:local/shout002" },
+  { source: "market", id: "category:developer", title: "插件市场 · 开发", subtitle: "3 个插件", icon: "store", keywords: ["开发", "developer", "插件市场", "market"] },
+  { source: "market", id: "plugin:@fuyu/stock", title: "自选股", subtitle: "在岛上看自选股", icon: "store", keywords: ["股票", "stock", "插件市场"] },
+  { source: "launcher", id: "extra1", title: "备忘录 1", icon: "app-window" },
+  { source: "launcher", id: "extra2", title: "备忘录 2", icon: "app-window" },
+  { source: "launcher", id: "extra3", title: "备忘录 3", icon: "app-window" },
+  { source: "launcher", id: "extra4", title: "备忘录 4", icon: "app-window" },
+  { source: "launcher", id: "extra5", title: "备忘录 5", icon: "app-window" },
+  { source: "launcher", id: "extra6", title: "备忘录 6", icon: "app-window" },
+  { source: "launcher", id: "extra7", title: "备忘录 7", icon: "app-window" },
+  { source: "launcher", id: "extra8", title: "备忘录 8", icon: "app-window" },
 ];
 const queries: Array<{ text: string; source: string | null }> = [];
 const runs: string[] = [];
@@ -66,6 +81,14 @@ const provider = windowServices.provide(searchV1, {
 
 const collapsed: string[] = [];
 const opened: string[] = [];
+const asked: string[] = [];
+const marketTargets: MarketFocusTarget[] = [];
+windowServices.provide(askV1, {
+  open: async ({ text }) => {
+    asked.push(text ?? "");
+    return { opened: true as const };
+  },
+}, { owner: "ask" });
 let reopen: () => void = () => undefined;
 
 function Page({ frame }: { frame: string }) {
@@ -73,7 +96,14 @@ function Page({ frame }: { frame: string }) {
   if (frame === "dark") reopen = () => setOpenedAt((value) => value + 1);
   return (
     <div style={{ height: "100%" }}>
-      <SearchPanel visible openedAt={openedAt} query="" collapse={() => collapsed.push(frame)} openPage={(page) => opened.push(page)} />
+      <SearchPanel
+        visible
+        openedAt={openedAt}
+        query=""
+        collapse={() => collapsed.push(frame)}
+        openPage={(page) => opened.push(page)}
+        openMarket={(target) => marketTargets.push(target ?? {})}
+      />
     </div>
   );
 }
@@ -193,6 +223,130 @@ try {
   check(await until(() => status() === "没有找到「zzzzqq」"), "没有结果时写明");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空，不收起岛");
   check(!(await key("Escape")), "空框再按 Esc 交给岛收起");
+
+  const pinnedTitles = () => [...document.querySelectorAll<HTMLElement>("#dark .search-pinned__title")].map((item) => item.textContent);
+  const pinnedSlots = () => [...document.querySelectorAll<HTMLElement>("#dark .search-pinned__slot")].map((item) => item.textContent);
+
+  await type("wx");
+  await until(() => titles()[0] === "微信");
+  await act(async () => {
+    $(".search-panel__row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+  });
+  check(await until(() => document.querySelectorAll("#dark .search-menu__item").length === 2), "右键结果行弹出菜单");
+  await act(async () => {
+    [...document.querySelectorAll<HTMLButtonElement>("#dark .search-menu__item")].find((button) => button.textContent?.includes("固定"))?.click();
+  });
+  check(JSON.parse(localStorage.getItem(SEARCH_PINS_KEY) ?? "{}").items?.length === 1, "右键固定写入 fuyu-search-pins");
+
+  await type("vsc");
+  await until(() => titles()[0] === "Visual Studio Code");
+  await act(async () => {
+    $(".search-panel__pin")!.click();
+  });
+  check($(".search-panel__pin")?.getAttribute("aria-pressed") === "true", "行内按钮可固定第二项");
+
+  await type("");
+  check(await until(() => pinnedTitles().length === 2 && pinnedTitles()[0] === "微信" && pinnedTitles()[1] === "Visual Studio Code"), "空框下展示快捷固定栏，依次列出已固定项");
+  check(pinnedSlots().join(",") === "1,2", "固定栏标出 1~9 槽位编号");
+
+  await type("wx");
+  check(await until(() => pinnedTitles().length === 0), "输入关键词时隐藏快捷固定栏");
+  await type("");
+  check(await until(() => pinnedTitles().length === 2), "清空后快捷固定栏重新出现");
+
+  let leakedAltDigit = 0;
+  const leakSpy = () => { leakedAltDigit += 1; };
+  window.addEventListener("keydown", leakSpy);
+  const runsBeforeAlt1 = runs.length;
+  await act(async () => {
+    input().dispatchEvent(new KeyboardEvent("keydown", { key: "1", code: "Digit1", altKey: true, bubbles: true, cancelable: true }));
+  });
+  window.removeEventListener("keydown", leakSpy);
+  check(await until(() => runs.length === runsBeforeAlt1 + 1 && runs[runs.length - 1] === "launcher:wechat"), "Alt+1 直接执行第 1 个固定项");
+  check(leakedAltDigit === 0, "命中已固定槽位时拦截事件冒泡，不触发岛屿切页");
+
+  const shelfItems = [...document.querySelectorAll<HTMLLIElement>("#dark .search-pinned__item")];
+  await act(async () => {
+    const dt = new DataTransfer();
+    shelfItems[1].dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    shelfItems[0].dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    shelfItems[0].dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    shelfItems[1].dispatchEvent(new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+  check(await until(() => pinnedTitles()[0] === "Visual Studio Code" && pinnedTitles()[1] === "微信"), "拖拽重排更新固定栏顺序");
+  check(JSON.parse(localStorage.getItem(SEARCH_PINS_KEY) ?? "{}").items?.[0]?.id === "code", "拖拽后的顺序持久化到 fuyu-search-pins");
+
+  const runsBeforeAlt1AfterDrag = runs.length;
+  await act(async () => {
+    input().dispatchEvent(new KeyboardEvent("keydown", { key: "1", code: "Digit1", altKey: true, bubbles: true, cancelable: true }));
+  });
+  check(await until(() => runs.length === runsBeforeAlt1AfterDrag + 1 && runs[runs.length - 1] === "launcher:code"), "重排后 Alt+1 执行新的第 1 项");
+
+  await act(async () => {
+    document.querySelectorAll<HTMLLIElement>("#dark .search-pinned__item")[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+  });
+  await act(async () => {
+    [...document.querySelectorAll<HTMLButtonElement>("#dark .search-menu__item")].find((button) => button.textContent?.includes("右移"))?.click();
+  });
+  check(await until(() => pinnedTitles()[0] === "微信" && pinnedTitles()[1] === "Visual Studio Code"), "固定栏右键菜单支持右移重排");
+
+  for (let i = 1; i <= 7; i += 1) {
+    await type(`备忘录 ${i}`);
+    await until(() => titles()[0] === `备忘录 ${i}`);
+    await act(async () => { $(".search-panel__pin")!.click(); });
+  }
+  await type("备忘录 8");
+  await until(() => titles()[0] === "备忘录 8");
+  await act(async () => { $(".search-panel__pin")!.click(); });
+  check(await until(() => status() === "最多固定 9 项，请先取消一项"), "超过 9 项固定时给出上限提示");
+
+  await type("");
+  await until(() => pinnedTitles().length === 9);
+  while (document.querySelectorAll("#dark .search-pinned__unpin").length > 0) {
+    await act(async () => { document.querySelector<HTMLButtonElement>("#dark .search-pinned__unpin")!.click(); });
+    await pause(20);
+  }
+  check(await until(() => pinnedTitles().length === 0 && JSON.parse(localStorage.getItem(SEARCH_PINS_KEY) ?? "{}").items?.length === 0), "点击取消固定按钮清空固定栏并更新存储");
+
+  await type("m dev");
+  check(await until(() => $(".search-panel__scope")?.textContent === "只搜插件市场" && titles()[0] === "插件市场 · 开发"), "触发词 m 直达插件市场分类");
+  await key("Enter");
+  check(await until(() => marketTargets[marketTargets.length - 1]?.category === "developer"), "回车打开设置窗口插件市场对应分类");
+
+  await type("zixuangu");
+  check(await until(() => titles()[0] === "自选股"), "拼音搜到插件市场里的插件");
+  await key("Enter");
+  check(await until(() => marketTargets[marketTargets.length - 1]?.detail === "@fuyu/stock"), "回车直达插件市场详情");
+
+  await type("zzzzqq");
+  check(await until(() => titles().includes("交给岛上快问「zzzzqq」") && titles().includes("在插件市场搜「zzzzqq」")), "无结果时自动展示默认兜底搜索项");
+  await key("ArrowDown");
+  await key("Enter");
+  check(await until(() => asked[asked.length - 1] === "zzzzqq"), "兜底搜索支持键盘选定并交给岛上快问");
+
+  await type("zzzzqq");
+  await until(() => titles().includes("在插件市场搜「zzzzqq」"));
+  await key("ArrowDown");
+  await key("ArrowDown");
+  await key("Enter");
+  check(await until(() => marketTargets[marketTargets.length - 1]?.query === "zzzzqq"), "兜底搜索支持带搜索词直达插件市场");
+
+  await type("GitHub");
+  await until(() => titles()[0] === "用 GitHub 搜");
+  await act(async () => {
+    $(".search-fallback__action")!.click();
+  });
+  check(
+    JSON.parse(localStorage.getItem(SEARCH_FALLBACKS_KEY) ?? "{}").items?.some((item: { id?: string }) => item.id === "local/github01"),
+    "结果行一键加入兜底搜索并持久化到 fuyu-search-fallbacks",
+  );
+  await type("zzzzqq");
+  check(await until(() => titles().includes("用 GitHub 搜")), "自定义加入的动作出现在兜底搜索列表里");
+  await act(async () => {
+    const rows = [...document.querySelectorAll<HTMLLIElement>("#dark .search-fallback__row")];
+    rows.find((row) => row.textContent?.includes("用 GitHub 搜"))?.querySelector<HTMLButtonElement>(".search-fallback__action")?.click();
+  });
+  check(await until(() => !titles().includes("用 GitHub 搜")), "兜底行按钮可移出自定义兜底项");
 
   await type("wx");
   await until(() => titles()[0] === "微信");

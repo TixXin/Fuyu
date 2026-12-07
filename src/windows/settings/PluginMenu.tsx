@@ -24,8 +24,11 @@ export function PluginMenu({ label, items, outlined = false }: { label: string; 
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", close);
-    requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)")?.focus());
-    return () => document.removeEventListener("pointerdown", close);
+    const frame = requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)")?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", close);
+    };
   }, [open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

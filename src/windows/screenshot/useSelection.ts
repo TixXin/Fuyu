@@ -74,7 +74,9 @@ export function useSelection(session: ScreenshotSession | null, bounds: Size | n
         setFromTarget(false);
         setRawSelection(null);
       }
-    }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch((error: unknown) => console.error("Failed to listen for screenshot selection", error));
     return () => {
       cancelled = true;
       stop?.();

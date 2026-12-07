@@ -29,6 +29,11 @@
   box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.14);
 }
 
+.number-control__field:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 .number-control__field input {
   width: 100%;
   height: 100%;

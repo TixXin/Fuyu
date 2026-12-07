@@ -153,7 +153,7 @@ export const zhCN: IslandText = {
   screenshot: "截图",
   editor: "岛屿编辑",
   todoList: "任务清单",
-  music: "Music",
+  music: "音乐",
   clipboardHistory: "剪贴板历史",
   shelf: "文件中转",
   screenshots: "截图历史",

@@ -83,10 +83,14 @@
   white-space: nowrap;
 }
 
-.row-menu__item:hover:not(:disabled),
+.row-menu__item:hover:not(:disabled) {
+  background: rgba(var(--row-ink), 0.08);
+}
+
 .row-menu__item:focus-visible {
   background: rgba(var(--row-ink), 0.08);
-  outline: none;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 
 .row-menu__item:disabled {

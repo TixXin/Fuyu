@@ -19,34 +19,26 @@ before(async () => {
   built = await bundleHost({ outDir });
 });
 
-function stopChild(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, 5000);
-    child.once("exit", () => (clearTimeout(timer), resolve()));
+function stopChild({ child, closed }) {
+  if (child.exitCode === null && child.signalCode === null) {
     try {
       child.kill();
-    } catch {
-      clearTimeout(timer);
-      resolve();
-    }
-  });
+    } catch {}
+  }
+  return closed;
 }
 
 after(async () => {
   await Promise.all(children.map(stopChild));
-  for (const folder of folders) {
-    try {
-      rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {}
-  }
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
 function launch(entries, files = {}) {
   const space = workspace({ ...PLUGINS, "plugins.yml": typeof entries === "string" ? entries : config(entries), ...files });
   folders.push(space.dir);
   const child = spawn(process.execPath, ["--disallow-code-generation-from-strings", built.main, "--dir", space.dir], { stdio: ["pipe", "pipe", "pipe"] });
-  children.push(child);
+  const closed = new Promise((resolve) => child.once("close", (code) => resolve(code)));
+  children.push({ child, closed });
   let stderr = "";
   child.stderr.on("data", (chunk) => (stderr += chunk));
   const messages = [];
@@ -67,8 +59,7 @@ function launch(entries, files = {}) {
       waiters.push({ match, resolve: (message) => (clearTimeout(timer), resolve(message)) });
     });
   const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
-  return { child, next, send, exited };
+  return { child, next, send, exited: closed };
 }
 
 test("the host bundles into one folder of ES modules with the createRequire banner", () => {

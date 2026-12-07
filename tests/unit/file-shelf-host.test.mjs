@@ -68,17 +68,22 @@ const SHOT = { id: "a-1", path: "/Users/me/Pictures/shot.png", name: "shot.png",
 test("the file-shelf plugin provides file-shelf/v1 and adds paths through Rust", async () => {
   const { host, rust, shelf } = await open({
     "fileShelf.add": ({ paths }) => ({ items: paths.map((path, index) => ({ ...SHOT, id: `n-${index}`, path })) }),
+    "fileShelf.drag": ({ paths }) => ({ dropped: paths.length > 0 }),
     "fileShelf.list": () => ({ items: [SHOT] }),
   });
   assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "running");
   assert.deepEqual(await shelf.add({ paths: [SHOT.path] }), { items: [{ ...SHOT, id: "n-0" }] });
   assert.deepEqual(rust.asked("fileShelf.add"), [{ paths: [SHOT.path] }]);
+  assert.deepEqual(await shelf.drag({ paths: [SHOT.path] }), { dropped: true });
+  assert.deepEqual(rust.asked("fileShelf.drag"), [{ paths: [SHOT.path] }]);
   assert.deepEqual(await shelf.list(), { items: [SHOT] });
   assert.deepEqual(rust.asked("fileShelf.list"), [null]);
   await assert.rejects(shelf.add({ paths: [] }), { code: "bad-params" });
+  await assert.rejects(shelf.drag({ paths: [] }), { code: "bad-params" });
   await assert.rejects(shelf.add({ paths: ["/a"], move: true }), { code: "bad-params" });
   await assert.rejects(shelf.add({ paths: Array.from({ length: MAX_PATHS + 1 }, (_, n) => `/f${n}`) }), { code: "bad-params" });
   assert.equal(rust.asked("fileShelf.add").length, 1);
+  assert.equal(rust.asked("fileShelf.drag").length, 1);
 });
 
 test("a Rust failure keeps its reason, and a stopped file shelf is not-ready", async () => {

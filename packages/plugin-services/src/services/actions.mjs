@@ -13,6 +13,10 @@ export const actionsV1 = defineService("actions/v1", {
     secrets: true,
     setSecret: true,
     removeSecret: true,
+    listSchedules: true,
+    saveSchedule: true,
+    removeSchedule: true,
+    runSchedule: { timeoutMs: 75_000 },
   },
   events: { changed: true, run: true },
 });

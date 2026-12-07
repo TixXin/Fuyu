@@ -84,6 +84,10 @@ const provider = windowServices.provide(actionsV1, {
   secrets: () => ({ names: [], missing: [] }),
   setSecret: () => ({ names: [], missing: [] }),
   removeSecret: () => ({ names: [], missing: [] }),
+  listSchedules: () => ({ schedules: [] }),
+  saveSchedule: ({ schedule }) => ({ id: schedule.id ?? "sch_mock", actionId: schedule.actionId, enabled: schedule.enabled ?? true, trigger: schedule.trigger, catchUpMissed: schedule.catchUpMissed ?? false, notifyOnFailure: schedule.notifyOnFailure ?? true, createdAt: 0, updatedAt: 0, lastRun: null, nextRuns: [], actionAvailable: true }),
+  removeSchedule: () => ({ removed: false }),
+  runSchedule: ({ id }) => ({ runId: "r", actionId: id, state: "done" as const, output: null, shown: [], ai: null, error: null }),
 });
 
 const messages: string[] = [];

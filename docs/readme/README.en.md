@@ -157,7 +157,7 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/idle-us
 ## Getting started
 
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: get the `_x64-setup.exe`. The installers are not code-signed; if SmartScreen warns, choose "More info → Run anyway".
+   - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
    - **macOS**: in the [release list](https://github.com/TixXin/fuyu/releases), get the `_aarch64.dmg` from the newest release that has one (a pre-release above the latest stable one, if the stable one has none) and drag Fuyu into Applications. The first time, open System Settings > Privacy & Security and click "Open Anyway"; see the [Mac install guide](https://fuyu.ing/#mac-install) for every step.
 2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac the welcome guide walks you through the system permissions Fuyu needs.
@@ -234,7 +234,7 @@ Every star keeps Fuyu moving.
 
 ## License
 
-[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, and the [font notices](../../src/assets/fonts/README.md) for bundled fonts.
+[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, the [font notices](../../src/assets/fonts/README.md) for bundled fonts, and the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for Windows code signing and network/privacy disclosures.
 
 > [!NOTE]
 > This project is maintained together by [TixXin](https://github.com/TixXin) and [ShengLin1001](https://github.com/ShengLin1001); it was renamed from fly-island to Fuyu in November 2026. The original author, [flyl1u](https://github.com/flyl1u/fly-island), prefers a lean, minimal island. To give the island more to do, and to let more people put their own DIY features on it, this project went its own way as a jointly maintained one and grew a plugin market. Pull requests are welcome (see [Contributing](../../CONTRIBUTING.md)), and so are your own components in the [plugin market](https://github.com/TixXin/fuyu-plugins), or plugins you install locally (see the [plugin docs](../plugins/README.md)).

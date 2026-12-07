@@ -1,7 +1,9 @@
 import { readJson, writeJson } from "../../lib/storage.ts";
 import type { UsageMap } from "./match.ts";
+import { normalizeSearchPins, type PinnedSearchItem } from "./pins.ts";
 
 export const SEARCH_USAGE_KEY = "fuyu-search-usage";
+export const SEARCH_PINS_KEY = "fuyu-search-pins";
 const VERSION = 1;
 const MAX_ITEMS = 300;
 
@@ -26,4 +28,12 @@ export function loadSearchUsage(): UsageMap {
 
 export function saveSearchUsage(items: UsageMap): void {
   writeJson(SEARCH_USAGE_KEY, { version: VERSION, items });
+}
+
+export function loadSearchPins(): PinnedSearchItem[] {
+  return normalizeSearchPins(readJson(SEARCH_PINS_KEY));
+}
+
+export function saveSearchPins(items: readonly PinnedSearchItem[]): void {
+  writeJson(SEARCH_PINS_KEY, { version: VERSION, items });
 }

@@ -1,0 +1,84 @@
+import { act } from "react";
+import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../src/features/desktop-widgets/types";
+import type { SettingsCategory } from "../../src/windows/settings/categories";
+import { until } from "./pollUntil";
+import { desktopWidgetsCalls } from "./settingsMocks";
+
+function desktopGroup() {
+  return [...document.querySelectorAll<HTMLElement>(".settings-group")].find(
+    (group) => group.querySelector(".settings-group__title")?.textContent === "桌面组件",
+  );
+}
+
+function rowInGroup(title: string) {
+  return [...(desktopGroup()?.querySelectorAll<HTMLElement>(".settings-row") ?? [])].find(
+    (row) => row.querySelector(".settings-row__title")?.textContent === title,
+  );
+}
+
+function storedDesktopWidgets(): DesktopWidgetsSettings {
+  return JSON.parse(localStorage.getItem(DESKTOP_WIDGETS_STORAGE_KEY) ?? "{}") as DesktopWidgetsSettings;
+}
+
+export async function checkDesktopWidgetsSettings(
+  check: (condition: unknown, message: string) => void,
+  openPage: (category: SettingsCategory) => Promise<void>,
+) {
+  await openPage("appearance");
+  await until(() => Boolean(desktopGroup()));
+  const enableToggle = rowInGroup("在桌面上显示组件")?.querySelector<HTMLInputElement>("input[type='checkbox']");
+  check(
+    Boolean(enableToggle) && enableToggle!.checked === false && !rowInGroup("卡片不透明度"),
+    "Desktop widgets starts off by default in Appearance and hides detail rows until enabled",
+  );
+
+  desktopWidgetsCalls.length = 0;
+  try {
+    await act(async () => { enableToggle!.click(); });
+    await until(() => Boolean(rowInGroup("卡片不透明度") && rowInGroup("锁定桌面位置")));
+    check(
+      storedDesktopWidgets().enabled === true
+        && desktopWidgetsCalls.some((call) => call.enabled === true)
+        && Boolean(rowInGroup("今天的待办") && rowInGroup("天气") && rowInGroup("系统监控")),
+      "Enabling desktop widgets persists state, invokes set_desktop_widgets_enabled, and shows starter widget toggles",
+    );
+
+    const monitorTrigger = rowInGroup("显示屏幕")?.querySelector<HTMLButtonElement>(".select-control__trigger");
+    if (monitorTrigger) {
+      await act(async () => { monitorTrigger.click(); });
+      const secondary = [...document.querySelectorAll<HTMLButtonElement>(".select-control__option")].find((btn) =>
+        btn.textContent?.includes("DISPLAY2"),
+      );
+      check(Boolean(secondary), "Target display picker lists secondary monitors");
+      await act(async () => { secondary!.click(); });
+      check(
+        storedDesktopWidgets().monitorKey === "1920,0:2560x1440"
+          && desktopWidgetsCalls.some((call) => call.enabled && call.monitorKey === "1920,0:2560x1440"),
+        "Switching target display saves monitorKey and notifies native desktop widgets",
+      );
+    }
+
+    const weatherToggle = rowInGroup("天气")?.querySelector<HTMLInputElement>("input[type='checkbox']");
+    await act(async () => { weatherToggle!.click(); });
+    check(
+      storedDesktopWidgets().widgets.some((item) => item.id === "weather"),
+      "Toggling a starter widget adds it to fuyu-desktop-widgets",
+    );
+
+    const lockToggle = rowInGroup("锁定桌面位置")?.querySelector<HTMLInputElement>("input[type='checkbox']");
+    await act(async () => { lockToggle!.click(); });
+    check(storedDesktopWidgets().locked === true, "Toggling position lock saves locked=true");
+
+    const rows = [...(desktopGroup()?.querySelectorAll<HTMLElement>(".settings-row") ?? [])];
+    check(
+      rows.length >= 9 && rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      "Desktop widgets settings rows fit cleanly without horizontal overflow",
+    );
+  } finally {
+    const toggle = rowInGroup("在桌面上显示组件")?.querySelector<HTMLInputElement>("input[type='checkbox']");
+    if (toggle?.checked) {
+      await act(async () => { toggle.click(); });
+    }
+    localStorage.removeItem(DESKTOP_WIDGETS_STORAGE_KEY);
+  }
+}

@@ -61,10 +61,13 @@
 | `calculator` | `#d4569b` | `calculator` |
 | `countdown` | `#6f7dfa` | `calendar-clock` |
 | `ecdict` | `#3b94f5` | `book-a` |
+| `external-storage` | `#2e9eb8` | `hard-drive` |
 | `github-issues` | `#9575f5` | `circle-dot` |
+| `health-reminders` | `#34d399` | `heart-pulse` |
 | `image-host` | `#9cb52a` | `image-up` |
 | `launcher` | `#e0a020` | `rocket` |
 | `now-playing` | `#f0559a` | `music-2` |
+| `off-work-countdown` | `#e07040` | `sunset` |
 | `pomodoro` | `#f25a4c` | 自己画的番茄钟（lucide 没有） |
 | `stock` | `#e04f5f` | `chart-candlestick` |
 | `system-monitor` | `#1fb877` | `activity` |

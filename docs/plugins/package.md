@@ -80,6 +80,7 @@
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
 | `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，可以写 `"island"`、`"tray"` 或两个都写：`island` 列在岛折叠条的右键菜单里，排在「整理」上面；`tray` 列在托盘卡片里（入口型、状态型在开关下面单独一组「插件命令」，精简型排在最上面，卡片打不开时弹的系统菜单也列在最上面），最多 8 条，长名字收成省略号。点了就执行。设置里隐藏了托盘图标时卡片打不开，命令只剩岛的右键菜单和快捷键。写别的报错，旧版浮屿忽略这个字段 |
 | `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
+| `permissions` | 否 | 极少数需要显式门禁的高风险能力，目前有 `"approvals:read"`（读取 Agent 待审列表与订阅审批事件）和 `"approvals:decide"`（代为裁决 Agent 审批，必须同时声明 `"approvals:read"`）。`"approvals:decide"` 安装后默认关闭，需用户在插件详情显式授权（分「只允许拒绝」和「允许和拒绝」两档，默认只允许拒绝）并可随时撤销 |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。2026-12-04 起没有实验接口了：`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
 | `nodeApis` | 自动 | 宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……），构建时扫出来写入。市场和插件页的详情据此在「它会做什么」里写「会读写文件」「会运行程序」这类话（只是照清单列出，浮屿不按它限制插件）。作者不能自己填：源码的清单里写了会给告警，构建时被覆盖 |
@@ -109,7 +110,7 @@
 
 ### 声明要和代码对得上
 
-`inject`、`provides`、`replaces`、`slots`、`commands`、`network`、`nodeApis` 在三处核对：
+`inject`、`provides`、`replaces`、`slots`、`commands`、`network`、`permissions`、`nodeApis` 在三处核对：
 
 1. `fuyu-plugin build` 打包时对照代码。
 2. 市场审核时（见[审核看什么](review.md)）。
@@ -121,7 +122,7 @@
 |---|---|
 | 发布者、作者的签名公钥 | 市场的提交文件：要由市场核实，不能由包自己说了算 |
 | 作者签名、哪个版本被审过、下载地址和哈希 | 市场索引，由市场 CI 生成 |
-| 权限 | 没有：插件和浮屿同权 |
+| 通用权限表 | 不设通用权限表：插件原则上和浮屿同权，仅极少数高风险动作（如 `approvals/v1` 裁决）通过 `fuyu.permissions` 显式门禁并由用户在插件详情单独授权 |
 | 按系统带的可执行程序 | 暂不支持 |
 
 ## `.fuyu` 安装包

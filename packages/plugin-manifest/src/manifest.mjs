@@ -9,6 +9,7 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const COMMAND_MENUS = ["island", "tray"];
+export const PERMISSIONS = ["approvals:read", "approvals:decide"];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -22,7 +23,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
-  "requires", "provides", "replaces", "slots", "commands", "network", "config", "experimental", "nodeApis", "builtWith", "activation",
+  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "experimental", "nodeApis", "builtWith", "activation",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -184,6 +185,10 @@ function checkApp(app, check, options) {
   if (!options.builtin) checkProvides(app, options.name, `${p}provides`, check);
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
   strings(app.network, `${p}network`, (item) => typeof item === "string" && HOSTNAME.test(item), "a lowercase host name such as api.example.com");
+  strings(app.permissions, `${p}permissions`, (item) => PERMISSIONS.includes(item), `one of ${PERMISSIONS.join(", ")}`);
+  if (Array.isArray(app.permissions) && app.permissions.includes("approvals:decide") && !app.permissions.includes("approvals:read")) {
+    error(`${p}permissions`, "permission-requires", `${p}permissions: "approvals:decide" also requires "approvals:read"`);
+  }
   checkCommands(app.commands, `${p}commands`, check);
   checkActivation(app, `${p}activation`, check);
   file(app.config, `${p}config`, false, [".json"]);

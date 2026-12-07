@@ -52,10 +52,31 @@ function createMockCordisContext() {
     get approvalOptions() {
       return approvalOptions;
     },
-    dispose() {
-      for (const fn of disposers.splice(0)) fn();
+    async dispose() {
+      await Promise.all(disposers.splice(0).map((fn) => fn()));
     },
   };
+}
+
+async function eventually(read, predicate, what) {
+  const deadline = Date.now() + 2000;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      const value = await read();
+      if (predicate(value)) return value;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw lastError ?? new Error(`timed out waiting for ${what}`);
+}
+
+async function closeServer(server) {
+  if (!server.listening) return;
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
 }
 
 async function loadGeneratedPlugin(fuyuDir) {
@@ -91,18 +112,21 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = server.address().port;
   await writeFile(join(fuyuDir, "agent-approval.json"), JSON.stringify({ port, token: "secret-token" }), "utf8");
+  const harness = createMockCordisContext();
 
   try {
     const plugin = await loadGeneratedPlugin(fuyuDir);
-    const harness = createMockCordisContext();
     plugin.apply(harness.ctx);
     assert.equal(harness.approvalOptions?.prepend, true);
     assert.equal(typeof harness.approvalHandler, "function");
 
     const session = { id: "session-123", header: { id: "session-123", cwd: "/work/demo" } };
     harness.emit("session/event", session, { type: "turn/start" });
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    await stat(join(fuyuDir, "agent-dsh-running.flag"));
+    await eventually(
+      () => stat(join(fuyuDir, "agent-dsh-running.flag")),
+      () => true,
+      "running flag",
+    );
 
     harness.emit("session/event", session, {
       type: "tool/call",
@@ -190,13 +214,15 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
     assert.equal(delegated, 1);
 
     harness.emit("session/event", session, { type: "turn/end", data: { reason: { kind: "error" } } });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    const statusJson = JSON.parse(await readFile(join(fuyuDir, "agent-status.json"), "utf8"));
+    const statusJson = await eventually(
+      async () => JSON.parse(await readFile(join(fuyuDir, "agent-status.json"), "utf8")),
+      (value) => value?.dsh?.phase === "failed",
+      "failed status in agent-status.json",
+    );
     assert.equal(statusJson.dsh.phase, "failed");
-
-    harness.dispose();
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await harness.dispose();
+    await closeServer(server);
     await rm(fuyuDir, { recursive: true, force: true });
   }
 });
@@ -225,7 +251,7 @@ test("external JS plugins stay silent and never recreate a deleted FUYU_DIR", as
       async () => "delegated-ok",
     );
     assert.equal(dshApproval, "delegated-ok");
-    dshHarness.dispose();
+    await dshHarness.dispose();
 
     const opencodeModule = await loadTemplateWithDir(OPENCODE_TEMPLATE_PATH, scratchDir, missingFuyuDir);
     const opencodeHooks = await opencodeModule.default.server({ client: {}, directory: "/work" });
@@ -253,7 +279,6 @@ test("external JS plugins stay silent and never recreate a deleted FUYU_DIR", as
     await piHandlers.get("agent_end")?.({}, piCtx);
     await piHandlers.get("session_shutdown")?.({ reason: "quit" }, piCtx);
 
-    await new Promise((resolve) => setTimeout(resolve, 40));
     await assert.rejects(() => stat(missingFuyuDir), { code: "ENOENT" });
   } finally {
     await rm(scratchDir, { recursive: true, force: true });
@@ -279,10 +304,10 @@ test("fuyu-dsh-plugin skips a refusing or dead release endpoint and asks the dev
   const lane = await listen("lane", 200, JSON.stringify({ outcome: "allowed-once" }));
   await writeFile(join(fuyuDir, "agent-approval.json"), JSON.stringify({ port: release.address().port, token: "release" }), "utf8");
   await writeFile(join(fuyuDir, "agent-approval.lane-1.json"), JSON.stringify({ port: lane.address().port, token: "lane", pid: 1 }), "utf8");
+  const harness = createMockCordisContext();
 
   try {
     const plugin = await loadGeneratedPlugin(fuyuDir);
-    const harness = createMockCordisContext();
     plugin.apply(harness.ctx);
     const session = { id: "session-lane", header: { id: "session-lane", cwd: "/work" } };
     const ask = () => harness.approvalHandler({ agent: { session }, toolName: "shell", reason: "ls" }, async () => "handed-back");
@@ -290,16 +315,34 @@ test("fuyu-dsh-plugin skips a refusing or dead release endpoint and asks the dev
     assert.equal(await ask(), "allowed-once", "a 401 from the release is not its rejection");
     assert.deepEqual(hits, { release: 1, lane: 1 });
 
-    await new Promise((resolve) => release.close(resolve));
+    await closeServer(release);
     assert.equal(await ask(), "allowed-once", "with the release closed the lane answers");
     assert.equal(hits.lane, 2);
 
-    await new Promise((resolve) => lane.close(resolve));
+    await closeServer(lane);
     assert.equal(await ask(), "handed-back", "with no island the agent keeps its own prompt");
-    harness.dispose();
   } finally {
-    release.close();
-    lane.close();
+    await harness.dispose();
+    await closeServer(release);
+    await closeServer(lane);
     await rm(fuyuDir, { recursive: true, force: true });
+  }
+});
+
+test("fuyu-dsh-plugin dispose drains queued status writes before the temp directory is removed", async () => {
+  for (let i = 0; i < 15; i += 1) {
+    const fuyuDir = await mkdtemp(join(tmpdir(), "fuyu-dsh-plugin-drain-"));
+    const harness = createMockCordisContext();
+    try {
+      const plugin = await loadGeneratedPlugin(fuyuDir);
+      plugin.apply(harness.ctx);
+      const session = { id: `drain-${i}`, header: { id: `drain-${i}`, cwd: "/work/demo" } };
+      harness.emit("session/event", session, { type: "turn/start" });
+      harness.emit("session/event", session, { type: "tool/call", data: { callId: `c-${i}`, name: "shell", arguments: "{}" } });
+      harness.emit("session/event", session, { type: "turn/end", data: { reason: "completed" } });
+    } finally {
+      await harness.dispose();
+      await rm(fuyuDir, { recursive: true, force: true });
+    }
   }
 });

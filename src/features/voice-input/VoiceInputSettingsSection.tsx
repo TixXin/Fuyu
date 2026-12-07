@@ -51,7 +51,7 @@ export function VoiceInputSettingsSection({ settings, onSettingsChange, takenBy 
   return (
     <>
       <SettingsGroup title={t.title} footer={<SettingsFootnote text={`${t.shortcutHint} ${t.languages}`} />}>
-        <VoiceShortcutRow shortcut={settings.shortcut} takenBy={takenBy} onChange={(shortcut) => onSettingsChange({ ...settings, shortcut })} />
+        <VoiceShortcutRow shortcut={settings.shortcut} active={settings.enabled} takenBy={takenBy} onChange={(shortcut) => onSettingsChange({ ...settings, shortcut })} />
       </SettingsGroup>
       <SettingsGroup title={t.modelTitle} footer={<SettingsFootnote text={t.privacy} />}>
         <ModelRow />

@@ -17,6 +17,7 @@ const en = {
   noStocks: "No stocks on your watchlist yet.",
   noStocksHint: "Add them in Settings → Plugins → Stocks.",
   goSettings: "Add in settings",
+  setupHint: "Add stocks to watch",
   status: {
     idle: "",
     live: "Trading",
@@ -102,6 +103,7 @@ const zhCN: typeof en = {
   noStocks: "还没有自选股。",
   noStocksHint: "在「设置 → 插件 → 自选股」里添加。",
   goSettings: "去设置里添加",
+  setupHint: "添加自选股",
   status: {
     idle: "",
     live: "交易中",

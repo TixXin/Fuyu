@@ -15,17 +15,11 @@ const EXAMPLE = fileURLToPath(new URL("../examples/hello", import.meta.url));
 const children = [];
 const dirs = [];
 after(async () => {
-  for (const child of children) {
-    if (child.exitCode === null) {
-      child.kill();
-      await new Promise((resolve) => child.once("exit", resolve));
-    }
+  for (const { child } of children) {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
   }
-  for (const dir of dirs) {
-    try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
-    } catch {}
-  }
+  await Promise.all(children.map(({ closed }) => closed));
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
 async function hostWithExample() {
@@ -34,7 +28,8 @@ async function hostWithExample() {
   cpSync(EXAMPLE, join(dir, "hello"), { recursive: true });
   writeFileSync(join(dir, "plugins.yml"), "- id: hello\n  name: ./hello/host.mjs\n");
   const child = spawn(process.execPath, ["--disallow-code-generation-from-strings", MAIN, "--dir", dir], { stdio: ["pipe", "pipe", "inherit"] });
-  children.push(child);
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  children.push({ child, closed });
   return new Promise((resolve) => {
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = JSON.parse(line);

@@ -30,7 +30,7 @@ export type PreviewShow = "card" | "title" | "none";
 
 export type PreviewStay = "handled" | "looked" | number;
 
-export type PreviewSwitch = "agentAlertWaiting" | "agentAlertCompleted" | "agentAlertFailed";
+export type PreviewSwitch = "agentAlertApproval" | "agentAlertQuestion" | "agentAlertCompleted" | "agentAlertFailed";
 
 type AlertValues = Pick<
   IslandSettings,
@@ -38,7 +38,8 @@ type AlertValues = Pick<
 >;
 
 export function previewSwitch(event: PreviewEvent): PreviewSwitch | null {
-  if (event === "approval" || event === "question" || event === "yourTurn") return "agentAlertWaiting";
+  if (event === "approval") return "agentAlertApproval";
+  if (event === "question" || event === "yourTurn") return "agentAlertQuestion";
   if (event === "done") return "agentAlertCompleted";
   if (event === "failed") return "agentAlertFailed";
   return null;
@@ -75,6 +76,8 @@ const FOCUS: Partial<Record<keyof IslandSettings, readonly PreviewEvent[]>> = {
   agentNoticeFailedSeconds: ["failed", "stack"],
   agentAlertSeconds: ["done", "started"],
   agentAlertStarted: ["started"],
+  agentAlertApproval: ["approval"],
+  agentAlertQuestion: ["question", "yourTurn"],
   agentAlertWaiting: ["approval", "question", "yourTurn"],
   agentAlertCompleted: ["done"],
   agentAlertFailed: ["failed"],

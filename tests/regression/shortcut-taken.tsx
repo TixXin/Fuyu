@@ -9,7 +9,10 @@ import { ClipboardShortcutRows } from "../../src/features/clipboard/ClipboardSho
 import { DEFAULT_CLIPBOARD_HISTORY } from "../../src/features/clipboard/settings";
 import { TranslationShortcutRows } from "../../src/features/translation/TranslationShortcutRows";
 import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../src/lib/ai-services/storage";
+import { APPROVAL_HOTKEYS } from "../../src/features/agent-status/approvals/api";
+import { findShortcutConflicts, findShortcutOwner, type ShortcutOwner } from "../../src/lib/shortcut/conflicts";
 import { shortcutLabel } from "../../src/lib/shortcut/shortcut";
+import { ShortcutConflictsBanner } from "../../src/windows/settings/ShortcutConflictsBanner";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -34,6 +37,29 @@ mockIPC((command, args) => {
   }
 }, { shouldMockEvents: true });
 mockWindows("settings");
+
+function DuplicateConflictHarness() {
+  const [translation, setTranslation] = useState({ ...TRANSLATION_DEFAULTS, selectionShortcut: "Ctrl+Alt+E" });
+  const approvalOwners: ShortcutOwner[] = APPROVAL_HOTKEYS.map(({ action, shortcut }) => ({
+    id: `approval:${action}`,
+    label: `AI Agent 审批卡片 · ${action === "allow" ? "允许" : action === "deny" ? "拒绝" : "到终端"}`,
+    shortcut,
+    home: "agentApprovals",
+  }));
+  const owners: ShortcutOwner[] = [
+    { id: "window", label: "打开快捷翻译", shortcut: translation.shortcut, home: "translation" },
+    { id: "selection", label: "翻译选中文字", shortcut: translation.selectionShortcut, home: "translation" },
+    ...approvalOwners,
+  ];
+  const takenBy = (shortcut: string, selfId: string) => findShortcutOwner(shortcut, owners, selfId);
+  const conflicts = findShortcutConflicts(owners);
+  return (
+    <div style={{ width: 340, padding: 16, display: "grid", gap: 16 }}>
+      <ShortcutConflictsBanner conflicts={conflicts} onOpenPage={() => {}} />
+      <TranslationShortcutRows settings={translation} onSettingsChange={setTranslation} takenBy={takenBy} />
+    </div>
+  );
+}
 
 function Rows() {
   const [translation, setTranslation] = useState(TRANSLATION_DEFAULTS);
@@ -80,6 +106,20 @@ try {
   check(problems.every((line) => line.scrollWidth <= line.clientWidth + 1), "The message and its button wrap inside a narrow settings column");
   await act(async () => { restartButtons()[0].click(); });
   check(trayActions.some((sent) => (sent as { action?: string }).action === "restart"), "Restart Fuyu restarts the app the same way the tray menu does");
+
+  await act(async () => { root?.unmount(); });
+  localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
+  root = createRoot(host);
+  await act(async () => { root!.render(<StrictMode><I18nProvider><DuplicateConflictHarness /></I18nProvider></StrictMode>); });
+  for (let tries = 0; tries < 100 && errors().length < 2; tries += 1) await wait(20);
+  check(
+    errors().some((line) => line.includes("翻译选中文字") && line.includes("AI Agent 审批卡片 · 到终端")),
+    "ShortcutConflictsBanner lists an existing conflict between a saved user shortcut and an approval hotkey",
+  );
+  check(
+    errors().some((line) => line.includes(shortcutLabel("Ctrl+Alt+E")) && line.includes("AI Agent 审批卡片 · 到终端")),
+    "TranslationShortcutRows flags an already-saved shortcut that duplicates an approval hotkey",
+  );
 
   await show("en", "release", () => restartButtons().length === 2);
   check(errors().every((text) => text.includes("installed Fuyu is also running") && !text.includes("HotKey")), "In English the development build names the installed Fuyu as the one holding the keys");

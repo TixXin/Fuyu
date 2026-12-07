@@ -155,7 +155,7 @@
 ## 上手
 
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
-   - **Windows**：下载 `_x64-setup.exe`。安装包没有代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」。
+   - **Windows**：下载 `_x64-setup.exe`。当前安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
    - **macOS**：在 [Releases 列表](https://github.com/TixXin/fuyu/releases)里找最新一个带 `_aarch64.dmg` 的版本下载（最新正式版里没有时，在它上面的测试版里），把 Fuyu 拖进「应用程序」。第一次打开要在「系统设置 → 隐私与安全性」里点「仍要打开」，一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
 2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上新手引导会带你打开要用到的系统权限。
@@ -232,7 +232,7 @@ pnpm tauri build    # 打包安装程序
 
 ## 开源协议
 
-[AGPL-3.0](LICENSE)。插件作者可以自己选协议。第三方依赖和内置资源遵循各自的许可证：来源和声明见[第三方声明](docs/THIRD_PARTY_NOTICES.md)，内置字体见[字体说明](src/assets/fonts/README.md)。
+[AGPL-3.0](LICENSE)。插件作者可以自己选协议。第三方依赖和内置资源遵循各自的许可证：来源和声明见[第三方声明](docs/THIRD_PARTY_NOTICES.md)，内置字体见[字体说明](src/assets/fonts/README.md)，Windows 代码签名与联网隐私披露见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 > [!NOTE]
 > 本项目由 [TixXin](https://github.com/TixXin) 和 [ShengLin1001](https://github.com/ShengLin1001) 共同维护，2026 年 11 月由 fly-island 改名为浮屿。原作者 [flyl1u](https://github.com/flyl1u/fly-island) 偏向于精简的灵动岛界面；为了进一步丰富灵动岛的功能，让更多用户把自己 DIY 的功能放上岛，本项目另起一支，由大家共同维护，并发展出了插件市场模式。欢迎大家提 PR 贡献代码（见[参与贡献](CONTRIBUTING.md)），把自己的组件上传到[插件市场](https://github.com/TixXin/fuyu-plugins)，或者在本地安装自己的插件（见[插件文档](docs/plugins/README.md)）。

@@ -51,8 +51,8 @@ pub(super) fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 
-fn home(home_dir: &Path) -> PathBuf {
-    home_dir.join(HOME_DIR)
+pub(super) fn home(home_dir: &Path) -> PathBuf {
+    super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(HOME_DIR))
 }
 
 fn entries(env: &HookEnv) -> Vec<(&'static str, Value)> {

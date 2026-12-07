@@ -5,6 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../src/features/messages/im-s
 import type { MailSnapshot } from "../../src/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../src/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
+import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
 import { updateRuntimeMock } from "./updateRuntimeMock";
 
@@ -69,6 +70,7 @@ const replyMarker = () => ({
   remotes: [],
 });
 export const replyMarkerCalls: boolean[] = [];
+export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
 export const openedUrls: string[] = [];
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
 export const islandTopInset: { value: boolean } = { value: new URLSearchParams(location.search).get("state") === "on" || new URLSearchParams(location.search).has("topBar") };
@@ -85,6 +87,19 @@ mockIPC((command, payload) => {
   switch (command) {
     case "get_system_low_power_mode": return false;
     case "set_power_runtime_state": return null;
+    case "get_desktop_widgets_status": return { supported: true, open: false, visible: false, suspended: false, monitorKey: null, platform: "windows" };
+    case "list_desktop_widget_monitors": return [
+      { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
+      { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false },
+    ];
+    case "set_desktop_widgets_enabled": {
+      const monitorKey = typeof args.monitorKey === "string" ? args.monitorKey : null;
+      desktopWidgetsCalls.push({ enabled: Boolean(args.enabled), monitorKey });
+      return { supported: true, open: Boolean(args.enabled), visible: Boolean(args.enabled), suspended: false, monitorKey: monitorKey ?? "0,0:1920x1080", platform: "windows" };
+    }
+    case "set_desktop_widget_rects": return null;
+    case "set_desktop_widgets_interactive": return null;
+    case "open_desktop_widget_island_page": return null;
     case "get_builtin_plugins": return mockBuiltinPlugins();
     case "get_app_notices_state": return {
       status: "listening",
@@ -111,6 +126,7 @@ mockIPC((command, payload) => {
       return mockBuiltinPlugins();
     }
     case "get_reply_marker_state": return replyMarker();
+    case "set_hide_native_osd": return null;
     case "get_island_notch": return islandNotch.value;
     case "get_island_top_inset": return islandTopInset.value;
     case "get_island_expand_shortcut_problem": return null;
@@ -144,18 +160,7 @@ mockIPC((command, payload) => {
       return null;
     case "get_sync_status":
     case "set_sync_config":
-      return {
-        phase: "off",
-        folder: null,
-        deviceId: "demo-device-id",
-        lastSyncAt: null,
-        lastError: null,
-        confirm: null,
-        categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })),
-        optionalGroups: [],
-        devices: [],
-        skippedFiles: [],
-      };
+      return { phase: "off", folder: null, deviceId: "demo-device-id", lastSyncAt: null, lastError: null, confirm: null, categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })), optionalGroups: [], devices: [], skippedFiles: [] };
     case "sync_now":
     case "confirm_sync_deletions":
       return null;
@@ -171,6 +176,11 @@ mockIPC((command, payload) => {
       return { settings: { enabled: true, captureImages: true, maxItems: 100, shortcut: "Ctrl+Shift+V", shortcutEnabled: true, openIn: "window", popupPosition: "cursor", autoPaste: true, terminalImagePath: true, retentionDays: 0, skipSensitive: true, winV: false, secrets: "mask", excludedApps: [], captureFiles: true, captureHtml: true, ocr: true, ...(args.settings as object | undefined) }, items: [] };
     case "get_agent_status": return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase: "idle", updatedAt: 0 }, updatedAt: 0, statusPath: "C:\\Users\\demo\\AppData\\Roaming\\com.tixxin.fuyu\\agent-status.json" };
     case "get_qq_mail_state": return mailboxes;
+    case "refresh_qq_mail": {
+      mailCalls.push({ command, args });
+      const email = String(args.email).trim().toLowerCase();
+      return mailboxes.find((box) => box.email === email) ?? mailbox(email);
+    }
     case "connect_qq_mail":
     case "disconnect_qq_mail":
     case "set_qq_mail_enabled": {
@@ -200,7 +210,8 @@ mockIPC((command, payload) => {
         };
       });
     }
-    case "set_im_source_auto_clear": {
+    case "set_im_source_auto_clear":
+    case "retry_im_source": {
       const source = String(args.source) as ImSourceId;
       const msgConfig = mockBuiltinPlugins().find((plugin) => plugin.id === "messages")?.config ?? {};
       const enabled = msgConfig[source] === true;
@@ -216,7 +227,7 @@ mockIPC((command, payload) => {
     }
     case "request_im_notification_access": return "allowed";
     case "open_im_notification_settings": return null;
-    case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
+    case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": case "set_wechat_watch_filter": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
     case "has_translation_secret": return savedTranslationSecrets.has(String(args.provider ?? "deepseek"));
     case "save_translation_secret": savedTranslationSecrets.add(String(args.provider ?? "deepseek")); return null;
     case "delete_translation_secret": savedTranslationSecrets.delete(String(args.provider ?? "deepseek")); return null;
@@ -283,8 +294,27 @@ mockIPC((command, payload) => {
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
-    case "get_agent_cost": return { claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] }, dayStart: Date.now() - 3_600_000, weekStart: Date.now() - 3 * 86_400_000, readAt: Date.now(), pricesUpdatedAt: Date.UTC(2026, 10, 30) };
-    case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null } : { saved: false, url: null };
+    case "get_agent_cost": return {
+      claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] },
+      codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] },
+      breakdown: {
+        byProject: [
+          { key: "e:/projects/fuyu", label: "fuyu", path: "E:/Projects/fuyu", today: 9.8, week: 56.4 },
+          { key: "e:/projects/super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", label: "super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", path: "E:/Projects/super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", today: 2.97, week: 25.88 },
+          { key: "e:/projects/legacy-archive", label: "legacy-archive", path: "E:/Projects/legacy-archive", today: 0, week: 12.0 },
+        ],
+        byModel: [
+          { key: "claude-opus-5-5", label: "claude-opus-5-5", today: 10.2, week: 74.1 },
+          { key: "claude-haiku-5-5", label: "claude-haiku-5-5", today: 2.15, week: 14.1 },
+          { key: "gpt-5.6-terra", label: "gpt-5.6-terra", today: 0.42, week: 6.08 },
+        ],
+      },
+      dayStart: Date.now() - 3_600_000,
+      weekStart: Date.now() - 3 * 86_400_000,
+      readAt: Date.now(),
+      pricesUpdatedAt: Date.UTC(2026, 10, 30),
+    };
+    case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null, hasRefresh: false } : { saved: false, url: null, hasRefresh: false };
     case "set_relay_key": return Boolean(args.key);
     case "uninstall_agent_status_hooks": return { removedAt: 1700000000000, remotes: [] };
     case "install_agent_status_hooks": return { scriptsDir: "C:\\Users\\demo\\.fuyu", statusPath: "", installedAt: 1700000000000, remotes: [], dshBridge: null };
@@ -303,18 +333,7 @@ mockIPC((command, payload) => {
       return { mode: "system", scheme: "http", host: "", port: null, username: "", hasPassword: false, bypass: "", systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     case "save_network_proxy": {
       const input = (args.input ?? {}) as Record<string, unknown>;
-      return {
-        mode: String(input.mode ?? "system"),
-        scheme: String(input.scheme ?? "http"),
-        host: String(input.host ?? ""),
-        port: typeof input.port === "number" ? input.port : null,
-        username: String(input.username ?? ""),
-        hasPassword: Boolean(input.password),
-        bypass: String(input.bypass ?? ""),
-        systemProxy: "http://127.0.0.1:7890",
-        systemPac: null,
-        systemWpad: false,
-      };
+      return { mode: String(input.mode ?? "system"), scheme: String(input.scheme ?? "http"), host: String(input.host ?? ""), port: typeof input.port === "number" ? input.port : null, username: String(input.username ?? ""), hasPassword: Boolean(input.password), bypass: String(input.bypass ?? ""), systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     }
     case "test_network_proxy":
       return { ok: true, latencyMs: 42, target: "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.v3.json", via: "http://127.0.0.1:7890" };
@@ -322,6 +341,10 @@ mockIPC((command, payload) => {
     case "save_github_mirrors":
     case "probe_github_mirrors":
       return githubMirrorsMock(command, args);
+    case "get_agent_config_dirs":
+    case "set_agent_config_dir":
+    case "reset_agent_config_dirs":
+      return agentConfigDirsMock(command, args);
     default: return null;
   }
 }, { shouldMockEvents: true });

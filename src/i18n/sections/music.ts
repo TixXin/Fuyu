@@ -16,7 +16,17 @@ export type MusicText = {
     retry: string;
     retryLabel: string;
   };
-  lyricsOffset: { label: string; earlier: string; later: string; reset: (seconds: number) => string };
+  lyricsOffset: {
+    label: string;
+    sourceLabel: (source: string | null) => string;
+    scopeSong: string;
+    scopeSource: string;
+    switchToSource: (source: string | null) => string;
+    switchToSong: string;
+    earlier: string;
+    later: string;
+    reset: (seconds: number) => string;
+  };
   unknownArtist: string;
   previous: string;
   previousTrack: string;
@@ -72,6 +82,11 @@ export const zhCN: MusicText = {
   },
   lyricsOffset: {
     label: "这首歌的歌词快慢",
+    sourceLabel: (source) => (source ? `${source} 的歌词偏移` : "当前播放器的歌词偏移"),
+    scopeSong: "单曲",
+    scopeSource: "此源",
+    switchToSource: (source) => (source ? `切换为按 ${source} 记住偏移` : "切换为按播放器记住偏移"),
+    switchToSong: "切换为只调这首歌",
     earlier: "歌词提前 0.5 秒",
     later: "歌词推后 0.5 秒",
     reset: (seconds) => (seconds === 0 ? "没有调整" : `已${seconds > 0 ? "推后" : "提前"} ${Math.abs(seconds)} 秒，点击恢复`),
@@ -131,6 +146,11 @@ export const en: MusicText = {
   },
   lyricsOffset: {
     label: "Lyrics timing for this song",
+    sourceLabel: (source) => (source ? `Lyrics offset for ${source}` : "Lyrics offset for this player"),
+    scopeSong: "Song",
+    scopeSource: "App",
+    switchToSource: (source) => (source ? `Switch to remembering offset for ${source}` : "Switch to remembering offset for this player"),
+    switchToSong: "Switch to this song only",
     earlier: "Lyrics 0.5 s earlier",
     later: "Lyrics 0.5 s later",
     reset: (seconds) => (seconds === 0 ? "Not moved" : `Moved ${Math.abs(seconds)} s ${seconds > 0 ? "later" : "earlier"}; click to reset`),

@@ -41,8 +41,25 @@ pub(super) fn rows() -> Option<Vec<IslandMenuRow>> {
     ROWS.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+pub(crate) fn is_active() -> bool {
+    ROWS.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+}
+
 pub(super) fn forget() {
     *ROWS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+pub(crate) fn should_hide_on_island_transition(was_expanded: bool, is_expanded: bool, was_tucked: bool, is_tucked: bool) -> bool {
+    was_expanded != is_expanded || (!was_tucked && is_tucked)
+}
+
+pub(crate) fn hide_if_open(app: &AppHandle) -> bool {
+    if !is_active() {
+        return false;
+    }
+    forget();
+    super::hide(app);
+    true
 }
 
 fn flip(rows: &mut [IslandMenuRow], id: &str) -> bool {
@@ -83,6 +100,12 @@ pub async fn island_menu_open(app: AppHandle, rows: Vec<IslandMenuRow>, bounds: 
 }
 
 #[tauri::command]
+pub async fn island_menu_close(app: AppHandle) -> Result<(), String> {
+    hide_if_open(&app);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn island_menu_rows() -> Option<Vec<IslandMenuRow>> {
     rows()
 }
@@ -99,12 +122,13 @@ pub async fn island_menu_action(app: AppHandle, action: String, id: Option<Strin
     } else {
         super::hide(&app);
     }
+    crate::webview_memory::wake(&app, island::WINDOW_LABEL);
     app.emit_to(island::WINDOW_LABEL, ACTION_EVENT, ActionPayload { action, id }).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{flip, on_screen, parse_action, IslandMenuBounds, IslandMenuRow, Rect};
+    use super::{flip, forget, is_active, on_screen, parse_action, should_hide_on_island_transition, IslandMenuBounds, IslandMenuRow, Rect, ROWS};
 
     fn row(id: &str, shown: bool) -> IslandMenuRow {
         IslandMenuRow { id: id.to_string(), name: id.to_string(), shown, command: false }
@@ -141,5 +165,25 @@ mod tests {
         assert_eq!(parse_action("resize"), Ok("resize"));
         assert_eq!(parse_action("command"), Ok("command"));
         assert!(parse_action("quit").is_err());
+    }
+
+    #[test]
+    fn island_transition_rules_cover_collapse_expand_and_tuck_without_touching_steady_state() {
+        assert!(should_hide_on_island_transition(true, false, false, false));
+        assert!(should_hide_on_island_transition(false, true, false, false));
+        assert!(should_hide_on_island_transition(false, false, false, true));
+        assert!(!should_hide_on_island_transition(false, false, false, false));
+        assert!(!should_hide_on_island_transition(true, true, false, false));
+        assert!(!should_hide_on_island_transition(false, false, true, false));
+    }
+
+    #[test]
+    fn active_flag_tracks_island_menu_rows_independently_of_system_tray() {
+        forget();
+        assert!(!is_active());
+        *ROWS.lock().unwrap() = Some(vec![row("todo", true)]);
+        assert!(is_active());
+        forget();
+        assert!(!is_active());
     }
 }

@@ -203,13 +203,31 @@ export function apply(ctx) {
   const open = new Map();
   const questions = new Map();
   const recentCalls = new Map();
+  const pendingCleanups = new Set();
+  let statusQueue = Promise.resolve();
   let seq = 0;
+
+  const enqueueStatus = (work) => {
+    statusQueue = statusQueue
+      .then(() => {
+        if (lifetime.signal.aborted) return;
+        return work();
+      })
+      .catch(() => {});
+  };
+
+  const trackCleanup = (promise) => {
+    const settled = Promise.resolve(promise).catch(() => {});
+    pendingCleanups.add(settled);
+    settled.finally(() => pendingCleanups.delete(settled));
+    return settled;
+  };
 
   const closeQuestion = (key) => {
     const entry = questions.get(key);
     if (!entry) return;
     questions.delete(key);
-    void entry.written.then(() => rm(entry.file, { force: true })).catch(() => {});
+    trackCleanup(entry.written.then(() => rm(entry.file, { force: true })));
   };
 
   const closeQuestions = (sessionId) => {
@@ -245,12 +263,12 @@ export function apply(ctx) {
     safely((session, event) => {
       const type = event?.type;
       if (type === "turn/start") {
-        void markRunning();
+        enqueueStatus(() => markRunning());
         return;
       }
       if (type === "tool/call") {
         rememberToolCall(recentCalls, event?.data);
-        void markRunning();
+        enqueueStatus(() => markRunning());
         return;
       }
       if (type === "turn/end") {
@@ -258,7 +276,7 @@ export function apply(ctx) {
         closeQuestions(sessionIdOf(session, null));
         const rawReason = event?.data?.reason;
         const kind = text(rawReason && typeof rawReason === "object" ? rawReason.kind : rawReason, 80).toLowerCase();
-        void markFinished(kind === "error" ? "failed" : "completed");
+        enqueueStatus(() => markFinished(kind === "error" ? "failed" : "completed"));
       }
     }),
   );
@@ -352,6 +370,7 @@ export function apply(ctx) {
     for (const key of [...open.keys()]) settle(key);
     closeQuestions(null);
     recentCalls.clear();
+    return Promise.allSettled([statusQueue, ...pendingCleanups]).then(() => undefined);
   }, "fuyu-island disposal");
 }
 

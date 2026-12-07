@@ -80,7 +80,14 @@ export function SettingsWindow() {
     const request = takeFocusRequest();
     const section = request?.section ?? null;
     if (request?.plugin) requestPluginDetail(request.plugin, "settings");
-    if (request?.bundle) requestMarketView({ bundle: request.bundle });
+    if (request?.section === "pluginMarket" && (request.bundle || request.marketQuery || request.marketDetail || request.marketCategory)) {
+      requestMarketView({
+        ...(request.bundle ? { bundle: request.bundle } : {}),
+        ...(request.marketQuery ? { query: request.marketQuery } : {}),
+        ...(request.marketDetail ? { detail: request.marketDetail } : {}),
+        ...(request.marketCategory ? { category: request.marketCategory } : {}),
+      });
+    }
     if (section === "savePath") {
       setCategory("todosArchive");
       focusSection(section);

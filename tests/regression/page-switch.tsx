@@ -31,9 +31,16 @@ const check = (condition: unknown, message: string) => {
   messages.push(`PASS ${message}`);
 };
 const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const waitFor = async (condition: () => unknown, label: string, timeoutMs = 4000) => {
+  const deadline = performance.now() + timeoutMs;
+  while (!condition()) {
+    if (performance.now() > deadline) throw new Error(`等待超时：${label}`);
+    await wait(20);
+  }
+};
 const items = () => [...document.querySelectorAll<HTMLButtonElement>(".settings-sidebar__item[data-category]")];
 const tabs = () => [...document.querySelectorAll<HTMLButtonElement>(".settings-tabs__tab")];
-const click = (button: HTMLButtonElement) => act(async () => { button.click(); });
+const click = (button: HTMLButtonElement) => { act(() => { button.click(); }); };
 const reveal = () => {
   const panel = document.querySelector<HTMLElement>(".editor-panel")!;
   return panel.getAnimations().flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes())
@@ -45,26 +52,31 @@ const hitsPanel = () => {
   const box = panel.getBoundingClientRect();
   return panel.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
 };
-const finishAll = () => act(async () => {
-  for (const animation of document.getAnimations()) animation.finish();
-  await new Promise((resolve) => setTimeout(resolve, 30));
-});
+const finishAll = async () => {
+  await act(async () => {
+    for (const animation of document.getAnimations()) animation.finish();
+  });
+  await waitFor(
+    () => !document.querySelector(".settings-sidebar__ghost, .settings-tabs__ghost, [data-page-switch-overlay]"),
+    "换页动效收尾清理",
+  );
+};
 
 try {
   await act(async () => { root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>); });
-  await wait(80);
+  await waitFor(() => items().length >= 2, "侧栏项渲染完成");
   const others = items().filter((item) => !item.classList.contains("settings-sidebar__item--active"));
-  await click(others[0]);
+  click(others[0]);
   await finishAll();
   const first = document.querySelector<HTMLButtonElement>(".settings-sidebar__item--active")!;
   const later = items().find((item) => item.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_PRECEDING && item !== first);
   check(later, "侧栏下面还有别的页");
-  await click(later!);
+  click(later!);
   check(document.querySelector(".settings-sidebar__ghost"), "点侧栏后高亮块从原来那一项挪过去");
   check(later!.classList.contains("settings-switch-arriving"), "挪的时候新那一项先不画自己的高亮");
   check(reveal()[0] === "100% 200% @ 0% 0%" && reveal()[1] === "100% 200% @ 0% 100%", `往下点的页从下面拉开（${reveal().join(" → ")}）`);
   check(hitsPanel(), "拉开的过程中还没露出来的地方也点得到");
-  await click(first);
+  click(first);
   check(reveal()[0] === "100% 200% @ 0% 100%" && reveal().length === 2, `连着往上点，上一段立刻收尾，新页从上面拉开（${reveal().join(" → ")}）`);
   check(document.querySelectorAll(".settings-sidebar__ghost").length === 1, "连着点只留一个高亮块");
   await finishAll();
@@ -73,20 +85,20 @@ try {
 
   const behavior = items().find((item) => item.dataset.category === "behavior");
   check(behavior, "侧栏里有行为");
-  await click(behavior!);
+  click(behavior!);
   await finishAll();
   check(tabs().length >= 2, "行为页有几个标签");
-  await click(tabs()[1]);
+  click(tabs()[1]);
   check(document.querySelector(".settings-tabs__ghost"), "点标签后下划线挪过去");
   check(reveal()[0] === "200% 100% @ 0% 0%" && reveal()[1] === "200% 100% @ 100% 0%", `往右的标签从右边拉开（${reveal().join(" → ")}）`);
   await finishAll();
-  await click(tabs()[0]);
+  click(tabs()[0]);
   await finishAll();
 
   const jump = [...document.querySelectorAll<HTMLButtonElement>(".editor-panel .settings-choice__option")].find((button) => button.textContent === "直接跳");
   check(jump, "展开页里有「标签和侧栏的高亮」");
-  await click(jump!);
-  await click(tabs()[1]);
+  click(jump!);
+  click(tabs()[1]);
   check(!document.querySelector(".settings-tabs__ghost"), "选「直接跳」后下划线不再挪");
   await finishAll();
 
@@ -97,15 +109,14 @@ try {
     setter.call(input, "开机");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  for (let spent = 0; !isSearchIndexLoaded() && spent < 2000; spent += 20) await wait(20);
-  await wait(60);
+  await waitFor(() => isSearchIndexLoaded() && document.querySelector(".settings-sidebar__hit[data-page]:not([data-page='behavior'])"), "搜索索引加载并出现结果");
   const hit = document.querySelector<HTMLButtonElement>(".settings-sidebar__hit[data-page]:not([data-page='behavior'])");
   check(hit, "搜「开机」有结果");
-  await click(hit!);
+  click(hit!);
   check(reveal().length === 0, "从搜索结果跳过去不播换页动效");
-  for (let spent = 0; !document.querySelector(".settings-row--found") && spent < 2000; spent += 50) await wait(50);
+  await waitFor(() => document.querySelector(".settings-row--found"), "跳过去高亮找到的那一行");
   check(document.querySelector(".settings-row--found"), "跳过去照样高亮找到的那一行");
-  for (let spent = 0; document.querySelector(".settings-row--found") && spent < 8000; spent += 50) await wait(50);
+  await waitFor(() => !document.querySelector(".settings-row--found"), "找到高亮自动回落", 8000);
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

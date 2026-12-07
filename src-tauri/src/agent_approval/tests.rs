@@ -17,12 +17,12 @@ use super::server::{listen, ApprovalEvent, Shared};
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn out(decision: Decision, message: Option<String>) -> Outcome {
-    Outcome { decision, message, answers: None }
+    Outcome::user(decision, message, None)
 }
 
 fn answered(pairs: &[(&str, &str)]) -> Outcome {
     let answers: Answers = pairs.iter().map(|(question, answer)| (question.to_string(), answer.to_string())).collect();
-    Outcome { decision: Decision::Answer, message: None, answers: Some(answers) }
+    Outcome::user(Decision::Answer, None, Some(answers))
 }
 
 fn questions() -> Value {
@@ -107,7 +107,7 @@ impl TestServer {
             .unwrap()
             .iter()
             .filter_map(|event| match event {
-                ApprovalEvent::Closed { id, reason } => Some((*id, *reason)),
+                ApprovalEvent::Closed { id, reason, .. } => Some((*id, *reason)),
                 ApprovalEvent::Requested(_) => None,
             })
             .collect()
@@ -204,8 +204,8 @@ fn a_session_shows_one_request_at_a_time() {
     assert!(queue.decide(a2.id, out(Decision::Allow, None)).is_err());
     queue.decide(a1.id, out(Decision::Allow, None)).unwrap();
     assert_eq!(queue.outcome(a1.id).unwrap().decision, Decision::Allow);
-    assert_eq!(queue.remove(a1.id).map(|next| next.id), Some(a2.id));
-    assert_eq!(queue.remove(b1.id), None);
+    assert_eq!(queue.remove(a1.id).and_then(|(_, _, next)| next).map(|next| next.id), Some(a2.id));
+    assert_eq!(queue.remove(b1.id).and_then(|(_, _, next)| next), None);
     assert!(queue.decide(a1.id, out(Decision::Allow, None)).is_err());
 }
 
@@ -589,7 +589,7 @@ fn a_request_that_is_waiting_outlives_its_listener() {
     }
     let id = shared.pending()[0].id;
     listener.stop();
-    shared.decide(id, Outcome { decision: Decision::Allow, message: None, answers: None }).unwrap();
+    shared.decide(id, Outcome::user(Decision::Allow, None, None)).unwrap();
     let (status, body) = waiting.join().unwrap();
     assert_eq!(status, 200);
     assert!(body.contains("allow"), "{body}");
@@ -830,4 +830,15 @@ fn an_approved_plan_goes_back_with_its_injected_input() {
     let reply: Value = serde_json::from_str(&reply).unwrap();
     assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedInput"], plan);
     assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedPermissions"][0]["mode"], "acceptEdits");
+}
+
+#[test]
+fn chunked_request_rejects_overflowing_chunk_size_without_panicking() {
+    let raw = format!(
+        "POST /claude/permission-request HTTP/1.1\r\nHost: 127.0.0.1:1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n{:x}\r\n",
+        usize::MAX
+    );
+    let mut reader = std::io::Cursor::new(raw.into_bytes());
+    let err = super::http::read_request(&mut reader).unwrap_err();
+    assert_eq!(err.status, 413);
 }

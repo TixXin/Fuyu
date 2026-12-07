@@ -24,6 +24,19 @@ export const ipc = {
   pendingPackage: null as { fileName: string; base64: string } | null,
   pendingMarketInstall: null as string | null,
   node: null as HostNodeStatus | null,
+  nodeArchive: {
+    version: "26.13.1",
+    fileName: "node-v26.13.1-win-x64.zip",
+    extension: "zip" as const,
+    sha256: "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7",
+    urls: [
+      "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip",
+      "https://cdn.npmmirror.com/binaries/node/v26.13.1/node-v26.13.1-win-x64.zip",
+      "https://mirrors.cloud.tencent.com/nodejs-release/v26.13.1/node-v26.13.1-win-x64.zip",
+    ],
+  },
+  pickedNodeArchive: null as string | null,
+  importNodeError: null as unknown,
 };
 
 const migration = () => ({
@@ -60,6 +73,13 @@ mockIPC((command, payload) => {
   if (command === "exit_plugin_safe_mode") return (ipc.calls.push("leave-safe"), true);
   if (command === "get_plugin_host_connection") return { enabled: true, port: 1, token: "t", generation: 1, safeMode: null, node: ipc.node };
   if (command === "retry_plugin_host_node") return (ipc.calls.push("retry-node"), true);
+  if (command === "get_plugin_host_node_archive") return ipc.nodeArchive;
+  if (command === "plugin:dialog|open") return ipc.pickedNodeArchive;
+  if (command === "import_plugin_host_node") {
+    ipc.calls.push(`import-node:${String(args.path)}`);
+    if (ipc.importNodeError) throw ipc.importNodeError;
+    return true;
+  }
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
   if (command === "get_v2_plugin_migration") return migration();
   if (command === "dismiss_v2_plugin_migration") return (ipc.calls.push(`dismiss:${String(args.target)}`), ipc.migrationPending = false, migration());

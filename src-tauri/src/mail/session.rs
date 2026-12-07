@@ -1,3 +1,4 @@
+use crate::integration_health::sanitize_user_error;
 use crate::user_error::UserError;
 use imap::{
     extensions::idle::{SetReadTimeout, WaitOutcome},
@@ -50,10 +51,18 @@ pub(super) struct MailFailure {
 
 impl MailFailure {
     pub(super) fn sync(step: &str, cause: impl fmt::Display) -> Self {
+        let detail = step_detail(step, cause);
+        if is_rate_limited_text(&detail) {
+            return Self {
+                authentication: false,
+                error: UserError::new("mail.rateLimited", "The mail server is rate-limiting connections; try again later.")
+                    .detail(detail),
+            };
+        }
         Self {
             authentication: false,
             error: UserError::new("mail.sync", "Could not sync the mailbox; check the network or try again later.")
-                .detail(step_detail(step, cause)),
+                .detail(detail),
         }
     }
 
@@ -67,8 +76,8 @@ impl MailFailure {
         }
     }
 
-    fn redact(mut self, secret: &str) -> Self {
-        self.error = self.error.redact(secret);
+    fn sanitize(mut self, secrets: &[&str]) -> Self {
+        self.error = sanitize_user_error(self.error, secrets);
         self
     }
 
@@ -81,6 +90,19 @@ impl MailFailure {
 }
 
 const MAX_DETAIL: usize = 200;
+
+pub(super) fn is_rate_limited_text(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("too many")
+        || lower.contains("rate limit")
+        || lower.contains("ratelimit")
+        || lower.contains("frequency")
+        || lower.contains("throttl")
+        || lower.contains("overquota")
+        || lower.contains("try again later")
+        || lower.contains("421 ")
+        || lower.contains("450 ")
+}
 
 fn step_detail(step: &str, cause: impl fmt::Display) -> String {
     let cause = cause.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
@@ -241,10 +263,18 @@ impl SyncConnection {
 }
 
 pub(super) fn login_failure(error: imap::Error) -> MailFailure {
+    let detail = step_detail("LOGIN", &error);
+    if is_rate_limited_text(&detail) {
+        return MailFailure {
+            authentication: false,
+            error: UserError::new("mail.rateLimited", "The mail server is rate-limiting connections; try again later.")
+                .detail(detail),
+        };
+    }
     match error {
         imap::Error::No(_) | imap::Error::Bad(_) => {
             let mut failure = MailFailure::authentication();
-            failure.error = failure.error.detail(step_detail("LOGIN", error));
+            failure.error = failure.error.detail(detail);
             failure
         }
         _ => MailFailure::sync("LOGIN", error),
@@ -264,7 +294,7 @@ fn open_connection(
     email: &str,
     secret: &str,
 ) -> Result<(MailSession, TcpStream), MailFailure> {
-    connect(host, email, secret).map_err(|failure| failure.redact(secret))
+    connect(host, email, secret).map_err(|failure| failure.sanitize(&[secret, email]))
 }
 
 fn connect(

@@ -21,6 +21,7 @@ import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionRow } from "./ActionRow";
+import { ActionSchedulesSection } from "./ActionSchedulesSection";
 import { isLocalId, textOf } from "./draft.ts";
 import { officialSample, SAMPLE_KEYS, type SampleKey } from "./officialActions.ts";
 import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
@@ -138,6 +139,7 @@ export function ActionListView({
       </SettingsGroup>
       {importedOthers.length > 0 ? <SettingsGroup title={t.share.importedTitle}>{importedOthers.map(row)}</SettingsGroup> : null}
       {market.length > 0 ? <SettingsGroup title={t.marketTitle}>{market.map(row)}</SettingsGroup> : null}
+      <ActionSchedulesSection entries={entries} />
       {list.broken.length > 0 ? (
         <SettingsGroup title={t.brokenTitle} footer={t.brokenHint}>
           {list.broken.map((item) => (

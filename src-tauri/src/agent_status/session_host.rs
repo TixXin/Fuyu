@@ -55,6 +55,7 @@ const KNOWN_HOSTS: &[(&str, &str, &str)] = &[
     ("opencode", "OpenCode", "app"),
     ("pideck", "PiDeck", "app"),
     ("picove", "PiCove", "app"),
+    ("doubao", "Doubao", "app"),
     ("trae cn", "TRAE CN", "editor"),
     ("terminal", "Terminal", "terminal"),
     ("iterm", "iTerm2", "terminal"),

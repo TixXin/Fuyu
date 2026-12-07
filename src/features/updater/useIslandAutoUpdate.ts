@@ -36,6 +36,8 @@ export function useIslandAutoUpdate({ mode, agentsBusy }: { mode: string; agents
         const fullscreen = await getForegroundFullscreen().catch(() => ({ active: true, onIslandMonitor: true }));
         if (fullscreen.active) return;
         await installUpdate(state.nextVersion, state.channel);
+      } catch (error) {
+        console.error("Failed to install update in the background", error);
       } finally {
         running = false;
       }

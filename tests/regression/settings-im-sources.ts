@@ -31,14 +31,14 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   const shown = () => [...others().querySelectorAll<HTMLElement>(":scope > .settings-group__card > .source-row")];
   const folded = () => [...others().querySelectorAll<HTMLElement>("details .source-row")];
   const fold = () => others().querySelector<HTMLDetailsElement>("details")!;
-  check(names(shown()) === "Telegram|飞书" && names(folded()) === "Discord|WhatsApp|TIM|钉钉|企业微信" && !fold().open
-    && fold().querySelector("summary")?.textContent === "还有 5 款没检测到安装",
+  check(names(shown()) === "Telegram|飞书" && names(folded()) === "Discord|WhatsApp|TIM|钉钉|企业微信|LINE" && !fold().open
+    && fold().querySelector("summary")?.textContent === "还有 6 款没检测到安装",
     "Installed chat apps are listed; the ones not found on this computer are folded away");
   check(shown().every((row) => row.querySelector(".messages-settings__installed")?.textContent === "已安装" && !toggleOf(row).checked),
     "An installed app that is still off carries the Installed badge");
   const says = (name: string, text: string) => sourceRow(name).querySelector(".settings-row__description")?.textContent?.includes(text);
   check(says("QQ", "能看到发送人和内容") && says("微信", "只提示有新消息") && says("Telegram", "只提示有新消息") && says("Discord", "能看到发送人和内容")
-    && says("飞书", "能看到发送人和内容") && says("钉钉", "群里 @ 你的消息能看到内容") && says("企业微信", "只提示有新消息"),
+    && says("飞书", "能看到发送人和内容") && says("钉钉", "群里 @ 你的消息能看到内容") && says("企业微信", "只提示有新消息") && says("LINE", "只提示有新消息"),
     "Each source says what it can read, before it is switched on too");
   await act(async () => { sourceRow("企业微信").querySelector<HTMLButtonElement>(".source-row__more")!.click(); });
   check(sourceRow("企业微信").nextElementSibling?.textContent?.includes("不发 Windows 系统通知"),
@@ -51,8 +51,9 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   await act(async () => { toggleOf(sourceRow("Telegram")).click(); });
   await pause(40);
   check(messagesConfig().telegram === true && toggleOf(sourceRow("Telegram")).checked && summary() === "已开 4 个来源"
-    && !sourceRow("Telegram").querySelector(".messages-settings__installed"),
-    "Turning Telegram on saves messages.config.telegram and counts it");
+    && !sourceRow("Telegram").querySelector(".messages-settings__installed")
+    && sourceRow("Telegram").querySelector(".integration-health-badge")?.getAttribute("data-status") === "ok",
+    "Turning Telegram on saves messages.config.telegram, counts it and shows its health badge");
   check(!document.querySelector(".editor-panel")!.textContent!.includes("看过后从岛上去掉"), "A source no longer has its own remove-once-seen switch");
   await act(async () => { sourceRow("Telegram").querySelector<HTMLButtonElement>(".source-row__more")!.click(); });
   check(sourceRow("Telegram").nextElementSibling?.classList.contains("settings-row--indent") && sourceRow("Telegram").nextElementSibling?.textContent?.includes("Use Windows notifications"),
@@ -67,12 +68,18 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   await pause(20);
   await act(async () => { toggleOf(sourceRow("Discord")).click(); });
   await pause(40);
-  check(fold().open && fold().querySelector("summary")?.textContent === "收起没检测到的 5 款" && names(folded()).startsWith("Discord") && toggleOf(sourceRow("Discord")).checked,
+  check(fold().open && fold().querySelector("summary")?.textContent === "收起没检测到的 6 款" && names(folded()).startsWith("Discord") && toggleOf(sourceRow("Discord")).checked,
     "An app switched on inside the fold stays where it was clicked");
   await act(async () => { toggleOf(sourceRow("Discord")).click(); });
   await pause(40);
   await act(async () => { fold().querySelector("summary")!.click(); });
   await pause(20);
+  const mailRows = [...document.querySelectorAll<HTMLElement>(".mail-settings__account")];
+  check(
+    mailRows[0]?.querySelector(".integration-health-badge")?.getAttribute("data-status") === "ok"
+    && mailRows[1]?.querySelector(".integration-health-badge")?.getAttribute("data-status") === "authFailed",
+    "Mailboxes display unified health badges for healthy and auth-failed accounts",
+  );
 }
 
 export async function checkMessageNotice(check: Check, openPage: OpenPage) {

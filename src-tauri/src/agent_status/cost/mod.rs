@@ -1,3 +1,4 @@
+mod breakdown;
 mod entries;
 mod ledger;
 mod prices;
@@ -14,6 +15,8 @@ use std::{
 use chrono::{Datelike, Duration as Days, Local, NaiveDate, TimeZone};
 use serde::Serialize;
 
+use breakdown::breakdown;
+pub use breakdown::CostBreakdown;
 use ledger::{jsonl_files, Kind, Ledger};
 pub use totals::CostTotals;
 use totals::{totals, Periods, BLOCK_MS};
@@ -23,6 +26,7 @@ use totals::{totals, Periods, BLOCK_MS};
 pub struct AgentCost {
     pub(crate) claude: CostTotals,
     pub(crate) codex: CostTotals,
+    pub(crate) breakdown: CostBreakdown,
     pub(crate) day_start: i64,
     pub(crate) week_start: i64,
     pub(crate) read_at: i64,
@@ -45,6 +49,9 @@ fn periods(now_ms: i64) -> Option<Periods> {
 }
 
 fn claude_roots(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(super::claude_code::PROVIDER) {
+        return vec![custom.join("projects")];
+    }
     let configured: Vec<PathBuf> = env::var("CLAUDE_CONFIG_DIR")
         .ok()
         .map(|value| value.split(',').map(str::trim).filter(|dir| !dir.is_empty()).map(PathBuf::from).filter(|dir| dir.is_absolute()).collect())
@@ -69,15 +76,18 @@ pub(super) fn read(home_dir: &Path, fuyu_home: Option<&Path>, now_ms: i64) -> Op
     let files = listed_files(home_dir, keep_after);
     let mut ledger = ledger().lock().unwrap_or_else(PoisonError::into_inner);
     ledger.update(&files, keep_after);
-    let (claude, codex, prices_updated_at) = prices::with_table(fuyu_home, |table, updated_at| {
+    let claude_entries = ledger.entries(Kind::Claude, &files);
+    let codex_entries = ledger.entries(Kind::Codex, &files);
+    let (claude, codex, breakdown, prices_updated_at) = prices::with_table(fuyu_home, |table, updated_at| {
         (
-            totals(&ledger.entries(Kind::Claude, &files), table, periods),
-            totals(&ledger.entries(Kind::Codex, &files), table, periods),
+            totals(&claude_entries, table, periods),
+            totals(&codex_entries, table, periods),
+            breakdown(&claude_entries, &codex_entries, table, periods),
             updated_at,
         )
     });
     if let Some(home) = fuyu_home {
         prices::refresh_if_stale(home.to_path_buf(), prices_updated_at, now_ms);
     }
-    Some(AgentCost { claude, codex, day_start: periods.day_start, week_start: periods.week_start, read_at: now_ms, prices_updated_at })
+    Some(AgentCost { claude, codex, breakdown, day_start: periods.day_start, week_start: periods.week_start, read_at: now_ms, prices_updated_at })
 }

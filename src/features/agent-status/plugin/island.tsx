@@ -146,4 +146,4 @@ function ArrangeButton() {
 }
 
 headerSlot.add({ id: "agent-keep-awake", order: -10, enabled: ({ page }) => page === "agents", component: KeepAwakeButton }, OWNER);
-headerSlot.add({ id: "agent-arrange", order: 0, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);
+headerSlot.add({ id: "agent-arrange", order: 997, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);

@@ -30,7 +30,14 @@ pub(super) struct Picture {
 
 pub(super) fn lay_over(picture: &mut Picture, at: PixelRect, pixels: &[u8]) -> bool {
     let fits = |start: u32, length: u32, limit: u32| start.checked_add(length).is_some_and(|end| end <= limit);
-    if !super::pixels_fit(pixels.len(), at.width, at.height) || !fits(at.x, at.width, picture.width) || !fits(at.y, at.height, picture.height) {
+    let Some(canvas_bytes) = (picture.width as usize).checked_mul(picture.height as usize).and_then(|px| px.checked_mul(4)) else {
+        return false;
+    };
+    if picture.rgba.len() < canvas_bytes
+        || !super::pixels_fit(pixels.len(), at.width, at.height)
+        || !fits(at.x, at.width, picture.width)
+        || !fits(at.y, at.height, picture.height)
+    {
         return false;
     }
     let (row, patch_row) = (picture.width as usize * 4, at.width as usize * 4);
@@ -52,7 +59,15 @@ pub(super) fn encode_png(picture: &Picture) -> Result<Vec<u8>, String> {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn dib(picture: &Picture) -> Vec<u8> {
     const HEADER: u32 = 40;
-    let row = picture.width as usize * 4;
+    let Some(row) = (picture.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+        return Vec::new();
+    };
+    let Some(expected) = row.checked_mul(picture.height as usize) else {
+        return Vec::new();
+    };
+    if picture.height == 0 || picture.rgba.len() < expected {
+        return Vec::new();
+    }
     let mut out = Vec::with_capacity(HEADER as usize + picture.rgba.len());
     for field in [HEADER, picture.width, picture.height] {
         out.extend_from_slice(&field.to_le_bytes());
@@ -151,12 +166,13 @@ pub(super) fn copy_file(path: &Path) -> Result<(), String> {
 pub(super) fn thumbnail(picture: &Picture) -> Option<String> {
     use base64::Engine;
     const BOX: (u32, u32) = (192, 108);
-    let scale = (f64::from(BOX.0) / f64::from(picture.width)).min(f64::from(BOX.1) / f64::from(picture.height)).min(1.0);
-    let size = (((f64::from(picture.width) * scale).round() as u32).max(1), ((f64::from(picture.height) * scale).round() as u32).max(1));
-    let row = picture.width as usize * 4;
-    if picture.rgba.len() < row * picture.height as usize {
+    let row = (picture.width as usize).checked_mul(4).filter(|&bytes| bytes > 0)?;
+    let expected = row.checked_mul(picture.height as usize)?;
+    if picture.height == 0 || picture.rgba.len() < expected {
         return None;
     }
+    let scale = (f64::from(BOX.0) / f64::from(picture.width)).min(f64::from(BOX.1) / f64::from(picture.height)).min(1.0);
+    let size = (((f64::from(picture.width) * scale).round() as u32).max(1), ((f64::from(picture.height) * scale).round() as u32).max(1));
     let small = image::RgbaImage::from_fn(size.0, size.1, |x, y| {
         let sx = ((f64::from(x) + 0.5) / scale).min(f64::from(picture.width - 1)) as usize;
         let sy = ((f64::from(y) + 0.5) / scale).min(f64::from(picture.height - 1)) as usize;

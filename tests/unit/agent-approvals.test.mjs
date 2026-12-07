@@ -117,3 +117,20 @@ test("only a Claude Code ExitPlanMode permission request becomes a plan card", a
   assert.equal(planFeedback("  先别动数据库 "), "先别动数据库");
   assert.equal(planFeedback("   "), PLAN_REJECTED_MESSAGE);
 });
+
+test("approval and question auto-expand policy gates expansion and prioritizes expandable requests while collapsed", async () => {
+  const { pickActiveApprovalRequest, shouldAutoExpandRequest } = await import("../../src/features/agent-status/approvals/autoExpand.ts");
+  const permission = { id: 1, kind: "permission" };
+  const question = { id: 2, kind: "question" };
+
+  assert.equal(shouldAutoExpandRequest(permission, { approval: true, question: false }), true);
+  assert.equal(shouldAutoExpandRequest(question, { approval: true, question: false }), false);
+  assert.equal(shouldAutoExpandRequest(permission, { approval: false, question: true }), false);
+  assert.equal(shouldAutoExpandRequest(question, { approval: false, question: true }), true);
+  assert.equal(shouldAutoExpandRequest(null, { approval: true, question: true }), false);
+
+  assert.equal(pickActiveApprovalRequest([question, permission], { approval: true, question: false }, false), permission);
+  assert.equal(pickActiveApprovalRequest([question, permission], { approval: true, question: false }, true), question);
+  assert.equal(pickActiveApprovalRequest([question], { approval: true, question: false }, false), question);
+  assert.equal(pickActiveApprovalRequest([], { approval: true, question: true }, false), null);
+});

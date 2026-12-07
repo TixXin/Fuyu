@@ -249,3 +249,116 @@ fn records_the_primary_screen_to_a_gif() {
     assert!(!video.exists());
     assert!(std::fs::metadata(&gif).unwrap().len() > 1000);
 }
+
+mod delivery {
+    use super::super::delivery::{
+        cleanup_cache_dir, discard_recording, export_mp4, is_tracked, track_recording, validate_trim_range,
+        MIN_TRIM_SECONDS,
+    };
+
+    fn unique_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "fuyu-recording-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn trim_range_validation_rejects_bad_bounds_and_detects_full_range() {
+        assert_eq!(validate_trim_range(-0.1, 2.0, 5.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(2.0, 2.0, 5.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(3.0, 2.0, 5.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(0.0, 5.5, 5.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(f64::NAN, 2.0, 5.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(0.0, 1.0, 0.0).unwrap_err().code(), "recording.invalidRange");
+        assert_eq!(validate_trim_range(1.0, 1.0 + MIN_TRIM_SECONDS * 0.5, 5.0).unwrap_err().code(), "recording.invalidRange");
+
+        let full = validate_trim_range(0.0, 5.0, 5.0).unwrap();
+        assert!(full.is_full());
+        assert!((full.span() - 5.0).abs() < 1e-6);
+
+        let partial = validate_trim_range(1.0, 3.5, 5.0).unwrap();
+        assert!(!partial.is_full());
+        assert!((partial.span() - 2.5).abs() < 1e-6);
+
+        let short_full = validate_trim_range(0.0, 0.1, 0.1).unwrap();
+        assert!(short_full.is_full());
+    }
+
+    #[test]
+    fn full_range_mp4_export_reuses_encoded_file_without_reencoding() {
+        let dir = unique_dir("reuse");
+        let source = dir.join("source.mp4");
+        let dest = dir.join("saved.mp4");
+        let bytes = b"fake-mp4-stream-payload-exact-copy";
+        std::fs::write(&source, bytes).unwrap();
+        let range = validate_trim_range(0.0, 4.0, 4.0).unwrap();
+        let result = export_mp4(&source, range, Some(&dest)).unwrap();
+        assert!(result.reused_source);
+        assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+        assert!(is_tracked(&dest));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cache_cleanup_and_discard_remove_tracked_and_temp_files_only() {
+        let dir = unique_dir("cache");
+        let cache = dir.join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let stale = cache.join("stale.mp4");
+        let kept = cache.join("keep.mp4");
+        std::fs::write(&stale, b"stale").unwrap();
+        std::fs::write(&kept, b"keep").unwrap();
+        assert_eq!(cleanup_cache_dir(&cache, Some(&kept)), 1);
+        assert!(!stale.exists());
+        assert!(kept.exists());
+
+        let untracked = dir.join("user-video.mp4");
+        std::fs::write(&untracked, b"important").unwrap();
+        assert_eq!(discard_recording(&untracked, &cache).unwrap_err().code(), "recording.invalidFile");
+        assert!(untracked.exists());
+
+        let tracked = dir.join("recorded.mp4");
+        std::fs::write(&tracked, b"draft").unwrap();
+        track_recording(&tracked);
+        let removed = discard_recording(&tracked, &cache).unwrap();
+        assert_eq!(removed, 2);
+        assert!(!tracked.exists());
+        assert!(!kept.exists());
+        assert!(!cache.exists());
+        assert!(!is_tracked(&tracked));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_media_foundation_trims_mp4_and_exports_gif() {
+        use super::super::delivery::export_gif;
+
+        let dir = unique_dir("mf-trim");
+        let source = dir.join("source.mp4");
+        let trimmed = dir.join("trimmed.mp4");
+        let gif = dir.join("trimmed.gif");
+        crate::win32::video_trim::write_test_mp4(&source, 160, 120, 15, 30).unwrap();
+        assert!(std::fs::metadata(&source).unwrap().len() > 200);
+
+        let range = validate_trim_range(0.4, 1.4, 2.0).unwrap();
+        assert!(!range.is_full());
+        let mp4_out = export_mp4(&source, range, Some(&trimmed)).unwrap();
+        assert!(!mp4_out.reused_source);
+        assert!(std::fs::metadata(&trimmed).unwrap().len() > 200);
+
+        let gif_out = export_gif(&source, range, Some(&gif)).unwrap();
+        assert!(!gif_out.reused_source);
+        let gif_bytes = std::fs::read(&gif).unwrap();
+        assert!(gif_bytes.starts_with(b"GIF89a"));
+        assert!(gif_bytes.len() > 200);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

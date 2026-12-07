@@ -49,8 +49,8 @@ struct CredentialsFile {
 
 fn credentials_path() -> Option<PathBuf> {
     let non_empty = |key: &str| std::env::var_os(key).filter(|value| !value.is_empty());
-    let dir = non_empty("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
+    let dir = crate::agent_status::config_dirs::override_for("claudeCode")
+        .or_else(|| non_empty("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
         .or_else(|| {
             non_empty("USERPROFILE")
                 .or_else(|| non_empty("HOME"))

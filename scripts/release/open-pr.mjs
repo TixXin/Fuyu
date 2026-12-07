@@ -59,7 +59,9 @@ function open({ body, unverified }) {
   const already = unverified || onlyRelease || verifiedAt(readRecord(main), rev) || locallyVerified(readRecord(main), rev);
   const macLabel = process.platform === "darwin" && !unverified && !onlyRelease;
   const branch = `land/TixXin/release-${version}`;
-  if (!run("git", ["push", "--force-with-lease", "origin", `${rev}:refs/heads/${branch}`])) throw new Error(`Could not push ${branch}.`);
+  const ref = `refs/heads/${branch}`;
+  const current = tryGit(["ls-remote", "origin", ref]).out.split(/\s+/)[0] ?? "";
+  if (!run("git", ["push", `--force-with-lease=${ref}:${current}`, "origin", `${rev}:${ref}`])) throw new Error(`Could not push ${branch}.`);
   if (macLabel) spawnSync("gh", ["label", "create", MAC_VERIFIED, "--repo", REPO, "--force", "--color", "0e8a16", "--description", "Release PR verified on a Mac: CI skips rust-macos"], { encoding: "utf8" });
   const listed = spawnSync("gh", ["pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,url", "--jq", ".[0].url // \"\""], { encoding: "utf8" });
   let url = listed.stdout?.trim();
@@ -67,8 +69,8 @@ function open({ body, unverified }) {
     const made = spawnSync("gh", ["pr", "create", "--repo", REPO, "--base", "main", "--head", branch, "--title", `Release ${version}`, "--body-file", body, ...(macLabel ? ["--label", MAC_VERIFIED] : [])], { encoding: "utf8" });
     if (made.status !== 0) throw new Error(`Could not open the PR: ${made.stderr.trim()}`);
     url = made.stdout.trim().split("\n").pop();
-  } else if (macLabel) {
-    spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--add-label", MAC_VERIFIED], { encoding: "utf8" });
+  } else {
+    spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--title", `Release ${version}`, "--body-file", body, ...(macLabel ? ["--add-label", MAC_VERIFIED] : [])], { encoding: "utf8" });
   }
   const carried = Number(tryGit(["rev-list", "--count", "--no-merges", `origin/main..${rev}`]).out || 0);
   const notify = createNotifier({ prefix: `Fuyu v${version} · ` });

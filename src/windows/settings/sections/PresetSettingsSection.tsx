@@ -55,8 +55,12 @@ export function PresetSettingsSection({
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    const result = onImportPreset(await file.text());
-    setStatus("problem" in result ? { kind: "error", message: text.problems[result.problem] } : { kind: "imported", name: result.name });
+    try {
+      const result = onImportPreset(await file.text());
+      setStatus("problem" in result ? { kind: "error", message: text.problems[result.problem] } : { kind: "imported", name: result.name });
+    } catch (error) {
+      setStatus({ kind: "error", message: errorText(error) });
+    }
   };
 
   const commitPresetRename = useCallback(() => {
@@ -124,7 +128,11 @@ export function PresetSettingsSection({
       {status.kind === "exported" && (
         <p className="preset-status" role="status">
           <span>{text.exported(status.path)}</span>
-          <button className="preset-status-link" type="button" onClick={() => void revealThemeFile(status.path)}>
+          <button
+            className="preset-status-link"
+            type="button"
+            onClick={() => void revealThemeFile(status.path).catch((error: unknown) => setStatus({ kind: "error", message: errorText(error) }))}
+          >
             <FolderOpen size={12} strokeWidth={2.2} aria-hidden="true" />
             {isMacOS ? text.revealMac : text.reveal}
           </button>

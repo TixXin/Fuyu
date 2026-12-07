@@ -5,8 +5,11 @@ use std::sync::{
 
 use crate::macos::{
     audio::{self, DefaultOutputSubscription, VolumeSubscription},
+    audio_devices,
     brightness::{self, BuiltinBrightness},
 };
+
+use super::outputs::{classify_macos_output, sort_outputs, AudioOutputDevice};
 
 pub(super) struct AudioThread {
     seen_epoch: u64,
@@ -87,6 +90,28 @@ pub(super) fn set_brightness_now(level: f32) -> bool {
 
 pub(super) fn set_volume_now(level: f32) -> bool {
     audio::default_output().is_some_and(|device| audio::set_volume(device, level))
+}
+
+pub(super) fn read_volume_now() -> Option<(u32, bool)> {
+    audio::default_output().map(|device| OutputVolume { device, subscription: None }).as_ref().and_then(volume_reading)
+}
+
+pub(super) fn list_outputs_now() -> Vec<AudioOutputDevice> {
+    let default_id = audio::default_output();
+    let mut list: Vec<AudioOutputDevice> = audio_devices::output_details()
+        .into_iter()
+        .map(|detail| {
+            let is_default = default_id == Some(detail.id);
+            let kind = classify_macos_output(detail.transport_code, detail.has_input, &detail.name);
+            AudioOutputDevice { id: detail.uid, name: detail.name, kind, is_default }
+        })
+        .collect();
+    sort_outputs(&mut list);
+    list
+}
+
+pub(super) fn set_default_output_now(id: &str) -> bool {
+    audio_devices::set_default_output_by_uid(id)
 }
 
 #[cfg(test)]

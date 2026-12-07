@@ -170,14 +170,10 @@ const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open"), ("ask", "open")];
 
 #[cfg(any(windows, target_os = "macos"))]
 fn focus_island() {
-    use tauri::Manager;
     let Some(app) = super::APP.get() else {
         return;
     };
-    if let Some(window) = app.get_webview_window(crate::island::WINDOW_LABEL) {
-        let _ = window.show();
-        crate::island::focus::focus_island_for_shortcut(&window);
-    }
+    crate::island::reveal_for_shortcut(app);
 }
 
 #[cfg(any(windows, target_os = "macos", test))]

@@ -1,3 +1,4 @@
+use crate::integration_health::sanitize_user_error;
 use crate::user_error::UserError;
 use imap::Session;
 use lettre::{
@@ -107,12 +108,16 @@ pub(super) fn deliver(server: &str, email: &str, secret: &str, message: &Message
         .timeout(Some(Duration::from_secs(30)))
         .build();
     transport.send(message).map(|_| ()).map_err(|error| {
-        if error.is_permanent() || error.to_string().contains("535") {
+        let text = error.to_string();
+        let mapped = if super::session::is_rate_limited_text(&text) {
+            UserError::new("mail.rateLimited", "The mail server is rate-limiting connections; try again later.")
+        } else if error.is_permanent() || text.contains("535") {
             UserError::new("mail.smtpRefused", "The mail server refused the sign-in or the mail; check that SMTP is on, the authorization code and the recipients.")
         } else {
             let fallback = UserError::new("mail.sendFailed", "Sending failed; check the network and try again.");
             super::net_error::or_classified(super::net_error::Stage::Tls, &error, &super::net_error::Endpoint { host, port, proxy: None }, fallback)
-        }
+        };
+        sanitize_user_error(mapped, &[secret, email])
     })
 }
 

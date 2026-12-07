@@ -134,7 +134,7 @@ export const zhCN: SettingsLocalApiText = {
   tryNotifyHint: "在终端里运行，岛上会弹出一条消息。令牌从配置文件里读，不用写进脚本。",
   tryActivityHint: "在终端里运行，岛上会出现一项带进度和「OK」按钮的活动，第二行一直等到你在岛上点了按钮。令牌从配置文件里读，不用写进脚本。",
   tryOffHint: "开启本机接口后即可复制并在终端里运行，令牌自动从配置文件读取。",
-  shellMac: "Terminal · curl",
+  shellMac: "终端 · curl",
   shellWin: "PowerShell",
   sendersTitle: "消息来源",
   pluginToolsTitle: "插件提供的工具",

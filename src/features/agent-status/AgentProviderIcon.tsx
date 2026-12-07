@@ -5,8 +5,10 @@ import codebuddyIcon from "../../assets/brands/codebuddy.svg";
 import codexIcon from "../../assets/brands/codex.webp";
 import copilotIcon from "../../assets/brands/copilot.png";
 import cursorIcon from "../../assets/brands/cursor.png";
+import doubaoIcon from "../../assets/brands/doubao.svg";
 import droidIcon from "../../assets/brands/droid.png";
 import dshIcon from "../../assets/brands/dsh.png";
+import hermesIcon from "../../assets/brands/hermes.svg";
 import kimiCodeIcon from "../../assets/brands/kimi-code.png";
 import mimoIcon from "../../assets/brands/mimo.png";
 import grokIcon from "../../assets/brands/grok.png";
@@ -40,6 +42,8 @@ const PROVIDER_ICONS: Record<SessionProvider, string> = {
   cursor: cursorIcon,
   droid: droidIcon,
   pi: piIcon,
+  doubao: doubaoIcon,
+  hermes: hermesIcon,
 };
 
 export function AgentProviderIcon({ provider, size = 16 }: { provider: SessionProvider | string; size?: number }) {

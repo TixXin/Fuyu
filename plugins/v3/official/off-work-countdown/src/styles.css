@@ -1,0 +1,212 @@
+.fuyu-offwork {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 13px;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-offwork__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 34%, var(--fuyu-plugin-border));
+  border-radius: var(--fuyu-plugin-radius);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fuyu-plugin-accent) 18%, var(--fuyu-plugin-surface)),
+    color-mix(in srgb, var(--fuyu-plugin-accent) 6%, var(--fuyu-plugin-surface))
+  );
+}
+
+.fuyu-offwork__hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fuyu-offwork__hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fuyu-offwork__hero-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fuyu-plugin-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-offwork__badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 18%, var(--fuyu-plugin-surface));
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--fuyu-plugin-accent);
+  white-space: nowrap;
+}
+
+.fuyu-offwork__icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 70%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: color-mix(in srgb, var(--fuyu-plugin-surface) 65%, transparent);
+  color: var(--fuyu-plugin-text-secondary);
+  cursor: pointer;
+}
+
+.fuyu-offwork__icon-btn:hover {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-offwork__hero-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.fuyu-offwork__clock {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--fuyu-plugin-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fuyu-offwork__subclock {
+  font-size: 11.5px;
+  color: var(--fuyu-plugin-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fuyu-offwork__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fuyu-offwork__progress-track {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fuyu-plugin-border) 80%, transparent);
+}
+
+.fuyu-offwork__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fuyu-plugin-accent);
+}
+
+.fuyu-offwork__progress-pct {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fuyu-plugin-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fuyu-offwork__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.fuyu-offwork__card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 65%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+}
+
+.fuyu-offwork__card-label {
+  font-size: 11px;
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-offwork__card-value {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fuyu-plugin-text);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-offwork__card-value.is-accent {
+  color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-offwork__card-sub {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--fuyu-plugin-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-offwork__error {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--fuyu-plugin-danger, light-dark(#c0283f, #ff8f8f));
+}
+
+.fuyu-offwork-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fuyu-plugin-accent);
+  white-space: nowrap;
+}
+
+.fuyu-offwork-chip__label {
+  color: var(--fuyu-plugin-text-secondary);
+  font-weight: 400;
+}
+
+.fuyu-offwork-chip__time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--fuyu-plugin-text);
+}
+
+.island__notch-wing .fuyu-offwork-chip__label {
+  display: none;
+}

@@ -17,6 +17,7 @@ const EMPTY_FOUND: Found = { seq: 0, items: [], pending: [] };
 export type SearchResults = {
   input: SearchInput;
   sources: SearchSourceInfo[];
+  catalog: SearchCatalogItem[];
   results: RankedEntry[];
   pending: boolean;
   unavailable: boolean;
@@ -96,5 +97,5 @@ export function useSearchResults({ active, openedAt, text, locale, usage }: { ac
     () => rankEntries({ input, catalog: catalog.items, found: found.items, sources: catalog.sources, usage, now: Date.now(), pinyin }),
     [input, catalog, found.items, usage, pinyin],
   );
-  return { input, sources: catalog.sources, results, pending: found.pending.length > 0, unavailable };
+  return { input, sources: catalog.sources, catalog: catalog.items, results, pending: found.pending.length > 0, unavailable };
 }

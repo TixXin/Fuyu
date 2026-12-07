@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { blockers, forUser, index, progress } from "../tasks/taskBoard.mjs";
 import { CLOSED_STATUSES, compareIds, groupOf } from "../tasks/taskFile.mjs";
 import { readAll, readGroups } from "../tasks/taskRepo.mjs";
+import { readRemoteClaims } from "./claims.mjs";
 import {
   getTask,
   listLeases,
@@ -25,6 +26,7 @@ import { chooseModelPool, readAgyUsage, runHeadlessTask } from "./runner.mjs";
 const MAC_ONLY_RE = /\bmac(?:os)?\b|刘海|触控板|钥匙串|公证|WKWebView/i;
 const WIN_ONLY_RE = /\bwin(?:dows|32|rel)?\b|任务栏|托盘|GDI|WebView2|MSIX|PowerShell/i;
 const REAL_DEVICE_RE = /真机|真岛|实测|验收/;
+const NEEDS_USER_BODY_RE = /\bM365\b|Microsoft\s*365|Microsoft\s*账号|Microsoft\s*账户|安装\s*OBS|装\s*OBS|真实\s*API\s*Key|真实账号|真实账户|真实邮箱/i;
 
 export function inferPlatform(task) {
   const id = task.fields.id;
@@ -39,14 +41,17 @@ export function inferPlatform(task) {
 
 export function inferKind(task) {
   const scope = normalizeScope(task.fields.scope);
+  const fullText = `${task.fields.title ?? ""}\n${task.body ?? ""}`;
+  if (NEEDS_USER_BODY_RE.test(fullText)) return "needs_user";
   if (REAL_DEVICE_RE.test(task.fields.title ?? "")) return "real_device";
   if (scope.length > 0 && scope.every((entry) => entry.startsWith("docs/"))) return "docs";
   return "code";
 }
 
-export function syncRepoTasks(db, root, { now = Date.now() } = {}) {
+export function syncRepoTasks(db, root, { now = Date.now(), remoteClaims = null } = {}) {
   const all = readAll(root);
   const groups = readGroups(root);
+  const externalClaims = remoteClaims ?? readRemoteClaims(root);
   const { byId, children } = index(all);
   const rankOf = (id) => {
     const idx = groups.findIndex((group) => group.code === groupOf(id));
@@ -65,19 +70,21 @@ export function syncRepoTasks(db, root, { now = Date.now() } = {}) {
     const hasOpenChildren = Boolean(parentCounts && parentCounts.done < parentCounts.total);
     const waiting = blockers(task, byId);
     const activeLease = listLeases(db).find((lease) => lease.task_id === id);
+    const kind = inferKind(task);
+    const claimedRemotely = externalClaims instanceof Map ? externalClaims.has(id) : Boolean(externalClaims?.has?.(id));
 
     let state = "queued";
     let forceState = null;
     if (closed) {
       state = "done";
       forceState = "done";
-    } else if (forUser(task)) {
+    } else if (forUser(task) || kind === "needs_user") {
       state = "needs_human";
       forceState = "needs_human";
     } else if (hasOpenChildren) {
       state = "parent";
       forceState = "parent";
-    } else if (task.fields.status === "进行中" && !activeLease) {
+    } else if ((task.fields.status === "进行中" || claimedRemotely) && !activeLease) {
       state = "claimed_externally";
       forceState = "claimed_externally";
     } else if (activeLease) {
@@ -96,7 +103,7 @@ export function syncRepoTasks(db, root, { now = Date.now() } = {}) {
         title: task.fields.title,
         issueNumber: task.fields.issue ? Number(task.fields.issue) : null,
         platform: inferPlatform(task),
-        kind: inferKind(task),
+        kind,
         priority: rankOf(id) * 1000 + i,
         depends: waiting,
         scope: normalizeScope(task.fields.scope),
@@ -108,7 +115,7 @@ export function syncRepoTasks(db, root, { now = Date.now() } = {}) {
     );
     synced += 1;
   }
-  return { synced, total: sorted.length };
+  return { synced, total: sorted.length, remoteClaimCount: externalClaims?.size ?? 0 };
 }
 
 export function pickNextCandidate(
