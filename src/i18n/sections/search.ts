@@ -13,6 +13,22 @@ export type SearchText = {
   failed: (message: string) => string;
   unavailable: string;
   scopedTo: (source: string) => string;
+  fallbackHeading: string;
+  fallbackEmptyHeading: string;
+  fallbackBadge: string;
+  fallbackWebTitle: (query: string) => string;
+  fallbackWebSubtitle: string;
+  fallbackAskTitle: (query: string) => string;
+  fallbackAskSubtitle: string;
+  fallbackMarketTitle: (query: string) => string;
+  fallbackMarketSubtitle: string;
+  fallbackCustomSubtitle: (query: string) => string;
+  addFallback: string;
+  removeFallback: string;
+  fallbackAdded: (title: string) => string;
+  fallbackRemoved: (title: string) => string;
+  restoreFallbacks: string;
+  fallbackRestored: string;
 };
 
 export const zhCN: SearchText = {
@@ -30,6 +46,22 @@ export const zhCN: SearchText = {
   failed: (message) => `没能执行：${message}`,
   unavailable: "插件宿主还没连上，暂时搜不了",
   scopedTo: (source) => `只搜${source}`,
+  fallbackHeading: "使用以下方式继续",
+  fallbackEmptyHeading: "兜底搜索",
+  fallbackBadge: "兜底",
+  fallbackWebTitle: (query) => `网页搜索「${query}」`,
+  fallbackWebSubtitle: "在默认浏览器打开搜索结果",
+  fallbackAskTitle: (query) => `交给岛上快问「${query}」`,
+  fallbackAskSubtitle: "直接发给岛上快问回答",
+  fallbackMarketTitle: (query) => `在插件市场搜「${query}」`,
+  fallbackMarketSubtitle: "打开插件市场查找相关插件",
+  fallbackCustomSubtitle: (query) => `使用「${query}」执行`,
+  addFallback: "加入兜底项",
+  removeFallback: "移出兜底项",
+  fallbackAdded: (title) => `已将「${title}」加入兜底搜索`,
+  fallbackRemoved: (title) => `已将「${title}」移出兜底搜索`,
+  restoreFallbacks: "恢复默认兜底项",
+  fallbackRestored: "已恢复默认兜底搜索项",
 };
 
 export const en: SearchText = {
@@ -47,4 +79,20 @@ export const en: SearchText = {
   failed: (message) => `Could not run it: ${message}`,
   unavailable: "The plugin host is not connected yet",
   scopedTo: (source) => `Only ${source}`,
+  fallbackHeading: "Use with",
+  fallbackEmptyHeading: "Fallback search",
+  fallbackBadge: "Fallback",
+  fallbackWebTitle: (query) => `Search web for “${query}”`,
+  fallbackWebSubtitle: "Open search results in your browser",
+  fallbackAskTitle: (query) => `Ask Quick Ask “${query}”`,
+  fallbackAskSubtitle: "Send directly to island Quick Ask",
+  fallbackMarketTitle: (query) => `Search Plugin Market for “${query}”`,
+  fallbackMarketSubtitle: "Open Plugin Market to find plugins",
+  fallbackCustomSubtitle: (query) => `Run with “${query}”`,
+  addFallback: "Add to fallbacks",
+  removeFallback: "Remove from fallbacks",
+  fallbackAdded: (title) => `Added “${title}” to fallbacks`,
+  fallbackRemoved: (title) => `Removed “${title}” from fallbacks`,
+  restoreFallbacks: "Restore default fallbacks",
+  fallbackRestored: "Restored default fallbacks",
 };
