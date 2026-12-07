@@ -200,6 +200,12 @@
   border-color: rgba(var(--todo-accent-rgb), 0.55);
 }
 
+.todo-notes__title-row:has(.todo-notes__title-input:focus-visible),
+.todo-notes button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 .todo-notes__title-input {
   flex: 1;
   min-width: 0;
