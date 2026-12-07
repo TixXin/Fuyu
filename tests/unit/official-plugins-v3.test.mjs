@@ -357,14 +357,8 @@ test("@fuyu/launcher filters substrings and acronyms, ranks recent apps first, a
     "/Users/tester/Applications",
   ]);
   assert.deepEqual(
-    defaultAppRoots("win32", {
-      ProgramData: "C:\\ProgramData",
-      APPDATA: "C:\\Users\\tester\\AppData\\Roaming",
-    }),
-    [
-      "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs",
-      "C:\\Users\\tester\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs",
-    ],
+    defaultAppRoots("win32", { ProgramData: "C:\\ProgramData", APPDATA: "C:\\Users\\tester\\AppData\\Roaming" }),
+    ["C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs", "C:\\Users\\tester\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs"],
   );
 
   const scanRoot = join(scratch, "cross-scan");
