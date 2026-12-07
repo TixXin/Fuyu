@@ -103,7 +103,7 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
       if (event.key === "Escape") {
         event.stopPropagation();
         setMenuOpen(false);
-        buttonRef.current?.focus();
+        buttonRef.current?.focus({ preventScroll: true });
         return;
       }
       if (event.key === "Tab") {
@@ -111,7 +111,7 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
         if (target && menuRef.current?.contains(target)) {
           event.preventDefault();
           setMenuOpen(false);
-          buttonRef.current?.focus();
+          buttonRef.current?.focus({ preventScroll: true });
         }
         return;
       }
@@ -129,6 +129,7 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
         : null;
       if (next === null) return;
       event.preventDefault();
+      event.stopPropagation();
       const item = enabled[next];
       item.focus({ preventScroll: true });
       const menu = menuRef.current;
@@ -163,8 +164,9 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
       onClick={(event) => {
         item.onSelect();
         if (!item.keepOpen) {
+          const shouldRestoreFocus = event.detail === 0 && menuRef.current?.contains(document.activeElement);
           setMenuOpen(false);
-          if (event.detail === 0) buttonRef.current?.focus();
+          if (shouldRestoreFocus) buttonRef.current?.focus({ preventScroll: true });
         }
       }}
     >
