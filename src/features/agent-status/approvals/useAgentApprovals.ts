@@ -4,8 +4,10 @@ import {
   decideAgentApproval,
   getPendingAgentApprovals,
   setAgentApprovalEnabled,
+  setPluginApprovalGrant,
   listenAgentApprovalClosed,
   listenAgentApprovalRequested,
+  type AgentApprovalDecidedBy,
   type AgentApprovalDecision,
   type AgentQuestionAnswers,
   type AgentApprovalRequest,
@@ -15,9 +17,19 @@ import { closeAgentAsk, answerAgentAsk, getAgentAsks, listenAgentAsks } from "..
 import { askProvider, replyOf, type AgentAsk } from "../asks/askModel";
 
 const DEFAULT_CARD_HEIGHT = 148;
+export const PLUGIN_RECEIPT_MS = 4000;
+
+export type PluginApprovalReceipt = {
+  request: AgentApprovalRequest;
+  decision: "allow" | "deny";
+  decidedBy: AgentApprovalDecidedBy;
+};
 
 export type AgentApprovals = {
   current: AgentApprovalRequest | null;
+  receipt?: PluginApprovalReceipt | null;
+  dismissReceipt?: () => void;
+  revokePluginGrant?: (pluginId: string) => void;
   queued: number;
   decide: (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers, message?: string) => void;
   cardHeight: number;
@@ -70,12 +82,33 @@ function settleAsk(ask: AgentAsk, decision: AgentApprovalDecision, answers?: Age
 export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_SESSIONS, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
   const [queue, setQueue] = useState<AgentApprovalRequest[]>([]);
   const [asks, setAsks] = useState<AgentAsk[]>([]);
+  const [receipt, setReceipt] = useState<PluginApprovalReceipt | null>(null);
   const [cardHeight, setCardHeight] = useState(DEFAULT_CARD_HEIGHT);
   const openedRef = useRef(false);
+  const queueRef = useRef<AgentApprovalRequest[]>([]);
+  const receiptTimerRef = useRef<number | undefined>(undefined);
   const latest = useRef({ enabled, whenInFront, sessions, isOpenOnAgents, onOpen, onClose });
   useLayoutEffect(() => {
     latest.current = { enabled, whenInFront, sessions, isOpenOnAgents, onOpen, onClose };
+    queueRef.current = queue;
   });
+
+  const dismissReceipt = useCallback(() => {
+    if (receiptTimerRef.current !== undefined) {
+      window.clearTimeout(receiptTimerRef.current);
+      receiptTimerRef.current = undefined;
+    }
+    setReceipt(null);
+  }, []);
+
+  const showReceipt = useCallback((next: PluginApprovalReceipt) => {
+    if (receiptTimerRef.current !== undefined) window.clearTimeout(receiptTimerRef.current);
+    setReceipt(next);
+    receiptTimerRef.current = window.setTimeout(() => {
+      receiptTimerRef.current = undefined;
+      setReceipt(null);
+    }, PLUGIN_RECEIPT_MS);
+  }, []);
 
   const drop = useCallback((id: number) => setQueue((items) => items.filter((item) => item.id !== id)), []);
 
@@ -101,7 +134,16 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
     const stops: (() => void)[] = [];
     const keep = (stop: () => void) => (cancelled ? stop() : stops.push(stop));
     void listenAgentApprovalRequested(admit).then(keep).catch(report);
-    void listenAgentApprovalClosed((closed) => drop(closed.id)).then(keep).catch(report);
+    void listenAgentApprovalClosed((closed) => {
+      const existing = queueRef.current.find((item) => item.id === closed.id);
+      drop(closed.id);
+      if (closed.decidedBy?.kind === "plugin" && (closed.decision === "allow" || closed.decision === "deny")) {
+        const target = existing ?? closed.request;
+        if (target) showReceipt({ request: target, decision: closed.decision, decidedBy: closed.decidedBy });
+      }
+    })
+      .then(keep)
+      .catch(report);
     void getPendingAgentApprovals()
       .then((pending) => {
         if (!cancelled) pending.forEach(admit);
@@ -111,7 +153,11 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
       cancelled = true;
       stops.forEach((stop) => stop());
     };
-  }, [drop]);
+  }, [drop, showReceipt]);
+
+  useEffect(() => () => {
+    if (receiptTimerRef.current !== undefined) window.clearTimeout(receiptTimerRef.current);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,10 +190,10 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
   }, [enabled, queue]);
 
   const pending = useMemo(() => [...queue, ...asks.map(askRequest)], [queue, asks]);
-  const current = pending[0] ?? null;
-  const currentId = current?.id ?? null;
+  const current = receipt?.request ?? pending[0] ?? null;
+  const activeKey = receipt ? `receipt:${receipt.request.id}` : current ? `pending:${current.id}` : null;
   useEffect(() => {
-    if (currentId === null) {
+    if (activeKey === null) {
       if (openedRef.current && latest.current.isOpenOnAgents) latest.current.onClose();
       openedRef.current = false;
       return;
@@ -164,7 +210,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
     };
     open();
     return () => window.clearTimeout(timer);
-  }, [currentId]);
+  }, [activeKey]);
 
   useEffect(() => {
     if (!isOpenOnAgents) openedRef.current = false;
@@ -172,7 +218,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
 
   const decide = useCallback(
     (decision: AgentApprovalDecision, answers?: AgentQuestionAnswers, message?: string) => {
-      if (!current) return;
+      if (receipt || !current) return;
       const { ask } = current;
       if (ask) {
         setAsks((items) => items.filter((item) => item.id !== ask.id));
@@ -182,11 +228,28 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
       drop(current.id);
       void decideAgentApproval(current.id, decision, message, answers).catch(report);
     },
-    [current, drop],
+    [receipt, current, drop],
+  );
+
+  const revokePluginGrant = useCallback(
+    (pluginId: string) => {
+      dismissReceipt();
+      void setPluginApprovalGrant(pluginId, null).catch(report);
+    },
+    [dismissReceipt],
   );
 
   return useMemo(
-    () => ({ current, queued: Math.max(0, pending.length - 1), decide, cardHeight, measure: setCardHeight }),
-    [current, pending.length, decide, cardHeight],
+    () => ({
+      current,
+      receipt,
+      dismissReceipt,
+      revokePluginGrant,
+      queued: Math.max(0, pending.length - (receipt ? 0 : 1)),
+      decide,
+      cardHeight,
+      measure: setCardHeight,
+    }),
+    [current, receipt, dismissReceipt, revokePluginGrant, pending.length, decide, cardHeight],
   );
 }

@@ -1,6 +1,6 @@
 # 插件审批服务 `approvals/v1`（设计）
 
-> 状态：**设计稿待确认**（2026-12-07）。任务 [E99](/docs/tasks/E/E99.md)（issue #1576 / 群反馈 `FB-71`）。实现需等本设计确认且 PR #1621（`agents/v1` 实时推送）合入 `main` 后再基于其宿主事件与按订阅启停链路开发；落地后同步补入 `docs/plugins/services-and-slots.md`（与 `INTERFACES`、`.d.mts` 保持三处一致）和 `docs/plugins/package.md`。
+> 状态：**设计已确认（含 3 条安全补充），分两阶段实现**（2026-12-07）。任务 [E99](/docs/tasks/E/E99.md)（issue #1576 / 群反馈 `FB-71`）。第一阶段先落不依赖 PR #1621 的清单校验、Rust 授权表/限速与前端授权/回执界面；待 PR #1621（`agents/v1` 实时推送）合入 `main` 后再基于其宿主事件与按订阅启停链路完成 `approvals/v1` 宿主接线与 `docs/plugins/services-and-slots.md`（与 `INTERFACES`、`.d.mts` 保持三处一致）。
 
 ## 一、目标与原则
 
@@ -36,6 +36,7 @@
 ```ts
 export type ApprovalKind = "permission" | "question";
 export type ApprovalDecision = "allow" | "deny";
+export type ApprovalGrantLevel = "deny-only" | "allow-and-deny";
 export type ApprovalCloseReason =
   | "decided"
   | "timeout"
@@ -81,7 +82,7 @@ export type ApprovalDecideResult = {
 export type ApprovalPermissionStatus = {
   readDeclared: boolean;
   decideDeclared: boolean;
-  decideGranted: boolean;
+  decideGrant: "none" | ApprovalGrantLevel;
 };
 
 export type ApprovalsMethods = {
@@ -121,8 +122,10 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 |---|---|
 | `permission-undeclared` | 清单未声明 `approvals:read`（调 `list` / 订阅事件）或未声明 `approvals:decide`（调 `decide`） |
 | `permission-denied` | 清单已声明 `approvals:decide`，但用户尚未在插件详情中授权（或已撤销） |
+| `not-permitted` | 插件仅获得「只允许拒绝（`deny-only`）」档位授权，却尝试调用 `decide({ decision: "allow" })` |
+| `rate-limited` | 同一插件在 10 秒滑动窗口内 `decide` 调用超过 5 次（同时写入审计日志） |
 | `forbidden` | 窗口代码直接调用 `decide`、受限层级（`restricted`）插件访问，或无调用方插件身份 |
-| `bad-params` | `id` 非正整数、`decision` 不是 `"allow" | "deny"`、`message` 非字符串或超长 |
+| `bad-params` | `id` 非正整数、`decision` 不是 `"allow" \| "deny"`、`message` 非字符串或超长 |
 | `not-found` | 目标审批不存在、已关闭或仍在同会话队列后方未展示 |
 | `already-decided` | 目标审批已被用户或其他插件裁决，正在收尾关闭 |
 | `unsupported-kind` | 目标审批为 `question` 或 `cursor`（`canDecide === false`） |
@@ -158,26 +161,31 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
   - `services.allowed` / `approvals/v1` provider 在 `list()`、`decide()`、`on("arrived" | "closed")` 时都按 `caller.plugin` 查清单声明的 `declared.permissions`；
   - `decide()` 额外由 Rust 侧用宿主传入的已校验 `pluginId`（绝不信插件参数）核对用户授权表。
 
-### 3.2 授权持久化与防篡改边界
+### 3.2 两档授权、持久化与防篡改边界
 
-- 授权表由 Rust 维护，保存在 `<fuyuHome>/approval-plugin-grants.json`（格式 `{ "version": 1, "grants": { "<pluginId>": { "decide": true, "grantedAt": 1733558400000 } } }`），放在插件数据目录之外，且**不暴露任何写接口给 `#[host_service]`**。
-- 仅 Tauri **设置窗口**可调用以下 Tauri 命令修改授权（前端命令封装在 `src/features/agent-status/approvals/api.ts`）：
-  - `get_plugin_approval_grants()`：返回所有已授权插件列表（含 `pluginId`、`grantedAt`）。
-  - `set_plugin_approval_grant(plugin_id: String, granted: bool)`：开启或撤销单个插件的 `approvals:decide` 授权，并向宿主广播状态变更以便插件 `permission()` 读到最新值。
+- 裁决授权分为两档，用于最小权限隔离（自动拦危险命令的插件不必拿到放行权）：
+  - **`deny-only`（只允许拒绝）**：仅允许调用 `decide({ decision: "deny" })`；调用 `decide({ decision: "allow" })` 一律返回 `not-permitted` 并写入审计记录。授权弹窗**默认选中此档**。
+  - **`allow-and-deny`（允许和拒绝）**：允许调用 `decide` 执行放行或拒绝。需用户主动切换并在阅读风险提示后确认。
+- 授权表由 Rust 维护，保存在 `<fuyuHome>/approval-plugin-grants.json`（格式 `{ "version": 1, "grants": { "<pluginId>": { "level": "deny-only" | "allow-and-deny", "grantedAt": 1733558400000 } } }`），放在插件数据目录之外，且**不暴露任何写接口给 `#[host_service]`**。
+- Tauri 命令按调用窗口 label 强校验（防止 `plugin-window-*` 越权调用）：
+  - `get_plugin_approval_grants()`：仅允许 `settings` / `main` 窗口读取全部已授权插件列表（含 `pluginId`、`level`、`grantedAt`）。
+  - `set_plugin_approval_grant(plugin_id: String, level: Option<ApprovalGrantLevel>)`：`settings` 窗口可授权、切换档位或传 `null` 撤销；`main`（岛窗口）**仅允许传 `null` 撤销**，绝不允许授予或升档；其余窗口一律拒绝。
+  - `get_plugin_approval_audit()`：仅允许 `settings` 窗口读取最近 50 条插件审批审计记录（含超限 `rate-limited` 与越档 `not-permitted`）。
 - 生命周期联动：
-  - **卸载插件**：`market/v1.uninstall` 完成后清理该 `pluginId` 的授权记录，重装后回到默认关闭。
-  - **更新插件**：若旧版未声明 `approvals:decide`、新版新增声明，保持默认关闭；若新版删去声明，运行时因清单检查拒绝，且自动失效。
-  - **停用插件**：宿主停用插件时停止派发事件；重新启用不自动新增授权（原已授权的可保持，也可在详情页随时撤销）。
+  - **卸载插件**：`market/v1.uninstall` 完成后清理该 `pluginId` 的授权记录，重装后回到默认未授权。
+  - **更新插件**：若旧版未声明 `approvals:decide`、新版新增声明，保持默认未授权；若新版删去声明，运行时因清单检查拒绝，且自动失效。
+  - **停用插件**：宿主停用插件时停止派发事件；重新启用不自动新增或升档授权。
 
-### 3.3 授权与撤销界面入口
+### 3.3 授权弹窗与撤销界面入口
 
 1. **插件详情页（主授权与撤销入口）**：
    - 在 `src/windows/settings/PluginDetailTabs.tsx` 的「概览」标签（紧邻 `<PluginWindowRulesGroup />`）新增 `<PluginApprovalGrantGroup />`。
-   - 仅当该插件清单声明了 `approvals:read` 或 `approvals:decide` 时显示：
-     - 仅声明 `approvals:read`：以只读说明行提示该插件可查看待审命令与审批事件（不能替你批准）。
-     - 声明了 `approvals:decide`：显示风险提示（「开启后，此插件可代表你允许或拒绝 Agent 的命令与文件操作请求」）与独立开关「允许代为审批 Agent 请求」（默认关闭），随时可关闭撤销。
+   - 仅当该插件清单声明了 `approvals:read` 或 `approvals:decide`（或已有遗留授权）时显示：
+     - 仅声明 `approvals:read`：只读提示该插件可查看待审命令与审批事件（不能代为裁决）。
+     - 声明了 `approvals:decide`：显示当前授权状态（「未授权」「只允许拒绝」「允许和拒绝」）、风险说明，以及「授权 / 更改权限」「撤销授权」按钮。
+     - 点击「授权」或「更改权限」弹出明确确认弹窗：**默认选中「只允许拒绝」**，中英文均明确提示**「允许插件放行等同于你本人放行 Agent 的命令和文件操作，请仅在完全信任该插件时开启『允许和拒绝』」**，须用户主动点击确认后生效。
 2. **设置 → Agent → 审批（集中审计与撤销入口）**：
-   - 在 `src/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权时间与一键「撤销」按钮；无已授权插件时不占位。
+   - 在 `src/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权档位、授权时间与一键「撤销」按钮；无已授权插件时不占位。
 3. **岛上审批卡片快捷撤销**：
    - 插件完成裁决的回执卡片上直接提供「撤销授权」动作按钮（详见第四节）。
 
@@ -259,9 +267,36 @@ Agent Hook / OpenCode
 
 ---
 
-## 七、请总管确认的 4 个设计点
+## 安全
 
-1. **清单字段名**：用 `fuyu.permissions: ["approvals:read", "approvals:decide"]`（仅收极少数显式门禁的高风险能力），还是另有命名偏好？
-2. **`decide()` 调用侧**：仅限宿主代码调用（窗口代码走 `ctx.clients.call` 委托自己的宿主，与 `accounts/v1` 一致），是否同意？
-3. **回执卡片停留方式**：插件裁决后在岛上以回执卡片展示 4 秒（标注插件名 + 命令预览 +「撤销授权」按钮，可手动早关），是否符合预期？
-4. **`whenInFront === false` 交互**：v1 保持既有行为（终端在前台且未勾选前台弹出时直接交回终端，文档说明），是否同意？
+### 风险提示
+
+**插件调用 `approvals/v1.decide({ decision: "allow" })` 放行一条审批请求，其安全后果完全等同于用户本人在终端或岛上点击「允许」**——AI Agent 将立即在本机或已连接的 SSH 远程主机上执行对应命令、修改文件或调用工具。用户授权弹窗的中英文文案必须明确告知这一点，默认只给「只允许拒绝」档位，仅在明确信任插件规则与源码时才手动升级为「允许和拒绝」。
+
+### 核心护栏
+
+1. **最小权限两档授权**：
+   - 默认不授任何裁决权；授权弹窗默认选中「只允许拒绝（`deny-only`）」。
+   - 仅持 `deny-only` 的插件调 `decide("allow")` 在 Rust 侧直接返回 `not-permitted` 并记入审计。
+   - v1 不暴露 `allowAlways` / `acceptEdits`，防止一次性审批权升级为持久化自动放行规则。
+2. **同插件调用限速（防死循环批量放行）**：
+   - Rust 侧对每个 `pluginId` 维护 10 秒滑动窗口计数器，窗口内最多允许 **5 次** `decide`（无论允许还是拒绝均计入）。
+   - 超出阈值后直接拒绝并返回 `rate-limited`，同时写入审计记录（标明 `outcome: "rateLimited"`），防止存在 bug 或恶意循环的插件在短时间内批量放行大量命令。
+3. **当前打开卡片的覆盖回执**：
+   - 即使用户已经在岛上点开或正在查看某张审批卡片，已授权插件的 `decide` 依然会生效，以保证自动化规则（如超时拦截、紧急阻断）不被 UI 状态卡住。
+   - 此时岛上**不会静默关闭原卡片**，而是让插件裁决回执直接覆盖在同一张审批卡片上（保留原命令/操作预览、显著标出「由插件『<插件名>』已允许 / 已拒绝」、停留 4 秒并可手动早关），并把底部动作替换为「撤销授权」与「知道了」，确保用户立刻感知谁动了正在看的请求并能一键止损。
+4. **防越权与防自授**：
+   - 授权表落在插件数据目录之外的 Rust 文件，不提供给宿主 RPC 写入口；
+   - `set_plugin_approval_grant` 校验调用窗口 label：`plugin-window-*` 一律拒绝，`main`（岛窗口）只允许撤销不允许授予，仅 `settings` 窗口可授予或切档；
+   - `approvals/v1` 禁止第三方 `replaces`，`decide()` 仅限宿主代码调用，`restricted` 层级插件完全禁用。
+
+---
+
+## 七、已确认的设计决定（2026-12-07）
+
+1. **清单字段名**：采用 `fuyu.permissions: ["approvals:read", "approvals:decide"]`（仅收极少数显式门禁的高风险能力）。
+2. **`decide()` 调用侧**：仅限宿主代码调用（窗口代码经 `ctx.clients.call` 委托自己的宿主，与 `accounts/v1` 一致）。
+3. **回执卡片停留与覆盖**：插件裁决后在岛上展示 4 秒回执卡片（若用户正打开原卡则直接覆盖原卡，标插件名 + 命令预览 + 一键「撤销授权」，可早关）。
+4. **`whenInFront === false` 交互**：v1 保持既有行为（终端在前台且未勾选前台弹出时直接交回终端，文档写明）。
+5. **两档授权与默认档**：分「只允许拒绝（`deny-only`）」与「允许和拒绝（`allow-and-deny`）」，弹窗默认选「只允许拒绝」，越档调 `allow` 返回 `not-permitted`。
+6. **限速与审计**：同插件每 10 秒最多 5 次 `decide`，超限返回 `rate-limited` 并记审计。

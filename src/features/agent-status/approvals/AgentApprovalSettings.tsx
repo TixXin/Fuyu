@@ -9,6 +9,7 @@ import { shortcutLabel } from "../../../lib/shortcut/shortcut";
 import { APPROVAL_HOTKEYS } from "./api";
 import { approvalLabel } from "./approvalLabel";
 import { AgentAskCallers } from "../asks/AgentAskCallers";
+import { AgentApprovalGrants } from "./AgentApprovalGrants";
 import { useAgentApprovalSettings } from "./useAgentApprovalSettings";
 
 export function AgentApprovalSettings() {
@@ -32,6 +33,7 @@ export function AgentApprovalSettings() {
         )}
       </SettingsGroup>
       <AgentAskCallers />
+      <AgentApprovalGrants />
       <SettingsGroup title={shortcutsText.approvalTitle} footer={<SettingsFootnote text={shortcutsText.approvalHint} />}>
         {APPROVAL_HOTKEYS.map(({ action, shortcut }) => (
           <SettingsRow

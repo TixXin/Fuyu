@@ -185,7 +185,7 @@ fn offered_requests_close_when_answered_on_either_side() {
     assert_eq!(shared.wait_for(first.id), (None, CloseReason::AnsweredElsewhere));
     shared.close(first.id, CloseReason::AnsweredElsewhere);
     let second = shared.offer(Agent::Opencode, input()).unwrap();
-    let outcome = Outcome { decision: Decision::Deny, message: Some("no".into()), answers: None };
+    let outcome = Outcome::user(Decision::Deny, Some("no".into()), None);
     shared.decide(second.id, outcome.clone()).unwrap();
     assert_eq!(shared.wait_for(second.id), (Some(outcome), CloseReason::Decided));
     shared.close(second.id, CloseReason::Decided);

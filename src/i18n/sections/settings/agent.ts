@@ -261,6 +261,13 @@ export type SettingsAgentText = {
     anyFolder: string;
     revoke: string;
   };
+  approvalGrants: {
+    title: string;
+    hint: string;
+    denyOnly: string;
+    allowAndDeny: string;
+    revoke: string;
+  };
   filters: {
     title: string;
     hint: string;
@@ -606,6 +613,13 @@ export const zhCN: SettingsAgentText = {
     anyFolder: "任意目录",
     revoke: "撤销",
   },
+  approvalGrants: {
+    title: "已授权审批的插件",
+    hint: "这些插件被允许通过 approvals/v1 代为裁决 Agent 审批请求。撤销后立即生效，插件将无法继续允许或拒绝命令。",
+    denyOnly: "只允许拒绝",
+    allowAndDeny: "允许和拒绝",
+    revoke: "撤销",
+  },
   filters: {
     title: "隐藏会话",
     hint: "符合任一条的会话在岛上完全不出现：Agent 页、会话数、收起条标题、提醒和音效都不算它。目录规则也隐藏它的子目录，可以用 * 代表任意字符，例如 */agy-title-* 能藏住每次换一个临时目录的脚本会话；文字规则匹配会话标题（没有标题时是第一句提示词）或最近一句提示词，不分大小写。",
@@ -949,6 +963,13 @@ export const en: SettingsAgentText = {
     title: "Agents that may ask you",
     hint: "Agents ask you questions on the island through MCP's ask_user. These are the agents and folders you chose Always allow for; after you revoke one, its next question asks for your permission first.",
     anyFolder: "Any folder",
+    revoke: "Revoke",
+  },
+  approvalGrants: {
+    title: "Plugins allowed to decide approvals",
+    hint: "These plugins can decide agent approval requests through approvals/v1. Revoking takes effect immediately and stops the plugin from allowing or denying commands.",
+    denyOnly: "Deny only",
+    allowAndDeny: "Allow and deny",
     revoke: "Revoke",
   },
   filters: {
