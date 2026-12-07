@@ -297,7 +297,7 @@ pub async fn translate_text(
 
 #[host_service("translator.translate", timeout_ms = 60_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
-    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
+    let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Translate, provider.as_deref(), model.as_deref());
     translate(text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await
 }
 

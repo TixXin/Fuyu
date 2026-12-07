@@ -41,6 +41,7 @@ export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
+const savedTranslationSecrets = new Set<string>(["deepseek"]);
 export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
@@ -214,7 +215,9 @@ mockIPC((command, payload) => {
     case "request_im_notification_access": return "allowed";
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
-    case "has_translation_secret": return args.provider === "deepseek";
+    case "has_translation_secret": return savedTranslationSecrets.has(String(args.provider ?? "deepseek"));
+    case "save_translation_secret": savedTranslationSecrets.add(String(args.provider ?? "deepseek")); return null;
+    case "delete_translation_secret": savedTranslationSecrets.delete(String(args.provider ?? "deepseek")); return null;
     case "translate_text":
       translateCalls.push(args);
       if (args.reasoningEffort || args.model === "broken") throw "HTTP 400: unknown parameter";

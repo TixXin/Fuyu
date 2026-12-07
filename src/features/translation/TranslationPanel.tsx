@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { Check, Clipboard, Copy, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { readTranslationClipboard } from "./api";
-import { type Direction } from "../../lib/ai-services/storage";
+import { resolvePurposeEngine, type Direction } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
 import { useTranslationRequest } from "./useTranslationRequest";
@@ -30,8 +30,9 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     { value: "auto", label: text.dirAuto }, { value: "zh-en", label: text.dirZhEn }, { value: "en-zh", label: text.dirEnZh },
   ];
   const directionHint = settings.direction === "zh-en" ? text.toEnglish : settings.direction === "en-zh" ? text.toChinese : text.autoHint;
-  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslationEngineStatus(settings.provider, isOpen, settings.customBaseUrl);
-  const model = settings.models[settings.provider] || defaultModel;
+  const effective = resolvePurposeEngine(settings, "translate");
+  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslationEngineStatus(effective.provider, isOpen, settings.customBaseUrl);
+  const model = effective.model || defaultModel;
 
   useEffect(() => {
     if (engineError) setError(engineError);
@@ -75,7 +76,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     input, settings, output, requestId, inputRef, setInput, setOutput, setError, setIsLoading, setDidCopy,
     onStart: noteAutoSource,
   });
-  const autoTranslateKey = `${settings.direction}\0${settings.provider}\0${settings.customBaseUrl}\0${settings.models[settings.provider] ?? ""}`;
+  const autoTranslateKey = `${settings.direction}\0${effective.provider}\0${settings.customBaseUrl}\0${effective.model ?? ""}`;
   useAutoTranslate(isOpen && settings.autoTranslate && hasSecret && !isLoading, input, autoTranslateKey, skipAutoSource, submit);
 
   const focusSource = (event: MouseEvent<HTMLDivElement>) => {

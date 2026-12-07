@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsDisabledArea, SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
@@ -6,6 +7,7 @@ import { isMacOS } from "../../lib/platform";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { AiPluginRow } from "./AiPluginRow";
+import { AiPurposeOverridesGroup } from "./AiPurposeOverridesGroup";
 import { AiServiceGroup } from "./AiServiceGroup";
 import { OWNER } from "./plugin/owner.ts";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
@@ -13,8 +15,14 @@ import { useAiServiceSync } from "./useAiServiceSync";
 
 function DefaultService() {
   const [translation, setTranslation] = useTranslationSettings();
+  const [secretRevision, setSecretRevision] = useState(0);
   useAiServiceSync(translation.customBaseUrl);
-  return <AiServiceGroup settings={translation} setSettings={setTranslation} />;
+  return (
+    <>
+      <AiServiceGroup settings={translation} setSettings={setTranslation} onSecretChange={() => setSecretRevision((value) => value + 1)} />
+      <AiPurposeOverridesGroup settings={translation} setSettings={setTranslation} secretRevision={secretRevision} />
+    </>
+  );
 }
 
 export function AiServicesSettingsPage() {

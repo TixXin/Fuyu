@@ -34,6 +34,7 @@
 - 「AI 服务」页「用到 AI 的功能」分组里的「岛上快问」开关切的是内置插件 `ask`（见 [ask.md](ask.md)），「划词动作条」开关切的是内置插件 `text-actions`（见 [text-actions.md](text-actions.md)，和这里的「翻译选中文字」快捷键分开）。
 - 「思考深度」（#1580，C218 起按「服务 + 模型」分开记在 `fuyu-translation-settings.reasoningEfforts`，旧的全局值升级时迁成当时那个服务和模型的）：默认不发；选了别的值时，快捷翻译、窗口里的 `ai/v1` / `translator/v1`、截图原位翻译按实际用的服务和模型带上 `reasoning_effort`。不认识这个参数的接口会报错，「测试连接」失败而这次带了参数时，错误后面提示调回「默认（不发送）」。
 - 模型下面的「这个模型能看图」（C191.4，默认不勾）按「服务 + 模型」记在 `fuyu-translation-settings.imageModels`，经 `ai/v1.status` 的 `images` 告诉调用方；目前只有截图问 AI 用它决定发截图还是只发识别出的文字（见 [screenshot.md](screenshot.md)「截图问 AI」）。
+- 「按用途指定」（C214，#1594）：在「设置 › AI 服务 › 按用途指定」可分别为「翻译」「问答与改写」「看图」覆盖默认服务和模型（默认全部跟随上方默认服务，老用户行为不变）；仅列出已保存密钥（或本机回环地址）的服务商，其中「翻译」也包含已安装的插件翻译引擎，「看图」只列已勾「这个模型能看图」的已配置模型；自定义接口共用同一个地址。配置存在 `fuyu-translation-settings.overrides`（可选字段，旧数据免迁，纳入跨设备同步 `translationProvider` 可选组），窗口与插件宿主两侧均生效。
 - 这一层不存对话、不开任何默认功能，不调用时不占资源。字段和错误码见 [contracts.md](../architecture/contracts.md)「其他」里 C191.1 那条。
 
 ## 数据与实现

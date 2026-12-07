@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { entryOf, settingsCategoryFor, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { checkAboutPlugins } from "./settings-about-plugins";
+import { checkAiPurposeOverrides } from "./settings-ai-overrides";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
 import { checkBehaviorAndPowerMode } from "./settings-power-mode";
@@ -149,7 +150,7 @@ if (!automated) {
     check(element(".settings-page__title").textContent === "快捷键", "A feature page's shortcut group links back to all shortcuts");
     await openPage("translation"); const aiLink = settingRow("翻译用的 AI 服务");
     check(!texts(".settings-group__title").includes("默认服务") && !settingRow("API 密钥") && Boolean(aiLink?.querySelector(".settings-link-button")), "The Translation page keeps only its own settings, with a row that points to AI services");
-    await act(async () => { aiLink!.querySelector<HTMLButtonElement>(".settings-link-button")!.click(); }); check(element(".settings-page__title").textContent === "AI 服务" && texts(".settings-group__title") === "默认服务|用到 AI 的功能" && Boolean(settingRow("API 密钥")) && Boolean(settingRow("岛上快问")), "That row opens AI services, with the provider, model and key rows and the quick ask and selection switches");
+    await act(async () => { aiLink!.querySelector<HTMLButtonElement>(".settings-link-button")!.click(); }); check(element(".settings-page__title").textContent === "AI 服务" && texts(".settings-group__title") === "默认服务|按用途指定|用到 AI 的功能" && Boolean(settingRow("API 密钥")) && Boolean(settingRow("岛上快问")), "That row opens AI services, with the provider, model and key rows and the quick ask and selection switches");
     await checkBehaviorAndPowerMode(check, { openPage, texts, settingRow, element });
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");
@@ -343,6 +344,8 @@ if (!automated) {
     await click(".settings-sidebar__item[data-category='about']");
     check(aboutTab() === "aboutChangelog", "Coming back to About from the sidebar reopens the last tab");
     await checkAboutPlugins(check);
+    await checkAiPurposeOverrides(check, () => openPage("aiServices"));
+    await click(".settings-sidebar__item[data-category='about']");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now(), tab: "help" }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "aboutHelp" && texts(".settings-group__title").includes("帮助") && localStorage.getItem("fuyu-about-tab") === "help", "A jump to updates with a tab opens that tab and remembers it");

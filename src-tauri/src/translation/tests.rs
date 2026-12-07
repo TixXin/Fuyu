@@ -513,6 +513,62 @@ fn legacy_global_reasoning_effort_applies_only_to_current_provider_and_model_whe
 }
 
 #[test]
+fn purpose_overrides_route_translate_ask_and_vision_independently() {
+    use super::saved_settings::AiPurpose;
+
+    let parsed = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "siliconflow",
+            "models": { "siliconflow": "Qwen/Qwen3-8B", "deepseek": "deepseek-chat", "openai": "gpt-4o" },
+            "imageModels": ["openai:gpt-4o"],
+            "reasoningEfforts": { "deepseek:deepseek-chat": "none", "openai:gpt-4o": "low" },
+            "overrides": {
+                "translate": { "provider": "deepseek", "model": "" },
+                "ask": { "provider": "openai", "model": "gpt-4.1" },
+                "vision": { "provider": "openai", "model": "gpt-4o" }
+            }
+        })
+        .to_string(),
+    );
+
+    let translate = parsed.resolve_for_host_purpose(AiPurpose::Translate, None, None);
+    assert_eq!(translate.provider, "deepseek");
+    assert_eq!(translate.model.as_deref(), Some("deepseek-chat"));
+    assert_eq!(translate.reasoning_effort.as_deref(), Some("none"));
+    assert!(!translate.images);
+
+    let ask = parsed.resolve_for_host_purpose(AiPurpose::Ask, None, None);
+    assert_eq!(ask.provider, "openai");
+    assert_eq!(ask.model.as_deref(), Some("gpt-4.1"));
+    assert_eq!(ask.reasoning_effort, None);
+    assert!(!ask.images);
+
+    let vision = parsed.resolve_for_host_purpose(AiPurpose::Vision, None, None);
+    assert_eq!(vision.provider, "openai");
+    assert_eq!(vision.model.as_deref(), Some("gpt-4o"));
+    assert_eq!(vision.reasoning_effort.as_deref(), Some("low"));
+    assert!(vision.images);
+
+    let explicit = parsed.resolve_for_host_purpose(AiPurpose::Translate, Some("siliconflow"), Some("Qwen/Qwen3-8B"));
+    assert_eq!(explicit.provider, "siliconflow");
+    assert_eq!(explicit.model.as_deref(), Some("Qwen/Qwen3-8B"));
+
+    let invalid = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "siliconflow",
+            "models": { "siliconflow": "Qwen/Qwen3-8B" },
+            "overrides": {
+                "ask": { "provider": "ecdict", "model": "" },
+                "vision": { "provider": "unknown-plugin", "model": "v1" }
+            }
+        })
+        .to_string(),
+    );
+    assert_eq!(invalid.resolve_for_host_purpose(AiPurpose::Ask, None, None).provider, "siliconflow");
+    assert_eq!(invalid.resolve_for_host_purpose(AiPurpose::Vision, None, None).provider, "siliconflow");
+}
+
+#[test]
 fn host_methods_use_saved_settings_and_reasoning_effort() {
     let _scope = HostTestScope::new(Some(json!({
         "provider": "custom",

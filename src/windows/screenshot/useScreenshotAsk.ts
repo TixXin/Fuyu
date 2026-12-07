@@ -7,7 +7,7 @@ import { screenshotImage } from "../../features/screenshot/askImage";
 import { findScreenshotWords } from "../../features/screenshot/api";
 import type { Annotation } from "../../features/screenshot/annotations";
 import type { PixelRect } from "../../features/screenshot/selection";
-import { loadSettings } from "../../lib/ai-services/storage";
+import { loadSettings, purposeEngineChoice } from "../../lib/ai-services/storage";
 
 const ai = windowServices.get(aiV1);
 
@@ -54,7 +54,8 @@ export function useScreenshotAsk(picture: RefObject<HTMLCanvasElement | null>, s
 
   useEffect(() => {
     const id = ++run.current;
-    ai.status({}).then(
+    const engine = purposeEngineChoice(loadSettings(), "vision");
+    ai.status(engine ? { engine } : {}).then(
       (readiness) => {
         if (id !== run.current) return;
         if (!readiness.ready) {
@@ -103,7 +104,8 @@ export function useScreenshotAsk(picture: RefObject<HTMLCanvasElement | null>, s
     latest.current = next;
     setTurns(next);
     const messages = screenshotMessages(source, kept, question);
-    ai.ask({ messages, system: systemPrompt(source) }, { onProgress: ({ piece }) => update(turnId, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
+    const engine = purposeEngineChoice(loadSettings(), "vision");
+    ai.ask({ messages, system: systemPrompt(source), ...(engine ? { engine } : {}) }, { onProgress: ({ piece }) => update(turnId, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
       (answer) => {
         update(turnId, (turn) => ({ ...turn, answer: answer.text, state: "done" }));
         setLocal(answer.local);
