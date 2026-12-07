@@ -391,7 +391,7 @@
   top: 0;
   bottom: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, light-dark(#38bdf8, #38bdf8), light-dark(#f59e0b, #fbbf24));
+  background: linear-gradient(90deg, light-dark(#0284c7, #38bdf8), light-dark(#f59e0b, #fbbf24));
 }
 
 .fuyu-weather-ico.is-clear { color: light-dark(#d97706, #fbbf24); }
