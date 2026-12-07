@@ -87,6 +87,13 @@ export function desiredLabels(issue, { tasks = [], children = new Map(), landed 
   return { progress, modes: [...modes].sort(), warnings: base.warnings };
 }
 
+export function keepClaim(issue, desired) {
+  const names = labelNames(issue);
+  if (!names.has(PROGRESS.doing) || (desired.progress !== PROGRESS.todo && desired.progress !== PROGRESS.triage)) return desired;
+  const modes = [...names].filter((name) => name.startsWith(MODE_PREFIX) && !EXTERNAL_LABELS.has(name)).sort();
+  return { ...desired, progress: PROGRESS.doing, modes };
+}
+
 export function isOwned(name) {
   return (name.startsWith(PROGRESS_PREFIX) || name.startsWith(MODE_PREFIX)) && !EXTERNAL_LABELS.has(name);
 }

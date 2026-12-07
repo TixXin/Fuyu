@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { childrenIndex, desiredLabels, labelChanges } from "../../scripts/issues/issueLabels.mjs";
+import { childrenIndex, desiredLabels, keepClaim, labelChanges } from "../../scripts/issues/issueLabels.mjs";
 import { LABELS, MODE, PROGRESS, platformOf } from "../../scripts/issues/labelCatalog.mjs";
-import { missingLabels, parseLabelArgs, syncIssueLabels } from "../../scripts/issues/labelSync.mjs";
+import { issueNumbersFor, missingLabels, parseLabelArgs, syncIssueLabels, syncTaskIssues } from "../../scripts/issues/labelSync.mjs";
 import { formatTask } from "../../scripts/tasks/taskFile.mjs";
 
 const task = (id, fields = {}) => ({ fields: { id, title: `任务 ${id}`, status: "待做", ...fields }, body: "" });
@@ -90,7 +90,8 @@ test("label catalog: one progress label each, valid colours, descriptions within
   }
   assert.deepEqual(missingLabels(LABELS.map((label) => ({ ...label, color: label.color.toUpperCase() }))), []);
   assert.deepEqual(missingLabels([]).length, LABELS.length);
-  assert.deepEqual(parseLabelArgs(["--dry-run", "#12"]), { dryRun: true, numbers: [12], quiet: false });
+  assert.deepEqual(parseLabelArgs(["--dry-run", "#12"]), { dryRun: true, numbers: [12], quiet: false, keepClaims: false });
+  assert.equal(parseLabelArgs(["--keep-claims"]).keepClaims, true);
   assert.throws(() => parseLabelArgs(["--nope"]), /unknown argument/);
 });
 
@@ -125,4 +126,30 @@ test("sync edits each issue once with the computed labels, and --dry-run edits n
     ["issue", "edit", "5", "--add-label", `${PROGRESS.doing},${MODE.mac}`, "--remove-label", PROGRESS.todo],
     ["issue", "edit", "6", "--add-label", PROGRESS.triage],
   ]);
+});
+
+test("--keep-claims never moves a claimed issue back to todo or triage, but still moves it forward", () => {
+  const claimed = issue(1, [PROGRESS.doing, MODE.mac, MODE.autopilot]);
+  const stale = desired(claimed, [task("F1")]);
+  assert.deepEqual(keepClaim(claimed, stale), { ...stale, progress: PROGRESS.doing, modes: [MODE.mac] });
+  assert.deepEqual(labelChanges(claimed, keepClaim(claimed, stale)), { add: [], remove: [] });
+  const done = desired(claimed, [task("F1", { status: "已完成" })]);
+  assert.equal(keepClaim(claimed, done).progress, PROGRESS.review);
+  const fresh = issue(2, [PROGRESS.todo]);
+  assert.equal(keepClaim(fresh, desired(fresh, [task("F2")])).progress, PROGRESS.todo);
+});
+
+test("a task command syncs its own issue and its parents' issues", () => {
+  const all = [task("C1", { issue: "10" }), task("C1.1", { parent: "C1", issue: "11" }), task("C1.2", { parent: "C1" }), task("F9")];
+  assert.deepEqual(issueNumbersFor(all, ["C1.1"]), [10, 11]);
+  assert.deepEqual(issueNumbersFor(all, ["C1.2"]), [10]);
+  assert.deepEqual(issueNumbersFor(all, ["F9", "nope"]), []);
+});
+
+test("task commands leave GitHub alone outside this repository or when switched off", () => {
+  const root = repoWith([task("F1", { title: "t", issue: "5" })]);
+  const { gh, calls } = fakeGh([issue(5)]);
+  assert.deepEqual(syncTaskIssues(root, ["F1"], { gh, log: () => {} }), []);
+  assert.deepEqual(syncTaskIssues(process.cwd(), ["F67"], { gh, log: () => {}, env: { FUYU_ISSUE_LABELS: "0" } }), []);
+  assert.deepEqual(calls, []);
 });

@@ -3,19 +3,22 @@ import { doneAt } from "../tasks/taskIssues.mjs";
 import { readAll, tryGit } from "../tasks/taskRepo.mjs";
 import { REPO, tasksByIssue } from "./issueFormat.mjs";
 import { LABELS } from "./labelCatalog.mjs";
-import { childrenIndex, desiredLabels, labelChanges } from "./issueLabels.mjs";
+import { childrenIndex, desiredLabels, keepClaim, labelChanges } from "./issueLabels.mjs";
 
 const FIELDS = "number,title,state,labels,closedByPullRequestsReferences";
+const GH_TIMEOUT_MS = 30_000;
+const THIS_REPO = /github\.com[:/]tixxin\/fuyu(\.git)?$/i;
 
 function runGh(args) {
-  return execFileSync("gh", [...args, "--repo", REPO], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync("gh", [...args, "--repo", REPO], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], timeout: GH_TIMEOUT_MS, windowsHide: true });
 }
 
 export function parseLabelArgs(argv) {
-  const options = { dryRun: false, numbers: [], quiet: false };
+  const options = { dryRun: false, numbers: [], quiet: false, keepClaims: false };
   for (const arg of argv) {
     if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--quiet") options.quiet = true;
+    else if (arg === "--keep-claims") options.keepClaims = true;
     else if (/^#?\d+$/.test(arg)) options.numbers.push(Number(arg.replace("#", "")));
     else throw new Error(`unknown argument: ${arg}`);
   }
@@ -30,11 +33,12 @@ export function missingLabels(existing, catalog = LABELS) {
   });
 }
 
-export function planChanges(issues, tasks, landed) {
+export function planChanges(issues, tasks, landed, { keepClaims = false } = {}) {
   const byIssue = tasksByIssue(tasks);
   const children = childrenIndex(tasks);
   return issues.map((issue) => {
-    const desired = desiredLabels(issue, { tasks: byIssue.get(issue.number) ?? [], children, landed });
+    const computed = desiredLabels(issue, { tasks: byIssue.get(issue.number) ?? [], children, landed });
+    const desired = keepClaims ? keepClaim(issue, computed) : computed;
     return { issue, desired, ...labelChanges(issue, desired) };
   });
 }
@@ -67,7 +71,7 @@ export function syncIssueLabels(argv, { root = process.cwd(), gh = runGh, log = 
     return landedCache.get(id);
   };
   ensureLabels(gh, options.dryRun, log);
-  const plans = planChanges(loadIssues(gh, options.numbers), tasks, landed);
+  const plans = planChanges(loadIssues(gh, options.numbers), tasks, landed, options);
   let changed = 0;
   for (const plan of plans) {
     for (const warning of plan.desired.warnings) log(`注意：${warning}`);
@@ -83,4 +87,32 @@ export function syncIssueLabels(argv, { root = process.cwd(), gh = runGh, log = 
   }
   log(`${options.dryRun ? "预览：" : ""}${plans.length} 个 issue，${changed} 个${options.dryRun ? "要改" : "改了"}标签`);
   return plans;
+}
+
+export function issueNumbersFor(tasks, ids) {
+  const byId = new Map(tasks.map((task) => [task.fields.id, task]));
+  const numbers = new Set();
+  for (const id of ids) {
+    const seen = new Set();
+    for (let task = byId.get(id); task && !seen.has(task.fields.id); task = byId.get(task.fields.parent)) {
+      seen.add(task.fields.id);
+      const issue = Number(task.fields.issue);
+      if (Number.isInteger(issue) && issue > 0) numbers.add(issue);
+    }
+  }
+  return [...numbers].sort((a, b) => a - b);
+}
+
+export function syncTaskIssues(root, ids, { gh = runGh, log = console.log, env = process.env } = {}) {
+  if (env.FUYU_ISSUE_LABELS === "0") return [];
+  if (!THIS_REPO.test(tryGit(["remote", "get-url", "origin"], root) ?? "")) return [];
+  const numbers = issueNumbersFor(readAll(root), ids.filter(Boolean));
+  if (!numbers.length) return [];
+  try {
+    syncIssueLabels([...numbers.map(String), "--quiet"], { root, gh, log: (line) => log(`[labels] ${line}`) });
+  } catch (error) {
+    const reason = `${error?.stderr || error?.message || error}`.trim().split("\n")[0];
+    console.warn(`[labels] 没能同步 issue ${numbers.map((n) => `#${n}`).join("、")} 的进度标签（${reason}）；稍后 pnpm issue labels ${numbers.join(" ")}`);
+  }
+  return numbers;
 }
