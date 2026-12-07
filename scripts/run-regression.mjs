@@ -336,19 +336,12 @@ export function runnerOptions(args) {
   const parsed = parseMatrixFlag(args);
   if (parsed.error) return parsed;
   const words = [];
-  let shard = null;
-  let jobs = Number(process.env.REGRESSION_JOBS ?? 1);
+  let shard = null, jobs = Number(process.env.REGRESSION_JOBS ?? 1);
   for (let i = 0; i < parsed.rest.length; i++) {
     const arg = parsed.rest[i];
-    if (arg === "--shard") {
-      shard = parseShard(parsed.rest[++i]);
-      if (!shard) return { error: "--shard takes <index>/<count>, e.g. --shard 1/3." };
-    } else if (arg === "--jobs") {
-      jobs = parseJobs(parsed.rest[++i]);
-      if (!jobs) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." };
-    } else if (!arg.startsWith("--")) {
-      words.push(arg);
-    }
+    if (arg === "--shard") { if (!(shard = parseShard(parsed.rest[++i]))) return { error: "--shard takes <index>/<count>, e.g. --shard 1/3." }; }
+    else if (arg === "--jobs") { if (!(jobs = parseJobs(parsed.rest[++i]))) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." }; }
+    else if (!arg.startsWith("--")) words.push(arg);
   }
   return { words, shard, jobs: parseJobs(jobs) ?? 1, update: parsed.rest.includes("--update-snapshots"), matrix: parsed.matrix };
 }
