@@ -59,7 +59,7 @@ export function PeripheralBatteryRows({
         description={text.lowBatteryAlertHint}
         checked={settings.peripheralLowBatteryAlert}
         indent
-        since="next"
+        since="0.3.16-beta.12"
         onChange={(peripheralLowBatteryAlert) => onSettingsChange?.({ ...settings, peripheralLowBatteryAlert })}
       />
       {settings.peripheralLowBatteryAlert && (
