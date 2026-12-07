@@ -1,9 +1,6 @@
-use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Condvar, Mutex, OnceLock, PoisonError,
-    },
-    time::Duration,
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc, Mutex, OnceLock, PoisonError,
 };
 
 use serde::{Deserialize, Serialize};
@@ -38,22 +35,52 @@ struct LowPowerPayload {
     low_power: bool,
 }
 
-struct SharedState {
-    runtime: PowerRuntimeState,
-    epoch: u64,
+type ChangeCallback = Arc<dyn Fn() + Send + Sync>;
+
+pub(crate) struct WakeGuard {
+    id: u64,
+}
+
+impl Drop for WakeGuard {
+    fn drop(&mut self) {
+        let mut list = wakers().lock().unwrap_or_else(PoisonError::into_inner);
+        list.retain(|(id, _)| *id != self.id);
+    }
 }
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static SYSTEM_LOW_POWER: AtomicBool = AtomicBool::new(false);
-static STATE: OnceLock<(Mutex<SharedState>, Condvar)> = OnceLock::new();
+static RUNTIME: OnceLock<Mutex<PowerRuntimeState>> = OnceLock::new();
+static WAKERS: OnceLock<Mutex<Vec<(u64, ChangeCallback)>>> = OnceLock::new();
+static NEXT_WAKER_ID: AtomicU64 = AtomicU64::new(1);
 
-fn state_gate() -> &'static (Mutex<SharedState>, Condvar) {
-    STATE.get_or_init(|| {
-        (
-            Mutex::new(SharedState { runtime: PowerRuntimeState::default(), epoch: 0 }),
-            Condvar::new(),
-        )
-    })
+fn runtime_slot() -> &'static Mutex<PowerRuntimeState> {
+    RUNTIME.get_or_init(|| Mutex::new(PowerRuntimeState::default()))
+}
+
+fn wakers() -> &'static Mutex<Vec<(u64, ChangeCallback)>> {
+    WAKERS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn notify_watchers() {
+    let callbacks: Vec<ChangeCallback> = wakers()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .map(|(_, callback)| callback.clone())
+        .collect();
+    for callback in callbacks {
+        callback();
+    }
+}
+
+pub(crate) fn on_change(callback: impl Fn() + Send + Sync + 'static) -> WakeGuard {
+    let id = NEXT_WAKER_ID.fetch_add(1, Ordering::Relaxed);
+    wakers()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push((id, Arc::new(callback)));
+    WakeGuard { id }
 }
 
 pub(crate) fn effective_mode(user_mode: PowerMode, system_low_power: bool) -> PowerMode {
@@ -66,12 +93,7 @@ pub(crate) fn effective_mode(user_mode: PowerMode, system_low_power: bool) -> Po
 
 fn on_low_power_change(low_power: bool) {
     SYSTEM_LOW_POWER.store(low_power, Ordering::SeqCst);
-    let (mutex, condvar) = state_gate();
-    {
-        let mut guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.epoch = guard.epoch.wrapping_add(1);
-    }
-    condvar.notify_all();
+    notify_watchers();
     if let Some(app) = APP.get() {
         let _ = app.emit(SYSTEM_LOW_POWER_EVENT, LowPowerPayload { low_power });
     }
@@ -90,53 +112,25 @@ pub(crate) fn system_low_power() -> bool {
     SYSTEM_LOW_POWER.load(Ordering::SeqCst)
 }
 
-#[expect(dead_code, reason = "read by device_events in the next D158 commit")]
 pub(crate) fn runtime_state() -> PowerRuntimeState {
-    let (mutex, _) = state_gate();
-    let guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
-    let mode = effective_mode(guard.runtime.mode, system_low_power());
-    PowerRuntimeState { mode, active: guard.runtime.active }
-}
-
-#[expect(dead_code, reason = "read by device_events in the next D158 commit")]
-pub(crate) fn current_epoch() -> u64 {
-    let (mutex, _) = state_gate();
-    mutex.lock().unwrap_or_else(PoisonError::into_inner).epoch
-}
-
-#[expect(dead_code, reason = "read by device_events in the next D158 commit")]
-pub(crate) fn wait_for_change(duration: Duration, seen_epoch: &mut u64) -> bool {
-    let (mutex, condvar) = state_gate();
-    let guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
-    if guard.epoch != *seen_epoch {
-        *seen_epoch = guard.epoch;
-        return true;
-    }
-    let (guard, _) = condvar
-        .wait_timeout_while(guard, duration, |state| state.epoch == *seen_epoch)
-        .unwrap_or_else(PoisonError::into_inner);
-    if guard.epoch != *seen_epoch {
-        *seen_epoch = guard.epoch;
-        return true;
-    }
-    false
+    let guard = runtime_slot().lock().unwrap_or_else(PoisonError::into_inner);
+    let mode = effective_mode(guard.mode, system_low_power());
+    PowerRuntimeState { mode, active: guard.active }
 }
 
 fn apply_runtime(mode: PowerMode, active: bool) {
-    let (mutex, condvar) = state_gate();
     let changed = {
-        let mut guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = runtime_slot().lock().unwrap_or_else(PoisonError::into_inner);
         let next = PowerRuntimeState { mode, active };
-        if guard.runtime == next {
+        if *guard == next {
             false
         } else {
-            guard.runtime = next;
-            guard.epoch = guard.epoch.wrapping_add(1);
+            *guard = next;
             true
         }
     };
     if changed {
-        condvar.notify_all();
+        notify_watchers();
     }
 }
 
@@ -154,6 +148,8 @@ pub fn set_power_runtime_state(mode: PowerMode, active: bool) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use super::*;
 
     #[test]
@@ -166,13 +162,19 @@ mod tests {
     }
 
     #[test]
-    fn runtime_state_updates_epoch_and_wakes_waiters() {
-        let mut epoch = current_epoch();
+    fn runtime_state_notifies_registered_watchers_and_cleans_up_on_drop() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        let guard = on_change(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
         apply_runtime(PowerMode::Normal, false);
-        assert!(wait_for_change(Duration::from_millis(5), &mut epoch));
-        assert!(!wait_for_change(Duration::from_millis(5), &mut epoch));
         apply_runtime(PowerMode::Smart, true);
-        assert!(wait_for_change(Duration::from_millis(5), &mut epoch));
-        assert_eq!(runtime_state().active, true);
+        let after_changes = hits.load(Ordering::SeqCst);
+        assert!(after_changes >= 1);
+        assert!(runtime_state().active);
+        drop(guard);
+        apply_runtime(PowerMode::Saver, false);
+        assert_eq!(hits.load(Ordering::SeqCst), after_changes);
     }
 }
