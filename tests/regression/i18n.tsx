@@ -102,17 +102,21 @@ const click = async (selector: string) => {
   if (!element) throw new Error(`Missing ${selector}`);
   await act(async () => { element.click(); });
 };
-const waitForSelector = async (selector: string, timeoutMs = 4000) => {
+const waitFor = async <T,>(read: () => T | null | false | undefined, label: string, timeoutMs = 8000): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const found = document.querySelector(selector);
+    const found = read();
     if (found) return found;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
   }
-  return document.querySelector(selector);
+  const found = read();
+  if (found) return found;
+  throw new Error(`Timed out waiting for ${label}`);
 };
+const waitForSelector = (selector: string, timeoutMs = 8000) =>
+  waitFor(() => document.querySelector(selector), `selector ${selector}`, timeoutMs);
 const LANGUAGE_TRIGGER = [TRANSLATIONS["zh-CN"], TRANSLATIONS.en]
   .map((text) => `.settings-select .select-control__trigger[aria-label='${text.settings.language.label}']`)
   .join(", ");
@@ -123,8 +127,11 @@ const switchTo = async (locale: string) => {
   if (!option) throw new Error(`Missing language option ${locale}`);
   await act(async () => {
     option.click();
-    await new Promise((resolve) => setTimeout(resolve, 40));
   });
+  await waitFor(
+    () => document.documentElement.lang === locale && localStorage.getItem(LOCALE_STORAGE_KEY) === locale,
+    `locale switch to ${locale}`,
+  );
 };
 
 if (!automated) mount();
@@ -133,7 +140,8 @@ else {
     await preloadI18n("zh-CN", null);
     v2MigrationIslandPending = true;
     await act(async () => { mount(); });
-    await act(async () => { toggleExtraUi({ settings: false }); await new Promise((resolve) => setTimeout(resolve, 40)); });
+    await act(async () => { toggleExtraUi({ settings: false }); });
+    await waitForSelector(".first-hint__text");
     check(document.querySelector(".island") !== null, "Main island mounts with only core and onboarding i18n slices");
     check(document.querySelector(".first-hint__text")?.textContent?.includes("检测到 1 个旧版插件") === true, "Island old-plugin migration notice renders without settings slice");
     await click(".first-hint__action:last-child");
@@ -160,7 +168,8 @@ else {
     await waitForSelector(".todo-island-row__title");
     check(document.querySelector(".todo-island-row__title")?.textContent?.includes("保留用户任务 Привет"), "User task content stays as written");
     const archiveTab = [...document.querySelectorAll<HTMLButtonElement>(".todo-island__tab")].find((tab) => tab.textContent === "Archive");
-    await act(async () => { archiveTab?.click(); await new Promise((resolve) => setTimeout(resolve, 40)); });
+    await act(async () => { archiveTab?.click(); });
+    await waitFor(() => document.querySelectorAll(".todo-island__archive-preview").length >= 2, "todo archive previews");
     const archivePreviews = [...document.querySelectorAll(".todo-island__archive-preview")].map((node) => node.textContent);
     check(archivePreviews.join("|") === "历史笔记|No tasks were written down", "Archived user notes stay as written while empty states follow the selected language");
     check(document.querySelectorAll("[title]").length === 0, "No hover tooltips on the island");

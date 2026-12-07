@@ -144,3 +144,15 @@ test("connect isolates each freshPage in its own browser context and drops previ
   assert.deepEqual(tzSessions, ["s-t-1", "s-t-2"]);
   session.close();
 });
+
+test("regression Vite server disables HMR so TSX modules never require a Fast Refresh preamble", async () => {
+  const { regressionViteConfig, withRegressionVite } = await import("../../scripts/run-regression.mjs");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  assert.equal(regressionViteConfig(root, 4173).server.hmr, false);
+  await withRegressionVite(root, "page-switch.html", async (base) => {
+    const response = await fetch(`${base}page-switch.tsx`);
+    assert.equal(response.ok, true);
+    const code = await response.text();
+    assert.doesNotMatch(code, /can't detect preamble|\$RefreshReg\$/);
+  });
+});

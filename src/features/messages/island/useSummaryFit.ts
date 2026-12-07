@@ -28,8 +28,9 @@ export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string
     if (!active || key === null || !row) return;
     let state = INITIAL_FIT;
     let timer = 0;
+    let cancelled = false;
     const measure = () => {
-      if (row.getClientRects().length === 0) return;
+      if (cancelled || row.getClientRects().length === 0) return;
       const next = stepFit(state, readMeasure(row));
       if (next === state) return;
       const wraps = next.wrap && !state.wrap;
@@ -40,10 +41,14 @@ export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string
       timer = window.setTimeout(measure, RECHECK_MS);
     };
     measure();
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(row);
     row.querySelectorAll<HTMLElement>(SCROLLER).forEach((element) => observer?.observe(element));
     return () => {
+      cancelled = true;
       observer?.disconnect();
       window.clearTimeout(timer);
       summaryGrow.set(null);

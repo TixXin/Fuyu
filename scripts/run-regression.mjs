@@ -229,6 +229,14 @@ function stopOnSignal(signal) {
   process.exit(128 + (constants.signals[signal] ?? 0));
 }
 
+export function regressionViteConfig(root, port) {
+  return {
+    root,
+    logLevel: "silent",
+    server: { port, strictPort: true, host: "127.0.0.1", hmr: false },
+  };
+}
+
 export async function withRegressionVite(root, firstPage, use) {
   removeStaleProfiles(tmpdir());
   const vitePort = Number(process.env.REGRESSION_PORT ?? await freePort());
@@ -236,7 +244,7 @@ export async function withRegressionVite(root, firstPage, use) {
   let vite;
   try {
     const { createServer: createViteServer } = await import("vite");
-    vite = await createViteServer({ root, logLevel: "silent", server: { port: vitePort, strictPort: true, host: "127.0.0.1" } });
+    vite = await createViteServer(regressionViteConfig(root, vitePort));
     await vite.listen();
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     return await use(base);
