@@ -83,8 +83,11 @@ async function runChecks() {
     const sheetBefore = { text: sheet()!.textContent, width: sheet()!.offsetWidth, height: sheet()!.offsetHeight };
     check(sheet()!.offsetLeft === 12 && sheet()!.offsetTop + sheet()!.offsetHeight === HEIGHT - 12, "…in the bottom-left corner by default");
 
+    const leaveScreen = async () => { await act(async () => { overlay().dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null })); }); return calls.filter((call) => call.command === "screenshot_overlay_pointer_left").length; };
+    check(await leaveScreen() === 1, "With nothing chosen, the pointer leaving this screen hands the keyboard to the screen under it, so a Mac frames windows there without a click");
     await drag([40, 40], [240, 200]);
     check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 12, "A chosen region gets the toolbar with the twelve annotation tools");
+    check(await leaveScreen() === 1, "…but once a region is chosen here the keyboard stays with its toolbar");
     check(button("撤销（Ctrl+Z）")?.disabled && button("重做（Ctrl+Y）")?.disabled, "Undo and redo start disabled");
     const sizeLabel = () => document.querySelector<HTMLButtonElement>("button.screenshot-overlay__size--edit");
     const selectionStyle = () => document.querySelector(".screenshot-overlay__selection")?.getAttribute("style") ?? "";

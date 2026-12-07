@@ -1,0 +1,103 @@
+type Layout = "island" | "classic";
+type Tab = "island" | "features" | "agents" | "notify" | "general" | "plugins" | "about";
+type Region = "bar" | "panel" | "display" | "look" | "place" | "motion" | "wings";
+
+export type SettingsIslandFirstText = {
+  layout: {
+    menu: string;
+    menuHint: string;
+    names: Record<Layout, string>;
+    ideas: Record<Layout, string>;
+    defaultMark: string;
+  };
+  tabs: Record<Tab, string>;
+  pagesOf: (tab: string) => string;
+  mapTitle: string;
+  mapHint: string;
+  regions: Record<Region, string>;
+  regionHints: Record<Region, string>;
+  featuresTitle: string;
+  featuresHint: string;
+  enabled: (on: number, total: number) => string;
+  allFeatures: string;
+  open: string;
+  alertsHint: string;
+  openAlerts: string;
+  voiceInput: string;
+  on: string;
+  off: string;
+};
+
+export const zhCN: SettingsIslandFirstText = {
+  layout: {
+    menu: "布局",
+    menuHint: "换一种设置窗口的排法，里面的设置不变",
+    names: { island: "以岛为中心", classic: "经典侧栏" },
+    ideas: {
+      island: "顶部分大类，点岛上的哪一块就改哪一块",
+      classic: "左侧栏列出全部设置页，和以前一样",
+    },
+    defaultMark: "默认",
+  },
+  tabs: { island: "岛", features: "功能", agents: "AI Agent", notify: "通知", general: "通用", plugins: "插件", about: "关于" },
+  pagesOf: (tab) => `${tab}的设置页`,
+  mapTitle: "岛",
+  mapHint: "点岛上的哪一块，右边就改哪一块",
+  regions: { bar: "收起条", panel: "展开面板", display: "文字与刘海", look: "外观", place: "位置与大小", motion: "展开与贴边", wings: "侧边翼" },
+  regionHints: {
+    bar: "收起时条上放什么：中心图案、状态灯和各个小块",
+    panel: "展开后有哪些页面、顺序和尺寸",
+    display: "收起条上的文字、+N 和刘海屏的显示",
+    look: "主题、配色、材质和圆角",
+    place: "放在哪块屏幕、离顶部多远、多大",
+    motion: "怎么展开、怎么收起、闲置时贴边隐藏",
+    wings: "屏幕左右两侧的侧边翼",
+  },
+  featuresTitle: "功能",
+  featuresHint: "开关和常用项直接在卡片上改，点「设置」看全部。",
+  enabled: (on, total) => `已开 ${on} / ${total}`,
+  allFeatures: "全部功能",
+  open: "设置",
+  alertsHint: "这个功能的提醒放在「通知」里。",
+  openAlerts: "去设置提醒",
+  voiceInput: "语音输入",
+  on: "开",
+  off: "关",
+};
+
+export const en: SettingsIslandFirstText = {
+  layout: {
+    menu: "Layout",
+    menuHint: "Arrange the Settings window differently; the settings stay the same",
+    names: { island: "Island first", classic: "Classic sidebar" },
+    ideas: {
+      island: "Categories on top; click a part of the island to change it",
+      classic: "Every settings page in a sidebar, as before",
+    },
+    defaultMark: "Default",
+  },
+  tabs: { island: "Island", features: "Features", agents: "AI Agent", notify: "Alerts", general: "General", plugins: "Plugins", about: "About" },
+  pagesOf: (tab) => `${tab} pages`,
+  mapTitle: "Island",
+  mapHint: "Click a part of the island to change it on the right",
+  regions: { bar: "Collapsed bar", panel: "Expanded panel", display: "Text & notch", look: "Look", place: "Position & size", motion: "Expand & tuck", wings: "Side wings" },
+  regionHints: {
+    bar: "What the collapsed bar shows: the center, status lights and items",
+    panel: "Which pages it opens with, their order and size",
+    display: "Collapsed text, +N and how it sits around a notch",
+    look: "Theme, colors, material and corners",
+    place: "Which screen, how far from the top, how big",
+    motion: "How it expands, collapses and tucks away when idle",
+    wings: "The wings on the left and right screen edges",
+  },
+  featuresTitle: "Features",
+  featuresHint: "Switch features and change common options right on the cards; Settings shows everything.",
+  enabled: (on, total) => `${on} / ${total} on`,
+  allFeatures: "All features",
+  open: "Settings",
+  alertsHint: "This feature's alerts live under Alerts.",
+  openAlerts: "Set up alerts",
+  voiceInput: "Voice input",
+  on: "On",
+  off: "Off",
+};

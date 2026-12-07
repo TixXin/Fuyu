@@ -79,7 +79,8 @@ use glass::apply_glass_material;
 use crate::win32;
 use state::{
     mutate_window_state, parse_hex_rgb, read_window_state, tuck_lip, window_state, CornerShape,
-    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
+    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, MAX_MOTION_SPEED, MIN_MOTION_SPEED,
+    TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
 };
 
 pub(crate) use geometry::apply_stage_geometry;
@@ -199,6 +200,7 @@ pub fn set_island_interaction(
     preview_height: Option<f64>,
     notch_ring_extra: Option<f64>,
     glass_hidden: Option<bool>,
+    motion_speed: Option<f64>,
 ) -> Result<String, String> {
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
@@ -289,6 +291,9 @@ pub fn set_island_interaction(
             state.tuck_style = tuck_style;
         }
         set_tuck_lip(state, tuck_lip_height, tuck_lip_width);
+        if let Some(speed) = motion_speed.filter(|value| value.is_finite()) {
+            state.motion_speed = speed.clamp(MIN_MOTION_SPEED, MAX_MOTION_SPEED);
+        }
         *state
     });
     if previous_state.monitor_follow != state.monitor_follow {

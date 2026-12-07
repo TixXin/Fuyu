@@ -32,6 +32,7 @@ export type DiagnosisCode =
   | "experimental-undeclared"
   | "permission-restricted"
   | "permission-denied"
+  | "restricted-host-failed"
   | "network-undeclared"
   | "manifest-undeclared"
   | "paused-errors";

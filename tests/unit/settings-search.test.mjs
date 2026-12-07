@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCatego
 import { categorySlot } from "../../src/windows/settings/slots/categorySlot.ts";
 import { shortcutLabel } from "../../src/lib/shortcut/shortcut.ts";
 import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords } from "../../src/windows/settings/settingsSearch.ts";
+import { zhCN as CATEGORY_TEXT } from "../../src/i18n/sections/settings/categories.ts";
 import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../scripts/settings-search-index.mjs";
 
 const SETTINGS_CATEGORIES = settingsCategories();
@@ -120,7 +121,7 @@ test("Appearance has 3 tabs, island layout has its own page, AI Agent is a group
   assert.deepEqual(entryPages("appearance"), ["theme", "themeStyle", "appearance"]);
   assert.equal(settingsCategoryFor("appearanceCollapsed"), "islandLayout");
   assert.equal(sidebarItemOf("islandLayout"), "islandLayout");
-  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "agents")?.categories, ["agents", "agentAppearance", "agentAlerts", "agentRemote"]);
+  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "agents")?.categories, ["aiServices", "agents", "agentAppearance", "agentAlerts", "agentRemote"]);
   assert.equal(sidebarItemOf("sounds"), "agentAlerts");
   assert.equal(sidebarItemOf("agentRings"), "agentAppearance");
   assert.equal(settingsCategoryFor("themeMarket"), "theme");
@@ -224,4 +225,20 @@ test("committed searchIndex.json and whatsNewIndex.json stay in sync with valid 
   for (const entry of whatsNew.entries) {
     assert.match(entry.since, validSince, `${entry.page}:${entry["zh-CN"].title}`);
   }
+});
+
+test("AI services leads the AI Agent group, stays when translation or AI Agent is off, and search finds its moved rows", () => {
+  assert.equal(SETTINGS_GROUPS.find((group) => group.label === "agents")?.categories[0], "aiServices");
+  const allOn = Object.fromEntries(Object.keys(FEATURE_PAGES).map((feature) => [feature, true]));
+  assert.ok(!pagesOfFeaturesOff({ ...allOn, translation: false, agents: false }).has("aiServices"));
+  assert.equal(settingsCategoryFor("aiServices"), "aiServices");
+  const entries = JSON.parse(readFileSync("src/windows/settings/searchIndex.json", "utf8")).entries;
+  const pagesFor = (query, locale = "zh-CN") => searchSettingsRows(query, entries, locale, LOCALES, () => "").map((hit) => hit.page);
+  assert.equal(pagesFor("API 密钥")[0], "aiServices");
+  assert.equal(pagesFor("API key", "en")[0], "aiServices");
+  assert.ok(pagesFor("Ollama").includes("aiServices"));
+  assert.ok(!entries.some((entry) => entry.page === "translation" && entry["zh-CN"].title === "API 密钥"));
+  const describe = (page) => `${CATEGORY_TEXT[page] ?? ""} ${CATEGORY_TEXT.keywords[page] ?? ""}`;
+  assert.ok(searchCategories("Ollama", describe).includes("aiServices"));
+  assert.ok(searchCategories("翻译服务", describe).includes("translation"));
 });

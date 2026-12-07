@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import { listAgentSessions } from "../../features/agent-status/api";
 import { getCalendarEvents, openMeetingLink } from "../../features/calendar/api";
+import { prepareCalendarEvents } from "../../features/calendar/calendarPrefs";
+import { loadCalendarPrefs } from "../../features/calendar/storage";
 import { getMediaState, sendMediaCommand, type MediaCommand } from "../../features/media/api";
 import { nextMeeting, trayAgents, trayMedia, type TrayAgents, type TrayMedia, type TrayMeeting } from "./trayCard";
 
@@ -27,7 +29,7 @@ export function useTrayMenuStatus() {
     ]);
     setStatus({
       media: media ? trayMedia(media) : null,
-      meeting: calendar ? nextMeeting(calendar.events, now) : null,
+      meeting: calendar ? nextMeeting(prepareCalendarEvents(calendar.events, loadCalendarPrefs()), now) : null,
       agents: sessions ? trayAgents(sessions) : null,
       now,
     });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createEngineRegistry } from "../../src/features/translation/host/engines.mjs";
 import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/features/translation/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortParam } from "../../src/features/translation/storage.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/features/translation/storage.ts";
 import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../src/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {
@@ -16,7 +16,7 @@ test("settings saved before providers existed keep DeepSeek and their shortcut a
     pasteClipboardOnOpen: true,
     autoTranslate: false,
     imageModels: [],
-    reasoningEffort: "default",
+    reasoningEfforts: {},
   });
   assert.deepEqual(normalizeTranslationSettings(null), DEFAULT_SETTINGS);
   assert.equal(DEFAULT_SETTINGS.provider, "siliconflow");
@@ -36,14 +36,30 @@ test("provider, custom base URL and per-provider models are kept when valid", ()
   assert.equal(normalizeTranslationSettings({ provider: "baidu" }).provider, "deepseek");
   assert.equal(normalizeTranslationSettings({ provider: "siliconflow" }).provider, "siliconflow");
   assert.deepEqual(normalizeTranslationSettings({ models: "x" }).models, {});
-  assert.equal(normalizeTranslationSettings({}).reasoningEffort, "default");
-  assert.equal(normalizeTranslationSettings({ reasoningEffort: "none" }).reasoningEffort, "none");
-  assert.equal(normalizeTranslationSettings({ reasoningEffort: "low" }).reasoningEffort, "low");
-  assert.equal(normalizeTranslationSettings({ reasoningEffort: "medium" }).reasoningEffort, "medium");
-  assert.equal(normalizeTranslationSettings({ reasoningEffort: "high" }).reasoningEffort, "high");
-  assert.equal(normalizeTranslationSettings({ reasoningEffort: "xhigh" }).reasoningEffort, "default");
   assert.equal(reasoningEffortParam("default"), null);
   assert.equal(reasoningEffortParam("none"), "none");
+});
+
+test("reasoning effort is kept per service and model, and the old single value moves to the service in use", () => {
+  assert.deepEqual(normalizeTranslationSettings({}).reasoningEfforts, {});
+  const legacy = normalizeTranslationSettings({ provider: "custom", models: { custom: " qwen3:8b " }, reasoningEffort: "none" });
+  assert.deepEqual(legacy.reasoningEfforts, { "custom:qwen3:8b": "none" });
+  assert.equal(reasoningEffortOf(legacy, "custom", "qwen3:8b"), "none");
+  assert.equal(reasoningEffortOf(legacy, "custom", "llama3"), "default", "another model of the same service does not inherit it");
+  assert.equal(reasoningEffortFor(legacy, "deepseek", null), null, "another service sends nothing");
+  assert.deepEqual(normalizeTranslationSettings({ provider: "deepseek", reasoningEffort: "high" }).reasoningEfforts, { "deepseek:": "high" }, "a blank model is the service's default model");
+  for (const old of ["default", "xhigh", 3]) assert.deepEqual(normalizeTranslationSettings({ reasoningEffort: old }).reasoningEfforts, {});
+  assert.deepEqual(normalizeTranslationSettings({ reasoningEffort: "high", reasoningEfforts: { "openai:gpt": "low" } }).reasoningEfforts, { "openai:gpt": "low" }, "once the new field exists the old value is ignored");
+  assert.deepEqual(normalizeTranslationSettings({ reasoningEfforts: { "openai:gpt": "low", "kimi:x": "default", "kimi:y": "xhigh", nocolon: "high", "a:b": 1 } }).reasoningEfforts, { "openai:gpt": "low" });
+  assert.deepEqual(normalizeTranslationSettings({ reasoningEfforts: ["openai:gpt"] }).reasoningEfforts, {});
+
+  let settings = withReasoningEffort(DEFAULT_SETTINGS, "siliconflow", "", "low");
+  settings = withReasoningEffort(settings, "openai", "gpt-5", "high");
+  assert.equal(reasoningEffortFor(settings, "siliconflow", null), "low");
+  assert.equal(reasoningEffortFor(settings, "openai", "gpt-5"), "high");
+  settings = withReasoningEffort(settings, "siliconflow", "", "default");
+  assert.deepEqual(settings.reasoningEfforts, { "openai:gpt-5": "high" }, "going back to default removes the entry");
+  assert.deepEqual(normalizeTranslationSettings(JSON.parse(JSON.stringify(settings))).reasoningEfforts, settings.reasoningEfforts, "saved values read back the same");
 });
 
 test("clipboard fill stays on, auto-translate stays off unless switched, and empty shortcuts stay off while missing ones get defaults", () => {

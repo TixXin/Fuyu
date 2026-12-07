@@ -294,7 +294,7 @@ export const zhCN: SyncText = {
     summary: (on, total) => (on === 0 ? `都没开（共 ${total} 项）` : `已开 ${on} 项（共 ${total} 项）`),
     items: {
       translationProvider: {
-        title: "翻译服务与模型选择",
+        title: "AI 服务与模型选择",
         description: "默认关闭：API 密钥各台单独保存，且本地模型地址（如 Ollama）在另一台电脑上往往不可用。",
       },
       screenshotCapture: {
@@ -543,7 +543,7 @@ export const en: SyncText = {
     summary: (on, total) => (on === 0 ? `None on (${total} in all)` : `${on} of ${total} on`),
     items: {
       translationProvider: {
-        title: "Translation service and models",
+        title: "AI service and models",
         description: "Off by default: API keys stay local, and custom endpoints like local Ollama rarely work on another machine.",
       },
       screenshotCapture: {

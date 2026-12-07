@@ -4,6 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { isSearchIndexLoaded } from "../../src/windows/settings/SettingsSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
@@ -21,6 +22,7 @@ for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
 localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, pageSwitchSettings: "wipe" }));
 
+saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const results = document.getElementById("results")!;
 const messages: string[] = [];

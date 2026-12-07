@@ -139,10 +139,12 @@ export function ExpandSettingsSection({
         <IslandMotionRow
           value={settings.islandMotion}
           bounce={settings.islandBounce}
+          speed={settings.islandMotionSpeed}
           showBounce={settings.islandMotion === "pop"}
           islandColor={settings.islandBackgroundColor}
           onChange={(islandMotion) => update({ islandMotion })}
           onBounceChange={(islandBounce) => update({ islandBounce })}
+          onSpeedChange={(islandMotionSpeed) => update({ islandMotionSpeed })}
         />
         <IslandHoverRow value={settings.islandHover} bounce={settings.islandBounce} islandColor={settings.islandBackgroundColor} onChange={(islandHover) => update({ islandHover })} />
         <WidgetEntranceRow value={settings.widgetEntrance} onChange={(widgetEntrance) => update({ widgetEntrance })} />

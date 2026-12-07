@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use tauri::{AppHandle, Manager, Monitor, WebviewWindow};
 
+use super::sizing::SettingsLayout;
+
 const BOUNDS_FILE_NAME: &str = "settings-window.json";
 
 const GRAB_WIDTH: i32 = 120;
@@ -13,17 +15,23 @@ pub(super) struct SavedBounds {
     pub y: i32,
     pub width: f64,
     pub height: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<SettingsLayout>,
 }
 
 pub(super) type WorkArea = (i32, i32, u32, u32);
 
 pub(super) fn load(app: &AppHandle) -> Option<SavedBounds> {
     let path = crate::home_dir::fuyu_home(app.path()).ok()?.join(BOUNDS_FILE_NAME);
-    let bounds: SavedBounds = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    parse(&fs::read_to_string(path).ok()?)
+}
+
+pub(super) fn parse(raw: &str) -> Option<SavedBounds> {
+    let bounds: SavedBounds = serde_json::from_str(raw).ok()?;
     (bounds.width.is_finite() && bounds.height.is_finite()).then_some(bounds)
 }
 
-pub(super) fn save(window: &WebviewWindow) {
+pub(super) fn save(window: &WebviewWindow, layout: SettingsLayout) {
     if window.is_minimized().unwrap_or(true) || window.is_maximized().unwrap_or(true) {
         return;
     }
@@ -40,6 +48,7 @@ pub(super) fn save(window: &WebviewWindow) {
         y: position.y,
         width: size.width,
         height: size.height,
+        layout: Some(layout),
     };
     let Ok(directory) = crate::home_dir::fuyu_home(window.app_handle().path()) else {
         return;

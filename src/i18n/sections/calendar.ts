@@ -57,6 +57,7 @@ export type CalendarText = {
   syncing: string;
   syncingDay: string;
   unknownCalendar: string;
+  mergedSourcesLabel: (sources: readonly string[]) => string;
 };
 
 const ZH_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -121,6 +122,7 @@ export const zhCN: CalendarText = {
   syncing: "正在同步…",
   syncingDay: "正在同步日历，读完会自动显示",
   unknownCalendar: "日历",
+  mergedSourcesLabel: (sources) => `已合并 ${sources.length} 个来源：${sources.join("、")}`,
 };
 
 export const en: CalendarText = {
@@ -182,4 +184,5 @@ export const en: CalendarText = {
   syncing: "Syncing…",
   syncingDay: "Syncing the calendars; events show up when done",
   unknownCalendar: "Calendar",
+  mergedSourcesLabel: (sources) => `Merged from ${sources.length} sources: ${sources.join(", ")}`,
 };

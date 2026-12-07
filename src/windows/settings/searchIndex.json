@@ -1702,6 +1702,20 @@
       "page": "behavior",
       "zh-CN": {
         "group": "开合动画",
+        "title": "动画速度",
+        "description": "对所有开合动画生效；系统开启「减少动画」时不生效"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed",
+        "description": "Applies to all open and close presets; ignored when the system reduces motion"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "开合动画",
         "title": "悬停效果",
         "description": "鼠标靠近收起的岛时它怎么变；移到格子上就演一次"
       },
@@ -2885,6 +2899,20 @@
       "page": "calendar",
       "zh-CN": {
         "group": "哪些日程不算",
+        "title": "合并多来源重复日程",
+        "description": "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events",
+        "description": "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once."
+      },
+      "since": "next"
+    },
+    {
+      "page": "calendar",
+      "zh-CN": {
+        "group": "哪些日程不算",
         "title": "以时间开头的待办并入日程",
         "description": "今天未完成的待办若以时间开头（如「15:00 周会」「9:30-10:00 站会」），自动排入日程并参与会前倒计时。"
       },
@@ -3373,105 +3401,16 @@
     {
       "page": "translation",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "翻译服务"
+        "group": "使用",
+        "title": "翻译用的 AI 服务",
+        "description": "还没配置"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Service"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "本机模型",
-        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+        "group": "Using it",
+        "title": "AI service for translation",
+        "description": "Not set up yet"
       },
-      "en": {
-        "group": "Translation service",
-        "title": "Local models",
-        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "模型"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Model"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "思考深度",
-        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Reasoning effort",
-        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
-      },
-      "since": "0.3.16-beta.8"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "这个模型能看图",
-        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "This model can see pictures",
-        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "API 密钥"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "API key"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "岛上快问",
-        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Quick ask on the island",
-        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "划词动作条",
-        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Selection actions",
-        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
-      },
-      "since": "0.3.15-beta.3"
+      "since": "next"
     },
     {
       "page": "clipboard",
@@ -4222,12 +4161,12 @@
       "zh-CN": {
         "group": "截图问 AI",
         "title": "选区工具栏显示「问 AI」",
-        "description": "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
+        "description": "点了才发：用「设置 → AI 服务」里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
       },
       "en": {
         "group": "Ask AI about a screenshot",
         "title": "Show Ask AI on the selection toolbar",
-        "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
+        "description": "Nothing is sent until you click it. The model set in Settings > AI services answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
       },
       "since": "0.3.15-beta.3"
     },
@@ -4746,6 +4685,105 @@
       "en": {
         "group": "Messages page layout",
         "title": "Messages page layout"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "服务商"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Provider"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "本机模型",
+        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Local models",
+        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "模型"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Model"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度",
+        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort",
+        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
+      },
+      "since": "next"
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "这个模型能看图",
+        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "This model can see pictures",
+        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "API 密钥"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "API key"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "用到 AI 的功能",
+        "title": "岛上快问",
+        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Features that use AI",
+        "title": "Quick ask on the island",
+        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "用到 AI 的功能",
+        "title": "划词动作条",
+        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Features that use AI",
+        "title": "Selection actions",
+        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
       }
     },
     {

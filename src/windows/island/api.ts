@@ -155,6 +155,7 @@ export type IslandInteraction = {
   previewHeight?: number;
   notchRingExtra?: number;
   glassHidden?: boolean;
+  motionSpeed?: number;
 };
 
 export function setIslandLayout(layout: IslandLayout) {

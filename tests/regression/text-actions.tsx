@@ -144,7 +144,7 @@ try {
   check(await until(() => document.activeElement === root()), "打开后焦点在动作条上，数字键能用");
   check($(".text-actions__quote")?.textContent === "RAG is retrieval-augmented generation", "显示选中的文字");
   check(await until(() => labels().join(",") === "翻译,存为待办,搜索,问 AI,喊出来,记一笔"), "没配好模型时不出解释、总结、改写");
-  check($(".text-actions__setup")?.textContent?.includes("配好模型") === true, "并提示去翻译设置配模型");
+  check($(".text-actions__setup")?.textContent?.includes("配好模型") === true, "并提示去 AI 服务设置配模型");
   await click($(".text-actions__setup .text-actions__link"));
   check(settingsOpened.includes("dark"), "提示里的按钮打开翻译设置");
 

@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 
@@ -15,6 +15,8 @@ const PEER_TIMEOUT: Duration = Duration::from_secs(5);
 const OLD_SPACE_MB: u32 = 96;
 const PEER_TOKEN_VARIABLE: &str = "FUYU_PLUGIN_PEER_TOKEN";
 const NET_SINCE: NodeVersion = NodeVersion(25, 0, 0);
+const MAX_DETAIL_LINES: usize = 6;
+const MAX_DETAIL_CHARS: usize = 1200;
 
 #[derive(Debug, Clone)]
 pub(super) struct Launch {
@@ -63,41 +65,99 @@ pub(super) fn host_root(files: &HostFiles) -> PathBuf {
     }
 }
 
+pub(super) fn plain_path(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        if rest.as_bytes().get(1) == Some(&b':') {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
+}
+
+fn canonical_variant(path: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let resolved = match std::fs::canonicalize(path) {
+        Ok(found) => plain_path(&found),
+        Err(_) => {
+            let mut found = None;
+            for ancestor in path.ancestors().skip(1) {
+                if let Ok(canon) = std::fs::canonicalize(ancestor) {
+                    if let Ok(tail) = path.strip_prefix(ancestor) {
+                        found = Some(plain_path(&canon).join(tail));
+                    }
+                    break;
+                }
+            }
+            found?
+        }
+    };
+    (resolved != path).then_some(resolved)
+}
+
 fn flag(name: &str, path: &Path) -> OsString {
     let mut text = OsString::from(format!("--{name}="));
     text.push(path.as_os_str());
     text
 }
 
+fn push_unique(args: &mut Vec<OsString>, arg: OsString) {
+    if !args.contains(&arg) {
+        args.push(arg);
+    }
+}
+
+fn grant(args: &mut Vec<OsString>, name: &str, path: &Path) {
+    let plain = plain_path(path);
+    push_unique(args, flag(name, &plain));
+    if let Some(real) = canonical_variant(&plain) {
+        push_unique(args, flag(name, &real));
+    }
+}
+
 pub(super) fn args(launch: &Launch, ids: &[String], port: u64, locale: &str) -> Vec<OsString> {
-    let dir = &launch.dir;
+    let raw_dir = plain_path(&launch.dir);
+    let dir = canonical_variant(&raw_dir).unwrap_or_else(|| raw_dir.clone());
     let mut args: Vec<OsString> = vec![
         "--disallow-code-generation-from-strings".into(),
         "--max-semi-space-size=2".into(),
         format!("--max-old-space-size={OLD_SPACE_MB}").into(),
-        "--permission".into(),
+        launch.version.permission_flag().into(),
     ];
     if launch.files.bundled {
         args.push("--no-experimental-strip-types".into());
     }
-    args.push(flag("allow-fs-read", &host_root(&launch.files)));
-    args.push(flag("allow-fs-read", &dir.join(super::CONFIG)));
+    grant(&mut args, "allow-fs-read", &host_root(&launch.files));
+    grant(&mut args, "allow-fs-read", &raw_dir.join(super::CONFIG));
     for id in ids {
-        args.push(flag("allow-fs-read", &under(&dir.join("packages"), id)));
-        let data = under(&dir.join("data"), id);
-        args.push(flag("allow-fs-read", &data));
-        args.push(flag("allow-fs-write", &data));
+        grant(&mut args, "allow-fs-read", &under(&raw_dir.join("packages"), id));
+        let data = under(&raw_dir.join("data"), id);
+        grant(&mut args, "allow-fs-read", &data);
+        grant(&mut args, "allow-fs-write", &data);
     }
-    for ancestor in dir.ancestors() {
-        args.push(flag("allow-fs-read", &ancestor.join("package.json")));
+    for ancestor in raw_dir.ancestors() {
+        push_unique(&mut args, flag("allow-fs-read", &ancestor.join("package.json")));
+    }
+    if dir != raw_dir {
+        for ancestor in dir.ancestors() {
+            push_unique(&mut args, flag("allow-fs-read", &ancestor.join("package.json")));
+        }
     }
     if launch.version >= NET_SINCE {
         args.push("--allow-net".into());
     }
+    let script = canonical_variant(&launch.files.script).unwrap_or_else(|| plain_path(&launch.files.script));
     args.extend([
-        launch.files.script.clone().into_os_string(),
+        script.into_os_string(),
         "--dir".into(),
-        dir.clone().into_os_string(),
+        dir.into_os_string(),
         "--tier".into(),
         "restricted".into(),
         "--peer-port".into(),
@@ -127,6 +187,39 @@ pub(super) fn observe(event: &Event) {
     let _ = std::thread::Builder::new().name("plugin-host-restricted".into()).spawn(move || apply(ids));
 }
 
+fn note_line(lines: &Mutex<Vec<String>>, line: &str) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.contains("ExperimentalWarning:") || trimmed.starts_with("(Use `node --trace-warnings") {
+        return;
+    }
+    let mut guard = lines.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.len() >= MAX_DETAIL_LINES {
+        guard.remove(0);
+    }
+    guard.push(trimmed.to_owned());
+}
+
+fn take_down_summary(lines: &Mutex<Vec<String>>, reason: &str) -> String {
+    let mut guard = lines.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.is_empty() {
+        return reason.to_owned();
+    }
+    let detail = guard.drain(..).collect::<Vec<_>>().join("\n");
+    let combined = format!("{reason}\n{detail}");
+    combined.chars().take(MAX_DETAIL_CHARS).collect()
+}
+
+fn tell_main_down(generation: u32, reason: String) {
+    let _ = std::thread::Builder::new().name("plugin-host-restricted-down".into()).spawn(move || {
+        let Some(main) = super::supervisor().filter(|main| super::ready_generation(main) == Some(generation)) else {
+            return;
+        };
+        if let Err(error) = main.call("peer.down", serde_json::json!({ "reason": reason }), PEER_TIMEOUT) {
+            eprintln!("[plugins-v3] could not report restricted host failure to main host: {error}");
+        }
+    });
+}
+
 fn apply(ids: Vec<String>) {
     let Some(main) = super::wait_for_supervisor() else { return };
     let Some(generation) = super::ready_generation(&main) else { return };
@@ -154,13 +247,40 @@ fn apply(ids: Vec<String>) {
     env.push((PEER_TOKEN_VARIABLE.into(), token.into()));
     let spec = HostSpec { program: launch.node.clone(), args: args(launch, &ids, port, &super::current_locale()), env, current_dir: None };
     eprintln!("[plugins-v3] starting the restricted plugin host for {}", ids.join(", "));
-    match Supervisor::start(spec, containment::shared(), Timing::default(), |event| {
-        if let Event::State(state) = &event {
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    match Supervisor::start(spec, containment::shared(), Timing::default(), move |event| match &event {
+        Event::State(state) => {
             eprintln!("[plugins-v3] restricted host: {}", super::describe(state));
+            match state {
+                HostState::Starting { .. } | HostState::Ready { .. } => {
+                    lines.lock().unwrap_or_else(PoisonError::into_inner).clear();
+                }
+                HostState::Down { reason, .. } => {
+                    tell_main_down(generation, take_down_summary(&lines, reason));
+                }
+                HostState::Stopped => {}
+            }
+        }
+        Event::Stderr(line) => {
+            eprintln!("[plugins-v3 restricted] {line}");
+            note_line(&lines, line);
+        }
+        Event::Notification { method, params } => {
+            eprintln!("[plugins-v3 restricted {method}] {params}");
+            if method == "fatal" {
+                if let Some(message) = params.get("message").and_then(Value::as_str) {
+                    for line in message.lines().take(MAX_DETAIL_LINES) {
+                        note_line(&lines, line);
+                    }
+                }
+            }
         }
     }) {
         Ok(supervisor) => *slot = Some(Running { generation, ids, supervisor }),
-        Err(error) => eprintln!("[plugins-v3] could not start the restricted plugin host: {error}"),
+        Err(error) => {
+            eprintln!("[plugins-v3] could not start the restricted plugin host: {error}");
+            tell_main_down(generation, error);
+        }
     }
 }
 

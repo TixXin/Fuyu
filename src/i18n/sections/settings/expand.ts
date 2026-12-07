@@ -78,6 +78,8 @@ export type SettingsExpandText = {
   motionNone: string;
   motionPlay: string;
   motionCurve: string;
+  motionSpeed: string;
+  motionSpeedHint: string;
   bounce: string;
   bounceHint: string;
   bounceSubtle: string;
@@ -233,6 +235,8 @@ export const zhCN: SettingsExpandText = {
   motionNone: "无动画",
   motionPlay: "播放一次",
   motionCurve: "动画曲线",
+  motionSpeed: "动画速度",
+  motionSpeedHint: "对所有开合动画生效；系统开启「减少动画」时不生效",
   bounce: "弹开的回弹",
   bounceHint: "弹动幅度：到位时冲过头多少；悬停效果「碰到弹一下」也跟着变",
   bounceSubtle: "轻微",
@@ -447,6 +451,8 @@ export const en: SettingsExpandText = {
   motionNone: "None",
   motionPlay: "Play it",
   motionCurve: "Animation curve",
+  motionSpeed: "Animation speed",
+  motionSpeedHint: "Applies to all open and close presets; ignored when the system reduces motion",
   bounce: "Pop overshoot",
   bounceHint: "Bounce strength: how far it swings past the end; also sets the Bounce on touch hover effect",
   bounceSubtle: "Subtle",

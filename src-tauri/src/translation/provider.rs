@@ -133,7 +133,7 @@ pub(super) fn resolve_model(provider: &Provider, model: Option<&str>) -> Result<
     match model.or(provider.default_model) {
         Some(model) if model.chars().count() <= MAX_MODEL_LENGTH => Ok(model.to_string()),
         Some(_) => Err(UserError::new("translation.modelLong", "The model name is too long.")),
-        None => Err(UserError::new("translation.noModel", format!("Fill in the model name for {} in the translation settings first.", provider.name)).arg("service", provider.name)),
+        None => Err(UserError::new("translation.noModel", format!("Fill in the model name for {} in Settings > AI services first.", provider.name)).arg("service", provider.name)),
     }
 }
 
