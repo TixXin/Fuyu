@@ -261,7 +261,6 @@ pub(super) fn sliding() -> bool { RUNNING_SLIDE.lock().unwrap_or_else(PoisonErro
 pub(super) fn continues_slide(running: Option<(u64, (i32, i32))>, current_generation: u64, target: (i32, i32), animate: bool) -> bool {
     !animate && running == Some((current_generation, target))
 }
-const STAGE_SHRINK_DELAY: Duration = Duration::from_millis(600);
 static STAGE_SHRINK_GENERATION: AtomicU64 = AtomicU64::new(0);
 static STAGE_GEOMETRY_SYNCED: AtomicBool = AtomicBool::new(false);
 
@@ -328,7 +327,7 @@ pub(crate) fn apply_stage_geometry(
     let anchored_below = state.attached_edge == Some(Edge::Bottom)
         || state.custom_position.is_some_and(super::bottom_edge::is_bottom);
 
-    let shift = resize_stage(window, LogicalSize::new(stage_width_for(state), stage_height), anchored_below)?;
+    let shift = resize_stage(window, LogicalSize::new(stage_width_for(state), stage_height), anchored_below, state.stage_shrink_delay())?;
     if state.is_dragging {
         return Ok(());
     }
@@ -459,7 +458,7 @@ fn apply_stage_position(
     Ok(())
 }
 
-fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate: bool) -> Result<i32, String> {
+fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate: bool, shrink_delay: Duration) -> Result<i32, String> {
     let generation = STAGE_SHRINK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let scale_factor = window.scale_factor().map_err(|error| error.to_string())?;
     let current = window.inner_size().map_err(|error| error.to_string())?;
@@ -489,7 +488,7 @@ fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate:
 
     let window = window.clone();
     thread::spawn(move || {
-        thread::sleep(STAGE_SHRINK_DELAY);
+        thread::sleep(shrink_delay);
         let stage = window.clone();
         if let Err(error) = window.run_on_main_thread(move || shrink_stage(&stage, stage_size, generation)) {
             eprintln!("Failed to shrink island stage: {error}");

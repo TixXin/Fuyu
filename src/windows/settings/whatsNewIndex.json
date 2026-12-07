@@ -183,6 +183,18 @@
     },
     {
       "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "动画速度"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
@@ -483,7 +495,7 @@
     },
     {
       "page": "aiServices",
-      "since": "0.3.16-beta.8",
+      "since": "next",
       "zh-CN": {
         "group": "默认服务",
         "title": "思考深度"

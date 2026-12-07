@@ -872,3 +872,19 @@ fn preview_mode_uses_preview_dimensions_radius_and_hit_tests_cleanly() {
     let bottom_preview = IslandWindowState { attached_edge: Some(Edge::Bottom), ..preview };
     assert!(cursor_on_island(0.0, 0.0, STAGE_WINDOW_WIDTH, STAGE_WINDOW_HEIGHT, STAGE_WINDOW_WIDTH / 2.0, STAGE_WINDOW_HEIGHT - 60.0, bottom_preview));
 }
+
+#[test]
+fn stage_shrink_delay_scales_with_motion_speed_and_clamps_out_of_range_values() {
+    use super::state::stage_shrink_delay;
+    use std::time::Duration;
+
+    assert_eq!(stage_shrink_delay(1.0), Duration::from_millis(600));
+    assert_eq!(stage_shrink_delay(0.5), Duration::from_millis(1200));
+    assert_eq!(stage_shrink_delay(2.0), Duration::from_millis(300));
+    assert_eq!(stage_shrink_delay(0.75), Duration::from_millis(800));
+    assert_eq!(stage_shrink_delay(0.1), Duration::from_millis(1200));
+    assert_eq!(stage_shrink_delay(4.0), Duration::from_millis(300));
+    assert_eq!(stage_shrink_delay(f64::NAN), Duration::from_millis(600));
+    assert_eq!(stage_shrink_delay(f64::INFINITY), Duration::from_millis(600));
+    assert_eq!(IslandWindowState::default().stage_shrink_delay(), Duration::from_millis(600));
+}

@@ -1702,6 +1702,20 @@
       "page": "behavior",
       "zh-CN": {
         "group": "开合动画",
+        "title": "动画速度",
+        "description": "对所有开合动画生效；系统开启「减少动画」时不生效"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed",
+        "description": "Applies to all open and close presets; ignored when the system reduces motion"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "开合动画",
         "title": "悬停效果",
         "description": "鼠标靠近收起的岛时它怎么变；移到格子上就演一次"
       },
@@ -2523,7 +2537,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "0.3.14-beta.3",
       "zh-CN": {
         "group": "到点和到期",
         "title": "截止日提醒",
@@ -2533,7 +2546,8 @@
         "group": "Timed and due",
         "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      }
+      },
+      "since": "0.3.14-beta.3"
     },
     {
       "page": "todosReminders",
@@ -2572,7 +2586,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒",
@@ -2582,11 +2595,11 @@
         "group": "Stage alert levels",
         "title": "Approaching alert",
         "description": "How to alert when a task enters its approaching window."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒",
@@ -2596,11 +2609,11 @@
         "group": "Stage alert levels",
         "title": "Due alert",
         "description": "How to alert when a task reaches its scheduled time or due date."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒",
@@ -2610,7 +2623,8 @@
         "group": "Stage alert levels",
         "title": "Overdue alert",
         "description": "How to alert once a task passes its overdue threshold."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",
@@ -4720,7 +4734,7 @@
         "title": "Reasoning effort",
         "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
       },
-      "since": "0.3.16-beta.8"
+      "since": "next"
     },
     {
       "page": "aiServices",

@@ -73,6 +73,7 @@ export type IslandSettings = CalendarSettingValues &
   islandMotion: IslandMotion;
   islandHover: IslandHover;
   islandBounce: IslandBounce;
+  islandMotionSpeed: number;
   widgetEntrance: WidgetEntrance;
   widgetDataMotion: boolean;
   themeMode: ThemeMode;
