@@ -114,3 +114,16 @@ test("AgentProviderMenu cancels animation frame on cleanup", () => {
   const source = fs.readFileSync("src/features/agent-status/AgentProviderMenu.tsx", "utf8");
   assert.match(source, /cancelAnimationFrame\s*\(/);
 });
+
+test("clipboard resident caches enforce bounded eviction", () => {
+  for (const file of [
+    "src/features/clipboard/useLinkPreview.ts",
+    "src/features/clipboard/useAppIcon.ts",
+    "src/features/clipboard/ClipboardPreviewEditor.tsx",
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /setBoundedMap\s*\(/, file);
+  }
+  const preview = fs.readFileSync("src/windows/clipboard/ClipboardPreviewWindow.tsx", "utf8");
+  assert.match(preview, /addBoundedSet\s*\(/);
+});

@@ -1,8 +1,10 @@
+import { setBoundedMap, touchBoundedMap } from "../../lib/boundedCache";
 import { addClipboardHistoryText, editClipboardHistoryText, pasteClipboardText, reportClipboardPreview, type ClipboardHistoryItem } from "./api";
 import { ClipboardEditor } from "./ClipboardEditor";
 import type { ClipboardPreviewEditEnd } from "./previewCommands";
 import { usePreviewEditSession } from "./usePreviewEditSession";
 
+const DRAFT_CACHE_LIMIT = 32;
 const drafts = new Map<string, string>();
 
 const failed = (action: string) => (error: unknown) => console.error(`Failed to ${action}`, error);
@@ -20,8 +22,8 @@ export function ClipboardPreviewEditor({ item, onDone }: { item: ClipboardHistor
       item={item}
       overlay={false}
       className="clipboard-preview__editor"
-      initial={drafts.get(item.id)}
-      onChange={(value) => drafts.set(item.id, value)}
+      initial={touchBoundedMap(drafts, item.id)}
+      onChange={(value) => setBoundedMap(drafts, item.id, value, DRAFT_CACHE_LIMIT)}
       onCancel={() => void settle("refocus")}
       onPasteOnce={(value) => void settle("leave").then(() => pasteClipboardText(value)).catch(failed("paste from the editor"))}
       onSaveAsNew={(value) => {
