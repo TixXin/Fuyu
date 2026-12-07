@@ -224,10 +224,10 @@ export function parseTodoArchives(stored: string | null): TodoArchive[] {
       .map((archive) => ({
         date: archive.date ?? getLocalDateString(),
         todos: Array.isArray(archive.todos)
-          ? archive.todos
+          ? (archive.todos as unknown[])
               .filter(
                 (todo): todo is Partial<TodoItem> =>
-                  typeof todo === "object" && todo !== null && typeof todo.title === "string" && todo.title.trim().length > 0,
+                  typeof todo === "object" && todo !== null && typeof (todo as Partial<TodoItem>).title === "string" && ((todo as Partial<TodoItem>).title?.trim().length ?? 0) > 0,
               )
               .map(normalizeTodo)
           : [],
