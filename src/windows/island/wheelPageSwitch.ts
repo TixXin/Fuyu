@@ -1,8 +1,19 @@
 export const WHEEL_THRESHOLD_PX = 50;
 export const WHEEL_LINE_PX = 40;
 export const WHEEL_SETTLE_MS = 450;
+export const WHEEL_DISCRETE_DELTA_PX = 100;
+export const WHEEL_DISCRETE_SETTLE_MS = 200;
+export const WHEEL_DISCRETE_MIN_GAP_MS = 50;
 export const WHEEL_EXTEND_MS = 150;
 export const WHEEL_IDLE_RESET_MS = 200;
+
+const WHEEL_LINE_STEP_PX = WHEEL_DISCRETE_DELTA_PX / 3;
+const WHEEL_NOTCH_EPSILON = 0.05;
+
+function isNearMultiple(value: number, step: number): boolean {
+  const nearest = Math.round(value / step) * step;
+  return nearest > 0 && Math.abs(value - nearest) <= WHEEL_NOTCH_EPSILON;
+}
 
 export function normalizeWheelDelta(deltaY: number, deltaX: number, deltaMode: number): number {
   const unit = deltaMode === 1 ? WHEEL_LINE_PX : deltaMode === 2 ? WHEEL_LINE_PX * 10 : 1;
@@ -10,42 +21,99 @@ export function normalizeWheelDelta(deltaY: number, deltaX: number, deltaMode: n
   return primary * unit;
 }
 
+export function isDiscreteWheelDelta(deltaPx: number, deltaMode = 0, devicePixelRatio = 1): boolean {
+  if (!Number.isFinite(deltaPx) || deltaPx === 0) return false;
+  const abs = Math.abs(deltaPx);
+  if (abs < WHEEL_THRESHOLD_PX) return false;
+  if (deltaMode === 1 || deltaMode === 2) {
+    return isNearMultiple(abs, WHEEL_LINE_PX);
+  }
+  if (abs >= WHEEL_DISCRETE_DELTA_PX - WHEEL_NOTCH_EPSILON && isNearMultiple(abs, 1)) {
+    return true;
+  }
+  if (isNearMultiple(abs, WHEEL_LINE_STEP_PX)) {
+    return true;
+  }
+  const dpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  if (dpr !== 1) {
+    const physical = abs * dpr;
+    if (
+      physical >= 2 * WHEEL_LINE_STEP_PX - WHEEL_NOTCH_EPSILON &&
+      (isNearMultiple(physical, WHEEL_LINE_STEP_PX) || isNearMultiple(physical, WHEEL_LINE_PX))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function stepPageIndex(current: number, step: -1 | 1, count: number): number {
   if (count <= 1) return current;
-  return Math.min(Math.max(current + step, 0), count - 1);
+  return (((current + step) % count) + count) % count;
 }
 
 export function createWheelPageSwitchTracker() {
   let accum = 0;
-  let lastAt = 0;
-  let settleUntil = 0;
+  let lastAt = -Infinity;
+  let lastDirection: -1 | 0 | 1 = 0;
+  let settleUntil = -Infinity;
+  let lastStep: -1 | 0 | 1 = 0;
+  let discreteSettle = false;
+  let settleStartedAt = -Infinity;
 
   return {
-    feed(deltaPx: number, now: number): -1 | 0 | 1 {
+    feed(deltaPx: number, now: number, deltaMode = 0, devicePixelRatio = 1): -1 | 0 | 1 {
       if (!Number.isFinite(deltaPx) || deltaPx === 0) return 0;
+      const direction: -1 | 1 = deltaPx > 0 ? 1 : -1;
+      const discrete = isDiscreteWheelDelta(deltaPx, deltaMode, devicePixelRatio);
+      const rapidSameDir = direction === lastDirection && now - lastAt < WHEEL_DISCRETE_MIN_GAP_MS;
+
       if (now < settleUntil) {
-        settleUntil = Math.max(settleUntil, now + WHEEL_EXTEND_MS);
-        accum = 0;
-        lastAt = now;
-        return 0;
+        if (lastStep !== 0 && direction !== lastStep) {
+          settleUntil = -Infinity;
+          lastStep = 0;
+          discreteSettle = false;
+          accum = 0;
+        } else {
+          if (!discreteSettle) {
+            settleUntil = Math.max(settleUntil, now + WHEEL_EXTEND_MS);
+          } else if (!discrete || rapidSameDir) {
+            discreteSettle = false;
+            settleUntil = Math.max(settleStartedAt + WHEEL_SETTLE_MS, now + WHEEL_EXTEND_MS);
+          }
+          accum = 0;
+          lastAt = now;
+          lastDirection = direction;
+          return 0;
+        }
       }
+
       if (now - lastAt > WHEEL_IDLE_RESET_MS || (accum !== 0 && Math.sign(deltaPx) !== Math.sign(accum))) {
         accum = 0;
       }
+      const singleDiscreteStep = accum === 0 && discrete && !rapidSameDir;
       lastAt = now;
+      lastDirection = direction;
       accum += deltaPx;
       if (Math.abs(accum) >= WHEEL_THRESHOLD_PX) {
         const step: -1 | 1 = accum > 0 ? 1 : -1;
         accum = 0;
-        settleUntil = now + WHEEL_SETTLE_MS;
+        lastStep = step;
+        discreteSettle = singleDiscreteStep;
+        settleStartedAt = now;
+        settleUntil = now + (singleDiscreteStep ? WHEEL_DISCRETE_SETTLE_MS : WHEEL_SETTLE_MS);
         return step;
       }
       return 0;
     },
     reset() {
       accum = 0;
-      lastAt = 0;
-      settleUntil = 0;
+      lastAt = -Infinity;
+      lastDirection = 0;
+      settleUntil = -Infinity;
+      lastStep = 0;
+      discreteSettle = false;
+      settleStartedAt = -Infinity;
     },
   };
 }

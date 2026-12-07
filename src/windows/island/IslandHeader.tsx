@@ -8,6 +8,7 @@ import { useTranslation } from "../../i18n";
 import { shortcutLabel } from "../../lib/shortcut/shortcut";
 import { headerDotPages, isPageEnabled, isPageShown, pageShortcutLabel, pageShortcutOrder, type IslandFeatures } from "./features";
 import { createWheelPageSwitchTracker, normalizeWheelDelta, stepPageIndex } from "./wheelPageSwitch";
+import { pulsePageArrow } from "./usePageArrowKeys";
 import { headerSlot, TRAILING_HEADER_IDS, withShortcut, type IslandHeaderContext } from "./slots/header";
 import { pageSlot } from "./slots/pageSlot";
 import "./slots/builtins";
@@ -241,7 +242,9 @@ export function IslandHeader({
 
   const handleHeaderWheel = (event: WheelEvent<HTMLElement>) => {
     if (!wheelSwitchPage || !isExpanded || editing || shortcutOrder.length <= 1) return;
-    const step = wheelTrackerRef.current?.feed(normalizeWheelDelta(event.deltaY, event.deltaX, event.deltaMode), performance.now()) ?? 0;
+    const delta = normalizeWheelDelta(event.deltaY, event.deltaX, event.deltaMode);
+    const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;
+    const step = wheelTrackerRef.current?.feed(delta, performance.now(), event.deltaMode, dpr) ?? 0;
     if (step === 0) return;
     const currentIndex = shortcutOrder.indexOf(page);
     if (currentIndex < 0) return;
@@ -249,6 +252,7 @@ export function IslandHeader({
     if (nextIndex !== currentIndex) {
       event.preventDefault();
       event.stopPropagation();
+      pulsePageArrow(step < 0 ? "previous" : "next");
       onPageChange(shortcutOrder[nextIndex]);
     }
   };
