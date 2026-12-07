@@ -1,7 +1,7 @@
 # 把模型、API Key 和本机模型配置独立成「AI 服务」设置：方案
 
 > 日期：2026-12-06。任务 [C211](/docs/tasks/0-archive/C/C211.md)，issue [#1548](https://github.com/TixXin/fuyu/issues/1548)（ShengLin1001 提）。
-> 状态：**已定（2026-12-07）**：用户把决定交给总管会话，「要用户定的」7 条全部按推荐定。第 1、2 步由 [C212](/docs/tasks/0-archive/C/C212.md)（#1592）实现；第 3 步另出方案 [C213](/docs/tasks/C/C213.md)（#1593）；第 4 步是 [E95](/docs/tasks/E/E95.md)（#1566）；第 5 步记为 [C214](/docs/tasks/C/C214.md)（#1594），第一版不做。下面的正文是定之前写的，行号是 2026-12-06 的。
+> 状态：**已定（2026-12-07）**：用户把决定交给总管会话，「要用户定的」7 条全部按推荐定。第 1、2 步由 [C212](/docs/tasks/0-archive/C/C212.md)（#1592）实现；第 3 步另出方案 [C213](/docs/tasks/0-archive/C/C213.md)（#1593）；第 4 步是 [E95](/docs/tasks/E/E95.md)（#1566）；第 5 步记为 [C214](/docs/tasks/C/C214.md)（#1594），第一版不做。下面的正文是定之前写的，行号是 2026-12-06 的。
 > 依据：读代码（`src/features/translation/`、`src-tauri/src/translation/`、`src/windows/settings/`、`src/features/plugin-kernel/`、`packages/plugin-base/`、各 AI 功能的调用处）。行号是 2026-12-06 本地 `main` 上的。没读到、没在真机上确认的地方集中写在最后一节。
 
 ## 结论
