@@ -282,3 +282,48 @@ test("the hook script exits 2 with the message on stderr, then 0 on the retry an
     space.done();
   }
 });
+
+test("Antigravity PreToolUse protocol returns JSON deny/allow with exit 0 and reads PLANNER_RESPONSE evidence", () => {
+  const space = workspace(["fuyu-task"]);
+  try {
+    const script = resolve("scripts", "gate", "gate.mjs");
+    const env = { ...process.env, TMPDIR: space.root, TEMP: space.root, TMP: space.root, FUYU_GATE: "" };
+    const hook = (payload) => spawnSync(process.execPath, [script], { input: JSON.stringify(payload), env, encoding: "utf8" });
+    const agyWrite = {
+      hookEventName: "PreToolUse",
+      conversationId: "agy-conv-1",
+      transcriptPath: space.transcript,
+      cwd: resolve("."),
+      toolCall: { id: "t1", name: "write_file", args: { Path: resolve("src", "gate-probe.ts") } },
+    };
+    const blocked = hook(agyWrite);
+    assert.equal(blocked.status, 0);
+    const blockedJson = JSON.parse(blocked.stdout);
+    assert.equal(blockedJson.decision, "deny");
+    assert.match(blockedJson.reason, /src\/AGENTS\.md/);
+
+    const retry = hook(agyWrite);
+    assert.equal(retry.status, 0);
+    assert.deepEqual(JSON.parse(retry.stdout), { decision: "allow" });
+
+    const agyTranscript = JSON.stringify({
+      type: "PLANNER_RESPONSE",
+      tool_calls: [
+        { name: "read_file", args: { Path: JSON.stringify(join(space.root, "src", "AGENTS.md")) } },
+        { name: "read_file", args: { Path: JSON.stringify(join(space.root, ".claude", "skills", "fuyu-task", "SKILL.md")) } },
+      ],
+    });
+    assert.equal(hasRead(agyTranscript, "src/AGENTS.md", { root: space.root }), true);
+    const taskCmd = {
+      hookEventName: "PreToolUse",
+      conversationId: "agy-conv-2",
+      transcriptPath: space.transcript,
+      cwd: space.root,
+      toolCall: { id: "t2", name: "run_command", args: { CommandLine: "pnpm task:claim F74 --as x --scope scripts/" } },
+    };
+    writeFileSync(space.transcript, `${agyTranscript}\n`);
+    assert.equal(run(taskCmd, { root: space.root, temp: space.temp, env: {} }), null);
+  } finally {
+    space.done();
+  }
+});
