@@ -269,10 +269,19 @@ export function shellCommands(text, { powershell = false } = {}) {
   return out;
 }
 
+export function normalizeMsysPath(value, win32 = process.platform === "win32") {
+  if (!win32 || typeof value !== "string") return value;
+  const match = value.match(/^\/([A-Za-z])(?:\/(.*))?$/);
+  if (!match) return value;
+  const [, drive, rest = ""] = match;
+  return `${drive.toUpperCase()}:\\${rest.replaceAll("/", "\\")}`;
+}
+
 export function locate(base, command, target, home = homedir()) {
   const clean = (path) => {
     const slashed = command.powershell ? path.replaceAll("\\", "/") : path;
-    return slashed.replace(/^~(?=\/|$)/, home).replace(/^\$(\{HOME\}|HOME\b|env:USERPROFILE\b)/, home);
+    const expanded = slashed.replace(/^~(?=\/|$)/, home).replace(/^\$(\{HOME\}|HOME\b|env:USERPROFILE\b)/, home);
+    return normalizeMsysPath(expanded);
   };
-  return resolve(base, ...command.cds.map(clean), clean(target));
+  return resolve(normalizeMsysPath(base), ...command.cds.map(clean), clean(target));
 }

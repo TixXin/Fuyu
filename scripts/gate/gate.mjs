@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { hasRead, skillLoaded } from "./evidence.mjs";
 import { emitHookResult, normalizeHookInput } from "./protocol.mjs";
 import { RULES } from "./rules.mjs";
-import { locate, shellCommands } from "./shell.mjs";
+import { locate, normalizeMsysPath, shellCommands } from "./shell.mjs";
 import { writeTargets } from "./shellWrites.mjs";
 
 const FILE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
@@ -20,7 +20,8 @@ const inside = (path, entry) => (entry.endsWith("/") ? `${path}/`.startsWith(ent
 const covers = (when, path) => when.paths.some((entry) => inside(path, entry)) && !(when.except ?? []).some((entry) => inside(path, entry));
 
 export function repoPath(root, file) {
-  const path = relative(root, resolve(root, file)).replaceAll("\\", "/");
+  const base = normalizeMsysPath(root);
+  const path = relative(base, resolve(base, normalizeMsysPath(file))).replaceAll("\\", "/");
   return path.startsWith("..") || isAbsolute(path) ? null : path;
 }
 
@@ -28,7 +29,7 @@ function shell(input, root) {
   if (!parsed.has(input)) {
     const command = String(input.tool_input?.command ?? "");
     const powershell = input.tool_name === "PowerShell";
-    const base = typeof input.cwd === "string" && input.cwd ? input.cwd : root;
+    const base = typeof input.cwd === "string" && input.cwd ? normalizeMsysPath(input.cwd) : normalizeMsysPath(root);
     let commands = [];
     let written = [];
     try {
@@ -85,7 +86,7 @@ export function touches(rule, input, root, exists = existsSync) {
     const file = args.file_path ?? args.notebook_path;
     const path = file ? repoPath(root, file) : null;
     if (path === null) return null;
-    const created = Boolean(when.created) && input.tool_name === "Write" && when.created.test(path) && !exists(resolve(root, file));
+    const created = Boolean(when.created) && input.tool_name === "Write" && when.created.test(path) && !exists(resolve(normalizeMsysPath(root), normalizeMsysPath(file)));
     return covers(when, path) || created ? path : null;
   }
   return inShell ? (shell(input, root).written.find((path) => covers(when, path)) ?? null) : null;
@@ -127,7 +128,7 @@ export function activeRules(root, exists = existsSync) {
 }
 
 export function transcriptFile(input) {
-  const main = String(input.transcript_path ?? "");
+  const main = normalizeMsysPath(String(input.transcript_path ?? ""));
   return input.agent_id ? join(main.replace(/\.jsonl$/, ""), "subagents", `agent-${input.agent_id}.jsonl`) : main;
 }
 
