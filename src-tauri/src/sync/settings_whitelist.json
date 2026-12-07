@@ -322,6 +322,7 @@
     "fuyu-side-docks": "optional",
     "fuyu-page-icons": "optional",
     "fuyu-custom-panels": "optional",
+    "fuyu-desktop-widgets": "local",
     "fuyu-collapsed-text": "optional",
     "fuyu-screenshot-annotation": "sync",
     "fuyu-screenshot-settings": {

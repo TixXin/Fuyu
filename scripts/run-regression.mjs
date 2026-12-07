@@ -235,7 +235,7 @@ export function regressionViteConfig(root, port) {
   return {
     root,
     logLevel: "silent",
-    server: { port, strictPort: true, host: "127.0.0.1", hmr: false },
+    server: { port, strictPort: true, host: "127.0.0.1", hmr: false, watch: null },
   };
 }
 
@@ -251,6 +251,7 @@ export async function withRegressionVite(root, firstPage, use) {
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     return await use(base);
   } finally {
+    vite?.httpServer?.closeAllConnections?.();
     await vite?.close();
   }
 }

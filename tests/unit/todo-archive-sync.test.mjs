@@ -327,7 +327,7 @@ test("synced unsaved archives keep existing same-id entries while merging unique
     await harness.triggerRolloverAt("2026-12-08");
     const merged = harness.state.archives.find((entry) => entry.date === "2026-12-07");
     assert.deepEqual(
-      Array.from(merged.todos, (todo) => [todo.id, todo.title, todo.completed, todo.color]),
+      Array.from(merged.todos, (todo) => [todo.entityId ?? todo.id, todo.title, todo.completed, todo.color]),
       [
         ["b-only", "另一台设备独有", true, undefined],
         ["dup", "另一台设备已完成", true, undefined],
