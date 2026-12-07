@@ -464,10 +464,6 @@ fn set_watching_for_connection(watching: bool, connection_id: Option<u64>) -> Re
     Ok(needs_hook)
 }
 
-fn set_watching(watching: bool) -> Result<(), String> {
-    set_watching_for_connection(watching, None).map(|_| ())
-}
-
 fn on_host_disconnected(connection_id: u64) {
     let mut slot = WATCHER.lock().unwrap_or_else(PoisonError::into_inner);
     if slot.hooked_connection == Some(connection_id) {
@@ -563,8 +559,13 @@ pub(super) fn watch_test_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[cfg(test)]
+fn set_watching(watching: bool) -> Result<(), String> {
+    set_watching_for_connection(watching, None).map(|_| ())
+}
+
+#[cfg(test)]
 pub(super) fn set_watching_for_test(watching: bool) {
-    set_watching(watching).expect("toggle watching in test");
+    assert!(set_watching(watching).is_ok());
 }
 
 #[cfg(test)]
