@@ -4,9 +4,11 @@ import { useTranslation } from "../../../i18n";
 import { isInProgress } from "../activeTodos";
 import { composerTarget } from "../newTodoDefaults.ts";
 import { groupByProject, projectsOf } from "../project";
+import { resolveTodoAlertState } from "../stagedReminders.ts";
 import type { TodoTags } from "../tags";
 import { sortTodos } from "../todoPrefs.ts";
 import type { AddTodoOptions, TodoItem } from "../types";
+import { useTodoAlertNow } from "../useTodoAlertClock";
 import { useTodoNotebookEditing } from "../useTodoNotebookEditing";
 import { useTodoPrefs } from "../useTodoPrefs";
 import { TodoIslandComposer } from "./TodoIslandComposer";
@@ -71,6 +73,9 @@ export function TodoIslandTasks({
   const t = useTranslation();
   const text = t.todoIsland;
   const [prefs] = useTodoPrefs();
+  const { nowMs, includeTimed } = useTodoAlertNow(todos, currentDate, prefs, "minute");
+  const deadlineApproachingDays =
+    prefs.deadlineReminderEnabled && prefs.approachingAlertLevel !== "off" ? prefs.deadlineApproachingDays : 0;
   const canReorder = editable && enableTodoReorder && prefs.sortBy !== "createdDesc";
   const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo);
   const [doneFolded, setDoneFolded] = useState(false);
@@ -107,42 +112,49 @@ export function TodoIslandTasks({
     if (!confirmVisible) onCancelConfirmDelete?.();
   }, [confirmVisible, onCancelConfirmDelete]);
 
-  const row = (todo: TodoItem, inGroup = false) => (
-    <TodoIslandRow
-      key={todo.id}
-      todo={todo}
-      currentDate={currentDate}
-      showProject={!inGroup && filter === null}
-      showElapsed={prefs.showElapsed}
-      showCarriedDays={prefs.showCarriedDays}
-      editable={editable}
-      isActive={editable && (todo.id === activeTodoId || isInProgress(todo)) && !todo.completed}
-      canReorder={canReorder}
-      isDragging={editing.draggedTodoId === todo.id}
-      isDragOver={editing.dragOverTodoId === todo.id}
-      isEditing={editing.editingTodoId === todo.id}
-      isExpanded={expandedIds.has(todo.id)}
-      isConfirmingDelete={editable && confirmDeleteId === todo.id}
-      titleDraft={editing.todoTitleDraft}
-      onTitleDraftChange={editing.setTodoTitleDraft}
-      onCommitEdit={editing.commitTodoTitleEdit}
-      onCancelEdit={editing.cancelTodoTitleEdit}
-      onStartEdit={editing.startTodoTitleEdit}
-      onToggle={onToggleTodo}
-      onStart={onStartTodo}
-      onDelete={onDeleteTodo}
-      onTag={onTagTodo}
-      onToggleExpand={toggleExpand}
-      onAddSubtask={onAddSubtask}
-      onToggleSubtask={onToggleSubtask}
-      onDeleteSubtask={onDeleteSubtask}
-      onUpdateTodoNote={onUpdateTodoNote}
-      onDragStart={editing.startTodoDrag}
-      onDragMove={editing.moveTodoDrag}
-      onDragEnd={editing.finishTodoDrag}
-      onDragCancel={editing.cancelTodoDrag}
-    />
-  );
+  const row = (todo: TodoItem, inGroup = false) => {
+    const alertState = editable
+      ? resolveTodoAlertState(todo, { today: currentDate, nowMs, prefs, includeTimed })
+      : null;
+    return (
+      <TodoIslandRow
+        key={todo.id}
+        todo={todo}
+        currentDate={currentDate}
+        showProject={!inGroup && filter === null}
+        showElapsed={prefs.showElapsed}
+        showCarriedDays={prefs.showCarriedDays}
+        alertState={alertState}
+        deadlineApproachingDays={deadlineApproachingDays}
+        editable={editable}
+        isActive={editable && (todo.id === activeTodoId || isInProgress(todo)) && !todo.completed}
+        canReorder={canReorder}
+        isDragging={editing.draggedTodoId === todo.id}
+        isDragOver={editing.dragOverTodoId === todo.id}
+        isEditing={editing.editingTodoId === todo.id}
+        isExpanded={expandedIds.has(todo.id)}
+        isConfirmingDelete={editable && confirmDeleteId === todo.id}
+        titleDraft={editing.todoTitleDraft}
+        onTitleDraftChange={editing.setTodoTitleDraft}
+        onCommitEdit={editing.commitTodoTitleEdit}
+        onCancelEdit={editing.cancelTodoTitleEdit}
+        onStartEdit={editing.startTodoTitleEdit}
+        onToggle={onToggleTodo}
+        onStart={onStartTodo}
+        onDelete={onDeleteTodo}
+        onTag={onTagTodo}
+        onToggleExpand={toggleExpand}
+        onAddSubtask={onAddSubtask}
+        onToggleSubtask={onToggleSubtask}
+        onDeleteSubtask={onDeleteSubtask}
+        onUpdateTodoNote={onUpdateTodoNote}
+        onDragStart={editing.startTodoDrag}
+        onDragMove={editing.moveTodoDrag}
+        onDragEnd={editing.finishTodoDrag}
+        onDragCancel={editing.cancelTodoDrag}
+      />
+    );
+  };
 
   return (
     <>

@@ -2491,23 +2491,70 @@
       "zh-CN": {
         "group": "到点和到期",
         "title": "带时刻（HH:mm）的待办到点提醒",
-        "description": "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，到点弹出岛屿提醒横幅并支持推迟。"
+        "description": "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，按临期、到达与逾期三个阶段提醒。"
       },
       "en": {
         "group": "Timed and due",
         "title": "Remind at scheduled time (HH:mm)",
-        "description": "Shows an island reminder banner with snooze when an unfinished task starting with HH:mm reaches its time."
+        "description": "Alerts across approaching, due, and overdue stages for unfinished tasks starting with HH:mm."
       }
     },
     {
       "page": "todosReminders",
       "zh-CN": {
         "group": "到点和到期",
-        "title": "提前提醒"
+        "title": "临期时间"
       },
       "en": {
         "group": "Timed and due",
-        "title": "Remind ahead"
+        "title": "Approaching window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "逾期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Overdue window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "0.3.14-beta.3",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日提醒",
+        "description": "为设了截止日的未完成待办启用临期、当天与逾期提醒。"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline reminder",
+        "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日临期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline approaching window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日逾期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline overdue window"
       }
     },
     {
@@ -2525,17 +2572,45 @@
     },
     {
       "page": "todosReminders",
+      "since": "next",
       "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日提醒",
-        "description": "设了截止日的未完成待办快到时在岛上提醒一次。"
+        "group": "阶段提醒方式",
+        "title": "临期提醒",
+        "description": "待办进入临期窗口时的提醒方式。"
       },
       "en": {
-        "group": "Timed and due",
-        "title": "Deadline reminder",
-        "description": "Shows one island reminder when an unfinished task with a deadline is coming due."
+        "group": "Stage alert levels",
+        "title": "Approaching alert",
+        "description": "How to alert when a task enters its approaching window."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "到达提醒",
+        "description": "待办到达预定时刻或截止日当天的提醒方式。"
       },
-      "since": "0.3.14-beta.3"
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Due alert",
+        "description": "How to alert when a task reaches its scheduled time or due date."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "逾期提醒",
+        "description": "待办超过预定时刻或截止日达到逾期时间后的提醒方式。"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Overdue alert",
+        "description": "How to alert once a task passes its overdue threshold."
+      }
     },
     {
       "page": "todosReminders",

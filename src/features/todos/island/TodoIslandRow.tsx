@@ -3,12 +3,14 @@ import { Check, FileText, GripVertical, Image, ListChecks, Play, Square, Trash2 
 import { useTranslation } from "../../../i18n";
 import { carriedDaysCount, formatDeadlineBadge } from "../deadline.ts";
 import { noteImagePaths, stripNoteImages } from "../noteImages.ts";
+import type { TodoAlertState } from "../stagedReminders.ts";
 import type { TodoTags } from "../tags";
 import { todoElapsedLabel } from "../todoPrefs.ts";
 import type { TodoItem } from "../types";
 import { useElapsedNow } from "../useElapsedNow";
 import { TodoSubtaskPanel } from "./TodoSubtaskPanel";
 import { TodoTagMarks, TodoTagMenu } from "./TodoTagMenu";
+import "./TodoIslandRowAlert.css";
 
 const ICON = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
@@ -73,6 +75,8 @@ export function TodoIslandRow({
   showProject = false,
   showElapsed = true,
   showCarriedDays = true,
+  alertState = null,
+  deadlineApproachingDays = 1,
   editable,
   isActive,
   canReorder,
@@ -110,6 +114,8 @@ export function TodoIslandRow({
   showProject?: boolean;
   showElapsed?: boolean;
   showCarriedDays?: boolean;
+  alertState?: TodoAlertState | null;
+  deadlineApproachingDays?: number;
   isEditing: boolean;
   isExpanded?: boolean;
   isConfirmingDelete?: boolean;
@@ -146,8 +152,16 @@ export function TodoIslandRow({
   const showDetails = isExpanded && canExpand;
   const expandLabel = showDetails ? t.todo.collapseDetails(todo.title) : t.todo.expandDetails(todo.title);
   const deadlineBadge = !todo.completed
-    ? formatDeadlineBadge(todo.deadline, currentDate, t.localeTag, t.todoIsland.tags)
+    ? formatDeadlineBadge(todo.deadline, currentDate, t.localeTag, t.todoIsland.tags, deadlineApproachingDays)
     : null;
+  const timedAlertLabel =
+    !todo.completed && alertState?.kind === "timed"
+      ? alertState.stage === "approaching"
+        ? t.todoIsland.reminders.badgeApproaching(alertState.minutesDelta)
+        : alertState.stage === "due"
+          ? t.todoIsland.reminders.badgeDue
+          : t.todoIsland.reminders.badgeOverdue(alertState.minutesDelta)
+      : null;
   const carriedDays = !todo.completed && showCarriedDays ? carriedDaysCount(todo.carriedFrom, currentDate) : 0;
   const carriedLabel = carriedDays > 1 ? t.todoIsland.tags.carriedDays(carriedDays) : null;
 
@@ -155,6 +169,7 @@ export function TodoIslandRow({
     "todo-island-row",
     todo.completed ? "todo-island-row--done" : "",
     isActive ? "todo-island-row--active" : "",
+    !todo.completed && alertState ? "todo-island-row--alert" : "",
     isDragging ? "todo-island-row--dragging" : "",
     isDragOver ? "todo-island-row--drag-over" : "",
     showDetails ? "todo-island-row--expanded" : "",
@@ -174,7 +189,13 @@ export function TodoIslandRow({
   );
 
   return (
-    <div className={className} role="listitem" data-todo-id={todo.id} data-priority={todo.priority}>
+    <div
+      className={className}
+      role="listitem"
+      data-todo-id={todo.id}
+      data-priority={todo.priority}
+      data-alert={!todo.completed && alertState ? alertState.stage : undefined}
+    >
       {canReorder && (
         <button
           className="todo-island-row__grip"
@@ -234,8 +255,17 @@ export function TodoIslandRow({
           titleNode
         )}
       </span>
-      {(deadlineBadge || carriedLabel) && !isEditing && (
+      {(timedAlertLabel || deadlineBadge || carriedLabel) && !isEditing && (
         <span className="todo-island-row__tail">
+          {timedAlertLabel && alertState?.kind === "timed" && (
+            <span
+              className="todo-island-row__tail-badge todo-island-row__timed-alert"
+              data-stage={alertState.stage}
+              title={alertState.timeKey}
+            >
+              {timedAlertLabel}
+            </span>
+          )}
           {deadlineBadge && (
             <span className="todo-island-row__tail-badge todo-island-row__deadline" data-tone={deadlineBadge.tone} title={todo.deadline}>
               {deadlineBadge.label}

@@ -6,13 +6,18 @@ import { WidgetOpenButton } from "../../../components/island-widget/WidgetOpenBu
 import { useTranslation } from "../../../i18n";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../plugin-kernel/slots";
+import { resolveTodoAlertState } from "../stagedReminders.ts";
+import type { TodoItem } from "../types";
+import { useTodoAlertNow } from "../useTodoAlertClock";
 import { useTodoComposerImages } from "../useTodoImageUpload";
+import { useTodoPrefs } from "../useTodoPrefs";
 import { todosIsland } from "./islandState";
 import { OPEN_TODOS_ACTION, TODOS_WIDGET } from "./widgets.ts";
 import "./widget.css";
 
 const ROW_PX = 24;
 const HEAD_PX = 22;
+const EMPTY_TODOS: readonly TodoItem[] = [];
 
 const widgetSlot = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1");
 
@@ -23,7 +28,10 @@ function TodosWidget({ height }: IslandWidgetProps) {
   const t = text.islandWidgets;
   const island = todosIsland.use();
   const props = island?.notebookProps;
-  const todos = props?.todos ?? [];
+  const todos = props?.todos ?? EMPTY_TODOS;
+  const currentDate = props?.currentDate ?? "";
+  const [prefs] = useTodoPrefs();
+  const { nowMs, includeTimed } = useTodoAlertNow(todos, currentDate, prefs, "boundary");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const composer = useTodoComposerImages({
@@ -122,23 +130,26 @@ function TodosWidget({ height }: IslandWidgetProps) {
         adding ? null : <WidgetEmpty>{t.content.todosEmpty}</WidgetEmpty>
       ) : (
         <ul className="island-widget__list">
-          {shown.map((todo) => (
-            <li key={todo.id} className="todo-widget__row" data-done={todo.completed || undefined}>
-              <button
-                className="todo-widget__check"
-                type="button"
-                role="checkbox"
-                aria-checked={todo.completed}
-                aria-label={todo.title}
-                onClick={clickOnly(() => props?.onToggleTodo(todo.id))}
-              >
-                {todo.completed ? <Check size={10} strokeWidth={3} /> : null}
-              </button>
-              <button className="todo-widget__title" type="button" title={text.todoIsland.widgetOpen} onClick={clickOnly(openTodos)}>
-                {todo.title}
-              </button>
-            </li>
-          ))}
+          {shown.map((todo) => {
+            const alert = resolveTodoAlertState(todo, { today: currentDate, nowMs, prefs, includeTimed });
+            return (
+              <li key={todo.id} className="todo-widget__row" data-done={todo.completed || undefined} data-alert={alert?.stage}>
+                <button
+                  className="todo-widget__check"
+                  type="button"
+                  role="checkbox"
+                  aria-checked={todo.completed}
+                  aria-label={todo.title}
+                  onClick={clickOnly(() => props?.onToggleTodo(todo.id))}
+                >
+                  {todo.completed ? <Check size={10} strokeWidth={3} /> : null}
+                </button>
+                <button className="todo-widget__title" type="button" title={text.todoIsland.widgetOpen} onClick={clickOnly(openTodos)}>
+                  {todo.title}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </WidgetFrame>
