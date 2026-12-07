@@ -10,6 +10,8 @@ mod capture;
 mod clipboard;
 mod delay;
 mod deliver;
+#[cfg(target_os = "macos")]
+mod early_escape;
 mod errors;
 mod file_name;
 #[cfg_attr(target_os = "macos", path = "front_window_macos.rs")]
