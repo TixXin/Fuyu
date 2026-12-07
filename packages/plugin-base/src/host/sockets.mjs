@@ -53,7 +53,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
     socket.on("close", () => {
       clearTimeout(timer);
       if (client) clients.delete(client);
-      if (client?.peer) onPeerClose?.();
+      if (client?.peer && ![...clients].some((other) => other.peer && other.socket.readyState === 1)) onPeerClose?.();
     });
     socket.on("message", async (data, binary) => {
       if (binary) return socket.close(1003, "text only");

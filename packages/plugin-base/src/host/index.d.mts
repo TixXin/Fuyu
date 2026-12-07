@@ -92,6 +92,7 @@ export interface ServiceError extends Error {
 
 export interface ServiceWindows {
   connected(): string[];
+  peerConnected?(): boolean;
   publish(name: string, data: unknown): void;
 }
 
@@ -246,6 +247,7 @@ export function shareModules(entries: Record<string, string>): void;
 export interface WindowSocket {
   port: number;
   token: string;
+  peerConnected(): boolean;
   publish(name: string, data: unknown): void;
   windows(): string[];
   close(): Promise<void>;

@@ -135,7 +135,7 @@ export class PeerLink {
   constructor({ port, token, host, timeoutMs = PEER_TIMEOUT_MS }) {
     this.url = `ws://127.0.0.1:${port}`;
     this.token = token;
-    this.host = host;
+    this.host = host ?? null;
     this.timeoutMs = timeoutMs;
     this.socket = null;
     this.pending = new Map();
@@ -209,7 +209,7 @@ export class PeerLink {
   }
 
   event(name, data) {
-    if (name === "service") return this.host.serviceHub.deliver?.(data?.service, data?.event, data?.data);
+    if (name === "service") return this.host?.serviceHub?.deliver?.(data?.service, data?.event, data?.data) ?? false;
     if (name === "peer.request") void this.answer(data);
   }
 
@@ -225,6 +225,7 @@ export class PeerLink {
   }
 
   handle(request) {
+    if (!this.host) throw serviceError("not-ready", "the restricted plugin host is not ready");
     if (request.kind === "plugin.call") return this.host.ctx.clients.call(request.plugin, request.method, request.params, request.window ?? "");
     if (request.kind === "command.run") return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
     if (request.kind === "access") return this.host.access(request.plugin);
@@ -232,6 +233,7 @@ export class PeerLink {
   }
 
   report() {
+    if (!this.host) return Promise.resolve(null);
     return this.call("peer.state", { plugins: this.host.status() }).catch(() => null);
   }
 }

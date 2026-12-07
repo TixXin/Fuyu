@@ -137,9 +137,9 @@ try {
       if (FORWARDED_LOGS.has(entry.type)) rpc.notify("log", entry);
     },
   });
+  if (link) link.host = host;
   await host.settle();
   if (link) {
-    link.host = host;
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
     await link.report();
     rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
@@ -213,7 +213,7 @@ try {
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
-    host.serviceHub.attachWindows({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data) });
+    host.serviceHub.attachWindows({ connected: () => windows.windows(), peerConnected: () => windows.peerConnected(), publish: (name, data) => windows.publish(name, data) });
     for (const extension of host.extensions) extension.attachWindows?.({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data, { privilegedOnly: true }) });
     host.ctx.clients.onMessage((message) => windows.publish("plugin", message, { plugin: message.plugin }));
     tellRust(host.clients());

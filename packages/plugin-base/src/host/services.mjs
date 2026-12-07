@@ -1,4 +1,4 @@
-import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "../protocol.mjs";
+import { PEER_WINDOW, SERVICE_NAME, SERVICE_TIMEOUT_MS } from "../protocol.mjs";
 import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
@@ -303,6 +303,7 @@ export class Services {
     const wanted = this.interest.get(key);
     if (!wanted || !this.windows) return;
     const connected = new Set(this.windows.connected());
+    if (this.windows.peerConnected?.()) connected.add(PEER_WINDOW);
     for (const window of [...wanted]) if (!connected.has(window)) wanted.delete(window);
     if (!wanted.size) {
       this.interest.delete(key);
