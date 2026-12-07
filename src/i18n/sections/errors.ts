@@ -44,6 +44,9 @@ export type ErrorCode =
   | "recording.busy"
   | "recording.idle"
   | "recording.failed"
+  | "recording.invalidFile"
+  | "recording.invalidRange"
+  | "recording.trimUnavailable"
   | "screenshot.off"
   | "screenshot.closed"
   | "screenshot.nothingSelected"
@@ -493,6 +496,9 @@ export const zhCN: ErrorsText = {
     "recording.busy": "已经在录屏了。",
     "recording.idle": "现在没有在录屏。",
     "recording.failed": "录屏失败。",
+    "recording.invalidFile": "录屏文件不存在或格式不支持。",
+    "recording.invalidRange": "剪切起止时间无效。",
+    "recording.trimUnavailable": "当前系统缺少剪辑导出工具（macOS 需要安装 ffmpeg）。",
     "screenshot.off": "截图在设置里关着。",
     "screenshot.closed": "截图已经结束了。",
     "screenshot.nothingSelected": "还没有选区域。",
@@ -939,6 +945,9 @@ export const en: ErrorsText = {
     "recording.busy": "A recording is already running.",
     "recording.idle": "Nothing is being recorded.",
     "recording.failed": "The recording failed.",
+    "recording.invalidFile": "The recording file is unavailable or unsupported.",
+    "recording.invalidRange": "The selected trim range is invalid.",
+    "recording.trimUnavailable": "Trimming or exporting GIF requires ffmpeg on macOS.",
     "screenshot.off": "Screenshots are turned off in Settings.",
     "screenshot.closed": "No screenshot is open.",
     "screenshot.nothingSelected": "Nothing is selected.",

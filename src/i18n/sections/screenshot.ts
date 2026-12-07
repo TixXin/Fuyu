@@ -158,6 +158,24 @@ export type ScreenshotText = {
     stop: string;
     cancel: string;
     saved: (time: string) => string;
+    copyFile: string;
+    copied: string;
+    preview: string;
+    previewTitle: string;
+    play: string;
+    startPoint: string;
+    endPoint: string;
+    setStart: string;
+    setEnd: string;
+    clipDuration: (duration: string) => string;
+    saveMp4: string;
+    exportGif: string;
+    exporting: string;
+    exportedReused: string;
+    exportedTrimmed: (format: string) => string;
+    discard: string;
+    discarded: string;
+    loadingPreview: string;
     reveal: string;
     shelve: string;
     shelved: string;
@@ -407,6 +425,24 @@ export const zhCN: ScreenshotText = {
     stop: "停止并保存（Ctrl+Shift+6）",
     cancel: "取消",
     saved: (time) => `录屏已保存 · ${time}`,
+    copyFile: "复制文件",
+    copied: "已复制到剪贴板",
+    preview: "预览与剪切",
+    previewTitle: "录屏预览",
+    play: "播放",
+    startPoint: "起点",
+    endPoint: "终点",
+    setStart: "设为起点",
+    setEnd: "设为终点",
+    clipDuration: (duration) => `已选 ${duration}`,
+    saveMp4: "另存 MP4",
+    exportGif: "导出 GIF",
+    exporting: "正在导出…",
+    exportedReused: "已直接另存（未重编）",
+    exportedTrimmed: (format) => `已导出 ${format}`,
+    discard: "放弃并清理",
+    discarded: "已放弃并清理缓存",
+    loadingPreview: "正在加载预览…",
     reveal: "在文件夹中显示",
     shelve: "放进文件中转",
     shelved: "已放进文件中转",
@@ -656,6 +692,24 @@ export const en: ScreenshotText = {
     stop: "Stop and save (Ctrl+Shift+6)",
     cancel: "Cancel",
     saved: (time) => `Recording saved · ${time}`,
+    copyFile: "Copy file",
+    copied: "Copied to clipboard",
+    preview: "Preview & trim",
+    previewTitle: "Recording preview",
+    play: "Play",
+    startPoint: "Start",
+    endPoint: "End",
+    setStart: "Set start",
+    setEnd: "Set end",
+    clipDuration: (duration) => `Selected ${duration}`,
+    saveMp4: "Save MP4",
+    exportGif: "Export GIF",
+    exporting: "Exporting…",
+    exportedReused: "Saved without re-encoding",
+    exportedTrimmed: (format) => `Exported ${format}`,
+    discard: "Discard & clean",
+    discarded: "Discarded and cleaned",
+    loadingPreview: "Loading preview…",
     reveal: "Show in folder",
     shelve: "Put on the file shelf",
     shelved: "Put on the file shelf",

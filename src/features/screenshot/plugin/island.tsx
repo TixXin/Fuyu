@@ -6,6 +6,7 @@ import { defineSlot, type IslandHeaderMeta, type IslandNoticeMeta, type IslandPa
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { DelayNotice, DelayNoticeActions } from "../DelayNotice";
 import { RecordingNotice, RecordingNoticeActions } from "../RecordingNotice";
+import { RecordingPreviewCard } from "../RecordingPreviewCard";
 import { ScreenshotNotice, ScreenshotNoticeActions } from "../ScreenshotNotice";
 import { DELAY_SECONDS } from "../settings";
 import { islandPage } from "./page.ts";
@@ -111,6 +112,7 @@ headerSlot.add({ id: "screenshot", order: 40, enabled: ({ hints }) => hints.has(
 type NoticeSources = object;
 
 const noticeSlot = defineSlot<NoticeSources, IslandNoticeMeta<NoticeSources>>("island.notice/v1");
+const overlaySlot = defineSlot<object>("island.overlay/v1");
 
 function RecordingContent() {
   const { recording } = screenshotIsland.use();
@@ -142,6 +144,12 @@ function ScreenshotActions() {
   return notice && <ScreenshotNoticeActions notice={notice} />;
 }
 
+function RecordingPreviewOverlay() {
+  const { recording } = screenshotIsland.use();
+  return recording ? <RecordingPreviewCard recording={recording} /> : null;
+}
+
 noticeSlot.add({ id: "recording", order: 10, component: RecordingContent, actions: RecordingActions }, OWNER);
 noticeSlot.add({ id: "delay", order: 15, component: DelayContent, actions: DelayActions }, OWNER);
 noticeSlot.add({ id: "screenshot", order: 40, component: ScreenshotContent, actions: ScreenshotActions }, OWNER);
+overlaySlot.add({ id: "recording.preview", order: 50, component: RecordingPreviewOverlay }, OWNER);

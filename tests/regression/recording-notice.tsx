@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import { I18nProvider } from "../../src/i18n";
 import { RecordingNotice, RecordingNoticeActions } from "../../src/features/screenshot/RecordingNotice";
+import { RecordingPreviewCard } from "../../src/features/screenshot/RecordingPreviewCard";
 import { useRecording } from "../../src/features/screenshot/useRecording";
 import "../../src/features/file-shelf/plugin/services.ts";
 
@@ -17,6 +18,19 @@ mockIPC((command, payload) => {
   switch (command) {
     case "screen_recording_status": return { ...IDLE, phase: "countdown", countdown: 3 };
     case "add_file_shelf_paths": return { items: [] };
+    case "screen_recording_copy_file": return null;
+    case "screen_recording_read_preview": return new Uint8Array([0, 0, 0, 24]).buffer;
+    case "screen_recording_export_mp4": {
+      const req = (payload as { request: { startSec: number; endSec: number; durationSec: number } }).request;
+      const reused = req.startSec <= 0.05 && req.durationSec - req.endSec <= 0.05;
+      return { path: "C:\\Videos\\浮屿录屏\\Fuyu_trim.mp4", reusedSource: reused, seconds: req.endSec - req.startSec };
+    }
+    case "screen_recording_export_gif": {
+      const req = (payload as { request: { startSec: number; endSec: number } }).request;
+      return { path: "C:\\Videos\\浮屿录屏\\Fuyu_trim.gif", reusedSource: false, seconds: req.endSec - req.startSec };
+    }
+    case "screen_recording_discard": return 2;
+    case "set_island_overflow_rect": return null;
     default: return null;
   }
 }, { shouldMockEvents: true });
@@ -25,12 +39,15 @@ mockWindows("main");
 function Harness() {
   const recording = useRecording();
   return (
-    <div style={{ position: "relative", width: 360, height: 38, borderRadius: 19, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 18px", background: "var(--island-background-color, #000)" }}>
-        <RecordingNotice recording={recording} />
-        <RecordingNoticeActions recording={recording} />
+    <>
+      <div style={{ position: "relative", width: 360, height: 38, borderRadius: 19, overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 18px", background: "var(--island-background-color, #000)" }}>
+          <RecordingNotice recording={recording} />
+          <RecordingNoticeActions recording={recording} />
+        </div>
       </div>
-    </div>
+      <RecordingPreviewCard recording={recording} />
+    </>
   );
 }
 
@@ -54,6 +71,17 @@ const button = (label: string) => document.querySelector<HTMLButtonElement>(`.sc
 const click = (label: string) => act(async () => { button(label)!.click(); });
 const send = (event: string, payload: unknown) => act(async () => { await emit(event, payload); });
 const last = (command: string) => [...calls].reverse().find((call) => call.command === command);
+const setRange = (label: string, value: string) => act(async () => {
+  const input = document.querySelector<HTMLInputElement>(`.recording-preview input[aria-label="${label}"]`)!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+});
+const previewButton = (match: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>(".recording-preview button")].find(
+    (node) => node.textContent?.includes(match) || node.getAttribute("aria-label") === match,
+  );
 
 async function runChecks() {
   try {
@@ -78,17 +106,44 @@ async function runChecks() {
     await send("recording-state", IDLE);
     await send("recording-finished", { summary: { path: "C:\\Videos\\浮屿录屏\\Fuyu_1.mp4", width: 1920, height: 1080, seconds: 12.4, frames: 300, repeats: 70, dropped: 0, hardware: true, systemAudio: true, microphone: false }, error: null });
     check(text() === "录屏已保存 · 00:12", `When it is saved, the card says so with its length (${text()})`);
-    check(button("在文件夹中显示") && button("放进文件中转") && button("关闭"), "…with show in folder, file shelf and close");
+    check(button("复制文件") && button("预览与剪切") && button("在文件夹中显示") && button("放进文件中转") && button("关闭"), "…with copy file, preview & trim, show in folder, file shelf and close");
+
+    await click("复制文件");
+    await wait(10);
+    check((last("screen_recording_copy_file")?.payload as { path: string }).path.endsWith("Fuyu_1.mp4"), "Copy button copies the MP4 file to the system clipboard");
+    check(text() === "已复制到剪贴板", "…and reports clipboard copy feedback");
+
     await click("放进文件中转");
     check((last("add_file_shelf_paths")?.payload as { paths: string[] }).paths[0].endsWith("Fuyu_1.mp4"), "The file shelf button shelves the video");
     await wait(10);
     check(text() === "已放进文件中转", "…and says so");
+
+    await click("预览与剪切");
+    await wait(20);
+    check(Boolean(document.querySelector(".recording-preview")), "Preview button opens the lightweight recording preview & trim dialog");
+    await setRange("起点", "2");
+    await setRange("终点", "8");
+    await act(async () => { previewButton("另存 MP4")!.click(); });
+    await wait(10);
+    const mp4Req = (last("screen_recording_export_mp4")?.payload as { request: { startSec: number; endSec: number } }).request;
+    check(mp4Req.startSec === 2 && mp4Req.endSec === 8 && text() === "已导出 MP4", "Trimmed MP4 export passes the selected start/end range");
+
+    await act(async () => { previewButton("导出 GIF")!.click(); });
+    await wait(10);
+    const gifReq = (last("screen_recording_export_gif")?.payload as { request: { startSec: number; endSec: number } }).request;
+    check(gifReq.startSec === 2 && gifReq.endSec === 8 && text() === "已导出 GIF", "Trimmed GIF export passes the selected start/end range");
+
+    await act(async () => { previewButton("放弃并清理")!.click(); });
+    await wait(10);
+    check((last("screen_recording_discard")?.payload as { path: string }).path.endsWith("Fuyu_1.mp4"), "Discard removes the recording and cleans temp cache");
+    check(!document.querySelector(".recording-preview") && text() === "已放弃并清理缓存", "…closes the preview and confirms cleanup");
+
     await click("关闭");
     check(!text(), "Close takes the card away");
 
     await send("recording-finished", { summary: null, error: { code: "recording.failed", message: "The recording failed.", args: {}, detail: "no graphics card" } });
     check(text()?.includes("录屏失败"), `A failed recording shows the error (${text()})`);
-    check(!button("在文件夹中显示") && button("关闭"), "…with only a close button");
+    check(!button("复制文件") && !button("预览与剪切") && !button("在文件夹中显示") && button("关闭"), "…with only a close button");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

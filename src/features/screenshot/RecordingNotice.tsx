@@ -1,4 +1,4 @@
-import { FolderOpen, Inbox, Pause, Play, Square, X } from "lucide-react";
+import { Copy, FolderOpen, Inbox, Pause, Play, Scissors, Square, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import type { RecordingNoticeState } from "./useRecording";
@@ -58,6 +58,8 @@ export function RecordingNoticeActions({ recording }: { recording: RecordingNoti
   if (!finished) return null;
   return (
     <span className="screenshot-notice__actions" onPointerEnter={recording.hold} onPointerLeave={recording.release}>
+      {finished.summary && <Action label={t.copyFile} onClick={recording.copy}><Copy {...icon} /></Action>}
+      {finished.summary && <Action label={t.preview} onClick={recording.openPreview}><Scissors {...icon} /></Action>}
       {finished.summary && <Action label={t.reveal} onClick={recording.reveal}><FolderOpen {...icon} /></Action>}
       {finished.summary && <Action label={t.shelve} onClick={recording.shelve}><Inbox {...icon} /></Action>}
       <Action label={t.close} onClick={recording.dismiss}><X {...icon} /></Action>
