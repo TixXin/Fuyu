@@ -51,10 +51,12 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
   const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number; ink: string; fill: string } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const focusOnOpenRef = useRef(false);
   const menuId = useId();
   const visibleGroups = groups?.filter((group) => group.items.length > 0);
 
-  const setMenuOpen = (next: boolean) => {
+  const setMenuOpen = (next: boolean, focusMenu = false) => {
+    focusOnOpenRef.current = next && focusMenu;
     setOpen(next);
     onOpenChange?.(next);
   };
@@ -85,6 +87,12 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
   }, [open]);
 
   useEffect(() => {
+    if (!open || !place || !focusOnOpenRef.current) return;
+    focusOnOpenRef.current = false;
+    menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
+  }, [open, place]);
+
+  useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
       const target = event.target as Node | null;
@@ -98,7 +106,16 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
         buttonRef.current?.focus();
         return;
       }
-      if (!groups || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Tab") {
+        const target = event.target as Node | null;
+        if (target && menuRef.current?.contains(target)) {
+          event.preventDefault();
+          setMenuOpen(false);
+          buttonRef.current?.focus();
+        }
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Node | null;
       if (!target || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
       const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? [])];
@@ -143,9 +160,12 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
       role="menuitem"
       disabled={item.disabled}
       data-confirm-control={item.confirming ? "true" : undefined}
-      onClick={() => {
+      onClick={(event) => {
         item.onSelect();
-        if (!item.keepOpen) setMenuOpen(false);
+        if (!item.keepOpen) {
+          setMenuOpen(false);
+          if (event.detail === 0) buttonRef.current?.focus();
+        }
       }}
     >
       {item.icon}
@@ -168,7 +188,14 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
         aria-expanded={open}
         onClick={(event) => {
           event.stopPropagation();
-          setMenuOpen(!open);
+          setMenuOpen(!open, event.detail === 0);
+        }}
+        onKeyDown={(event) => {
+          if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            event.stopPropagation();
+            setMenuOpen(true, true);
+          }
         }}
       >
         {children ?? <MoreHorizontal size={15} strokeWidth={2.2} aria-hidden="true" />}

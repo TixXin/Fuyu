@@ -78,8 +78,10 @@ export function SettingsTabs({
             data-tab={tab}
             onClick={() => onCategoryChange(tab)}
             onKeyDown={(event) => {
-              if (event.key === "ArrowRight") move(tab, 1);
-              if (event.key === "ArrowLeft") move(tab, -1);
+              if (event.key === "ArrowRight") { event.preventDefault(); move(tab, 1); }
+              else if (event.key === "ArrowLeft") { event.preventDefault(); move(tab, -1); }
+              else if (event.key === "Home") { event.preventDefault(); move(tabs[tabs.length - 1], 1); }
+              else if (event.key === "End") { event.preventDefault(); move(tabs[0], -1); }
             }}
           >
             {text.tabs[tab]}

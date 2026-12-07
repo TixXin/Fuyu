@@ -127,7 +127,7 @@ export function ImageSourceTab({ pageName, images, incoming, glyph, onDraft, onU
             </div>
             <label className="page-icon-option">
               <span>{text.zoom}</span>
-              <input type="range" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} step={0.01} value={editing.crop.zoom} onChange={(event) => crop({ zoom: clampZoom(Number(event.currentTarget.value)) })} />
+              <input type="range" aria-label={text.zoom} aria-valuenow={editing.crop.zoom} min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} step={0.01} value={editing.crop.zoom} onChange={(event) => crop({ zoom: clampZoom(Number(event.currentTarget.value)) })} />
             </label>
             <div className="page-icon-editor__actions">
               <button className="page-icon-primary" type="button" disabled={!draft} onClick={() => {
