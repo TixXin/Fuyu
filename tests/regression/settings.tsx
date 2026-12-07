@@ -12,6 +12,7 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { checkAboutPlugins } from "./settings-about-plugins";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
+import { checkGameModeApps } from "./settings-game-apps";
 import { checkLocalApiNotify } from "./settings-local-api";
 import { checkMcpSetup } from "./settings-mcp";
 import { checkNotchPreview } from "./settings-notch-preview";
@@ -154,6 +155,7 @@ if (!automated) {
     await act(async () => { rememberPageSwitch()!.click(); }); check(rememberPageSwitch()?.checked === true && (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { rememberLastPage?: boolean }).rememberLastPage === true, "Turning remember last panel page on saves it"); await act(async () => { rememberPageSwitch()!.click(); });
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click(); });
     check(element(".settings-tabs__tab--active").dataset.tab === "shortcutsIsland" && texts(".settings-group__title").includes("页面切换") && texts(".shortcut-record-button .shortcut-keys__cap").startsWith("Alt|1–9"), "Its link opens Shortcuts > On the island: page keys on top as key caps");
+    await openPage("behavior"); await checkGameModeApps(check);
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");
     if (onlineSwitch && !onlineSwitch.checked) await act(async () => { onlineSwitch.click(); });

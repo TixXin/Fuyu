@@ -6,7 +6,7 @@
 
   <p><b>Uma ilha que recolhe a bagunça da sua área de trabalho</b></p>
 
-  <p>Uma ilha dinâmica de desktop para Windows e macOS: tarefas, área de transferência, mensagens do Telegram, Discord, WhatsApp e outros, tradução, música e o status dos seus agentes de IA, tudo numa pequena ilha no topo da tela.</p>
+  <p>Basta instalar só este aplicativo: as ferramentas do dia a dia (tarefas, área de transferência, mensagens do Telegram, Discord, WhatsApp e outros, tradução, música e o status dos seus agentes de IA) ficam numa pequena ilha no topo da tela, e, quando algo acontece em segundo plano, é ela que vem avisar você. Para Windows e macOS, gratuito e de código aberto.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Baixar para Windows (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <b>Português</b>
   </p>
 
-  <p><sub>Traduzido do <a href="../../README.md">README em chinês simplificado</a> como estava em 2026-12-04; pode estar desatualizado. Correções de falantes nativos são bem-vindas.</sub></p>
+  <p><sub>Traduzido do <a href="../../README.md">README em chinês simplificado</a> como estava em 2026-12-06; pode estar desatualizado. Correções de falantes nativos são bem-vindas.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Site</a>

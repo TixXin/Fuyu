@@ -2,7 +2,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Mutex, PoisonError,
+        mpsc, Arc, Mutex, PoisonError,
     },
     time::Duration,
 };
@@ -54,17 +54,38 @@ pub(super) fn planned(monitor: &Monitor) -> Grab {
     Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: Vec::new() }
 }
 
-pub(super) fn monitor(monitor: &Monitor) -> Option<Grab> {
-    let origin = screen::monitor_origin(monitor);
-    let size = screen::monitor_size(monitor);
-    let rect = (f64::from(origin.x), f64::from(origin.y), f64::from(size.width), f64::from(size.height));
+pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending>>>);
+
+pub(super) fn start(monitors: &[Monitor]) -> Batch {
     let overlays = OVERLAYS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let planned = planned(monitor);
-    let pixels = format!("{}x{}", planned.width, planned.height);
-    let mark: screen_capture::Mark = std::sync::Arc::new(move |stage: &str| super::timing::opened(&format!("{stage} {pixels}")));
-    let shot = screen_capture::capture_marked(rect, monitor.scale_factor(), Leave::Windows(overlays), Some(mark))?;
-    let scale = f64::from(shot.width) / f64::from(size.width.max(1));
-    Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
+    let areas = monitors
+        .iter()
+        .map(|monitor| {
+            let origin = screen::monitor_origin(monitor);
+            let size = screen::monitor_size(monitor);
+            let planned = planned(monitor);
+            let pixels = format!("{}x{}", planned.width, planned.height);
+            let mark: screen_capture::Mark = Arc::new(move |stage: &str| super::timing::opened(&format!("{stage} {pixels}")));
+            screen_capture::Area {
+                rect: (f64::from(origin.x), f64::from(origin.y), f64::from(size.width), f64::from(size.height)),
+                scale: monitor.scale_factor(),
+                leave: Leave::Windows(overlays.clone()),
+                mark: Some(mark),
+            }
+        })
+        .collect();
+    Batch(screen_capture::capture_all(areas).into_iter().map(|pending| Mutex::new(Some(pending))).collect())
+}
+
+impl Batch {
+    pub(super) fn monitor(&self, index: usize, monitor: &Monitor) -> Option<Grab> {
+        let pending = self.0.get(index)?.lock().unwrap_or_else(PoisonError::into_inner).take()?;
+        let shot = pending.wait()?;
+        let origin = screen::monitor_origin(monitor);
+        let size = screen::monitor_size(monitor);
+        let scale = f64::from(shot.width) / f64::from(size.width.max(1));
+        Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
+    }
 }
 
 pub(super) struct AreaCapture {

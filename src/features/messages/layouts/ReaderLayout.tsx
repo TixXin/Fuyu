@@ -1,6 +1,7 @@
 import { Layers } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n";
+import { isVisibleBackControl, useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { unreadTotal } from "../feed/feedModel";
 import { MailPanel } from "../mail/MailPanel";
 import type { MessageSource } from "../messagePreview";
@@ -22,8 +23,17 @@ export function ReaderLayout({ feed, chrome, mail, onOpenSettings }: FeedLayoutP
   const { items, sources, now, actions } = feed;
   const [filter, setFilter] = useState<MessageSource | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
   const shown = useMemo(() => items.filter((item) => !filter || item.source === filter), [filter, items]);
   const selected = shown.find((item) => item.key === selectedKey) ?? (mail.selectedMail ? undefined : shown.find((item) => item.source !== "qqMail"));
+  useIslandBack(
+    selectedKey !== null && !mail.selectedMail && Boolean(selected),
+    () => {
+      if (!isVisibleBackControl(rootRef.current?.querySelector<HTMLElement>(".reader-detail__back") ?? null)) return false;
+      setSelectedKey(null);
+    },
+    1,
+  );
   const thread = selected ? shown.filter((item) => item.conversation === selected.conversation && item.source !== "qqMail") : [];
   const current = filter ? sources.find((source) => source.id === filter) : null;
   const pick = (key: string) => {
@@ -40,7 +50,7 @@ export function ReaderLayout({ feed, chrome, mail, onOpenSettings }: FeedLayoutP
     </button>
   );
   return (
-    <section className="feed-layout reader-layout" data-picked={selectedKey !== null || mail.selectedMail !== null || undefined} aria-label={text.layouts.reader.name}>
+    <section ref={rootRef} className="feed-layout reader-layout" data-picked={selectedKey !== null || mail.selectedMail !== null || undefined} aria-label={text.layouts.reader.name}>
       <nav className="reader-rail" aria-label={text.filter}>
         {railButton(null, text.all, unreadTotal(items))}
         {sources.map((source) => railButton(source.id, source.label, source.unread, source.status === "off"))}

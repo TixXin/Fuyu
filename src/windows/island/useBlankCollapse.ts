@@ -5,7 +5,8 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createOverlayDismissTracker, hasOpenOverlay, isBlankClick } from "./blankClick.ts";
+import { createIslandBackStack } from "../../lib/island-back/backStack.ts";
+import { createOverlayDismissTracker, hasOpenOverlay, isBlankClick, runBlankClick } from "./blankClick.ts";
 import { usePanelEditing } from "./custom-panels/panelEditing";
 
 export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
@@ -13,6 +14,9 @@ export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
   const blankDownRef = useRef<EventTarget | null>(null);
   const trackerRef = useRef<ReturnType<typeof createOverlayDismissTracker> | null>(null);
   if (trackerRef.current === null) trackerRef.current = createOverlayDismissTracker();
+  const backStackRef = useRef<ReturnType<typeof createIslandBackStack> | null>(null);
+  if (backStackRef.current === null) backStackRef.current = createIslandBackStack();
+  const backStack = backStackRef.current;
 
   useLayoutEffect(() => {
     const tracker = trackerRef.current!;
@@ -43,7 +47,9 @@ export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
     };
   }, [isExpanded]);
 
-  const canPointerCollapse = useCallback(() => !trackerRef.current!.dismissedOverlay(), []);
+  const onPointerBlankClick = useCallback(() => {
+    runBlankClick(trackerRef.current!.dismissedOverlay(), backStack.stepBack, onCollapse);
+  }, [backStack, onCollapse]);
 
   const onPanelPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     blankDownRef.current = event.button === 0 ? event.target : null;
@@ -54,10 +60,10 @@ export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
       const down = blankDownRef.current;
       blankDownRef.current = null;
       if (!isExpanded || editingPanel !== null || down !== event.target || trackerRef.current!.dismissedOverlay()) return;
-      if (isBlankClick(event.target, event.currentTarget, event.clientX, event.clientY)) onCollapse();
+      if (isBlankClick(event.target, event.currentTarget, event.clientX, event.clientY)) onPointerBlankClick();
     },
-    [editingPanel, isExpanded, onCollapse],
+    [editingPanel, isExpanded, onPointerBlankClick],
   );
 
-  return { canPointerCollapse, onPanelPointerDown, onPanelClick };
+  return { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick };
 }

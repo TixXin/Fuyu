@@ -1,5 +1,6 @@
 import type { AgentSettingValues } from "./agentSettings";
 import type { CalendarSettingValues } from "./calendarSettings";
+import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
 import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
@@ -34,7 +35,7 @@ export type TuckHintStyle = "none" | "dot" | "glow";
 export type TuckHintColor = "contrast" | "island" | "custom";
 
 export type MessageNotice = "line" | "banner" | "panel";
-export type IslandMotion = "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
+export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
@@ -197,6 +198,7 @@ export type IslandSettings = CalendarSettingValues &
   jellyfishNightDoze: boolean;
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
+  gameModeApps: GameModeApp[];
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;
   pageArrowKeys: boolean;

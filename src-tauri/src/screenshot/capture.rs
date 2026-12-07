@@ -79,7 +79,19 @@ pub(super) fn planned(monitor: &Monitor) -> Grab {
     Grab { origin: (position.x, position.y), width: size.width, height: size.height, scale: 1.0, rgba: Vec::new() }
 }
 
-pub(super) fn monitor(monitor: &Monitor) -> Option<Grab> {
+pub(super) struct Batch;
+
+pub(super) fn start(_monitors: &[Monitor]) -> Batch {
+    Batch
+}
+
+impl Batch {
+    pub(super) fn monitor(&self, _index: usize, monitor: &Monitor) -> Option<Grab> {
+        self::monitor(monitor)
+    }
+}
+
+fn monitor(monitor: &Monitor) -> Option<Grab> {
     let (position, size) = (monitor.position(), monitor.size());
     let (x, y, width, height) = (position.x, position.y, size.width, size.height);
     let hdr_scale = win32::display_config::rect_hdr_white_scale(x, y, width, height);

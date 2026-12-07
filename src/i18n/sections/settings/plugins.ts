@@ -49,7 +49,6 @@ export type SettingsPluginsText = {
   status: Record<"stopped" | "starting" | "running" | "restarting" | "crashed" | "idle", string>;
   run: {
     onDemand: string;
-    memory: (megabytes: string) => string;
     highCpu: string;
     keepAlive: (reason: string) => string;
     onDemandShort: string;
@@ -114,9 +113,6 @@ export type SettingsPluginsText = {
     windowsNoClickThrough: string;
     windowsHidden: string;
     windowsHint: string;
-    memoryLimit: string;
-    memoryLimitOption: (megabytes: number) => string;
-    memoryLimitHint: string;
     data: string;
     dataHint: string;
     clearData: string;
@@ -373,7 +369,6 @@ export const zhCN: SettingsPluginsText = {
   },
   run: {
     onDemand: "按需启动：用到时才运行，空闲 1 分钟后自动停止。",
-    memory: (megabytes: string) => `内存 ${megabytes} MB`,
     highCpu: "这个插件过去 1 分钟一直占用较多 CPU。",
     keepAlive: (reason: string) => `插件申请常驻：${reason}`,
     onDemandShort: "按需启动",
@@ -438,9 +433,6 @@ export const zhCN: SettingsPluginsText = {
     windowsNoClickThrough: "不允许点击穿透",
     windowsHidden: "隐藏这个插件的全部窗口",
     windowsHint: "插件在岛屿之外新建的窗口。这里的设置优先于插件自己的设置；隐藏后插件建不了新窗口，再打开才行。",
-    memoryLimit: "内存上限",
-    memoryLimitOption: (megabytes: number) => (megabytes >= 1024 ? `${megabytes / 1024} GB` : `${megabytes} MB`) + (megabytes === 512 ? "（默认）" : ""),
-    memoryLimitHint: "插件自己（连同它启动的程序）占用的内存超过上限时，岛屿会结束它并显示原因。和插件卡片上的内存一样，不算 PowerShell、Node.js 本身固定的那部分占用。一般不需要改；插件说明里要求更多内存时再调高。",
     data: "数据",
     dataHint: "删除插件保存的数据和凭据，插件会重新启动。卸载插件不会删除这些数据。",
     clearData: "清除数据",
@@ -767,7 +759,6 @@ export const en: SettingsPluginsText = {
   },
   run: {
     onDemand: "Starts on demand: runs only when needed and stops after a minute with nothing to do.",
-    memory: (megabytes: string) => `Memory ${megabytes} MB`,
     highCpu: "This plugin has used a lot of CPU for the last minute.",
     keepAlive: (reason: string) => `Keeps running: ${reason}`,
     onDemandShort: "On demand",
@@ -832,9 +823,6 @@ export const en: SettingsPluginsText = {
     windowsNoClickThrough: "Don't allow clicks to pass through",
     windowsHidden: "Hide all of this plugin's windows",
     windowsHint: "Windows the plugin opens outside the island. These settings win over the plugin's own; while hidden, the plugin cannot open new windows.",
-    memoryLimit: "Memory limit",
-    memoryLimitOption: (megabytes: number) => (megabytes >= 1024 ? `${megabytes / 1024} GB` : `${megabytes} MB`) + (megabytes === 512 ? " (default)" : ""),
-    memoryLimitHint: "When the plugin, with the programs it starts, uses more memory than this, the island stops it and says why. Like the memory on the plugin card, the fixed share PowerShell or Node.js takes by itself is not counted. Leave it unless the plugin's description asks for more.",
     data: "Data",
     dataHint: "Deletes what the plugin saved, including its secrets, and restarts it. Uninstalling keeps this data.",
     clearData: "Clear data",

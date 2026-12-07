@@ -78,6 +78,19 @@ export function hasOpenOverlay(root: ParentNode = document): boolean {
   return root.querySelector(OPEN_OVERLAY_TARGET) !== null;
 }
 
+export type BlankClickOutcome = "dismissed-overlay" | "stepped-back" | "collapsed";
+
+export function runBlankClick(
+  dismissedOverlay: boolean,
+  stepBack: () => boolean,
+  onCollapse: () => void,
+): BlankClickOutcome {
+  if (dismissedOverlay) return "dismissed-overlay";
+  if (stepBack()) return "stepped-back";
+  onCollapse();
+  return "collapsed";
+}
+
 export function createOverlayDismissTracker() {
   let armed = false;
   let overlayAtDown = false;

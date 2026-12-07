@@ -29,6 +29,10 @@ export type SettingsProjectText = {
   whatsNewGuideAction: string;
   tips: string;
   tipsHint: string;
+  usage: string;
+  usageHint: string;
+  usageNow: (cpu: string, memory: string) => string;
+  usageAction: string;
   resetAll: string;
   resetAllHint: string;
   resetAllConfirm: string;
@@ -181,6 +185,10 @@ export const zhCN: SettingsProjectText = {
   whatsNewGuideAction: "版本更新引导",
   tips: "在岛上显示小贴士",
   tipsHint: "偶尔在收起的岛上提一句你可能还不知道的用法：一天最多一条，每条最多出两三次，点 ✓ 的不再出现。岛上的小贴士也能直接点铃铛关掉。",
+  usage: "浮屿占用",
+  usageHint: "浮屿连同网页渲染和插件进程一共占的 CPU 和内存。",
+  usageNow: (cpu, memory) => `现在：CPU ${cpu}（单核）· 内存 ${memory}`,
+  usageAction: "运行诊断",
   resetAll: "重置所有设置",
   resetAllHint: "外观、行为和各功能的设置恢复默认。待办、笔记、邮箱、插件、密钥、样式预设和界面语言都保留。",
   resetAllConfirm: "确认重置",
@@ -334,6 +342,10 @@ export const en: SettingsProjectText = {
   whatsNewGuideAction: "What's New",
   tips: "Show tips on the island",
   tipsHint: "Now and then the collapsed island mentions something you may not know about: at most one a day, each only two or three times, and never again once you tick it. You can also turn them off from the bell on a tip.",
+  usage: "Fuyu's usage",
+  usageHint: "CPU and memory Fuyu uses, with its web rendering and plugin processes.",
+  usageNow: (cpu, memory) => `Now: CPU ${cpu} (one core) · memory ${memory}`,
+  usageAction: "Diagnostics",
   resetAll: "Reset all settings",
   resetAllHint: "Appearance, behaviour and every feature's settings go back to their defaults. Todos, notes, mailboxes, plugins, keys, style presets and the interface language are kept.",
   resetAllConfirm: "Reset",

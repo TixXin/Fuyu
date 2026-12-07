@@ -21,6 +21,7 @@ const SHOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ
 const pinned: unknown[] = [];
 const removedKept: string[] = [];
 const pasteCalls: { ocr?: boolean }[] = [];
+const savedMarkdown: { directory: string; date: string; content: string }[] = [];
 let importSeq = 0;
 let pasteSeq = 0;
 mockIPC((command, payload) => {
@@ -47,6 +48,11 @@ mockIPC((command, payload) => {
       thumbnail: SHOT,
       text: arg.ocr === false ? "" : "客户反馈：导出按钮灰置",
     };
+  }
+  if (command === "save_todo_markdown") {
+    const arg = payload as { directory: string; date: string; content: string };
+    savedMarkdown.push(arg);
+    return { filePath: `${arg.directory}/${arg.date}.md` };
   }
   if (command === "get_default_todo_save_directory" || command === "get_legacy_todo_save_directory") return "";
   return null;
@@ -359,7 +365,7 @@ try {
   await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
   await runTodoComposerRetryChecks({ removedPaths: removedKept, check });
   await runTodoIslandRecurrenceCountChecks({ check });
-  await runTodoFileCleanupChecks({ removedPaths: removedKept, check });
+  await runTodoFileCleanupChecks({ removedPaths: removedKept, savedMarkdown, check });
   await runTodoTagMenuGroupChecks({ check });
   await runTodoTagHoverChecks({ check });
 

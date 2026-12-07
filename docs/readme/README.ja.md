@@ -6,7 +6,7 @@
 
   <p><b>デスクトップの細々したものを、ひとつの島に</b></p>
 
-  <p>Windows と macOS のデスクトップ用ダイナミックアイランドです。ToDo、クリップボード、Telegram・Discord・WhatsApp などのメッセージ、翻訳、音楽、AI の状態が、画面上端の小さな島にまとまります。</p>
+  <p>これひとつ入れておけば十分です。ToDo、クリップボード、Telegram・Discord・WhatsApp などのメッセージ、翻訳、音楽、AI の状態といったふだん使う小さなツールが、画面上端の小さな島にまとまっていて、バックグラウンドで何かあれば島のほうから知らせに来ます。Windows と macOS に対応し、無料のオープンソースです。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows 版をダウンロード（x64）" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>この文書は 2026-12-04 時点の<a href="../../README.md">簡体字中国語版 README</a> から翻訳したもので、最新の内容に追いついていない場合があります。ネイティブの方からの修正を歓迎します。</sub></p>
+  <p><sub>この文書は 2026-12-06 時点の<a href="../../README.md">簡体字中国語版 README</a> から翻訳したもので、最新の内容に追いついていない場合があります。ネイティブの方からの修正を歓迎します。</sub></p>
 
   <p>
     <a href="https://fuyu.ing">公式サイト</a>

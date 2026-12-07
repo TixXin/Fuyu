@@ -12,6 +12,7 @@
 
 ## 测试与物理证伪（Red Check）
 
+- **[tests/regression]** 改岛内图案、着色器或暂停/停渲染逻辑后，云端回归页 `track-notice.html` 报 querySelector 读 undefined 连挂两轮 → 只跑了单测，没跑依赖该 DOM 的回归页 → 改共享渲染组件前，全仓搜索引用其选择器的回归页，本地逐个跑通再推 *(Seen 1×, 2026-12-06)*。
 - **[rust/gate]** 改 `src-tauri` 后 CI 才报双端 clippy 告警或同模块既有单测失败 → 本地只跑前端检查，漏跑 Rust 门禁 → 推送前对改动模块跑 `cargo clippy --all-targets -- -D warnings` 与 `cargo test <模块… *(Seen 1×, 2026-12-05)*。
 - **[tests]** 新增单测全绿但线上故障依旧 → 测试只测了辅助函数或恒真分支，未覆盖真实触发路径 → 修 Bug 补写的测试单独放到未修改的 `origin/main` 上运行必须失败（Exit ≠ 0），合上修复代码后才变绿 *(Seen 2×, 2026-12-04)*。
 - **[gate]** 本地只跑 `pnpm test:changed` 就开 PR 导致云端 CI 20 分钟后挂掉 → 漏跑单文件行数上限、无注释检查、颜色/动效或文档链接门禁 → 提交或推分支前必跑 `pnpm check` *(Seen 2×, 2026-12-04)*。

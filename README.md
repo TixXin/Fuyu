@@ -6,7 +6,7 @@
 
   <p><b>一座岛，收下桌面的零碎</b></p>
 
-  <p>Windows 和 macOS 上的桌面灵动岛：待办、剪贴板、消息、翻译、音乐和 AI 状态，都在屏幕顶部的一座小岛上。</p>
+  <p>装这一个就够了：待办、剪贴板、消息、翻译、音乐和 AI 状态这些常用的小工具，都在屏幕顶上这座岛里，后台有事它来找你。Windows 和 macOS 都有，免费开源。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-windows.svg" alt="下载 Windows 版（x64）" width="156" height="38"></a>

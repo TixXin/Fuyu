@@ -15,9 +15,19 @@ export function useTargets(id: number | null): readonly Target[] {
         .then((list) => { if (!cancelled) setTargets({ id, list }); })
         .catch((error: unknown) => console.error("Failed to read the screenshot targets", getErrorMessage(error)));
     };
-    void listenScreenshotTargets((event) => { if (event.payload === id) load(); })
-      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
-    load();
+    listenScreenshotTargets((event) => { if (event.payload === id) load(); })
+      .then((unlisten) => {
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+        stop = unlisten;
+        load();
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to listen for the screenshot targets", getErrorMessage(error));
+        if (!cancelled) load();
+      });
     return () => {
       cancelled = true;
       stop?.();

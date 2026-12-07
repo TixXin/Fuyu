@@ -41,6 +41,7 @@ export function IslandMotionRow({
     timer.current = window.setTimeout(() => setOpen(false), islandMotionTiming(motion, "open", false, strength).width + HOLD_MS);
   };
   const labels: Record<IslandMotion, string> = {
+    unified: text.motionUnified,
     pop: text.motionPop,
     lively: text.motionLively,
     spring: text.motionSpring,
