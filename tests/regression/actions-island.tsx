@@ -87,6 +87,10 @@ const impl = {
   secrets: async () => ({ names: ["token"], missing: ["token"] }),
   setSecret: async (params: unknown) => { secretsSet.push(params); return { names: ["token"], missing: [] }; },
   removeSecret: async () => ({ names: ["token"], missing: ["token"] }),
+  listSchedules: async () => ({ schedules: [] }),
+  saveSchedule: async () => ({}),
+  removeSchedule: async () => ({ removed: false }),
+  runSchedule: async () => base({ id: "local/plain001" }),
 };
 const provider = windowServices.provide(actionsV1, impl as never, { owner: "actions" });
 windowServices.provide(todosV1, {
@@ -228,6 +232,11 @@ try {
 
   await emit({ runId: "cb-3", actionId: "local/plain001", surface: "clipboard", state: "done", result: { ...base({ id: "local/plain001", runId: "cb-3" }), shown: [{ text: { "zh-CN": "剪贴板自己显示", en: "x" }, actions: [] }] } });
   check(text(".action-card__text") !== "剪贴板自己显示", "剪贴板里跑完的结果不再在岛上重复显示");
+
+  await emit({ runId: "sch-1", actionId: "local/secret01", surface: "schedule", state: "failed", notifyOnFailure: true, result: { ...base({ id: "local/secret01", runId: "sch-1" }), state: "failed", error: { step: 1, type: "http", code: "http-status", message: "503 Service Unavailable" } } });
+  check(await until(() => text(".action-card__detail") === "503 Service Unavailable"), "定时动作开启失败提醒时在岛上弹出失败卡");
+  await emit({ runId: "sch-2", actionId: "local/secret01", surface: "schedule", state: "failed", notifyOnFailure: false, result: { ...base({ id: "local/secret01", runId: "sch-2" }), state: "failed", error: { step: 1, type: "http", code: "http-status", message: "silent-failure" } } });
+  check(text(".action-card__detail") !== "silent-failure", "定时动作关闭失败提醒时不上岛打扰");
 
   for (const title of ["翻译成外语", "AI 总结", "拉代码", "发到服务器"]) await click(row(title)?.querySelector("[aria-label='放到侧边翼']"));
   check(text(".actions-page__count") === "侧边翼 4/4", "侧边翼最多选 4 个");
