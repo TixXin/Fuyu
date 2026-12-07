@@ -36,7 +36,7 @@ fn read(app: &AppHandle, cached_hwnd: &mut Option<windows::Win32::Foundation::HW
         if cached_hwnd.is_none() {
             *cached_hwnd = island::main_window(app).ok().and_then(|window| window.hwnd().ok());
         }
-        cached_hwnd.map_or(true, |island| {
+        cached_hwnd.is_none_or(|island| {
             win32::window::share_monitor(win32::window::foreground_window(), island)
         })
     };
