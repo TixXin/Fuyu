@@ -15,6 +15,7 @@ export const BACKUP_KEYS = [
   "fuyu-collapsed-items",
   "fuyu-island-pages",
   "fuyu-side-docks",
+  "fuyu-desktop-widgets",
   "fuyu-page-icons",
   "fuyu-custom-panels",
   "fuyu-collapsed-text",

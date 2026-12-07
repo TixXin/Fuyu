@@ -1040,6 +1040,20 @@
       }
     },
     {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件",
+        "description": "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop",
+        "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
+      },
+      "since": "next"
+    },
+    {
       "page": "islandLayout",
       "zh-CN": {
         "group": "",

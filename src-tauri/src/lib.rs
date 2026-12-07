@@ -13,6 +13,7 @@ mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
 mod dev_lane;
+mod desktop_widgets;
 mod device_events;
 #[cfg_attr(target_os = "macos", path = "device_use/macos.rs")]
 mod device_use;
@@ -363,7 +364,8 @@ pub fn run() {
             system_levels;
             caps_lock;
             system_widgets;
-            wallpaper
+            wallpaper;
+            desktop_widgets
         ))
         .build(context)
         .map(|app| {
@@ -375,6 +377,7 @@ pub fn run() {
                     clipboard_history::shutdown();
                     home_dir::before_exit();
                     wechat_reminders::shutdown();
+                    desktop_widgets::shutdown();
                 }
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {

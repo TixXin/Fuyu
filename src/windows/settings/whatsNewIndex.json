@@ -122,6 +122,18 @@
       }
     },
     {
+      "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop"
+      }
+    },
+    {
       "page": "islandLayout",
       "since": "0.3.14-beta.3",
       "zh-CN": {

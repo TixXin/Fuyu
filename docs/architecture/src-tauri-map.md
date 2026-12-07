@@ -16,6 +16,7 @@ src-tauri/src/
 ├── taskbar_lyrics/          # 任务栏歌词条窗口 taskbar-lyrics（C154.3）：命令 set_taskbar_lyrics（只在 Win11 建、关时取下并销毁）/ show_taskbar_lyrics（不抢焦点地显示或隐藏）；挂任务栏走 taskbar_host；Mac 上是 unsupported.rs
 ├── island/                  # 主窗口：命令、窗口状态、几何计算、毛玻璃、鼠标穿透（banner_hit.rs：新消息横幅的可点区域；hover_report.rs：悬停和横幅悬停的变化只报一次，窗口滑动时不报、隐藏时报离开，D142）、贴边动画
 ├── side_dock/               # 屏幕左右侧边翼（C182）：按需创建、定位、显示隐藏窗口 side-left / side-right（`?window=side&edge=left|right`），按显示器外侧边摆放、避开多屏拼接边（geometry.rs），轮询光标发 side-dock-hover，转发 side-dock-open-page / side-dock-preview；命令 sync_side_dock / set_side_dock_geometry / set_side_dock_visible / focus_side_dock / request_side_dock_page / preview_side_dock；玻璃（glass.rs：Mac 上 glass_macos.rs 挂原生玻璃，命令 sync_side_dock_glass；Windows 借 island::glass_capture 透出窗口，命令 start_side_dock_glass_capture / set_side_dock_glass_capture_options）
+├── desktop_widgets/         # 桌面组件画布（C233）：Windows 按需创建 desktop-widgets（?window=desktop-widgets）挂桌面层（win32/desktop_layer.rs），geometry.rs 做卡片矩形命中/遮挡面积/休眠阈值/显示器选择纯计算，后台循环按卡片矩形切 WS_EX_TRANSPARENT 并每 2 秒检测遮挡发 desktop-widgets-visibility、持续遮挡 30 秒挂起 WebView2；命令 set_desktop_widgets_enabled / get_desktop_widgets_status / list_desktop_widget_monitors / set_desktop_widget_rects / set_desktop_widgets_interactive / open_desktop_widget_island_page；非 Windows 走 unsupported.rs
 ├── wallpaper/               # 读各显示器的桌面壁纸给岛的背景用（get_wallpapers，thumbnail.rs 缩成 JPEG），变了发 wallpaper-changed；Mac 上是 unsupported.rs
 ├── todos/                   # 待办与每日笔记：todos.json 持久化、从旧版 localStorage 迁移、命令与插件/本地接口读写
 ├── agent_approval/          # 在岛上审批（B6 第 2 期）：127.0.0.1 上的审批端点（标准库 TcpListener，挂起时能发现 Agent 断开）、按会话排队、等待上限、agent-approval.json；监听可以停下再绑回（`pause` / `resume`）；开发版只听自己的端口，在正式数据目录写 `agent-approval.lane-<编号>.json` 报地址、停下时删掉（lane_file.rs），不接手正式版的端口、不改正式版的文件，钩子脚本先试正式版再试 lane 文件
@@ -94,7 +95,7 @@ src-tauri/src/
                              # devnode（设备节点属性：容器、蓝牙电量）、power（电源与电池）、display_config（DisplayConfig 查询显示器 HDR 状态与 SDR 白点倍率）、graphics_capture（D3D11 设备与 WGC 显示器/窗口采集，支持 HDR FP16 读回、长截图流复用与色彩校正）、
                              # video_writer（Media Foundation Sink Writer：硬件 H.264 写 MP4，失败换软件；可带 AAC 声音）、
                              # audio_capture（WASAPI 录系统声音和麦克风，系统声音同时开一路静音播放流，防止没声音时断包）、
-                             # input（键鼠状态、Caps Lock、发按键）、z_order（窗口上下层与置顶）、desktop（最小化全部窗口与撤销）、desktop_duplication（DXGI 桌面复制，透出窗口的玻璃）、wallpaper（桌面壁纸与变化）、
+                             # input（键鼠状态、Caps Lock、发按键）、z_order（窗口上下层与置顶）、desktop（最小化全部窗口与撤销）、desktop_layer（桌面组件顶层窗口 Progman Owner + 锁 HWND_BOTTOM + MA_NOACTIVATE + TaskbarCreated 自愈 + 点击穿透与遮挡检测，C233）、desktop_duplication（DXGI 桌面复制，透出窗口的玻璃）、wallpaper（桌面壁纸与变化）、
                              # app_activation（激活应用、查链接协议）、url_protocol（注册 fuyu:// 链接）、browser_url（读浏览器地址栏）、uia_links / uia_orca（UIA 点链接、操作 Orca）、ble_battery（BLE 设备电量）、
                              # network_status、winhttp_proxy（PAC / WPAD 求值）、dpapi、message_box、ocr_worker（识字子进程）、private_memory、sibling_island（找另一个岛的实例）、system_stats、tree_watch、webview_drop（外部拖入）
 ```

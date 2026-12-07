@@ -19,6 +19,7 @@ src/
 │   ├── tray-menu/           # 托盘卡片（?window=tray-menu）：点托盘 / 菜单栏图标弹出的卡片，以及岛收起态的右键菜单（IslandMenuCard），几种布局、Agent / 媒体 / 会议块、功能按钮和卡片偏好（窗口的创建和定位在 src-tauri/src/tray_menu/）
 │   ├── drag-grid/           # 拖岛时的中线辅助线（?window=drag-grid）：只画横竖两条线，状态由 Rust 经 api.ts 推来
 │   ├── taskbar-lyrics/      # Win11 任务栏上的歌词条（?window=taskbar-lyrics）：收岛的音乐 runner 推来的数据（features/media/taskbar/），挂到任务栏、按任务栏状态显示或隐藏；按钮经事件转回岛执行
+│   ├── desktop-widgets/     # 桌面组件画布窗口（?window=desktop-widgets，C233）：复用 island.widget/v1 渲染桌面卡片，支持 16px 网格拖动、锁定、不透明度、上报卡片矩形实现空白桌面穿透，并随 desktop-widgets-visibility 暂停/恢复刷新
 │   ├── plugin-try/          # 插件市场「试用」的试用窗口（?window=plugin-try&id=&theme=&title=）：系统标题栏，里面是 sandbox="allow-scripts" 的框架开协议的 try/<id>/ 路由，深浅色切换，只收来源是 null 的尺寸消息；api.ts 是设置窗口打开、关闭它的命令和关闭事件（E77.8.5）
 │   ├── plugin-window/       # 第 3 版插件的独立窗口（?window=plugin-window，宿主代码的 ctx.windows，windows/v1）：overlay 带宿主受控护栏标题条（显示插件名与关闭按钮），渲染 plugin-window.view/v1 插槽
 │   └── translation/         # 快捷翻译窗口
@@ -30,6 +31,7 @@ src/
 │   ├── system-levels/       # 音量、亮度变化时收起的小岛上显示的提示、设置项；Fuyu 面板的音量亮度组件（读当前值、拖动调音量）
 │   ├── system-widgets/      # Fuyu 面板的系统状态（CPU、内存）、电池、网速和快捷启动组件，几个组件共用一个 2 秒的轮询（statsStore.ts）
 │   ├── daily-widgets/       # Fuyu 面板的「日常」组件：今日、番茄钟、打卡、专注统计、习惯、喝水、便签、倒数日、世界时钟、日出日落、年进度，数据在 fuyu-daily-widgets
+│   ├── desktop-widgets/     # 桌面组件配置、布局纯计算（16px 吸附、边界钳位）、IPC 封装、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
 │   ├── caps-lock/           # 大写锁定提示（内置插件 caps-lock，默认关）：按 Caps Lock 时收起的小岛上的提示、开着时收起条上的角标（点它关大写）、设置项；图标是自己画的「箭头加锁」
 │   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）

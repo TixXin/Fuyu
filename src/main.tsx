@@ -126,6 +126,17 @@ async function loadWindow(): Promise<ReactNode> {
         </TodosGate>
       );
     }
+    case "desktop-widgets": {
+      const [{ TodosGate }, { DesktopWidgetsApp }] = await Promise.all([
+        import("./features/todos/TodosGate"),
+        import("./windows/desktop-widgets/DesktopWidgetsApp"),
+      ]);
+      return (
+        <TodosGate>
+          <DesktopWidgetsApp />
+        </TodosGate>
+      );
+    }
     default: {
       const [{ TodosGate }, { IslandApp }] = await Promise.all([
         import("./features/todos/TodosGate"),

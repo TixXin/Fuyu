@@ -19,6 +19,7 @@ import { en as actions } from "../sections/actions.ts";
 import { en as ai } from "../sections/ai.ts";
 import { en as island } from "../sections/island.ts";
 import { en as islandWidgets } from "../sections/islandWidgets.ts";
+import { en as desktopWidgets } from "../sections/desktopWidgets.ts";
 import { en as mail } from "../sections/mail.ts";
 import { en as messages } from "../sections/messages.ts";
 import { en as music } from "../sections/music.ts";
@@ -60,6 +61,7 @@ export const coreEn: Translations = {
   translator,
   island,
   islandWidgets,
+  desktopWidgets,
   agent,
   agentNotice,
   agentNoticeStack,

@@ -38,6 +38,12 @@ const TRANSLATION_SERVICE_FEATURES: readonly ServiceFeature[] = [
   "translation",
 ];
 
+const DESKTOP_WIDGETS_SERVICE_FEATURES: readonly ServiceFeature[] = [
+  "calendar",
+  "timer",
+  "todos",
+];
+
 const NO_SERVICE_FEATURES: readonly ServiceFeature[] = [];
 
 export function serviceFeaturesForWindow(windowKind: string | null): readonly ServiceFeature[] {
@@ -53,6 +59,8 @@ export function serviceFeaturesForWindow(windowKind: string | null): readonly Se
       return CLIPBOARD_SERVICE_FEATURES;
     case "translation":
       return TRANSLATION_SERVICE_FEATURES;
+    case "desktop-widgets":
+      return DESKTOP_WIDGETS_SERVICE_FEATURES;
     case "pin":
     case "drag-grid":
     case "clipboard-preview":
