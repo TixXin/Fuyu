@@ -247,7 +247,7 @@ export async function withRegressionVite(root, firstPage, use) {
 export async function withBrowser(use) {
   const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
   const language = process.env.REGRESSION_LANG ?? "zh-CN";
-  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`,"--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
+  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-component-update", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--disable-crash-reporter", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`, "--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
   const entry = { browser, profile };
   if (liveBrowsers.size === 0) for (const signal of EXIT_SIGNALS) process.on(signal, stopOnSignal);
   liveBrowsers.add(entry);
