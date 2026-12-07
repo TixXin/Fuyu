@@ -10,8 +10,8 @@ import { saveTranslationHandoff } from "../../../lib/translation-handoff/storage
 import { windowServices } from "../../plugin-kernel/services";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { copyTranslationResult } from "../api";
-import { useTranslationSettings } from "../useTranslationSettings";
-import { unwrapTranslatorError } from "../useTranslatorEngines";
+import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
+import { unwrapTranslatorError } from "../../../utils/aiErrors.mjs";
 import "./services";
 import "./translateWidget.css";
 

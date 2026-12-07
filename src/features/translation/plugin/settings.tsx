@@ -1,7 +1,7 @@
 import { useTranslation } from "../../../i18n";
 import { settingsRunners, type SettingsRunnerProps } from "../../plugin-kernel/settingsSlots";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
-import { useTranslationSettings } from "../useTranslationSettings";
+import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";

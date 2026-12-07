@@ -3,8 +3,8 @@ import type { Annotation, CoverAnnotation } from "../../features/screenshot/anno
 import type { OcrWord } from "../../features/screenshot/redact";
 import { coversFor, splitTranslation, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
 import { hasTranslationSecret, translateText } from "../../features/translation/api";
-import { isLoopbackCustomBaseUrl } from "../../features/translation/providers";
-import { loadSettings, reasoningEffortFor } from "../../features/translation/storage";
+import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
+import { loadSettings, reasoningEffortFor } from "../../lib/ai-services/storage";
 
 export type InPlaceState = "idle" | "busy" | "shown" | "original";
 

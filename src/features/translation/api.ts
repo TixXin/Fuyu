@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
-import type { TranslationProvider } from "./providers";
-import type { Direction, ReasoningEffort } from "./storage";
+import type { TranslationProvider } from "../../lib/ai-services/providers";
+import type { Direction, ReasoningEffort } from "../../lib/ai-services/storage";
 
 export const TRANSLATION_WINDOW_OPENED_EVENT = "translation-window-opened";
 export const TRANSLATION_SELECTION_EVENT = "translation-selection";

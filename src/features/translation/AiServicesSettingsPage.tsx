@@ -9,10 +9,12 @@ import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { AiPluginRow } from "./AiPluginRow";
 import { AiServiceGroup } from "./AiServiceGroup";
 import { OWNER } from "./plugin/owner.ts";
-import { useTranslationSettings } from "./useTranslationSettings";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useAiServiceSync } from "./useAiServiceSync";
 
 function DefaultService() {
   const [translation, setTranslation] = useTranslationSettings();
+  useAiServiceSync(translation.customBaseUrl);
   return <AiServiceGroup settings={translation} setSettings={setTranslation} />;
 }
 

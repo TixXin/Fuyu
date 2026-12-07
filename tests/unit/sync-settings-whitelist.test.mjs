@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_SOUND_SETTINGS } from "../../src/features/agent-status/so
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settingsDefaults.ts";
 import { normalizeScreenshotSettings } from "../../src/features/screenshot/settings.ts";
 import { BACKUP_KEYS } from "../../src/lib/settings-backup/backup.ts";
-import { DEFAULT_SETTINGS as DEFAULT_TRANSLATION_SETTINGS } from "../../src/features/translation/storage.ts";
+import { DEFAULT_SETTINGS as DEFAULT_TRANSLATION_SETTINGS } from "../../src/lib/ai-services/storage.ts";
 import { DEFAULT_VOICE_INPUT_SETTINGS } from "../../src/features/voice-input/settings.ts";
 
 const whitelist = JSON.parse(readFileSync(new URL("../../src-tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));

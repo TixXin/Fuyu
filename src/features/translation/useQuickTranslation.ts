@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { hasTranslationSecret, listenTranslationSelection, translateText } from "./api";
-import { isLoopbackCustomBaseUrl } from "./providers";
-import { loadSettings, reasoningEffortFor } from "./storage";
+import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
+import { loadSettings, reasoningEffortFor } from "../../lib/ai-services/storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 
 const PEEK_MS = 8_000;

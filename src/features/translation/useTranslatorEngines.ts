@@ -4,6 +4,7 @@ import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { hasTranslationSecret } from "./api";
 import "./plugin/services";
+import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 import {
   DEFAULT_PROVIDER_MODELS,
   isBuiltinTranslationProvider,
@@ -13,19 +14,11 @@ import {
   translationEngines,
   type BuiltinTranslationProvider,
   type TranslationProvider,
-} from "./providers";
+} from "../../lib/ai-services/providers";
 
 const translator = windowServices.get(translatorV1);
 
-export function unwrapTranslatorError(error: unknown): unknown {
-  const { code, message, data } = (error ?? {}) as {
-    code?: unknown;
-    message?: unknown;
-    data?: { reason?: unknown; args?: unknown; detail?: unknown };
-  };
-  if (typeof data?.reason !== "string" || data.reason === "failed") return error;
-  return { code: data.reason, message: typeof message === "string" ? message : String(code), args: data.args, detail: data.detail };
-}
+export { unwrapTranslatorError };
 
 export function useTranslatorEngines(provider: TranslationProvider, active = true, refreshTrigger = 0, customBaseUrl?: string) {
   const t = useTranslation();

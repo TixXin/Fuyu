@@ -1,9 +1,4 @@
-import {
-  registerTranslationEngine,
-  subscribeTranslationEngines,
-  translationEngines,
-  type CustomTranslationEngineSpec,
-} from "./host/engines.mjs";
+import { createEngineRegistry, type CustomTranslationEngineSpec } from "../../utils/aiEngines.mjs";
 
 export const TRANSLATION_PROVIDERS = [
   "deepseek",
@@ -24,6 +19,10 @@ export const LEGACY_TRANSLATION_PROVIDER: BuiltinTranslationProvider = "deepseek
 export const DEFAULT_PROVIDER_MODELS: Partial<Record<BuiltinTranslationProvider, string>> = {
   deepseek: "deepseek-flash",
 };
+
+export const translationEngines = createEngineRegistry();
+export const registerTranslationEngine = (spec: CustomTranslationEngineSpec) => translationEngines.register(spec);
+export const subscribeTranslationEngines = (listener: () => void) => translationEngines.subscribe(listener);
 
 export function isBuiltinTranslationProvider(value: unknown): value is BuiltinTranslationProvider {
   return TRANSLATION_PROVIDERS.includes(value as BuiltinTranslationProvider);
@@ -48,4 +47,4 @@ export function isLoopbackCustomBaseUrl(raw: string): boolean {
   }
 }
 
-export { registerTranslationEngine, subscribeTranslationEngines, translationEngines, type CustomTranslationEngineSpec };
+export type { CustomTranslationEngineSpec };

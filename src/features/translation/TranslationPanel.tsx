@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { Check, Clipboard, Copy, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { readTranslationClipboard } from "./api";
-import { type Direction } from "./storage";
+import { type Direction } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
 import { useTranslationRequest } from "./useTranslationRequest";
-import { useTranslationSettings } from "./useTranslationSettings";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useTranslatorEngines } from "./useTranslatorEngines";
+import { useAiServiceSync } from "./useAiServiceSync";
 import "./TranslationPanel.css";
 import { isMacOS } from "../../lib/platform";
 
@@ -15,6 +16,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
+  useAiServiceSync(settings.customBaseUrl);
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [error, setError] = useState("");

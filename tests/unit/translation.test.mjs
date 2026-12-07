@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEngineRegistry } from "../../src/features/translation/host/engines.mjs";
-import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/features/translation/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/features/translation/storage.ts";
+import { createEngineRegistry } from "../../src/utils/aiEngines.mjs";
+import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/lib/ai-services/providers.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/lib/ai-services/storage.ts";
 import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../src/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {

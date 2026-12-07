@@ -3,7 +3,7 @@ import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
 import { AiServiceLinkRow } from "./AiServiceLinkRow";
-import type { TranslationSettings } from "./storage";
+import type { TranslationSettings } from "../../lib/ai-services/storage";
 
 export function TranslationSettingsSection({ settings, setSettings, lead, useFooter, onOpenAiServices }: {
   lead?: ReactNode;

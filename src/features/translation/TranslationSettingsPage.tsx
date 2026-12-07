@@ -1,8 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { IslandSettings, TranslationTarget } from "../../lib/settings/types";
-import type { TranslationSettings } from "./storage";
+import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { TranslationSettingsSection } from "./TranslationSettingsSection";
-import { useTranslationSettings } from "./useTranslationSettings";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useTranslation } from "../../i18n";
 import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { TranslationShortcutGroup } from "./TranslationShortcutGroup";

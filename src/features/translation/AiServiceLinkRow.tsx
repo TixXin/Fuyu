@@ -1,7 +1,7 @@
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { useTranslation } from "../../i18n";
-import type { TranslationSettings } from "./storage";
+import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 
 export function AiServiceLinkRow({ settings, onOpen }: { settings: TranslationSettings; onOpen: () => void }) {
