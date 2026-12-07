@@ -10,6 +10,10 @@ export type TodoDayStartHour = 0 | 2 | 3 | 4 | 5 | 6;
 export type TodoDoneDisplay = "fold" | "inline" | "hide";
 export type TodoArchiveRetentionDays = 0 | 90 | 180 | 365;
 export type TodoReminderLeadMinutes = 0 | 5 | 10 | 15 | 30;
+export type TodoReminderStage = "approaching" | "due" | "overdue";
+export type TodoReminderAlertLevel = "off" | "weak" | "strong";
+export type TodoTimedThresholdMinutes = 5 | 10 | 15 | 30 | 60;
+export type TodoDeadlineThresholdDays = 1 | 2 | 3 | 7;
 export type TodoDueReminderScope = "off" | "high" | "highMedium" | "all";
 export type TodoDefaultPriority = "none" | TodoPriority;
 
@@ -32,6 +36,8 @@ export type TodoPrefs = {
   focusTimerMinutes: number;
   timedReminderEnabled: boolean;
   timedReminderLeadMinutes: TodoReminderLeadMinutes;
+  timedApproachingMinutes: TodoTimedThresholdMinutes;
+  timedOverdueMinutes: TodoTimedThresholdMinutes;
   dueReminderScope: TodoDueReminderScope;
   wrapUpReminderEnabled: boolean;
   wrapUpReminderTime: string;
@@ -42,6 +48,12 @@ export type TodoPrefs = {
   showWeekSummary: boolean;
   showCarriedDays: boolean;
   deadlineReminder: TodoDeadlineReminder;
+  deadlineReminderEnabled: boolean;
+  deadlineApproachingDays: TodoDeadlineThresholdDays;
+  deadlineOverdueDays: TodoDeadlineThresholdDays;
+  approachingAlertLevel: TodoReminderAlertLevel;
+  dueAlertLevel: TodoReminderAlertLevel;
+  overdueAlertLevel: TodoReminderAlertLevel;
 };
 
 export const TODO_SORT_MODES: readonly TodoSortBy[] = ["manual", "priority", "createdDesc"];
@@ -50,6 +62,9 @@ export const TODO_DAY_START_HOURS: readonly TodoDayStartHour[] = [0, 2, 3, 4, 5,
 export const TODO_DONE_DISPLAYS: readonly TodoDoneDisplay[] = ["fold", "inline", "hide"];
 export const TODO_ARCHIVE_RETENTION_DAYS: readonly TodoArchiveRetentionDays[] = [0, 90, 180, 365];
 export const TODO_REMINDER_LEAD_MINUTES: readonly TodoReminderLeadMinutes[] = [0, 5, 10, 15, 30];
+export const TODO_REMINDER_ALERT_LEVELS: readonly TodoReminderAlertLevel[] = ["off", "weak", "strong"];
+export const TODO_TIMED_THRESHOLD_MINUTES: readonly TodoTimedThresholdMinutes[] = [5, 10, 15, 30, 60];
+export const TODO_DEADLINE_THRESHOLD_DAYS: readonly TodoDeadlineThresholdDays[] = [1, 2, 3, 7];
 export const TODO_DUE_REMINDER_SCOPES: readonly TodoDueReminderScope[] = ["off", "high", "highMedium", "all"];
 export const TODO_DEADLINE_REMINDERS: readonly TodoDeadlineReminder[] = ["off", "sameDay", "dayBefore"];
 export const TODO_DEFAULT_PRIORITIES: readonly TodoDefaultPriority[] = ["none", "low", "medium", "high"];
@@ -78,6 +93,8 @@ export const DEFAULT_TODO_PREFS: TodoPrefs = {
   focusTimerMinutes: 25,
   timedReminderEnabled: true,
   timedReminderLeadMinutes: 0,
+  timedApproachingMinutes: 15,
+  timedOverdueMinutes: 15,
   dueReminderScope: "high",
   wrapUpReminderEnabled: false,
   wrapUpReminderTime: DEFAULT_WRAP_UP_REMINDER_TIME,
@@ -88,6 +105,12 @@ export const DEFAULT_TODO_PREFS: TodoPrefs = {
   showWeekSummary: true,
   showCarriedDays: true,
   deadlineReminder: "dayBefore",
+  deadlineReminderEnabled: true,
+  deadlineApproachingDays: 1,
+  deadlineOverdueDays: 1,
+  approachingAlertLevel: "weak",
+  dueAlertLevel: "strong",
+  overdueAlertLevel: "weak",
 };
 
 const MIN_REAL_TIMESTAMP_MS = 946_684_800_000;
@@ -121,6 +144,19 @@ function pickText(value: unknown, maxLength: number): string {
 
 export function normalizeTodoPrefs(value: unknown): TodoPrefs {
   const saved = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const timedReminderLeadMinutes = pickOne(
+    TODO_REMINDER_LEAD_MINUTES,
+    saved.timedReminderLeadMinutes,
+    DEFAULT_TODO_PREFS.timedReminderLeadMinutes,
+  );
+  const deadlineReminder = pickOne(TODO_DEADLINE_REMINDERS, saved.deadlineReminder, DEFAULT_TODO_PREFS.deadlineReminder);
+  const legacyLeadThreshold: TodoTimedThresholdMinutes =
+    timedReminderLeadMinutes !== 0 ? timedReminderLeadMinutes : DEFAULT_TODO_PREFS.timedApproachingMinutes;
+  const legacyApproachingLevel: TodoReminderAlertLevel =
+    timedReminderLeadMinutes > 0 ? "strong" : DEFAULT_TODO_PREFS.approachingAlertLevel;
+  const legacyDeadlineEnabled =
+    saved.deadlineReminder === "off" ? false : DEFAULT_TODO_PREFS.deadlineReminderEnabled;
+
   return {
     showElapsed: pickBoolean(saved.showElapsed, DEFAULT_TODO_PREFS.showElapsed),
     sortBy: pickOne(TODO_SORT_MODES, saved.sortBy, DEFAULT_TODO_PREFS.sortBy),
@@ -139,7 +175,9 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     focusTimerEnabled: pickBoolean(saved.focusTimerEnabled, DEFAULT_TODO_PREFS.focusTimerEnabled),
     focusTimerMinutes: pickFocusMinutes(saved.focusTimerMinutes, DEFAULT_TODO_PREFS.focusTimerMinutes),
     timedReminderEnabled: pickBoolean(saved.timedReminderEnabled, DEFAULT_TODO_PREFS.timedReminderEnabled),
-    timedReminderLeadMinutes: pickOne(TODO_REMINDER_LEAD_MINUTES, saved.timedReminderLeadMinutes, DEFAULT_TODO_PREFS.timedReminderLeadMinutes),
+    timedReminderLeadMinutes,
+    timedApproachingMinutes: pickOne(TODO_TIMED_THRESHOLD_MINUTES, saved.timedApproachingMinutes, legacyLeadThreshold),
+    timedOverdueMinutes: pickOne(TODO_TIMED_THRESHOLD_MINUTES, saved.timedOverdueMinutes, DEFAULT_TODO_PREFS.timedOverdueMinutes),
     dueReminderScope: pickOne(TODO_DUE_REMINDER_SCOPES, saved.dueReminderScope, DEFAULT_TODO_PREFS.dueReminderScope),
     wrapUpReminderEnabled: pickBoolean(saved.wrapUpReminderEnabled, DEFAULT_TODO_PREFS.wrapUpReminderEnabled),
     wrapUpReminderTime: pickClockTime(saved.wrapUpReminderTime, DEFAULT_TODO_PREFS.wrapUpReminderTime),
@@ -149,7 +187,17 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     noteTemplate: pickText(saved.noteTemplate, MAX_NOTE_TEMPLATE_LENGTH),
     showWeekSummary: pickBoolean(saved.showWeekSummary, DEFAULT_TODO_PREFS.showWeekSummary),
     showCarriedDays: pickBoolean(saved.showCarriedDays, DEFAULT_TODO_PREFS.showCarriedDays),
-    deadlineReminder: pickOne(TODO_DEADLINE_REMINDERS, saved.deadlineReminder, DEFAULT_TODO_PREFS.deadlineReminder),
+    deadlineReminder,
+    deadlineReminderEnabled: pickBoolean(saved.deadlineReminderEnabled, legacyDeadlineEnabled),
+    deadlineApproachingDays: pickOne(
+      TODO_DEADLINE_THRESHOLD_DAYS,
+      saved.deadlineApproachingDays,
+      DEFAULT_TODO_PREFS.deadlineApproachingDays,
+    ),
+    deadlineOverdueDays: pickOne(TODO_DEADLINE_THRESHOLD_DAYS, saved.deadlineOverdueDays, DEFAULT_TODO_PREFS.deadlineOverdueDays),
+    approachingAlertLevel: pickOne(TODO_REMINDER_ALERT_LEVELS, saved.approachingAlertLevel, legacyApproachingLevel),
+    dueAlertLevel: pickOne(TODO_REMINDER_ALERT_LEVELS, saved.dueAlertLevel, DEFAULT_TODO_PREFS.dueAlertLevel),
+    overdueAlertLevel: pickOne(TODO_REMINDER_ALERT_LEVELS, saved.overdueAlertLevel, DEFAULT_TODO_PREFS.overdueAlertLevel),
   };
 }
 

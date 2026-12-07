@@ -110,6 +110,7 @@ macro_rules! tauri_commands {
             crate::system::update_runtime::updater_state,
             crate::system::update_notifications::updater_notify,
             crate::system::agent_notifications::agent_notify,
+            crate::system::agent_notifications::todo_notify,
             crate::system::update_notifications::updater_diagnostics,
             crate::system::settings_backup::save_settings_backup,
             crate::system::settings_backup::restart_island,

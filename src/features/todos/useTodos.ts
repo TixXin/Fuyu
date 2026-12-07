@@ -24,6 +24,7 @@ import { useTodoSaving } from "./useTodoSaving";
 
 type TodosOptions = {
   carryOverIncompleteTodos: boolean;
+  gameDoNotDisturb?: boolean;
   projects: readonly TodoProject[];
   onProjectsChange: (projects: TodoProject[]) => void;
   onStartTodo: () => void;
@@ -32,6 +33,7 @@ type TodosOptions = {
 
 export function useTodos({
   carryOverIncompleteTodos,
+  gameDoNotDisturb = false,
   projects,
   onProjectsChange,
   onStartTodo,
@@ -59,7 +61,7 @@ export function useTodos({
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
-  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, gameDoNotDisturb);
   const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),

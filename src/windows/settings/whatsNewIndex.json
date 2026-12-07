@@ -231,14 +231,50 @@
     },
     {
       "page": "todosReminders",
-      "since": "0.3.14-beta.3",
+      "since": "next",
       "zh-CN": {
         "group": "到点和到期",
-        "title": "截止日提醒"
+        "title": "截止日待办提醒"
       },
       "en": {
         "group": "Timed and due",
-        "title": "Deadline reminder"
+        "title": "Deadline reminders"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "临期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Approaching alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "到达提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Due alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "逾期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Overdue alert"
       }
     },
     {

@@ -139,3 +139,27 @@ export function pasteTodoClipboardImage(options?: { ocr?: boolean }) {
 export function removeTodoImage(path: string) {
   return invoke<boolean>("screenshot_remove_kept_image", { path });
 }
+
+export const TODO_NOTIFICATION_OPENED_EVENT = "todo-notification-opened";
+export const FOREGROUND_FULLSCREEN_CHANGED_EVENT = "foreground-fullscreen-changed";
+
+export type ForegroundFullscreen = {
+  active: boolean;
+  onIslandMonitor: boolean;
+};
+
+export function notifyTodo(tag: string, title: string, body: string) {
+  return invoke<boolean>("todo_notify", { tag, title, body });
+}
+
+export function listenTodoNotificationOpened(handler: () => void): Promise<UnlistenFn> {
+  return listen(TODO_NOTIFICATION_OPENED_EVENT, () => handler());
+}
+
+export function getForegroundFullscreen() {
+  return invoke<ForegroundFullscreen>("get_foreground_fullscreen");
+}
+
+export function listenForegroundFullscreen(handler: (view: ForegroundFullscreen) => void): Promise<UnlistenFn> {
+  return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
