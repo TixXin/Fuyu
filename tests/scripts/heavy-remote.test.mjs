@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { run } from "../../scripts/heavy/heavy.mjs";
-import { followJob, forwardedEnv, jobScript, psLiteral, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
+import { followJob, forwardedEnv, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
 
 const saved = (json) => () => JSON.stringify(json);
 
@@ -169,4 +170,92 @@ test("stopping on this machine cancels the remote job", async () => {
   const remote = fakeRemote([]);
   assert.equal(await followJob({ ...remote.options, stopped: () => true }), 130);
   assert.equal(remote.calls.cancel, 1);
+});
+
+function cleanGitEnv(extra = {}) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  return { ...env, ...extra };
+}
+
+test("concurrent pushes of the same new commit to one repository all succeed", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "heavy-push-race-"));
+  const src = path.join(root, "src");
+  const dst = path.join(root, "dst.git");
+  const heavyDir = path.join(root, "heavy");
+  const env = cleanGitEnv({ FUYU_HEAVY_DIR: heavyDir });
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const remoteUrl = pathToFileURL(path.resolve("scripts/heavy/remote.mjs")).href;
+  const workerCode = `
+    import { pushCommit } from ${JSON.stringify(remoteUrl)};
+    const p = JSON.parse(process.argv[1]);
+    const r = pushCommit({ cwd: p.cwd, remote: p.remote, sha: p.sha, ref: p.ref, receivePack: null, log: () => {} });
+    if (r.status !== 0) {
+      process.stderr.write(r.stderr || "push failed");
+      process.exit(r.status ?? 1);
+    }
+  `;
+  try {
+    execFileSync("git", ["init", "-q", src], { env });
+    git(src, "config", "user.email", "t@example.com");
+    git(src, "config", "user.name", "t");
+    writeFileSync(path.join(src, "a.txt"), "base\n");
+    git(src, "add", ".");
+    git(src, "commit", "-qm", "base");
+    execFileSync("git", ["clone", "--quiet", "--bare", src, dst], { env });
+    git(dst, "config", "transfer.unpackLimit", "1");
+
+    for (let round = 0; round < 6; round += 1) {
+      for (let f = 0; f < 4; f += 1) {
+        writeFileSync(path.join(src, `f${f}.txt`), `round-${round}-${f}-${"x".repeat(2048)}\n`);
+      }
+      git(src, "add", ".");
+      git(src, "commit", "-qm", `round-${round}`);
+      const sha = git(src, "rev-parse", "HEAD");
+      const results = await Promise.all(
+        [0, 1, 2].map((i) => new Promise((resolve) => {
+          const payload = JSON.stringify({ cwd: src, remote: dst, sha, ref: `refs/fuyu-jobs/r${round}-${i}` });
+          const child = spawn(process.execPath, ["--input-type=module", "-e", workerCode, payload], { env, stdio: ["ignore", "ignore", "pipe"] });
+          let stderr = "";
+          child.stderr.on("data", (chunk) => { stderr += chunk; });
+          child.on("close", (code) => resolve({ i, code, stderr: stderr.trim() }));
+        })),
+      );
+      for (const res of results) {
+        assert.equal(res.code, 0, `round ${round} worker ${res.i} failed: ${res.stderr}`);
+        assert.equal(git(dst, "rev-parse", `refs/fuyu-jobs/r${round}-${res.i}`), sha);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pushCommit reclaims a stale lock left behind by an exited process", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "heavy-push-stale-"));
+  const src = path.join(root, "src");
+  const dst = path.join(root, "dst.git");
+  const heavyDir = path.join(root, "heavy");
+  const env = cleanGitEnv({ FUYU_HEAVY_DIR: heavyDir });
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  try {
+    execFileSync("git", ["init", "-q", src], { env });
+    git(src, "config", "user.email", "t@example.com");
+    git(src, "config", "user.name", "t");
+    writeFileSync(path.join(src, "a.txt"), "base\n");
+    git(src, "add", ".");
+    git(src, "commit", "-qm", "base");
+    execFileSync("git", ["clone", "--quiet", "--bare", src, dst], { env });
+    const sha = git(src, "rev-parse", "HEAD");
+
+    const lockPath = pushLockPath(dst, env);
+    mkdirSync(lockPath, { recursive: true });
+    writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({ pid: 999_999, token: "dead", since: Date.now() - 60_000 }));
+
+    const res = pushCommit({ cwd: src, env, remote: dst, sha, ref: "refs/fuyu-jobs/stale-1", receivePack: null, isAlive: () => false, log: () => {} });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(git(dst, "rev-parse", "refs/fuyu-jobs/stale-1"), sha);
+    assert.equal(existsSync(lockPath), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
