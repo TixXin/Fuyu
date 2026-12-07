@@ -1,6 +1,6 @@
 # 待办与笔记「实体—归档—循环—提醒」统一生命周期方案
 
-任务：[D182](../tasks/D/D182.md)（issue #1733；子任务 [D182.1](../tasks/D/D182.1.md) / [D182.2](../tasks/D/D182.2.md) / [D182.3](../tasks/D/D182.3.md) / [D182.4](../tasks/D/D182.4.md)），对应反馈集群 P1#4（覆盖 `FB-56~68` 及相关历史回归）。本文三项关键决策已于 2026-12-07 经总管审定，按 Phase 逐批落地。
+任务：[D182](../tasks/D/D182.md)（issue #1733；子任务 [D182.1](../tasks/0-archive/D/D182.1.md) / [D182.2](../tasks/0-archive/D/D182.2.md) / [D182.3](../tasks/0-archive/D/D182.3.md) / [D182.4](../tasks/0-archive/D/D182.4.md)），对应反馈集群 P1#4（覆盖 `FB-56~68` 及相关历史回归）。本文三项关键决策已于 2026-12-07 经总管审定，按 Phase 逐批落地。
 
 ## 1. 背景与问题聚类
 
@@ -151,6 +151,6 @@ flowchart LR
 3. **笔记双轨收口口径**：Phase 4 确立 `notes[]` 为唯一交互主存，`dailyNote` 收敛为绑定 `dailyDate` 的兼容投影（保留 `note.get` / `note.set`、Markdown 导出、归档回看与旧同步兼容）。
 
 ### 落地硬性约束（总管定）
-- 每个 Phase 一组提交、一次 land；按序推进，每完成一个 Phase 汇报后再开下一个（先做 [D182.1](../tasks/D/D182.1.md)）。
+- 每个 Phase 一组提交、一次 land；按序推进，每完成一个 Phase 汇报后再开下一个（先做 [D182.1](../tasks/0-archive/D/D182.1.md)）。
 - 每个 Phase 均须提供**旧数据读入兼容测试**（现行 v2 `todos.json` 与脱敏旧 `localStorage` 样本迁移前后逐项对比）与**旧同步对端可读单测**（证明旧版 `sync/categories/todos.rs` 读得懂新产出数据）。
 - 跨天原子事务必须具备**幂等与并发 Rust 单测**（同一天重复触发、两个窗口同时触发）。
