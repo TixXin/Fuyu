@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 
@@ -28,7 +28,7 @@ pub(super) struct Launch {
 struct Running {
     generation: u32,
     ids: Vec<String>,
-    supervisor: Supervisor,
+    supervisor: Arc<Supervisor>,
 }
 
 static LAUNCH: OnceLock<Launch> = OnceLock::new();
@@ -157,10 +157,27 @@ fn apply(ids: Vec<String>) {
     match Supervisor::start(spec, containment::shared(), Timing::default(), |event| {
         if let Event::State(state) = &event {
             eprintln!("[plugins-v3] restricted host: {}", super::describe(state));
+            if matches!(state, HostState::Ready { .. }) {
+                let payload = crate::system::power_mode::host_payload();
+                let _ = std::thread::Builder::new().name("plugin-host-restricted-power".into()).spawn(move || notify_power(payload));
+            }
         }
     }) {
-        Ok(supervisor) => *slot = Some(Running { generation, ids, supervisor }),
+        Ok(supervisor) => *slot = Some(Running { generation, ids, supervisor: Arc::new(supervisor) }),
         Err(error) => eprintln!("[plugins-v3] could not start the restricted plugin host: {error}"),
+    }
+}
+
+pub(super) fn notify_power(payload: Value) {
+    let supervisor = {
+        let guard = running();
+        guard.as_ref().map(|entry| Arc::clone(&entry.supervisor))
+    };
+    let Some(supervisor) = supervisor else { return };
+    if matches!(supervisor.state(), HostState::Ready { .. }) {
+        if let Err(error) = supervisor.call("power", payload, PEER_TIMEOUT) {
+            eprintln!("[plugins-v3] could not update power policy in the restricted plugin host: {error}");
+        }
     }
 }
 

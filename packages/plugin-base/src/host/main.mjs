@@ -107,6 +107,10 @@ rpc.handle("locale", (params) => {
   if (host) host.locale.set(params?.locale);
   return host?.locale.current() ?? "zh-CN";
 });
+rpc.handle("power", (params) => {
+  if (host) host.setPowerPolicy(params ?? null);
+  return true;
+});
 rpc.handle("stop", () => {
   setImmediate(() => stop(0));
   return true;
