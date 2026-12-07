@@ -77,7 +77,10 @@ export function FileShelfPanel({
           role="list"
           aria-multiselectable="true"
           onClick={(event) => {
-            if (event.target === event.currentTarget) setSelection(EMPTY_SELECTION);
+            if (event.target === event.currentTarget && selection.ids.length > 0) {
+              event.stopPropagation();
+              setSelection(EMPTY_SELECTION);
+            }
           }}
         >
           {visible.map((item) => (

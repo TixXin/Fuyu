@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AppWindow, Archive, ArrowLeft, Copy, FolderOpen } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { isVisibleBackControl, useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { AgentContextMeter } from "../AgentContextMeter";
 import { AgentProviderIcon } from "../AgentProviderIcon";
 import { listedSubagents } from "../AgentSubagents";
@@ -27,8 +28,16 @@ export function SplitSessionsView({
   const viewText = text.views;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [narrowDetail, setNarrowDetail] = useState(false);
+  const backRef = useRef<HTMLButtonElement | null>(null);
 
   const selected = items.find((item) => item.key === selectedKey) ?? items[0] ?? null;
+  useIslandBack(
+    Boolean(narrowDetail && selected),
+    () => {
+      if (!isVisibleBackControl(backRef.current)) return false;
+      setNarrowDetail(false);
+    },
+  );
   const activeItems = items.filter((item) => item.active);
   const doneItems = items.filter((item) => !item.active);
 
@@ -97,7 +106,7 @@ export function SplitSessionsView({
       </ul>
       {selected && (
         <div className="agent-split__detail">
-          <button type="button" className="agent-split__back" onClick={() => setNarrowDetail(false)}>
+          <button ref={backRef} type="button" className="agent-split__back" onClick={() => setNarrowDetail(false)}>
             <ArrowLeft size={13} aria-hidden="true" />
             <span>{viewText.backToList}</span>
           </button>

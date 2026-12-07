@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { aiV1 } from "@fuyu/plugin-services";
 import { ChevronLeft, FileText, Image, LoaderCircle, Pin, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useErrorText, useTranslation } from "../../../i18n";
+import { useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { visibilityInterval } from "../../../lib/useVisibilityInterval";
 import { windowServices } from "../../plugin-kernel/services";
 import { formatNoteImage, removeNoteImageTag } from "../noteImages.ts";
@@ -128,6 +129,7 @@ export function TodoIslandNotes({
     draftIdRef.current = null;
     setEditingId(null);
   };
+  useIslandBack(editingNote !== null, closeEditor, 1);
 
   const generateTitle = async () => {
     const current = editingRef.current;
