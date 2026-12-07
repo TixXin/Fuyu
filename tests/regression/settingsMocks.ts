@@ -5,6 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../src/features/messages/im-s
 import type { MailSnapshot } from "../../src/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../src/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
+import { githubMirrorsMock } from "./githubMirrorsMock";
 import { updateRuntimeMock } from "./updateRuntimeMock";
 
 let builtins: BuiltinPlugin[] | null = null;
@@ -304,6 +305,10 @@ mockIPC((command, payload) => {
     }
     case "test_network_proxy":
       return { ok: true, latencyMs: 42, target: "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.v3.json", via: "http://127.0.0.1:7890" };
+    case "get_github_mirrors":
+    case "save_github_mirrors":
+    case "probe_github_mirrors":
+      return githubMirrorsMock(command, args);
     default: return null;
   }
 }, { shouldMockEvents: true });
