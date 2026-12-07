@@ -6,7 +6,7 @@
 
   <p><b>Una isla que recoge el desorden de tu escritorio</b></p>
 
-  <p>Una isla dinámica de escritorio para Windows y macOS: tareas, portapapeles, mensajes de Telegram, Discord, WhatsApp y más, traducción, música y el estado de tus agentes de IA, todo en una pequeña isla en la parte superior de la pantalla.</p>
+  <p>Con instalar solo esta aplicación te basta: las herramientas de todos los días (tareas, portapapeles, mensajes de Telegram, Discord, WhatsApp y más, traducción, música y el estado de tus agentes de IA) viven en una pequeña isla en la parte superior de la pantalla, y si pasa algo en segundo plano, es la isla la que viene a avisarte. Para Windows y macOS, gratis y de código abierto.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Descargar para Windows (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Traducido del <a href="../../README.md">README en chino simplificado</a> tal como estaba el 2026-12-04; puede quedarse atrás. Se agradecen las correcciones de hablantes nativos.</sub></p>
+  <p><sub>Traducido del <a href="../../README.md">README en chino simplificado</a> tal como estaba el 2026-12-06; puede quedarse atrás. Se agradecen las correcciones de hablantes nativos.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Sitio web</a>
