@@ -118,6 +118,20 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 
 自己量：`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml --lib idle_probe -- --ignored --nocapture`（配了远程机器时在 winrel 上跑，读那台机器的数据）。
 
+整机前后对比：winrel（Windows 11，60 Hz，日常数据和官方插件，近 24 小时没有 Agent 会话），岛收起、启动约 40 秒后统计 `fuyu.exe` 和它的全部子进程，采样 60 秒：
+
+| | `fuyu.exe` | 整棵进程树 |
+|---|---|---|
+| 改前：0.3.16-beta.7 安装版（两次） | 3.8%、4.2% | 6.8%、7.9% |
+| 改后：`7e576ab2f` 的 release 构建（两次） | 1.7%、1.9% | 3.2%、3.0% |
+
+改前那组不全是这次的差别（安装版和构建之间还有别的提交），但其余提交没有碰闲置路径。高刷屏、装了 Cursor 且历史多的机器省得更多，这台测试机测不到，留在 D153 的实测清单里。
+
+没有做的两项（#1563 第 4、5 条）：
+
+- **收起时缩小原生窗口**：#1522 的数字里，窗口缩到 200×60 时 WebView 从 10.2% 降到 3.5%，还原成原尺寸后反而是 2.3%，下降不能归到窗口面积上；开合时改原生尺寸会带回闪烁和掉帧（[expansion-performance.md](expansion-performance.md)），不做。
+- **running 状态灯的循环动画**：动的是 SVG 子元素的 `transform`，Chromium 不交给合成器，限帧只能用 `steps()`，会改掉缓动曲线；只在有会话在跑时播，报告人收起稳态的 WebView 中位才 2.8%，先不改。
+
 ## 设置里能直接看（D150，2026-12-06）
 
 「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
