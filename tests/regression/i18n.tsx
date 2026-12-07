@@ -39,6 +39,9 @@ let reads = 0;
 let clipboardText = "用户复制的文本";
 let v2MigrationIslandPending = false;
 const commands: string[] = [];
+const translateCalls: Array<{ text: string; direction: string }> = [];
+const copiedTranslations: string[] = [];
+let translationHidden = 0;
 mockIPC((command, payload) => {
   commands.push(command);
   const args = (payload ?? {}) as Record<string, unknown>;
@@ -56,9 +59,18 @@ mockIPC((command, payload) => {
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
     case "get_qq_mail_state": return [{ revision: ++revision, email: "test@qq.com", configured: true, enabled: true, syncing: false, status: "connected", unreadCount: 1, items: [{ id: "mail:1", uid: 1, sender: "原始发件人", subject: "保留邮件主题", receivedAt: now.getTime(), unread: true }], lastSyncedAt: now.getTime(), error: null }];
     case "read_qq_mail": ++reads; return { id: args.messageId, content: "<script>removed</script>", contentType: "text/html" };
-    case "has_translation_secret": return false;
+    case "has_translation_secret": return true;
     case "set_translation_shortcut": return args.shortcut;
     case "read_translation_clipboard": return clipboardText;
+    case "translate_text": {
+      const text = String(args.text ?? "");
+      const direction = String(args.direction ?? "auto");
+      translateCalls.push({ text, direction });
+      if (text === "fail-me") return Promise.reject({ code: "translation.status", args: { service: "DeepSeek", status: 500 }, message: "HTTP 500" });
+      return direction === "en-zh" ? "你好，浮屿" : "Hello, Fuyu";
+    }
+    case "copy_translation_result": copiedTranslations.push(String(args.text ?? "")); return null;
+    case "hide_translation_window": translationHidden += 1; return null;
     case "get_v2_plugin_migration": return {
       official: [{ v2Id: "dev.focusd.weather", v3Id: "@fuyu/weather", title: { "zh-CN": "天气", en: "Weather" }, enabledInV2: true, configMigrated: true, installedInV3: false, registeredInYml: false }],
       other: [],
@@ -204,6 +216,57 @@ else {
     const tabOutsideInput = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
     window.dispatchEvent(tabOutsideInput);
     check(!tabOutsideInput.defaultPrevented, "Tab navigation outside the translation input is not hijacked");
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(directionSelect, "en-zh");
+      directionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    check(document.querySelector(".translation-window__languages span")?.textContent === "Chinese", "Changing translation direction updates target language label");
+
+    const sourceInput = document.querySelector<HTMLTextAreaElement>("#translation-input")!;
+    const setSourceText = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(sourceInput, value);
+        sourceInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await setSourceText("Hello Fuyu");
+    await click(".translation-window__translate");
+    await waitFor(() => document.querySelector(".translation-window__result--filled")?.textContent === "你好，浮屿", "translation output");
+    check(
+      translateCalls.some((call) => call.text === "Hello Fuyu" && call.direction === "en-zh")
+        && document.querySelector(".translation-window__result--filled")?.textContent === "你好，浮屿",
+      "Submitting source text invokes translate_text with selected direction and renders output",
+    );
+
+    await click(".translation-window__copy");
+    await waitFor(() => copiedTranslations.includes("你好，浮屿"), "copy translation result");
+    check(
+      copiedTranslations[copiedTranslations.length - 1] === "你好，浮屿"
+        && document.querySelector(".translation-window__copy")?.textContent?.includes("Copied"),
+      "Copy button writes translation output and shows copied feedback",
+    );
+
+    await click(".translation-window__icon-button");
+    check(
+      sourceInput.value === ""
+        && !document.querySelector(".translation-window__result--filled")
+        && document.querySelector<HTMLButtonElement>(".translation-window__copy")?.disabled === true,
+      "Clear button resets source input and translation output and disables copy",
+    );
+
+    await setSourceText("fail-me");
+    await act(async () => {
+      sourceInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => document.querySelector("[role='alert']")?.textContent?.includes("500"), "translation error alert");
+    check(document.querySelector("[role='alert']")?.textContent?.includes("500"), "Enter submits translation and surfaces engine failures as an alert");
+
+    const hiddenBeforeEsc = translationHidden;
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    check(translationHidden === hiddenBeforeEsc + 1, "Pressing Escape closes the translation window");
     await act(async () => { translationRoot.unmount(); });
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {
