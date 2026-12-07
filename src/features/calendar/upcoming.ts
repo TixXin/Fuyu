@@ -51,6 +51,11 @@ export type MeetingBannerPayload = {
 };
 
 export const STARTED_HOLD_MS = 5 * 60_000;
+export const BANNER_MIN_SHOW_MS = 60_000;
+
+export function meetingBannerUntil(event: Pick<CalendarEvent, "startMs" | "endMs">, triggeredAt: number): number {
+  return Math.min(event.endMs, Math.max(triggeredAt + BANNER_MIN_SHOW_MS, event.startMs + STARTED_HOLD_MS));
+}
 
 export function holdEndMs(event: Pick<CalendarEvent, "startMs" | "endMs">, holdMinutes: CalendarHoldMinutes = DEFAULT_CALENDAR_PREFS.holdMinutes): number {
   if (holdMinutes === 0) return event.startMs;

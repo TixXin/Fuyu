@@ -13,7 +13,7 @@ export type CalendarHoldMinutes = (typeof CALENDAR_HOLD_MINUTES)[number];
 export const CALENDAR_BANNER_MINUTES = [0, 1, 3, 5] as const;
 export type CalendarBannerMinutes = (typeof CALENDAR_BANNER_MINUTES)[number];
 
-export const AGENDA_RANGES = ["twoDays", "sevenDays"] as const;
+export const AGENDA_RANGES = ["twoDays", "sevenDays", "week"] as const;
 export type AgendaRange = (typeof AGENDA_RANGES)[number];
 
 export const WEEK_STARTS_ON = ["auto", "monday", "sunday"] as const;

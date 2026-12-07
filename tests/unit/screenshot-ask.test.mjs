@@ -16,7 +16,7 @@ import {
   systemPrompt,
 } from "../../src/features/screenshot/ask.ts";
 import { normalizeScreenshotSettings } from "../../src/features/screenshot/settings.ts";
-import { DEFAULT_SETTINGS, canSeeImages, normalizeTranslationSettings, withImageModel } from "../../src/features/translation/storage.ts";
+import { DEFAULT_SETTINGS, canSeeImages, normalizeTranslationSettings, withImageModel } from "../../src/lib/ai-services/storage.ts";
 
 const word = (text) => ({ text, x: 0, y: 0, width: 10, height: 10 });
 

@@ -3,7 +3,7 @@ import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { useTranslation } from "../../i18n";
 import { FeatureOffRow } from "../../components/settings/ShortcutFeatureOffRow";
 import type { ShortcutTakenBy as TakenBy } from "../../lib/shortcut/conflicts";
-import type { TranslationSettings } from "./storage";
+import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { TranslationShortcutRows } from "./TranslationShortcutRows";
 
 export function TranslationShortcutGroup({ title, action, enabled, translation, onTranslationChange, takenBy, onTurnOn }: {
