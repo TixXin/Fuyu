@@ -1974,7 +1974,7 @@
           "Power saver"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "behaviorTuck",
@@ -2684,7 +2684,7 @@
         "title": "Approaching alert",
         "description": "How to alert when a task enters its approaching window."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2698,7 +2698,7 @@
         "title": "Due alert",
         "description": "How to alert when a task reaches its scheduled time or due date."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2712,7 +2712,7 @@
         "title": "Overdue alert",
         "description": "How to alert once a task passes its overdue threshold."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -3481,7 +3481,8 @@
       "en": {
         "group": "Translation service",
         "title": "Service"
-      }
+      },
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3495,7 +3496,7 @@
         "title": "Local models",
         "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
       },
-      "since": "0.3.15-beta.3"
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3506,7 +3507,8 @@
       "en": {
         "group": "Translation service",
         "title": "Model"
-      }
+      },
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3520,7 +3522,7 @@
         "title": "Reasoning effort",
         "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
       },
-      "since": "0.3.16-beta.8"
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3534,7 +3536,7 @@
         "title": "This model can see pictures",
         "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
       },
-      "since": "0.3.15-beta.3"
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3545,7 +3547,8 @@
       "en": {
         "group": "Translation service",
         "title": "API key"
-      }
+      },
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3559,7 +3562,7 @@
         "title": "Quick ask on the island",
         "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
       },
-      "since": "0.3.15-beta.3"
+      "since": "next"
     },
     {
       "page": "translation",
@@ -3573,7 +3576,7 @@
         "title": "Selection actions",
         "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
       },
-      "since": "0.3.15-beta.3"
+      "since": "next"
     },
     {
       "page": "clipboard",
@@ -4977,6 +4980,32 @@
       }
     },
     {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "权限审批时自动展开岛",
+        "description": "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起条亮灯提示"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on permission approvals",
+        "description": "Automatically expand the island when an agent asks to run a command or edit files; when off, only the collapsed bar indicator lights up"
+      }
+    },
+    {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "Agent 提问时自动展开岛",
+        "description": "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起条亮灯与徽标提示，不打断当前输入"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on agent questions",
+        "description": "Automatically expand when an agent asks a question or waits for your reply; when off, only the collapsed bar badge and glow alert you without interrupting typing"
+      }
+    },
+    {
       "page": "agentAppearance",
       "zh-CN": {
         "group": "小岛显示",
@@ -5245,6 +5274,30 @@
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
       },
       "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条",
+        "description": "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
+        "options": [
+          "关闭",
+          "仅高水位",
+          "常显"
+        ]
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar",
+        "description": "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
+        "options": [
+          "Off",
+          "High only",
+          "Always"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "agentRings",

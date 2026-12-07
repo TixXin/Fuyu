@@ -71,7 +71,10 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
     collapseIsland,
     host,
   });
-  const { agentVisualState, agentStatusLabel } = useAgentIndicator(agentStatus, settings, activeAgentSessionCount, t);
+  const hasPendingApproval = approvals.current !== null && !approvals.receipt;
+  const pendingApprovalCount = hasPendingApproval ? 1 + approvals.queued : 0;
+  const badgeCount = Math.max(activeAgentSessionCount, pendingApprovalCount);
+  const { agentVisualState, agentStatusLabel } = useAgentIndicator(agentStatus, settings, badgeCount, t, hasPendingApproval);
   useAgentHooksAutoSetup(features.agents && !demo.active, {
     hidden: settings.agentHiddenProviders,
     install: settings.agentHooksAutoInstall,
@@ -100,8 +103,8 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   const arrangeChange = useCallback<AgentArrange["onChange"]>((patch) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
   agentArrange.useProvide(useMemo(() => ({ view: settings.agentSessionView, sort: settings.agentSessionSort, group: settings.agentSessionGroup, onChange: arrangeChange }), [settings.agentSessionView, settings.agentSessionSort, settings.agentSessionGroup, arrangeChange]));
   agentShell.useProvide(useMemo(
-    () => ({ sessions: agentSessions, listed: listedAgentSessions, unseenKeys: unseenAgentSessions.keys, activeCount: activeAgentSessionCount, named: agentSession, interjection: agentInterjection, activity: agentActivity }),
-    [agentSessions, listedAgentSessions, unseenAgentSessions.keys, activeAgentSessionCount, agentSession, agentInterjection, agentActivity],
+    () => ({ sessions: agentSessions, listed: listedAgentSessions, unseenKeys: unseenAgentSessions.keys, activeCount: badgeCount, named: agentSession, interjection: agentInterjection, activity: agentActivity }),
+    [agentSessions, listedAgentSessions, unseenAgentSessions.keys, badgeCount, agentSession, agentInterjection, agentActivity],
   ));
   const { lines } = useIslandContributed();
   const iconWidth = useIslandDecor().agentIconWidth ?? 0;
@@ -113,10 +116,10 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
     (agentOthers ?? []).some((other) => other.phase === "waiting" && other.name === lineSession.label && (other.title ?? "").trim() === lineSession.title)
   );
   const line = agentLineContribution(lineSession, lineSession !== null && lineSession === agentInterjection, iconWidth, lineSession ? t.island.agentSession(lineSession.label, lineSession.title) : "", ranks, lineWaiting);
-  const waiting = agentSessions.some((session) => session.phase === "waiting");
+  const waiting = agentSessions.some((session) => session.phase === "waiting") || hasPendingApproval;
   const running = agentSessions.some((session) => session.phase === "running");
   const busy = running || waiting;
-  const glow = useAgentGlow(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active);
+  const glow = useAgentGlow(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active, hasPendingApproval);
   const list: IslandContribution[] = [
     { kind: "status", state: agentVisualState, label: agentStatusLabel },
     { kind: "popup", page: "agents", height: agentCardHeight !== undefined ? getAgentAlertExpandedHeight(agentCardHeight) : undefined, saving: AGENT_POPUP_LIST_SAVING, open: alertPopup, wide: alertWide, urgent: approvals.current !== null },
@@ -126,7 +129,7 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   if (features.agents) list.push({ kind: "hint", key: "agents.count" });
   if (quotaAlert) list.push({ kind: "alert", item: "quota" });
   if (settings.autoTuckHoldAgent && settings.agentStatusEnabled && waiting) list.push({ kind: "hold", reason: "agent-status.waiting" });
-  if (settings.agentStatusEnabled && activeAgentSessionCount > 0) list.push({ kind: "hint", key: "agent" });
+  if (settings.agentStatusEnabled && badgeCount > 0) list.push({ kind: "hint", key: "agent" });
   if (busy) list.push({ kind: "hint", key: "agents.busy" });
   if (glow) list.push(glow);
   if (features.agents && settings.agentStatusEnabled && (activeAgentSessionCount > 0 || waiting || approvals.current !== null)) {

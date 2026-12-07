@@ -77,6 +77,8 @@ export type AgentSettingValues = {
   agentAlertCompleted: boolean;
   agentAlertFailed: boolean;
   agentAlertWaiting: boolean;
+  agentAlertApproval: boolean;
+  agentAlertQuestion: boolean;
   agentAlertStarted: AgentAlertStarted;
   agentAlertSeconds: number;
   agentRemindSeconds: number;
@@ -126,6 +128,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentAlertCompleted: true,
   agentAlertFailed: true,
   agentAlertWaiting: true,
+  agentAlertApproval: true,
+  agentAlertQuestion: true,
   agentAlertStarted: "off",
   agentAlertSeconds: 3,
   agentRemindSeconds: 0,
@@ -157,6 +161,9 @@ export const LEGACY_AGENT_FALLBACKS = {
 } as const satisfies Partial<AgentSettingValues>;
 
 export function normalizeAgentSettings(settings: LegacyIslandSettings | null | undefined) {
+  const legacyWaiting = settings?.agentAlertWaiting !== false;
+  const agentAlertApproval = typeof settings?.agentAlertApproval === "boolean" ? settings.agentAlertApproval : legacyWaiting;
+  const agentAlertQuestion = typeof settings?.agentAlertQuestion === "boolean" ? settings.agentAlertQuestion : legacyWaiting;
   return {
     agentHostDisplay: AGENT_HOST_DISPLAYS.includes(settings?.agentHostDisplay as AgentHostDisplay)
       ? (settings?.agentHostDisplay as AgentHostDisplay)
@@ -185,7 +192,9 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentExpandChildren: settings?.agentExpandChildren === true,
     agentAlertCompleted: settings?.agentAlertCompleted !== false,
     agentAlertFailed: settings?.agentAlertFailed !== false,
-    agentAlertWaiting: settings?.agentAlertWaiting !== false,
+    agentAlertWaiting: agentAlertApproval || agentAlertQuestion,
+    agentAlertApproval,
+    agentAlertQuestion,
     agentAlertStarted: oneOf(AGENT_ALERT_STARTED, settings?.agentAlertStarted, LEGACY_AGENT_FALLBACKS.agentAlertStarted),
     agentAlertSeconds: oneOf(AGENT_ALERT_SECONDS, settings?.agentAlertSeconds, LEGACY_AGENT_FALLBACKS.agentAlertSeconds),
     agentRemindSeconds: oneOf(AGENT_REMIND_SECONDS, settings?.agentRemindSeconds, LEGACY_AGENT_FALLBACKS.agentRemindSeconds),

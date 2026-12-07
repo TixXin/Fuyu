@@ -69,6 +69,8 @@
         "agentAlertCompleted": "sync",
         "agentAlertFailed": "sync",
         "agentAlertWaiting": "sync",
+        "agentAlertApproval": "sync",
+        "agentAlertQuestion": "sync",
         "agentAlertStarted": "sync",
         "agentAlertSeconds": "sync",
         "agentRemindSeconds": "sync",

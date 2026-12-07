@@ -15,6 +15,7 @@ import {
 import { clearlyInFront, frontQuery } from "../frontSessions";
 import { closeAgentAsk, answerAgentAsk, getAgentAsks, listenAgentAsks } from "../asks/api";
 import { askProvider, replyOf, type AgentAsk } from "../asks/askModel";
+import { pickActiveApprovalRequest, shouldAutoExpandRequest } from "./autoExpand";
 
 const DEFAULT_CARD_HEIGHT = 148;
 export const PLUGIN_RECEIPT_MS = 4000;
@@ -40,6 +41,8 @@ export type AgentApprovals = {
 type AgentApprovalOptions = {
   enabled: boolean;
   whenInFront?: boolean;
+  autoExpandApproval?: boolean;
+  autoExpandQuestion?: boolean;
   sessions?: AgentSessionSummary[];
   isOpenOnAgents: boolean;
   onOpen: () => void;
@@ -79,7 +82,7 @@ function settleAsk(ask: AgentAsk, decision: AgentApprovalDecision, answers?: Age
   void done.catch(report);
 }
 
-export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_SESSIONS, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
+export function useAgentApprovals({ enabled, whenInFront = false, autoExpandApproval = true, autoExpandQuestion = true, sessions = NO_SESSIONS, isOpenOnAgents, onOpen, onClose }: AgentApprovalOptions): AgentApprovals {
   const [queue, setQueue] = useState<AgentApprovalRequest[]>([]);
   const [asks, setAsks] = useState<AgentAsk[]>([]);
   const [receipt, setReceipt] = useState<PluginApprovalReceipt | null>(null);
@@ -190,14 +193,17 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
   }, [enabled, queue]);
 
   const pending = useMemo(() => [...queue, ...asks.map(askRequest)], [queue, asks]);
-  const current = receipt?.request ?? pending[0] ?? null;
+  const expandPolicy = useMemo(() => ({ approval: autoExpandApproval, question: autoExpandQuestion }), [autoExpandApproval, autoExpandQuestion]);
+  const current = receipt?.request ?? pickActiveApprovalRequest(pending, expandPolicy, isOpenOnAgents);
   const activeKey = receipt ? `receipt:${receipt.request.id}` : current ? `pending:${current.id}` : null;
+  const allowExpand = receipt !== null || shouldAutoExpandRequest(current, expandPolicy);
   useEffect(() => {
     if (activeKey === null) {
       if (openedRef.current && latest.current.isOpenOnAgents) latest.current.onClose();
       openedRef.current = false;
       return;
     }
+    if (!allowExpand) return;
     let timer: number | undefined;
     const open = () => {
       if (latest.current.isOpenOnAgents) return;
@@ -210,7 +216,7 @@ export function useAgentApprovals({ enabled, whenInFront = false, sessions = NO_
     };
     open();
     return () => window.clearTimeout(timer);
-  }, [activeKey]);
+  }, [activeKey, allowExpand]);
 
   useEffect(() => {
     if (!isOpenOnAgents) openedRef.current = false;

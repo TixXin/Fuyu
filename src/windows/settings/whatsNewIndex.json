@@ -267,7 +267,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "省电",
         "title": "省电模式"
@@ -315,7 +315,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒"
@@ -327,7 +327,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒"
@@ -339,7 +339,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒"
@@ -411,7 +411,19 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "翻译服务"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Service"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
       "zh-CN": {
         "group": "翻译服务",
         "title": "本机模型"
@@ -423,7 +435,19 @@
     },
     {
       "page": "translation",
-      "since": "0.3.16-beta.8",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "模型"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Model"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
       "zh-CN": {
         "group": "翻译服务",
         "title": "思考深度"
@@ -435,7 +459,7 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "next",
       "zh-CN": {
         "group": "翻译服务",
         "title": "这个模型能看图"
@@ -447,7 +471,19 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "API 密钥"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "API key"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
       "zh-CN": {
         "group": "快问与划词",
         "title": "岛上快问"
@@ -459,7 +495,7 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "next",
       "zh-CN": {
         "group": "快问与划词",
         "title": "划词动作条"
@@ -647,6 +683,18 @@
       "en": {
         "group": "Spend estimate and budget",
         "title": "Weekly budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条"
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar"
       }
     },
     {
