@@ -1,4 +1,5 @@
 import type { TodoColor, TodoPriority, TodoRecurrenceKind } from "../../features/todos/types";
+import { formatLunarDate, lunarDayName } from "../../utils/lunar.ts";
 
 export type TodoIslandText = {
   tabsLabel: string;
@@ -88,6 +89,26 @@ export type TodoIslandText = {
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
     recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
+    weekdaysShort: readonly [string, string, string, string, string, string, string];
+    weekdaysLabel: readonly [string, string, string, string, string, string, string];
+    monthsShort: readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+    lunarMonths: readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+    lunarDayLabel: (day: number) => string;
+    monthDayLabel: (day: number) => string;
+    recurrenceOnWeekdays: (weekdays: readonly number[], interval: number) => string;
+    recurrenceOnMonthDay: (day: number, interval: number) => string;
+    recurrenceOnYearDate: (month: number, day: number, interval: number) => string;
+    recurrenceOnLunarDate: (month: number, day: number, interval: number) => string;
+    recurrenceSchedule: string;
+    changeRecurrenceSchedule: (summary: string) => string;
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays: readonly number[]) => string;
+      monthDay: (day: number) => string;
+      yearDate: (month: number, day: number) => string;
+      lunarDate: (month: number, day: number) => string;
+    };
+    scheduleOptionalTimeLabel: string;
+    noTimeChip: string;
     recurrenceCount: string;
     changeRecurrenceCount: (count: number) => string;
     unlimitedRecurrence: string;
@@ -137,6 +158,17 @@ export type TodoIslandText = {
 };
 
 const shortDuration = (hours: number, minutes: number) => (hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`);
+const ZH_WEEKDAYS_SHORT = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const EN_WEEKDAYS_LABEL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const EN_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const ordinalEn = (day: number): string => {
+  const mod100 = day % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`;
+  if (day % 10 === 1) return `${day}st`;
+  if (day % 10 === 2) return `${day}nd`;
+  if (day % 10 === 3) return `${day}rd`;
+  return `${day}th`;
+};
 
 export const zhCN: TodoIslandText = {
   tabsLabel: "待办页面",
@@ -237,6 +269,32 @@ export const zhCN: TodoIslandText = {
       yearly: (n) => `每 ${n} 年重复`,
       lunarYearly: (n) => `每 ${n} 年重复（农历）`,
     },
+    weekdaysShort: ZH_WEEKDAYS_SHORT,
+    weekdaysLabel: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    monthsShort: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+    lunarMonths: ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"],
+    lunarDayLabel: (day) => lunarDayName(day),
+    monthDayLabel: (day) => `${day}日`,
+    recurrenceOnWeekdays: (weekdays, n) => {
+      const names = weekdays.map((day) => ZH_WEEKDAYS_SHORT[day - 1]).filter(Boolean).join("、");
+      return n > 1 ? `每 ${n} 周（周${names}）重复` : `每周${names}重复`;
+    },
+    recurrenceOnMonthDay: (day, n) => (n > 1 ? `每 ${n} 个月 ${day} 日重复` : `每月 ${day} 日重复`),
+    recurrenceOnYearDate: (month, day, n) => (n > 1 ? `每 ${n} 年 ${month} 月 ${day} 日重复` : `每年 ${month} 月 ${day} 日重复`),
+    recurrenceOnLunarDate: (month, day, n) => (n > 1 ? `每 ${n} 年农历${formatLunarDate(month, day)}重复` : `每年农历${formatLunarDate(month, day)}重复`),
+    recurrenceSchedule: "循环节点与时间…",
+    changeRecurrenceSchedule: (summary) => `循环节点（${summary}）…`,
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays) => {
+        const shown = weekdays.slice(0, 2).map((day) => ZH_WEEKDAYS_SHORT[day - 1]).filter(Boolean).join("、");
+        return weekdays.length > 2 ? `周${shown} +${weekdays.length - 2}` : `周${shown}`;
+      },
+      monthDay: (day) => `${day}日`,
+      yearDate: (month, day) => `${month}月${day}日`,
+      lunarDate: (month, day) => formatLunarDate(month, day),
+    },
+    scheduleOptionalTimeLabel: "提醒时间（可选）",
+    noTimeChip: "不设",
     recurrenceCount: "重复次数…",
     changeRecurrenceCount: (count) => `重复次数（剩 ${count} 次）…`,
     unlimitedRecurrence: "不限次数",
@@ -384,6 +442,32 @@ export const en: TodoIslandText = {
       yearly: (n) => `Repeat every ${n} years`,
       lunarYearly: (n) => `Repeat every ${n} years (lunar)`,
     },
+    weekdaysShort: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    weekdaysLabel: EN_WEEKDAYS_LABEL,
+    monthsShort: EN_MONTHS_SHORT,
+    lunarMonths: ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"],
+    lunarDayLabel: (day) => String(day),
+    monthDayLabel: (day) => ordinalEn(day),
+    recurrenceOnWeekdays: (weekdays, n) => {
+      const names = weekdays.map((day) => EN_WEEKDAYS_LABEL[day - 1]).filter(Boolean).join(", ");
+      return n > 1 ? `Repeat every ${n} weeks on ${names}` : `Repeat weekly on ${names}`;
+    },
+    recurrenceOnMonthDay: (day, n) => (n > 1 ? `Repeat every ${n} months on the ${ordinalEn(day)}` : `Repeat monthly on the ${ordinalEn(day)}`),
+    recurrenceOnYearDate: (month, day, n) => (n > 1 ? `Repeat every ${n} years on ${EN_MONTHS_SHORT[month - 1]} ${day}` : `Repeat yearly on ${EN_MONTHS_SHORT[month - 1]} ${day}`),
+    recurrenceOnLunarDate: (month, day, n) => (n > 1 ? `Repeat every ${n} years (lunar ${month}/${day})` : `Repeat yearly (lunar ${month}/${day})`),
+    recurrenceSchedule: "Schedule & time…",
+    changeRecurrenceSchedule: (summary) => `Schedule (${summary})…`,
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays) => {
+        const shown = weekdays.slice(0, 2).map((day) => EN_WEEKDAYS_LABEL[day - 1]).filter(Boolean).join(", ");
+        return weekdays.length > 2 ? `${shown} +${weekdays.length - 2}` : shown;
+      },
+      monthDay: (day) => ordinalEn(day),
+      yearDate: (month, day) => `${EN_MONTHS_SHORT[month - 1]} ${day}`,
+      lunarDate: (month, day) => `Lunar ${month}/${day}`,
+    },
+    scheduleOptionalTimeLabel: "Reminder time (optional)",
+    noTimeChip: "None",
     recurrenceCount: "Repeat count…",
     changeRecurrenceCount: (count) => `Repeat count (${count} left)…`,
     unlimitedRecurrence: "Unlimited",

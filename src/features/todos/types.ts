@@ -11,6 +11,9 @@ export type TodoRecurrence = {
   kind: TodoRecurrenceKind;
   interval?: number;
   remaining?: number;
+  weekdays?: number[];
+  month?: number;
+  monthDay?: number;
 };
 
 export type TodoPageMode = "today" | "daily" | "archive" | "review" | "upcoming";

@@ -4220,6 +4220,20 @@
     {
       "page": "screenshot",
       "zh-CN": {
+        "group": "识别文字",
+        "title": "识别语言",
+        "description": "识别文字用的是 Windows 自带的文字识别，能认哪些语言看 Windows 装了哪些。"
+      },
+      "en": {
+        "group": "Reading text",
+        "title": "Recognition languages",
+        "description": "Text is read by Windows' own text recognition, in the languages Windows has installed."
+      },
+      "since": "next"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
         "group": "快捷键",
         "title": "按 PrintScreen 截图",
         "description": "单独按 PrintScreen 时打开浮屿的截图，不再交给系统截图工具。Alt+PrintScreen 等组合键不受影响。"

@@ -1,6 +1,7 @@
 import { lazy, useEffect, useRef, useState } from "react";
 import { Scissors } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { useIslandOverlayDismiss } from "../../../lib/island-overlay/dismissOverlays";
 import { defineSlot, type IslandHeaderMeta, type IslandNoticeMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { DelayNotice, DelayNoticeActions } from "../DelayNotice";
@@ -31,6 +32,8 @@ function ScreenshotButton() {
   const { startDelayed } = screenshotIsland.use();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
+
+  useIslandOverlayDismiss(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

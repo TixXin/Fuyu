@@ -45,6 +45,18 @@ export const settle = async (done: () => boolean, ms = 2000) => {
   for (let spent = 0; !done() && spent < ms; spent += 50) await wait(50);
 };
 
+let scrollEvents = 0;
+document.addEventListener("scroll", () => { scrollEvents += 1; }, true);
+const nextFrame = () => act(async () => { await new Promise(requestAnimationFrame); });
+export const scrollQuiet = async () => {
+  for (let round = 0, seen = -1; seen !== scrollEvents && round < 60; round += 1) {
+    seen = scrollEvents;
+    void document.documentElement.scrollHeight;
+    await nextFrame();
+    await nextFrame();
+  }
+};
+
 export const click = (element: HTMLElement | null) =>
   act(async () => {
     element!.click();

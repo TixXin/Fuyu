@@ -458,6 +458,18 @@
       }
     },
     {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "识别文字",
+        "title": "识别语言"
+      },
+      "en": {
+        "group": "Reading text",
+        "title": "Recognition languages"
+      }
+    },
+    {
       "page": "timerAlerts",
       "since": "0.3.14-beta.3",
       "zh-CN": {

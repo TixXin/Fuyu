@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { windowServices } from "../plugin-kernel/services";
-import { listenScreenshotText, listenScreenshotTranslate } from "./api";
+import { getOcrLanguageStatus, listenScreenshotText, listenScreenshotTranslate } from "./api";
+import { looksEnglish } from "./ocrLanguage.ts";
 import { serviceFailed } from "./serviceErrors";
 
 const PEEK_MS = 8_000;
 const translator = windowServices.get(translatorV1);
+let warnedWeakEnglish = false;
 
 function oneLine(text: string) {
   return text.replace(/\s+/g, " ").trim();
@@ -42,7 +44,17 @@ export function useScreenshotText() {
     void listenScreenshotText((event) => {
       const text = event.payload.trim();
       if (text) saveTranslationHandoff(text, "");
-      show(++request, text ? t.screenshot.textCopied(oneLine(text)) : t.screenshot.noText);
+      const id = ++request;
+      show(id, text ? t.screenshot.textCopied(oneLine(text)) : t.screenshot.noText);
+      if (warnedWeakEnglish || !looksEnglish(text)) return;
+      getOcrLanguageStatus().then(
+        (status) => {
+          if (!status?.latinMissing || warnedWeakEnglish || didCancel || id !== request) return;
+          warnedWeakEnglish = true;
+          show(id, t.screenshot.textCopiedWeakEnglish);
+        },
+        (error: unknown) => console.error("Failed to read the text recognition languages", error),
+      );
     }).then(keep).catch((error: unknown) => console.error("Failed to listen for screenshot text", error));
 
     void listenScreenshotTranslate((event) => {

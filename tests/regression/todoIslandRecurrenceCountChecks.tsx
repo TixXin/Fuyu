@@ -10,7 +10,7 @@ import {
 import type { ScheduledTodo, TodoItem } from "../../src/features/todos/types";
 import { useTodos } from "../../src/features/todos/useTodos";
 import { getLocalDateString } from "../../src/utils/date";
-import { click, settle } from "./todoIslandImageChecks";
+import { click, scrollQuiet, settle } from "./todoIslandImageChecks";
 
 const STORAGE_KEYS = [
   TODO_DATE_STORAGE_KEY, TODOS_STORAGE_KEY, SCHEDULED_TODOS_STORAGE_KEY,
@@ -82,6 +82,7 @@ export async function runTodoIslandRecurrenceCountChecks({ check }: { check: (co
   let activeRoot = createRoot(host);
   const countPanel = () => document.querySelector<HTMLElement>(".todo-date-calendar .todo-recurrence-count-panel");
   const openTagMenu = async (row: HTMLElement) => {
+    await scrollQuiet();
     await click(row.querySelector<HTMLElement>(".todo-tag-button"));
     await settle(() => document.querySelectorAll(".row-menu").length === 1);
   };

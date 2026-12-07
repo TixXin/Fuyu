@@ -34,6 +34,7 @@ import type { IslandSide } from "./useIslandSide";
 import { ISLAND_OUTLINE_STYLE } from "./islandOutline";
 import { IslandBackContext } from "../../lib/island-back/useIslandBack";
 import { useBlankCollapse } from "./useBlankCollapse";
+import { useCollapseOverlays } from "./useCollapseOverlays";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import "./IslandOutline.css";
 import { IslandTaskbarHandle, type TaskbarHandleShow } from "./IslandTaskbarHandle";
@@ -255,6 +256,7 @@ export function IslandShell({
   const collapsedLabel = (showCollapsedText ? labelLine(lines)?.label : null) ?? t.island.appName;
   const lead = leadLine(lines);
   const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
+  useCollapseOverlays(isExpanded && part !== "bar");
   const leadPage = (lead?.page ?? page) as IslandPage;
   const showTuckHint = isTucked && tuckStyle === "hidden" && !notch && !isExpanded && tuckHint !== undefined && tuckHint.tuckHintStyle !== "none";
 

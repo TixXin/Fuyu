@@ -4,6 +4,9 @@ import { attributedCommits, checksFor, docsOnly, needsRust, recordPass, releaseB
 
 test("a landing of Markdown docs alone runs the doc checks, except docs a test checks against the code", () => {
   assert.equal(docsOnly(["docs/tasks/F1.md", "AGENTS.md"]), true);
+  assert.equal(docsOnly(["docs/assets/readme/contributors.svg"]), true);
+  assert.equal(docsOnly(["README.md", "docs/assets/readme/contributors.svg"]), true);
+  assert.equal(docsOnly(["docs/assets/readme/island-zh.svg"]), false);
   assert.equal(docsOnly(["docs/plugins/services-and-slots.md"]), false);
   assert.equal(docsOnly(["docs/plugins/README.md"]), true);
   assert.equal(docsOnly(["docs/a.md", "scripts/x.mjs"]), false);

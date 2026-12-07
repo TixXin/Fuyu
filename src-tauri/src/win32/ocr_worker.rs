@@ -14,6 +14,7 @@ const FLAG: &str = "--fuyu-ocr";
 pub(super) enum Mode {
     Text,
     Words,
+    Languages,
 }
 
 impl Mode {
@@ -21,11 +22,12 @@ impl Mode {
         match self {
             Mode::Text => "text",
             Mode::Words => "words",
+            Mode::Languages => "languages",
         }
     }
 
     fn parse(name: &str) -> Option<Self> {
-        [Mode::Text, Mode::Words].into_iter().find(|mode| mode.name() == name)
+        [Mode::Text, Mode::Words, Mode::Languages].into_iter().find(|mode| mode.name() == name)
     }
 }
 
@@ -77,6 +79,7 @@ fn serve(args: &[String]) -> Option<()> {
     let json = match mode {
         Mode::Text => encode(&super::ocr::recognize_here(width, height, &rgba)),
         Mode::Words => encode(&super::ocr::recognize_words_here(width, height, &rgba)),
+        Mode::Languages => encode(&super::ocr::recognizers_here()),
     }?;
     std::io::stdout().write_all(&json).ok()
 }
@@ -97,6 +100,7 @@ mod tests {
     fn worker_arguments_parse() {
         assert_eq!(parse_args(&args(&["words", "640", "480"])), Some((Mode::Words, 640, 480)));
         assert_eq!(parse_args(&args(&["text", "1", "1"])), Some((Mode::Text, 1, 1)));
+        assert_eq!(parse_args(&args(&["languages", "0", "0"])), Some((Mode::Languages, 0, 0)));
         assert_eq!(parse_args(&args(&["pixels", "1", "1"])), None);
         assert_eq!(parse_args(&args(&["text", "-1", "1"])), None);
         assert_eq!(parse_args(&args(&["text", "1"])), None);

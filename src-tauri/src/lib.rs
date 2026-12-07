@@ -30,6 +30,7 @@ mod messages_plugin;
 #[cfg(windows)]
 mod messenger_activation;
 mod notification_diagnostics;
+mod ocr_language;
 mod onboarding_window;
 mod pets;
 mod phone_push;
@@ -325,6 +326,7 @@ pub fn run() {
             agent_approval;
             claude_usage;
             device_use;
+            ocr_language;
             device_events;
             bluetooth_access;
             media_control;
