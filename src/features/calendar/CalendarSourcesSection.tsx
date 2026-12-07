@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { IntegrationHealthBadge } from "../../components/settings/IntegrationHealthBadge";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
@@ -11,14 +12,16 @@ import { addChinaHolidays, addHolidayRegion, hasChinaHolidays, hasHolidayRegion,
 import { CALENDAR_PRESETS, guessKind, needsServer, presetOf, type CalendarService } from "./presets";
 import { notifyCalendarRefresh } from "./storage";
 import { SubCalendarList } from "./SubCalendarList";
-import { refreshMinutes, sourceSync, syncTime } from "./syncStatus";
+import { refreshMinutes, sourceHealth, sourceSync, syncTime } from "./syncStatus";
 import { useCalendarPrefs } from "./useCalendarPrefs";
 import "./CalendarSourcesSection.css";
 
 const EMPTY_FORM = { name: "", address: "", username: "", password: "" };
 
 export function CalendarSourcesSection() {
-  const text = useTranslation().settings.calendar;
+  const t = useTranslation();
+  const text = t.settings.calendar;
+  const healthText = t.settings.integrationHealth;
   const errorText = useErrorText();
   const [prefs, setPrefs] = useCalendarPrefs();
   const [sources, setSources] = useState<CalendarSource[]>([]);
@@ -62,13 +65,13 @@ export function CalendarSourcesSection() {
     if (sources.length > 0) void readSync(false);
   }, [readSync, sources.length]);
 
-  const refreshSources = async () => {
+  const refreshSources = async (flash = true) => {
     setRefreshing(true);
     try {
       const read = await readSync(true);
       await reload();
       notifyCalendarRefresh();
-      if (read) flashRefreshed(true);
+      if (flash && read) flashRefreshed(true);
     } finally {
       setRefreshing(false);
     }
@@ -163,6 +166,9 @@ export function CalendarSourcesSection() {
           const subs = source.calendars ?? [];
           const hasSubs = subs.length > 0;
           const expanded = expandedIds.has(source.id);
+          const health = sourceHealth(sync, source.id);
+          const syncInfo = syncLine(source.id);
+          const failed = health !== null ? health.status !== "ok" : syncInfo.failed;
           const toggleExpand = () => {
             setExpandedIds((current) => {
               const next = new Set(current);
@@ -179,11 +185,20 @@ export function CalendarSourcesSection() {
                 description={
                   <>
                     {source.kind === "ics" ? text.icsFrom(source.host) : `${source.username} · ${source.host}`}
-                    <span className={`calendar-source__sync${syncLine(source.id).failed ? " calendar-source__sync--failed" : ""}`}>{syncLine(source.id).text}</span>
+                    <span className={`calendar-source__sync${syncInfo.failed ? " calendar-source__sync--failed" : ""}`}>{syncInfo.text}</span>
                   </>
                 }
                 control={
                   <span className="calendar-source__row-controls">
+                    <IntegrationHealthBadge health={health} showOk />
+                    {failed && (
+                      <SettingsLinkButton
+                        disabled={state.busy || refreshing}
+                        onClick={() => void refreshSources(false)}
+                      >
+                        {refreshing ? healthText.retrying : healthText.retry}
+                      </SettingsLinkButton>
+                    )}
                     {hasSubs && (
                       <button
                         className="calendar-source__expand"

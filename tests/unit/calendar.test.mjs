@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { STARTED_HOLD_MS, nextChangeAt, upcomingMeeting } from "../../src/features/calendar/upcoming.ts";
 import { DEFAULT_CALENDAR_SETTINGS, normalizeCalendarSettings } from "../../src/features/calendar/calendarSettings.ts";
+import { sourceHealth } from "../../src/features/calendar/syncStatus.ts";
 
 const MIN = 60_000;
 const event = (title, startMs, endMs, fields = {}) => ({ uid: title, title, startMs, endMs, allDay: false, location: null, meetingLink: null, calendar: "工作", ...fields });
@@ -45,4 +46,21 @@ test("calendar settings keep only known values", () => {
     calendarShowTitle: false,
   });
   assert.equal(normalizeCalendarSettings({ calendarRemindMinutes: 7 }).calendarRemindMinutes, 10);
+});
+
+test("sourceHealth prefers backend health and falls back to problems and synced map", () => {
+  const reported = { status: "rateLimited", lastSuccessAt: 100, firstFailureAt: 200, consecutiveFailures: 3, errorCode: "calendar.rateLimited" };
+  assert.deepEqual(
+    sourceHealth({ problems: [], synced: {}, health: { "cal-1": reported } }, "cal-1"),
+    reported,
+  );
+  assert.deepEqual(
+    sourceHealth({ problems: [{ sourceId: "cal-2", message: { code: "calendar.login", message: "bad" } }], synced: { "cal-2": 50 } }, "cal-2"),
+    { status: "authFailed", lastSuccessAt: 50, consecutiveFailures: 1, errorCode: "calendar.login" },
+  );
+  assert.deepEqual(
+    sourceHealth({ problems: [], synced: { "cal-3": 99 } }, "cal-3"),
+    { status: "ok", lastSuccessAt: 99, consecutiveFailures: 0 },
+  );
+  assert.equal(sourceHealth({ problems: [], synced: {} }, "cal-4"), null);
 });

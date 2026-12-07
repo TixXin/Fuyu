@@ -1,4 +1,5 @@
 use super::{read_source, sources, window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER};
+use crate::integration_health::HealthTracker;
 use crate::user_error::UserError;
 use chrono::{Local, Utc};
 use sources::{CalendarSource, SourceKind};
@@ -27,6 +28,7 @@ struct Round {
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 static ROUND: Mutex<Option<Arc<Round>>> = Mutex::new(None);
 static SYNCED: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
+static HEALTH: Mutex<BTreeMap<String, HealthTracker>> = Mutex::new(BTreeMap::new());
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -91,16 +93,28 @@ fn save_discovered(dir: &Path, read: &[CalendarSource]) -> Option<Vec<CalendarSo
 
 fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
     let mut synced = lock(&SYNCED);
+    let mut health = lock(&HEALTH);
     synced.retain(|id, _| sources.iter().any(|source| &source.id == id));
+    health.retain(|id, _| sources.iter().any(|source| &source.id == id));
     for source in sources {
-        if !snapshot.problems.iter().any(|problem| problem.source_id == source.id) {
+        let tracker = health.entry(source.id.clone()).or_default();
+        if let Some(problem) = snapshot.problems.iter().find(|problem| problem.source_id == source.id) {
+            if problem.message.code() != "calendar.syncing" {
+                tracker.record_user_error(at, &problem.message);
+            }
+        } else {
             synced.insert(source.id.clone(), at);
+            tracker.record_success(at);
         }
     }
 }
 
 fn with_sync(mut snapshot: CalendarSnapshot) -> CalendarSnapshot {
     snapshot.synced = lock(&SYNCED).clone();
+    snapshot.health = lock(&HEALTH)
+        .iter()
+        .map(|(id, tracker)| (id.clone(), tracker.snapshot()))
+        .collect();
     snapshot.refresh_every_ms = REFRESH_AFTER.as_millis() as i64;
     snapshot
 }
@@ -214,5 +228,48 @@ mod tests {
         remember(&snapshot, &[source("sync-a"), source("sync-b")], 7);
         let synced = lock(&SYNCED).clone();
         assert_eq!((synced.get("sync-a"), synced.get("sync-b")), (Some(&7), None));
+    }
+
+    #[test]
+    fn health_tracker_records_consecutive_failures_and_resets_on_recovery() {
+        let cal = source("health-cal");
+        let ok = CalendarSnapshot::default();
+        remember(&ok, std::slice::from_ref(&cal), 100);
+        let after_ok = with_sync(ok);
+        let h0 = after_ok.health.get("health-cal").unwrap();
+        assert_eq!(h0.status, crate::integration_health::IntegrationHealthStatus::Ok);
+        assert_eq!(h0.last_success_at, Some(100));
+        assert_eq!(h0.consecutive_failures, 0);
+
+        let fail1 = CalendarSnapshot {
+            problems: vec![SourceProblem { source_id: "health-cal".into(), message: UserError::new("calendar.rateLimited", "429") }],
+            ..CalendarSnapshot::default()
+        };
+        remember(&fail1, std::slice::from_ref(&cal), 200);
+        remember(&fail1, std::slice::from_ref(&cal), 300);
+        let after_fail = with_sync(fail1);
+        let h1 = after_fail.health.get("health-cal").unwrap();
+        assert_eq!(h1.status, crate::integration_health::IntegrationHealthStatus::RateLimited);
+        assert_eq!(h1.last_success_at, Some(100));
+        assert_eq!(h1.first_failure_at, Some(200));
+        assert_eq!(h1.consecutive_failures, 2);
+        assert_eq!(h1.error_code.as_deref(), Some("calendar.rateLimited"));
+
+        let slow = CalendarSnapshot {
+            problems: vec![SourceProblem { source_id: "health-cal".into(), message: UserError::new("calendar.syncing", "slow") }],
+            ..CalendarSnapshot::default()
+        };
+        remember(&slow, std::slice::from_ref(&cal), 350);
+        let after_slow = with_sync(slow);
+        assert_eq!(after_slow.health.get("health-cal").unwrap().consecutive_failures, 2);
+
+        let recovered = CalendarSnapshot::default();
+        remember(&recovered, std::slice::from_ref(&cal), 500);
+        let after_recover = with_sync(recovered);
+        let h2 = after_recover.health.get("health-cal").unwrap();
+        assert_eq!(h2.status, crate::integration_health::IntegrationHealthStatus::Ok);
+        assert_eq!(h2.last_success_at, Some(500));
+        assert_eq!(h2.consecutive_failures, 0);
+        assert_eq!(h2.first_failure_at, None);
     }
 }

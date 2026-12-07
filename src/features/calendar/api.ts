@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { NativeError } from "../../i18n/nativeError";
+import type { IntegrationHealth } from "../../lib/integration-health/health";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export function openMeetingLink(link: string) {
@@ -31,6 +32,7 @@ export type CalendarSnapshot = {
   sourceCount: number;
   calendarColors?: Record<string, string>;
   synced?: Record<string, number>;
+  health?: Record<string, IntegrationHealth>;
   refreshEveryMs?: number;
 };
 
