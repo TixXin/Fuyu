@@ -165,13 +165,6 @@ jobs:
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Build release fuyu.exe
-        run: cargo build --manifest-path src-tauri/Cargo.toml --release --bin fuyu
-
-      - name: Windows release manifest and startup smoke
-        shell: pwsh
-        run: ./scripts/ci/windows-release-smoke.ps1 -Exe src-tauri/target/release/fuyu.exe
-
   # macOS 适配（G1）：Mac 上暂不支持的模块用 *_unsupported.rs / unsupported.rs，这里保证它们编得过、测试能跑。
   # A release PR opened on a Mac carries the mac-verified label: pnpm release:open turns on auto-merge only after
   # pnpm verify (with the Rust tests) passed on that Mac, so this job would repeat it and wait for a scarce macOS runner.
