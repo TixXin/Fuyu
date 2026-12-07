@@ -7,11 +7,16 @@ import {
   DEFAULT_DESKTOP_WIDGETS_SETTINGS,
   DESKTOP_CANVAS_MARGIN,
   DESKTOP_GRID_STEP,
+  nextMonitorKey,
   normalizeDesktopWidgetsSettings,
+  requestedMonitorKeys,
   resetDesktopWidgetLayout,
+  resolveWidgetMonitorKey,
+  setDesktopWidgetMonitor,
   snapToDesktopGrid,
   toggleDesktopWidget,
   updateDesktopWidgetPosition,
+  widgetsForMonitor,
 } from "../../src/features/desktop-widgets/layout.ts";
 
 test("desktop widgets default to disabled with sensible starter layout and opacity", () => {
@@ -84,4 +89,58 @@ test("toggleDesktopWidget, updateDesktopWidgetPosition, cycleDesktopWidgetSize, 
     ["todos", "weather"],
   );
   assert.ok(reset.widgets[0].y < reset.widgets[1].y);
+});
+
+test("multi-monitor card placement remembers screen, falls back on unplug, and restores on replug", () => {
+  const primary = { key: "0,0:1920x1080", isPrimary: true };
+  const secondary = { key: "1920,0:2560x1440", isPrimary: false };
+  const both = [primary, secondary];
+  const unplugged = [primary];
+
+  let settings = normalizeDesktopWidgetsSettings({
+    enabled: true,
+    monitorKey: null,
+    locked: false,
+    opacity: 84,
+    widgets: [
+      { id: "todos", size: "m", x: 32, y: 32, monitorKey: " 0,0:1920x1080 " },
+      { id: "weather", size: "m", x: 64, y: 64, monitorKey: "1920,0:2560x1440" },
+      { id: "timer", size: "s", x: 96, y: 96, monitorKey: "   " },
+    ],
+  });
+
+  assert.equal(settings.widgets[0].monitorKey, primary.key);
+  assert.equal(settings.widgets[1].monitorKey, secondary.key);
+  assert.equal(settings.widgets[2].monitorKey, undefined);
+  assert.deepEqual(requestedMonitorKeys(settings), [primary.key, secondary.key, ""]);
+
+  assert.deepEqual(
+    widgetsForMonitor(settings, primary.key, both).map((item) => item.id),
+    ["todos", "timer"],
+  );
+  assert.deepEqual(
+    widgetsForMonitor(settings, secondary.key, both).map((item) => item.id),
+    ["weather"],
+  );
+
+  assert.deepEqual(
+    widgetsForMonitor(settings, primary.key, unplugged).map((item) => item.id),
+    ["todos", "weather", "timer"],
+  );
+  assert.equal(settings.widgets[1].monitorKey, secondary.key);
+  assert.equal(resolveWidgetMonitorKey(settings.widgets[1], null, unplugged), primary.key);
+
+  assert.deepEqual(
+    widgetsForMonitor(settings, secondary.key, both).map((item) => item.id),
+    ["weather"],
+  );
+  assert.deepEqual(
+    widgetsForMonitor(settings, primary.key, both).map((item) => item.id),
+    ["todos", "timer"],
+  );
+
+  assert.equal(nextMonitorKey(primary.key, both), secondary.key);
+  assert.equal(nextMonitorKey(secondary.key, both), primary.key);
+  settings = setDesktopWidgetMonitor(settings, "todos", secondary.key, 2560, 1440);
+  assert.equal(settings.widgets[0].monitorKey, secondary.key);
 });

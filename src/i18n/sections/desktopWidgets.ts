@@ -31,6 +31,7 @@ export type DesktopWidgetsText = {
   canvas: {
     dragAria: (name: string) => string;
     resizeAria: (name: string) => string;
+    moveMonitorAria: (name: string) => string;
     lockAria: string;
     unlockAria: string;
     removeAria: (name: string) => string;
@@ -45,7 +46,7 @@ export const zhCN: DesktopWidgetsText = {
   description: "把小组件直接放在桌面壁纸上方、普通窗口下方，回到桌面即可一眼查看。",
   enableTitle: "在桌面上显示组件",
   enableDescription: "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。",
-  unsupportedNote: "当前版本仅支持 Windows 桌面层原型，macOS 桌面层适配正在排期中。",
+  unsupportedNote: "当前系统暂不支持桌面组件桌面层。",
   monitorTitle: "显示屏幕",
   monitorDescription: "选择桌面组件所在的显示器（默认主屏）。",
   primaryBadge: "主屏",
@@ -73,6 +74,7 @@ export const zhCN: DesktopWidgetsText = {
   canvas: {
     dragAria: (name) => `拖动「${name}」`,
     resizeAria: (name) => `切换「${name}」大小`,
+    moveMonitorAria: (name) => `把「${name}」移到下一块屏`,
     lockAria: "锁定位置",
     unlockAria: "解锁位置",
     removeAria: (name) => `从桌面移除「${name}」`,
@@ -87,7 +89,7 @@ export const en: DesktopWidgetsText = {
   description: "Pin Fuyu widgets directly above your desktop wallpaper and below normal windows.",
   enableTitle: "Show widgets on desktop",
   enableDescription: "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus.",
-  unsupportedNote: "Desktop widgets are currently available on Windows first. macOS desktop layer support is planned next.",
+  unsupportedNote: "Desktop widgets are not supported on this platform yet.",
   monitorTitle: "Target display",
   monitorDescription: "Choose which display hosts the desktop widget canvas (defaults to primary).",
   primaryBadge: "Primary",
@@ -115,6 +117,7 @@ export const en: DesktopWidgetsText = {
   canvas: {
     dragAria: (name) => `Drag ${name}`,
     resizeAria: (name) => `Resize ${name}`,
+    moveMonitorAria: (name) => `Move ${name} to next display`,
     lockAria: "Lock positions",
     unlockAria: "Unlock positions",
     removeAria: (name) => `Remove ${name} from desktop`,

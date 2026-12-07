@@ -10,11 +10,17 @@ import { useFlash } from "../../../components/settings/useFlash";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { settingsSections } from "../../plugin-kernel/settingsSlots";
-import { getDesktopWidgetsStatus, listDesktopWidgetMonitors, setDesktopWidgetsEnabled } from "../api";
+import {
+  getDesktopWidgetsStatus,
+  listDesktopWidgetMonitors,
+  listenDesktopWidgetsMonitors,
+  setDesktopWidgetsEnabled,
+} from "../api";
 import {
   DEFAULT_DESKTOP_OPACITY,
   MAX_DESKTOP_OPACITY,
   MIN_DESKTOP_OPACITY,
+  requestedMonitorKeys,
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
 } from "../layout";
@@ -33,7 +39,7 @@ function DesktopWidgetsSettingsSection() {
   const layoutResetLabel = useTranslation().settings.layout.resetToDefault;
   const { settings, save } = useDesktopWidgetsSettings();
   const [status, setStatus] = useState<DesktopWidgetsStatus>({
-    supported: !isMacOS,
+    supported: true,
     open: false,
     visible: false,
     suspended: false,
@@ -45,6 +51,7 @@ function DesktopWidgetsSettingsSection() {
 
   useEffect(() => {
     let alive = true;
+    let stopMonitors: (() => void) | null = null;
     void getDesktopWidgetsStatus()
       .then((next) => {
         if (alive) setStatus(next);
@@ -55,13 +62,22 @@ function DesktopWidgetsSettingsSection() {
         if (alive) setMonitors(list);
       })
       .catch(() => undefined);
+    void listenDesktopWidgetsMonitors((list) => {
+      if (alive) setMonitors(list);
+    })
+      .then((unlisten) => {
+        if (alive) stopMonitors = unlisten;
+        else unlisten();
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
+      stopMonitors?.();
     };
   }, []);
 
   const enabledIds = useMemo(() => new Set(settings.widgets.map((item) => item.id)), [settings.widgets]);
-  const supported = status.supported && !isMacOS;
+  const supported = status.supported;
   const activeMonitor = settings.monitorKey && monitors.some((item) => item.key === settings.monitorKey)
     ? settings.monitorKey
     : AUTO_MONITOR_VALUE;
@@ -78,28 +94,28 @@ function DesktopWidgetsSettingsSection() {
     return list;
   }, [monitors, t.monitorAuto, t.primaryBadge]);
 
-  const syncWindow = (enabled: boolean, monitorKey: string | null, widgetCount: number) => {
+  const syncWindow = (next: typeof settings) => {
     if (!supported) return;
-    const shouldOpen = enabled && widgetCount > 0;
-    void setDesktopWidgetsEnabled(shouldOpen, monitorKey)
+    const shouldOpen = next.enabled && next.widgets.length > 0;
+    void setDesktopWidgetsEnabled(shouldOpen, next.monitorKey, requestedMonitorKeys(next))
       .then(setStatus)
       .catch(() => undefined);
   };
 
   const handleToggleEnabled = (enabled: boolean) => {
     const next = save((current) => ({ ...current, enabled }));
-    syncWindow(next.enabled, next.monitorKey, next.widgets.length);
+    syncWindow(next);
   };
 
   const handleSelectMonitor = (value: string) => {
     const monitorKey = value === AUTO_MONITOR_VALUE ? null : value;
     const next = save((current) => ({ ...current, monitorKey }));
-    syncWindow(next.enabled, next.monitorKey, next.widgets.length);
+    syncWindow(next);
   };
 
   const handleToggleWidget = (widgetId: string, checked: boolean) => {
     const next = save((current) => toggleDesktopWidget(current, widgetId, checked));
-    syncWindow(next.enabled, next.monitorKey, next.widgets.length);
+    syncWindow(next);
   };
 
   const handleResetLayout = () => {

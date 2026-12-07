@@ -9,9 +9,11 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { GripHorizontal, Lock, Maximize2, Unlock, X } from "lucide-react";
+import { GripHorizontal, Lock, Maximize2, Monitor, Unlock, X } from "lucide-react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
+  listDesktopWidgetMonitors,
+  listenDesktopWidgetsMonitors,
   listenDesktopWidgetsVisibility,
   openDesktopWidgetIslandPage,
   setDesktopWidgetRects,
@@ -21,11 +23,20 @@ import {
   clampDesktopWidgetPosition,
   cycleDesktopWidgetSize,
   desktopWidgetDimensions,
+  nextMonitorKey,
+  resolveWidgetMonitorKey,
+  setDesktopWidgetMonitor,
   toggleDesktopWidget,
   updateDesktopWidgetPosition,
+  widgetsForMonitor,
 } from "../../features/desktop-widgets/layout";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
-import type { DesktopWidgetItem, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
+import type {
+  DesktopMonitorInfo,
+  DesktopWidgetItem,
+  DesktopWidgetRect,
+  DesktopWidgetSize,
+} from "../../features/desktop-widgets/types";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useTranslation } from "../../i18n";
@@ -66,7 +77,7 @@ function effectiveWidgetSize(requested: DesktopWidgetSize, available: readonly D
   return available[0];
 }
 
-export function DesktopWidgetsApp() {
+export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?: string | null } = {}) {
   const t = useTranslation();
   const copy = t.desktopWidgets.canvas;
   const [storedSettings, setStoredSettings] = useIslandSettings();
@@ -78,6 +89,10 @@ export function DesktopWidgetsApp() {
   const isLight = isLightIsland(panelLook.islandBackgroundColor);
   const { settings, save } = useDesktopWidgetsSettings();
   const library = useIslandWidgets();
+  const canvasMonitorKey = propMonitorKey !== undefined
+    ? propMonitorKey
+    : new URLSearchParams(window.location.search).get("monitor");
+  const [monitors, setMonitors] = useState<DesktopMonitorInfo[]>([]);
 
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth || 1280,
@@ -117,6 +132,27 @@ export function DesktopWidgetsApp() {
     };
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    let stop: (() => void) | null = null;
+    void listDesktopWidgetMonitors().then((list) => { if (alive) setMonitors(list); }).catch(() => undefined);
+    void listenDesktopWidgetsMonitors((list) => { if (alive) setMonitors(list); })
+      .then((unlisten) => {
+        if (alive) stop = unlisten;
+        else unlisten();
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, []);
+
+  const visibleWidgets = useMemo(
+    () => widgetsForMonitor(settings, canvasMonitorKey, monitors),
+    [canvasMonitorKey, monitors, settings],
+  );
+
   const reportRects = useCallback(() => {
     const rects: DesktopWidgetRect[] = [];
     for (const node of cardRefs.current.values()) {
@@ -132,7 +168,7 @@ export function DesktopWidgetsApp() {
     reportRects();
     const frame = window.requestAnimationFrame(reportRects);
     return () => window.cancelAnimationFrame(frame);
-  }, [drag, reportRects, settings.widgets, viewport]);
+  }, [drag, reportRects, visibleWidgets, viewport]);
 
   const beginDrag = useCallback(
     (item: DesktopWidgetItem) => (event: ReactPointerEvent<HTMLElement>) => {
@@ -195,7 +231,7 @@ export function DesktopWidgetsApp() {
     }
   }, []);
 
-  const widgetIds = useMemo(() => settings.widgets.map((item) => item.id), [settings.widgets]);
+  const widgetIds = useMemo(() => visibleWidgets.map((item) => item.id), [visibleWidgets]);
 
   const rootStyle = useMemo(
     () =>
@@ -229,7 +265,7 @@ export function DesktopWidgetsApp() {
         settings={islandSettings}
         setSettings={setStoredSettings}
       />
-      {settings.widgets.map((item) => {
+      {visibleWidgets.map((item) => {
         const entry = library.find(item.id);
         const availableSizes = supportedDesktopSizes(entry?.sizes);
         const renderSize = effectiveWidgetSize(item.size, availableSizes);
@@ -238,6 +274,8 @@ export function DesktopWidgetsApp() {
         const moving = drag?.id === item.id ? drag : null;
         const name = entry?.name ?? item.id;
         const canResize = !settings.locked && availableSizes.length > 1;
+        const effectiveMonitor = resolveWidgetMonitorKey(item, settings.monitorKey, monitors);
+        const canMoveMonitor = !settings.locked && monitors.length > 1;
         const cardStyle: CSSProperties = {
           left: clamped.x,
           top: clamped.y,
@@ -310,6 +348,21 @@ export function DesktopWidgetsApp() {
                     onClick={() => save((prev) => toggleDesktopWidget(prev, item.id, false))}
                   >
                     <X size={11} strokeWidth={2.4} aria-hidden="true" />
+                  </button>
+                )}
+                {canMoveMonitor && (
+                  <button
+                    type="button"
+                    className="desktop-widget-card__btn"
+                    data-action="move-monitor"
+                    aria-label={copy.moveMonitorAria(name)}
+                    title={copy.moveMonitorAria(name)}
+                    onClick={() => {
+                      const target = nextMonitorKey(effectiveMonitor, monitors);
+                      if (target) save((prev) => setDesktopWidgetMonitor(prev, item.id, target));
+                    }}
+                  >
+                    <Monitor size={11} strokeWidth={2.2} aria-hidden="true" />
                   </button>
                 )}
               </div>

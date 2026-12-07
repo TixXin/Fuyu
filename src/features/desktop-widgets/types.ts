@@ -7,6 +7,7 @@ export type DesktopWidgetItem = {
   size: DesktopWidgetSize;
   x: number;
   y: number;
+  monitorKey?: string | null;
 };
 
 export type DesktopWidgetsSettings = {
@@ -23,6 +24,7 @@ export type DesktopWidgetsStatus = {
   visible: boolean;
   suspended: boolean;
   monitorKey: string | null;
+  monitorKeys?: string[];
   platform: string;
 };
 

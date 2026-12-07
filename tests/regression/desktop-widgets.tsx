@@ -199,6 +199,19 @@ async function run() {
       "支持在桌面卡片上循环切换尺寸档位（m -> l）",
     );
 
+    const moveMonitorBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='move-monitor']");
+    check(Boolean(moveMonitorBtn), "多屏环境下卡片工具栏显示移到下一块屏按钮");
+    await act(async () => { moveMonitorBtn!.click(); });
+    check(
+      stored().widgets.find((item) => item.id === "todos")?.monitorKey === "1920,0:2560x1440",
+      "点击移屏按钮记住该卡片的目标显示器",
+    );
+    await act(async () => { moveMonitorBtn!.click(); });
+    check(
+      stored().widgets.find((item) => item.id === "todos")?.monitorKey === "0,0:1920x1080",
+      "再次点击移屏按钮切回主屏",
+    );
+
     const addTodoBtn = card("todos")!.querySelector<HTMLButtonElement>(".todo-widget__add");
     check(Boolean(addTodoBtn), "待办卡片渲染真实内置组件及添加按钮");
     await act(async () => { addTodoBtn!.click(); });

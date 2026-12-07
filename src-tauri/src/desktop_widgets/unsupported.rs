@@ -10,6 +10,7 @@ pub(crate) fn status(_app: &AppHandle) -> DesktopWidgetsStatus {
         visible: false,
         suspended: false,
         monitor_key: None,
+        monitor_keys: Vec::new(),
         platform: std::env::consts::OS.to_string(),
     }
 }
@@ -18,6 +19,7 @@ pub(crate) fn set_enabled(
     app: AppHandle,
     enabled: bool,
     _monitor_key: Option<String>,
+    _monitor_keys: Option<Vec<String>>,
 ) -> Result<DesktopWidgetsStatus, UserError> {
     if enabled {
         return Err(crate::user_error::unsupported());
@@ -29,9 +31,9 @@ pub(crate) fn list_monitors(_app: &AppHandle) -> Vec<DesktopMonitorInfo> {
     Vec::new()
 }
 
-pub(crate) fn set_rects(_rects: Vec<WidgetRect>) {}
+pub(crate) fn set_rects(_label: &str, _rects: Vec<WidgetRect>) {}
 
-pub(crate) fn set_interactive(_interactive: bool) {}
+pub(crate) fn set_interactive(_label: &str, _interactive: bool) {}
 
 pub(crate) fn open_island_page(_app: &AppHandle, _page: String) {}
 

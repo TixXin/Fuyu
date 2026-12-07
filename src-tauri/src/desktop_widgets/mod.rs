@@ -1,22 +1,21 @@
 pub(crate) mod geometry;
-#[cfg(not(windows))]
+#[cfg(any(windows, target_os = "macos"))]
+mod runtime;
+#[cfg(test)]
+mod tests;
+#[cfg(not(any(windows, target_os = "macos")))]
 mod unsupported;
-#[cfg(windows)]
-mod windows;
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, WebviewWindow};
 
-use geometry::WidgetRect;
 use crate::user_error::UserError;
+use geometry::WidgetRect;
 
-#[cfg(not(windows))]
+#[cfg(any(windows, target_os = "macos"))]
+use runtime as imp;
+#[cfg(not(any(windows, target_os = "macos")))]
 use unsupported as imp;
-#[cfg(windows)]
-use windows as imp;
-
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const WINDOW_LABEL: &str = "desktop-widgets";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,10 +25,11 @@ pub struct DesktopWidgetsStatus {
     pub visible: bool,
     pub suspended: bool,
     pub monitor_key: Option<String>,
+    pub monitor_keys: Vec<String>,
     pub platform: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopMonitorInfo {
     pub key: String,
@@ -45,8 +45,9 @@ pub async fn set_desktop_widgets_enabled(
     app: AppHandle,
     enabled: bool,
     monitor_key: Option<String>,
+    monitor_keys: Option<Vec<String>>,
 ) -> Result<DesktopWidgetsStatus, UserError> {
-    imp::set_enabled(app, enabled, monitor_key)
+    imp::set_enabled(app, enabled, monitor_key, monitor_keys)
 }
 
 #[tauri::command]
@@ -60,13 +61,13 @@ pub async fn list_desktop_widget_monitors(app: AppHandle) -> Vec<DesktopMonitorI
 }
 
 #[tauri::command]
-pub async fn set_desktop_widget_rects(rects: Vec<WidgetRect>) {
-    imp::set_rects(rects);
+pub async fn set_desktop_widget_rects(window: WebviewWindow, rects: Vec<WidgetRect>) {
+    imp::set_rects(window.label(), rects);
 }
 
 #[tauri::command]
-pub async fn set_desktop_widgets_interactive(interactive: bool) {
-    imp::set_interactive(interactive);
+pub async fn set_desktop_widgets_interactive(window: WebviewWindow, interactive: bool) {
+    imp::set_interactive(window.label(), interactive);
 }
 
 #[tauri::command]

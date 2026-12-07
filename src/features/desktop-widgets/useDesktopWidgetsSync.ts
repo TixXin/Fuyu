@@ -1,23 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { setDesktopWidgetsEnabled } from "./api";
+import { requestedMonitorKeys } from "./layout";
 import { useDesktopWidgetsSettings } from "./storage";
 
 export function useDesktopWidgetsSync() {
   const { settings } = useDesktopWidgetsSettings();
   const shouldOpen = settings.enabled && settings.widgets.length > 0;
   const monitorKey = settings.monitorKey;
-  const lastRef = useRef<{ open: boolean; monitorKey: string | null } | null>(null);
+  const monitorKeys = useMemo(() => requestedMonitorKeys(settings), [settings]);
+  const signature = `${shouldOpen}:${monitorKey ?? ""}:${monitorKeys.join("|")}`;
+  const lastRef = useRef<string | null>(null);
 
   useEffect(() => {
     const previous = lastRef.current;
-    if (previous && previous.open === shouldOpen && previous.monitorKey === monitorKey) return;
+    if (previous === signature) return;
     if (!previous && !shouldOpen) {
-      lastRef.current = { open: false, monitorKey };
+      lastRef.current = signature;
       return;
     }
-    lastRef.current = { open: shouldOpen, monitorKey };
-    void setDesktopWidgetsEnabled(shouldOpen, monitorKey).catch((error: unknown) => {
+    lastRef.current = signature;
+    void setDesktopWidgetsEnabled(shouldOpen, monitorKey, monitorKeys).catch((error: unknown) => {
       console.error("Failed to sync desktop widgets window", error);
     });
-  }, [monitorKey, shouldOpen]);
+  }, [monitorKey, monitorKeys, shouldOpen, signature]);
 }

@@ -1,5 +1,6 @@
 import {
   STARTER_DESKTOP_WIDGETS,
+  type DesktopMonitorInfo,
   type DesktopWidgetItem,
   type DesktopWidgetSize,
   type DesktopWidgetsSettings,
@@ -109,7 +110,14 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
       const size = normalizeSize(item.size, id);
       const x = typeof item.x === "number" && Number.isFinite(item.x) ? snapToDesktopGrid(item.x) : DESKTOP_CANVAS_MARGIN;
       const y = typeof item.y === "number" && Number.isFinite(item.y) ? snapToDesktopGrid(item.y) : DESKTOP_CANVAS_MARGIN;
-      widgets.push({ id, size, x: Math.max(0, x), y: Math.max(0, y) });
+      const itemMonitorKey = typeof item.monitorKey === "string" && item.monitorKey.trim() !== ""
+        ? item.monitorKey.trim()
+        : undefined;
+      widgets.push(
+        itemMonitorKey
+          ? { id, size, x: Math.max(0, x), y: Math.max(0, y), monitorKey: itemMonitorKey }
+          : { id, size, x: Math.max(0, x), y: Math.max(0, y) },
+      );
     }
   } else {
     widgets.push(...defaultDesktopWidgetItems());
@@ -155,9 +163,12 @@ export function toggleDesktopWidget(
   if (exists) return settings;
   const size = starterSizeFor(widgetId);
   const pos = nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight);
+  const item: DesktopWidgetItem = settings.monitorKey
+    ? { id: widgetId, size, x: pos.x, y: pos.y, monitorKey: settings.monitorKey }
+    : { id: widgetId, size, x: pos.x, y: pos.y };
   return {
     ...settings,
-    widgets: [...settings.widgets, { id: widgetId, size, x: pos.x, y: pos.y }],
+    widgets: [...settings.widgets, item],
   };
 }
 
@@ -211,4 +222,73 @@ export function resetDesktopWidgetLayout(
     next = toggleDesktopWidget(next, id, true, canvasWidth, canvasHeight);
   }
   return next;
+}
+
+export function resolveWidgetMonitorKey(
+  item: Pick<DesktopWidgetItem, "monitorKey">,
+  fallbackMonitorKey: string | null,
+  monitors: readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[],
+): string | null {
+  const preferred = item.monitorKey ?? fallbackMonitorKey;
+  if (monitors.length === 0) return preferred;
+  const connected = new Set(monitors.map((monitor) => monitor.key));
+  if (preferred && connected.has(preferred)) return preferred;
+  return monitors.find((monitor) => monitor.isPrimary)?.key ?? monitors[0].key;
+}
+
+export function widgetsForMonitor(
+  settings: DesktopWidgetsSettings,
+  canvasMonitorKey: string | null,
+  monitors: readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[],
+): DesktopWidgetItem[] {
+  if (!canvasMonitorKey) return settings.widgets;
+  return settings.widgets.filter(
+    (item) => resolveWidgetMonitorKey(item, settings.monitorKey, monitors) === canvasMonitorKey,
+  );
+}
+
+export function requestedMonitorKeys(settings: DesktopWidgetsSettings): string[] {
+  if (settings.widgets.length === 0) {
+    return settings.monitorKey ? [settings.monitorKey] : [];
+  }
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const item of settings.widgets) {
+    const key = item.monitorKey ?? settings.monitorKey ?? "";
+    if (!seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+export function setDesktopWidgetMonitor(
+  settings: DesktopWidgetsSettings,
+  widgetId: string,
+  monitorKey: string | null,
+  canvasWidth?: number,
+  canvasHeight?: number,
+): DesktopWidgetsSettings {
+  return {
+    ...settings,
+    widgets: settings.widgets.map((item) => {
+      if (item.id !== widgetId) return item;
+      const clamped = canvasWidth && canvasHeight
+        ? clampDesktopWidgetPosition(item.x, item.y, item.size, canvasWidth, canvasHeight)
+        : { x: item.x, y: item.y };
+      return monitorKey
+        ? { ...item, x: clamped.x, y: clamped.y, monitorKey }
+        : { id: item.id, size: item.size, x: clamped.x, y: clamped.y };
+    }),
+  };
+}
+
+export function nextMonitorKey(
+  currentKey: string | null,
+  monitors: readonly Pick<DesktopMonitorInfo, "key">[],
+): string | null {
+  if (monitors.length === 0) return null;
+  const index = currentKey ? monitors.findIndex((monitor) => monitor.key === currentKey) : -1;
+  return monitors[(index + 1) % monitors.length]?.key ?? monitors[0].key;
 }
