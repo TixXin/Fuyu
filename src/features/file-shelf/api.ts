@@ -24,6 +24,17 @@ export type FileShelfOptions = {
   removeMissing: boolean;
 };
 
+export type FileShelfActionStatus = "ok" | "missing" | "unreachable";
+
+export type FileShelfActionResult = {
+  status: FileShelfActionStatus;
+};
+
+export type ShareAnchor = {
+  x: number;
+  y: number;
+};
+
 export function getFileShelf() {
   return invoke<FileShelfSnapshot>("get_file_shelf");
 }
@@ -66,6 +77,14 @@ export function revealFileShelfItem(id: string) {
 
 export function startFileShelfDrag(ids: string[], removeAfter: boolean) {
   return invoke<FileShelfSnapshot>("start_file_shelf_drag", { ids, removeAfter });
+}
+
+export function quickLookFileShelfItem(id: string) {
+  return invoke<FileShelfActionResult>("quick_look_file_shelf_item", { id });
+}
+
+export function shareFileShelfItems(ids: string[], anchor?: ShareAnchor) {
+  return invoke<FileShelfActionResult>("share_file_shelf_items", { ids, anchor: anchor ?? null });
 }
 
 export function setIslandFileDropAccepted(accepted: boolean) {

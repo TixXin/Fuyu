@@ -158,7 +158,7 @@ const BODIES: Record<Exclude<SampleKey, "vscode">, Body> = {
   },
   "translate-copy": {
     title: both("翻译后复制", "Translate and copy"),
-    description: both("用翻译设置里的 AI 翻译选中的文字，译文直接放进剪贴板", "Translates the selection with the AI from your translation settings and puts the result on the clipboard"),
+    description: both("用「AI 服务」里的模型翻译选中的文字，译文直接放进剪贴板", "Translates the selection with the model from AI services and puts the result on the clipboard"),
     icon: "languages",
     keywords: ["翻译", "复制", "剪贴板", "AI", "translate", "copy", "clipboard"],
     accepts: { input: "text", maxLength: 20000 },

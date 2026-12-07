@@ -141,12 +141,13 @@ export function removeTodoImage(path: string) {
 }
 
 export const TODO_NOTIFICATION_OPENED_EVENT = "todo-notification-opened";
-export const FOREGROUND_FULLSCREEN_CHANGED_EVENT = "foreground-fullscreen-changed";
 
 export type ForegroundFullscreen = {
   active: boolean;
   onIslandMonitor: boolean;
 };
+
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
 
 export function notifyTodo(tag: string, title: string, body: string) {
   return invoke<boolean>("todo_notify", { tag, title, body });
@@ -160,6 +161,6 @@ export function getForegroundFullscreen() {
   return invoke<ForegroundFullscreen>("get_foreground_fullscreen");
 }
 
-export function listenForegroundFullscreen(handler: (view: ForegroundFullscreen) => void): Promise<UnlistenFn> {
-  return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload));
+export function getForegroundApp() {
+  return invoke<ForegroundApp | null>("get_foreground_app");
 }

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import type { HoverHapticStrength } from "./types";
 
 export function saveThemeFile(fileName: string, content: string) {
   return invoke<string>("save_settings_backup", { fileName, content });
@@ -46,6 +47,10 @@ export function listenIslandTaskbar(handler: (taskbar: IslandTaskbar) => void): 
 
 export function dockIslandTo(edge: Exclude<IslandDockTarget, "top">) {
   return invoke<void>("set_island_edge", { edge });
+}
+
+export function previewIslandHaptic(strength: HoverHapticStrength) {
+  return invoke<void>("preview_island_haptic", { strength });
 }
 
 export type WallpaperFit = "fill" | "fit" | "stretch" | "center" | "tile" | "span";

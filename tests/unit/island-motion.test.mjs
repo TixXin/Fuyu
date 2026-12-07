@@ -162,3 +162,68 @@ test("unified opens on SuperIsland's spring and closes with a short, quick rebou
   assert.ok(closeDip > 0 && closeDip <= 0.02, `close width dips past the bar only a little ${closeDip}`);
   assert.ok(Math.max(...points(close.heightEase)) - 1 <= 0.005, "close height does not squash the bar");
 });
+
+test("motion speed scales every preset's durations and delays while keeping curves intact and within the native shrink delay (C217)", () => {
+  for (const motion of ISLAND_MOTIONS) {
+    for (const direction of ["open", "close"]) {
+      const base = islandMotionTiming(motion, direction);
+      assert.deepEqual(islandMotionTiming(motion, direction, false, "regular", 1), base, `${motion} ${direction} at 1x`);
+      for (const speed of [0.5, 0.75, 1.5, 2]) {
+        const scaled = islandMotionTiming(motion, direction, false, "regular", speed);
+        for (const key of ["widthEase", "heightEase", "radiusEase", "ease", "contentBlur", "contentScale", "bounces"]) {
+          assert.equal(scaled[key], base[key], `${motion} ${direction} ${speed}x keeps ${key}`);
+        }
+        for (const key of ["width", "height", "radius", "fade", "fadeDelay", "layer", "collapsedDelay", "bloom"]) {
+          assert.equal(scaled[key], Math.round(base[key] / speed), `${motion} ${direction} ${speed}x ${key}`);
+        }
+        assert.equal(scaled.widthDelay, base.widthDelay !== undefined ? Math.round(base.widthDelay / speed) : undefined);
+        assert.equal(scaled.heightDelay, base.heightDelay !== undefined ? Math.round(base.heightDelay / speed) : undefined);
+        const nativeShrinkMs = Math.ceil(600 / speed);
+        assert.ok(scaled.height + (scaled.heightDelay ?? 0) <= nativeShrinkMs, `${motion} ${direction} ${speed}x ends before shrink (${nativeShrinkMs}ms)`);
+        assert.ok(scaled.fadeDelay + scaled.fade <= scaled.height || motion === "none", `${motion} ${direction} ${speed}x fade`);
+      }
+    }
+  }
+  const slowVars = islandMotionVariables("spring", "open", false, "regular", 0.5);
+  assert.equal(slowVars["--island-motion-width"], "1100ms");
+  assert.equal(slowVars["--island-motion-height"], "1000ms");
+  assert.equal(slowVars["--island-motion-radius"], "900ms");
+  assert.equal(slowVars["--island-motion-fade"], "500ms");
+  assert.equal(slowVars["--island-motion-fade-delay"], "240ms");
+  assert.equal(slowVars["--island-motion-width-ease"], "cubic-bezier(0.34, 1.36, 0.5, 1)");
+  const fastVars = islandMotionVariables("unfold", "open", false, "regular", 2);
+  assert.equal(fastVars["--island-motion-width"], "150ms");
+  assert.equal(fastVars["--island-motion-height"], "190ms");
+  assert.equal(fastVars["--island-motion-height-delay"], "45ms");
+});
+
+test("reduced motion ignores the motion speed multiplier on every preset (C217)", () => {
+  for (const motion of ISLAND_MOTIONS) {
+    for (const direction of ["open", "close"]) {
+      const reducedBase = islandMotionTiming(motion, direction, true, "regular", 1);
+      for (const speed of [0.5, 0.75, 1.5, 2]) {
+        assert.deepEqual(
+          islandMotionTiming(motion, direction, true, "regular", speed),
+          reducedBase,
+          `${motion} ${direction} reduced ignores ${speed}x`,
+        );
+        assert.deepEqual(
+          islandMotionVariables(motion, direction, true, "regular", speed),
+          islandMotionVariables(motion, direction, true, "regular", 1),
+          `${motion} ${direction} reduced vars ignore ${speed}x`,
+        );
+      }
+    }
+  }
+});
+
+test("saved islandMotionSpeed defaults to 1, clamps out-of-range values and falls back on invalid inputs (C217)", () => {
+  assert.equal(DEFAULT_SETTINGS.islandMotionSpeed, 1);
+  assert.equal(normalizeSettings({}).islandMotionSpeed, 1);
+  assert.equal(normalizeSettings({ islandMotionSpeed: 0.5 }).islandMotionSpeed, 0.5);
+  assert.equal(normalizeSettings({ islandMotionSpeed: 1.5 }).islandMotionSpeed, 1.5);
+  assert.equal(normalizeSettings({ islandMotionSpeed: 0.2 }).islandMotionSpeed, 0.5);
+  assert.equal(normalizeSettings({ islandMotionSpeed: 4 }).islandMotionSpeed, 2);
+  assert.equal(normalizeSettings({ islandMotionSpeed: Number.NaN }).islandMotionSpeed, 1);
+  assert.equal(normalizeSettings({ islandMotionSpeed: "fast" }).islandMotionSpeed, 1);
+});
