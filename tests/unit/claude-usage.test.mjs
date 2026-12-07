@@ -342,23 +342,32 @@ test("the usage rings' config falls back to its defaults and keeps the interval 
   assert.deepEqual(usageConfig({}), {
     providers: { claudeCode: true, codex: false, antigravity: false, glm: false, kimi: false, cursor: false, workbuddy: false, dsh: false },
     show: "used",
+    collapsedBar: "off",
+    collapsedBarThreshold: 75,
     askAnthropic: false,
     askWhenStale: true,
     proxy: "",
     intervalMinutes: 5,
   });
-  const set = usageConfig({ claudeCode: false, antigravity: true, dsh: true, kimi: true, show: "remaining", askAnthropic: true, askWhenStale: false, proxy: "http://127.0.0.1:7890", intervalMinutes: 500 });
+  const set = usageConfig({ claudeCode: false, antigravity: true, dsh: true, kimi: true, show: "remaining", collapsedBar: "high", collapsedBarThreshold: 80, askAnthropic: true, askWhenStale: false, proxy: "http://127.0.0.1:7890", intervalMinutes: 500 });
   assert.deepEqual(set, {
     providers: { claudeCode: false, codex: false, antigravity: true, glm: false, kimi: true, cursor: false, workbuddy: false, dsh: true },
     show: "remaining",
+    collapsedBar: "high",
+    collapsedBarThreshold: 80,
     askAnthropic: true,
     askWhenStale: false,
     proxy: "http://127.0.0.1:7890",
     intervalMinutes: 120,
   });
-  assert.equal(usageConfig({ show: "odd", intervalMinutes: "soon", proxy: 3 }).show, "used");
+  assert.equal(usageConfig({ show: "odd", collapsedBar: "bad", collapsedBarThreshold: 42, intervalMinutes: "soon", proxy: 3 }).show, "used");
+  assert.equal(usageConfig({ collapsedBar: "bad" }).collapsedBar, "off");
+  assert.equal(usageConfig({ collapsedBarThreshold: 42 }).collapsedBarThreshold, 75);
   assert.equal(usageConfig({ intervalMinutes: 1 }).intervalMinutes, 5);
   assert.equal(storedValue("claudeCode", true), null, "a default value is removed from plugins.yml");
+  assert.equal(storedValue("collapsedBar", "off"), null);
+  assert.equal(storedValue("collapsedBarThreshold", 75), null);
+  assert.equal(storedValue("collapsedBar", "high"), "high");
   assert.equal(storedValue("antigravity", false), null);
   assert.equal(storedValue("dsh", false), null);
   assert.equal(storedValue("intervalMinutes", 30), 30);

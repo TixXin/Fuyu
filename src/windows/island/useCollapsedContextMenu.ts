@@ -74,7 +74,9 @@ export function useCollapsedContextMenu(enabled: boolean, save: (next: Collapsed
       if (payload.action === "arrange") openSettingsWindow("islandLayout");
       if (payload.action === "resize") setResizeEditing(true);
       if (payload.action === "command" && payload.id) runIslandMenuCommand(payload.id);
-    }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch((error: unknown) => console.error("Failed to listen for island menu actions", error));
     return () => {
       cancelled = true;
       stop?.();

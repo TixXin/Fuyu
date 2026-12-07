@@ -88,7 +88,7 @@ export type SettingsAgentText = {
     turnOff: (name: string) => string;
     turnOffKeep: string;
     turnOffRemove: string;
-    tips: Partial<Record<"codex" | "dsh" | "trae" | "traeCn", string>>;
+    tips: Partial<Record<"codex" | "dsh" | "trae" | "traeCn" | "doubao" | "hermes", string>>;
     optionsSection: string;
     autoInstall: string;
     autoInstallHint: string;
@@ -136,14 +136,27 @@ export type SettingsAgentText = {
     weekly: string;
     weeklyHint: string;
     unit: string;
+    breakdownLabel: string;
+    tabs: { overview: string; project: string; model: string };
+    periodLabel: string;
+    periods: { day: string; week: string };
+    emptyDay: string;
+    emptyWeek: string;
+    noProject: string;
+    otherItems: (count: number) => string;
+    providerClaude: string;
+    providerCodex: string;
     relayTitle: string;
     relayHint: string;
     keyLabel: (name: string) => string;
     urlLabel: (name: string) => string;
+    refreshLabel: (name: string) => string;
     saved: string;
     notSaved: string;
     savedPlaceholder: string;
     emptyPlaceholder: string;
+    refreshPlaceholder: string;
+    refreshSavedPlaceholder: string;
     save: string;
     clear: string;
   };
@@ -258,6 +271,13 @@ export type SettingsAgentText = {
     anyFolder: string;
     revoke: string;
   };
+  approvalGrants: {
+    title: string;
+    hint: string;
+    denyOnly: string;
+    allowAndDeny: string;
+    revoke: string;
+  };
   filters: {
     title: string;
     hint: string;
@@ -305,6 +325,25 @@ export type SettingsAgentText = {
     noFiles: string;
     outdated: string;
     preview: string;
+  };
+  configDirs: {
+    title: string;
+    hint: string;
+    overrideCount: (count: number) => string;
+    allDefault: string;
+    resetAll: string;
+    showMore: (count: number) => string;
+    showLess: string;
+    sourceOverride: string;
+    sourceEnv: (envVar: string) => string;
+    sourceDefault: string;
+    missingBadge: string;
+    placeholder: (defaultPath: string) => string;
+    browse: string;
+    browseTitle: (name: string) => string;
+    save: string;
+    reset: string;
+    saving: string;
   };
   editorExtension: {
     title: string;
@@ -430,6 +469,8 @@ export const zhCN: SettingsAgentText = {
       dsh: "DSH 家目录里已有自定义 cordis.patch.yml 时不会直接覆盖，装完会给出要加的几行。",
       trae: "建议在 TRAE 里设成“自动执行”，岛上点允许就能直接执行。",
       traeCn: "建议在 TRAE CN 里设成“自动执行”，岛上点允许就能直接执行。",
+      doubao: "通过豆包桌面端单窗口标题识别当前对话，点卡片唤起窗口，不误识别浏览器标签页。",
+      hermes: "只读本机 Hermes 根 state.db 与 profiles/*/state.db 中的会话记录。",
     },
     optionsSection: "钩子设置",
     autoInstall: "自动配置新 Agent",
@@ -478,14 +519,27 @@ export const zhCN: SettingsAgentText = {
     weekly: "每周预算",
     weeklyHint: "从周一零点算起，超过时提醒一次；0 为关",
     unit: "美元",
+    breakdownLabel: "花费拆分维度",
+    tabs: { overview: "总览", project: "按项目", model: "按模型" },
+    periodLabel: "花费统计周期",
+    periods: { day: "今日", week: "本周" },
+    emptyDay: "今日暂无花费记录",
+    emptyWeek: "本周暂无花费记录",
+    noProject: "无项目",
+    otherItems: (count) => `其余 ${count} 项`,
+    providerClaude: "Claude Code",
+    providerCodex: "Codex",
     relayTitle: "中转站余额",
     relayHint: "填了 Key 后，余额显示在 Agent 页顶部的额度里。Key 存在系统凭据管理器（钥匙串）里，不写进设置文件。",
     keyLabel: (name) => `${name} 的 API Key`,
     urlLabel: (name) => `${name} 的地址`,
+    refreshLabel: (name) => `${name} 的 Refresh Token（可选）`,
     saved: "已保存",
     notSaved: "还没填",
     savedPlaceholder: "已保存，填新的会替换",
     emptyPlaceholder: "粘贴 API Key",
+    refreshPlaceholder: "可选：Refresh Token（401 自动刷新）",
+    refreshSavedPlaceholder: "Refresh Token 已保存，填新的会替换",
     save: "保存",
     clear: "清除",
   },
@@ -598,13 +652,20 @@ export const zhCN: SettingsAgentText = {
     onIsland: "在岛上允许或拒绝 Agent 的操作",
     whenInFront: "终端在前台时也在岛上弹出",
     whenInFrontHint: "关闭时，会话所在的终端或编辑器窗口在前台，就直接在终端里审批。",
-    hint: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 Ctrl+Alt+Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
-    hintMac: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 ⌃⌥Y / N / T）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
+    hint: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 Ctrl+Alt+Y / N / E）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
+    hintMac: "Claude Code 或 Codex 要运行命令、改文件时，岛上弹出卡片，可以允许、拒绝或交回终端（快捷键 ⌃⌥Y / N / E）。卡片显示期间终端里不出审批框；2 分钟没处理、游戏模式勿扰时自动交回终端。需要先在「钩子与代理」里给它装上钩子。Codex 还要在它的 /hooks 里信任新钩子。auto 模式自己批准的操作不会弹出。Cursor 会同时在岛上和编辑器里弹出：真正运行或跳过在 Cursor 里点，岛上点「去 Cursor」跳过去。TRAE / TRAE CN 建议在 IDE 里设为“自动执行”，这样岛上点允许即可直接执行（无需回 TRAE 再点一次），点交回才在 TRAE 弹窗。",
   },
   askCallers: {
     title: "可以向你提问的代理",
     hint: "代理通过 MCP 的 ask_user 在岛上问你问题。这里列出你点过「总是允许」的代理和目录，撤销后它下次提问时会先问你是否允许。",
     anyFolder: "任意目录",
+    revoke: "撤销",
+  },
+  approvalGrants: {
+    title: "已授权审批的插件",
+    hint: "这些插件被允许通过 approvals/v1 代为裁决 Agent 审批请求。撤销后立即生效，插件将无法继续允许或拒绝命令。",
+    denyOnly: "只允许拒绝",
+    allowAndDeny: "允许和拒绝",
     revoke: "撤销",
   },
   filters: {
@@ -654,6 +715,25 @@ export const zhCN: SettingsAgentText = {
     noFiles: "本机没有找到这几家 AI 代理。",
     outdated: "说明是旧版本，或者还在旧的规则文件 rules/fuyu-reply-marker.md 里，或者有一家还没写上；关掉再打开，或在「钩子与代理」里点「全部重装」即可更新。",
     preview: "查看将写入的内容",
+  },
+  configDirs: {
+    title: "自定义配置目录",
+    hint: "按家指定 AI 代理的配置目录，优先级高于环境变量与默认家目录；统一作用于会话扫描、钩子安装与卸载、回复标记及用量读取。留空即恢复默认检测，修改后立即生效。",
+    overrideCount: (count) => `已自定义 ${count} 家`,
+    allDefault: "全部使用默认或环境变量路径",
+    resetAll: "全部恢复默认",
+    showMore: (count) => `显示其余 ${count} 家`,
+    showLess: "收起未检测到的代理",
+    sourceOverride: "自定义",
+    sourceEnv: (envVar) => `环境变量 ${envVar}`,
+    sourceDefault: "默认",
+    missingBadge: "目录尚不存在",
+    placeholder: (defaultPath) => `默认：${defaultPath}`,
+    browse: "选择…",
+    browseTitle: (name) => `选择 ${name} 的配置目录`,
+    save: "保存",
+    reset: "恢复默认",
+    saving: "保存中…",
   },
   editorExtension: {
     title: "编辑器扩展",
@@ -779,6 +859,8 @@ export const en: SettingsAgentText = {
       dsh: "If the DSH home already has its own cordis.patch.yml, it is left alone and you get the lines to add.",
       trae: "Set TRAE to auto-run so Allow on the island runs the step right away.",
       traeCn: "Set TRAE CN to auto-run so Allow on the island runs the step right away.",
+      doubao: "Reads the current conversation from the Doubao desktop window title and focuses it on click (ignores browser tabs).",
+      hermes: "Reads local Hermes sessions from state.db and profiles/*/state.db.",
     },
     optionsSection: "Hook settings",
     autoInstall: "Set up new agents",
@@ -827,14 +909,27 @@ export const en: SettingsAgentText = {
     weekly: "Weekly budget",
     weeklyHint: "Counted from Monday midnight; alert once when it goes over; 0 turns it off",
     unit: "USD",
+    breakdownLabel: "Spend breakdown",
+    tabs: { overview: "Overview", project: "By project", model: "By model" },
+    periodLabel: "Spend period",
+    periods: { day: "Today", week: "This week" },
+    emptyDay: "No spend recorded today",
+    emptyWeek: "No spend recorded this week",
+    noProject: "No project",
+    otherItems: (count) => `${count} more`,
+    providerClaude: "Claude Code",
+    providerCodex: "Codex",
     relayTitle: "Relay balance",
     relayHint: "Once a key is saved, the balance shows with the usage at the top of the agent page. Keys are kept in the system credential store (Keychain), never in the settings file.",
     keyLabel: (name) => `${name} API key`,
     urlLabel: (name) => `${name} address`,
+    refreshLabel: (name) => `${name} refresh token (optional)`,
     saved: "Saved",
     notSaved: "Not set",
     savedPlaceholder: "Saved; paste a new one to replace it",
     emptyPlaceholder: "Paste the API key",
+    refreshPlaceholder: "Optional: refresh token (auto-refresh on 401)",
+    refreshSavedPlaceholder: "Refresh token saved; paste a new one to replace it",
     save: "Save",
     clear: "Clear",
   },
@@ -947,13 +1042,20 @@ export const en: SettingsAgentText = {
     onIsland: "Allow or deny agent actions on the island",
     whenInFront: "Also while the terminal is in front",
     whenInFrontHint: "Off, a request from a session whose terminal or editor window is in front is approved in that terminal.",
-    hint: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (Ctrl+Alt+Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
-    hintMac: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (⌃⌥Y / N / T). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
+    hint: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (Ctrl+Alt+Y / N / E). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
+    hintMac: "When Claude Code or Codex wants to run a command or change a file, a card on the island lets you allow, deny or hand it back to the terminal (⌃⌥Y / N / E). The terminal shows no prompt while the card is up; after 2 minutes, or while game mode keeps the island quiet, it goes back to the terminal. Give the agent hooks in Hooks and agents first, and trust the new hook in Codex's /hooks. Actions auto mode approves by itself don't show up. Cursor prompts on both the island and in the editor: run or skip in Cursor; Open Cursor on the island jumps there. In TRAE / TRAE CN, set tools to Auto Run so allowing on the island runs them without a second prompt in TRAE (handing back still asks in TRAE).",
   },
   askCallers: {
     title: "Agents that may ask you",
     hint: "Agents ask you questions on the island through MCP's ask_user. These are the agents and folders you chose Always allow for; after you revoke one, its next question asks for your permission first.",
     anyFolder: "Any folder",
+    revoke: "Revoke",
+  },
+  approvalGrants: {
+    title: "Plugins allowed to decide approvals",
+    hint: "These plugins can decide agent approval requests through approvals/v1. Revoking takes effect immediately and stops the plugin from allowing or denying commands.",
+    denyOnly: "Deny only",
+    allowAndDeny: "Allow and deny",
     revoke: "Revoke",
   },
   filters: {
@@ -1003,6 +1105,25 @@ export const en: SettingsAgentText = {
     noFiles: "None of these AI agents was found on this computer.",
     outdated: "The instruction is an older version, still in the old rules file rules/fuyu-reply-marker.md, or missing for one of the agents; switch off and on again, or click Reinstall all in Hooks and agents, to update it.",
     preview: "See what will be written",
+  },
+  configDirs: {
+    title: "Custom config folders",
+    hint: "Override the config folder for each AI agent. Overrides take priority over environment variables and default locations, applying across session scanning, hook setup, reply markers, and usage tracking. Leave blank to restore automatic detection; changes take effect immediately.",
+    overrideCount: (count) => `${count} custom ${count === 1 ? "folder" : "folders"}`,
+    allDefault: "All agents use default or environment paths",
+    resetAll: "Reset all",
+    showMore: (count) => `Show ${count} more`,
+    showLess: "Hide undetected agents",
+    sourceOverride: "Custom",
+    sourceEnv: (envVar) => `Env ${envVar}`,
+    sourceDefault: "Default",
+    missingBadge: "Folder not found",
+    placeholder: (defaultPath) => `Default: ${defaultPath}`,
+    browse: "Browse…",
+    browseTitle: (name) => `Choose config folder for ${name}`,
+    save: "Save",
+    reset: "Reset",
+    saving: "Saving…",
   },
   editorExtension: {
     title: "Editor extension",

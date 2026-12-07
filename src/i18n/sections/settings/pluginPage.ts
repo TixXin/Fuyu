@@ -133,6 +133,17 @@ export type SettingsPluginPageText = {
     runtimeDiskFailed: string;
     runtimeDiskFailedBody: string;
     runtimeOtherFailedBody: string;
+    runtimeOffline: {
+      importButton: string;
+      importing: string;
+      pickerTitle: string;
+      intro: string;
+      fileLabel: string;
+      urlsLabel: string;
+      sha256Label: string;
+      copy: string;
+      copied: string;
+    };
     retry: string;
     safe: string;
     safeFailures: (count: number) => string;
@@ -487,6 +498,17 @@ export const zhCN: SettingsPluginPageText = {
     runtimeDiskFailed: "插件运行环境没能存进数据文件夹",
     runtimeDiskFailedBody: "常见原因是杀毒软件正在扫描刚下载的文件，或拦下了写入。稍等一会儿点「重试」；一直不行就把浮屿的数据文件夹（默认是用户目录下的 .fuyu）加进安全软件的信任列表。不需要用管理员身份运行浮屿。",
     runtimeOtherFailedBody: "也可以自己安装 Node.js 22.15 或更新的版本，装好后点「重试」。",
+    runtimeOffline: {
+      importButton: "从文件导入…",
+      importing: "正在校验并导入…",
+      pickerTitle: "选择官方 Node.js 压缩包",
+      intro: "没联网？在有网的电脑上下载下面这个官方压缩包，拷过来后点「从文件导入…」：",
+      fileLabel: "文件名",
+      urlsLabel: "下载地址",
+      sha256Label: "SHA-256",
+      copy: "复制",
+      copied: "已复制",
+    },
     retry: "重试",
     safe: "安全模式：你装的插件这次没有启动",
     safeFailures: (count) => `插件连续 ${count} 次没能正常跑满 1 分钟，浮屿这次先不启动你装的插件。安全模式下正常运行 1 分钟后，下次启动就恢复。`,
@@ -841,6 +863,17 @@ export const en: SettingsPluginPageText = {
     runtimeDiskFailed: "Couldn't save the plugin runtime to the data folder",
     runtimeDiskFailedBody: "Usually an antivirus is still scanning the downloaded file or blocked the write. Wait a moment and retry; if it keeps failing, add Fuyu's data folder (.fuyu in your user folder by default) to your security software's trusted list. There's no need to run Fuyu as administrator.",
     runtimeOtherFailedBody: "You can also install Node.js 22.15 or newer yourself, then retry.",
+    runtimeOffline: {
+      importButton: "Import from file…",
+      importing: "Verifying and importing…",
+      pickerTitle: "Select official Node.js archive",
+      intro: "Offline? Download this official archive on a computer with internet, copy it over, and click “Import from file…”:",
+      fileLabel: "File name",
+      urlsLabel: "Download URLs",
+      sha256Label: "SHA-256",
+      copy: "Copy",
+      copied: "Copied",
+    },
     retry: "Retry",
     safe: "Safe mode: your plugins didn't start this time",
     safeFailures: (count) => `Plugins failed to run for a full minute ${count} times in a row, so Fuyu didn't start your plugins this time. After a minute of normal running in safe mode, the next launch is back to normal.`,

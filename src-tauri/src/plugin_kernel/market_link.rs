@@ -116,8 +116,10 @@ pub(super) fn reveal_settings(app: &AppHandle, section: &str, event: &str) {
     let _ = crate::island::show_island(app);
     let focus_script = format!(r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({{ section: "{section}", requestedAt: Date.now() }}))"#);
     if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
+        crate::webview_memory::wake_window(&settings);
         let _ = settings.eval(&focus_script);
     } else if let Ok(window) = crate::island::main_window(app) {
+        crate::webview_memory::wake_window(&window);
         if let Err(error) = window.eval(&focus_script) {
             eprintln!("failed to ask settings for the {section} page: {error}");
         }

@@ -6,4 +6,6 @@ const state = () => host.status().find((plugin) => plugin.id === "@ann/lazy")?.s
 const before = state();
 const answer = await host.serviceHub.invoke("ann.lazy/v1", "ping", null, { plugin: "someone" });
 process.stdout.write(`${JSON.stringify({ before, answer, after: state() })}\n`);
-setInterval(() => {}, 1000);
+process.stdin.resume();
+process.stdin.once("end", () => process.exit(0));
+setTimeout(() => process.exit(0), 60_000).unref();

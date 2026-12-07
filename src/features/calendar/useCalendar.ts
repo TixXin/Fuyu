@@ -1,9 +1,10 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { calendarV1, type CalendarEvents } from "@fuyu/plugin-services";
 import { isNativeError, type NativeError } from "../../i18n/nativeError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { windowServices } from "../plugin-kernel/services";
-import type { CalendarEvent, CalendarSnapshot } from "./api";
+import { getCalendarEvents, type CalendarEvent, type CalendarSnapshot } from "./api";
 import { DEFAULT_CALENDAR_PREFS, prepareCalendarEvents, type CalendarPrefs } from "./calendarPrefs";
 import { subscribeCalendarSources } from "./plugin/services";
 import { CALENDAR_REFRESH_KEY, CALENDAR_REFRESH_SPEC } from "./storage";
@@ -76,9 +77,14 @@ export function useCalendar(
 
   const load = useCallback(async (refresh: boolean) => {
     try {
-      const next = await namedProblems(toSnapshot(await calendar.events({ refresh })));
+      const base = await namedProblems(toSnapshot(await calendar.events({ refresh })));
+      let health = base.health;
+      if (isTauri() && base.sourceCount > 0) {
+        const nativeSnapshot = await getCalendarEvents(false).catch(() => null);
+        if (nativeSnapshot?.health) health = nativeSnapshot.health;
+      }
       refreshScheduler.markRan(CALENDAR_REFRESH_SPEC.id);
-      setSnapshot(next);
+      setSnapshot(health ? { ...base, health } : base);
       setFailure(null);
       setNow(Date.now());
     } catch (error) {

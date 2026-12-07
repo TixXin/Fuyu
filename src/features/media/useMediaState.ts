@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useErrorText } from "../../i18n";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { getMediaState, sendMediaCommand, type AudioLevel, type MediaCommand, type MediaPlaybackStatus, type MediaSessionChange, type MediaState } from "./api";
 import { audioPeakStore } from "./audioPeakStore";
@@ -12,6 +13,7 @@ import { useMusicSourcePriority } from "./useMusicSourcePriority";
 const FALLBACK_POLL_MS = 30_000;
 
 export function useMediaState(enabled = true) {
+  const errorText = useErrorText();
   const [mediaState, setMediaState] =
     useState<MediaState>(DEFAULT_MEDIA_STATE);
   const [isMediaTrackChanging, setIsMediaTrackChanging] = useState(false);
@@ -193,7 +195,7 @@ export function useMediaState(enabled = true) {
         });
       } catch (error) {
         console.error(`Failed to run media command: ${command}`, error);
-        setMediaCommandError(String(error));
+        setMediaCommandError(errorText(error));
         mediaPlaybackIntent.current = null;
         await refreshMediaState();
       } finally {
@@ -201,7 +203,7 @@ export function useMediaState(enabled = true) {
         setIsMediaTrackChanging(false);
       }
     },
-    [mediaState.playbackStatus, refreshMediaState],
+    [errorText, mediaState.playbackStatus, refreshMediaState],
   );
 
   const applyAudioLevel = useCallback((audioLevel: AudioLevel) => {

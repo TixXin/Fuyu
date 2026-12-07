@@ -1,6 +1,7 @@
 import type { AiMessage } from "@fuyu/plugin-services";
 
 export const MAX_QUESTION = 4000;
+export const MAX_QUEUED = 5;
 export const MAX_SENT_TURNS = 38;
 export const MAX_SENT_CHARACTERS = 16_000;
 const MAX_TODO_TITLE = 120;
@@ -19,8 +20,39 @@ export type AskTurn = {
   failure: AskFailure | null;
 };
 
+export type QueuedQuestion = {
+  id: number;
+  text: string;
+};
+
 export function questionOf(text: string): string {
   return text.trim().slice(0, MAX_QUESTION);
+}
+
+export function enqueueQuestion(queue: readonly QueuedQuestion[], text: string, id: number): { queue: QueuedQuestion[]; added: boolean } {
+  const question = questionOf(text);
+  if (!question || queue.length >= MAX_QUEUED) return { queue: [...queue], added: false };
+  return { queue: [...queue, { id, text: question }], added: true };
+}
+
+export function updateQueuedQuestion(queue: readonly QueuedQuestion[], id: number, text: string): QueuedQuestion[] {
+  const question = questionOf(text);
+  if (!question) return queue.filter((item) => item.id !== id);
+  return queue.map((item) => (item.id === id ? { ...item, text: question } : item));
+}
+
+export function removeQueuedQuestion(queue: readonly QueuedQuestion[], id: number): QueuedQuestion[] {
+  return queue.filter((item) => item.id !== id);
+}
+
+export function shiftQueuedQuestion(queue: readonly QueuedQuestion[]): { next: QueuedQuestion | null; rest: QueuedQuestion[] } {
+  if (queue.length === 0) return { next: null, rest: [] };
+  return { next: queue[0], rest: queue.slice(1) };
+}
+
+export function truncateForEdit(turns: readonly AskTurn[], turnId: number): AskTurn[] {
+  const index = turns.findIndex((turn) => turn.id === turnId);
+  return index >= 0 ? turns.slice(0, index) : [...turns];
 }
 
 export function messagesFor(turns: readonly AskTurn[], question: string): { messages: AiMessage[]; trimmed: boolean } {

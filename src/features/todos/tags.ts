@@ -1,5 +1,5 @@
 import type { HoverCardLine } from "../../components/IslandHoverCard";
-import { normalizeTodoTime, parseLeadingTodoTime, withLeadingTodoTime } from "./leadingTime.ts";
+import { normalizeTodoTime, resolveTodoTime, withLeadingTodoTime } from "./leadingTime.ts";
 import { readRecurrence } from "./recurrence.ts";
 import { isDateString } from "./schedule.ts";
 import type { TodoColor, TodoPriority, TodoRecurrence, TodoRecurrenceKind } from "./types.ts";
@@ -53,11 +53,19 @@ export function readTags(value: { priority?: unknown; color?: unknown; recurrenc
   };
 }
 
-export function withTags<T extends TodoTags & { title: string }>(todo: T, tags: TodoTags): T {
+export function withTags<T extends TodoTags & { title: string; timeOfDay?: string }>(todo: T, tags: TodoTags): T {
   const { time, ...rest } = tags;
   const next = { ...todo, ...rest };
   delete next.time;
-  if ("time" in tags) next.title = withLeadingTodoTime(todo.title, time);
+  if ("time" in tags) {
+    next.title = withLeadingTodoTime(todo.title, time);
+    if (time === undefined) {
+      delete next.timeOfDay;
+    } else if ("timeOfDay" in todo) {
+      const normalized = normalizeTodoTime(time);
+      if (normalized) next.timeOfDay = normalized;
+    }
+  }
   if (!readPriority(next.priority)) delete next.priority;
   if (!readColor(next.color)) delete next.color;
   const recurrence = readRecurrence(next.recurrence);
@@ -127,7 +135,7 @@ export function formatRecurrenceHoverLine(recurrence: TodoRecurrence, text: Todo
 }
 
 export function todoTagHoverLines(
-  todo: { title: string; priority?: unknown; color?: unknown; recurrence?: unknown; deadline?: unknown; time?: unknown },
+  todo: { title: string; timeOfDay?: unknown; priority?: unknown; color?: unknown; recurrence?: unknown; deadline?: unknown; time?: unknown },
   text: TodoTagHoverText,
 ): HoverCardLine[] {
   const priority = readPriority(todo.priority);
@@ -140,7 +148,11 @@ export function todoTagHoverLines(
   if (recurrence) {
     lines.push({ text: formatRecurrenceHoverLine(recurrence, text) });
   }
-  const timeKey = parseLeadingTodoTime(todo.title)?.timeKey ?? (typeof todo.time === "string" ? normalizeTodoTime(todo.time) : null);
+  const resolved = resolveTodoTime({
+    title: todo.title,
+    timeOfDay: typeof todo.timeOfDay === "string" ? todo.timeOfDay : undefined,
+  });
+  const timeKey = resolved?.timeKey ?? (typeof todo.time === "string" ? normalizeTodoTime(todo.time) : null);
   if (timeKey) lines.push({ text: text.hoverTime(timeKey) });
   const deadline = readDeadline(todo.deadline);
   if (deadline) lines.push({ text: text.hoverDeadline(deadline) });

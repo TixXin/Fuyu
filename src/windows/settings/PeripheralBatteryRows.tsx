@@ -1,5 +1,6 @@
 import { BatteryMedium } from "lucide-react";
 import { SettingsIconTitle } from "../../components/settings/SettingsIconTitle";
+import { SettingsSliderRow } from "../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { PERIPHERAL_BATTERY_ITEM } from "../../features/peripheral-battery/plugin/islandState";
 import { PERIPHERAL_BATTERY_WIDGET } from "../../features/peripheral-battery/plugin/widgets";
@@ -7,6 +8,13 @@ import { skipMissingBattery, useHasBattery } from "../../features/system-widgets
 import { useTranslation } from "../../i18n";
 import { arrangeCollapsedItems, isCollapsedItemHidden, setCollapsedItemHidden } from "../../lib/settings/collapsedItems";
 import { addPanelItem, fuyuPanel, fuyuPanels, removePanelItem } from "../../lib/settings/customPanels";
+import {
+  DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD,
+  MAX_PERIPHERAL_LOW_BATTERY_THRESHOLD,
+  MIN_PERIPHERAL_LOW_BATTERY_THRESHOLD,
+  PERIPHERAL_LOW_BATTERY_THRESHOLD_STEP,
+} from "../../lib/settings/peripheralBatterySettings";
+import type { IslandSettings } from "../../lib/settings/types";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
 import { useCustomPanels } from "../../lib/settings/useCustomPanels";
 import { isMacOS } from "../../lib/platform";
@@ -14,8 +22,15 @@ import { useWidgetLibrary } from "./island-layout/useWidgetLibrary";
 
 const WIDGET = PERIPHERAL_BATTERY_WIDGET.id;
 
-export function PeripheralBatteryRows() {
-  const text = useTranslation().settings.deviceAlerts;
+export function PeripheralBatteryRows({
+  settings,
+  onSettingsChange,
+}: {
+  settings: IslandSettings;
+  onSettingsChange?: (settings: IslandSettings) => void;
+}) {
+  const t = useTranslation().settings;
+  const text = t.deviceAlerts;
   const { panels, save: savePanels } = useCustomPanels();
   const { placements, save: savePlacements } = useCollapsedPlacements();
   const library = useWidgetLibrary();
@@ -39,6 +54,29 @@ export function PeripheralBatteryRows() {
         onChange={setPanel}
       />
       <SettingsToggleRow title={text.peripheralsBar} description={text.peripheralsBarHint} checked={onBar} indent onChange={setBar} />
+      <SettingsToggleRow
+        title={text.lowBatteryAlert}
+        description={text.lowBatteryAlertHint}
+        checked={settings.peripheralLowBatteryAlert}
+        indent
+        since="next"
+        onChange={(peripheralLowBatteryAlert) => onSettingsChange?.({ ...settings, peripheralLowBatteryAlert })}
+      />
+      {settings.peripheralLowBatteryAlert && (
+        <SettingsSliderRow
+          title={text.lowBatteryThreshold}
+          description={text.lowBatteryThresholdHint}
+          value={settings.peripheralLowBatteryThreshold}
+          min={MIN_PERIPHERAL_LOW_BATTERY_THRESHOLD}
+          max={MAX_PERIPHERAL_LOW_BATTERY_THRESHOLD}
+          step={PERIPHERAL_LOW_BATTERY_THRESHOLD_STEP}
+          defaultValue={DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD}
+          resetLabel={t.layout.resetToDefault}
+          format={(value) => `${value}%`}
+          indent
+          onChange={(peripheralLowBatteryThreshold) => onSettingsChange?.({ ...settings, peripheralLowBatteryThreshold })}
+        />
+      )}
     </>
   );
 }

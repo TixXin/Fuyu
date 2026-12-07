@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,13 +23,11 @@ before(async () => {
 });
 
 after(async () => {
-  for (const child of children) {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill();
-      await once(child, "exit");
-    }
+  for (const { child } of children) {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
   }
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await Promise.all(children.map(({ closed }) => closed));
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
 function readyFrom(builtins) {
@@ -39,7 +36,8 @@ function readyFrom(builtins) {
   mkdirSync(data, { recursive: true });
   writeFileSync(join(data, "plugins.yml"), "[]\n");
   const child = spawn(process.execPath, [...NO_TYPE_STRIPPING, MAIN, "--dir", data, "--builtins", builtins], { stdio: ["pipe", "pipe", "pipe"] });
-  children.push(child);
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  children.push({ child, closed });
   let stderr = "";
   const logs = [];
   child.stderr.on("data", (chunk) => (stderr += chunk));

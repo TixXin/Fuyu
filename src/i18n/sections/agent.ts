@@ -226,6 +226,12 @@ export type AgentText = {
     files: (name: string, count: number) => string;
     diffStat: (added: number, removed: number) => string;
     diffMore: (count: number) => string;
+    pluginReceipt: {
+      allowed: (name: string) => string;
+      denied: (name: string) => string;
+      revoke: string;
+      dismiss: string;
+    };
     plan: {
       headline: string;
       label: string;
@@ -502,6 +508,12 @@ export const zhCN: AgentText = {
     files: (name, count) => `${name} 等 ${count} 个文件`,
     diffStat: (added, removed) => `新增 ${added} 行，删除 ${removed} 行`,
     diffMore: (count) => `还有 ${count} 行，复制可拿到全部`,
+    pluginReceipt: {
+      allowed: (name) => `由插件「${name}」已允许`,
+      denied: (name) => `由插件「${name}」已拒绝`,
+      revoke: "撤销授权",
+      dismiss: "知道了",
+    },
     plan: {
       headline: "计划等你审阅",
       label: "审阅计划",
@@ -782,6 +794,12 @@ export const en: AgentText = {
     files: (name, count) => `${name} and ${count - 1} more`,
     diffStat: (added, removed) => `${added} added, ${removed} removed`,
     diffMore: (count) => `${count} more lines — copy to get them all`,
+    pluginReceipt: {
+      allowed: (name) => `Allowed by plugin "${name}"`,
+      denied: (name) => `Denied by plugin "${name}"`,
+      revoke: "Revoke access",
+      dismiss: "Dismiss",
+    },
     plan: {
       headline: "Plan ready for review",
       label: "Review the plan",

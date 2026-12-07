@@ -1,4 +1,5 @@
 import type { CalendarProblem, CalendarSnapshot } from "./api";
+import type { IntegrationHealth, IntegrationHealthStatus } from "../../lib/integration-health/health";
 
 export const SYNCING_CODE = "calendar.syncing";
 
@@ -26,6 +27,47 @@ export function sourceSync(snapshot: Pick<CalendarSnapshot, "problems" | "synced
   const problem = snapshot.problems.find((item) => item.sourceId === sourceId);
   if (problem) return isSyncing(problem) ? { state: "syncing", syncedAt } : { state: "failed", problem, syncedAt };
   return syncedAt === null ? { state: "waiting" } : { state: "synced", syncedAt };
+}
+
+function fallbackCalendarStatus(code: string | null): IntegrationHealthStatus {
+  if (!code) return "networkFailed";
+  if (code === "calendar.rateLimited") return "rateLimited";
+  if (code === "calendar.login" || code === "calendar.linkExpired" || code === "calendar.secretMissing") return "authFailed";
+  if (
+    code === "calendar.address" ||
+    code === "calendar.https" ||
+    code === "calendar.link" ||
+    code === "calendar.linkScheme" ||
+    code === "calendar.notCalendar" ||
+    code === "calendar.notIcs" ||
+    code === "calendar.noCalendars"
+  ) {
+    return "configError";
+  }
+  return "networkFailed";
+}
+
+export function sourceHealth(
+  snapshot: Pick<CalendarSnapshot, "problems" | "synced" | "health"> | null,
+  sourceId: string,
+): IntegrationHealth | null {
+  if (!snapshot) return null;
+  const reported = snapshot.health?.[sourceId];
+  if (reported) return reported;
+  const sync = sourceSync(snapshot, sourceId);
+  if (sync.state === "synced") {
+    return { status: "ok", lastSuccessAt: sync.syncedAt, consecutiveFailures: 0 };
+  }
+  if (sync.state === "failed") {
+    const code = typeof sync.problem.message === "object" ? sync.problem.message.code : null;
+    return {
+      status: fallbackCalendarStatus(code),
+      lastSuccessAt: sync.syncedAt,
+      consecutiveFailures: 1,
+      errorCode: code,
+    };
+  }
+  return null;
 }
 
 export function refreshMinutes(snapshot: Pick<CalendarSnapshot, "refreshEveryMs"> | null): number {

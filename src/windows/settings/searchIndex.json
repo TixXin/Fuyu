@@ -1040,6 +1040,20 @@
       }
     },
     {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件",
+        "description": "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop",
+        "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
+      },
+      "since": "next"
+    },
+    {
       "page": "islandLayout",
       "zh-CN": {
         "group": "",
@@ -1895,6 +1909,34 @@
         "title": "Tuck away during games",
         "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
       }
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      },
+      "since": "next"
     },
     {
       "page": "behavior",
@@ -3288,6 +3330,20 @@
       "page": "musicLyrics",
       "zh-CN": {
         "group": "歌词",
+        "title": "按播放源补偿人声提前量",
+        "description": "浏览器播放源默认提前 0.38 秒、原生播放器默认提前 0.28 秒，抵消系统上报播放进度的滞后。也可以在音乐页右上角切到「此源」按播放器记住自己的微调。"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player",
+        "description": "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player."
+      },
+      "since": "next"
+    },
+    {
+      "page": "musicLyrics",
+      "zh-CN": {
+        "group": "歌词",
         "title": "歌词提前或推后",
         "description": "歌词比歌声快就往右调，慢就往左调。"
       },
@@ -4429,13 +4485,26 @@
       "page": "behaviorAlerts",
       "zh-CN": {
         "group": "在小岛上提示",
+        "title": "隐藏 Windows 原生音量与亮度弹窗",
+        "description": "按键盘音量或亮度键时隐藏系统自带弹层，避免与小岛同时出现双弹窗；关闭开关、退出浮屿或异常重启后自动恢复系统原生弹层。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Hide Windows native volume and brightness OSD",
+        "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
         "title": "耳机与充电",
-        "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；蓝牙设备电量降到 20% 和 10% 时各提醒一次；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
+        "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
       },
       "en": {
         "group": "Shown on the island",
         "title": "Headphones and charging",
-        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too. A Bluetooth device warns once at 20% and again at 10%, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
+        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
       }
     },
     {
@@ -4463,6 +4532,33 @@
         "group": "Shown on the island",
         "title": "Device batteries on the collapsed bar",
         "description": "Shows the device with the lowest battery on the collapsed bar"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "低电量提醒",
+        "description": "外设电量降到提醒阈值及以下且未充电时，在收起的小岛上提醒一次；充电或电量回升 10% 以上后重新武装"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert",
+        "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "提醒阈值",
+        "description": "外设电量降到此值及以下时提醒（回升到阈值 + 10% 以上后重新武装），修改后立即生效"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Alert threshold",
+        "description": "Alerts when a peripheral reaches or drops below this level (rearms after rising 10% above it); takes effect immediately"
       }
     },
     {
@@ -4686,6 +4782,18 @@
         "group": "More chat apps",
         "title": "WeCom"
       }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      },
+      "since": "next"
     },
     {
       "page": "messagesIm",
@@ -5034,6 +5142,32 @@
       }
     },
     {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "权限审批时自动展开岛",
+        "description": "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起条亮灯提示"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on permission approvals",
+        "description": "Automatically expand the island when an agent asks to run a command or edit files; when off, only the collapsed bar indicator lights up"
+      }
+    },
+    {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "Agent 提问时自动展开岛",
+        "description": "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起条亮灯与徽标提示，不打断当前输入"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on agent questions",
+        "description": "Automatically expand when an agent asks a question or waits for your reply; when off, only the collapsed bar badge and glow alert you without interrupting typing"
+      }
+    },
+    {
       "page": "agentAppearance",
       "zh-CN": {
         "group": "小岛显示",
@@ -5302,6 +5436,30 @@
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
       },
       "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条",
+        "description": "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
+        "options": [
+          "关闭",
+          "仅高水位",
+          "常显"
+        ]
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar",
+        "description": "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
+        "options": [
+          "Off",
+          "High only",
+          "Always"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "agentRings",

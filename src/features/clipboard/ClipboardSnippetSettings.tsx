@@ -29,7 +29,9 @@ export function ClipboardSnippetSettings() {
     refresh();
     let cancelled = false;
     let stop: (() => void) | null = null;
-    void listenClipboardHistoryChanged(refresh).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    void listenClipboardHistoryChanged(refresh)
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch((failure: unknown) => console.error("Failed to listen for clipboard snippet changes", failure));
     return () => {
       cancelled = true;
       stop?.();
@@ -74,7 +76,18 @@ export function ClipboardSnippetSettings() {
               <button type="button" aria-label={text.edit(snippet.title)} onClick={() => setDraft({ id: snippet.id, title: snippet.title, text: snippet.text })}>
                 <Pencil size={14} strokeWidth={1.5} absoluteStrokeWidth />
               </button>
-              <button type="button" aria-label={text.remove(snippet.title)} onClick={() => void deleteClipboardSnippet(snippet.id).then((snapshot) => setSnippets(snapshot.snippets ?? []))}>
+              <button
+                type="button"
+                aria-label={text.remove(snippet.title)}
+                onClick={() =>
+                  void deleteClipboardSnippet(snippet.id)
+                    .then((snapshot) => {
+                      setSnippets(snapshot.snippets ?? []);
+                      setError("");
+                    })
+                    .catch((failure: unknown) => setError(errorText(failure)))
+                }
+              >
                 <Trash2 size={14} strokeWidth={1.5} absoluteStrokeWidth />
               </button>
             </div>

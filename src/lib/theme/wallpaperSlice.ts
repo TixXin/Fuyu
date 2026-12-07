@@ -97,3 +97,20 @@ export function contrastFrost(backdrop: BackdropLuminance, islandBackground: str
 export function settleFrost(current: number, next: number) {
   return next > current || Math.round((current - next) * FROST_STEP) >= 2 ? next : current;
 }
+
+export function pruneWallpaperImages<T>(current: Map<string, T>, activeSources: ReadonlySet<string>): Map<string, T> {
+  if (activeSources.size === 0) return current.size === 0 ? current : new Map();
+  let stale = false;
+  for (const key of current.keys()) {
+    if (!activeSources.has(key)) {
+      stale = true;
+      break;
+    }
+  }
+  if (!stale) return current;
+  const next = new Map<string, T>();
+  for (const [key, value] of current) {
+    if (activeSources.has(key)) next.set(key, value);
+  }
+  return next;
+}

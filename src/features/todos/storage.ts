@@ -28,6 +28,15 @@ export const TODO_SAVE_DIRECTORY_STORAGE_KEY = "fuyu-save-directory";
 export const TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY =
   "fuyu-last-saved-signature";
 export const TODO_PREFS_STORAGE_KEY = "fuyu-todo-prefs";
+export const TODO_REMINDER_SEEN_STORAGE_KEY = "fuyu-todo-reminder-seen";
+
+export function loadTodoReminderSeen(): unknown {
+  return readJson(TODO_REMINDER_SEEN_STORAGE_KEY);
+}
+
+export function saveTodoReminderSeen(value: unknown) {
+  return writeJson(TODO_REMINDER_SEEN_STORAGE_KEY, value);
+}
 
 export function loadTodoPrefs(): TodoPrefs {
   return normalizeTodoPrefs(readJson(TODO_PREFS_STORAGE_KEY));

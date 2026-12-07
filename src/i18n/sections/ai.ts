@@ -24,6 +24,17 @@ export type AiAskText = {
   listening: string;
   transcribing: string;
   heardNothing: string;
+  queuePlaceholder: string;
+  queueSend: string;
+  queuedTag: string;
+  queueFull: string;
+  editQueued: string;
+  cancelQueued: string;
+  sendQueued: string;
+  editQuestion: string;
+  resend: string;
+  save: string;
+  cancel: string;
 };
 
 export type AiActionsText = {
@@ -91,6 +102,17 @@ export const zhCN: AiText = {
     listening: "正在听，说完点一下",
     transcribing: "正在识别…",
     heardNothing: "没听清，再说一次",
+    queuePlaceholder: "回答中，回车加入追问队列",
+    queueSend: "加入追问队列",
+    queuedTag: "排队中",
+    queueFull: "追问队列已满",
+    editQueued: "编辑排队追问",
+    cancelQueued: "取消排队",
+    sendQueued: "立即发送",
+    editQuestion: "编辑并重发",
+    resend: "重发",
+    save: "保存",
+    cancel: "取消",
   },
   actions: {
     title: "划词",
@@ -149,6 +171,17 @@ export const en: AiText = {
     listening: "Listening, tap when done",
     transcribing: "Recognizing…",
     heardNothing: "Didn't catch that, try again",
+    queuePlaceholder: "Replying… Enter to queue a follow-up",
+    queueSend: "Queue follow-up",
+    queuedTag: "Queued",
+    queueFull: "Follow-up queue is full",
+    editQueued: "Edit queued follow-up",
+    cancelQueued: "Remove from queue",
+    sendQueued: "Send now",
+    editQuestion: "Edit and resend",
+    resend: "Resend",
+    save: "Save",
+    cancel: "Cancel",
   },
   actions: {
     title: "Selection",

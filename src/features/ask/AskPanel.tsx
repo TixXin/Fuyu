@@ -5,6 +5,7 @@ import { AiSourceBadge } from "../../components/ai-source/AiSourceBadge";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { noteFrom, todoFrom, type AskTurn } from "./conversation.ts";
+import { AskQueueView } from "./AskQueueView";
 import { AskFailureView, AskTurnView, type AnswerActions } from "./AskTurnView";
 import { useAskConversation } from "./useAskConversation.ts";
 import { useAskVoice } from "./useAskVoice.ts";
@@ -31,7 +32,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const noteTimer = useRef(0);
-  const { turns, trimmed, readiness, busy, ask, reset } = useAskConversation(visible);
+  const { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, reset } = useAskConversation(visible);
 
   const flash = useCallback((message: string) => {
     window.clearTimeout(noteTimer.current);
@@ -41,8 +42,10 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   useEffect(() => () => window.clearTimeout(noteTimer.current), []);
 
   const send = useCallback((value: string) => {
-    if (ask(value)) setText("");
-  }, [ask]);
+    const outcome = ask(value);
+    if (outcome === "sent" || outcome === "queued") setText("");
+    else if (outcome === "full") flash(t.queueFull);
+  }, [ask, flash, t.queueFull]);
   const voice = useAskVoice(visible, send);
 
   useEffect(() => {
@@ -75,7 +78,10 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
     copy: (turn: AskTurn) => {
       navigator.clipboard.writeText(turn.answer).then(() => flash(t.copied), (error: unknown) => flash(errorText(error)));
     },
-  }), [errorText, flash, t]);
+    edit: (turnId: number, nextText: string) => {
+      editTurn(turnId, nextText);
+    },
+  }), [editTurn, errorText, flash, t]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -111,7 +117,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
           className="ask-panel__input"
           type="text"
           value={text}
-          placeholder={turns.length > 0 ? t.followUp : t.placeholder}
+          placeholder={busy ? t.queuePlaceholder : turns.length > 0 ? t.followUp : t.placeholder}
           aria-label={t.inputLabel}
           spellCheck={false}
           autoComplete="off"
@@ -137,7 +143,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
             <RotateCcw size={14} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
           </button>
         ) : (
-          <button type="button" className="ask-panel__icon ask-panel__icon--send" aria-label={t.send} title={t.send} disabled={busy || !text.trim()} onClick={() => send(text)}>
+          <button type="button" className="ask-panel__icon ask-panel__icon--send" aria-label={busy ? t.queueSend : t.send} title={busy ? t.queueSend : t.send} disabled={!text.trim()} onClick={() => send(text)}>
             <ArrowUp size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
           </button>
         )}
@@ -150,6 +156,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
           ))}
         </div>
       )}
+      <AskQueueView queue={queue} busy={busy} onUpdate={updateQueued} onRemove={removeQueued} onSendNow={sendQueued} />
       {status && <p className="ask-panel__status" role="status">{status}</p>}
       <p className="ask-panel__hint">{t.hint}</p>
     </div>

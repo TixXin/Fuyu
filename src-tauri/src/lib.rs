@@ -13,6 +13,7 @@ mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
 mod dev_lane;
+mod desktop_widgets;
 mod device_events;
 #[cfg_attr(target_os = "macos", path = "device_use/macos.rs")]
 mod device_use;
@@ -22,6 +23,7 @@ mod file_shelf;
 mod fs_write;
 mod home_dir;
 mod im_sources;
+mod integration_health;
 mod island;
 mod local_api;
 mod lyrics;
@@ -49,6 +51,7 @@ mod side_dock;
 mod shortcut_capture;
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "ssh_tunnel/unsupported.rs")]
 mod ssh_tunnel;
+mod startup_trace;
 mod sync;
 mod system;
 mod system_levels;
@@ -133,7 +136,14 @@ pub fn run() {
         rename_migration::before_start();
     }
     home_dir::init(&context.config().identifier);
-    webview_gpu::apply_startup_args(&context.config().identifier);
+    let early_home = std::env::var_os("FUYU_HOME")
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| home_dir::app_data_dir(&context.config().identifier));
+    startup_trace::boot(early_home.as_deref());
+    startup_trace::measure("rust.boot", "webview_gpu.apply_startup_args", || {
+        webview_gpu::apply_startup_args(&context.config().identifier);
+    });
     if let Some(dir) = home_dir::app_data_dir(&context.config().identifier) {
         sync::device::init(dir);
     }
@@ -162,6 +172,7 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(plugin_kernel::respond(&request)));
         })
         .on_page_load(|webview, _| {
+            startup_trace::mark_window(webview.label(), "page_loaded");
             webview_recovery::attach(webview);
             webview_memory::page_loaded(webview);
             webview_visibility::attach(webview);
@@ -214,108 +225,125 @@ pub fn run() {
             let _ = (app, event);
         })
         .setup(move |app| {
+            startup_trace::attach_home(app.handle());
             #[cfg(debug_assertions)]
             emit_diagnostics::start(app.handle());
-            system::update_backup::apply_pending_restore();
-            system::power_mode::init(app.handle());
-            system::keep_awake::init(app.handle());
-            system::download_mirrors::init(app.handle());
-            system::proxy::init(app.handle());
+            startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
+                system::update_backup::apply_pending_restore();
+            });
+            startup_trace::measure("rust.setup", "system.base_init", || {
+                system::power_mode::init(app.handle());
+                system::keep_awake::init(app.handle());
+                system::download_mirrors::init(app.handle());
+                system::proxy::init(app.handle());
+            });
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             #[cfg(target_os = "macos")]
             app_identity::init(app.handle());
-            tray::build_tray(app)?;
-            plugin_kernel::builtins::init(app.handle());
-            coexist::init(app.handle());
-            if let Ok(window) = island::main_window(app.handle()) {
-                #[cfg(target_os = "macos")]
-                if let Err(error) = macos::island_panel::make_panel(&window) {
-                    eprintln!("failed to make the island a panel: {error}");
-                }
-                #[cfg(target_os = "macos")]
-                macos::island_panel::refresh_top_space(&window);
-                let stage = window.clone();
-                let sized = app.handle().run_on_main_thread(move || {
-                    if let Err(error) = island::apply_stage_geometry(&stage, island::IslandWindowState::default(), false) {
+            startup_trace::measure("rust.setup", "tray.build_tray", || tray::build_tray(app))?;
+            startup_trace::measure("rust.setup", "plugin_kernel.builtins.init", || {
+                plugin_kernel::builtins::init(app.handle());
+            });
+            startup_trace::measure("rust.setup", "coexist.init", || {
+                coexist::init(app.handle());
+            });
+            startup_trace::measure("rust.setup", "island.main_window", || {
+                if let Ok(window) = island::main_window(app.handle()) {
+                    startup_trace::mark_window(island::WINDOW_LABEL, "created");
+                    #[cfg(target_os = "macos")]
+                    if let Err(error) = macos::island_panel::make_panel(&window) {
+                        eprintln!("failed to make the island a panel: {error}");
+                    }
+                    #[cfg(target_os = "macos")]
+                    macos::island_panel::refresh_top_space(&window);
+                    let stage = window.clone();
+                    let sized = app.handle().run_on_main_thread(move || {
+                        if let Err(error) = island::apply_stage_geometry(&stage, island::IslandWindowState::default(), false) {
+                            eprintln!("failed to size and position island window: {error}");
+                        }
+                    });
+                    if let Err(error) = sized {
                         eprintln!("failed to size and position island window: {error}");
                     }
-                });
-                if let Err(error) = sized {
-                    eprintln!("failed to size and position island window: {error}");
+                    island::start_window_watch(window.clone());
+                    island::start_cursor_passthrough_loop(window);
                 }
-                island::start_window_watch(window.clone());
-                island::start_cursor_passthrough_loop(window);
-            }
-            if let Err(error) = clipboard_history::init(app.handle()) {
-                eprintln!("failed to initialize clipboard history: {error}");
-            }
-            translation::init(app.handle());
-            screenshot::init(app.handle());
-            voice_input::init(app.handle());
-            timer::init(app.handle());
-            calendar::init(app.handle());
-            claude_usage::init();
-            if let Err(error) = file_shelf::init(app.handle()) {
-                eprintln!("failed to initialize the file shelf: {error}");
-            }
-            if let Err(error) = sync::init(app.handle()) {
-                eprintln!("failed to initialize sync: {error}");
-            }
-            if let Err(error) = todos::init(app.handle()) {
-                eprintln!("failed to initialize the todo store: {error}");
-            }
-            if let Err(error) = agent_approval::init(app.handle()) {
-                eprintln!("failed to start the agent approval endpoint: {error}");
-            }
-            if migrate {
-                rename_migration::after_start(app.handle().clone());
-            }
-            home_dir::after_start(app.handle().clone());
-            if let Err(error) = local_api::init(app.handle()) {
-                eprintln!("failed to initialize the local API: {error}");
-            }
-            if let Err(error) = ssh_tunnel::init(app.handle()) {
-                eprintln!("failed to initialize the SSH proxy tunnel: {error}");
-            }
-            if let Err(error) = cc_connect::init(app.handle()) {
-                eprintln!("failed to initialize cc-connect: {error}");
-            }
-            if let Err(error) = plugin_kernel::init(app.handle()) {
-                eprintln!("failed to start the plugin platform v3 host: {error}");
+            });
+            startup_trace::measure("rust.setup", "todos.init", || {
+                if let Err(error) = todos::init(app.handle()) {
+                    eprintln!("failed to initialize the todo store: {error}");
+                }
+            });
+            startup_trace::measure("rust.setup", "core_features.init", || {
+                if let Err(error) = clipboard_history::init(app.handle()) {
+                    eprintln!("failed to initialize clipboard history: {error}");
+                }
+                translation::init(app.handle());
+                screenshot::init(app.handle());
+                voice_input::init(app.handle());
+                timer::init(app.handle());
+                calendar::init(app.handle());
+                claude_usage::init();
+                if let Err(error) = file_shelf::init(app.handle()) {
+                    eprintln!("failed to initialize the file shelf: {error}");
+                }
+            });
+            let startup_package = plugin_kernel::package_open::find_in_args(std::env::args_os().skip(1), None);
+            let startup_action = if startup_package.is_none() {
+                plugin_kernel::action_link::find_in_args(std::env::args_os().skip(1), None)
+            } else {
+                None
+            };
+            let startup_market = if startup_package.is_none() && startup_action.is_none() {
+                plugin_kernel::market_link::find_in_args(std::env::args().skip(1))
+            } else {
+                None
+            };
+            let has_startup_link = startup_package.is_some() || startup_action.is_some() || startup_market.is_some();
+            let defer = startup_trace::should_defer_startup();
+            let immediate_plugin_host = startup_trace::should_start_plugin_host_immediately(has_startup_link, defer);
+            if immediate_plugin_host {
+                startup_trace::measure("rust.setup", "plugin_kernel.init", || {
+                    if let Err(error) = plugin_kernel::init(app.handle()) {
+                        eprintln!("failed to start the plugin platform v3 host: {error}");
+                    }
+                });
             }
             plugin_kernel::package_open::mark_started();
             plugin_kernel::market_link::init();
             plugin_kernel::action_link::init();
-            if let Some(package) = plugin_kernel::package_open::find_in_args(std::env::args_os().skip(1), None) {
+            if let Some(package) = startup_package {
                 plugin_kernel::package_open::open(app.handle(), package, true);
-            } else if let Some(request) = plugin_kernel::action_link::find_in_args(std::env::args_os().skip(1), None) {
+            } else if let Some(request) = startup_action {
                 plugin_kernel::action_link::open(app.handle(), request, true);
-            } else if let Some(plugin) = plugin_kernel::market_link::find_in_args(std::env::args().skip(1)) {
+            } else if let Some(plugin) = startup_market {
                 plugin_kernel::market_link::open(app.handle(), plugin, true);
             }
-            mail::init();
-            if let Err(error) = qq_notifications::init(app.handle()) {
-                eprintln!("failed to initialize QQ notifications: {error}");
+            if defer {
+                let deferred_app = app.handle().clone();
+                let start_plugin_host = !immediate_plugin_host;
+                let spawned = std::thread::Builder::new()
+                    .name("fuyu-deferred-startup".into())
+                    .spawn(move || {
+                        let signaled = startup_trace::wait_for_first_frame_or_timeout();
+                        startup_trace::mark(
+                            "rust.deferred_start",
+                            Some(if signaled { "first_frame".into() } else { "timeout".into() }),
+                        );
+                        run_deferred_startup(&deferred_app, migrate, start_plugin_host);
+                        startup_trace::mark("rust.deferred_done", None);
+                        startup_trace::flush();
+                    });
+                if let Err(error) = spawned {
+                    eprintln!("failed to spawn deferred startup thread: {error}");
+                    run_deferred_startup(app.handle(), migrate, !immediate_plugin_host);
+                }
+            } else {
+                run_deferred_startup(app.handle(), migrate, !immediate_plugin_host);
             }
-            if let Err(error) = wechat_reminders::init(app.handle()) {
-                eprintln!("failed to initialize WeChat reminders: {error}");
-            }
-            if let Err(error) = im_sources::init(app.handle()) {
-                eprintln!("failed to initialize IM sources: {error}");
-            }
-            app_notices::init(app.handle());
-            if let Err(error) = notification_diagnostics::start(app.handle()) {
-                eprintln!("failed to initialize notification diagnostics: {error}");
-            }
-            system::fullscreen::start(app.handle());
-            system::startup::repair_in_background();
-            system::agent_notifications::init(app.handle());
-            media_control::init(app.handle());
-            system_levels::init(app.handle());
-            caps_lock::init(app.handle());
-            agent_status::init();
-            device_events::init(app.handle());
+            startup_trace::mark("rust.setup_done", None);
+            startup_trace::flush();
             Ok(())
         })
         .invoke_handler(collect_commands!([]
@@ -356,6 +384,7 @@ pub fn run() {
             sync;
             shortcut_capture;
             home_dir;
+            startup_trace;
             onboarding_window;
             ssh_tunnel;
             phone_push;
@@ -372,18 +401,22 @@ pub fn run() {
             system_levels;
             caps_lock;
             system_widgets;
-            wallpaper
+            wallpaper;
+            desktop_widgets
         ))
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {
                 tauri::RunEvent::Exit => {
+                    startup_trace::shutdown();
                     plugin_kernel::shutdown();
+                    system_levels::shutdown();
                     ssh_tunnel::shutdown();
                     agent_approval::shutdown();
                     clipboard_history::shutdown();
                     home_dir::before_exit();
                     wechat_reminders::shutdown();
+                    desktop_widgets::shutdown();
                     system::keep_awake::shutdown();
                 }
                 #[cfg(target_os = "macos")]
@@ -403,4 +436,65 @@ pub fn run() {
         eprintln!("error while running Fuyu: {error}");
         std::process::exit(1);
     }
+}
+
+fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host: bool) {
+    startup_trace::measure("rust.deferred", "sync.init", || {
+        if let Err(error) = sync::init(app) {
+            eprintln!("failed to initialize sync: {error}");
+        }
+    });
+    startup_trace::measure("rust.deferred", "agent_approval.init", || {
+        if let Err(error) = agent_approval::init(app) {
+            eprintln!("failed to start the agent approval endpoint: {error}");
+        }
+    });
+    if migrate {
+        rename_migration::after_start(app.clone());
+    }
+    home_dir::after_start(app.clone());
+    startup_trace::measure("rust.deferred", "local_api_and_bridges.init", || {
+        if let Err(error) = local_api::init(app) {
+            eprintln!("failed to initialize the local API: {error}");
+        }
+        if let Err(error) = ssh_tunnel::init(app) {
+            eprintln!("failed to initialize the SSH proxy tunnel: {error}");
+        }
+        if let Err(error) = cc_connect::init(app) {
+            eprintln!("failed to initialize cc-connect: {error}");
+        }
+    });
+    if start_plugin_host {
+        startup_trace::measure("rust.deferred", "plugin_kernel.init", || {
+            if let Err(error) = plugin_kernel::init(app) {
+                eprintln!("failed to start the plugin platform v3 host: {error}");
+            }
+        });
+    }
+    startup_trace::measure("rust.deferred", "notifications.init", || {
+        mail::init();
+        if let Err(error) = qq_notifications::init(app) {
+            eprintln!("failed to initialize QQ notifications: {error}");
+        }
+        if let Err(error) = wechat_reminders::init(app) {
+            eprintln!("failed to initialize WeChat reminders: {error}");
+        }
+        if let Err(error) = im_sources::init(app) {
+            eprintln!("failed to initialize IM sources: {error}");
+        }
+        app_notices::init(app);
+        if let Err(error) = notification_diagnostics::start(app) {
+            eprintln!("failed to initialize notification diagnostics: {error}");
+        }
+    });
+    startup_trace::measure("rust.deferred", "system_watchers.init", || {
+        system::fullscreen::start(app);
+        system::startup::repair_in_background();
+        system::agent_notifications::init(app);
+        media_control::init(app);
+        system_levels::init(app);
+        caps_lock::init(app);
+        agent_status::init();
+        device_events::init(app);
+    });
 }

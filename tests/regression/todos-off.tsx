@@ -61,6 +61,45 @@ try {
   check(await expand() && activePage() !== "todo" && !present(".todo-island"), "With todos on, the expanded island still opens on the Fuyu page");
   await act(async () => { document.querySelector<HTMLElement>("#root .dot-button--todo")?.click(); });
   check(await until(() => activePage() === "todo" && present(".todo-island"), 2000), "Switching to the todo page mounts it");
+  check(
+    [...document.querySelectorAll("#root .todo-island-row__title")].some((node) => node.textContent?.includes("写周报")),
+    "The initial seeded todo is visible on the todo page",
+  );
+  const composerForm = document.querySelector<HTMLFormElement>("#root .todo-island__composer");
+  const composerInput = composerForm?.querySelector<HTMLInputElement>("input:not([type='file'])") ?? null;
+  check(Boolean(composerForm && composerInput), "The todo page exposes a text input to add new tasks");
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(composerInput!, "整理测试报告");
+    composerInput!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    composerForm!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  check(
+    await until(() => [...document.querySelectorAll("#root .todo-island-row__title")].some((node) => node.textContent?.includes("整理测试报告")), 2000),
+    "Pressing Enter adds the new task to the todo list",
+  );
+  const storedTodos = JSON.parse(localStorage.getItem("fuyu-todos") ?? "[]") as { title: string; completed: boolean }[];
+  check(storedTodos.length === 2 && storedTodos.some((item) => item.title === "整理测试报告"), "Adding a task persists it to fuyu-todos");
+  const firstCheck = document.querySelector<HTMLButtonElement>('#root .todo-island-row[data-todo-id="t-1"] .todo-island-row__check');
+  check(Boolean(firstCheck), "Each todo row exposes a completion toggle button");
+  await act(async () => { firstCheck!.click(); });
+  check(
+    await until(() => {
+      const saved = JSON.parse(localStorage.getItem("fuyu-todos") ?? "[]") as { id: string; completed: boolean }[];
+      return saved.find((item) => item.id === "t-1")?.completed === true;
+    }, 2000),
+    "Clicking the completion button marks the task completed and persists it",
+  );
+  const todoTabs = [...document.querySelectorAll<HTMLButtonElement>("#root .todo-island__tab")];
+  check(todoTabs.length >= 2, "The todo page exposes mode tabs");
+  await act(async () => { todoTabs[1].click(); });
+  await settle(40);
+  check(!present(".todo-island--today"), "Clicking a secondary todo tab switches away from the today view");
+  await act(async () => { todoTabs[0].click(); });
+  await settle(40);
+  check(present(".todo-island--today"), "Clicking back returns to the today view");
   await act(async () => { document.querySelector<HTMLElement>(".island__collapse-target")?.click(); });
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     check(present(".todo-island"), "During the close transition, the expanded page stays mounted until the shell finishes closing");

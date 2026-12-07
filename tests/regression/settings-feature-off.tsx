@@ -152,6 +152,23 @@ try {
   await click(".settings-status-card input[role='switch']");
   await wait(40);
   check(pluginOn("local-api") === true && !document.querySelector(".settings-disabled-area--disabled") && Boolean(document.querySelector(".settings-status-card--ok input[role='switch']")), "Turning local-api back on re-enables all options below");
+  await openPage("agents");
+  const tabButtons = [...document.querySelectorAll<HTMLButtonElement>(".settings-tabs__tab[role='tab']")];
+  check(tabButtons.length >= 2 && tabButtons[0].getAttribute("aria-selected") === "true", "Settings tabs expose role=tab and aria-selected");
+  await act(async () => {
+    tabButtons[0].focus();
+    tabButtons[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+  });
+  await wait(40);
+  const lastTab = document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tabButtons[tabButtons.length - 1].dataset.tab}']`);
+  check(lastTab?.getAttribute("aria-selected") === "true" && document.activeElement === lastTab, "End key moves focus and selection to the last settings tab");
+  await act(async () => {
+    lastTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  });
+  await wait(40);
+  const firstTab = document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tabButtons[0].dataset.tab}']`);
+  check(firstTab?.getAttribute("aria-selected") === "true" && document.activeElement === firstTab, "Home key returns focus and selection to the first settings tab");
+
   await openPage("overview");
   await click(overviewSwitch("translation"));
   check(pluginOn("translation") === false && !listed().includes("translation") && listed().includes("aiServices"), "Turning translation off leaves AI services in the sidebar");

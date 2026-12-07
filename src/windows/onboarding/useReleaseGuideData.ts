@@ -54,6 +54,10 @@ export function useReleaseGuideData(locale: "zh-CN" | "en", fromVersion: string 
           })),
         );
         if (!cancelled) setLoaded({ data: { version, floor: span.floor, releases }, loading: false });
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load release guide data", error);
+        if (!cancelled) setLoaded((current) => ({ ...current, loading: false }));
       });
     return () => {
       cancelled = true;

@@ -84,7 +84,24 @@ export class PowerShellHelper {
     this.child = null;
     this.buffer = "";
     this.rejectAll(new Error("helper stopped"));
-    child?.kill();
+    if (!child) return;
+    const stdin = child.stdin as unknown as { end?: () => void; destroy?: () => void } | null;
+    const stdout = child.stdout as unknown as { destroy?: () => void } | null;
+    const stderr = child.stderr as unknown as { destroy?: () => void } | null;
+    try {
+      stdin?.end?.();
+      stdin?.destroy?.();
+      stdout?.destroy?.();
+      stderr?.destroy?.();
+      child.unref?.();
+    } catch {
+      undefined;
+    }
+    try {
+      child.kill();
+    } catch {
+      return;
+    }
   }
 
   dispose(): void {

@@ -9,6 +9,7 @@ use super::screen;
 use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, IslandWindowState, MonitorFollow};
 
 pub(crate) const TOP_ATTACHMENT_CHANGED_EVENT: &str = "island-top-attachment-changed";
+pub(crate) const TOP_TUCK_CLIPPED_CHANGED_EVENT: &str = "island-top-tuck-clipped-changed";
 const POSITION_CLEARED_EVENT: &str = "island-position-cleared";
 const SNAP_DISTANCE: f64 = 16.0;
 const HOME_DISTANCE: f64 = 40.0;
@@ -84,6 +85,48 @@ fn monitor_for_drop(window: &WebviewWindow, position: IslandPosition) -> Option<
 
 pub(crate) fn is_attached() -> bool {
     edge::attached() == Some(Edge::Top)
+}
+
+pub(crate) fn is_tuck_clipped() -> bool {
+    read_window_state().top_tuck_clipped
+}
+
+pub(super) fn is_outer_monitor(window: &WebviewWindow, monitor: &Monitor) -> bool {
+    let monitors: Vec<Rect> = window
+        .available_monitors()
+        .map(|list| list.iter().map(full_rect).collect())
+        .unwrap_or_default();
+    super::side::is_outer(Edge::Top, full_rect(monitor), &monitors)
+}
+
+pub(super) fn set_tuck_clipped(window: &WebviewWindow, clipped: bool) {
+    let mut previous = false;
+    mutate_window_state(|state| {
+        previous = state.top_tuck_clipped;
+        state.top_tuck_clipped = clipped;
+        *state
+    });
+    if previous != clipped {
+        let _ = window.emit(TOP_TUCK_CLIPPED_CHANGED_EVENT, clipped);
+    }
+}
+
+pub(super) fn tuck_y(
+    monitor_top: i32,
+    top_inset: i32,
+    normal_y: i32,
+    tucked_top_offset: i32,
+    notch: Option<super::notch::Notch>,
+    scale: f64,
+    top_is_outer: bool,
+) -> i32 {
+    let edge_y = monitor_top + top_inset;
+    let raw = match notch {
+        Some(notch) if notch.slides_to_tuck() => edge_y - (notch.tucked_depth() * scale).round() as i32,
+        Some(_) => normal_y,
+        None => edge_y + tucked_top_offset,
+    };
+    if top_is_outer { raw } else { raw.max(edge_y) }
 }
 
 pub(crate) fn sync_from_stage(window: &WebviewWindow, state: IslandWindowState, top: i32) {

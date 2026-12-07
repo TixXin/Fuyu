@@ -7,7 +7,7 @@ import "../../src/windows/island/topEdge";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { useIslandGlass } from "../../src/windows/island/useIslandGlass";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settingsDefaults";
-import type { IslandSettings } from "../../src/lib/settings/types";
+import type { IslandSettings, TuckStyle } from "../../src/lib/settings/types";
 import type { PluginNotificationsController } from "../../src/features/messages/island/usePluginNotifications";
 import { useQQNotifications } from "../../src/features/messages/qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../../src/features/messages/wechat/WeChatReminders";
@@ -24,15 +24,15 @@ mockIPC((command) => {
   if (command === "get_qq_mail_state") return [];
 }, { shouldMockEvents: true });
 
-type State = { expanded: boolean; glass: boolean; taskbarClear: boolean };
+type State = { expanded: boolean; glass: boolean; taskbarClear: boolean; tucked: boolean; tuckStyle: TuckStyle; lipHeight: number };
 const GLASS_SETTINGS: IslandSettings = { ...DEFAULT_SETTINGS, appearanceMode: "liquidGlass", glassRim: true, glassSheen: true, glassBackdrop: "none" };
 let change: (next: Partial<State>) => void;
 
 function Fixture() {
-  const [state, setState] = useState<State>({ expanded: false, glass: false, taskbarClear: false });
+  const [state, setState] = useState<State>({ expanded: false, glass: false, taskbarClear: false, tucked: false, tuckStyle: "edge", lipHeight: 0 });
   change = (next) => setState((current) => ({ ...current, ...next }));
   const mode = state.expanded ? "expanded" : "collapsed";
-  const { glass, glassStyle } = useIslandGlass({ settings: GLASS_SETTINGS, background: "#101418", accent: "#ffb020", cover: null, mode, isTucked: false, quiet: false, reducedMotion: false });
+  const { glass, glassStyle } = useIslandGlass({ settings: GLASS_SETTINGS, background: "#101418", accent: "#ffb020", cover: null, mode, isTucked: state.tucked, quiet: false, reducedMotion: false });
   const qq = useQQNotifications(true);
   const wechat = useWeChatReminders(true);
   const qqMail = useMail(true);
@@ -40,7 +40,7 @@ function Fixture() {
   const glassVariables = state.glass ? { "--island-background-color": "#101418", "--glass-tint-color": "#101418", "--glass-collapsed-tint-color": "#101418", "--glass-shadow-alpha": 0.2, ...glassStyle } : {};
   return <div className={`stage${state.taskbarClear ? " stage--taskbar-clear" : ""}`} style={{ "--collapsed-island-width": "340px", "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, "--expanded-island-width": "560px", "--expanded-island-height": "306px", "--island-top-fillet-size": 8, ...glassVariables } as CSSProperties}>
     <IslandShell
-      mode={mode} page="todo" isTucked={false} isDetached showTitle={false}
+      mode={mode} page="todo" isTucked={state.tucked} tuckStyle={state.tuckStyle} tuckLipHeight={state.lipHeight} isDetached showTitle={false}
       showCollapsedText appearanceMode={state.glass ? "liquidGlass" : "classic"} nativeGlassState={state.glass ? "css-fallback" : "disabled"} glass={state.glass ? glass : undefined}
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as never}
       onOpenPage={() => {}}
@@ -168,9 +168,14 @@ async function runChecks() {
     assertClipped(document.querySelector<HTMLElement>(".island__glass-flow")!, document.querySelector<HTMLElement>(".island__glass-flow i")!, "任务栏上展开面板：.island__glass-flow 不会被隐式滚动");
 
     delete document.documentElement.dataset.islandTaskbar;
-    await set({ expanded: false, glass: false });
+    await set({ expanded: false, glass: false, tucked: true, tuckStyle: "edge", lipHeight: 0 });
+    await settled(() => island().classList.contains("island--tuck-edge") && Math.abs(parseFloat(getComputedStyle(island()).borderTopLeftRadius) - 10) < 0.2);
+    const bottomTucked = getComputedStyle(island());
+    check(Math.abs(parseFloat(bottomTucked.borderTopLeftRadius) - 10) < 0.2 && Math.abs(parseFloat(bottomTucked.borderTopRightRadius) - 10) < 0.2 && parseFloat(bottomTucked.borderBottomLeftRadius) === 0, "贴底标准露边时顶部两角收敛到 10px，贴底一侧保持直边");
+    check(/^inset\(0px -120px (?:28px|max\(0px, 100% - 10px\))\)$/.test(bottomTucked.clipPath), `贴底露边只裁屏外底部，顶部圆角不切平（实测 ${bottomTucked.clipPath}）`);
+    await set({ tucked: false });
     dockTo("top");
-    await settled(() => near(island().getBoundingClientRect().height, 38) && island().classList.contains("island--appearance-classic"));
+    await settled(() => near(island().getBoundingClientRect().height, 38) && island().classList.contains("island--appearance-classic") && !island().classList.contains("island--tuck-edge"));
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

@@ -1,4 +1,5 @@
 import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, SkipBack, SkipForward } from "lucide-react";
+import { AudioOutputPicker } from "../../components/audio-outputs/AudioOutputPicker";
 import { useLocale, useTranslation } from "../../i18n";
 import { playerName } from "./playerNames.ts";
 import type { MediaState } from "./api";
@@ -34,7 +35,7 @@ export function MusicPlayerPanel({
   onPlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
-  lyricsSettings?: LyricsSettings & { lyricsOffsetMs: number; lyricsIntro?: LyricsIntro };
+  lyricsSettings?: LyricsSettings & { lyricsOffsetMs: number; lyricsAdaptiveLead?: boolean; lyricsIntro?: LyricsIntro };
   lyrics?: PlayingLyrics;
   onAlignLyrics?: (positionMs: number) => void;
 }) {
@@ -43,7 +44,7 @@ export function MusicPlayerPanel({
   const isPlaying = mediaState.playbackStatus === "playing";
   const hasTrack = Boolean(mediaState.title);
   const own = usePlayingLyrics(mediaState, lyricsSettings, !shared);
-  const { lines: lyrics, notFound, failed: lyricsFailed, retrying: lyricsRetrying, searching: lyricsSearching, retry: retryLyrics, songOffsetMs, setSongOffsetMs, offsetMs } = shared ?? own;
+  const { lines: lyrics, notFound, failed: lyricsFailed, retrying: lyricsRetrying, searching: lyricsSearching, retry: retryLyrics, songOffsetMs, setSongOffsetMs, sourceKey, sourceOffsetMs, setSourceOffsetMs, offsetMs } = shared ?? own;
   const chineseHint = suggestsChineseSources(mediaState, lyricsSettings, notFound);
   const showLyricsStatus = !lyrics && (notFound || lyricsFailed || lyricsSearching);
   const lyricsStatusText = lyricsSearching
@@ -80,10 +81,19 @@ export function MusicPlayerPanel({
           </button>
         )}
         <span className="music-player__tune">
-          {lyrics && <LyricsOffsetControl offsetMs={songOffsetMs} onChange={setSongOffsetMs} />}
+          {lyrics && (
+            <LyricsOffsetControl
+              offsetMs={songOffsetMs}
+              onChange={setSongOffsetMs}
+              sourceOffsetMs={sourceOffsetMs}
+              sourceName={source ?? mediaState.sourceApp}
+              onSourceChange={sourceKey ? setSourceOffsetMs : undefined}
+            />
+          )}
           <button className="music-icon-button" type="button" aria-label={t.music.openSettings} onClick={onOpenSettings}>
             <Settings size={15} strokeWidth={2.2} />
           </button>
+          <AudioOutputPicker variant="music" />
         </span>
       </header>
 

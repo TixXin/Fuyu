@@ -145,15 +145,15 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
     setSelected(index);
   };
 
-  const focusSearch = () => window.setTimeout(() => inputRef.current?.focus(), 0);
-  const backToList = () => {
-    setMode("list");
-    focusSearch();
-  };
-  const openPanel = (page: PanelPage) => {
-    setPanelPage(page);
-    setMode("panel");
-  };
+  const prevModeRef = useRef<Mode>(mode);
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = mode;
+    if (prev !== "list" && mode === "list") window.setTimeout(() => inputRef.current?.focus(), 0);
+  }, [mode]);
+
+  const backToList = () => setMode("list");
+  const openPanel = (page: PanelPage) => { setPanelPage(page); setMode("panel"); };
   const chooseFilter = (next: PopupFilter) => {
     setFilter(next);
     setSelected(-1);

@@ -26,7 +26,7 @@ export function agentGlow(waiting: boolean, done: boolean): IslandGlowContributi
   return null;
 }
 
-export function useAgentGlow(sessions: readonly AgentSessionSummary[], enabled: boolean): IslandGlowContribution | null {
+export function useAgentGlow(sessions: readonly AgentSessionSummary[], enabled: boolean, extraWaiting = false): IslandGlowContribution | null {
   const phases = useRef<Phases>(new Map());
   const [doneAt, setDoneAt] = useState(0);
   useEffect(() => {
@@ -39,6 +39,6 @@ export function useAgentGlow(sessions: readonly AgentSessionSummary[], enabled: 
     const timer = window.setTimeout(() => setDoneAt(0), AGENT_DONE_GLOW_MS);
     return () => window.clearTimeout(timer);
   }, [doneAt]);
-  const waiting = enabled && sessions.some((session) => session.phase === "waiting");
+  const waiting = enabled && (extraWaiting || sessions.some((session) => session.phase === "waiting"));
   return agentGlow(waiting, enabled && doneAt !== 0);
 }

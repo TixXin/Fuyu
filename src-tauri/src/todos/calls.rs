@@ -1,7 +1,7 @@
 use serde_json::{json, Number, Value};
 
 use super::history;
-use super::model::{is_date, latest_started, ScheduledTodo, TodoItem, TodosData};
+use super::model::{is_date, latest_started, ScheduledTodo, TodoItem, TodoNote, TodosData};
 
 const MAX_TITLE_LENGTH: usize = 500;
 const MAX_PROJECT_LENGTH: usize = 20;
@@ -112,7 +112,25 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
             match date {
                 Some(date) if date < data.date => Err(bad(format!("\"date\" cannot be before the list's day ({}).", data.date))),
                 Some(date) if date > data.date => {
-                    let todo = ScheduledTodo { id: id.to_string(), title, date, created_at: Number::from(now), project, priority: None, color: None, recurrence: None, deadline, note, updated_at: None, device_id: None, extra: Default::default() };
+                    let todo = ScheduledTodo {
+                        id: id.to_string(),
+                        title,
+                        date,
+                        created_at: Number::from(now),
+                        project,
+                        priority: None,
+                        color: None,
+                        recurrence: None,
+                        deadline,
+                        carried_from: None,
+                        subtasks: Vec::new(),
+                        note,
+                        series_id: None,
+                        time_of_day: None,
+                        updated_at: None,
+                        device_id: None,
+                        extra: Default::default(),
+                    };
                     next.scheduled.push(todo.clone());
                     sort_scheduled(&mut next.scheduled);
                     changed(json!(todo), next)
@@ -134,6 +152,9 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
                         note,
                         focus_minutes: None,
                         focused_at: None,
+                        entity_id: None,
+                        series_id: None,
+                        time_of_day: None,
                         updated_at: None,
                         device_id: None,
                         extra: Default::default(),
@@ -207,10 +228,74 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
             };
             let mut next = data.clone();
             next.daily_note = daily_note.clone();
+            sync_daily_note_into_notes(&mut next.notes, &next.date, &daily_note, now);
             changed(json!({ "date": data.date, "note": daily_note }), next)
         }
         _ => Err((404, format!("Unknown method {method}."))),
     }
+}
+
+pub(crate) fn daily_note_index(notes: &[TodoNote], date: &str) -> Option<usize> {
+    if !is_date(date) {
+        return None;
+    }
+    let daily_id = format!("daily-{date}");
+    let legacy_id = format!("legacy-daily-{date}");
+    notes
+        .iter()
+        .position(|note| note.daily_date.as_deref() == Some(date))
+        .or_else(|| notes.iter().position(|note| note.id == daily_id || note.id == legacy_id))
+}
+
+pub(crate) fn sync_daily_note_into_notes(notes: &mut Vec<TodoNote>, date: &str, daily_note: &str, now: u64) -> bool {
+    if !is_date(date) {
+        return false;
+    }
+    if let Some(index) = daily_note_index(notes, date) {
+        let note = &mut notes[index];
+        if note.content == daily_note && note.daily_date.as_deref() == Some(date) {
+            return false;
+        }
+        note.content = daily_note.to_string();
+        note.modified_at = Number::from(now);
+        note.daily_date = Some(date.to_string());
+        return true;
+    }
+    if daily_note.trim().is_empty() {
+        return false;
+    }
+    notes.insert(
+        0,
+        TodoNote {
+            id: format!("daily-{date}"),
+            title: None,
+            content: daily_note.to_string(),
+            pinned: false,
+            created_at: Number::from(now),
+            modified_at: Number::from(now),
+            daily_date: Some(date.to_string()),
+            updated_at: None,
+            device_id: None,
+            extra: Default::default(),
+        },
+    );
+    true
+}
+
+pub(crate) fn project_daily_note_from_notes(
+    previous_notes: &[TodoNote],
+    next_notes: &[TodoNote],
+    date: &str,
+    current_daily_note: &str,
+) -> Option<String> {
+    if !is_date(date) {
+        return None;
+    }
+    if let Some(index) = daily_note_index(next_notes, date) {
+        let content = &next_notes[index].content;
+        return (content != current_daily_note).then(|| content.clone());
+    }
+    (daily_note_index(previous_notes, date).is_some() && !current_daily_note.is_empty()).then(String::new)
 }
 
 pub(crate) fn sort_scheduled(todos: &mut [ScheduledTodo]) {

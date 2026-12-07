@@ -45,6 +45,9 @@ pub(super) fn find_in(provider: PlanProvider, settings: Option<&Value>, process_
 }
 
 fn claude_dir() -> Option<PathBuf> {
+    if let Some(custom) = crate::agent_status::config_dirs::override_for("claudeCode") {
+        return Some(custom);
+    }
     let non_empty = |key: &str| std::env::var_os(key).filter(|value| !value.is_empty());
     non_empty("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)

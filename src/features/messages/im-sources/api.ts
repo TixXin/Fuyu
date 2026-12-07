@@ -41,6 +41,10 @@ export function openImSource(source: ImSourceId) {
   return invoke<void>("open_im_source", { source });
 }
 
+export function retryImSource(source: ImSourceId) {
+  return invoke<ImSourceSnapshot>("retry_im_source", { source });
+}
+
 export function requestImNotificationAccess() {
   return invoke<string>("request_im_notification_access");
 }

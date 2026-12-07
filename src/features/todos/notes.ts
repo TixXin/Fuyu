@@ -2,6 +2,7 @@ import type { CommonText } from "../../i18n/sections/common";
 import { formatAgo } from "../../components/list/formatAgo.ts";
 import { readArchiveNote } from "./archiveNote.ts";
 import { createTodoId } from "./normalize.ts";
+import { isDateString } from "./schedule.ts";
 import type { TodoArchive, TodoNote } from "./types";
 
 const MAX_NOTE_TITLE_CHARS = 120;
@@ -20,6 +21,7 @@ export function normalizeTodoNoteItem(raw: Partial<TodoNote> | null | undefined,
   const content = typeof raw.content === "string" ? raw.content : "";
   const createdAt = typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) && raw.createdAt > 0 ? raw.createdAt : now;
   const modifiedAt = typeof raw.modifiedAt === "number" && Number.isFinite(raw.modifiedAt) && raw.modifiedAt > 0 ? raw.modifiedAt : createdAt;
+  const dailyDate = isDateString(raw.dailyDate) ? raw.dailyDate : undefined;
   return {
     id,
     ...(title ? { title } : {}),
@@ -27,6 +29,7 @@ export function normalizeTodoNoteItem(raw: Partial<TodoNote> | null | undefined,
     ...(raw.pinned ? { pinned: true } : {}),
     createdAt,
     modifiedAt,
+    ...(dailyDate ? { dailyDate } : {}),
     ...(typeof raw.updatedAt === "string" && raw.updatedAt ? { updatedAt: raw.updatedAt } : {}),
     ...(typeof raw.deviceId === "string" && raw.deviceId ? { deviceId: raw.deviceId } : {}),
   };
@@ -126,14 +129,73 @@ export function updateTodoNoteTitle(notes: readonly TodoNote[], id: string, rawT
   return changed ? next : [...notes];
 }
 
-export function createTodoNote(content = "", now = Date.now(), id = createTodoId(), pinned = false): TodoNote {
+export function createTodoNote(
+  content = "",
+  now = Date.now(),
+  id = createTodoId(),
+  pinned = false,
+  dailyDate?: string,
+): TodoNote {
   return {
     id,
     content,
     ...(pinned ? { pinned: true } : {}),
     createdAt: now,
     modifiedAt: now,
+    ...(isDateString(dailyDate) ? { dailyDate } : {}),
   };
+}
+
+export function dailyNoteIdForDate(date: string): string {
+  return `daily-${date}`;
+}
+
+export function findDailyNote(notes: readonly TodoNote[], date: string): TodoNote | undefined {
+  if (!isDateString(date)) return undefined;
+  const dailyId = dailyNoteIdForDate(date);
+  const legacyId = `legacy-daily-${date}`;
+  return (
+    notes.find((note) => note.dailyDate === date) ??
+    notes.find((note) => note.id === dailyId || note.id === legacyId)
+  );
+}
+
+export function syncDailyNoteIntoNotes(
+  notes: readonly TodoNote[],
+  date: string,
+  content: string,
+  options?: { now?: number; noteTemplate?: string },
+): TodoNote[] {
+  if (!isDateString(date)) return [...notes];
+  const now = options?.now ?? Date.now();
+  const templateTrimmed = (options?.noteTemplate ?? "").trim();
+  const existing = findDailyNote(notes, date);
+  if (existing) {
+    if (existing.content === content && existing.dailyDate === date) return [...notes];
+    return notes.map((note) =>
+      note.id === existing.id ? { ...note, content, dailyDate: date, modifiedAt: now } : note,
+    );
+  }
+  const trimmed = content.trim();
+  if (!trimmed || trimmed === templateTrimmed) return [...notes];
+  return [createTodoNote(content, now, dailyNoteIdForDate(date), false, date), ...notes];
+}
+
+export function projectDailyNoteFromNotes(
+  previousNotes: readonly TodoNote[],
+  nextNotes: readonly TodoNote[],
+  date: string,
+  currentDailyNote: string,
+): string | null {
+  if (!isDateString(date)) return null;
+  const nextDaily = findDailyNote(nextNotes, date);
+  if (nextDaily) {
+    return nextDaily.content !== currentDailyNote ? nextDaily.content : null;
+  }
+  if (findDailyNote(previousNotes, date) && currentDailyNote !== "") {
+    return "";
+  }
+  return null;
 }
 
 export function updateTodoNoteContent(notes: readonly TodoNote[], id: string, content: string, now = Date.now()): TodoNote[] {
@@ -196,13 +258,13 @@ export function seedNotesFromLegacy({
   };
   const seeded: TodoNote[] = [];
   if (meaningful(dailyNote)) {
-    seeded.push(createTodoNote(dailyNote, now, `legacy-daily-${currentDate}`));
+    seeded.push(createTodoNote(dailyNote, now, `legacy-daily-${currentDate}`, false, currentDate));
   }
   const orderedArchives = [...archives].sort((left, right) => right.date.localeCompare(left.date));
   for (const archive of orderedArchives) {
     if (!meaningful(archive.dailyNote)) continue;
     const timestamp = archiveTimestamp(archive, now);
-    seeded.push(createTodoNote(archive.dailyNote, timestamp, `legacy-archive-${archive.date}`));
+    seeded.push(createTodoNote(archive.dailyNote, timestamp, `legacy-archive-${archive.date}`, false, archive.date));
   }
   return sortTodoNotes(seeded);
 }

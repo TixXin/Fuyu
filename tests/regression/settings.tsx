@@ -23,10 +23,14 @@ import { checkCollapsedLanes } from "./settings-collapsed-lanes";
 import { checkClipboardStorage } from "./settings-clipboard-storage";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
+import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
+import { checkNativeOsdSettings } from "./settings-native-osd";
+import { checkCostBreakdown } from "./settings-cost-breakdown";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
 import { checkTopBarPlacement } from "./settings-top-bar";
+import { checkDesktopWidgetsSettings } from "./settings-desktop-widgets";
 import { commandsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../src/features/plugin-kernel/services";
 import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "./settingsMocks";
@@ -165,7 +169,14 @@ if (query.has("matrix")) {
     await act(async () => { appleSwitch()!.click(); });
     await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
     await openPage("timerAlerts"); check(texts(".settings-tabs__tab") === "计时与休息|系统提示" && texts(".settings-group__title") === "计时器|休息提醒" && texts(".settings-row__title") === "到点响一声|计时器页布局|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & alerts has two tabs starting with the timer's sound, layout and break reminders");
-    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在小岛上提示" && /^音量与亮度\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起条上\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, headphones, Caps Lock and camera alerts are one group on the System alerts tab, Caps Lock's options right under its switch");
+    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在小岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起条上\|低电量提醒(\|提醒阈值)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
+    const lowBatterySwitch = () => settingRow("低电量提醒")?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    const lowBatterySlider = () => settingRow("提醒阈值")?.querySelector<HTMLInputElement>("input[type=range]");
+    check(lowBatterySwitch()?.checked === true && lowBatterySlider()?.min === "5" && lowBatterySlider()?.max === "50" && lowBatterySlider()?.step === "5" && lowBatterySlider()?.value === "20", "Peripheral low-battery alert defaults to on with a 5-50% step-5 slider at 20%");
+    await act(async () => { lowBatterySwitch()?.click(); });
+    check(!settingRow("提醒阈值"), "Turning off peripheral low-battery alert hides the threshold slider");
+    await act(async () => { lowBatterySwitch()?.click(); });
+    check(Boolean(lowBatterySlider()), "Turning peripheral low-battery alert back on restores the threshold slider");
     const layoutKeys = ["fuyu-custom-panels", "fuyu-collapsed-items"].map((key) => [key, localStorage.getItem(key)] as const);
     await act(async () => { for (const title of ["外设电量放到 Fuyu 面板", "外设电量显示在收起条上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
     check(/"widget":"peripheral-battery"/.test(localStorage.getItem("fuyu-custom-panels") ?? "") && /"id":"peripheral-battery","zone":"right"}/.test(localStorage.getItem("fuyu-collapsed-items") ?? ""), "The device battery switches on System alerts put the widget on the Fuyu panel and the item on the collapsed bar");
@@ -199,6 +210,7 @@ if (query.has("matrix")) {
     check(!document.querySelector(".appearance-reset"), "Reset appearance is not offered outside the theme page");
     await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
     await checkTopBarPlacement(check, openPage);
+    await checkDesktopWidgetsSettings(check, openPage);
     const layoutReset = () => [...document.querySelectorAll<HTMLButtonElement>(".appearance-reset")].find((button) => button.textContent === "恢复默认外观");
     const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; showTitle?: boolean };
     const before = stored(); await act(async () => { layoutReset()!.click(); }); await click(".appearance-reset--danger");
@@ -210,7 +222,7 @@ if (query.has("matrix")) {
     await click(".appearance-reset"); await click(".appearance-reset--danger");
     check(storedSettings().opacity === DEFAULT_SETTINGS.opacity && storedSettings().carryOverIncompleteTodos === false, "Confirming resets the appearance and keeps todo settings");
     await openPage("themeStyle"); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
-    await openPage("agentRings"); await checkUsageRingsRecovery(check);
+    await openPage("agentRings"); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
     await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
     await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
     await checkCollapsedLanes(check);
@@ -304,6 +316,7 @@ if (query.has("matrix")) {
     await act(async () => { markerSwitch!.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     check(replyMarkerCalls.join() === "true" && markerSwitch!.checked, "Switching the reply status marker on writes it");
+    await checkAgentConfigDirs(check);
 
     await openPage("agentRemote"); await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
     check(/devbox.*nas/s.test(element(".editor-panel").textContent ?? "") && texts(".settings-group__title").includes("SSH 代理隧道"), "The SSH remote page lists both the remote hosts and the SSH proxy tunnel section");
@@ -328,8 +341,7 @@ if (query.has("matrix")) {
     await type(filterInput, "E:\\Projects\\scratch");
     await act(async () => { filterGroup().querySelector<HTMLFormElement>(".session-filter__form")!.requestSubmit(); });
     const savedFilters = JSON.parse(localStorage.getItem("fuyu-agent-session-filters") ?? "[]") as { kind: string; value: string }[];
-    check(savedFilters.length === 1 && savedFilters[0].kind === "folder" && savedFilters[0].value === "E:\\Projects\\scratch" && filterInput.value === ""
-      && filterGroup().querySelector(".session-filter__value")?.textContent === "E:\\Projects\\scratch", "Adding a hide-sessions rule saves and lists it");
+    check(savedFilters.length === 1 && savedFilters[0].kind === "folder" && savedFilters[0].value === "E:\\Projects\\scratch" && filterInput.value === "" && filterGroup().querySelector(".session-filter__value")?.textContent === "E:\\Projects\\scratch", "Adding a hide-sessions rule saves and lists it");
     await act(async () => { filterGroup().querySelector<HTMLButtonElement>(".session-filter__remove")!.click(); });
     check(localStorage.getItem("fuyu-agent-session-filters") === "[]" && !filterGroup().querySelector(".session-filter__value"), "Removing the rule clears it");
 
@@ -339,8 +351,7 @@ if (query.has("matrix")) {
     check(texts(".settings-tabs__tab") === "概览|更新日志|插件系统|帮助和交流群" && aboutTab() === "about", "About starts on the overview, with the changelog, the plugin system and help as tabs beside it");
     const hero = element(".about-hero");
     check(hero.querySelector(".about-hero__name")?.textContent === "浮屿" && hero.getBoundingClientRect().height >= hero.scrollHeight - 1, "The overview shows the app's card, not clipped");
-    check(document.querySelectorAll(".about-hero__links .about-hero__link").length === 4 && !document.querySelector(".about-logo-pill") && texts(".settings-group__title").includes("重置与退出") && !document.querySelector(".version-history__row"),
-      "The overview card holds the four links, the title has no logo pill, reset and quit stay on the overview, and the changelog has its own tab");
+    check(document.querySelectorAll(".about-hero__links .about-hero__link").length === 4 && !document.querySelector(".about-logo-pill") && texts(".settings-group__title").includes("重置与退出") && !document.querySelector(".version-history__row"), "The overview card holds the four links, the title has no logo pill, reset and quit stay on the overview, and the changelog has its own tab");
     await click(".settings-tabs__tab[data-tab='aboutChangelog']");
     check(document.querySelector(".version-history__row") && document.querySelectorAll(".version-history__item--open").length === 1 && localStorage.getItem("fuyu-about-tab") === "changelog", "The changelog tab lists the releases with one open, and is remembered");
     await openPage("general");
@@ -355,24 +366,18 @@ if (query.has("matrix")) {
     const tipsSwitch = () => settingRow("在岛上显示小贴士")?.querySelector<HTMLInputElement>("input");
     const tipsOff = () => (JSON.parse(localStorage.getItem("fuyu-first-hints") ?? "{}") as { off?: boolean }).off === true;
     check(tipsSwitch()?.checked === true && !tipsOff(), "Help has the island tips switch, on by default");
-    await act(async () => { tipsSwitch()!.click(); });
-    check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
-    await act(async () => { tipsSwitch()!.click(); });
-    check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
+    await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
+    await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now() }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "about", "A jump to updates without a tab lands on the overview");
-    const aboutLink = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent === label);
+    const aboutLink = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent === label);
     await act(async () => { aboutLink("重置")!.click(); });
     check(aboutLink("确认重置") && aboutLink("取消"), "Reset all settings asks first");
     check(storedSettings().carryOverIncompleteTodos === false, "Asking changes nothing yet");
-    await act(async () => { aboutLink("确认重置")!.click(); });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-    check(storedSettings().carryOverIncompleteTodos === DEFAULT_SETTINGS.carryOverIncompleteTodos && !aboutLink("确认重置"),
-      "Confirming resets every setting, not just the appearance");
-    await act(async () => { aboutLink("退出")!.click(); });
-    check(commands.includes("quit_island"), "Quit asks the island to exit");
+    await act(async () => { aboutLink("确认重置")!.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    check(storedSettings().carryOverIncompleteTodos === DEFAULT_SETTINGS.carryOverIncompleteTodos && !aboutLink("确认重置"), "Confirming resets every setting, not just the appearance");
+    await act(async () => { aboutLink("退出")!.click(); }); check(commands.includes("quit_island"), "Quit asks the island to exit");
 
     const closeCount = () => commands.filter((command) => command === "plugin:window|close").length;
     const beforeClose = closeCount();
@@ -386,11 +391,8 @@ if (query.has("matrix")) {
     await act(async () => { root.unmount(); });
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {
-    document.documentElement.dataset.testResult = "failed";
-    messages.push(`FAIL ${String(error)}`);
-    console.error(error);
+    document.documentElement.dataset.testResult = "failed"; messages.push(`FAIL ${String(error)}`); console.error(error);
   } finally {
-    restore();
-    document.getElementById("results")!.textContent = messages.join("\n");
+    restore(); document.getElementById("results")!.textContent = messages.join("\n");
   }
 }

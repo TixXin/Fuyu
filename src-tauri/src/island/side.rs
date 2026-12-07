@@ -87,7 +87,7 @@ pub(super) fn is_outer(edge: Edge, (left, top, width, height): Rect, monitors: &
             Edge::Left => beside && other_left + other_width == left,
             Edge::Right => beside && other_left == left + width,
             Edge::Bottom => below && other_top == top + height,
-            Edge::Top => false,
+            Edge::Top => below && other_top + other_height == top,
         }
     })
 }
@@ -196,6 +196,13 @@ mod tests {
         assert!(!is_outer(Edge::Bottom, main, &[main, below]));
         assert!(is_outer(Edge::Bottom, below, &[main, below]));
         assert!(is_outer(Edge::Bottom, main, &[main, left, above]));
+        assert!(!is_outer(Edge::Top, main, &[main, above]));
+        assert!(is_outer(Edge::Top, above, &[main, above]));
+        assert!(is_outer(Edge::Top, main, &[main, left, below]));
+        let offset_above = (-400, -1440, 2560, 1440);
+        assert!(!is_outer(Edge::Top, main, &[main, offset_above]));
+        let diagonal_above = (1920, -1080, 1920, 1080);
+        assert!(is_outer(Edge::Top, main, &[main, diagonal_above]));
     }
 
     #[test]

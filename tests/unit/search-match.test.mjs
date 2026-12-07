@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPinyin } from "../../src/lib/pinyin/pinyin.ts";
 import { matchScore, parseInput, rankEntries, recordUse, usageKey } from "../../src/features/search/match.ts";
+import { isPinned, MAX_PINS, normalizeSearchPins, pinItem, pinShortcutIndex, pinShortcutLabel, pinShortcutRangeLabel, reorderPins, resolvePinnedItems, unpinItem } from "../../src/features/search/pins.ts";
 import { normalizeSearchUsage } from "../../src/features/search/storage.ts";
 import { clipboardSearchItems } from "../../src/features/clipboard/host/searchSource.mjs";
 import { todoSearchItems, todoSearchSource } from "../../src/features/todos/host/searchSource.mjs";
@@ -86,4 +87,91 @@ test("the todos source lists open and planned todos and opens the todo page", as
   const source = todoSearchSource(async (method) => (method === "list" ? day : null));
   assert.equal((await source.items({ locale: "en" })).length, 2);
   assert.deepEqual(source.run(), { page: "todo" });
+});
+
+test("pinned items normalize corrupt data, deduplicate, cap at 9, refresh metadata, and reorder without mutating", () => {
+  const valid = Array.from({ length: 11 }, (_, i) => ({
+    source: "launcher",
+    id: `app-${i}`,
+    title: `App ${i}`,
+    subtitle: i === 0 ? "  Editor  " : "",
+    icon: i === 0 ? "code" : undefined,
+    pinnedAt: 1000 + i,
+  }));
+  const normalized = normalizeSearchPins({
+    version: 1,
+    items: [
+      null,
+      { source: "", id: "bad", title: "Bad", pinnedAt: 1 },
+      { source: "launcher", id: "app-0", title: "App 0", pinnedAt: Number.NaN },
+      valid[0],
+      { ...valid[0], title: "Duplicate 0" },
+      ...valid.slice(1),
+    ],
+  });
+  assert.equal(normalized.length, MAX_PINS);
+  assert.deepEqual(normalized[0], { source: "launcher", id: "app-0", title: "App 0", subtitle: "Editor", icon: "code", pinnedAt: 1000 });
+  assert.equal(normalized[8].id, "app-8");
+  assert.deepEqual(normalizeSearchPins({ version: 2, items: [valid[0]] }), []);
+  assert.deepEqual(normalizeSearchPins("corrupt"), []);
+
+  let pins = [];
+  for (let i = 0; i < MAX_PINS; i += 1) {
+    const res = pinItem(pins, { source: "launcher", id: `p-${i}`, title: `Pin ${i}` }, 10 + i);
+    assert.equal(res.added, true);
+    assert.equal(res.full, false);
+    pins = res.pins;
+  }
+  const full = pinItem(pins, { source: "launcher", id: "overflow", title: "Overflow" }, 999);
+  assert.equal(full.full, true);
+  assert.equal(full.added, false);
+  assert.equal(full.pins.length, MAX_PINS);
+
+  const refreshed = pinItem(pins, { source: "launcher", id: "p-2", title: "Pin Two", subtitle: "Updated" }, 500);
+  assert.equal(refreshed.full, false);
+  assert.equal(refreshed.added, false);
+  assert.equal(refreshed.pins[2].title, "Pin Two");
+  assert.equal(refreshed.pins[2].pinnedAt, 12);
+
+  const reordered = reorderPins(refreshed.pins, 2, 0);
+  assert.equal(reordered[0].id, "p-2");
+  assert.equal(reordered[1].id, "p-0");
+  assert.equal(refreshed.pins[0].id, "p-0");
+  assert.deepEqual(reorderPins(reordered, -1, 2), reordered);
+  assert.deepEqual(reorderPins(reordered, 1, 99), reordered);
+
+  assert.equal(isPinned(reordered, { source: "launcher", id: "p-2" }), true);
+  const removed = unpinItem(reordered, { source: "launcher", id: "p-2" });
+  assert.equal(isPinned(removed, { source: "launcher", id: "p-2" }), false);
+  assert.equal(removed.length, MAX_PINS - 1);
+
+  const resolved = resolvePinnedItems(
+    [
+      { source: "launcher", id: "p-0", title: "Old Name", pinnedAt: 10 },
+      { source: "files", id: "/docs/a.pdf", title: "a.pdf", subtitle: "/docs", pinnedAt: 11 },
+    ],
+    [{ source: "launcher", id: "p-0", title: "Live Name", subtitle: "Fresh", icon: "app-window" }],
+  );
+  assert.deepEqual(resolved[0], { source: "launcher", id: "p-0", title: "Live Name", subtitle: "Fresh", icon: "app-window", pinnedAt: 10 });
+  assert.equal(resolved[1].title, "a.pdf");
+});
+
+test("pin shortcut matching handles Windows Alt+1..9 and macOS Cmd+1..9 and rejects conflicting modifiers", () => {
+  const base = { key: "1", code: "Digit1", altKey: false, metaKey: false, ctrlKey: false, shiftKey: false, repeat: false, isComposing: false };
+  assert.equal(pinShortcutIndex({ ...base, altKey: true }, false), 0);
+  assert.equal(pinShortcutIndex({ ...base, key: "¡", code: "Digit9", altKey: true }, false), 8);
+  assert.equal(pinShortcutIndex({ ...base, key: "3", code: undefined, altKey: true }, false), 2);
+  assert.equal(pinShortcutIndex({ ...base, metaKey: true }, false), null);
+  assert.equal(pinShortcutIndex({ ...base, altKey: true, ctrlKey: true }, false), null);
+  assert.equal(pinShortcutIndex({ ...base, altKey: true, shiftKey: true }, false), null);
+  assert.equal(pinShortcutIndex({ ...base, altKey: true, repeat: true }, false), null);
+  assert.equal(pinShortcutIndex({ ...base, altKey: true, isComposing: true }, false), null);
+  assert.equal(pinShortcutIndex({ ...base, key: "0", code: "Digit0", altKey: true }, false), null);
+
+  assert.equal(pinShortcutIndex({ ...base, metaKey: true }, true), 0);
+  assert.equal(pinShortcutIndex({ ...base, altKey: true }, true), null);
+  assert.equal(pinShortcutLabel(4, false), "Alt+4");
+  assert.equal(pinShortcutLabel(4, true), "⌘4");
+  assert.equal(pinShortcutRangeLabel(false), "Alt+1–9");
+  assert.equal(pinShortcutRangeLabel(true), "⌘1–9");
 });

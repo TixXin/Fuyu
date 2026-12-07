@@ -8,6 +8,7 @@ test("lightweight windows load zero feature window services while interactive wi
     assert.deepEqual(serviceFeaturesForWindow(kind), [], kind);
   }
   assert.deepEqual(serviceFeaturesForWindow("translation"), ["ai-services"]);
+  assert.deepEqual(serviceFeaturesForWindow("desktop-widgets"), ["calendar", "timer", "todos"]);
   assert.deepEqual(serviceFeaturesForWindow("clipboard"), ["ai-services", "clipboard"]);
   assert.deepEqual(serviceFeaturesForWindow("screenshot"), ["agent-status", "ai-services", "file-shelf"]);
   assert.equal(serviceFeaturesForWindow("settings").includes("todos"), false);

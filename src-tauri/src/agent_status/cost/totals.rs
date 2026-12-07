@@ -59,7 +59,7 @@ pub(super) fn active_block(times: &[i64], now_ms: i64) -> Option<(i64, i64)> {
     (now_ms - last < BLOCK_MS && now_ms < start + BLOCK_MS).then_some((start, start + BLOCK_MS))
 }
 
-fn round_cents(value: f64) -> f64 {
+pub(super) fn round_cents(value: f64) -> f64 {
     (value * 10_000.0).round() / 10_000.0
 }
 

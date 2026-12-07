@@ -65,14 +65,28 @@ export const LAYOUT_OPTIONS: readonly LayoutMode[] = ["split", "tiles", "dual", 
 export const MAX_STOCKS = 20;
 export const SOFT_REFRESH_MS = 10_000;
 
-export const SAMPLE_STOCKS: readonly StockItem[] = [
-  { id: "1.000001", code: "000001", name: "上证指数", kind: "指数" },
-  { id: "1.600519", code: "600519", name: "贵州茅台", kind: "沪A" },
-  { id: "116.00700", code: "00700", name: "腾讯控股", kind: "港股" },
-  { id: "105.AAPL", code: "AAPL", name: "苹果", kind: "美股" },
-  { id: "105.NVDA", code: "NVDA", name: "英伟达", kind: "美股" },
-  { id: "0.300750", code: "300750", name: "宁德时代", kind: "深A" },
-];
+export function sampleStocks(zh: boolean): StockItem[] {
+  if (zh) {
+    return [
+      { id: "1.000001", code: "000001", name: "上证指数", kind: "指数" },
+      { id: "1.600519", code: "600519", name: "贵州茅台", kind: "沪A" },
+      { id: "116.00700", code: "00700", name: "腾讯控股", kind: "港股" },
+      { id: "105.AAPL", code: "AAPL", name: "苹果", kind: "美股" },
+      { id: "105.NVDA", code: "NVDA", name: "英伟达", kind: "美股" },
+      { id: "0.300750", code: "300750", name: "宁德时代", kind: "深A" },
+    ];
+  }
+  return [
+    { id: "1.000001", code: "000001", name: "SSE Composite", kind: "Index" },
+    { id: "1.600519", code: "600519", name: "Kweichow Moutai", kind: "SSE" },
+    { id: "116.00700", code: "00700", name: "Tencent", kind: "HK" },
+    { id: "105.AAPL", code: "AAPL", name: "Apple", kind: "US" },
+    { id: "105.NVDA", code: "NVDA", name: "NVIDIA", kind: "US" },
+    { id: "0.300750", code: "300750", name: "CATL", kind: "SZSE" },
+  ];
+}
+
+export const SAMPLE_STOCKS: readonly StockItem[] = sampleStocks(true);
 
 export const DEFAULT_SETTINGS: StockSettings = {
   stocks: [],
@@ -162,12 +176,12 @@ export function normalizeSettings(raw: unknown, base: StockSettings = DEFAULT_SE
   };
 }
 
-export function initialSettings(raw: unknown): StockSettings {
+export function initialSettings(raw: unknown, zh = true): StockSettings {
   if (raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).stocks)) {
     return normalizeSettings(raw);
   }
   const base = normalizeSettings(raw);
-  return { ...base, stocks: SAMPLE_STOCKS.map((stock) => ({ ...stock })), sample: true };
+  return { ...base, stocks: sampleStocks(zh), sample: true };
 }
 
 export function marketBadge(stock: StockItem): string {

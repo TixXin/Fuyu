@@ -5,6 +5,7 @@ import {
   firstPendingImSource,
   IM_SOURCE_IDS,
   imSourceBadge,
+  imSourceHealth,
   imUnreadTotal,
   nextImPreviewState,
   sortImSourcesForSettings,
@@ -19,7 +20,7 @@ test("settings sort installed IM apps first while keeping canonical order within
 
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: false }),
-    ["whatsapp", "feishu", "telegram", "discord", "tim", "dingtalk", "wecom"],
+    ["whatsapp", "feishu", "telegram", "discord", "tim", "dingtalk", "wecom", "line"],
   );
 });
 
@@ -29,13 +30,13 @@ test("macOS hides TIM when neither installed nor enabled, and shows it if instal
 
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: true }),
-    ["telegram", "discord", "whatsapp", "feishu", "dingtalk", "wecom"],
+    ["telegram", "discord", "whatsapp", "feishu", "dingtalk", "wecom", "line"],
   );
 
   snapshots.tim.installed = true;
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: true }),
-    ["telegram", "tim", "discord", "whatsapp", "feishu", "dingtalk", "wecom"],
+    ["telegram", "tim", "discord", "whatsapp", "feishu", "dingtalk", "wecom", "line"],
   );
 
   snapshots.tim.installed = false;
@@ -117,5 +118,24 @@ test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages c
     }),
     true,
   );
-  assert.equal(IM_SOURCE_IDS.length, 7);
+  assert.equal(IM_SOURCE_IDS.length, 8);
+  assert.equal(IM_SOURCE_IDS.includes("line"), true);
+});
+
+test("imSourceHealth prefers backend health and maps disabled, permission and error fallbacks", () => {
+  const reported = { status: "networkFailed", lastSuccessAt: 100, firstFailureAt: 200, consecutiveFailures: 3, errorCode: "im.pollFailed" };
+  assert.deepEqual(
+    imSourceHealth({ enabled: true, status: "error", error: "err", health: reported }),
+    reported,
+  );
+  assert.equal(imSourceHealth({ enabled: false, status: "disabled", error: null }), null);
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "listening", error: null }), {
+    status: "ok", consecutiveFailures: 0,
+  });
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "permissionDenied", error: null }), {
+    status: "authFailed", consecutiveFailures: 1, errorCode: "im.permissionDenied",
+  });
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "error", error: "boom" }), {
+    status: "networkFailed", consecutiveFailures: 1, errorCode: "im.pollFailed",
+  });
 });

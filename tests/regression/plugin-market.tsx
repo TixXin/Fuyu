@@ -22,18 +22,10 @@ await import("../../src/windows/settings/slots/categories");
 
 const text = TRANSLATIONS[locale].settings.pluginHost.marketPage;
 const zh = locale === "zh-CN";
-const connect: PluginHostConnector = (handlers) => {
-  handlers.onState("open");
-  handlers.onSnapshot({ plugins: NORMAL, host: HOST });
-  return { close: () => undefined };
-};
-
+const connect: PluginHostConnector = (handlers) => { handlers.onState("open"); handlers.onSnapshot({ plugins: NORMAL, host: HOST }); return { close: () => undefined }; };
 const opened: string[] = [];
 const messages: string[] = [];
-const check = (condition: unknown, message: string) => {
-  if (!condition) throw new Error(message);
-  messages.push(`PASS ${message}`);
-};
+const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); messages.push(`PASS ${message}`); };
 const settle = (ms = 80) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 const gallery = document.getElementById("gallery")!;
 const results = document.getElementById("results")!;
@@ -53,14 +45,10 @@ const waitFor = async <T,>(find: () => T | null | undefined, what: string): Prom
 };
 
 async function mount(key: string, title: string, node: ReactNode, narrow = false) {
-  const host = document.createElement("section");
-  host.className = `gallery__stage settings-stage${narrow ? " gallery__stage--narrow" : ""}`;
+  const host = Object.assign(document.createElement("section"), { className: `gallery__stage settings-stage${narrow ? " gallery__stage--narrow" : ""}` });
   host.dataset.stage = key;
-  const heading = document.createElement("h2");
-  heading.className = "gallery__title";
-  heading.textContent = title;
   const body = document.createElement("div");
-  host.append(heading, body);
+  host.append(Object.assign(document.createElement("h2"), { className: "gallery__title", textContent: title }), body);
   gallery.append(host);
   const root = createRoot(body);
   await act(async () => { root.render(<StrictMode><I18nProvider>{node}</I18nProvider></StrictMode>); });
@@ -277,6 +265,10 @@ try {
   market.installHold = null;
   release();
   await waitFor(() => !document.querySelector("[data-install-modal='@fuyu/github-notify']"), "the update dialog to close");
+  const updatedToast = await waitFor(() => update.stage.querySelector<HTMLElement>("[data-installed-toast='@fuyu/github-notify']"), "the update confirmation toast");
+  check(updatedToast.textContent!.includes("2.1.0"), "After updating, a confirmation toast reports the installed version");
+  await click(updatedToast.querySelector("[data-action='toast-dismiss']"));
+  await waitFor(() => !update.stage.querySelector("[data-installed-toast='@fuyu/github-notify']"), "the update confirmation toast to dismiss");
 
   const trust = await view("trust", zh ? "更新确认（换了签名密钥）" : "Update (signing key changed)");
   await click(trust.stage.querySelector("[data-market-update='@lin-dev/pomo-stats'] [data-action='market-update']"));
@@ -392,6 +384,7 @@ try {
   check(opened.includes("sidebar:pluginMarket") && await modal("[data-stage='settings-search'] [data-market-detail-modal='@someone/notes']"), "Clicking it goes to the market page and opens that plugin's detail, even when the market page is already showing");
   await side.unmount();
 
+  check(!document.querySelector("[data-installed-toast]"), "No timed install toast remains on the page before snapshot");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

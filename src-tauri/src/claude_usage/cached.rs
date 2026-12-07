@@ -36,9 +36,12 @@ pub(crate) fn read(home_dir: &Path) -> Option<ClaudeUsage> {
 }
 
 fn config_path(home_dir: &Path) -> PathBuf {
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
+    crate::agent_status::config_dirs::override_for("claudeCode")
+        .or_else(|| {
+            env::var_os("CLAUDE_CONFIG_DIR")
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+        })
         .map_or_else(|| home_dir.join(".claude.json"), |dir| dir.join(".claude.json"))
 }
 

@@ -116,11 +116,41 @@ async function runChecks() {
     await wait(20);
     check(rows().join("|") === "news.example.org › story/1|b.com › docs|Site A|Site C", "↓ on the grip moves a bookmark down");
 
+    const movedGrip = document.querySelectorAll<HTMLButtonElement>(".clipboard-link-row__grip")[2];
+    await act(async () => { movedGrip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    await wait(20);
+    check(rows().join("|") === "news.example.org › story/1|Site A|b.com › docs|Site C", "↑ on the grip moves a bookmark back up");
+
+    const movesBeforeBoundary = calls.filter((call) => call.command === "move_clipboard_link").length;
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".clipboard-link-row__grip")[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".clipboard-link-row__grip")[3].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    await wait(20);
+    check(calls.filter((call) => call.command === "move_clipboard_link").length === movesBeforeBoundary, "ArrowUp on first row and ArrowDown on last row do not move out of bounds");
+
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".clipboard-link-row__grip")[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    await wait(20);
+
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".clipboard-link-row .island-list-row__hit")[2].click(); });
+    await wait(20);
+    check(calls.some((call) => call.command === "plugin:opener|open_url" && call.payload.url === "https://a.com/"), "Clicking a bookmark row opens its URL");
+
     await act(async () => { document.querySelectorAll<HTMLButtonElement>('.clipboard-link-row button[aria-label="删除书签"]')[0].click(); });
     await wait(20);
     check(rows().length === 3 && !rows().includes("news.example.org › story/1"), "The delete button removes a bookmark");
 
-    await act(async () => { store = { ...store, settings: { ...store.settings, notice: false } }; await emit("clipboard-links-changed", store); });
+    const savedLinks = store.links;
+    await act(async () => { store = { ...store, links: [] }; await emit("clipboard-links-changed", store); });
+    await wait(20);
+    check(Boolean(document.querySelector(".island-list-empty strong")) && rows().length === 0, "Deleting all bookmarks shows the empty state");
+
+    await act(async () => { store = { ...store, links: savedLinks, settings: { ...store.settings, notice: true, matching: "web", onlySites: ["docs.example.com"] } }; await emit("clipboard-links-changed", store); });
+    await captured(text("l-skip", "https://other.example.com/post"));
+    check(!card(), "In only-sites mode, a non-matching link is not offered");
+    await captured(text("l-hit", "https://docs.example.com/guide"));
+    check(card()?.textContent?.includes("docs.example.com › guide") && button("加入书签"), "In only-sites mode, a matching link offers a bookmark");
+    await act(async () => { document.querySelector<HTMLButtonElement>('.clipboard-copy-notice__actions button[aria-label="关闭"]')!.click(); });
+
+    await act(async () => { store = { ...store, settings: { ...store.settings, notice: false, matching: "any", onlySites: [] } }; await emit("clipboard-links-changed", store); });
     await captured(text("l3", "https://another.example.com/"));
     check(!card()?.textContent?.includes("another.example.com"), "With the notice off, copied links are not offered");
 

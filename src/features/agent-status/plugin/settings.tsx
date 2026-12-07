@@ -3,6 +3,7 @@ import { settingsRunners } from "../../plugin-kernel/settingsSlots";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
 import { APPROVAL_HOTKEYS } from "../approvals/api";
 import { approvalLabel } from "../approvals/approvalLabel";
+import { useAgentApprovalSettings } from "../approvals/useAgentApprovalSettings";
 import { shortcutLabel } from "../../../lib/shortcut/shortcut";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
@@ -27,21 +28,39 @@ type PageProps = {
 function ApprovalShortcutOwners() {
   const t = useTranslation();
   const text = t.settings.shortcuts;
-  useReportShortcutOwners("agentApprovals", 100, APPROVAL_HOTKEYS.map(({ action, shortcut }) => ({
-    id: `approval:${action}`, label: `${text.approvalTitle} · ${approvalLabel(t, action)}`, shortcut, home: "agentApprovals",
-  })), true);
+  const [approval] = useAgentApprovalSettings();
+  useReportShortcutOwners(
+    "agentApprovals",
+    100,
+    approval.onIsland
+      ? APPROVAL_HOTKEYS.map(({ action, shortcut }) => ({
+          id: `approval:${action}`,
+          label: `${text.approvalTitle} · ${approvalLabel(t, action)}`,
+          shortcut,
+          home: "agentApprovals",
+        }))
+      : [],
+  );
   return null;
 }
 
 settingsRunners.add({ id: "agent-status.shortcut-owners", component: ApprovalShortcutOwners }, OWNER);
 
-function ApprovalReference({ onOpenPage }: ShortcutsSectionProps) {
+function ApprovalReference({ onOpenPage, takenBy }: ShortcutsSectionProps) {
   const t = useTranslation();
   const text = t.settings.shortcuts;
+  const [approval] = useAgentApprovalSettings();
   return (
     <ShortcutReferenceGroup
       title={text.approvalTitle}
-      rows={APPROVAL_HOTKEYS.map(({ action, shortcut }) => [approvalLabel(t, action), shortcutLabel(shortcut)])}
+      rows={APPROVAL_HOTKEYS.map(({ action, shortcut }) => {
+        const owner = approval.onIsland ? takenBy(shortcut, `approval:${action}`) : null;
+        return [
+          approvalLabel(t, action),
+          shortcutLabel(shortcut),
+          owner ? text.duplicateFixed(shortcutLabel(shortcut), owner) : null,
+        ];
+      })}
       footer={text.approvalHint}
       action={<FeaturePageLink page="agentApprovals" onOpenPage={onOpenPage} />}
     />
@@ -68,6 +87,6 @@ addSettingsCategory("agentAlerts", agentAlertsPage("agentAlerts"), OWNER);
 addSettingsCategory("agentNoticeLook", agentAlertsPage("agentNoticeLook"), OWNER);
 addSettingsCategory("agentPush", agentAlertsPage("agentPush"), OWNER);
 addSettingsCategory("sounds", ({ onShowPage }: PageProps) => <SoundSettingsSection onShowPage={onShowPage} />, OWNER);
-addSettingsCategory("agentApprovals", () => <AgentApprovalSettings />, OWNER);
+addSettingsCategory("agentApprovals", ({ settings, onSettingsChange }: PageProps) => <AgentApprovalSettings islandSettings={settings} onIslandSettingsChange={onSettingsChange} />, OWNER);
 addSettingsCategory("agentConnect", () => <AgentConnectSettingsPage />, OWNER);
 addSettingsCategory("agentRemote", () => <AgentRemoteHostsSettings />, OWNER);

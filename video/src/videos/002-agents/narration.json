@@ -1,0 +1,18 @@
+{
+  "zh": {
+    "l1": "Claude Code 在等你确认，你却在看别的窗口。",
+    "l2": "浮屿把 AI 的状态一直放在屏幕顶上。",
+    "l3": "需要你批准命令时，卡片自己弹出来，点一下允许就行。",
+    "l4": "展开岛屿，谁在跑、谁做完了、额度还剩多少，一眼看清。",
+    "l5": "点一下会话，直接跳回它的终端继续干活。",
+    "l6": "浮屿，桌面灵动岛，开源免费。"
+  },
+  "en": {
+    "l1": "Claude Code is waiting for you, while you are looking at another window.",
+    "l2": "Fuyu keeps what your AI agents are doing right at the top of your screen.",
+    "l3": "When a command needs your approval, a card pops up. One click to allow.",
+    "l4": "Open the island to see who is running, who finished, and how much quota is left.",
+    "l5": "Click a session, and jump straight back to its terminal.",
+    "l6": "Fuyu. A dynamic island for your desktop. Free and open source."
+  }
+}

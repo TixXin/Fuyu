@@ -144,6 +144,9 @@ pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
 }
 
 pub(super) fn homes(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        return vec![custom];
+    }
     roots(home_dir, |name| std::env::var_os(name))
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  MAX_MAIL_ACCOUNTS, normalizeMailAccounts, orderMailboxes, rememberMailbox, totalUnread, upsertMailbox,
+  MAX_MAIL_ACCOUNTS, mailboxHealth, normalizeMailAccounts, orderMailboxes, rememberMailbox, totalUnread, upsertMailbox,
 } from "../../src/features/messages/mail/mailAccounts.ts";
 
 const box = (email, extra = {}) => ({
@@ -58,4 +58,16 @@ test("mailboxes follow the saved order and the saved list tracks connections", (
 
 test("the unread total counts only mailboxes that are receiving", () => {
   assert.equal(totalUnread([box("a@qq.com", { unreadCount: 2 }), box("b@163.com", { unreadCount: 5, enabled: false }), box("c@126.com", { unreadCount: null })]), 2);
+});
+
+test("mailboxHealth prefers backend health and classifies legacy status fallbacks", () => {
+  const reported = { status: "rateLimited", lastSuccessAt: 100, firstFailureAt: 200, consecutiveFailures: 3, errorCode: "mail.rateLimited" };
+  assert.deepEqual(mailboxHealth(box("a@qq.com", { status: "error", health: reported })), reported);
+  assert.deepEqual(mailboxHealth(box("b@163.com", { status: "authRequired", lastSyncedAt: 50 })), {
+    status: "authFailed", lastSuccessAt: 50, consecutiveFailures: 1, errorCode: null,
+  });
+  assert.deepEqual(mailboxHealth(box("c@126.com", { status: "error", error: { code: "mail.imapServer", message: "bad" }, lastSyncedAt: 10 })), {
+    status: "configError", lastSuccessAt: 10, consecutiveFailures: 1, errorCode: "mail.imapServer",
+  });
+  assert.equal(mailboxHealth(box("d@qq.com", { status: "paused" })), null);
 });

@@ -1,0 +1,128 @@
+export type DesktopWidgetsText = {
+  title: string;
+  description: string;
+  enableTitle: string;
+  enableDescription: string;
+  unsupportedNote: string;
+  monitorTitle: string;
+  monitorDescription: string;
+  primaryBadge: string;
+  monitorAuto: string;
+  opacityTitle: string;
+  opacityDescription: string;
+  lockTitle: string;
+  lockDescription: string;
+  widgetsTitle: string;
+  widgetsDescription: string;
+  resetLayout: string;
+  resetDone: string;
+  statusActive: string;
+  statusSuspended: string;
+  statusOff: string;
+  weatherPluginNote: string;
+  starters: {
+    todos: { label: string; description: string };
+    nextMeeting: { label: string; description: string };
+    monthCalendar: { label: string; description: string };
+    weather: { label: string; description: string };
+    timer: { label: string; description: string };
+    systemStatus: { label: string; description: string };
+  };
+  canvas: {
+    dragAria: (name: string) => string;
+    resizeAria: (name: string) => string;
+    moveMonitorAria: (name: string) => string;
+    lockAria: string;
+    unlockAria: string;
+    removeAria: (name: string) => string;
+    openSettingsAria: string;
+    unavailableWidget: (name: string) => string;
+    weatherUnavailableHint: string;
+  };
+};
+
+export const zhCN: DesktopWidgetsText = {
+  title: "桌面组件",
+  description: "把小组件直接放在桌面壁纸上方、普通窗口下方，回到桌面即可一眼查看。",
+  enableTitle: "在桌面上显示组件",
+  enableDescription: "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。",
+  unsupportedNote: "当前系统暂不支持桌面组件桌面层。",
+  monitorTitle: "显示屏幕",
+  monitorDescription: "选择桌面组件所在的显示器（默认主屏）。",
+  primaryBadge: "主屏",
+  monitorAuto: "自动跟随主屏",
+  opacityTitle: "卡片不透明度",
+  opacityDescription: "调整桌面卡片底色的通透程度。",
+  lockTitle: "锁定桌面位置",
+  lockDescription: "锁定后隐藏拖动与移除手柄，防止误触挪动卡片。",
+  widgetsTitle: "桌面展示的组件",
+  widgetsDescription: "复用浮屿小组件，状态与悬浮岛实时双向同步。",
+  resetLayout: "恢复默认排布",
+  resetDone: "已恢复默认位置",
+  statusActive: "桌面层运行中",
+  statusSuspended: "遮挡休眠中",
+  statusOff: "未开启",
+  weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather），安装并启用后会自动显示。",
+  starters: {
+    todos: { label: "今天的待办", description: "查看待办并单击勾选，点添加会唤起悬浮岛" },
+    nextMeeting: { label: "下一个会议", description: "倒计时与下一场日程，一键跳转或入会" },
+    monthCalendar: { label: "月历", description: "桌面常驻整月日历与今日日程标记" },
+    weather: { label: "天气", description: "实时温度、天气状况与未来预报（需官方天气插件）" },
+    timer: { label: "计时器", description: "查看运行中计时器或一键开启快捷倒计时" },
+    systemStatus: { label: "系统监控", description: "实时 CPU 与内存占用，遮挡自动停采省电" },
+  },
+  canvas: {
+    dragAria: (name) => `拖动「${name}」`,
+    resizeAria: (name) => `切换「${name}」大小`,
+    moveMonitorAria: (name) => `把「${name}」移到下一块屏`,
+    lockAria: "锁定位置",
+    unlockAria: "解锁位置",
+    removeAria: (name) => `从桌面移除「${name}」`,
+    openSettingsAria: "打开桌面组件设置",
+    unavailableWidget: (name) => `「${name}」暂未加载`,
+    weatherUnavailableHint: "请先在插件市场安装并启用官方天气插件",
+  },
+};
+
+export const en: DesktopWidgetsText = {
+  title: "Desktop widgets",
+  description: "Pin Fuyu widgets directly above your desktop wallpaper and below normal windows.",
+  enableTitle: "Show widgets on desktop",
+  enableDescription: "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus.",
+  unsupportedNote: "Desktop widgets are not supported on this platform yet.",
+  monitorTitle: "Target display",
+  monitorDescription: "Choose which display hosts the desktop widget canvas (defaults to primary).",
+  primaryBadge: "Primary",
+  monitorAuto: "Follow primary display",
+  opacityTitle: "Card opacity",
+  opacityDescription: "Adjust the translucency of desktop widget cards.",
+  lockTitle: "Lock widget positions",
+  lockDescription: "Hide drag and remove handles to prevent accidental moves.",
+  widgetsTitle: "Widgets on desktop",
+  widgetsDescription: "Reuses island widgets with instant two-way sync.",
+  resetLayout: "Reset layout",
+  resetDone: "Layout reset",
+  statusActive: "Running on desktop",
+  statusSuspended: "Suspended while covered",
+  statusOff: "Off",
+  weatherPluginNote: "The weather widget comes from the official @fuyu/weather plugin and renders automatically once installed.",
+  starters: {
+    todos: { label: "Today's todos", description: "Check off tasks directly; adding opens the island" },
+    nextMeeting: { label: "Next meeting", description: "Countdown and upcoming schedule with quick join" },
+    monthCalendar: { label: "Month calendar", description: "Full month view with today's event markers" },
+    weather: { label: "Weather", description: "Live temperature and forecast via official weather plugin" },
+    timer: { label: "Timer", description: "Track active timers or start a quick countdown" },
+    systemStatus: { label: "System status", description: "Live CPU and memory usage; pauses when covered" },
+  },
+  canvas: {
+    dragAria: (name) => `Drag ${name}`,
+    resizeAria: (name) => `Resize ${name}`,
+    moveMonitorAria: (name) => `Move ${name} to next display`,
+    lockAria: "Lock positions",
+    unlockAria: "Unlock positions",
+    removeAria: (name) => `Remove ${name} from desktop`,
+    openSettingsAria: "Open desktop widget settings",
+    unavailableWidget: (name) => `${name} is not loaded`,
+    weatherUnavailableHint: "Install and enable the official Weather plugin in Plugin Market",
+  },
+};

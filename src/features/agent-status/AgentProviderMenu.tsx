@@ -18,8 +18,11 @@ export function AgentProviderMenu({ label, items, hint }: { label: string; items
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", close);
-    requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus());
-    return () => document.removeEventListener("pointerdown", close);
+    const frame = requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", close);
+    };
   }, [open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

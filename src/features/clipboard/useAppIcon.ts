@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { setBoundedMap, touchBoundedMap } from "../../lib/boundedCache";
 import { getAppIcon } from "./api";
 
+const APP_ICON_CACHE_LIMIT = 128;
 const icons = new Map<string, Promise<string | null>>();
 
 export function useAppIcon(path: string | undefined) {
@@ -11,10 +13,10 @@ export function useAppIcon(path: string | undefined) {
       return;
     }
     let cancelled = false;
-    let request = icons.get(path);
+    let request = touchBoundedMap(icons, path);
     if (!request) {
       request = getAppIcon(path).catch(() => null);
-      icons.set(path, request);
+      setBoundedMap(icons, path, request, APP_ICON_CACHE_LIMIT);
     }
     void request.then((url) => {
       if (!cancelled) setIcon(url);

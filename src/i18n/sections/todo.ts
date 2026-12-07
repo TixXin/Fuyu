@@ -21,7 +21,7 @@ export type TodoText = {
 
 export const zhCN: TodoText = {
   empty: "今天还很轻",
-  emptyReview: "Nothing was written here",
+  emptyReview: "这一天没有记录",
   complete: "完成",
   markIncomplete: "标记未完成",
   actionOnTask: (action, taskTitle) => `${action}：${taskTitle}`,

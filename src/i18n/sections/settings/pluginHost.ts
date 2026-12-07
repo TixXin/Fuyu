@@ -96,6 +96,25 @@ export type SettingsPluginHostText = {
     hideAll: string;
     hideAllHint: string;
   };
+  approvalGrant: {
+    heading: string;
+    readOnly: string;
+    statusLabel: string;
+    none: string;
+    denyOnly: string;
+    allowAndDeny: string;
+    grant: string;
+    change: string;
+    revoke: string;
+    modalTitle: (name: string) => string;
+    riskWarning: string;
+    denyOnlyTitle: string;
+    denyOnlyDesc: string;
+    allowAndDenyTitle: string;
+    allowAndDenyDesc: string;
+    confirm: string;
+    cancel: string;
+  };
 };
 
 export const zhCN: SettingsPluginHostText = {
@@ -234,6 +253,25 @@ export const zhCN: SettingsPluginHostText = {
     hideAll: "隐藏全部窗口",
     hideAllHint: "立即隐藏并阻止显示此插件的全部独立窗口",
   },
+  approvalGrant: {
+    heading: "Agent 审批权限",
+    readOnly: "已声明只读权限（approvals:read），可查看待审批列表与审批事件，但不能代为批准或拒绝。",
+    statusLabel: "代为裁决权限（approvals:decide）",
+    none: "未授权",
+    denyOnly: "只允许拒绝",
+    allowAndDeny: "允许和拒绝",
+    grant: "授权",
+    change: "更改档位",
+    revoke: "撤销授权",
+    modalTitle: (name) => `授权「${name}」处理 Agent 审批`,
+    riskWarning: "风险提示：允许插件放行等同于你本人放行 Agent 的命令和文件操作。请仅在完全信任该插件时开启「允许和拒绝」。",
+    denyOnlyTitle: "只允许拒绝（推荐）",
+    denyOnlyDesc: "仅允许插件自动拦截或拒绝危险请求；调用允许会被直接拒绝。",
+    allowAndDenyTitle: "允许和拒绝",
+    allowAndDenyDesc: "允许插件代表你批准或拒绝 Agent 的工具与命令请求（每 10 秒限 5 次）。",
+    confirm: "确认授权",
+    cancel: "取消",
+  },
 };
 
 export const en: SettingsPluginHostText = {
@@ -371,5 +409,24 @@ export const en: SettingsPluginHostText = {
     disallowClickThroughHint: "Prevent this plugin from making windows ignore mouse clicks",
     hideAll: "Hide all windows",
     hideAllHint: "Immediately hide and keep all windows from this plugin hidden",
+  },
+  approvalGrant: {
+    heading: "Agent approval access",
+    readOnly: "Declares read-only access (approvals:read): can view pending requests and events, but cannot allow or deny them.",
+    statusLabel: "Decide permission (approvals:decide)",
+    none: "Not granted",
+    denyOnly: "Deny only",
+    allowAndDeny: "Allow and deny",
+    grant: "Grant",
+    change: "Change level",
+    revoke: "Revoke",
+    modalTitle: (name) => `Authorize "${name}" for agent approvals`,
+    riskWarning: "Risk warning: letting a plugin allow a request has the same effect as you approving the agent's commands and file changes yourself. Only choose \"Allow and deny\" for plugins you fully trust.",
+    denyOnlyTitle: "Deny only (recommended)",
+    denyOnlyDesc: "Only lets this plugin block or deny risky requests; attempts to allow are rejected.",
+    allowAndDenyTitle: "Allow and deny",
+    allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests on your behalf (up to 5 per 10 seconds).",
+    confirm: "Confirm grant",
+    cancel: "Cancel",
   },
 };

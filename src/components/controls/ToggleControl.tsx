@@ -14,6 +14,7 @@ export function ToggleControl({
       <span>{label}</span>
       <input
         type="checkbox"
+        role="switch"
         checked={checked}
         onChange={(event) => onChange(event.currentTarget.checked)}
       />

@@ -185,7 +185,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       updateLocale(next);
       return;
     }
-    void preloadI18n(next, kind).then(() => updateLocale(next));
+    void preloadI18n(next, kind)
+      .then(() => updateLocale(next))
+      .catch((error: unknown) => console.error("Failed to load locale", error));
   }, []);
   const setLocale = useCallback((next: LocaleCode) => {
     if (!isLocaleCode(next)) return;

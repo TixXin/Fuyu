@@ -3,6 +3,7 @@ import type { SettingsScreenshotText } from "./screenshot";
 import type { SettingsModulesText } from "./modules";
 import type { SettingsOverviewText } from "./overview";
 import type { SettingsMessageSourcesText } from "./messageSources";
+import type { SettingsIntegrationHealthText } from "./integrationHealth";
 import type { SettingsCollapsedItemsText } from "./collapsedItems";
 import type { SettingsIslandPagesText } from "./islandPages";
 import type { SettingsThemeMarketText } from "./themeMarket";
@@ -57,6 +58,7 @@ import * as plugins from "./plugins.ts";
 import * as modules from "./modules.ts";
 import * as overview from "./overview.ts";
 import * as messageSources from "./messageSources.ts";
+import * as integrationHealth from "./integrationHealth.ts";
 import * as collapsedItems from "./collapsedItems.ts";
 import * as islandPages from "./islandPages.ts";
 import * as themeMarket from "./themeMarket.ts";
@@ -109,6 +111,7 @@ export type SettingsText = {
   fileShelf: SettingsFileShelfText;
   screenshot: SettingsScreenshotText;
   messageSources: SettingsMessageSourcesText;
+  integrationHealth: SettingsIntegrationHealthText;
   collapsedItems: SettingsCollapsedItemsText;
   islandPages: SettingsIslandPagesText;
   themeMarket: SettingsThemeMarketText;
@@ -186,6 +189,7 @@ export const zhCN: SettingsText = {
   fileShelf: fileShelf.zhCN,
   screenshot: screenshot.zhCN,
   messageSources: messageSources.zhCN,
+  integrationHealth: integrationHealth.zhCN,
   collapsedItems: collapsedItems.zhCN,
   islandPages: islandPages.zhCN,
   themeMarket: themeMarket.zhCN,
@@ -263,6 +267,7 @@ export const en: SettingsText = {
   fileShelf: fileShelf.en,
   screenshot: screenshot.en,
   messageSources: messageSources.en,
+  integrationHealth: integrationHealth.en,
   collapsedItems: collapsedItems.en,
   islandPages: islandPages.en,
   themeMarket: themeMarket.en,

@@ -6,14 +6,22 @@ import { focusedEvent, playSeconds, previewShow, previewStay, previewSwitch } fr
 const settings = (patch = {}) => ({ ...DEFAULT_AGENT_SETTINGS, agentAlertSeconds: 5, ...patch });
 
 test("each pop-up switch decides whether its events show a card", () => {
-  const off = settings({ agentAlertWaiting: false, agentAlertCompleted: false, agentAlertFailed: false });
+  const off = settings({ agentAlertApproval: false, agentAlertQuestion: false, agentAlertWaiting: false, agentAlertCompleted: false, agentAlertFailed: false });
   for (const event of ["approval", "question", "yourTurn", "done", "failed"]) {
-    assert.equal(previewShow(event, settings({ agentAlertWaiting: true, agentAlertCompleted: true, agentAlertFailed: true })), "card", event);
+    assert.equal(previewShow(event, settings({ agentAlertApproval: true, agentAlertQuestion: true, agentAlertCompleted: true, agentAlertFailed: true })), "card", event);
     assert.equal(previewShow(event, off), "none", event);
   }
-  assert.equal(previewShow("done", settings({ agentAlertWaiting: false, agentAlertCompleted: true })), "card");
+  const approvalOnly = settings({ agentAlertApproval: true, agentAlertQuestion: false });
+  assert.equal(previewShow("approval", approvalOnly), "card");
+  assert.equal(previewShow("question", approvalOnly), "none");
+  assert.equal(previewShow("yourTurn", approvalOnly), "none");
+  const questionOnly = settings({ agentAlertApproval: false, agentAlertQuestion: true });
+  assert.equal(previewShow("approval", questionOnly), "none");
+  assert.equal(previewShow("question", questionOnly), "card");
+  assert.equal(previewShow("yourTurn", questionOnly), "card");
+  assert.equal(previewShow("done", settings({ agentAlertApproval: false, agentAlertQuestion: false, agentAlertCompleted: true })), "card");
   assert.equal(previewShow("stack", off), "card");
-  assert.deepEqual(["approval", "question", "yourTurn"].map(previewSwitch), Array(3).fill("agentAlertWaiting"));
+  assert.deepEqual(["approval", "question", "yourTurn"].map(previewSwitch), ["agentAlertApproval", "agentAlertQuestion", "agentAlertQuestion"]);
   assert.equal(previewSwitch("started"), null);
 });
 
@@ -44,6 +52,8 @@ test("changing a setting moves the preview to an event that shows it", () => {
   assert.equal(focusedEvent("approval", ["agentNoticeStack"]), "stack");
   assert.equal(focusedEvent("done", ["agentRemindSeconds"]), "approval");
   assert.equal(focusedEvent("approval", ["agentAlertStarted"]), "started");
+  assert.equal(focusedEvent("done", ["agentAlertApproval"]), "approval");
+  assert.equal(focusedEvent("approval", ["agentAlertQuestion"]), "question");
   assert.equal(focusedEvent("failed", ["agentNoticeStyle"]), "failed");
   assert.equal(focusedEvent("failed", ["agentNoticeHoverHold", "agentNoticeClick"]), "failed");
 });

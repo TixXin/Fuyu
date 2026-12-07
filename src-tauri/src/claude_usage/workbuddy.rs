@@ -71,6 +71,9 @@ pub(super) async fn read(refresh: bool) -> HoverUsage {
 }
 
 fn roots(home: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = crate::agent_status::config_dirs::override_for("workbuddy") {
+        return vec![custom];
+    }
     let mut dirs = Vec::new();
     if let Some(custom) = env::var_os("WORKBUDDY_CONFIG_DIR")
         .map(PathBuf::from)

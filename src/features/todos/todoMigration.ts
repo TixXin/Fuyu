@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { applyTodosChange, listenTodosChanged, migrateTodos } from "./api";
+import { applyTodosChange, listenTodosChanged, migrateTodos, rolloverTodosDay } from "./api";
 import { normalizeLocalTodoKeys } from "./normalize";
 import { markTodosMigrated, readLocalTodoKeys } from "./storage";
 import { adoptTodoFileData, setTodoStoreNotice, switchToTodoFile } from "./todoStore";
@@ -16,7 +16,7 @@ async function run() {
   const keys = readLocalTodoKeys();
   try {
     const snapshot = await migrateTodos(keys, normalizeLocalTodoKeys(keys));
-    switchToTodoFile(snapshot.data, snapshot.revision, applyTodosChange);
+    switchToTodoFile(snapshot.data, snapshot.revision, applyTodosChange, rolloverTodosDay);
     markTodosMigrated();
     if (snapshot.notice === "reimported") setTodoStoreNotice("reimported");
   } catch (error) {

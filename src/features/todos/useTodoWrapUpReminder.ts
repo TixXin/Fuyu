@@ -20,7 +20,7 @@ type WrapUpCheck = {
   todos: readonly Pick<TodoItem, "completed">[];
   nowMs: number;
   armedAtMs: number;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
 };
 
 export function wrapUpReminderKey(date: string): string {
@@ -48,7 +48,7 @@ export function dispatchWrapUpReminder({
 }: Omit<WrapUpCheck, "seen"> & {
   services?: Pick<WindowServices, "get" | "has">;
   title: (openCount: number) => string;
-  seen?: Set<string>;
+  seen?: { has(key: string): boolean; add(key: string): unknown };
 }): Reminder | null {
   if (!services.has(remindersV1.name)) return null;
   const due = dueWrapUpReminder({ ...check, seen });

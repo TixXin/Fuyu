@@ -53,6 +53,16 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pop-accent) 50%, transparent);
 }
 
+.clipboard-popup__search:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.clipboard-popup button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 .clipboard-popup__search input {
   flex: 1;
   min-width: 0;

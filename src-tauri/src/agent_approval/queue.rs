@@ -32,11 +32,51 @@ pub(crate) enum CloseReason {
     AnsweredElsewhere,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(not(test), allow(dead_code))]
+pub enum DecidedBy {
+    User,
+    #[serde(rename_all = "camelCase")]
+    Plugin {
+        plugin_id: String,
+        display_name: String,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Outcome {
     pub decision: Decision,
     pub message: Option<String>,
     pub answers: Option<Answers>,
+    pub decided_by: DecidedBy,
+}
+
+impl Outcome {
+    pub(super) fn user(decision: Decision, message: Option<String>, answers: Option<Answers>) -> Self {
+        Self { decision, message, answers, decided_by: DecidedBy::User }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum DecideError {
+    NotFound,
+    Queued,
+    AlreadyDecided,
+    UnsupportedKind(Kind, Decision),
+    MissingAnswers,
+}
+
+impl std::fmt::Display for DecideError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => write!(f, "This approval request has already closed."),
+            Self::Queued => write!(f, "This approval request is still queued behind another one."),
+            Self::AlreadyDecided => write!(f, "This approval request has already been decided."),
+            Self::UnsupportedKind(kind, decision) => write!(f, "A {kind:?} request cannot take {decision:?}."),
+            Self::MissingAnswers => write!(f, "Answering needs at least one answer."),
+        }
+    }
 }
 
 struct Entry {
@@ -113,23 +153,26 @@ impl Queue {
         self.entries.iter().any(|entry| entry.request.id == id && entry.elsewhere)
     }
 
-    pub fn decide(&mut self, id: u64, outcome: Outcome) -> Result<(), String> {
+    pub fn decide(&mut self, id: u64, outcome: Outcome) -> Result<(), DecideError> {
         let shown = self.shown_ids();
         let entry = self
             .entries
             .iter_mut()
             .find(|entry| entry.request.id == id)
-            .ok_or_else(|| "This approval request has already closed.".to_string())?;
+            .ok_or(DecideError::NotFound)?;
         if !shown.contains(&id) {
-            return Err("This approval request is still queued behind another one.".to_string());
+            return Err(DecideError::Queued);
+        }
+        if entry.outcome.is_some() {
+            return Err(DecideError::AlreadyDecided);
         }
         if !outcome.decision.fits(entry.request.kind) {
-            return Err(format!("A {:?} request cannot take {:?}.", entry.request.kind, outcome.decision));
+            return Err(DecideError::UnsupportedKind(entry.request.kind, outcome.decision));
         }
         if outcome.decision == Decision::Answer && outcome.answers.as_ref().is_none_or(Answers::is_empty) {
-            return Err("Answering needs at least one answer.".to_string());
+            return Err(DecideError::MissingAnswers);
         }
-        entry.outcome.get_or_insert(outcome);
+        entry.outcome = Some(outcome);
         Ok(())
     }
 
@@ -137,17 +180,15 @@ impl Queue {
         self.entries.iter().find(|entry| entry.request.id == id)?.outcome.clone()
     }
 
-    pub fn remove(&mut self, id: u64) -> Option<ApprovalRequest> {
+    pub fn remove(&mut self, id: u64) -> Option<(ApprovalRequest, Option<Outcome>, Option<ApprovalRequest>)> {
         let index = self.entries.iter().position(|entry| entry.request.id == id)?;
-        let removed = self.entries.remove(index).request;
-        let was_shown = !self.entries[..index].iter().any(|entry| same_session(&entry.request, &removed));
-        if !was_shown {
-            return None;
-        }
-        self.entries
-            .iter()
-            .find(|entry| same_session(&entry.request, &removed))
-            .map(|entry| entry.request.clone())
+        let entry = self.entries.remove(index);
+        let removed = entry.request;
+        let was_shown = !self.entries[..index].iter().any(|item| same_session(&item.request, &removed));
+        let next = was_shown
+            .then(|| self.entries.iter().find(|item| same_session(&item.request, &removed)).map(|item| item.request.clone()))
+            .flatten();
+        Some((removed, entry.outcome, next))
     }
 
     pub fn shown(&self) -> Vec<ApprovalRequest> {

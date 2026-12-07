@@ -83,7 +83,7 @@ function AgeView({ api }: { api: PrefsApi }) {
     <div className="fuyu-calc__split">
       <div className="fuyu-calc__column">
         <Field label={text.date.birthday} type="date" value={birth} onChange={(next) => api.setField("date.birth", next)} />
-        {lunar && <ResultRow label={text.date.lunar} value={`${lunar.yearName}年${lunar.month}${lunar.day}`} />}
+        {lunar && <ResultRow label={text.date.lunar} value={text.date.lunarValue(lunar.yearName, lunar.month, lunar.day)} />}
       </div>
       <div className="fuyu-calc__column">
         {age === null ? (

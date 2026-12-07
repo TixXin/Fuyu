@@ -14,6 +14,8 @@ export type ReminderSnapshot = {
   exposeUi: boolean;
   exposeStatus: NativeError | string | null;
   hideTaskbarButton: boolean;
+  watchContacts?: string[];
+  watchAllowMentions?: boolean;
   accounts?: number;
 };
 
@@ -50,6 +52,10 @@ export function setWeChatHideTaskbarButton(enabled: boolean) {
 
 export function setWeChatAutoClear(enabled: boolean) {
   return invoke<ReminderSnapshot>("set_wechat_auto_clear", { enabled });
+}
+
+export function setWeChatWatchFilter(contacts: string[], allowMentions: boolean) {
+  return invoke<ReminderSnapshot>("set_wechat_watch_filter", { contacts, allowMentions });
 }
 
 export function clearWeChatReminders() {

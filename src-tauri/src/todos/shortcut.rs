@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use crate::plugin_kernel::builtins::{self, Background};
 
@@ -62,10 +62,7 @@ pub(super) fn pressed() {
     let Some(app) = APP.get() else {
         return;
     };
-    if let Some(window) = app.get_webview_window(crate::island::WINDOW_LABEL) {
-        let _ = window.show();
-        crate::island::focus::focus_island_for_shortcut(&window);
-    }
+    crate::island::reveal_for_shortcut(app);
     let _ = app.emit_to(crate::island::WINDOW_LABEL, SHORTCUT_EVENT, ());
 }
 

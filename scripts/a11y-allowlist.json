@@ -1,0 +1,4 @@
+{
+  "note": "Shrink-only allowlist for static a11y checks. Never add new entries or raise numbers.",
+  "files": {}
+}

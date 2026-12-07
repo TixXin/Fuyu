@@ -17,7 +17,12 @@ import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewCheck
 import { runCollapseOverlayChecks } from "./islandCollapseOverlayChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+let islandMenuCloseCalls = 0;
 mockIPC((command, payload) => {
+  if (command === "island_menu_close") {
+    islandMenuCloseCalls += 1;
+    return undefined;
+  }
   const mocked = subviewIpcMock(command, payload);
   if (mocked !== undefined) return mocked;
   if (command === "has_translation_secret") return true;
@@ -290,7 +295,15 @@ try {
     todoRoot.unmount();
   });
   await runBlankSubviewChecks({ root, features: FEATURES, check, pressAt, centerSpot, describe });
-  await runCollapseOverlayChecks({ root, features: FEATURES, todoProps: TODO_PROPS, check, pressAt, centerSpot });
+  await runCollapseOverlayChecks({
+    root,
+    features: FEATURES,
+    todoProps: TODO_PROPS,
+    check,
+    pressAt,
+    centerSpot,
+    getIslandMenuCloseCalls: () => islandMenuCloseCalls,
+  });
   saveTranslationHandoff("", OUTPUT);
   requestTranslationHandoffOpen();
   await act(async () => {

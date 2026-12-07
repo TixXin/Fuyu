@@ -8,7 +8,7 @@ pub mod supervisor;
 pub mod ts;
 mod unpack;
 
-pub use download::{installed_node, prepare_node, ArchiveKind, Attempt, DownloadError, FailureCause, NodeArchive, NodeDownload, Progress};
+pub use download::{import_node_archive, installed_node, prepare_node, ArchiveKind, Attempt, DownloadError, FailureCause, ImportError, NodeArchive, NodeDownload, Progress};
 pub use node::{find_node, FoundNode, NodeSearch, NodeVersion, MINIMUM_NODE};
 pub use plugin_base_macros::host_service;
 pub use registry::{__private, duplicates, registrations, Registration, ServiceFailure};

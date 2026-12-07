@@ -83,7 +83,8 @@
 }
 
 .music-player:hover .music-player__tune,
-.music-player__tune:focus-within {
+.music-player__tune:focus-within,
+.music-player__tune:has([aria-expanded="true"]) {
   opacity: 1;
 }
 

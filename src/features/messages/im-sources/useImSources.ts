@@ -11,6 +11,7 @@ import {
   openImNotificationSettings,
   openImSource,
   requestImNotificationAccess,
+  retryImSource,
   setImSourceAutoClear,
 } from "./api";
 import {
@@ -205,6 +206,10 @@ export function useImSources(canPreview: boolean) {
     if (Array.isArray(list)) for (const item of list) acceptSnapshot(item);
   }), [acceptSnapshot, runFor]);
 
+  const retry = useCallback((source: ImSourceId) => runFor(source, async () => {
+    acceptSnapshot(await retryImSource(source));
+  }), [acceptSnapshot, runFor]);
+
   const clear = useCallback((source: ImSourceId) => runFor(source, async () => {
     acceptSnapshot(await clearImSourceNotifications(source));
     dismissPreview(source);
@@ -245,7 +250,7 @@ export function useImSources(canPreview: boolean) {
 
   return {
     snapshots: localizedSnapshots, actionErrors, busySource, previews,
-    setEnabled, requestAccess, openSettings, refresh, clear, clearAll,
+    setEnabled, requestAccess, openSettings, refresh, retry, clear, clearAll,
     openSource, dismissPreview, dismissAllPreviews,
   };
 }

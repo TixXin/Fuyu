@@ -32,6 +32,7 @@ test("a backup carries the AI Agent approval and phone push choices and lyrics o
     "fuyu-agent-approval",
     "fuyu-agent-push",
     "fuyu-lyrics-offsets",
+    "fuyu-lyrics-source-offsets",
     "fuyu-collapsed-items",
     "fuyu-screenshot-annotation",
     "fuyu-voice-input",

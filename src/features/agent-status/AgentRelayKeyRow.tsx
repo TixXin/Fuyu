@@ -10,11 +10,14 @@ export function AgentRelayKeyRow({ provider }: { provider: RelayProvider }) {
   const text = useTranslation().settings.agent.cost;
   const errorText = useErrorText();
   const [saved, setSaved] = useState<boolean | null>(null);
+  const [hasRefresh, setHasRefresh] = useState(false);
   const [url, setUrl] = useState("");
   const [draft, setDraft] = useState("");
+  const [refreshDraft, setRefreshDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const needsUrl = provider === "newapi";
+  const needsUrl = provider === "newapi" || provider === "sub2api";
+  const supportsRefresh = provider === "sub2api";
   const name = USAGE_SOURCE_LABELS[provider];
 
   useEffect(() => {
@@ -23,6 +26,7 @@ export function AgentRelayKeyRow({ provider }: { provider: RelayProvider }) {
       .then((state) => {
         if (cancelled) return;
         setSaved(state.saved);
+        setHasRefresh(Boolean(state.hasRefresh));
         setUrl(state.url ?? "");
       })
       .catch((failure: unknown) => !cancelled && setError(errorText(failure)));
@@ -34,10 +38,14 @@ export function AgentRelayKeyRow({ provider }: { provider: RelayProvider }) {
   const save = (key: string) => {
     setSaving(true);
     setError(null);
-    setRelayKey(provider, key, needsUrl ? url : null)
+    const refresh = supportsRefresh && key.trim() ? refreshDraft.trim() || null : null;
+    setRelayKey(provider, key, needsUrl ? url : null, refresh)
       .then((has) => {
         setSaved(has);
+        if (!has) setHasRefresh(false);
+        else if (refresh) setHasRefresh(true);
         setDraft("");
+        setRefreshDraft("");
       })
       .catch((failure: unknown) => setError(errorText(failure)))
       .finally(() => setSaving(false));
@@ -83,6 +91,19 @@ export function AgentRelayKeyRow({ provider }: { provider: RelayProvider }) {
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => event.key === "Enter" && ready && save(draft)}
         />
+        {supportsRefresh ? (
+          <SettingsInput
+            type="password"
+            autoComplete="off"
+            aria-label={text.refreshLabel(name)}
+            data-relay-refresh={provider}
+            placeholder={hasRefresh ? text.refreshSavedPlaceholder : text.refreshPlaceholder}
+            value={refreshDraft}
+            disabled={saving}
+            onChange={(event) => setRefreshDraft(event.currentTarget.value)}
+            onKeyDown={(event) => event.key === "Enter" && ready && save(draft)}
+          />
+        ) : null}
       </div>
     </SettingsRow>
   );
