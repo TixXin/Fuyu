@@ -1,6 +1,7 @@
 pub(crate) mod commands;
 pub(crate) mod frontend_log;
 mod lock;
+pub(crate) mod log_redact;
 mod migration;
 pub(crate) mod panic_log;
 

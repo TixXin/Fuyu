@@ -5,8 +5,9 @@ use super::panic_log::{append_capped, now_text, sanitize_single_line};
 pub(crate) const FILE_NAME: &str = "frontend-errors.log";
 const MAX_LABEL_CHARS: usize = 64;
 const MAX_KIND_CHARS: usize = 24;
-const MAX_MESSAGE_CHARS: usize = 240;
-const MAX_STACK_CHARS: usize = 600;
+const MAX_MESSAGE_CHARS: usize = 300;
+const MAX_STACK_CHARS: usize = 900;
+const MAX_LINE_BYTES: usize = 1200;
 
 #[tauri::command]
 pub async fn report_frontend_error(window: WebviewWindow, kind: String, message: String, stack: Option<String>) {
@@ -26,11 +27,39 @@ fn kind_label(raw: &str) -> String {
     }
 }
 
+fn truncate_utf8_bytes(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_string();
+    }
+    if max_bytes <= 3 {
+        return ".".repeat(max_bytes);
+    }
+    let limit = max_bytes - 3;
+    let mut end = 0;
+    for (idx, ch) in text.char_indices() {
+        if idx + ch.len_utf8() > limit {
+            break;
+        }
+        end = idx + ch.len_utf8();
+    }
+    format!("{}...", &text[..end])
+}
+
 fn format_line(time: &str, version: &str, label: &str, kind: &str, message: &str, stack: Option<&str>) -> String {
     let window = sanitize_single_line(label, MAX_LABEL_CHARS).replace(' ', "_");
     let message = sanitize_single_line(message, MAX_MESSAGE_CHARS);
+    let prefix = format!("{time} v{version} window={window} kind={} msg={message} stack=", kind_label(kind));
     let stack = sanitize_single_line(stack.unwrap_or_default(), MAX_STACK_CHARS);
-    format!("{time} v{version} window={window} kind={} msg={message} stack={stack}\n", kind_label(kind))
+    let full = format!("{prefix}{stack}\n");
+    if full.len() <= MAX_LINE_BYTES {
+        return full;
+    }
+    let available = MAX_LINE_BYTES.saturating_sub(prefix.len() + 1);
+    if available == 0 {
+        return format!("{}\n", truncate_utf8_bytes(prefix.trim_end(), MAX_LINE_BYTES.saturating_sub(1)));
+    }
+    let fitted_stack = truncate_utf8_bytes(&stack, available);
+    format!("{prefix}{fitted_stack}\n")
 }
 
 #[cfg(test)]
@@ -38,29 +67,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn line_has_time_version_window_kind_and_single_line_message_and_stack() {
+    fn line_has_time_version_window_kind_redacted_message_and_stack() {
         let line = format_line(
             "2026-11-19 12:10:00+08:00",
             "0.3.11",
             "main",
             "render",
-            "TypeError: Cannot read properties of undefined\n(reading 'title')",
+            "TypeError: Bearer secret-tok\n(reading 'title') for alice@example.com",
             Some("at IslandShell (assets/IslandApp-abc.js:1:2345)\n    at IslandApp (assets/IslandApp-abc.js:1:9)"),
         );
         assert_eq!(
             line,
-            "2026-11-19 12:10:00+08:00 v0.3.11 window=main kind=render msg=TypeError: Cannot read properties of undefined (reading 'title') stack=at IslandShell (assets/IslandApp-abc.js:1:2345) at IslandApp (assets/IslandApp-abc.js:1:9)\n"
+            "2026-11-19 12:10:00+08:00 v0.3.11 window=main kind=render msg=TypeError: Bearer [REDACTED] (reading 'title') for [REDACTED_EMAIL] stack=at IslandShell (assets/IslandApp-abc.js:1:2345) at IslandApp (assets/IslandApp-abc.js:1:9)\n"
         );
     }
 
     #[test]
-    fn long_or_odd_input_is_cut_and_cannot_break_the_line() {
+    fn caps_full_line_at_1200_bytes_safely_for_ascii_and_multibyte_utf8() {
         let line = format_line("t", "1.0.0", "pin 3\n", "re nder\n=x", &"字".repeat(400), None);
-        let message = format!("{}...", "字".repeat(MAX_MESSAGE_CHARS));
-        assert_eq!(line, format!("t v1.0.0 window=pin_3 kind=renderx msg={message} stack=-\n"));
+        assert!(line.len() <= MAX_LINE_BYTES);
+        assert_eq!(line.matches('\n').count(), 1);
+        assert!(line.starts_with("t v1.0.0 window=pin_3 kind=renderx msg="));
+
         assert_eq!(format_line("t", "1.0.0", "main", "\n", "", Some(" \n")), "t v1.0.0 window=main kind=other msg=- stack=-\n");
-        let stack = format_line("t", "1.0.0", "main", "error", "x", Some(&"s".repeat(900)));
-        assert!(stack.ends_with(&format!("stack={}...\n", "s".repeat(MAX_STACK_CHARS))));
-        assert_eq!(stack.matches('\n').count(), 1);
+
+        let long_stack = "s".repeat(1500);
+        let fitted = format_line("2026-12-07 10:00:00+08:00", "0.3.16-beta.10", "main", "error", "boom", Some(&long_stack));
+        assert!(fitted.len() <= MAX_LINE_BYTES);
+        assert!(fitted.len() > 900);
+        assert!(fitted.ends_with("...\n"));
+        assert_eq!(fitted.matches('\n').count(), 1);
     }
 }

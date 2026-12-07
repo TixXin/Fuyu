@@ -58,5 +58,6 @@ pub(crate) mod terminal_tabs;
 pub(crate) mod top_space;
 pub(crate) mod tray_panel;
 pub(crate) mod tree_watch;
+pub(crate) mod webview_crash;
 pub(crate) mod webview_frame_rate;
 pub(crate) mod window_frame;

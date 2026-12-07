@@ -74,7 +74,8 @@ mod voice_input;
 #[cfg_attr(not(windows), path = "wallpaper/unsupported.rs")]
 mod wallpaper;
 mod webview_gpu;
-#[cfg_attr(not(windows), path = "webview_recovery_unsupported.rs")]
+#[cfg_attr(target_os = "macos", path = "webview_recovery_macos.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "webview_recovery_unsupported.rs")]
 mod webview_recovery;
 #[cfg_attr(not(windows), path = "webview_visibility_unsupported.rs")]
 mod webview_visibility;
@@ -105,6 +106,7 @@ macro_rules! collect_commands {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    home_dir::panic_log::install();
     #[cfg(target_os = "macos")]
     if let Some(code) = macos::ocr_worker::run_from_args() {
         std::process::exit(code);
