@@ -216,3 +216,58 @@ fn an_unfinished_run_stays_running_after_the_transcript_ends() {
     assert_eq!(listed[0].effort.as_deref(), Some("high"));
     assert_eq!(listed[0].turn_started_at, Some(1_700_000_000_000));
 }
+
+fn write_summary_db(path: &Path, title: &str) {
+    let _ = fs::remove_file(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.execute_batch(&format!(
+        "CREATE TABLE conversation_summaries (conversationId TEXT, title TEXT, model TEXT);
+         INSERT INTO conversation_summaries VALUES ('s1', '{title}', 'gpt-5');"
+    ))
+    .unwrap();
+}
+
+fn cached_title(cache: &TitleCache, cursor_home: &Path, home: &Path) -> Option<String> {
+    with_titles(cache, cursor_home, home, |titles| titles.get("s1").and_then(|meta| meta.title.clone()))
+}
+
+#[test]
+fn titles_are_reread_only_when_a_title_database_changes() {
+    let home = temp_dir("title-cache");
+    let cursor_home = home.join(".cursor");
+    let db = cursor_home.join("ai-tracking").join("ai-code-tracking.db");
+    write_summary_db(&db, "First title");
+    let cache: TitleCache = Mutex::new(None);
+    assert_eq!(cached_title(&cache, &cursor_home, &home).as_deref(), Some("First title"));
+
+    let stamp = fs::metadata(&db).unwrap();
+    write_summary_db(&db, "Other title");
+    assert_eq!(fs::metadata(&db).unwrap().len(), stamp.len());
+    File::options().write(true).open(&db).unwrap().set_modified(stamp.modified().unwrap()).unwrap();
+    assert_eq!(cached_title(&cache, &cursor_home, &home).as_deref(), Some("First title"));
+
+    let later = stamp.modified().unwrap() + Duration::from_secs(5);
+    File::options().write(true).open(&db).unwrap().set_modified(later).unwrap();
+    assert_eq!(cached_title(&cache, &cursor_home, &home).as_deref(), Some("Other title"));
+}
+
+#[test]
+fn no_recent_transcript_skips_the_title_databases() {
+    let home = temp_dir("idle");
+    let cursor_home = home.join(".cursor");
+    let id = "33333333-3333-3333-3333-333333333333";
+    let dir = cursor_home.join("projects").join("Users-ada-app").join("agent-transcripts").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{id}.jsonl"));
+    fs::write(&file, "{\"role\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Old\"}]}}\n").unwrap();
+    let db = cursor_home.join("ai-tracking").join("ai-code-tracking.db");
+    write_summary_db(&db, "Idle title");
+    fs::write(&db, "not a database").unwrap();
+    let now = file_modified_unix_millis(&file).unwrap() + 2 * 60 * 60 * 1000;
+    let listed = sessions(&ScanRoots { home_dir: &home, local_app_dir: Some(&home) }, now, 60 * 60 * 1000);
+    assert!(listed.is_empty());
+    let cache = TITLES.lock().unwrap_or_else(PoisonError::into_inner);
+    let stamp = title_stamp(&cursor_home, &home);
+    assert!(cache.as_ref().is_none_or(|(cached, _)| *cached != stamp));
+}

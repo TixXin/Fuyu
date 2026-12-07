@@ -10,6 +10,7 @@ import { useSessionFilters } from "./useSessionFilters";
 import { useUnseenSessions } from "./useUnseenSessions";
 
 const NO_DEMO: AgentSessionSummary[] = [];
+const IDLE_SESSIONS_POLL_MS = 3_000;
 
 type AgentSessionSettings = Pick<
   IslandSettings,
@@ -17,7 +18,7 @@ type AgentSessionSettings = Pick<
 >;
 
 export function useIslandAgentSessions(settings: AgentSessionSettings, others?: ExternalAgentStatus[], demo: AgentSessionSummary[] = NO_DEMO) {
-  const readSessions = useAgentSessions(settings.agentStatusEnabled, 1000, settings.agentSessionHours);
+  const readSessions = useAgentSessions(settings.agentStatusEnabled, 1000, settings.agentSessionHours, IDLE_SESSIONS_POLL_MS);
   const localAgentSessions = useMemo(
     () => (settings.agentStatusEnabled && demo.length > 0 ? [...demo, ...readSessions] : readSessions),
     [demo, readSessions, settings.agentStatusEnabled],
