@@ -64,6 +64,7 @@ function ClockBar() {
   return shown ? <span className="clock-bar">东京 14:05</span> : null;
 }
 const opened: string[] = [];
+const actions: string[] = [];
 const registry = windowSlots("island");
 registry.add("island.page/v1", { id: "clocks", component: () => null }, PLUGIN, { external: true });
 registry.add("island.collapsed/v1", { id: "clocks-bar", opens: "clocks", component: ClockBar }, PLUGIN, { external: true });
@@ -84,8 +85,8 @@ function Fixture() {
       collapsedSlots={{ gauges }}
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as never}
       onOpenPage={(page) => opened.push(page)}
-      onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
-      onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
+      onPageChange={(page) => actions.push(`page:${page}`)} onWindowDragStart={() => {}} onCollapse={() => actions.push("collapse")}
+      onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => actions.push("settings")} onOpenTranslator={() => actions.push("translator")} onTuck={() => {}} onReveal={() => actions.push("reveal")} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
       <span>待办清单</span>
     </IslandShell>
   </div>;
@@ -138,6 +139,14 @@ async function runChecks() {
     check(!items().includes("plugin-bar:idle-bar"), "插件收起项没内容时不占一行");
     document.querySelector<HTMLElement>('[data-side-item="plugin-bar:clocks-bar"] button')!.click();
     check(last(opened) === "clocks", "点插件那行打开它登记的页面");
+    for (const [sideItem, expectedPage] of [["agent", "agents"], ["music", "music"], ["todo", "todo"], ["shelf", "shelf"]] as const) {
+      await act(async () => {
+        const button = document.querySelector<HTMLElement>(`[data-side-item="${sideItem}"] button`);
+        if (!button) throw new Error(`Missing side item button: ${sideItem}`);
+        button.click();
+      });
+      check(last(opened) === expectedPage, `点侧边竖向岛 ${sideItem} 图标打开 ${expectedPage} 页`);
+    }
     await setClockShown(false);
     await waitFor(() => !hasPluginRow(), "插件那行收回");
     check(!hasPluginRow(), "插件收起项变空后那行收回");
@@ -192,11 +201,32 @@ async function runChecks() {
     check(near(shell.width, 12) && near(shell.height, 72), "收起时缩成 12×72 的把手");
     check(getComputedStyle(document.querySelector(".island__side-handle")!).opacity === "1", "收起时显示把手");
     check(getComputedStyle(document.querySelector(".island-side-column")!).opacity === "0", "收起时竖向岛内容隐藏");
+    actions.length = 0;
+    const openedBeforeHandle = opened.length;
+    await act(async () => {
+      island().dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    check(actions.includes("reveal"), "收起时鼠标移入侧边岛触发唤醒");
+    await act(async () => {
+      document.querySelector<HTMLElement>(".island__side-handle")!.click();
+    });
+    check(opened.length > openedBeforeHandle, "收起时点击侧边把手触发打开页面");
     await set({ tucked: false, expanded: true });
     await settleTransitions();
     shell = island().getBoundingClientRect();
     check(near(shell.left, stageBox().left) && near(shell.width, 560) && near(shell.height, 306), "展开成横版面板，贴着左边");
     check(getComputedStyle(document.querySelector(".island-side-column")!).opacity === "0", "展开时竖向岛内容隐藏");
+    actions.length = 0;
+    await act(async () => {
+      document.querySelector<HTMLElement>(".island__header .dot-button--music")!.click();
+      document.querySelector<HTMLElement>(".island__header .island__collapse-target")!.click();
+      document.querySelector<HTMLElement>(".island__header .island-settings-button")!.click();
+      document.querySelector<HTMLElement>(".island__header .island-translate-button")!.click();
+    });
+    check(
+      actions.includes("page:music") && actions.includes("collapse") && actions.includes("settings") && actions.includes("translator"),
+      `侧边岛展开后页头切页、收起、设置、翻译按钮均可响应（${actions.join(",")}）`,
+    );
 
     await set({ expanded: false, side: "right", preview: PREVIEW });
     await settleTransitions();
