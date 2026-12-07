@@ -40,6 +40,7 @@ import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
 import { SettingsWhatsNewContext } from "../../components/settings/whatsNewContext";
 import { useSettingsWhatsNew } from "./useSettingsWhatsNew";
+import { useSettingsPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
 import "./SettingsWindow.css";
 
 const SETTINGS_DARK_FILL = "#131417";
@@ -51,6 +52,7 @@ export function SettingsWindow() {
   const [storedSettings, setSettings, reloadSettings] = useIslandSettings({ coalesceInputFrames: true });
   const settings = useSettingsWithBuiltinSwitches(storedSettings);
   useWindowAccent(settings);
+  useSettingsPowerMode(settings.powerMode);
   const systemDark = useSystemDark();
   const presets = useSettingPresets(settings, setSettings);
   const [layout, setLayout] = useSettingsLayout();

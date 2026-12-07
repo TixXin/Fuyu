@@ -66,3 +66,14 @@ test("the default critically damped hover never overshoots", () => {
     assert.ok(spring.value <= 1.0001);
   }
 });
+
+test("hover haptic defaults off with light strength and rejects unknown strengths (G3)", () => {
+  const defaults = normalizeSettings({});
+  assert.equal(defaults.hoverHaptic, false);
+  assert.equal(defaults.hoverHapticStrength, "light");
+  assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "medium" }).hoverHaptic, true);
+  assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "medium" }).hoverHapticStrength, "medium");
+  assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "strong" }).hoverHapticStrength, "strong");
+  assert.equal(normalizeSettings({ hoverHaptic: "yes", hoverHapticStrength: "heavy" }).hoverHaptic, false);
+  assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "heavy" }).hoverHapticStrength, "light");
+});

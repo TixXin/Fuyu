@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useTranslation } from "../../i18n";
 import { useDevBuild } from "../../lib/platform";
+import { getDataHome } from "../../lib/settings-backup/api";
 import type { IslandSettings } from "../../lib/settings/types";
 import { AgentHooksSummary } from "./AgentHooksSummary";
 import { AgentProviderIcon } from "./AgentProviderIcon";
@@ -97,7 +98,20 @@ export function AgentProviderSwitches({
   Pick<AgentStatusSettings, "hookBusy" | "hookErrors" | "hookDone" | "dshBridge" | "onInstallHooks" | "onUninstallHook" | "onReinstallAll" | "bulkHooks">) {
   const text = useTranslation().settings.agent;
   const devBuild = useDevBuild();
+  const [envDataHome, setEnvDataHome] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void getDataHome()
+      .then((info) => {
+        if (live) setEnvDataHome(info?.source === "env");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const { primary, more } = partitionAgentProviders(SHOWN_PROVIDERS, agentStatus, agentHooksState);
   const externals = agentStatus.others ?? [];
   const enabledCount = SHOWN_PROVIDERS.filter((provider) => !settings.agentHiddenProviders.includes(provider)).length;
@@ -124,6 +138,7 @@ export function AgentProviderSwitches({
         busy={hookBusy.has(provider)}
         clearing={clearingAgentProvider === provider}
         canRemoveHooks={!devBuild}
+        autoInstallOnEnable={!envDataHome}
         onToggle={(shown) => setProviderShown(provider, shown)}
         onInstallHooks={() => void onInstallHooks([provider])}
         onRemoveHooks={() => void onUninstallHook(provider)}
@@ -146,6 +161,7 @@ export function AgentProviderSwitches({
         hookErrors={hookErrors}
         hookDone={hookDone}
         dshBridge={dshBridge}
+        envDataHome={envDataHome}
         busy={bulkHooks.state === "working"}
         onInstallHooks={(providers) => void onInstallHooks(providers)}
         onInstallAll={() => void onReinstallAll()}

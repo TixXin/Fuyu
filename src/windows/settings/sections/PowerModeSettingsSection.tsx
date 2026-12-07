@@ -1,11 +1,9 @@
-import { useEffect } from "react";
 import { useTranslation } from "../../../i18n";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
-import { refreshScheduler } from "../../../lib/refresh-scheduler/scheduler";
-import { usePowerModeSnapshot, usePowerMotionAttribute, useSystemLowPowerSync } from "../../../lib/refresh-scheduler/usePowerMode";
+import { usePowerModeSnapshot } from "../../../lib/refresh-scheduler/usePowerMode";
 import type { IslandSettings, PowerMode } from "../../../lib/settings/types";
 
 export function PowerModeSettingsSection({
@@ -17,14 +15,7 @@ export function PowerModeSettingsSection({
 }) {
   const t = useTranslation();
   const text = t.settings.powerMode;
-  useSystemLowPowerSync();
   const snapshot = usePowerModeSnapshot();
-
-  useEffect(() => {
-    refreshScheduler.setUserPowerMode(settings.powerMode);
-  }, [settings.powerMode]);
-
-  usePowerMotionAttribute(snapshot.effectiveMode === "saver");
 
   const modeHint =
     settings.powerMode === "normal"

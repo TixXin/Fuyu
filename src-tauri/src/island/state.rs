@@ -179,6 +179,8 @@ pub(crate) struct IslandWindowState {
     pub(super) side_column_height: f64,
     pub(super) resize_reach: (f64, f64),
     pub(super) motion_speed: f64,
+    pub(super) hover_haptic: bool,
+    pub(super) hover_haptic_strength: super::hover_haptic::HoverHapticStrength,
 }
 
 impl IslandWindowState {
@@ -358,6 +360,8 @@ impl Default for IslandWindowState {
             side_column_height: SIDE_COLUMN_MIN_HEIGHT,
             resize_reach: (0.0, 0.0),
             motion_speed: 1.0,
+            hover_haptic: false,
+            hover_haptic_strength: super::hover_haptic::HoverHapticStrength::Light,
         }
     }
 }

@@ -30,7 +30,7 @@ pub(super) struct Launch {
 struct Running {
     generation: u32,
     ids: Vec<String>,
-    supervisor: Supervisor,
+    supervisor: Arc<Supervisor>,
 }
 
 static LAUNCH: OnceLock<Launch> = OnceLock::new();
@@ -252,8 +252,13 @@ fn apply(ids: Vec<String>) {
         Event::State(state) => {
             eprintln!("[plugins-v3] restricted host: {}", super::describe(state));
             match state {
-                HostState::Starting { .. } | HostState::Ready { .. } => {
+                HostState::Starting { .. } => {
                     lines.lock().unwrap_or_else(PoisonError::into_inner).clear();
+                }
+                HostState::Ready { .. } => {
+                    lines.lock().unwrap_or_else(PoisonError::into_inner).clear();
+                    let payload = crate::system::power_mode::host_payload();
+                    let _ = std::thread::Builder::new().name("plugin-host-restricted-power".into()).spawn(move || notify_power(payload));
                 }
                 HostState::Down { reason, .. } => {
                     tell_main_down(generation, take_down_summary(&lines, reason));
@@ -276,10 +281,23 @@ fn apply(ids: Vec<String>) {
             }
         }
     }) {
-        Ok(supervisor) => *slot = Some(Running { generation, ids, supervisor }),
+        Ok(supervisor) => *slot = Some(Running { generation, ids, supervisor: Arc::new(supervisor) }),
         Err(error) => {
             eprintln!("[plugins-v3] could not start the restricted plugin host: {error}");
             tell_main_down(generation, error);
+        }
+    }
+}
+
+pub(super) fn notify_power(payload: Value) {
+    let supervisor = {
+        let guard = running();
+        guard.as_ref().map(|entry| Arc::clone(&entry.supervisor))
+    };
+    let Some(supervisor) = supervisor else { return };
+    if matches!(supervisor.state(), HostState::Ready { .. }) {
+        if let Err(error) = supervisor.call("power", payload, PEER_TIMEOUT) {
+            eprintln!("[plugins-v3] could not update power policy in the restricted plugin host: {error}");
         }
     }
 }

@@ -7,6 +7,7 @@ import {
   CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isTaskId,
   scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
+import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { thisMachine } from "../machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
@@ -129,6 +130,7 @@ async function add(root, options) {
   const used = await usedIds(root, { skipIssue: Number(options.issue) || undefined });
   if (id.length === 1) id = nextId(id, used);
   else if (used.has(id)) throw new Error(`${id} 已经在 ${used.get(id)} 用掉了；换一个：pnpm tasks id ${id[0]}`);
+  options._[0] = id;
   if (options.parent && !findTask(root, options.parent)) throw new Error(`没有父任务 ${options.parent}`);
   const depends = splitList(options.depends);
   for (const other of depends) if (!findTask(root, other)) throw new Error(`没有任务 ${other}`);
@@ -219,6 +221,11 @@ function landing(root) {
   return problems.length ? 1 : 0;
 }
 
+function withLabels(root, options, code) {
+  if (code === 0) syncTaskIssues(root, options._);
+  return code;
+}
+
 async function main(argv) {
   const root = git(["rev-parse", "--show-toplevel"]);
   const [command = "list", ...rest] = argv;
@@ -236,15 +243,15 @@ async function main(argv) {
     case "show":
       return show(root, options._[0]);
     case "claim":
-      return claim(root, options);
+      return withLabels(root, options, await claim(root, options));
     case "add":
-      return add(root, options);
+      return withLabels(root, options, await add(root, options));
     case "id":
       return pickId(root, options);
     case "done":
-      return close(root, options, "已完成");
+      return withLabels(root, options, close(root, options, "已完成"));
     case "drop":
-      return close(root, options, "不做");
+      return withLabels(root, options, close(root, options, "不做"));
     case "note": {
       const [id, ...words] = options._;
       const task = load(root, id);
@@ -254,7 +261,7 @@ async function main(argv) {
       return 0;
     }
     case "release":
-      return release(root, options);
+      return withLabels(root, options, release(root, options));
     case "stale": {
       const list = readAll(root).filter((task) => stale(task));
       for (const task of list) console.log(`${task.fields.id}  ${task.fields.owner}：${stale(task)}`);

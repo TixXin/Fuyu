@@ -95,6 +95,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   clickCollapseOnLeave: false,
   hoverExpandDelayMs: DEFAULT_HOVER_EXPAND_DELAY_MS,
   hoverCollapseDelayMs: DEFAULT_HOVER_COLLAPSE_DELAY_MS,
+  hoverHaptic: false,
+  hoverHapticStrength: "light",
   hoverSwitchPage: false,
   hoverSwitchDelayMs: DEFAULT_HOVER_SWITCH_DELAY_MS,
   wheelSwitchPage: false,

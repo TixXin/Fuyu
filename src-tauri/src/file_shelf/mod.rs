@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 #[cfg(windows)]
 use crate::win32;
+use crate::user_error::UserError;
 use availability::{Availability, Presence};
 use store::*;
 use thumbnail::Thumbnails;
@@ -72,6 +73,76 @@ pub struct FileShelfEntry {
 #[serde(rename_all = "camelCase")]
 pub struct FileShelfSnapshot {
     items: Vec<FileShelfEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileShelfActionStatus {
+    Ok,
+    Missing,
+    Unreachable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileShelfActionResult {
+    status: FileShelfActionStatus,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareAnchor {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    x: f64,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ResolvedPaths {
+    Ready(Vec<String>),
+    Missing,
+    Unreachable,
+}
+
+pub(super) fn classify_action_paths(
+    candidates: &[String],
+    presence: impl Fn(&str) -> Presence,
+) -> ResolvedPaths {
+    if candidates.is_empty() {
+        return ResolvedPaths::Missing;
+    }
+    let mut ready = Vec::new();
+    let mut saw_unreachable = false;
+    for path in candidates {
+        match presence(path) {
+            Presence::Present => ready.push(path.clone()),
+            Presence::Unreachable => saw_unreachable = true,
+            Presence::Missing => {}
+        }
+    }
+    if !ready.is_empty() {
+        ResolvedPaths::Ready(ready)
+    } else if saw_unreachable {
+        ResolvedPaths::Unreachable
+    } else {
+        ResolvedPaths::Missing
+    }
+}
+
+pub(crate) fn keeps_island_open() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::quick_look::is_visible() || crate::macos::share::is_active()
+    }
+    #[cfg(windows)]
+    {
+        win32::share::is_active()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        false
+    }
 }
 
 #[derive(Default)]
@@ -157,6 +228,29 @@ impl FileShelfService {
             return Err("These files no longer exist.".to_string());
         }
         Ok(paths)
+    }
+
+    fn resolve_paths_for_action(&self, ids: &[String]) -> ResolvedPaths {
+        let candidates: Vec<String> = self
+            .items()
+            .get_mut(&self.path)
+            .iter()
+            .filter(|item| ids.contains(&item.id))
+            .map(|item| item.path.clone())
+            .collect();
+        if candidates.is_empty() {
+            return ResolvedPaths::Missing;
+        }
+        let known = self.availability.check(&candidates);
+        classify_action_paths(&candidates, |path| {
+            known.get(path).copied().unwrap_or_else(|| {
+                if Path::new(path).exists() {
+                    Presence::Present
+                } else {
+                    Presence::Missing
+                }
+            })
+        })
     }
 }
 
@@ -387,6 +481,120 @@ pub async fn start_file_shelf_drag(
     })
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn quick_look_file_shelf_item(
+    window: WebviewWindow,
+    id: String,
+) -> Result<FileShelfActionResult, UserError> {
+    let paths = match service()?.resolve_paths_for_action(&[id]) {
+        ResolvedPaths::Ready(paths) => paths,
+        ResolvedPaths::Missing => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Missing });
+        }
+        ResolvedPaths::Unreachable => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Unreachable });
+        }
+    };
+    let Some(path) = paths.into_iter().next() else {
+        notify_island();
+        return Ok(FileShelfActionResult { status: FileShelfActionStatus::Missing });
+    };
+    transfer_macos::quick_look_item(window, path)
+        .await
+        .map_err(|error| UserError::new("fileShelf.quickLookFailed", "Failed to open Quick Look.").detail(error))?;
+    Ok(FileShelfActionResult { status: FileShelfActionStatus::Ok })
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+pub async fn quick_look_file_shelf_item(
+    _window: WebviewWindow,
+    _id: String,
+) -> Result<FileShelfActionResult, UserError> {
+    Err(UserError::new("platform.unsupported", "Not available on this platform yet."))
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn share_file_shelf_items(
+    window: WebviewWindow,
+    ids: Vec<String>,
+    anchor: Option<ShareAnchor>,
+) -> Result<FileShelfActionResult, UserError> {
+    let paths = match service()?.resolve_paths_for_action(&ids) {
+        ResolvedPaths::Ready(paths) => paths,
+        ResolvedPaths::Missing => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Missing });
+        }
+        ResolvedPaths::Unreachable => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Unreachable });
+        }
+    };
+    let point = anchor.map(|value| (value.x, value.y));
+    transfer_macos::share_items(window, paths, point)
+        .await
+        .map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?;
+    Ok(FileShelfActionResult { status: FileShelfActionStatus::Ok })
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn share_file_shelf_items(
+    window: WebviewWindow,
+    ids: Vec<String>,
+    _anchor: Option<ShareAnchor>,
+) -> Result<FileShelfActionResult, UserError> {
+    let paths = match service()?.resolve_paths_for_action(&ids) {
+        ResolvedPaths::Ready(paths) => paths,
+        ResolvedPaths::Missing => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Missing });
+        }
+        ResolvedPaths::Unreachable => {
+            notify_island();
+            return Ok(FileShelfActionResult { status: FileShelfActionStatus::Unreachable });
+        }
+    };
+    let title = win32::share::share_title(&paths);
+    let loaded = tauri::async_runtime::spawn_blocking(move || win32::share::load_storage_items(&paths))
+        .await
+        .map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?;
+    let items = loaded
+        .map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let result = target
+                .hwnd()
+                .map_err(|error| error.to_string())
+                .and_then(|hwnd| win32::share::show_share_ui_on_main_thread(hwnd, title, items));
+            let _ = sender.send(result);
+        })
+        .map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?;
+    let shown = tauri::async_runtime::spawn_blocking(move || receiver.recv())
+        .await
+        .map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?
+        .map_err(|_| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu."))?;
+    shown.map_err(|error| UserError::new("fileShelf.shareFailed", "Failed to open the system share menu.").detail(error))?;
+    Ok(FileShelfActionResult { status: FileShelfActionStatus::Ok })
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+#[tauri::command]
+pub async fn share_file_shelf_items(
+    _window: WebviewWindow,
+    _ids: Vec<String>,
+    _anchor: Option<ShareAnchor>,
+) -> Result<FileShelfActionResult, UserError> {
+    Err(UserError::new("platform.unsupported", "Not available on this platform yet."))
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
@@ -401,6 +609,8 @@ macro_rules! tauri_commands {
             crate::file_shelf::open_file_shelf_item,
             crate::file_shelf::reveal_file_shelf_item,
             crate::file_shelf::start_file_shelf_drag,
+            crate::file_shelf::quick_look_file_shelf_item,
+            crate::file_shelf::share_file_shelf_items,
         ] $($rest)*)
     };
 }

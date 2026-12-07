@@ -113,6 +113,13 @@ export type SettingsExpandText = {
   hoverDrop: string;
   hoverTouch: string;
   hoverNone: string;
+  hoverHaptic: string;
+  hoverHapticHint: string;
+  hoverHapticStrength: string;
+  hoverHapticStrengthHint: string;
+  hoverHapticLight: string;
+  hoverHapticMedium: string;
+  hoverHapticStrong: string;
   clickHint: string;
   hoverHint: string;
   previewHint: string;
@@ -300,6 +307,13 @@ export const zhCN: SettingsExpandText = {
   hoverDrop: "只往下鼓",
   hoverTouch: "碰到才鼓",
   hoverNone: "不变化",
+  hoverHaptic: "鼠标进岛时触控板轻震",
+  hoverHapticHint: "鼠标从外面移进收起的岛时轻震一下；展开后在面板里移动不震，短时间内来回划过不连震",
+  hoverHapticStrength: "震动强度",
+  hoverHapticStrengthHint: "切换档位时立刻轻震一次以供对比",
+  hoverHapticLight: "轻",
+  hoverHapticMedium: "中",
+  hoverHapticStrong: "重",
   clickHint: "点一下小岛才展开",
   hoverHint: "鼠标移上去就展开，移开收起",
   previewHint: "悬停先出轻量预览卡，点击或向下滚动再展开",
@@ -516,6 +530,13 @@ export const en: SettingsExpandText = {
   hoverDrop: "Drop down",
   hoverTouch: "On touch",
   hoverNone: "None",
+  hoverHaptic: "Trackpad haptic on island hover",
+  hoverHapticHint: "Gives a subtle trackpad tap when the pointer enters the collapsed island; ignored while expanded or during rapid back-and-forth passes",
+  hoverHapticStrength: "Haptic strength",
+  hoverHapticStrengthHint: "Plays a sample tap whenever you pick a level",
+  hoverHapticLight: "Light",
+  hoverHapticMedium: "Medium",
+  hoverHapticStrong: "Strong",
   clickHint: "Opens only when you click the island",
   hoverHint: "Opens under the pointer, closes when it leaves",
   previewHint: "Shows a compact preview card on hover; click or scroll down to open",

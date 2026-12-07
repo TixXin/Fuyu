@@ -24,8 +24,8 @@ export function resolveEffectivePowerMode(userMode: PowerMode, systemLowPower: b
 }
 
 export function resolveTaskInterval(spec: RefreshScheduleSpec, state: RefreshPolicyState): number | null {
-  if (state.hidden && !spec.runWhenHidden) return null;
   if (spec.critical) return spec.normalMs;
+  if (state.hidden && !spec.runWhenHidden) return null;
   const effective = resolveEffectivePowerMode(state.userMode, state.systemLowPower);
   if (effective === "normal") {
     if (state.active) return spec.normalMs;

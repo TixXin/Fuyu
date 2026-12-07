@@ -325,8 +325,8 @@ export function uninstallAgentStatusHooks() {
   return invoke<AgentHooksUninstallResult>("uninstall_agent_status_hooks");
 }
 
-export function installAgentHooks(providers: string[]) {
-  return invoke<AgentHooksBatchResult>("install_agent_hooks", { providers });
+export function installAgentHooks(providers: string[], options?: { automatic?: boolean }) {
+  return invoke<AgentHooksBatchResult>("install_agent_hooks", options?.automatic ? { providers, automatic: true } : { providers });
 }
 
 export function uninstallAgentHooks(provider: string) {
