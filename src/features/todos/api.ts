@@ -62,6 +62,25 @@ export type AppliedTodosChange = {
   data: TodosData | null;
 };
 
+export type RolloverTodosRequest = {
+  expectedDate: string;
+  targetDate: string;
+  carryOverIncomplete: boolean;
+  noteTemplate: string;
+  archiveRetentionDays: number;
+  leftBehindScheduled: ScheduledTodo[];
+};
+
+export type RolloverTodosResult = {
+  rolledOver: boolean;
+  revision: number;
+  data: TodosData;
+  archivedDate?: string;
+  archivedTodos: TodoItem[];
+  archivedDailyNote: string;
+  promotedDue: ScheduledTodo[];
+};
+
 const TODOS_CHANGED_EVENT = "todos-changed";
 export type TodosChangedPayload = {
   revision: number;
@@ -85,6 +104,10 @@ export function getTodosState() {
 
 export function applyTodosChange(change: TodosChange) {
   return invoke<AppliedTodosChange>("apply_todos_change", { change });
+}
+
+export function rolloverTodosDay(request: RolloverTodosRequest) {
+  return invoke<RolloverTodosResult>("rollover_todos_day", { request });
 }
 
 const PLUGIN_HOST_EVENT = "plugin-host-event";

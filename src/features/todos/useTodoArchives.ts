@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { mergeArchiveTodos, toArchiveSnapshotTodos } from "./archiveSnapshot.ts";
 import { loadTodoArchives, saveTodoArchives } from "./storage.ts";
 import { filterArchivesByRetention, type TodoArchiveRetentionDays } from "./todoPrefs.ts";
 import type { TodoArchive, TodoItem } from "./types.ts";
@@ -6,8 +7,7 @@ import { useTodoFileField } from "./useTodoFileField.ts";
 
 function mergeSyncedArchive(existing: TodoArchive | undefined, next: TodoArchive): TodoArchive {
   if (!existing || existing.savedToDisk) return next;
-  const seen = new Set(existing.todos.map((todo) => todo.id));
-  const todos = [...existing.todos, ...next.todos.filter((todo) => !seen.has(todo.id))];
+  const todos = mergeArchiveTodos(existing.todos, next.todos);
   return {
     ...next,
     todos,
@@ -29,7 +29,7 @@ export function useTodoArchives(retentionDays: TodoArchiveRetentionDays = 0) {
     ) => {
       const archive: TodoArchive = {
         date,
-        todos: todoList,
+        todos: toArchiveSnapshotTodos(todoList, date),
         dailyNote: nextDailyNote,
         savedAt: Date.now(),
         savedToDisk,

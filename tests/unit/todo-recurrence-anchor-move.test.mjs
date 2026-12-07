@@ -37,8 +37,19 @@ test("a date only shifts when the anchor itself changes", () => {
 });
 
 test("setting a Friday anchor on a Monday todo moves it to this Friday with everything it carries", () => {
+  const subtasks = [{ id: "st1", title: "收集数据", completed: false }];
   const moved = rescheduleTaggedTodo(
-    todo({ project: "工作", priority: "high", color: "blue", note: "附上数据", deadline: "2026-12-20", carriedFrom: "2026-12-06" }),
+    todo({
+      project: "工作",
+      priority: "high",
+      color: "blue",
+      note: "附上数据",
+      deadline: "2026-12-20",
+      carriedFrom: "2026-12-06",
+      subtasks,
+      seriesId: "series-weekly-1",
+      timeOfDay: "18:00",
+    }),
     { recurrence: { kind: "weekly", weekdays: [5] }, time: "18:00" },
     MONDAY,
   );
@@ -48,7 +59,10 @@ test("setting a Friday anchor on a Monday todo moves it to this Friday with ever
     date: "2026-12-11",
     createdAt: 1,
     project: "工作",
+    subtasks,
     note: "附上数据",
+    seriesId: "series-weekly-1",
+    timeOfDay: "18:00",
     priority: "high",
     color: "blue",
     recurrence: { kind: "weekly", weekdays: [5] },
@@ -67,7 +81,7 @@ test("a todo with today's progress on it is not moved off today's list", () => {
   const friday = { recurrence: { kind: "weekly", weekdays: [5] } };
   assert.equal(rescheduleTaggedTodo(todo({ completed: true }), friday, MONDAY), null);
   assert.equal(rescheduleTaggedTodo(todo({ startedAt: 1_000 }), friday, MONDAY), null);
-  assert.equal(rescheduleTaggedTodo(todo({ subtasks: [{ id: "a", title: "收集数据", completed: false }] }), friday, MONDAY), null);
+  assert.equal(rescheduleTaggedTodo(todo({ subtasks: [{ id: "a", title: "收集数据", completed: true }] }), friday, MONDAY), null);
   assert.equal(rescheduleTaggedTodo(todo({ focusMinutes: 25 }), friday, MONDAY), null);
 });
 

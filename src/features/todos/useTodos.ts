@@ -5,11 +5,11 @@ import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
-import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
-import type { TodoTags } from "./tags.ts";
+import { createTodoId, loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
+import { readTags, type TodoTags } from "./tags.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
-import type { AddTodoOptions, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
+import type { AddTodoOptions, ScheduledTodo, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
 import { useScheduledTodos } from "./useScheduledTodos";
 import { useTodoApiHandlers } from "./useTodoApiHandlers";
@@ -64,13 +64,14 @@ export function useTodos({
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
+  useTodoFileField("date", setCurrentTodoDate);
   useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, gameDoNotDisturb);
   const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
   );
-  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
+  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo, notifyDueTodos } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
   const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
@@ -230,18 +231,41 @@ export function useTodos({
     setSelectedArchiveDate(null);
   }, [carryOverIncompleteTodos, currentTodoDate, holidayMarks, prefs.noteTemplate, prefs.recurrenceHolidayAware, scheduleTodo, scheduledTodos, setTodos, stopAllTodos, todos]);
 
+  const planLeftBehindScheduled = useCallback((): ScheduledTodo[] => {
+    const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
+    const now = Date.now();
+    return recurrencesLeftBehind(todos, scheduledTodos, currentTodoDate, marks).map((plan, index) => ({
+      id: createTodoId(),
+      title: plan.title,
+      date: plan.date,
+      createdAt: now + index,
+      ...(plan.project ? { project: plan.project } : {}),
+      ...readTags(plan.tags),
+    }));
+  }, [currentTodoDate, holidayMarks, prefs.recurrenceHolidayAware, scheduledTodos, todos]);
+
+  const onAtomicRollover = useCallback((promotedDue: ScheduledTodo[]) => {
+    stopAllTodos();
+    notifyDueTodos(promotedDue);
+    setTodoPageMode("today");
+    setSelectedArchiveDate(null);
+  }, [notifyDueTodos, stopAllTodos]);
+
   useTodoRollover({
     currentTodoDate,
     dayStartHour: prefs.dayStartHour,
+    archiveRetentionDays: prefs.archiveRetentionDays,
     markdownOptions,
     noteTemplate: prefs.noteTemplate,
     todos,
     dailyNote,
     carryOverIncompleteTodos,
     saveDirectory,
+    planLeftBehindScheduled,
     saveTodosToDisk,
     upsertArchive,
     onStartDay: startDay,
+    onAtomicRollover,
   });
 
   const showUpcoming = useCallback(() => openMode("upcoming", false), [openMode]);

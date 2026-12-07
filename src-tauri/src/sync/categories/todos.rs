@@ -138,6 +138,38 @@ fn later(left: Option<Hlc>, right: Option<&Hlc>) -> Option<Hlc> {
     }
 }
 
+fn archive_origin_key<'a>(item: &'a Value) -> &'a str {
+    let entity = text(item, "entityId").trim();
+    if !entity.is_empty() {
+        entity
+    } else {
+        text(item, "id")
+    }
+}
+
+fn prefer_archive_item(existing: &Value, candidate: &Value) -> bool {
+    match (stamp_of(candidate, "updatedAt"), stamp_of(existing, "updatedAt")) {
+        (Some(cand), Some(kept)) if cand != kept => cand > kept,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        _ => !text(candidate, "entityId").trim().is_empty() && text(existing, "entityId").trim().is_empty(),
+    }
+}
+
+fn dedupe_archive_items(items: Vec<Value>) -> Vec<Value> {
+    let mut by_origin: BTreeMap<String, Value> = BTreeMap::new();
+    for item in items {
+        let key = archive_origin_key(&item).to_string();
+        match by_origin.get(&key) {
+            Some(existing) if !prefer_archive_item(existing, &item) => {}
+            _ => {
+                by_origin.insert(key, item);
+            }
+        }
+    }
+    by_origin.into_values().collect()
+}
+
 fn build_archives(local: &Value, merged: &Doc, mut archived: BTreeMap<String, Vec<Value>>) -> Vec<Value> {
     let mut archives: Vec<Value> = Vec::new();
     let local_archives = array(local, "archives");
@@ -162,7 +194,7 @@ fn build_archives(local: &Value, merged: &Doc, mut archived: BTreeMap<String, Ve
             archive.insert("savedAt".into(), json!(0));
         }
         let local_todos = kept.map_or(&[][..], |kept| array(kept, "todos"));
-        let todos = in_order(local_todos, archived.remove(&date).unwrap_or_default());
+        let todos = in_order(local_todos, dedupe_archive_items(archived.remove(&date).unwrap_or_default()));
         let updated_at = later(meta.map(|meta| meta.updated_at.clone()), note.map(|note| &note.updated_at));
         if let Some(updated_at) = updated_at.or_else(|| kept.and_then(|kept| stamp_of(kept, "updatedAt"))) {
             archive.insert("updatedAt".into(), json!(updated_at.to_string()));

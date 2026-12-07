@@ -40,6 +40,9 @@ export type TodoItem = {
   note?: string;
   focusMinutes?: number;
   focusedAt?: number;
+  entityId?: string;
+  seriesId?: string;
+  timeOfDay?: string;
   updatedAt?: string;
   deviceId?: string;
 };
@@ -54,7 +57,11 @@ export type ScheduledTodo = {
   color?: TodoColor;
   recurrence?: TodoRecurrence;
   deadline?: string;
+  carriedFrom?: string;
+  subtasks?: TodoSubtask[];
   note?: string;
+  seriesId?: string;
+  timeOfDay?: string;
   updatedAt?: string;
   deviceId?: string;
 };

@@ -569,7 +569,7 @@ mod call_tests {
 
     #[test]
     fn island_saves_keep_fields_a_plugin_changed_after_the_window_saw_them() {
-        let outside = OutsideChanges { todos: 7, scheduled: 0, archives: 0, daily_note: 3, notes: 4, active_todo_id: 0 };
+        let outside = OutsideChanges { date: 0, todos: 7, scheduled: 0, archives: 0, daily_note: 3, notes: 4, active_todo_id: 0 };
         let change = |base: Option<u64>| TodosChange {
             base_revision: base,
             todos: Some(vec![]),
@@ -1272,5 +1272,377 @@ mod unknown_field_tests {
         assert_ne!(after.notes[0].updated_at, n1_stamp);
         assert!(after.tombstones.iter().any(|tombstone| tombstone.id == "n2"));
         let _ = fs::remove_dir_all(dir);
+    }
+}
+
+mod phase1_rollover_tests {
+    use serde_json::json;
+    use std::{
+        fs,
+        sync::{Arc, Barrier, Mutex},
+        thread,
+    };
+
+    use super::super::{
+        migration::{migrate, LocalTodoKeys, FILE_NAME},
+        model::{validate, ScheduledTodo, TodosData, TodosFile, FILE_VERSION},
+        rollover::RolloverTodosRequest,
+        service::{rollover_loaded, without_conflicts, Loaded, OutsideChanges, TodosChange},
+        store::{load, save},
+    };
+    use super::temp_dir;
+
+    fn sample_v2_file() -> TodosFile {
+        serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 4,
+            "date": "2026-12-06",
+            "todos": [
+                {
+                    "id": "t-carry",
+                    "title": "09:30 完成架构方案",
+                    "completed": false,
+                    "createdAt": 1765000000000u64,
+                    "project": "核心",
+                    "startedAt": 1765003600000u64,
+                    "priority": "high",
+                    "deadline": "2026-12-08",
+                    "subtasks": [{ "id": "st1", "title": "补单测", "completed": false }],
+                    "note": "含并发验证",
+                    "focusMinutes": 35,
+                    "focusedAt": 1765005700000u64,
+                    "seriesId": "ser-arch",
+                    "timeOfDay": "09:30"
+                },
+                {
+                    "id": "t-done",
+                    "title": "回复用户群",
+                    "completed": true,
+                    "createdAt": 1765000000100u64,
+                    "focusMinutes": 10,
+                    "focusedAt": 1765000600000u64
+                }
+            ],
+            "scheduled": [
+                {
+                    "id": "s-due",
+                    "title": "14:00 版本评审",
+                    "date": "2026-12-07",
+                    "createdAt": 1765000000200u64,
+                    "project": "核心",
+                    "priority": "high",
+                    "carriedFrom": "2026-12-05",
+                    "subtasks": [{ "id": "st-due", "title": "检查回归", "completed": false }],
+                    "note": "重点看同步",
+                    "seriesId": "ser-review",
+                    "timeOfDay": "14:00"
+                },
+                {
+                    "id": "s-later",
+                    "title": "下周复盘",
+                    "date": "2026-12-14",
+                    "createdAt": 1765000000300u64
+                }
+            ],
+            "archives": [
+                {
+                    "date": "2026-12-06",
+                    "todos": [
+                        { "id": "t-carry", "title": "09:30 完成架构方案（旧快照）", "completed": false, "createdAt": 1765000000000u64 },
+                        { "id": "sync-only", "title": "另一台设备归档", "completed": true, "createdAt": 1765000000400u64 }
+                    ],
+                    "dailyNote": "远端补充笔记",
+                    "savedAt": 1765001000000u64,
+                    "savedToDisk": false
+                },
+                {
+                    "date": "2026-11-20",
+                    "todos": [{ "id": "old-1", "title": "历史项", "completed": true, "createdAt": 1763600000000u64 }],
+                    "dailyNote": "",
+                    "savedAt": 1763600000000u64,
+                    "savedToDisk": false
+                }
+            ],
+            "dailyNote": "今日完整笔记",
+            "activeTodoId": "t-carry",
+            "notes": [
+                { "id": "n-keep", "content": "长期备忘", "pinned": true, "createdAt": 100, "modifiedAt": 200 }
+            ]
+        }))
+        .expect("v2 sample")
+    }
+
+    #[test]
+    fn legacy_v2_file_and_local_storage_samples_load_and_migrate_without_loss() {
+        let dir = temp_dir("phase1-legacy-compat");
+        let legacy_v2_json = json!({
+            "version": FILE_VERSION,
+            "revision": 7,
+            "migration": null,
+            "date": "2026-12-06",
+            "todos": [
+                {
+                    "id": "legacy-t1",
+                    "title": "旧版待办",
+                    "completed": false,
+                    "createdAt": 1765000000000u64,
+                    "project": "工作",
+                    "priority": "medium",
+                    "recurrence": { "kind": "weekly", "weekdays": [1, 5], "remaining": 3 },
+                    "deadline": "2026-12-10",
+                    "carriedFrom": "2026-12-05",
+                    "subtasks": [{ "id": "s1", "title": "步骤一", "completed": true }],
+                    "note": "备注",
+                    "focusMinutes": 20,
+                    "focusedAt": 1765001200000u64,
+                    "updatedAt": "001765001200000-000001-legacydev",
+                    "deviceId": "legacydev"
+                }
+            ],
+            "scheduled": [
+                {
+                    "id": "legacy-s1",
+                    "title": "旧版已安排",
+                    "date": "2026-12-09",
+                    "createdAt": 1765000000010u64,
+                    "project": "工作",
+                    "deadline": "2026-12-11",
+                    "updatedAt": "001765000000010-000001-legacydev",
+                    "deviceId": "legacydev"
+                }
+            ],
+            "archives": [
+                {
+                    "date": "2026-12-05",
+                    "todos": [
+                        {
+                            "id": "legacy-a1",
+                            "title": "旧版归档项",
+                            "completed": true,
+                            "createdAt": 1764900000000u64,
+                            "updatedAt": "001764900000000-000001-legacydev",
+                            "deviceId": "legacydev"
+                        }
+                    ],
+                    "dailyNote": "旧版笔记",
+                    "savedAt": 1764950000000u64,
+                    "savedToDisk": true,
+                    "filePath": "D:\\notes\\2026-12-05.md",
+                    "updatedAt": "001764950000000-000001-legacydev"
+                }
+            ],
+            "dailyNote": "今日旧笔记",
+            "activeTodoId": null,
+            "notes": [
+                {
+                    "id": "legacy-n1",
+                    "content": "永久笔记",
+                    "createdAt": 1764900000000u64,
+                    "modifiedAt": 1765000000000u64,
+                    "updatedAt": "001765000000000-000001-legacydev",
+                    "deviceId": "legacydev"
+                }
+            ],
+            "dailyNoteUpdatedAt": "001765000000000-000002-legacydev",
+            "tombstones": [{ "id": "gone-1", "deletedAt": "001764999999999-000001-legacydev", "deviceId": "legacydev" }]
+        });
+        let path = dir.join(FILE_NAME);
+        fs::write(&path, serde_json::to_string(&legacy_v2_json).expect("encode")).expect("write");
+
+        let loaded = load(&path).expect("load").expect("present");
+        assert!(validate(&loaded.data).is_ok());
+        assert_eq!(loaded.data.todos[0].entity_id, None);
+        assert_eq!(loaded.data.todos[0].series_id, None);
+        assert_eq!(loaded.data.todos[0].time_of_day, None);
+        assert!(loaded.data.scheduled[0].subtasks.is_empty());
+        let round_tripped = serde_json::to_value(&loaded).expect("re-encode");
+        assert_eq!(round_tripped, legacy_v2_json);
+
+        let mig_dir = temp_dir("phase1-localstorage-mig");
+        let keys = LocalTodoKeys {
+            todos: Some(r#"[{"id":"ls-1","title":"本地迁移","completed":false,"createdAt":100}]"#.into()),
+            scheduled_todos: Some(r#"[{"id":"ls-s1","title":"明天做","date":"2026-12-07","createdAt":101}]"#.into()),
+            archives: Some(r#"[{"date":"2026-12-05","todos":[{"id":"ls-a1","title":"完成","completed":true,"createdAt":90}],"dailyNote":"昨日","savedAt":95,"savedToDisk":false}]"#.into()),
+            daily_note: Some("今天".into()),
+            active_todo: Some("ls-1".into()),
+            current_date: Some("2026-12-06".into()),
+            migrated: None,
+        };
+        let normalized: TodosData = serde_json::from_value(json!({
+            "date": "2026-12-06",
+            "todos": [{ "id": "ls-1", "title": "本地迁移", "completed": false, "createdAt": 100 }],
+            "scheduled": [{ "id": "ls-s1", "title": "明天做", "date": "2026-12-07", "createdAt": 101 }],
+            "archives": [{ "date": "2026-12-05", "todos": [{ "id": "ls-a1", "title": "完成", "completed": true, "createdAt": 90 }], "dailyNote": "昨日", "savedAt": 95, "savedToDisk": false }],
+            "dailyNote": "今天",
+            "activeTodoId": "ls-1"
+        })).expect("normalized");
+        let (migrated, notice) = migrate(&mig_dir, &keys, normalized.clone(), "0.3.16").expect("migrate");
+        assert_eq!(notice, None);
+        assert_eq!(migrated.data.todos, normalized.todos);
+        assert_eq!(migrated.data.scheduled, normalized.scheduled);
+        assert_eq!(migrated.data.archives, normalized.archives);
+        assert_eq!(migrated.data.daily_note, "今天");
+        assert_eq!(migrated.data.active_todo_id.as_deref(), Some("ls-1"));
+
+        let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(mig_dir);
+    }
+
+    #[test]
+    fn atomic_rollover_keeps_active_id_isolates_archive_snapshot_promotes_due_and_merges_sync_archive() {
+        let dir = temp_dir("phase1-atomic-rollover");
+        let file = sample_v2_file();
+        save(&dir.join(FILE_NAME), &file).expect("seed");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+
+        let req = RolloverTodosRequest {
+            expected_date: "2026-12-06".into(),
+            target_date: "2026-12-07".into(),
+            carry_over_incomplete: true,
+            note_template: "## 模板".into(),
+            archive_retention_days: 7,
+            left_behind_scheduled: Vec::new(),
+        };
+        let res = rollover_loaded(&mut loaded, &dir, &req, 1_765_065_600_000, false).expect("rollover");
+        assert!(res.rolled_over);
+        assert_eq!(res.revision, 5);
+        assert_eq!(res.data.date, "2026-12-07");
+        assert_eq!(res.data.daily_note, "## 模板");
+        assert_eq!(res.data.active_todo_id, None);
+        assert_eq!(res.archived_date.as_deref(), Some("2026-12-06"));
+        assert_eq!(res.promoted_due.len(), 1);
+        assert_eq!(res.promoted_due[0].id, "s-due");
+
+        assert_eq!(res.data.todos.len(), 2);
+        assert_eq!(res.data.todos[0].id, "s-due");
+        assert_eq!(res.data.todos[0].subtasks.len(), 1);
+        assert_eq!(res.data.todos[0].carried_from.as_deref(), Some("2026-12-05"));
+        assert_eq!(res.data.todos[0].series_id.as_deref(), Some("ser-review"));
+        assert_eq!(res.data.todos[0].time_of_day.as_deref(), Some("14:00"));
+
+        let carried = &res.data.todos[1];
+        assert_eq!(carried.id, "t-carry");
+        assert_eq!(carried.entity_id, None);
+        assert_eq!(carried.carried_from.as_deref(), Some("2026-12-06"));
+        assert_eq!(carried.started_at, None);
+        assert_eq!(carried.focus_minutes, None);
+        assert_eq!(carried.focused_at, None);
+        assert_eq!(carried.subtasks.len(), 1);
+        assert_eq!(carried.series_id.as_deref(), Some("ser-arch"));
+        assert_eq!(carried.time_of_day.as_deref(), Some("09:30"));
+
+        assert_eq!(res.data.scheduled.len(), 1);
+        assert_eq!(res.data.scheduled[0].id, "s-later");
+        assert_eq!(res.data.notes.len(), 1);
+
+        assert_eq!(res.data.archives.len(), 1);
+        let arch = &res.data.archives[0];
+        assert_eq!(arch.date, "2026-12-06");
+        assert_eq!(arch.daily_note, "今日完整笔记");
+        let arch_ids: Vec<&str> = arch.todos.iter().map(|todo| todo.id.as_str()).collect();
+        assert_eq!(arch_ids, vec!["t-carry@2026-12-06", "t-done@2026-12-06", "sync-only"]);
+        assert_eq!(arch.todos[0].entity_id.as_deref(), Some("t-carry"));
+        assert_eq!(arch.todos[0].title, "09:30 完成架构方案");
+        assert_eq!(arch.todos[1].entity_id.as_deref(), Some("t-done"));
+
+        let stale_change: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 4,
+            "date": "2026-12-06"
+        })).expect("stale");
+        let (kept, conflicts) = without_conflicts(&stale_change, &loaded.outside, &loaded.file.data.archives);
+        assert_eq!(kept.date, None);
+        assert_eq!(conflicts, vec!["date"]);
+
+        let on_disk = load(&dir.join(FILE_NAME)).expect("reload").expect("present");
+        assert_eq!(on_disk.revision, 5);
+        assert_eq!(on_disk.data, res.data);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rollover_without_carry_over_atomically_inserts_left_behind_scheduled_todos() {
+        let dir = temp_dir("phase1-rollover-no-carry");
+        let file = sample_v2_file();
+        save(&dir.join(FILE_NAME), &file).expect("seed");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+
+        let next_repeat: ScheduledTodo = serde_json::from_value(json!({
+            "id": "repeat-next",
+            "title": "09:30 完成架构方案",
+            "date": "2026-12-08",
+            "createdAt": 1765065600001u64,
+            "seriesId": "ser-arch",
+            "timeOfDay": "09:30",
+            "recurrence": { "kind": "daily" }
+        })).expect("scheduled");
+        let req = RolloverTodosRequest {
+            expected_date: "2026-12-06".into(),
+            target_date: "2026-12-07".into(),
+            carry_over_incomplete: false,
+            note_template: String::new(),
+            archive_retention_days: 0,
+            left_behind_scheduled: vec![next_repeat],
+        };
+        let res = rollover_loaded(&mut loaded, &dir, &req, 1_765_065_600_000, false).expect("rollover");
+        assert!(res.rolled_over);
+        assert_eq!(res.data.todos.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["s-due"]);
+        assert_eq!(
+            res.data.scheduled.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["repeat-next", "s-later"]
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rollover_is_idempotent_on_same_day_repeat_and_safe_under_two_window_concurrency() {
+        let dir = temp_dir("phase1-rollover-idempotent");
+        let file = sample_v2_file();
+        save(&dir.join(FILE_NAME), &file).expect("seed");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+
+        let req = RolloverTodosRequest {
+            expected_date: "2026-12-06".into(),
+            target_date: "2026-12-07".into(),
+            carry_over_incomplete: true,
+            note_template: String::new(),
+            archive_retention_days: 0,
+            left_behind_scheduled: Vec::new(),
+        };
+        let first = rollover_loaded(&mut loaded, &dir, &req, 1_765_065_600_000, false).expect("first");
+        let second = rollover_loaded(&mut loaded, &dir, &req, 1_765_065_605_000, false).expect("second");
+        assert!(first.rolled_over);
+        assert!(!second.rolled_over);
+        assert_eq!(second.revision, first.revision);
+        assert_eq!(second.data, first.data);
+        let _ = fs::remove_dir_all(dir);
+
+        let concurrent_dir = temp_dir("phase1-rollover-concurrent");
+        let file = sample_v2_file();
+        save(&concurrent_dir.join(FILE_NAME), &file).expect("seed");
+        let shared = Arc::new(Mutex::new(Loaded { file, outside: OutsideChanges::default() }));
+        let barrier = Arc::new(Barrier::new(2));
+
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let shared = Arc::clone(&shared);
+            let barrier = Arc::clone(&barrier);
+            let dir_copy = concurrent_dir.clone();
+            let req_copy = req.clone();
+            handles.push(thread::spawn(move || {
+                barrier.wait();
+                let mut guard = shared.lock().expect("lock");
+                rollover_loaded(&mut guard, &dir_copy, &req_copy, 1_765_065_600_000, false).expect("rollover")
+            }));
+        }
+        let results: Vec<_> = handles.into_iter().map(|handle| handle.join().expect("join")).collect();
+        let rolled_count = results.iter().filter(|res| res.rolled_over).count();
+        assert_eq!(rolled_count, 1);
+        assert_eq!(results[0].revision, results[1].revision);
+        assert_eq!(results[0].data, results[1].data);
+        let on_disk = load(&concurrent_dir.join(FILE_NAME)).expect("disk").expect("present");
+        assert_eq!(on_disk.revision, 5);
+        assert_eq!(on_disk.data.todos.iter().filter(|t| t.id == "t-carry").count(), 1);
+        assert_eq!(on_disk.data.archives.iter().filter(|a| a.date == "2026-12-06").count(), 1);
+        let _ = fs::remove_dir_all(concurrent_dir);
     }
 }

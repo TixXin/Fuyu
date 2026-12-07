@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -13,6 +13,7 @@ use super::{
     calls::{self, todos_reason, CallError},
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
     model::{keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile},
+    rollover::{self, RolloverTodosRequest, RolloverTodosResult},
     stamps,
     store::{self, LoadError},
 };
@@ -26,6 +27,7 @@ static ANNOUNCE: OnceLock<Announce> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct OutsideChanges {
+    pub date: u64,
     pub todos: u64,
     pub scheduled: u64,
     pub archives: u64,
@@ -38,6 +40,7 @@ impl OutsideChanges {
     pub(crate) fn record(&mut self, fields: &[&str], revision: u64) {
         for field in fields {
             match *field {
+                "date" => self.date = revision,
                 "todos" => self.todos = revision,
                 "scheduled" => self.scheduled = revision,
                 "archives" => self.archives = revision,
@@ -65,9 +68,9 @@ pub(crate) fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static s
     .collect()
 }
 
-struct Loaded {
-    file: TodosFile,
-    outside: OutsideChanges,
+pub(crate) struct Loaded {
+    pub(crate) file: TodosFile,
+    pub(crate) outside: OutsideChanges,
 }
 
 enum Source {
@@ -195,7 +198,7 @@ fn merge_archive_entry(outside: &TodoArchive, incoming: &TodoArchive) -> TodoArc
     let mut seen = HashSet::new();
     let mut todos = Vec::with_capacity(outside.todos.len() + incoming.todos.len());
     for todo in outside.todos.iter().chain(incoming.todos.iter()) {
-        if seen.insert(todo.id.clone()) {
+        if seen.insert(rollover::origin_entity_id(todo).to_string()) {
             todos.push(todo.clone());
         }
     }
@@ -254,6 +257,10 @@ pub(crate) fn without_conflicts(
     };
     let mut kept = change.clone();
     let mut conflicts = Vec::new();
+    if kept.date.is_some() && outside.date > base {
+        kept.date = None;
+        conflicts.push("date");
+    }
     if kept.todos.is_some() && outside.todos > base {
         kept.todos = None;
         conflicts.push("todos");
@@ -341,6 +348,58 @@ pub(crate) fn apply(change: &TodosChange) -> Result<AppliedTodosChange, String> 
     }
     let data = (!conflicts.is_empty()).then(|| loaded.file.data.clone());
     Ok(AppliedTodosChange { revision: loaded.file.revision, conflicts, data })
+}
+
+pub(crate) fn rollover_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    req: &RolloverTodosRequest,
+    now_ms: u64,
+    announce: bool,
+) -> Result<RolloverTodosResult, String> {
+    let Some(plan) = rollover::plan_rollover(&loaded.file.data, req, now_ms)? else {
+        return Ok(RolloverTodosResult {
+            rolled_over: false,
+            revision: loaded.file.revision,
+            data: loaded.file.data.clone(),
+            archived_date: None,
+            archived_todos: Vec::new(),
+            archived_daily_note: String::new(),
+            promoted_due: Vec::new(),
+        });
+    };
+    let data = stamped(&loaded.file.data, plan.next);
+    let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+    store::save(&dir.join(FILE_NAME), &next)?;
+    if announce {
+        announce_outside_change(loaded, next, Vec::new());
+    } else {
+        let old = std::mem::replace(&mut loaded.file, next);
+        let fields = changed_fields(&old.data, &loaded.file.data);
+        loaded.outside.record(&fields, loaded.file.revision);
+    }
+    Ok(RolloverTodosResult {
+        rolled_over: true,
+        revision: loaded.file.revision,
+        data: loaded.file.data.clone(),
+        archived_date: plan.archived_date,
+        archived_todos: plan.archived_todos,
+        archived_daily_note: plan.archived_daily_note,
+        promoted_due: plan.promoted_due,
+    })
+}
+
+pub(crate) fn rollover(req: &RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
+    let host = host()?;
+    let mut source = lock(&host.source);
+    let Source::File(loaded) = &mut *source else {
+        return Err("The todos are not kept in todos.json right now.".into());
+    };
+    let result = rollover_loaded(loaded, &host.dir, req, now_ms(), true)?;
+    if result.rolled_over {
+        crate::sync::notify_local_change();
+    }
+    Ok(result)
 }
 
 pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallError>> {

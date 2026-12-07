@@ -27,6 +27,16 @@ export function useScheduledTodos(
     saveScheduledTodos(scheduledTodos);
   }, [scheduledTodos]);
 
+  const notifyDueTodos = useCallback(
+    (due: readonly ScheduledTodo[]) => {
+      for (const todo of pickDueReminders(due, remindedDue, dueReminderScope)) {
+        const title = todo.priority === "high" ? dueTitle : dueTitleAny;
+        void windowServices.get(remindersV1).push({ id: dueReminderId(todo), source: DUE_REMINDER_SOURCE, icon: "flag", title, detail: todo.title }).catch(() => undefined);
+      }
+    },
+    [dueReminderScope, dueTitle, dueTitleAny],
+  );
+
   useEffect(() => {
     if (currentTodoDate !== getLogicalTodoDate(new Date(), dayStartHour)) {
       return;
@@ -40,11 +50,8 @@ export function useScheduledTodos(
       ...toTodoItems(due).filter((todo) => !currentTodos.some((item) => item.id === todo.id)),
       ...currentTodos,
     ]);
-    for (const todo of pickDueReminders(due, remindedDue, dueReminderScope)) {
-      const title = todo.priority === "high" ? dueTitle : dueTitleAny;
-      void windowServices.get(remindersV1).push({ id: dueReminderId(todo), source: DUE_REMINDER_SOURCE, icon: "flag", title, detail: todo.title }).catch(() => undefined);
-    }
-  }, [currentTodoDate, dayStartHour, dueReminderScope, dueTitle, dueTitleAny, scheduledTodos, setTodos]);
+    notifyDueTodos(due);
+  }, [currentTodoDate, dayStartHour, notifyDueTodos, scheduledTodos, setTodos]);
 
   const scheduleTodo = useCallback(
     (
@@ -78,5 +85,5 @@ export function useScheduledTodos(
     setScheduledTodos((current) => sortScheduledTodos(current.map((todo) => (todo.id === id ? retagScheduledTodo(todo, tags) : todo))));
   }, []);
 
-  return { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo };
+  return { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo, notifyDueTodos };
 }

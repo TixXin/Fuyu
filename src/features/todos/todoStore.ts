@@ -1,7 +1,8 @@
-import type { AppliedTodosChange, TodosChange, TodosData } from "./api";
+import type { AppliedTodosChange, RolloverTodosRequest, RolloverTodosResult, TodosChange, TodosData } from "./api";
 import type { TodoItem } from "./types";
 
 type Writer = (change: TodosChange) => Promise<AppliedTodosChange>;
+type RolloverWriter = (request: RolloverTodosRequest) => Promise<RolloverTodosResult>;
 type Listener = (data: Readonly<TodosData>, changed: ReadonlySet<keyof TodosData>) => void;
 type CompletionListener = (todo: TodoItem) => void;
 export type TodoStoreNotice = "migrationFailed" | "reimported";
@@ -11,17 +12,34 @@ const RETRY_MS = 2000;
 let data: TodosData | null = null;
 let revision = 0;
 let writer: Writer | null = null;
+let rolloverWriter: RolloverWriter | null = null;
 let pending: TodosChange = {};
 let hasPending = false;
 let writing = false;
+let flushPromise: Promise<void> | null = null;
 let notice: TodoStoreNotice | null = null;
 const listeners = new Set<Listener>();
 const completionListeners = new Set<CompletionListener>();
 
-export function switchToTodoFile(initial: TodosData, initialRevision: number, write: Writer) {
+export function switchToTodoFile(
+  initial: TodosData,
+  initialRevision: number,
+  write: Writer,
+  rollover?: RolloverWriter,
+) {
   data = { ...initial };
   revision = initialRevision;
   writer = write;
+  rolloverWriter = rollover ?? null;
+}
+
+export function canRolloverTodoFile(): boolean {
+  return data !== null && rolloverWriter !== null;
+}
+
+export function rolloverTodoFile(request: RolloverTodosRequest): Promise<RolloverTodosResult> | null {
+  if (!data || !rolloverWriter) return null;
+  return rolloverWriter(request);
 }
 
 export function todoFileData(): Readonly<TodosData> | null {
@@ -92,25 +110,43 @@ export function queueTodoChange(change: TodosChange) {
   void flush();
 }
 
-async function flush() {
-  if (writing || !hasPending || !writer) return;
-  writing = true;
-  const change = pending;
-  pending = {};
-  hasPending = false;
-  let applied: AppliedTodosChange;
-  try {
-    applied = await writer({ ...change, baseRevision: revision });
-  } catch (error) {
-    console.error("Failed to save the todos; trying again", error);
-    pending = { ...change, ...pending };
-    hasPending = true;
-    writing = false;
-    window.setTimeout(() => void flush(), RETRY_MS);
-    return;
+export async function flushTodoChanges(): Promise<void> {
+  for (let pass = 0; pass < 3; pass += 1) {
+    if (flushPromise) {
+      await flushPromise;
+    } else if (hasPending && !writing) {
+      await flush();
+    } else {
+      break;
+    }
   }
-  writing = false;
-  if (applied.data && applied.conflicts.length > 0) adoptTodoFileData(applied.data, applied.revision, applied.conflicts);
-  else revision = Math.max(revision, applied.revision);
-  if (hasPending) void flush();
+}
+
+function flush(): Promise<void> {
+  if (writing || !hasPending || !writer) return flushPromise ?? Promise.resolve();
+  writing = true;
+  const run = (async () => {
+    const change = pending;
+    pending = {};
+    hasPending = false;
+    let applied: AppliedTodosChange;
+    try {
+      applied = await writer!({ ...change, baseRevision: revision });
+    } catch (error) {
+      console.error("Failed to save the todos; trying again", error);
+      pending = { ...change, ...pending };
+      hasPending = true;
+      writing = false;
+      flushPromise = null;
+      window.setTimeout(() => void flush(), RETRY_MS);
+      return;
+    }
+    writing = false;
+    flushPromise = null;
+    if (applied.data && applied.conflicts.length > 0) adoptTodoFileData(applied.data, applied.revision, applied.conflicts);
+    else revision = Math.max(revision, applied.revision);
+    if (hasPending) void flush();
+  })();
+  flushPromise = run;
+  return run;
 }
