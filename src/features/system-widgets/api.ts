@@ -27,8 +27,42 @@ export type SystemStats = {
 
 export type QuickAppInfo = { path: string; name: string; icon: string | null };
 
+export type MemoryProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
+
+export type TopMemoryApp = {
+  key: string;
+  name: string;
+  memoryBytes: number;
+  processCount: number;
+  protected: MemoryProtectionReason | null;
+  canTrim: boolean;
+};
+
+export type TopMemoryAppsSnapshot = {
+  apps: TopMemoryApp[];
+  trimSupported: boolean;
+  reclaimableCount: number;
+};
+
+export type MemoryTrimResult = {
+  trimmedApps: number;
+  trimmedProcesses: number;
+  skippedProtected: number;
+  freedBytes: number;
+  beforeBytes: number;
+  afterBytes: number;
+};
+
 export function getSystemStats() {
   return invoke<SystemStats>("get_system_stats");
+}
+
+export function getTopMemoryApps() {
+  return invoke<TopMemoryAppsSnapshot>("get_top_memory_apps");
+}
+
+export function trimMemoryApps(appKey?: string | null) {
+  return invoke<MemoryTrimResult>("trim_memory_apps", { appKey: appKey ?? null });
 }
 
 export function launchQuickApp(target: QuickTarget) {

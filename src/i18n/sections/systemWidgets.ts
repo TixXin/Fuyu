@@ -26,6 +26,24 @@ export type SystemWidgetsText = {
     showCurve: string;
     showCurveHint: string;
   };
+  memoryTop: {
+    openHint: string;
+    title: string;
+    back: string;
+    refresh: string;
+    empty: string;
+    loading: string;
+    trimAll: string;
+    trimOne: string;
+    confirmAll: string;
+    confirmOne: (name: string) => string;
+    confirm: string;
+    cancel: string;
+    trimming: string;
+    freed: (size: string, count: number) => string;
+    compact: string;
+    protectedLabels: Record<"selfApp" | "system" | "fullscreen" | "foreground", string>;
+  };
 };
 
 export const zhCN: SystemWidgetsText = {
@@ -62,6 +80,24 @@ export const zhCN: SystemWidgetsText = {
     showCurve: "显示电量曲线",
     showCurveHint: "在中等尺寸电池组件底部显示最近一段时间的电量变化曲线，可悬停或用方向键查看采样点。",
   },
+  memoryTop: {
+    openHint: "查看高内存进程 Top 5",
+    title: "高内存 Top 5",
+    back: "返回",
+    refresh: "刷新",
+    empty: "暂时读不到进程内存",
+    loading: "正在读取…",
+    trimAll: "整理内存",
+    trimOne: "释放",
+    confirmAll: "整理后台进程内存？将跳过前台、全屏和系统进程",
+    confirmOne: (name) => `释放 ${name} 的工作集内存？`,
+    confirm: "确认",
+    cancel: "取消",
+    trimming: "整理中…",
+    freed: (size, count) => `已释放 ${size}（${count} 个进程）`,
+    compact: "后台内存已很紧凑",
+    protectedLabels: { selfApp: "自身", system: "系统", fullscreen: "全屏", foreground: "前台" },
+  },
 };
 
 export const en: SystemWidgetsText = {
@@ -97,5 +133,23 @@ export const en: SystemWidgetsText = {
     collapsedModes: { percent: "Percentage", time: "Time left" },
     showCurve: "Show battery curve",
     showCurveHint: "Display recent battery history at the bottom of the medium battery widget; hover or use arrow keys to inspect samples.",
+  },
+  memoryTop: {
+    openHint: "View top 5 memory apps",
+    title: "Top 5 memory",
+    back: "Back",
+    refresh: "Refresh",
+    empty: "No process memory data",
+    loading: "Reading…",
+    trimAll: "Trim",
+    trimOne: "Trim",
+    confirmAll: "Trim background memory? Foreground, fullscreen, and system apps are skipped",
+    confirmOne: (name) => `Trim working set for ${name}?`,
+    confirm: "Confirm",
+    cancel: "Cancel",
+    trimming: "Trimming…",
+    freed: (size, count) => `Freed ${size} (${count} procs)`,
+    compact: "Memory already compact",
+    protectedLabels: { selfApp: "Self", system: "System", fullscreen: "Fullscreen", foreground: "Active" },
   },
 };

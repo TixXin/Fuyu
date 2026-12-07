@@ -47,6 +47,18 @@ localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
 localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, islandMotion: "none" }));
 localStorage.setItem(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(INITIAL_DESKTOP_SETTINGS));
 
+const trimCalls: (string | null)[] = [];
+let mockTrimSupported = true;
+const mockTopMemory = () => ({
+  apps: [
+    { key: "chrome", name: "chrome", memoryBytes: 1800 * 1024 * 1024, processCount: 12, protected: null, canTrim: mockTrimSupported },
+    { key: "code", name: "Code", memoryBytes: 960 * 1024 * 1024, processCount: 4, protected: "foreground", canTrim: false },
+    { key: "explorer", name: "explorer", memoryBytes: 320 * 1024 * 1024, processCount: 1, protected: "system", canTrim: false },
+  ],
+  trimSupported: mockTrimSupported,
+  reclaimableCount: mockTrimSupported ? 1 : 0,
+});
+
 mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   switch (command) {
@@ -111,6 +123,20 @@ mockIPC((command, payload) => {
       };
     case "get_calendar_snapshot":
       return { events: [], syncedAt: 0, sources: [] };
+    case "get_top_memory_apps":
+      return mockTopMemory();
+    case "trim_memory_apps": {
+      const appKey = typeof args.appKey === "string" ? args.appKey : null;
+      trimCalls.push(appKey);
+      return {
+        trimmedApps: 1,
+        trimmedProcesses: appKey ? 12 : 12,
+        skippedProtected: 2,
+        freedBytes: 312 * 1024 * 1024,
+        beforeBytes: 1800 * 1024 * 1024,
+        afterBytes: 1488 * 1024 * 1024,
+      };
+    }
     default:
       return null;
   }
@@ -219,6 +245,40 @@ async function run() {
       openedPages.includes("todo") && !card("todos")?.querySelector(".todo-widget__input"),
       "点待办「+」唤起悬浮岛待办页，不在桌面层打开输入框抢焦点",
     );
+
+    const sysCard = card("system-status")!;
+    const memTrigger = sysCard.querySelector<HTMLButtonElement>("[data-action='open-memory-top']");
+    check(Boolean(memTrigger), "系统状态卡片的内存圆环支持点击展开高内存 Top 5");
+    await act(async () => { memTrigger!.click(); });
+    await until(() => Boolean(sysCard.querySelector("[data-memory-app='chrome']")));
+    check(
+      Boolean(sysCard.querySelector("[data-memory-app='chrome'] [data-action='trim-app-memory']"))
+        && Boolean(sysCard.querySelector("[data-memory-app='code'] [data-memory-protected-tag='foreground']"))
+        && !sysCard.querySelector("[data-memory-app='code'] [data-action='trim-app-memory']"),
+      "高内存 Top 5 列表展示归并进程，受保护前台应用仅显示标签不可释放",
+    );
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-memory-app='chrome'] [data-action='trim-app-memory']")!.click(); });
+    check(
+      sysCard.querySelector("[data-memory-trim-confirm]")?.getAttribute("data-memory-trim-confirm") === "chrome"
+        && trimCalls.length === 0,
+      "点击释放先弹出二次确认，未确认时不调用释放命令",
+    );
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='cancel-trim-memory']")!.click(); });
+    check(!sysCard.querySelector("[data-memory-trim-confirm]") && trimCalls.length === 0, "取消确认不触发释放");
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='trim-all-memory']")!.click(); });
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='confirm-trim-memory']")!.click(); });
+    await until(() => Boolean(sysCard.querySelector("[data-memory-top-notice]")));
+    check(
+      trimCalls.length === 1 && trimCalls[0] === null && Boolean(sysCard.querySelector("[data-memory-top-notice]")?.textContent?.includes("312 MB")),
+      "确认整理后台内存后调用释放命令并展示释放结果",
+    );
+    mockTrimSupported = false;
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='refresh-memory-top']")!.click(); });
+    await until(() => !sysCard.querySelector("[data-action='trim-all-memory']"));
+    check(!sysCard.querySelector("[data-action='trim-app-memory']"), "macOS 模式下仅展示只读 Top 5 列表，不显示释放按钮");
+    mockTrimSupported = true;
+    await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='close-memory-top']")!.click(); });
+    check(Boolean(sysCard.querySelector("[data-action='open-memory-top']")), "返回按钮切回 CPU / 内存双环视图");
 
     const lockBtn = card("todos")!.querySelectorAll<HTMLButtonElement>(".desktop-widget-card__btn")[1]!;
     await act(async () => { lockBtn.click(); });

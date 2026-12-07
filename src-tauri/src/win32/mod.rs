@@ -26,6 +26,7 @@ pub(crate) mod icon;
 pub(crate) mod input;
 pub(crate) mod job;
 pub(crate) mod known_folder;
+pub(crate) mod memory_trim;
 pub(crate) mod message_window;
 pub(crate) mod monitor_ddc;
 pub(crate) mod named_mutex;

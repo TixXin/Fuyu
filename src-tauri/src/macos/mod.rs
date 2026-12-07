@@ -28,6 +28,7 @@ pub(crate) mod island_glass;
 pub(crate) mod island_panel;
 pub(crate) mod job;
 pub(crate) mod login_item;
+pub(crate) mod memory_processes;
 pub(crate) mod microphone;
 pub(crate) mod network;
 pub(crate) mod network_status;
