@@ -6,7 +6,7 @@ import { I18nProvider } from "../../src/i18n";
 import type { CalendarEvent, CalendarSnapshot } from "../../src/features/calendar/api";
 import { CalendarPanel } from "../../src/features/calendar/CalendarPanel";
 import { MeetingLine } from "../../src/features/calendar/MeetingLine";
-import { runMeetingBannerChecks } from "./calendarExtraChecks";
+import { runMeetingBannerChecks, runWeekViewChecks } from "./calendarExtraChecks";
 import { CalendarSourcesSection } from "../../src/features/calendar/CalendarSourcesSection";
 import { CalendarFilterSection } from "../../src/features/calendar/CalendarFilterSection";
 import { CalendarDemoSection } from "../../src/features/calendar/CalendarDemoSection";
@@ -123,6 +123,7 @@ try {
   check(monthTitle() !== shownMonth, "可以翻到下个月");
   await act(async () => { document.querySelector<HTMLButtonElement>(".calendar-month__today")!.click(); });
   check(monthTitle() === shownMonth && document.querySelectorAll(".calendar-day").length === 2, "回到今天：月份和今天、明天两组都回来");
+  await runWeekViewChecks({ calls, check });
 
   const dateOf = (offset: number) => { const day = new Date(at(offset, 0)); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
   const addedTodos: string[] = [];

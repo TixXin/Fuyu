@@ -58,3 +58,55 @@ export async function runMeetingBannerChecks({
   await act(async () => { document.querySelector<HTMLButtonElement>("#line .screenshot-notice__action")!.click(); });
   check(bannerDismissed === 2, "点关闭按钮收起会前强提醒横幅");
 }
+
+export async function runWeekViewChecks({
+  calls,
+  check,
+}: {
+  calls: ReadonlyArray<{ command: string; payload: Record<string, unknown> }>;
+  check: (condition: unknown, label: string) => void;
+}) {
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("#panel .calendar-panel__range")];
+  const weekBtn = buttons().find((button) => button.textContent === "周视图")!;
+  check(buttons().map((button) => button.textContent).join("|") === "近两日|7 天|周视图", "日历页头支持近两日、7 天与周视图三段切换");
+
+  await act(async () => { weekBtn.click(); });
+  const cols = () => [...document.querySelectorAll<HTMLElement>("#panel .calendar-week__col")];
+  const todayCol = () => document.querySelector<HTMLElement>("#panel .calendar-week__col--today");
+  check(
+    cols().length === 7
+      && Boolean(todayCol())
+      && !document.querySelector("#panel .calendar-month")
+      && document.getElementById("panel")!.scrollWidth <= 640,
+    "周视图展示整周 7 列、高亮今天、隐藏右侧月历且不撑宽面板",
+  );
+  const weekJoin = document.querySelector<HTMLButtonElement>("#panel .calendar-week__join")!;
+  check(
+    Boolean(document.querySelector("#panel .calendar-week__item--allday"))
+      && Boolean(document.querySelector("#panel .calendar-week__item--now"))
+      && weekJoin.getAttribute("aria-label")?.startsWith("加入「"),
+    "周视图区分全天与进行中日程，并在未结束会议卡上提供加入按钮",
+  );
+  const beforeOpens = calls.filter((call) => call.command === "plugin:opener|open_url").length;
+  await act(async () => { weekJoin.click(); });
+  await until(() => calls.filter((call) => call.command === "plugin:opener|open_url").length > beforeOpens);
+  check(calls.filter((call) => call.command === "plugin:opener|open_url").length > beforeOpens, "周视图里点加入按钮打开会议链接");
+
+  const titleBefore = document.querySelector("#panel .calendar-week__title")?.textContent;
+  await act(async () => { document.querySelectorAll<HTMLButtonElement>("#panel .calendar-week__turn")[1].click(); });
+  check(
+    document.querySelector("#panel .calendar-week__title")?.textContent !== titleBefore
+      && Boolean(document.querySelector("#panel .calendar-week__today")),
+    "周视图可以翻到下一周并显示回到今天按钮",
+  );
+  await act(async () => { document.querySelector<HTMLButtonElement>("#panel .calendar-week__today")!.click(); });
+  check(
+    document.querySelector("#panel .calendar-week__title")?.textContent === titleBefore
+      && !document.querySelector("#panel .calendar-week__today"),
+    "周视图点今天回到本周",
+  );
+
+  const twoDaysBtn = buttons().find((button) => button.textContent === "近两日")!;
+  await act(async () => { twoDaysBtn.click(); });
+  check(Boolean(document.querySelector("#panel .calendar-month")) && document.querySelectorAll("#panel .calendar-day").length === 2, "从周视图切回近两日恢复议程与月历");
+}
