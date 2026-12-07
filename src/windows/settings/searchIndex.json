@@ -2819,7 +2819,8 @@
         "description": "打开日历页时默认展示的议程跨度，面板右上角也可以随时切换。",
         "options": [
           "近两日",
-          "未来 7 天"
+          "未来 7 天",
+          "周视图"
         ]
       },
       "en": {
@@ -2828,7 +2829,8 @@
         "description": "How many days open by default in the calendar panel; also switchable in the panel header.",
         "options": [
           "2 days",
-          "7 days"
+          "7 days",
+          "Week view"
         ]
       }
     },

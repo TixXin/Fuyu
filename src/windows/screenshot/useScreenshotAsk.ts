@@ -7,7 +7,7 @@ import { screenshotImage } from "../../features/screenshot/askImage";
 import { findScreenshotWords } from "../../features/screenshot/api";
 import type { Annotation } from "../../features/screenshot/annotations";
 import type { PixelRect } from "../../features/screenshot/selection";
-import { loadSettings } from "../../features/translation/storage";
+import { loadSettings } from "../../lib/ai-services/storage";
 
 const ai = windowServices.get(aiV1);
 

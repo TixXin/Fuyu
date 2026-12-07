@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { getClipboardHistory } from "../../features/clipboard/api";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
-import { loadSettings as loadTranslationSettings } from "../../features/translation/storage";
+import { loadSettings as loadTranslationSettings } from "../../lib/ai-services/storage";
 import type { TrayMenuShortcuts } from "./types";
 
 const CLIPBOARD_RECHECK_MS = 5 * 60 * 1000;

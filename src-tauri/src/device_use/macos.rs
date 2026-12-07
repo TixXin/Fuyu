@@ -2,6 +2,15 @@ use serde::Serialize;
 
 use crate::macos::{apps, audio_devices, camera};
 
+#[cfg(debug_assertions)]
+#[path = "dev_override.rs"]
+mod dev_override;
+
+#[cfg(debug_assertions)]
+pub(crate) fn set_dev_override(value: Option<(Vec<String>, Vec<String>)>) {
+    dev_override::set(value);
+}
+
 const UNKNOWN_APP: &str = "";
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
@@ -45,6 +54,10 @@ fn read_device_use() -> DeviceUse {
 
 #[tauri::command]
 pub async fn get_device_use() -> DeviceUse {
+    #[cfg(debug_assertions)]
+    if let Some((camera, microphone)) = dev_override::get() {
+        return DeviceUse { camera, microphone };
+    }
     read_device_use()
 }
 

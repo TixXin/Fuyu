@@ -90,3 +90,27 @@ test("a todo system notification reads the screen when it is about to show, so a
   assert.equal(await notifyUnlessGameQuiet({ gameDoNotDisturb: true, gameModeApps: apps }, broken, async () => { shown += 1; }), true);
   assert.equal(shown, 1);
 });
+
+test("a hanging foreground read times out and lets the todo notification through", async () => {
+  const hanging = {
+    fullscreen: () => new Promise(() => {}),
+    app: () => new Promise(() => {}),
+  };
+  const apps = [{ process: "eldenring.exe", name: "Elden Ring", action: "quiet" }];
+  let shown = 0;
+  let guardTimer;
+  try {
+    const outcome = await Promise.race([
+      notifyUnlessGameQuiet({ gameDoNotDisturb: true, gameModeApps: apps }, hanging, async () => {
+        shown += 1;
+      }),
+      new Promise((resolve) => {
+        guardTimer = setTimeout(() => resolve("hung"), 900);
+      }),
+    ]);
+    assert.equal(outcome, true);
+    assert.equal(shown, 1);
+  } finally {
+    clearTimeout(guardTimer);
+  }
+});

@@ -45,6 +45,35 @@ const APPLE_KEY: &str = "\u{1f}am";
 const APPLE_SOURCE: &str = "apple-music";
 const APPLE_TOKEN_EVENT: &str = "apple-music-token-changed";
 
+#[cfg(debug_assertions)]
+#[derive(Clone)]
+struct DevLyrics {
+    title: String,
+    lrc: String,
+    translation: Option<String>,
+}
+
+#[cfg(debug_assertions)]
+static DEV_LYRICS: std::sync::Mutex<Option<DevLyrics>> = std::sync::Mutex::new(None);
+
+#[cfg(debug_assertions)]
+pub(crate) fn set_dev_override(value: Option<(String, String, Option<String>)>) {
+    *DEV_LYRICS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        value.map(|(title, lrc, translation)| DevLyrics { title, lrc, translation });
+}
+
+#[cfg(debug_assertions)]
+fn dev_override(title: &str) -> Option<Lyrics> {
+    let guard = DEV_LYRICS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = guard.as_ref()?;
+    let matches = entry.title.is_empty() || entry.title.eq_ignore_ascii_case(title.trim());
+    matches.then(|| Lyrics {
+        source: "lab",
+        lrc: entry.lrc.clone(),
+        translation: entry.translation.clone(),
+    })
+}
+
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -287,6 +316,10 @@ async fn find_lyrics(query: LyricsQuery, home: Result<PathBuf, String>) -> Resul
     if query.title.trim().is_empty() {
         return Ok(None);
     }
+    #[cfg(debug_assertions)]
+    if let Some(lyrics) = dev_override(&query.title) {
+        return Ok(Some(lyrics));
+    }
     let folder = query.folder.trim().to_string();
     if !folder.is_empty() {
         let (title, artist) = (query.title.clone(), query.artist.clone());
@@ -481,5 +514,18 @@ mod tests {
         left.sort();
         assert_eq!(left, ["2", "3"]);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn dev_lyrics_override_answers_for_the_simulated_track_and_clears() {
+        set_dev_override(Some(("安和桥".into(), "[00:01.00]让我再看你一遍".into(), Some("[00:01.00]Let me see you once more".into()))));
+        let hit = dev_override("安和桥").expect("matching track");
+        assert_eq!(hit.source, "lab");
+        assert_eq!(hit.lrc, "[00:01.00]让我再看你一遍");
+        assert_eq!(hit.translation.as_deref(), Some("[00:01.00]Let me see you once more"));
+        assert_eq!(dev_override("晴天"), None);
+        set_dev_override(None);
+        assert_eq!(dev_override("安和桥"), None);
     }
 }

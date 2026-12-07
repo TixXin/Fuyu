@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEngineRegistry } from "../../src/features/translation/host/engines.mjs";
-import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/features/translation/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/features/translation/storage.ts";
+import { createEngineRegistry } from "../../src/utils/aiEngines.mjs";
+import { fromRust, serviceCode, unwrapTranslatorError } from "../../src/utils/aiErrors.mjs";
+import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/lib/ai-services/providers.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/lib/ai-services/storage.ts";
 import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../src/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {
@@ -145,4 +146,18 @@ test("registered custom translation engines are accepted by settings normalizati
   off();
   assert.equal(notified, 2);
   assert.equal(registry.get("local-llm"), null);
+});
+
+test("aiErrors maps Rust error codes to service codes and unwraps them back for UI display", () => {
+  assert.equal(serviceCode("translation.noKey"), "no-secret");
+  assert.equal(serviceCode("translation.noAddress"), "no-address");
+  assert.equal(serviceCode("ai.empty"), "empty-text");
+  assert.equal(serviceCode("translation.tooLong"), "bad-params");
+  assert.equal(serviceCode("translation.http"), "engine-failed");
+  assert.equal(serviceCode(null), "failed");
+  const wrapped = fromRust({ code: "translation.noKey", message: "missing key", data: { args: { provider: "openai" }, detail: "401" } });
+  assert.equal(wrapped.code, "no-secret");
+  assert.deepEqual(unwrapTranslatorError(wrapped), { code: "translation.noKey", message: "missing key", args: { provider: "openai" }, detail: "401" });
+  const plain = new Error("network");
+  assert.equal(unwrapTranslatorError(plain), plain);
 });

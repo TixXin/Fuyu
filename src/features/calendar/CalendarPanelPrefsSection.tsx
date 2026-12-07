@@ -22,6 +22,7 @@ export function CalendarPanelPrefsSection() {
             options={[
               { value: "twoDays", label: text.rangeTwoDays },
               { value: "sevenDays", label: text.rangeSevenDays },
+              { value: "week", label: text.rangeWeek },
             ]}
             onChange={(agendaRange) => setPrefs({ ...prefs, agendaRange })}
           />
