@@ -3,11 +3,11 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type IslandGlassStatus } from "../island/glassStatus";
 import type { ProcessUsage } from "./appUsage";
-import { requestSettingsFocus, type SettingsFocusSection } from "./storage";
+import { requestSettingsFocus, type MarketFocusTarget, type SettingsFocusSection } from "./storage";
 
-export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string): Promise<void> {
+export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string, market?: MarketFocusTarget): Promise<void> {
   if (section) {
-    requestSettingsFocus(section, undefined, undefined, bundle);
+    requestSettingsFocus(section, undefined, undefined, bundle, market);
   }
 
   return invoke<void>("open_settings_window").catch((error) => {
@@ -15,8 +15,8 @@ export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: s
   });
 }
 
-export function openSettingsWindow(section?: SettingsFocusSection) {
-  void settingsWindowOpening(section);
+export function openSettingsWindow(section?: SettingsFocusSection, market?: MarketFocusTarget) {
+  void settingsWindowOpening(section, market?.bundle, market);
 }
 
 export function openPluginSettingsWindow(plugin: string): Promise<void> {

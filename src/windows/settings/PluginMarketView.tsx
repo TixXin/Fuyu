@@ -38,6 +38,7 @@ export interface PluginMarketViewProps {
   onOpenPage?: (page: SettingsCategory) => void;
   initialQuery?: string;
   initialDetail?: string | null;
+  initialCategory?: string | null;
   initialBundle?: string | null;
   followRequests?: boolean;
   openedPackage?: OpenedPluginPackage | null;
@@ -47,11 +48,11 @@ export interface PluginMarketViewProps {
   onConsumeInstall?: (name: string) => void;
 }
 
-export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialDetail = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
+export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialDetail = null, initialCategory = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
   const text = useTranslation().settings.pluginHost.marketPage;
   const { locale } = useLocale();
   const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [sort, setSort] = useState<PluginMarketSort>("recommended");
   const [detailName, setDetailName] = useState<string | null>(initialDetail);
   const [bundleId, setBundleId] = useState<string | null>(initialBundle);
@@ -62,7 +63,8 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     return onMarketViewRequest(() => {
       const request = takeMarketViewRequest();
       if (!request) return;
-      if (request.query !== undefined) setQuery(request.query);
+      setQuery(request.query ?? "");
+      setCategory(request.category ?? null);
       setDetailName(request.detail ?? null);
       setBundleId(request.bundle ?? null);
     });
