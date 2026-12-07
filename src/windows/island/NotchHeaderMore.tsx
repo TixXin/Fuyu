@@ -109,7 +109,7 @@ export function NotchHeaderMore({
       if (event.key !== "Escape") return;
       event.stopPropagation();
       hide();
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
@@ -134,7 +134,14 @@ export function NotchHeaderMore({
     if (event.key === "Escape") {
       event.stopPropagation();
       hide();
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+      triggerRef.current?.focus({ preventScroll: true });
       return;
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;

@@ -66,9 +66,8 @@ pub(super) fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
 }
 
 fn file_name_of(path: &str) -> Option<&str> {
-    Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str())
+    path.rsplit(['/', '\\'])
+        .next()
         .map(str::trim)
         .filter(|name| !name.is_empty())
 }

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rescheduleTaggedTodo } from "./anchorMove.ts";
+import { setTodoHolidayMarks } from "./api";
+import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
-import { createTodoId, loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
-import { readTags, type TodoTags } from "./tags.ts";
-import type { TodoGameQuietSettings } from "./gameQuiet.ts";
-import { subscribeTodoCompletions } from "./todoStore.ts";
+import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
+import type { TodoTags } from "./tags.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
+import { canRolloverTodoFile, subscribeTodoCompletions } from "./todoStore.ts";
 import type { AddTodoOptions, ScheduledTodo, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
 import { useScheduledTodos } from "./useScheduledTodos";
@@ -77,21 +78,37 @@ export function useTodos({
   const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo, notifyDueTodos } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
-  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
+  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage, syncDailyNote } = useTodoNotes({
     dailyNote,
     currentDate: currentTodoDate,
     archives,
     noteTemplate: prefs.noteTemplate,
     latestSourcesRef,
+    onDailyNoteProjected: setDailyNote,
   });
   latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, notes, archives };
   useTodoImageCleanup(latestSourcesRef.current);
 
+  const holidaySyncSignatureRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canRolloverTodoFile()) return;
+    const record: Record<string, "off" | "work"> = {};
+    for (const [day, mark] of holidayMarks.entries()) record[day] = mark;
+    const signature = `${prefs.recurrenceHolidayAware ? "1" : "0"}:${JSON.stringify(record)}`;
+    if (holidaySyncSignatureRef.current === signature) return;
+    holidaySyncSignatureRef.current = signature;
+    void setTodoHolidayMarks(record, prefs.recurrenceHolidayAware).catch(() => undefined);
+  }, [holidayMarks, prefs.recurrenceHolidayAware]);
+
   completedRef.current = (todo: TodoItem) => {
+    if (canRolloverTodoFile()) return;
     const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
     const plan = planNextOccurrence(todo, latestSourcesRef.current.scheduled, currentTodoDate, marks);
     if (plan) {
-      const created = scheduleTodo(plan.title, plan.date, plan.project, plan.tags);
+      const created = scheduleTodo(plan.title, plan.date, plan.project, plan.tags, {
+        ...(plan.seriesId ? { seriesId: plan.seriesId } : {}),
+        ...(plan.timeOfDay ? { timeOfDay: plan.timeOfDay } : {}),
+      });
       latestSourcesRef.current = {
         ...latestSourcesRef.current,
         scheduled: [...latestSourcesRef.current.scheduled, created],
@@ -182,14 +199,16 @@ export function useTodos({
   const updateDailyNote = useCallback((nextDailyNote: string) => {
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-  }, []);
+    syncDailyNote(nextDailyNote);
+  }, [syncDailyNote]);
 
   const removeDailyNoteImage = useCallback((targetPath: string) => {
     const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
+    syncDailyNote(nextDailyNote);
     discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
-  }, []);
+  }, [syncDailyNote]);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
   const [selectedArchiveDate, setSelectedArchiveDate] = useState<string | null>(null);
@@ -224,7 +243,10 @@ export function useTodos({
     if (!carryOverIncompleteTodos) {
       const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
       for (const plan of recurrencesLeftBehind(todos, scheduledTodos, currentTodoDate, marks)) {
-        scheduleTodo(plan.title, plan.date, plan.project, plan.tags);
+        scheduleTodo(plan.title, plan.date, plan.project, plan.tags, {
+          ...(plan.seriesId ? { seriesId: plan.seriesId } : {}),
+          ...(plan.timeOfDay ? { timeOfDay: plan.timeOfDay } : {}),
+        });
       }
     }
     setTodos(carriedTodos);
@@ -234,19 +256,6 @@ export function useTodos({
     setTodoPageMode("today");
     setSelectedArchiveDate(null);
   }, [carryOverIncompleteTodos, currentTodoDate, holidayMarks, prefs.noteTemplate, prefs.recurrenceHolidayAware, scheduleTodo, scheduledTodos, setTodos, stopAllTodos, todos]);
-
-  const planLeftBehindScheduled = useCallback((): ScheduledTodo[] => {
-    const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
-    const now = Date.now();
-    return recurrencesLeftBehind(todos, scheduledTodos, currentTodoDate, marks).map((plan, index) => ({
-      id: createTodoId(),
-      title: plan.title,
-      date: plan.date,
-      createdAt: now + index,
-      ...(plan.project ? { project: plan.project } : {}),
-      ...readTags(plan.tags),
-    }));
-  }, [currentTodoDate, holidayMarks, prefs.recurrenceHolidayAware, scheduledTodos, todos]);
 
   const onAtomicRollover = useCallback((promotedDue: ScheduledTodo[]) => {
     stopAllTodos();
@@ -259,13 +268,13 @@ export function useTodos({
     currentTodoDate,
     dayStartHour: prefs.dayStartHour,
     archiveRetentionDays: prefs.archiveRetentionDays,
+    recurrenceHolidayAware: prefs.recurrenceHolidayAware,
     markdownOptions,
     noteTemplate: prefs.noteTemplate,
     todos,
     dailyNote,
     carryOverIncompleteTodos,
     saveDirectory,
-    planLeftBehindScheduled,
     saveTodosToDisk,
     upsertArchive,
     refreshArchive,

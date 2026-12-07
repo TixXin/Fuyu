@@ -8,6 +8,7 @@ import { I18nProvider } from "../../src/i18n";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { MusicPlayerPanel } from "../../src/features/media/MusicPlayerPanel";
 import { DEFAULT_MEDIA_STATE } from "../../src/features/media/mediaState";
+import type { MediaState } from "../../src/features/media/api";
 import { coverAccentVariables } from "../../src/features/media/useCoverColor";
 import { hexToRgba } from "../../src/lib/settings/settings";
 
@@ -20,10 +21,10 @@ mockIPC((command) => {
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
-type Look = { cover: boolean; light: boolean; glass: boolean; opacity: number; pill?: boolean; media?: typeof MEDIA };
+type Look = { cover: boolean; light: boolean; glass: boolean; opacity: number; pill?: boolean; media?: MediaState };
 const look: Look = { cover: query.get("cover") !== "off", light: query.has("light"), glass: query.has("glass"), opacity: Number(query.get("opacity") ?? 100), pill: query.has("pill") };
 if (look.pill) document.documentElement.dataset.islandForm = "pill";
-const MEDIA = { ...DEFAULT_MEDIA_STATE, available: true, title: "晴天", artist: "周杰伦", album: "叶惠美", durationMs: 269_000, positionMs: 60_000, updatedAt: Date.now(), playbackStatus: "paused" as const };
+const MEDIA: MediaState = { ...DEFAULT_MEDIA_STATE, available: true, title: "晴天", artist: "周杰伦", album: "叶惠美", durationMs: 269_000, positionMs: 60_000, updatedAt: Date.now(), playbackStatus: "paused" };
 const events: string[] = [];
 
 function Fixture({ cover, light, glass, opacity, pill, media = MEDIA }: Look) {

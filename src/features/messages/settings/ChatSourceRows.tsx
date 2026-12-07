@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { IntegrationHealthBadge } from "../../../components/settings/IntegrationHealthBadge";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import "../../../components/settings/SettingsInput.css";
 import { useTranslation } from "../../../i18n";
+import type { IntegrationHealth } from "../../../lib/integration-health/health";
 import { isMacOS } from "../../../lib/platform";
 import { MessageSourceIcon } from "../MessageSourceIcon";
-import type { ImSourceId } from "../im-sources/imSourcesState";
+import { imSourceHealth, type ImSourceId } from "../im-sources/imSourcesState";
 import type { ImSourcesController } from "../im-sources/useImSources";
 import type { QQNotificationsController } from "../qq-notifications/QQNotifications";
 import type { WeChatRemindersController } from "../wechat/WeChatReminders";
@@ -14,9 +16,10 @@ import { formatWatchContacts, parseWatchContacts } from "../wechat/watchFilter";
 import { MessageSourceRow } from "./MessageSourceRow";
 import { chatCapability, chatTone, needsAccess, type ChatSource, type ChatSourceState } from "./sourceRows.ts";
 
-function ChatRow({ source, state, statusText, exposeUi = false, installed = false, busy, extra, onToggle, onGrant, onOpenSettings }: {
+function ChatRow({ source, state, health, statusText, exposeUi = false, installed = false, busy, extra, onToggle, onGrant, onOpenSettings, onRetry }: {
   source: ChatSource;
   state: ChatSourceState;
+  health?: IntegrationHealth | null;
   statusText: string;
   exposeUi?: boolean;
   installed?: boolean;
@@ -25,13 +28,26 @@ function ChatRow({ source, state, statusText, exposeUi = false, installed = fals
   onToggle: (enabled: boolean) => void;
   onGrant?: () => void;
   onOpenSettings?: () => void;
+  onRetry?: () => void;
 }) {
   const t = useTranslation();
   const labels = t.settings.messageSources;
+  const healthText = t.settings.integrationHealth;
   const tone = chatTone(state, isMacOS);
   const access = needsAccess(state);
   const asks = state.status === "permissionRequired";
   const act = asks ? onGrant : onOpenSettings;
+  const canRetry = Boolean(state.enabled && onRetry && !access && (state.status === "error" || Boolean(state.error) || (health && health.status !== "ok")));
+  const action = access && !isMacOS && act
+    ? <SettingsLinkButton disabled={busy} onClick={act}>{asks ? t.qq.grant : t.qq.settings}</SettingsLinkButton>
+    : canRetry
+      ? <SettingsLinkButton disabled={busy} onClick={onRetry}>{busy ? healthText.retrying : healthText.retry}</SettingsLinkButton>
+      : undefined;
+  const badge = installed && !state.enabled
+    ? <span className="messages-settings__installed">{labels.installedBadge}</span>
+    : state.enabled && health
+      ? <IntegrationHealthBadge health={health} showOk />
+      : undefined;
 
   return (
     <MessageSourceRow
@@ -43,8 +59,8 @@ function ChatRow({ source, state, statusText, exposeUi = false, installed = fals
       status={state.error || (access && isMacOS ? labels.waitingForAccessMac : statusText)}
       capability={tone === "ok" || tone === "off" ? labels.capability[chatCapability(source, { mac: isMacOS, wechatExposeUi: exposeUi })] : undefined}
       extra={tone === "ok" || tone === "off" ? extra : undefined}
-      badge={installed && !state.enabled ? <span className="messages-settings__installed">{labels.installedBadge}</span> : undefined}
-      action={access && !isMacOS && act ? <SettingsLinkButton disabled={busy} onClick={act}>{asks ? t.qq.grant : t.qq.settings}</SettingsLinkButton> : undefined}
+      badge={badge}
+      action={action}
       disabled={busy}
       onToggle={onToggle}
     />
@@ -159,6 +175,7 @@ export function ImSourceRows({ source, imSources, onToggled }: { source: ImSourc
       <ChatRow
         source={source}
         state={state}
+        health={imSourceHealth(snapshot)}
         statusText={t.qq.status[snapshot.status]}
         installed={snapshot.installed}
         busy={imSources.busySource === "all" || imSources.busySource === source}
@@ -171,6 +188,7 @@ export function ImSourceRows({ source, imSources, onToggled }: { source: ImSourc
         }}
         onGrant={() => void imSources.requestAccess(source)}
         onOpenSettings={() => void imSources.openSettings(source)}
+        onRetry={() => void imSources.retry(source)}
       />
       {explains && explained && (tone === "ok" || tone === "off") && (
         <SettingsRow searchable={false} indent title={<span className="source-row__note">{labels.imContentHint[source]}</span>} />

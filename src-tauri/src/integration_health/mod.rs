@@ -157,7 +157,6 @@ pub(crate) fn classify_error_code(code: &str) -> IntegrationHealthStatus {
         | "mail.connectAndEnable"
         | "mail.connectThis"
         | "mail.tooMany"
-        | "im.notInstalled"
         | "qq.notInstalled"
         | "qq.unsupportedInstall"
         | "net.proxy"
@@ -173,6 +172,10 @@ pub(crate) fn sanitize_user_error(error: UserError, secrets: &[&str]) -> UserErr
 }
 
 pub(crate) fn redact_sensitive_text(text: &str, secrets: &[&str]) -> String {
+    let output = redact_url_userinfo(text);
+    let output = redact_query_secrets(&output);
+    let output = redact_auth_schemes(&output);
+    let mut output = redact_emails(&output);
     let mut ordered: Vec<&str> = secrets
         .iter()
         .copied()
@@ -180,16 +183,12 @@ pub(crate) fn redact_sensitive_text(text: &str, secrets: &[&str]) -> String {
         .filter(|secret| !secret.is_empty())
         .collect();
     ordered.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
-    let mut output = text.to_string();
     for secret in ordered {
         if output.contains(secret) {
             output = output.replace(secret, REDACTED);
         }
     }
-    let output = redact_url_userinfo(&output);
-    let output = redact_query_secrets(&output);
-    let output = redact_auth_schemes(&output);
-    redact_emails(&output)
+    output
 }
 
 fn redact_url_userinfo(text: &str) -> String {
@@ -199,8 +198,16 @@ fn redact_url_userinfo(text: &str) -> String {
         let after_scheme = cursor + rel + 3;
         out.push_str(&text[cursor..after_scheme]);
         let rest = &text[after_scheme..];
+        if let Some(after_redacted) = rest.strip_prefix(REDACTED) {
+            if after_redacted.starts_with('@') {
+                out.push_str(REDACTED);
+                out.push('@');
+                cursor = after_scheme + REDACTED.len() + 1;
+                continue;
+            }
+        }
         let auth_end = rest
-            .find(|ch: char| matches!(ch, '/' | '?' | '#' | '"' | '\'' | '<' | '>' | ')' | ']') || ch.is_whitespace())
+            .find(|ch: char| matches!(ch, '/' | '?' | '#' | '"' | '\'' | '<' | '>' | ')') || ch.is_whitespace())
             .unwrap_or(rest.len());
         let authority = &rest[..auth_end];
         if let Some(at_pos) = authority.rfind('@') {
@@ -251,12 +258,17 @@ fn redact_query_secrets(text: &str) -> String {
             let lower = key.to_ascii_lowercase();
             if SENSITIVE_QUERY_KEYS.contains(&lower.as_str()) {
                 let value_rest = &text[index..];
-                let value_len = value_rest
-                    .find(is_param_value_stop)
-                    .unwrap_or(value_rest.len());
-                if value_len > 0 {
+                if value_rest.starts_with(REDACTED) {
                     out.push_str(REDACTED);
-                    index += value_len;
+                    index += REDACTED.len();
+                } else {
+                    let value_len = value_rest
+                        .find(is_param_value_stop)
+                        .unwrap_or(value_rest.len());
+                    if value_len > 0 {
+                        out.push_str(REDACTED);
+                        index += value_len;
+                    }
                 }
             }
         }
@@ -285,14 +297,19 @@ fn redact_auth_schemes(text: &str) -> String {
             }
             out.push_str(&current[cursor..prefix_end]);
             let rest = &current[prefix_end..];
-            let token_len = rest
-                .find(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\'' | ',' | ';' | ')' | ']' | '}'))
-                .unwrap_or(rest.len());
-            if token_len > 0 {
+            if rest.starts_with(REDACTED) {
                 out.push_str(REDACTED);
-                cursor = prefix_end + token_len;
+                cursor = prefix_end + REDACTED.len();
             } else {
-                cursor = prefix_end;
+                let token_len = rest
+                    .find(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\'' | ',' | ';' | ')' | ']' | '}'))
+                    .unwrap_or(rest.len());
+                if token_len > 0 {
+                    out.push_str(REDACTED);
+                    cursor = prefix_end + token_len;
+                } else {
+                    cursor = prefix_end;
+                }
             }
         }
         out.push_str(&current[cursor..]);

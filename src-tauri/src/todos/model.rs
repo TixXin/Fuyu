@@ -159,6 +159,8 @@ pub struct TodoNote {
     pub pinned: bool,
     pub created_at: Number,
     pub modified_at: Number,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_date: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,6 +295,11 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
     for note in &data.notes {
         if note.id.trim().is_empty() {
             return Err("A note has no id.".into());
+        }
+        if let Some(daily_date) = &note.daily_date {
+            if !is_date(daily_date) {
+                return Err(format!("Note {} has the dailyDate \"{daily_date}\".", note.id));
+            }
         }
     }
     if data.active_todo_id.as_deref() == Some("") {

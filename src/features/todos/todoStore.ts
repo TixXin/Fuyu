@@ -143,7 +143,9 @@ function flush(): Promise<void> {
     }
     writing = false;
     flushPromise = null;
-    if (applied.data && applied.conflicts.length > 0) adoptTodoFileData(applied.data, applied.revision, applied.conflicts);
+    const derivedFields = (applied.updatedFields ?? []).filter((field) => !(field in pending));
+    const fieldsToAdopt = [...applied.conflicts, ...derivedFields.filter((field) => !applied.conflicts.includes(field))];
+    if (applied.data && fieldsToAdopt.length > 0) adoptTodoFileData(applied.data, applied.revision, fieldsToAdopt);
     else revision = Math.max(revision, applied.revision);
     if (hasPending) void flush();
   })();

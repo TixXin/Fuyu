@@ -91,9 +91,13 @@ fn save_discovered(dir: &Path, read: &[CalendarSource]) -> Option<Vec<CalendarSo
     Some(saved)
 }
 
-fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
-    let mut synced = lock(&SYNCED);
-    let mut health = lock(&HEALTH);
+fn remember_into(
+    synced: &mut BTreeMap<String, i64>,
+    health: &mut BTreeMap<String, HealthTracker>,
+    snapshot: &CalendarSnapshot,
+    sources: &[CalendarSource],
+    at: i64,
+) {
     synced.retain(|id, _| sources.iter().any(|source| &source.id == id));
     health.retain(|id, _| sources.iter().any(|source| &source.id == id));
     for source in sources {
@@ -107,6 +111,12 @@ fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
             tracker.record_success(at);
         }
     }
+}
+
+fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
+    let mut synced = lock(&SYNCED);
+    let mut health = lock(&HEALTH);
+    remember_into(&mut synced, &mut health, snapshot, sources, at);
 }
 
 fn with_sync(mut snapshot: CalendarSnapshot) -> CalendarSnapshot {
@@ -233,10 +243,11 @@ mod tests {
     #[test]
     fn health_tracker_records_consecutive_failures_and_resets_on_recovery() {
         let cal = source("health-cal");
+        let mut synced = BTreeMap::new();
+        let mut health = BTreeMap::new();
         let ok = CalendarSnapshot::default();
-        remember(&ok, std::slice::from_ref(&cal), 100);
-        let after_ok = with_sync(ok);
-        let h0 = after_ok.health.get("health-cal").unwrap();
+        remember_into(&mut synced, &mut health, &ok, std::slice::from_ref(&cal), 100);
+        let h0 = health.get("health-cal").unwrap().snapshot();
         assert_eq!(h0.status, crate::integration_health::IntegrationHealthStatus::Ok);
         assert_eq!(h0.last_success_at, Some(100));
         assert_eq!(h0.consecutive_failures, 0);
@@ -245,10 +256,9 @@ mod tests {
             problems: vec![SourceProblem { source_id: "health-cal".into(), message: UserError::new("calendar.rateLimited", "429") }],
             ..CalendarSnapshot::default()
         };
-        remember(&fail1, std::slice::from_ref(&cal), 200);
-        remember(&fail1, std::slice::from_ref(&cal), 300);
-        let after_fail = with_sync(fail1);
-        let h1 = after_fail.health.get("health-cal").unwrap();
+        remember_into(&mut synced, &mut health, &fail1, std::slice::from_ref(&cal), 200);
+        remember_into(&mut synced, &mut health, &fail1, std::slice::from_ref(&cal), 300);
+        let h1 = health.get("health-cal").unwrap().snapshot();
         assert_eq!(h1.status, crate::integration_health::IntegrationHealthStatus::RateLimited);
         assert_eq!(h1.last_success_at, Some(100));
         assert_eq!(h1.first_failure_at, Some(200));
@@ -259,14 +269,12 @@ mod tests {
             problems: vec![SourceProblem { source_id: "health-cal".into(), message: UserError::new("calendar.syncing", "slow") }],
             ..CalendarSnapshot::default()
         };
-        remember(&slow, std::slice::from_ref(&cal), 350);
-        let after_slow = with_sync(slow);
-        assert_eq!(after_slow.health.get("health-cal").unwrap().consecutive_failures, 2);
+        remember_into(&mut synced, &mut health, &slow, std::slice::from_ref(&cal), 350);
+        assert_eq!(health.get("health-cal").unwrap().snapshot().consecutive_failures, 2);
 
         let recovered = CalendarSnapshot::default();
-        remember(&recovered, std::slice::from_ref(&cal), 500);
-        let after_recover = with_sync(recovered);
-        let h2 = after_recover.health.get("health-cal").unwrap();
+        remember_into(&mut synced, &mut health, &recovered, std::slice::from_ref(&cal), 500);
+        let h2 = health.get("health-cal").unwrap().snapshot();
         assert_eq!(h2.status, crate::integration_health::IntegrationHealthStatus::Ok);
         assert_eq!(h2.last_success_at, Some(500));
         assert_eq!(h2.consecutive_failures, 0);

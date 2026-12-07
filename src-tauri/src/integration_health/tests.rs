@@ -45,7 +45,7 @@ fn error_codes_classify_into_unified_health_statuses() {
     assert_eq!(classify_error_code("mail.rateLimited"), IntegrationHealthStatus::RateLimited);
     assert_eq!(classify_error_code("calendar.address"), IntegrationHealthStatus::ConfigError);
     assert_eq!(classify_error_code("mail.imapServer"), IntegrationHealthStatus::ConfigError);
-    assert_eq!(classify_error_code("im.notInstalled"), IntegrationHealthStatus::ConfigError);
+    assert_eq!(classify_error_code("qq.notInstalled"), IntegrationHealthStatus::ConfigError);
     assert_eq!(classify_error_code("calendar.unreachable"), IntegrationHealthStatus::NetworkFailed);
     assert_eq!(classify_error_code("mail.timeout"), IntegrationHealthStatus::NetworkFailed);
     assert_eq!(classify_error_code("im.pollFailed"), IntegrationHealthStatus::NetworkFailed);
@@ -68,6 +68,7 @@ fn redacts_url_credentials_query_tokens_auth_headers_emails_and_explicit_secrets
     assert!(clean.contains("api_key=[redacted]"), "{clean}");
     assert!(clean.contains("Bearer [redacted]"), "{clean}");
     assert!(clean.contains("Basic [redacted]"), "{clean}");
+    assert_eq!(redact_sensitive_text(&clean, &["s3cr3tPass"]), clean);
 }
 
 #[test]
