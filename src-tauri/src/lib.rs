@@ -219,6 +219,7 @@ pub fn run() {
             system::update_backup::apply_pending_restore();
             system::power_mode::init(app.handle());
             system::keep_awake::init(app.handle());
+            system::download_mirrors::init(app.handle());
             system::proxy::init(app.handle());
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);

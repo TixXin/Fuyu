@@ -77,6 +77,52 @@ async function settleTransitions() {
 }
 const results = document.getElementById("results")!;
 
+function assertClippedContainer(container: HTMLElement, anchor: HTMLElement, label: string) {
+  const before = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  const savedX = window.scrollX;
+  const savedY = window.scrollY;
+  const probe = document.createElement("button");
+  probe.type = "button";
+  probe.textContent = "probe";
+  Object.assign(probe.style, { position: "absolute", top: `${container.clientHeight + 240}px`, left: `${container.clientWidth + 120}px`, width: "24px", height: "24px" });
+  container.appendChild(probe);
+  try {
+    probe.focus();
+    probe.scrollIntoView({ block: "end", inline: "end" });
+    const afterImplicit = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    const implicitTop = container.scrollTop;
+    const implicitLeft = container.scrollLeft;
+    container.scrollTop = 120;
+    container.scrollLeft = 60;
+    const afterDirect = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    check(
+      implicitTop === 0 && implicitLeft === 0 && container.scrollTop === 0 && container.scrollLeft === 0
+        && Math.abs(afterImplicit - before) < 0.5 && Math.abs(afterDirect - before) < 0.5,
+      `${label}（隐式 scrollTop=${implicitTop}，直接 scrollTop=${container.scrollTop}，偏移=${(afterImplicit - before).toFixed(1)}）`,
+    );
+  } finally {
+    probe.remove();
+    container.scrollTop = 0;
+    container.scrollLeft = 0;
+    window.scrollTo(savedX, savedY);
+  }
+}
+
+function assertInnerListScrollable(host: HTMLElement, container: HTMLElement, label: string) {
+  const list = document.createElement("div");
+  const inner = document.createElement("div");
+  Object.assign(list.style, { height: "60px", overflowY: "auto" });
+  inner.style.height = "240px";
+  list.appendChild(inner);
+  host.appendChild(list);
+  try {
+    list.scrollTop = 80;
+    check(list.scrollTop > 0 && container.scrollTop === 0, label);
+  } finally {
+    list.remove();
+  }
+}
+
 async function runChecks() {
   try {
     const layout = (islandForm: IslandForm, marginY = 0, menuBarPlacement: "notch" | "below" = "notch") => islandFormLayout({ islandForm, marginY, menuBarPlacement });
@@ -103,6 +149,8 @@ async function runChecks() {
     await set({ tucked: false, expanded: true });
     await settleTransitions();
     check(getComputedStyle(surface()).boxShadow.includes("0.35") && radius("borderTopLeftRadius") > 0, "药丸展开后仍是悬空的圆角面板，带投影");
+    assertClippedContainer(surface(), document.querySelector<HTMLElement>(".island__header")!, "药丸展开态：焦点/scrollIntoView 不会让 .island__surface 滚出画面");
+    assertInnerListScrollable(document.querySelector<HTMLElement>(".island__content")!, surface(), "药丸展开态：内部可滚动列表仍能正常滚动，岛面自身保持 0 滚动");
     await set({ expanded: false });
 
     await set({ form: "notch", notch: SIMULATED });

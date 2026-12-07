@@ -16,7 +16,7 @@ import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
 import { refreshRevocations } from "./marketRevocations.mjs";
-import { createMarketDownloader } from "./marketSources.mjs";
+import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
   INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
   marketError, parseAppVersionFromArgv, planRequiredDependencies, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
@@ -52,7 +52,8 @@ export function createMarketService(options = {}) {
   const notifyChanged = () => {
     for (const fn of [...listeners]) fn({});
   };
-  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()) });
+  const mirrorsFile = options.mirrorsFile ?? join(dirname(pluginsDir), MIRRORS_FILE_NAME);
+  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()), mirrorsFile, policy: options.mirrorPolicy ?? null });
   const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
   const tryPackages = createMarketTry({ dataDir, downloader, context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, appVersion, platform, now: nowFn(), revocations: readState(dataDir).revocations }) });

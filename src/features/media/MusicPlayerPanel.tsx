@@ -1,4 +1,4 @@
-import { ChevronRight, Music2, Pause, Play, RefreshCcw, Settings, SkipBack, SkipForward } from "lucide-react";
+import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, SkipBack, SkipForward } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
 import { playerName } from "./playerNames.ts";
 import type { MediaState } from "./api";
@@ -43,8 +43,16 @@ export function MusicPlayerPanel({
   const isPlaying = mediaState.playbackStatus === "playing";
   const hasTrack = Boolean(mediaState.title);
   const own = usePlayingLyrics(mediaState, lyricsSettings, !shared);
-  const { lines: lyrics, notFound, songOffsetMs, setSongOffsetMs, offsetMs } = shared ?? own;
+  const { lines: lyrics, notFound, failed: lyricsFailed, retrying: lyricsRetrying, searching: lyricsSearching, retry: retryLyrics, songOffsetMs, setSongOffsetMs, offsetMs } = shared ?? own;
   const chineseHint = suggestsChineseSources(mediaState, lyricsSettings, notFound);
+  const showLyricsStatus = !lyrics && (notFound || lyricsFailed || lyricsSearching);
+  const lyricsStatusText = lyricsSearching
+    ? t.music.lyricsStatus.searching
+    : lyricsRetrying
+      ? t.music.lyricsStatus.retrying
+      : lyricsFailed
+        ? t.music.lyricsStatus.failed
+        : t.music.lyricsStatus.notFound;
 
   const estimate = mediaState.positionEstimate;
   const sourceId = mediaState.sessions.find((session) => session.id === mediaState.activeSessionId)?.label ?? null;
@@ -89,7 +97,27 @@ export function MusicPlayerPanel({
         {lyrics ? (
           <LyricsView lines={lyrics} mediaState={mediaState} offsetMs={offsetMs} intro={lyricsSettings.lyricsIntro} onPickLine={estimate ? onAlignLyrics : undefined} />
         ) : (
-          <MediaWaveform playing={isPlaying || mediaState.audioActive} audioPeak={mediaState.audioPeak > 0 ? mediaState.audioPeak : undefined} />
+          <>
+            <MediaWaveform playing={isPlaying || mediaState.audioActive} audioPeak={mediaState.audioPeak > 0 ? mediaState.audioPeak : undefined} />
+            {showLyricsStatus && (
+              <div className="music-player__lyrics-status" role={lyricsFailed ? "alert" : "status"}>
+                <span className={lyricsFailed ? "music-player__lyrics-state music-player__lyrics-state--error" : "music-player__lyrics-state"}>
+                  {lyricsStatusText}
+                </span>
+                <button
+                  className="music-player__lyrics-retry"
+                  type="button"
+                  disabled={lyricsSearching}
+                  aria-busy={lyricsSearching || undefined}
+                  aria-label={t.music.lyricsStatus.retryLabel}
+                  onClick={retryLyrics}
+                >
+                  <RefreshCw size={11} strokeWidth={2.3} aria-hidden="true" />
+                  <span>{t.music.lyricsStatus.retry}</span>
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 

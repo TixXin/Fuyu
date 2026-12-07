@@ -71,6 +71,33 @@ const glassShown = () => getComputedStyle(document.querySelector(".island__glass
 const settled = (ready: () => boolean) => until(() => animationsDone(stage()) && ready());
 const results = document.getElementById("results")!;
 
+function assertClipped(container: HTMLElement, anchor: HTMLElement, label: string) {
+  const before = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  const savedX = window.scrollX;
+  const savedY = window.scrollY;
+  const probe = document.createElement("button");
+  probe.type = "button";
+  probe.textContent = "probe";
+  Object.assign(probe.style, { position: "absolute", top: `${container.clientHeight + 240}px`, left: `${container.clientWidth + 120}px`, width: "24px", height: "24px" });
+  container.appendChild(probe);
+  try {
+    probe.focus();
+    probe.scrollIntoView({ block: "end", inline: "end" });
+    const implicitTop = container.scrollTop;
+    container.scrollTop = 120;
+    const after = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    check(
+      implicitTop === 0 && container.scrollTop === 0 && Math.abs(after - before) < 0.5,
+      `${label}（隐式 scrollTop=${implicitTop}，直接 scrollTop=${container.scrollTop}）`,
+    );
+  } finally {
+    probe.remove();
+    container.scrollTop = 0;
+    container.scrollLeft = 0;
+    window.scrollTo(savedX, savedY);
+  }
+}
+
 async function runChecks() {
   try {
     dockTo("bottom");
@@ -136,6 +163,9 @@ async function runChecks() {
     await set({ expanded: true });
     await settled(() => near(island().getBoundingClientRect().height, 306));
     check(outerShadows(getComputedStyle(island()).boxShadow).length > 0, "任务栏上点开的面板照旧有外阴影");
+    assertClipped(document.querySelector<HTMLElement>(".island__surface")!, document.querySelector<HTMLElement>(".island__header")!, "任务栏上展开面板：.island__surface 不会被隐式滚动移出画面");
+    assertClipped(document.querySelector<HTMLElement>(".island__glass")!, document.querySelector<HTMLElement>(".island__glass-flow")!, "任务栏上展开面板：.island__glass 不会被隐式滚动");
+    assertClipped(document.querySelector<HTMLElement>(".island__glass-flow")!, document.querySelector<HTMLElement>(".island__glass-flow i")!, "任务栏上展开面板：.island__glass-flow 不会被隐式滚动");
 
     delete document.documentElement.dataset.islandTaskbar;
     await set({ expanded: false, glass: false });

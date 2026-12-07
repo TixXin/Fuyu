@@ -1,26 +1,42 @@
-import { useEffect, useState } from "react";
-import { lyricsV1 } from "@fuyu/plugin-services";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { lyricsV1, type LyricsQuery } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import "../plugin/services";
 import type { MediaState } from "../api";
 import { onAppleMusicTokenChanged } from "./api";
-import { parseLrc, trackKey, withTranslations, type LyricLine } from "./lrc";
+import { trackKey, type LyricLine } from "./lrc.ts";
+import {
+  createLyricsLookupController,
+  IDLE_LYRICS_LOOKUP_STATE,
+  type LyricsLookupController,
+  type LyricsLookupState,
+} from "./lyricsLookup.ts";
 
 export type LyricsSettings = { lyricsFolder: string; lyricsOnline: boolean; lyricsChinese?: boolean; lyricsAppleMusic?: boolean };
 
-export function useLyrics(mediaState: MediaState, settings: LyricsSettings): { lines: LyricLine[] | null; notFound: boolean } {
+export type LyricsState = {
+  lines: LyricLine[] | null;
+  notFound: boolean;
+  failed: boolean;
+  retrying: boolean;
+  searching: boolean;
+  retry: () => void;
+};
+
+export function useLyrics(mediaState: MediaState, settings: LyricsSettings): LyricsState {
   const key = trackKey(mediaState);
   const folder = settings.lyricsFolder.trim();
   const active = Boolean(key) && (folder !== "" || settings.lyricsOnline);
-  const [found, setFound] = useState<{ key: string; lines: LyricLine[] } | null>(null);
+  const [lookupState, setLookupState] = useState<LyricsLookupState>(IDLE_LYRICS_LOOKUP_STATE);
   const [sourceRevision, setSourceRevision] = useState(0);
+  const controllerRef = useRef<LyricsLookupController<LyricsQuery> | null>(null);
   const { title, artist, album, durationMs, trackId, sourceApp } = mediaState;
   const appleMusic = settings.lyricsAppleMusic === true;
   const chinese = settings.lyricsOnline && settings.lyricsChinese === true;
 
   useEffect(() => {
     const refetch = () => {
-      setFound(null);
+      setLookupState(IDLE_LYRICS_LOOKUP_STATE);
       setSourceRevision((rev) => rev + 1);
     };
     const stop = windowServices.get(lyricsV1).on("changed", refetch);
@@ -32,26 +48,48 @@ export function useLyrics(mediaState: MediaState, settings: LyricsSettings): { l
   }, []);
 
   useEffect(() => {
-    if (!active || !key || !title) return;
-    let cancelled = false;
-    void windowServices
-      .get(lyricsV1)
-      .lookup({ title, artist: artist ?? "", album: album ?? "", durationMs, folder, online: settings.lyricsOnline, chinese, trackId: trackId ?? null, sourceApp: sourceApp ?? null })
-      .then((lyrics) => {
-        const parsed = lyrics ? parseLrc(lyrics.lrc).filter((line, index, all) => line.text || index < all.length - 1) : [];
-        const lines = withTranslations(parsed, lyrics?.translation ? parseLrc(lyrics.translation) : []);
-        if (!cancelled) setFound({ key, lines });
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to look up lyrics", error);
-        if (!cancelled) setFound({ key, lines: [] });
-      });
+    if (!active || !key || !title) {
+      controllerRef.current = null;
+      return;
+    }
+    const controller = createLyricsLookupController<LyricsQuery>({
+      lookup: (query) => windowServices.get(lyricsV1).lookup(query),
+      onState: setLookupState,
+      onError: (error) => console.error("Failed to look up lyrics", error),
+    });
+    controllerRef.current = controller;
+    controller.start(key, {
+      title,
+      artist: artist ?? "",
+      album: album ?? "",
+      durationMs,
+      folder,
+      online: settings.lyricsOnline,
+      chinese,
+      trackId: trackId ?? null,
+      sourceApp: sourceApp ?? null,
+    });
     return () => {
-      cancelled = true;
+      controller.dispose();
+      if (controllerRef.current === controller) controllerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key, folder, settings.lyricsOnline, chinese, appleMusic, sourceApp, sourceRevision]);
 
-  if (!active || !found || found.key !== key) return { lines: null, notFound: false };
-  return found.lines.length === 0 ? { lines: null, notFound: true } : { lines: found.lines, notFound: false };
+  const retry = useCallback(() => {
+    controllerRef.current?.retry();
+  }, []);
+
+  if (!active || !key || lookupState.key !== key) {
+    return { lines: null, notFound: false, failed: false, retrying: false, searching: false, retry };
+  }
+  const { status, lines, retryAttempt, manual } = lookupState;
+  return {
+    lines: status === "ready" ? lines : null,
+    notFound: status === "not-found",
+    failed: status === "failed" || status === "retrying",
+    retrying: status === "retrying",
+    searching: status === "loading" && (manual || retryAttempt > 0),
+    retry,
+  };
 }

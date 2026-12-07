@@ -126,7 +126,8 @@ async fn check_group(app: AppHandle, endpoints: Vec<Url>) -> Result<Option<Updat
 }
 
 async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
-    let endpoints = channel_endpoints(&configured_endpoints(app)?, channel)?;
+    let configured = download_mirrors::apply_to_endpoints(&configured_endpoints(app)?, &download_mirrors::current_settings());
+    let endpoints = channel_endpoints(&configured, channel)?;
     let tasks: Vec<_> = source_groups(endpoints)
         .into_iter()
         .map(|group| tauri::async_runtime::spawn(check_group(app.clone(), group)))

@@ -27,11 +27,19 @@ const LRC = [
 ].join("\n");
 const queries: Array<Record<string, unknown>> = [];
 let answered = 0;
+let failBroken = true;
 mockIPC((command, payload) => {
   if (command !== "get_lyrics") return null;
   const query = (payload as { query: Record<string, unknown> }).query;
   queries.push(query);
   setTimeout(() => { answered += 1; });
+  if (query.title === "断网") {
+    if (failBroken) {
+      failBroken = false;
+      throw new Error("network timeout");
+    }
+    return { source: "lrclib", lrc: LRC };
+  }
   if (query.title === "Yesterday") return { source: "kugou", lrc: ["[00:01.00]Oh I believe", "[00:05.00]in yesterday"].join("\n"), translation: "[00:01.00]哦 我相信" };
   if (query.title === "Believe") return { source: "kugou", lrc: "[00:01.00]<00:01.00>Oh <00:01.30>I <00:01.70>believe<00:03.00>\n[00:04.00]in yesterday" };
   return query.title === "晴天" ? { source: "lrclib", lrc: LRC } : null;
@@ -181,17 +189,34 @@ try {
   check(getComputedStyle(page).backgroundImage === "none" && getComputedStyle(page).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(page).boxShadow === "none",
     "音乐页直接放在岛上，没有自己的卡片底色和阴影（C17）");
   const hint = () => document.querySelector<HTMLButtonElement>(".music-player__lyrics-hint");
+  const retryButton = () => document.querySelector<HTMLButtonElement>(".music-player__lyrics-retry");
+  const lyricsState = () => document.querySelector<HTMLElement>(".music-player__lyrics-state");
   const panel = document.querySelector(".music-player")!.getBoundingClientRect();
   check(hint()?.textContent === "没找到歌词 · 试试中文歌词来源" && hint()!.getBoundingClientRect().left >= panel.left && hint()!.getBoundingClientRect().right <= panel.right,
     "中文歌只查了 LRCLIB 没找到时，右上角提示可以开启中文歌词来源");
+  check(lyricsState()?.textContent === "未找到歌词" && retryButton()?.textContent === "重新查找" && retryButton()!.getBoundingClientRect().left >= panel.left && retryButton()!.getBoundingClientRect().right <= panel.right,
+    "未找到歌词时展示状态与手动重新查找按钮且不溢出");
+  const prevWidth = fixture.style.width;
+  fixture.style.width = "300px";
+  check(fixture.scrollWidth <= fixture.clientWidth && retryButton()!.getBoundingClientRect().right <= document.querySelector(".music-player")!.getBoundingClientRect().right + 1,
+    "窄窗口下未找到歌词提示与重新查找按钮不溢出");
+  fixture.style.width = prevWidth;
   settingsOpened = 0;
   await act(async () => hint()!.click());
   check(settingsOpened === 1, "点提示打开音乐设置");
   await render(track("稻香", 6000), { lyricsFolder: "", lyricsOnline: false, lyricsOffsetMs: 0 });
   check(!view() && queries.length === before + 1, "没设歌词文件夹也没开在线查找时不去查");
-  check(!hint(), "没开在线查找时不提示");
+  check(!hint() && !retryButton(), "没开在线查找时不提示也不显示重新查找");
   await render(track("七里香", 6000), { ...ONLINE, lyricsChinese: true } as typeof ONLINE);
-  check(!view() && !hint(), "已经开着酷狗和网易云还找不到时不提示");
+  check(!view() && !hint() && Boolean(retryButton()), "已经开着酷狗和网易云还找不到时不提示中文来源，但仍可手动重新查找");
+  failBroken = true;
+  await render(track("断网", 6000));
+  check(!view() && !hint() && lyricsState()?.textContent === "歌词查询失败，稍后自动重试" && Boolean(retryButton()),
+    "查询异常时区分于确认无歌词，不误弹中文源提示并展示失败重试入口");
+  const beforeManualRetry = queries.length;
+  await act(async () => retryButton()!.click());
+  await lookedUp();
+  check(queries.length === beforeManualRetry + 1 && Boolean(view()), "点重新查找后立即重查并恢复显示歌词");
 
   localStorage.removeItem("fuyu-lyrics-offsets");
   await render(track("Yesterday", 2000), { ...ONLINE, lyricsChinese: true } as typeof ONLINE);

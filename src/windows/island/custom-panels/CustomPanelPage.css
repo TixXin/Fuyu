@@ -71,7 +71,7 @@
   position: absolute;
   box-sizing: border-box;
   padding: 11px 12px;
-  overflow: hidden;
+  overflow: clip;
   background: rgba(var(--overlay-rgb, 255, 255, 255), 0.065);
   border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
   border-radius: 16px;

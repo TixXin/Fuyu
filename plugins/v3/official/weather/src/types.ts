@@ -88,6 +88,7 @@ export const METHODS = {
   setConfig: "setConfig",
   refresh: "refresh",
   searchCities: "searchCities",
+  locateCity: "locateCity",
   addCity: "addCity",
   removeCity: "removeCity",
   setPrimaryCity: "setPrimaryCity",
