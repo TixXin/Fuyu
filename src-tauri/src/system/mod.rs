@@ -5,6 +5,7 @@ mod command_flags;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
+pub(crate) mod keep_awake;
 pub(crate) mod msix;
 #[cfg_attr(target_os = "macos", path = "network_cost_macos.rs")]
 pub(crate) mod network_cost;
@@ -107,6 +108,9 @@ macro_rules! tauri_commands {
             crate::system::permissions::request_system_permission,
             crate::system::power_mode::get_system_low_power_mode,
             crate::system::power_mode::set_power_runtime_state,
+            crate::system::keep_awake::get_keep_awake_state,
+            crate::system::keep_awake::set_keep_awake_manual,
+            crate::system::keep_awake::set_keep_awake_policy,
             crate::system::proxy::get_network_proxy,
             crate::system::proxy::save_network_proxy,
             crate::system::proxy::test_network_proxy,

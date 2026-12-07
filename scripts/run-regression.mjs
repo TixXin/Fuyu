@@ -9,6 +9,7 @@ import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-
 import { BUILTINS_OFF_PAGES } from "./regression/builtins-off-pages.mjs";
 import { connect, PIPE_STDIO } from "./regression/cdp.mjs";
 import { coverageRecorder, wantsCoverage } from "./regression/coverage.mjs";
+import { checkPageMatrix, parseMatrixFlag, selectMatrixPages } from "./regression/matrix.mjs";
 import { parseJobs, parseShard, readTimings, shardOf, slowestFirst } from "./regression/shards.mjs";
 import { captureSnapshot, prepareSnapshotBrowser, settledSnapshot } from "./regression/snapshots.mjs";
 
@@ -21,6 +22,7 @@ export const PAGES = [
   "agent-test-notice.html",
   "agent-sessions.html?test=1",
   "agent-sessions-interact.html",
+  "agent-keep-awake.html",
   "agent-list-motion.html",
   "calendar.html",
   "center-pattern.html?test=1",
@@ -331,30 +333,32 @@ async function checkPage({ root, session, base, page, update, contrastAllowlist,
 }
 
 export function runnerOptions(args) {
+  const parsed = parseMatrixFlag(args);
+  if (parsed.error) return parsed;
   const words = [];
   let shard = null;
   let jobs = Number(process.env.REGRESSION_JOBS ?? 1);
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+  for (let i = 0; i < parsed.rest.length; i++) {
+    const arg = parsed.rest[i];
     if (arg === "--shard") {
-      shard = parseShard(args[++i]);
+      shard = parseShard(parsed.rest[++i]);
       if (!shard) return { error: "--shard takes <index>/<count>, e.g. --shard 1/3." };
     } else if (arg === "--jobs") {
-      jobs = parseJobs(args[++i]);
+      jobs = parseJobs(parsed.rest[++i]);
       if (!jobs) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." };
     } else if (!arg.startsWith("--")) {
       words.push(arg);
     }
   }
-  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: args.includes("--update-snapshots") };
+  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: parsed.rest.includes("--update-snapshots"), matrix: parsed.matrix };
 }
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const options = runnerOptions(process.argv.slice(2));
   if (options.error) throw new Error(options.error);
-  const { words, shard, update } = options;
-  const matched = PAGES.filter((page) => words.length === 0 || words.some((word) => page.includes(word)));
+  const { words, shard, update, matrix } = options;
+  const matched = matrix ? selectMatrixPages(words, PAGES) : PAGES.filter((page) => words.length === 0 || words.some((word) => page.includes(word)));
   if (matched.length === 0) throw new Error(`No regression page matches ${words.join(", ")}.`);
   const timings = readTimings(root);
   const pages = shardOf(matched, shard, timings);
@@ -368,18 +372,23 @@ async function main() {
   const contrastAllowlist = JSON.parse(readFileSync(path.join(root, "tests/regression/contrast-allowlist.json"), "utf8")).pages;
   const snapshotTally = { same: 0, created: 0, updated: 0, removed: 0 };
   const queue = jobs > 1 ? slowestFirst(pages, timings) : [...pages];
-  const coverage = wantsCoverage({ words, shard }) ? coverageRecorder({ root }) : null;
+  const coverage = !matrix && wantsCoverage({ words, shard }) ? coverageRecorder({ root }) : null;
   await withRegressionVite(root, pages[0], (base) => Promise.all(Array.from({ length: jobs }, () => withBrowser(async (session) => {
     session.onFreshPage(() => prepareSnapshotBrowser(session));
     while (queue.length) {
-      const result = await checkPage({ root, session, base, page: queue.shift(), update, contrastAllowlist, snapshotTally, coverage });
+      const page = queue.shift();
+      const result = matrix
+        ? await checkPageMatrix({ session, base, page, contrastAllowlist, matrix, runPage, passedChecks })
+        : await checkPage({ root, session, base, page, update, contrastAllowlist, snapshotTally, coverage });
       if (!result.passed) failed += 1;
       console.log(result.lines.join("\n"));
     }
   }))));
   if (coverage) console.log(coverage.write());
-  const { same, created, updated, removed } = snapshotTally;
-  console.log(`Snapshots: ${same} unchanged${created + updated + removed ? `, ${created} created, ${updated} updated, ${removed} removed` : ""}.`);
+  if (!matrix) {
+    const { same, created, updated, removed } = snapshotTally;
+    console.log(`Snapshots: ${same} unchanged${created + updated + removed ? `, ${created} created, ${updated} updated, ${removed} removed` : ""}.`);
+  }
   console.log(failed === 0 ? `All ${pages.length} regression pages passed.` : `${failed} of ${pages.length} regression pages did not pass.`);
   return failed === 0 ? 0 : 1;
 }

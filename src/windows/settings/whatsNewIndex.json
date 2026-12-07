@@ -554,6 +554,42 @@
       }
     },
     {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock"
+      }
+    },
+    {
       "page": "agentRings",
       "since": "0.3.15-beta.3",
       "zh-CN": {

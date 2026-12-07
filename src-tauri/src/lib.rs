@@ -218,6 +218,7 @@ pub fn run() {
             emit_diagnostics::start(app.handle());
             system::update_backup::apply_pending_restore();
             system::power_mode::init(app.handle());
+            system::keep_awake::init(app.handle());
             system::proxy::init(app.handle());
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -382,6 +383,7 @@ pub fn run() {
                     clipboard_history::shutdown();
                     home_dir::before_exit();
                     wechat_reminders::shutdown();
+                    system::keep_awake::shutdown();
                 }
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {

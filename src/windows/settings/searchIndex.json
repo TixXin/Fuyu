@@ -4907,6 +4907,62 @@
       }
     },
     {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠",
+        "description": "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active",
+        "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
+      },
+      "since": "next"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮",
+        "description": "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake",
+        "description": "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too."
+      },
+      "since": "next"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠",
+        "description": "未开启防休眠",
+        "options": [
+          "关闭",
+          "30 分钟",
+          "1 小时",
+          "2 小时",
+          "一直"
+        ]
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock",
+        "description": "Sleep allowed",
+        "options": [
+          "Off",
+          "30m",
+          "1h",
+          "2h",
+          "Always"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "agentConnect",
       "zh-CN": {
         "group": "回复状态标记",

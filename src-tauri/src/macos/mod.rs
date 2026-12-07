@@ -27,6 +27,7 @@ pub(crate) mod input;
 pub(crate) mod island_glass;
 pub(crate) mod island_panel;
 pub(crate) mod job;
+pub(crate) mod keep_awake;
 pub(crate) mod login_item;
 pub(crate) mod microphone;
 pub(crate) mod network;
