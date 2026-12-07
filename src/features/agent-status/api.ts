@@ -307,6 +307,12 @@ export function getAgentStatus() {
   return invoke<AgentStatusSnapshot>("get_agent_status");
 }
 
+const AGENT_STATUS_CHANGED_EVENT = "agent-status-changed";
+
+export function listenAgentStatusChanged(onChange: (snapshot: AgentStatusSnapshot) => void) {
+  return listen<AgentStatusSnapshot>(AGENT_STATUS_CHANGED_EVENT, (event) => onChange(event.payload));
+}
+
 export function clearAgentProviderStatus(provider: string) {
   return invoke<AgentStatusSnapshot>("clear_agent_status", { provider });
 }

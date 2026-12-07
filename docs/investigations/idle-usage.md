@@ -94,6 +94,30 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 
 144 Hz / 164 Hz+ 实体高刷屏上的复测数据待真机采样后补入。
 
+## 页面驱动的主进程开销（D153，#1563，2026-12-06）
+
+#1522 的复测（165 Hz 屏，0.3.16 测试版）更正了上一节的判断：应用收起时并不调 `requestAnimationFrame`。`fuyu.exe` 正常收起闲置中位约 21% 单核，冻结页面后从 45.9% 降到 13.4%，最小化窗口不降：主进程的大头是页面的常驻调用带出来的。
+
+收起闲置时页面常驻两个调用，每次一趟 IPC 加一次阻塞线程池任务：
+
+| 调用 | 改前 | 改后 |
+|---|---|---|
+| `get_agent_status`（读状态文件和运行标记） | 每 200 ms | Rust 线程每 200 ms 在进程内读一次，有变化才发 `agent-status-changed`；前端只留 5 秒一次兜底 |
+| `list_agent_sessions`（扫所有 agent 近 24 小时的会话） | 每 1 s | 有会话在跑或等你时每 1 s，否则每 3 s；收到 `agent-status-changed` 立刻重读 |
+
+单次耗时用 `src-tauri/src/agent_status/idle_probe.rs`（忽略的测试，读本机真实数据）量，在 winrel（Windows 11，日常数据，近 24 小时没有会话）上：
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 状态：读 `agent-status.json` + 运行标记 | 0.3 ms | 同左（改在 Rust 线程里读，不再走 IPC） |
+| 会话扫描：Cursor 读取器 | **21.5 ms** | 2.5 ms |
+| 会话扫描：其余 18 家合计 | 约 0.7 ms | 同左 |
+| 会话扫描整次（`local_and_remote`） | 22.6 ms | 2.7 ms |
+
+Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 的 `cursorDiskKV` 里每条 `composerData` 都解析 JSON），近 24 小时没有 Cursor 会话也照读；库的大小随用户的 Cursor 历史增长，重度用户远不止 21 ms。现在先按修改时间筛出时间窗口内的会话记录，一个都没有就不开库；标题表按三个库（含 `-wal`）的修改时间和大小缓存，库没变就复用。
+
+自己量：`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml --lib idle_probe -- --ignored --nocapture`（配了远程机器时在 winrel 上跑，读那台机器的数据）。
+
 ## 设置里能直接看（D150，2026-12-06）
 
 「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。

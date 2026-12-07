@@ -150,6 +150,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `agent-editor-extension-missing`（载荷 `{ app, name }`：点会话跳到的编辑器（`code` / `cursor` …，显示名 `VS Code` …）没装岛屿的扩展，Agent 页提示安装，A9） | `agent_status/mod.rs` | `main` |
 | `agent-focus-window-only`（载荷 `{ provider, sessionId, app, name }`：点会话只把宿主窗口调到前台、没能切到具体会话或标签页，Agent 页在该行提示手动选会话，A12） | `agent_status/mod.rs` | `main` |
 | `agent-focus-not-found`（载荷 `{ provider, sessionId, reason }`，`reason` 为 `notRunning` / `hidden`：点会话没找到窗口时说明原因，Agent 页在该行显示「没有打开」或「收在托盘里」，目前只有 WorkBuddy 发，A16） | `agent_status/mod.rs` | `main` |
+| `agent-status-changed`（载荷同 `get_agent_status` 的返回值 `AgentStatusSnapshot`：状态灯快照有变化时才发，D153，2026-12-06 起；Rust 在第一次 `get_agent_status` 后起一条线程每 200 ms 读一次状态文件和运行标记，前端据此更新、只留 5 秒一次的兜底轮询，会话列表收到它也立刻重读） | `agent_status/status_watch.rs` | 广播 |
 | `local-api-request`（载荷 `{ id, method, params }`，前端用 `answer_local_api_request` 回复） | `local_api/bridge.rs` | `main` |
 | `local-api-activities`（载荷 `{ activities: [{ id, source, sender, name, title, body, progress, state, icon, buttons, updatedAt }] }`，`sender` 是 `local-api/<source>`，插件的活动是插件 id：实时活动变了就发整份，C190.1 / C190.2） | `local_api/activities.rs` | `main` |
 | `local-api-asks`（载荷 `{ asks: [{ id, source, name, cwd, title, body, options: [{ id, label }], allowText, askedAt, expiresAt }] }`，按提问先后排：本机接口排着的提问变了就发整份，C190.4） | `local_api/ask.rs` | `main` |
