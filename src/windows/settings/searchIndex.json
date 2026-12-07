@@ -1858,7 +1858,7 @@
         "title": "Recently used apps",
         "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "behavior",
@@ -1872,7 +1872,7 @@
         "title": "Add by name",
         "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "behaviorTuck",
@@ -3343,7 +3343,7 @@
         "title": "Reasoning effort",
         "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "translation",
@@ -4168,7 +4168,7 @@
         "title": "Recognition languages",
         "description": "Text is read by Windows' own text recognition, in the languages Windows has installed."
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "screenshot",
@@ -5696,7 +5696,7 @@
         "title": "Show tips on the island",
         "description": "Now and then the collapsed island mentions something you may not know about: at most one a day, each only two or three times, and never again once you tick it. You can also turn them off from the bell on a tip."
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "aboutHelp",
@@ -5723,7 +5723,7 @@
         "title": "Fuyu's usage",
         "description": "CPU and memory Fuyu uses, with its web rendering and plugin processes.Now: CPU Measuring (one core) · memory 190.0 MB"
       },
-      "since": "next"
+      "since": "0.3.16-beta.8"
     },
     {
       "page": "behavior",
