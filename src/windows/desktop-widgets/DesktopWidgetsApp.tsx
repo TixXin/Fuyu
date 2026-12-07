@@ -137,7 +137,11 @@ export function DesktopWidgetsApp() {
       if (settings.locked || event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        undefined;
+      }
       const clamped = clampDesktopWidgetPosition(item.x, item.y, item.size, viewport.width, viewport.height);
       setDrag({
         id: item.id,

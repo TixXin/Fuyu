@@ -20,6 +20,10 @@ body,
   --desktop-card-border: rgba(var(--overlay-rgb), 0.12);
 }
 
+html.island-light .desktop-widget-card {
+  background: var(--island-fill);
+}
+
 .desktop-widget-card {
   position: absolute;
   box-sizing: border-box;
@@ -128,7 +132,7 @@ body,
 
 .desktop-widget-card__empty-hint {
   font-size: 11px;
-  color: rgba(var(--island-ink-rgb), 0.52);
+  color: rgba(var(--island-ink-rgb), 0.72);
 }
 
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card,

@@ -25,6 +25,7 @@ import { checkUsageRingsRecovery } from "./settings-usage-rings";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
 import { checkTopBarPlacement } from "./settings-top-bar";
+import { checkDesktopWidgetsSettings } from "./settings-desktop-widgets";
 import { commandsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../src/features/plugin-kernel/services";
 import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "./settingsMocks";
@@ -199,6 +200,7 @@ if (!automated) {
     check(!document.querySelector(".appearance-reset"), "Reset appearance is not offered outside the theme page");
     await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
     await checkTopBarPlacement(check, openPage);
+    await checkDesktopWidgetsSettings(check, openPage);
     const layoutReset = () => [...document.querySelectorAll<HTMLButtonElement>(".appearance-reset")].find((button) => button.textContent === "恢复默认外观");
     const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; showTitle?: boolean };
     const before = stored(); await act(async () => { layoutReset()!.click(); }); await click(".appearance-reset--danger");

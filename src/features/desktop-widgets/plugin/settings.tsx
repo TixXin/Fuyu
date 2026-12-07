@@ -24,6 +24,7 @@ import {
   type DesktopMonitorInfo,
   type DesktopWidgetsStatus,
 } from "../types";
+import "./settings.css";
 
 const AUTO_MONITOR_VALUE = "__auto__";
 
@@ -107,34 +108,36 @@ function DesktopWidgetsSettingsSection() {
   };
 
   return (
-    <SettingsGroup
-      title={t.title}
-      footer={supported && settings.enabled ? <SettingsFootnote text={t.weatherPluginNote} /> : undefined}
-    >
-      <SettingsToggleRow
-        title={t.enableTitle}
-        description={supported ? t.enableDescription : t.unsupportedNote}
-        checked={supported && settings.enabled}
-        disabled={!supported}
-        onChange={handleToggleEnabled}
-      />
-      {supported && settings.enabled && (
-        <>
-          {monitors.length > 0 && (
-            <SettingsRow
-              title={t.monitorTitle}
-              description={t.monitorDescription}
-              indent
-              control={(
-                <SettingsSelect
-                  value={activeMonitor}
-                  options={monitorOptions}
-                  ariaLabel={t.monitorTitle}
-                  onChange={handleSelectMonitor}
-                />
-              )}
-            />
-          )}
+    <div className="desktop-widgets-settings">
+      <SettingsGroup
+        title={t.title}
+        footer={supported && settings.enabled ? <SettingsFootnote text={t.weatherPluginNote} /> : undefined}
+      >
+        <SettingsToggleRow
+          title={t.enableTitle}
+          description={supported ? t.enableDescription : t.unsupportedNote}
+          checked={supported && settings.enabled}
+          disabled={!supported}
+          onChange={handleToggleEnabled}
+        />
+        {supported && settings.enabled && (
+          <>
+            {monitors.length > 0 && (
+              <SettingsRow
+                className="desktop-widgets-monitor-row"
+                title={t.monitorTitle}
+                description={t.monitorDescription}
+                indent
+                control={(
+                  <SettingsSelect
+                    value={activeMonitor}
+                    options={monitorOptions}
+                    ariaLabel={t.monitorTitle}
+                    onChange={handleSelectMonitor}
+                  />
+                )}
+              />
+            )}
           <SettingsSliderRow
             title={t.opacityTitle}
             description={t.opacityDescription}
@@ -179,7 +182,8 @@ function DesktopWidgetsSettingsSection() {
           />
         </>
       )}
-    </SettingsGroup>
+      </SettingsGroup>
+    </div>
   );
 }
 
