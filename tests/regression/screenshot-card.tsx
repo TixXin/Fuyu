@@ -15,11 +15,13 @@ import { useScreenshotText } from "../../src/features/screenshot/useScreenshotTe
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
 const calls: { command: string; payload: unknown }[] = [];
+let ocrStatus: unknown = null;
 mockIPC((command, payload) => {
   calls.push({ command, payload });
   switch (command) {
     case "add_file_shelf_paths": return { items: [] };
     case "screenshot_keep": return "C:\\kept\\Fuyu.png";
+    case "ocr_language_status": return ocrStatus;
     default: return null;
   }
 }, { shouldMockEvents: true });
@@ -169,6 +171,17 @@ async function runChecks() {
     const peek = () => document.querySelector(".peek")?.textContent;
     await act(async () => { await emit("screenshot-text", " abc\n def "); });
     check(peek() === "已复制识别的文字：abc def", "Recognized text shows on one line");
+    const english = "The quick brown foxjumps ove r the lazy dog";
+    await act(async () => { await emit("screenshot-text", english); });
+    await wait(10);
+    check(peek() === `已复制识别的文字：${english}` && called("ocr_language_status").length === 1, "English text asks which recognizers Windows has; when nothing is missing it shows as usual");
+    ocrStatus = { installed: [{ tag: "zh-Hans-CN", name: "中文(简体，中国)" }], latin: null, latinMissing: true };
+    await act(async () => { await emit("screenshot-text", english); });
+    await wait(10);
+    check(peek()?.startsWith("已复制。英文可能认错：Windows 没装英语的文字识别"), "With only a Chinese recognizer, the island says why the English may be wrong");
+    await act(async () => { await emit("screenshot-text", english); });
+    await wait(10);
+    check(peek() === `已复制识别的文字：${english}` && called("ocr_language_status").length === 2, "It says so once; after that the text shows as usual without asking again");
     await act(async () => { await emit("screenshot-translate", "你好"); });
     await wait(10);
     check(JSON.stringify(translated[0]) === JSON.stringify({ text: "你好" }) && peek() === "Hello world", "Translate sends the text to translator/v1 without a direction and shows the answer on one line");

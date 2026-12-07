@@ -153,6 +153,18 @@ export function findScreenshotWords(rect: PixelRect) {
   return invoke<OcrWord[][]>("screenshot_find_words", { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
 }
 
+export type Recognizer = { tag: string; name: string };
+
+export type OcrLanguageStatus = { installed: Recognizer[]; latin: string | null; latinMissing: boolean };
+
+export function getOcrLanguageStatus() {
+  return invoke<OcrLanguageStatus | null>("ocr_language_status");
+}
+
+export function openOcrLanguageSettings() {
+  return invoke<void>("ocr_open_language_settings");
+}
+
 export type ScreenshotQrCode = { text: string; x: number; y: number; width: number; height: number };
 
 export function readScreenshotQr(rect: PixelRect) {
