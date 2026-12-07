@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { idsInPaths, idsInTitles, nextId, runGit, usedIds } from "../../scripts/tasks/taskIds.mjs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { isPlaceholderTask, parseTask } from "../../scripts/tasks/taskFile.mjs";
+import { idsInPaths, idsInTitles, nextId, recentClosedSince, reserveNextId, runGit, usedIds, verifyIssueTitleId } from "../../scripts/tasks/taskIds.mjs";
+import { checkTasks } from "../../scripts/tasks/taskRepo.mjs";
+
+const execFileAsync = promisify(execFile);
+const TASKS_SCRIPT = fileURLToPath(new URL("../../scripts/tasks/tasks.mjs", import.meta.url));
+const README = "# 任务\n\n## 分组\n\n| 分组 | 名称 | 放什么 |\n|---|---|---|\n| B | 扩展 | x |\n| C | 功能 | y |\n| D | 质量 | z |\n| F | 协作 | w |\n";
 
 const task = (id) => `---\nid: ${id}\ntitle: t ${id}\nstatus: 待做\n---\n\n## 说明\n\nx\n`;
 
@@ -37,7 +45,7 @@ function machines() {
   them.run("add", ".");
   them.run("commit", "-qm", "B7");
   them.run("push", "-q", "origin", "HEAD:land/other-machine");
-  return { base, here };
+  return { base, here, other };
 }
 
 const noIssues = async () => [];
@@ -80,12 +88,13 @@ test("ids in issue titles count as used, so a task not pushed yet still blocks i
       calls.push(args.join(" "));
       return args.includes("open") ? [{ number: 690, title: "[B12] other machine" }] : [{ number: 600, title: "[B9] closed" }];
     };
-    const used = await usedIds(here, { gh, warn: () => {} });
+    const used = await usedIds(here, { gh, warn: () => {}, now: new Date("2026-12-07T00:00:00Z") });
     assert.equal(used.get("B12"), "#690");
     assert.equal(used.get("B9"), "#600");
     assert.equal(nextId("B", used), "B13");
-    assert.ok(calls.some((call) => call.includes("--state closed --limit 200")));
-    const skipping = await usedIds(here, { gh, warn: () => {}, skipIssue: 690 });
+    assert.equal(recentClosedSince(new Date("2026-12-07T00:00:00Z")), "2026-11-07");
+    assert.ok(calls.some((call) => call.includes("--state closed --search closed:>=2026-11-07 --limit 1000")));
+    const skipping = await usedIds(here, { gh, warn: () => {}, skipIssue: 690, now: new Date("2026-12-07T00:00:00Z") });
     assert.equal(skipping.has("B12"), false);
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -112,4 +121,133 @@ test("a failed fetch or gh only warns and falls back to what is already here", a
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("single-branch clones still fetch nested origin/land/* branches and open land/* PR heads", async () => {
+  const { base, here, other } = machines();
+  try {
+    repo(here).run("config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+    const them = repo(other);
+    them.write("C232");
+    them.run("add", ".");
+    them.run("commit", "-qm", "C232");
+    them.run("push", "-q", "origin", "HEAD:land/TixXin/win-main-upto-c232");
+    const used = await usedIds(here, { gh: noIssues, warn: () => {} });
+    assert.equal(used.get("C232"), "origin/land/TixXin/win-main-upto-c232");
+    assert.equal(nextId("C", used), "C233");
+
+    them.write("C233");
+    them.run("add", ".");
+    them.run("commit", "-qm", "C233");
+    them.run("push", "-q", "origin", "HEAD:land/TixXin/late-pr");
+    let bulkSkipped = false;
+    const git = async (root, args) => {
+      if (args[0] === "fetch" && args.includes("--prune") && !bulkSkipped) {
+        bulkSkipped = true;
+        return "";
+      }
+      return runGit(root, args);
+    };
+    const gh = async (args) => {
+      if (args[0] === "pr") return [{ number: 1690, title: "late land", headRefName: "land/TixXin/late-pr" }];
+      return [];
+    };
+    const usedLate = await usedIds(here, { git, gh, warn: () => {} });
+    assert.equal(usedLate.get("C233"), "origin/land/TixXin/late-pr");
+    assert.equal(nextId("C", usedLate), "C234");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("reserveNextId uses O_EXCL to skip files created concurrently and writes a check-valid placeholder", () => {
+  const base = mkdtempSync(path.join(os.tmpdir(), "task-reserve-"));
+  try {
+    mkdirSync(path.join(base, "docs/tasks/D"), { recursive: true });
+    mkdirSync(path.join(base, "docs/tasks/0-archive/D"), { recursive: true });
+    writeFileSync(path.join(base, "docs/tasks/README.md"), README);
+    writeFileSync(path.join(base, "docs/tasks/D/D170.md"), task("D170"));
+    writeFileSync(path.join(base, "docs/tasks/0-archive/D/D171.md"), "---\nid: D171\ntitle: done\nstatus: 已完成\ndone: 2026-12-07\n---\n\n## 提交\n\n- `fix(x): y`\n");
+    const staleUsed = new Map([["D169", "本地"]]);
+    const reserved = reserveNextId(base, "D", staleUsed);
+    assert.equal(reserved.id, "D172");
+    assert.equal(reserved.file, "docs/tasks/D/D172.md");
+    const parsed = parseTask(readFileSync(path.join(base, reserved.file), "utf8"));
+    assert.equal(isPlaceholderTask(parsed), true);
+    assert.deepEqual(checkTasks(base), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("concurrent tasks id CLI calls reserve distinct IDs and tasks add upgrades placeholders safely", async () => {
+  const base = mkdtempSync(path.join(os.tmpdir(), "task-cli-id-"));
+  try {
+    const r = repo(base);
+    r.run("init", "-q", "-b", "main");
+    mkdirSync(path.join(base, "docs/tasks"), { recursive: true });
+    writeFileSync(path.join(base, "docs/tasks/README.md"), README);
+    r.run("add", ".");
+    r.run("commit", "-qm", "init");
+
+    const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}` };
+    const runCli = (args) => execFileAsync(process.execPath, [TASKS_SCRIPT, ...args], { cwd: base, env, encoding: "utf8" });
+
+    const results = await Promise.all([
+      runCli(["id", "D"]),
+      runCli(["id", "D"]),
+      runCli(["id", "D"]),
+      runCli(["id", "D"]),
+    ]);
+    const picked = results.map((res) => res.stdout.trim()).sort();
+    assert.deepEqual(picked, ["D1", "D2", "D3", "D4"]);
+    for (const id of picked) {
+      const file = path.join(base, "docs/tasks/D", `${id}.md`);
+      assert.equal(existsSync(file), true);
+      assert.equal(isPlaceholderTask(parseTask(readFileSync(file, "utf8"))), true);
+    }
+
+    await assert.rejects(() => runCli(["claim", "D1", "--as", "s", "--no-commit"]), /占位文件/);
+    await runCli(["add", "D1", "--title", "真实任务", "--no-commit"]);
+    const upgraded = parseTask(readFileSync(path.join(base, "docs/tasks/D/D1.md"), "utf8"));
+    assert.equal(upgraded.fields.title, "真实任务");
+    assert.equal(isPlaceholderTask(upgraded), false);
+    await assert.rejects(() => runCli(["add", "D1", "--title", "重复", "--no-commit"]), /已经存在/);
+
+    await runCli(["add", "D", "--title", "自动挑号", "--no-commit"]);
+    assert.equal(existsSync(path.join(base, "docs/tasks/D/D5.md")), true);
+    assert.deepEqual(checkTasks(base), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("verifyIssueTitleId enforces matching [id] in issue titles, warns on untagged external issues, and tolerates gh errors", async () => {
+  const warnings = [];
+  const viewOf = (title) => async (args) => {
+    assert.deepEqual(args, ["issue", "view", "1689", "--json", "number,title"]);
+    return { number: 1689, title };
+  };
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[F81] 跨机防撞"), warn: (line) => warnings.push(line) });
+  assert.deepEqual(warnings, []);
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[F81] [群反馈] 标题里多个标"), warn: (line) => warnings.push(line) });
+  assert.deepEqual(warnings, []);
+
+  await assert.rejects(
+    () => verifyIssueTitleId("F81", 1689, { gh: viewOf("[F80] 另一个任务"), warn: (line) => warnings.push(line) }),
+    /issue #1689 的标题编号是 \[F80\]，和要建的 F81 不一致/,
+  );
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[群反馈] 外部反馈无编号"), warn: (line) => warnings.push(line) });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /issue #1689 标题里没有 \[F81\]/);
+
+  const ghDown = async () => {
+    throw Object.assign(new Error("no gh"), { code: "ENOENT" });
+  };
+  await verifyIssueTitleId("F81", 1689, { gh: ghDown, warn: (line) => warnings.push(line) });
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1], /读不到 issue #1689 标题（找不到命令），跳过编号一致性校验/);
 });

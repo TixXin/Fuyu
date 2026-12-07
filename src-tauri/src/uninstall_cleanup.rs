@@ -17,6 +17,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "panic.log",
     "crash.log",
     "frontend-errors.log",
+    "plugin-host-errors.log",
     "window-open-trace.log",
     "clipboard-open-trace.log",
     "clipboard-history.json",

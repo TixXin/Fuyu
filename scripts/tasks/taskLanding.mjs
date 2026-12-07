@@ -1,5 +1,5 @@
 import path from "node:path";
-import { claimState, groupOf, parseTask, sectionItems } from "./taskFile.mjs";
+import { claimState, groupOf, isPlaceholderTask, parseTask, sectionItems } from "./taskFile.mjs";
 import { commitRef } from "./taskRules.mjs";
 import { TASKS_DIR, readAll, taskPath, tryGit } from "./taskRepo.mjs";
 
@@ -56,17 +56,27 @@ export function tasksAt(root, rev, files) {
   return tasks;
 }
 
+export function placeholderProblems(tasks, changed) {
+  return tasks
+    .filter((task) => changed.has(task.fields.id) && isPlaceholderTask(task))
+    .map((task) => `${task.fields.id} 还是 pnpm tasks id 留下的占位文件，先用 pnpm tasks add ${task.fields.id} --title ... 补全，或删掉它`);
+}
+
 export function landingProblems(root) {
   const changedFiles = lines(tryGit(["diff", "--name-only", "origin/main...HEAD", "--", TASKS_DIR], root));
   if (changedFiles.length === 0) return [];
   const changed = new Set(changedFiles.map((file) => path.basename(file, ".md")));
-  return doneProblems(tasksAt(root, "HEAD", changedFiles), {
-    changed,
-    landing: lines(tryGit(["log", "--format=%s", "origin/main..HEAD"], root)),
-    history: lines(tryGit(["log", "--format=%s", "origin/main"], root)),
-    commitExists: (hash) => tryGit(["cat-file", "-e", `${hash}^{commit}`], root) !== null,
-    wasDone: (id) => statusOnMain(root, id) === "已完成",
-  });
+  const headTasks = tasksAt(root, "HEAD", changedFiles);
+  return [
+    ...placeholderProblems(headTasks, changed),
+    ...doneProblems(headTasks, {
+      changed,
+      landing: lines(tryGit(["log", "--format=%s", "origin/main..HEAD"], root)),
+      history: lines(tryGit(["log", "--format=%s", "origin/main"], root)),
+      commitExists: (hash) => tryGit(["cat-file", "-e", `${hash}^{commit}`], root) !== null,
+      wasDone: (id) => statusOnMain(root, id) === "已完成",
+    }),
+  ];
 }
 
 export function hostReminders(root, { host, aliases = [] }) {

@@ -1,0 +1,40 @@
+name: Issue labels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/tasks/**"
+      - "scripts/issues/**"
+  issues:
+    types: [opened, closed, reopened]
+  schedule:
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: issue-labels-${{ github.event.issue.number || 'all' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Sync progress and mode labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node scripts/issues/issues.mjs labels --keep-claims --quiet $ISSUE

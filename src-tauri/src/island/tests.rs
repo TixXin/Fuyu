@@ -961,3 +961,19 @@ fn point_in_notch_handles_rounding_inverted_top_radius_bounds_without_panicking(
     let _ = point_in_notch(137.02, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Squircle);
     let _ = point_in_notch(137.08, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Round);
 }
+
+#[test]
+fn stage_shrink_delay_scales_with_motion_speed_and_clamps_out_of_range_values() {
+    use super::state::stage_shrink_delay;
+    use std::time::Duration;
+
+    assert_eq!(stage_shrink_delay(1.0), Duration::from_millis(600));
+    assert_eq!(stage_shrink_delay(0.5), Duration::from_millis(1200));
+    assert_eq!(stage_shrink_delay(2.0), Duration::from_millis(300));
+    assert_eq!(stage_shrink_delay(0.75), Duration::from_millis(800));
+    assert_eq!(stage_shrink_delay(0.1), Duration::from_millis(1200));
+    assert_eq!(stage_shrink_delay(4.0), Duration::from_millis(300));
+    assert_eq!(stage_shrink_delay(f64::NAN), Duration::from_millis(600));
+    assert_eq!(stage_shrink_delay(f64::INFINITY), Duration::from_millis(600));
+    assert_eq!(IslandWindowState::default().stage_shrink_delay(), Duration::from_millis(600));
+}

@@ -1,13 +1,18 @@
 use serde::Serialize;
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex, PoisonError,
+    },
     thread,
+    time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, WebviewWindow};
+use tauri::{AppHandle, Emitter, WebviewWindow, WindowEvent};
 
 use super::{
     banner_hit::{banner_rect, ISLAND_BANNER_HOVER_CHANGED_EVENT},
     drag_passthrough::{external_drag_passthrough, ExternalDragGuard},
+    hover_haptic::{perform_strength, HoverHapticTracker},
     hover_linger::HoverLinger,
     hover_report::HoverReport,
     resize,
@@ -15,7 +20,7 @@ use super::{
         cursor_near_island, cursor_near_stage, cursor_on_island, gaze_cursor_point, island_rect,
         hover_inside, passthrough_sleep_duration, should_ignore_cursor, sliding, stage_point, DimWakeTracker, IslandOnScreen,
     },
-    state::{mutate_window_state, read_window_state, IslandMode},
+    state::{mutate_window_state, read_window_state, IslandMode, IslandWindowState},
     ISLAND_DIM_WAKE_EVENT,
 };
 use super::screen;
@@ -25,9 +30,138 @@ const ISLAND_HOLD_CHANGED_EVENT: &str = "island-hold-changed";
 const ISLAND_CURSOR_MOVED_EVENT: &str = "island-cursor-moved";
 const ISLAND_HIDE_HINTS_EVENT: &str = "island-hide-hints";
 const CURSOR_EVENT_EVERY_TICKS: u32 = 3;
+const FRAME_SYNC_TTL: Duration = Duration::from_secs(2);
 
 static CURSOR_TRACKING: AtomicBool = AtomicBool::new(false);
 static HINTS_POSSIBLE: AtomicBool = AtomicBool::new(false);
+static WINDOW_FRAME: Mutex<WindowFrameCache> = Mutex::new(WindowFrameCache::new());
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct WindowFrame {
+    pub(crate) left: f64,
+    pub(crate) top: f64,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) visible: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct WindowFrameCache {
+    frame: Option<WindowFrame>,
+    synced_at: Option<Instant>,
+    dirty: bool,
+}
+
+impl WindowFrameCache {
+    const fn new() -> Self {
+        Self { frame: None, synced_at: None, dirty: true }
+    }
+
+    fn needs_sync(&self, now: Instant) -> bool {
+        self.frame.is_none()
+            || self.dirty
+            || self.synced_at.is_none_or(|at| now.saturating_duration_since(at) >= FRAME_SYNC_TTL)
+    }
+
+    fn update(&mut self, frame: WindowFrame, now: Instant) {
+        self.frame = Some(frame);
+        self.synced_at = Some(now);
+        self.dirty = false;
+    }
+
+    fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    fn note_position(&mut self, left: f64, top: f64) {
+        if let Some(frame) = self.frame.as_mut() {
+            frame.left = left;
+            frame.top = top;
+        } else {
+            self.dirty = true;
+        }
+    }
+
+    fn note_size(&mut self, width: f64, height: f64) {
+        if let Some(frame) = self.frame.as_mut() {
+            frame.width = width.max(1.0);
+            frame.height = height.max(1.0);
+        } else {
+            self.dirty = true;
+        }
+    }
+
+    fn note_visible(&mut self, visible: bool) {
+        if let Some(frame) = self.frame.as_mut() {
+            frame.visible = visible;
+        } else {
+            self.dirty = true;
+        }
+    }
+}
+
+pub(crate) fn note_main_window_dirty() {
+    WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).mark_dirty();
+}
+
+pub(crate) fn note_main_window_position(x: i32, y: i32) {
+    WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_position(f64::from(x), f64::from(y));
+}
+
+pub(crate) fn note_main_window_size(width: u32, height: u32) {
+    WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_size(f64::from(width), f64::from(height));
+}
+
+pub(crate) fn note_main_window_visible(visible: bool) {
+    WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_visible(visible);
+}
+
+pub(crate) fn cached_main_window_frame() -> Option<WindowFrame> {
+    WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).frame
+}
+
+fn read_window_frame_on_main(window: &WebviewWindow) -> Option<WindowFrame> {
+    let target = window.clone();
+    let (tx, rx) = mpsc::sync_channel(1);
+    if window
+        .run_on_main_thread(move || {
+            let visible = target.is_visible().unwrap_or(true);
+            let frame = (|| {
+                let scale = target.scale_factor().ok()?;
+                let pos = target.outer_position().ok()?.to_logical::<f64>(scale);
+                let size = target.outer_size().ok()?.to_logical::<f64>(scale);
+                Some(WindowFrame {
+                    left: pos.x.round(),
+                    top: pos.y.round(),
+                    width: size.width.round().max(1.0),
+                    height: size.height.round().max(1.0),
+                    visible,
+                })
+            })();
+            let _ = tx.send(frame);
+        })
+        .is_err()
+    {
+        return None;
+    }
+    rx.recv().ok().flatten()
+}
+
+fn current_window_frame(window: &WebviewWindow, now: Instant) -> Option<WindowFrame> {
+    {
+        let cache = WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner);
+        if !cache.needs_sync(now) {
+            return cache.frame;
+        }
+    }
+    let fresh = read_window_frame_on_main(window);
+    if let Some(frame) = fresh {
+        WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).update(frame, now);
+        Some(frame)
+    } else {
+        WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).frame
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 struct CursorPoint {
@@ -58,15 +192,13 @@ pub(crate) fn hide_transient_hints(app: &AppHandle) -> bool {
     HINTS_POSSIBLE.load(Ordering::SeqCst)
 }
 
-fn pointer(window: &WebviewWindow) -> Option<Pointer> {
-    let position = screen::window_position(window).ok()?;
-    let size = screen::window_size(window).ok()?;
+fn pointer_from_frame(frame: WindowFrame) -> Option<Pointer> {
     let (cursor_x, cursor_y) = screen::cursor_position()?;
     Some(Pointer {
-        left: f64::from(position.x),
-        top: f64::from(position.y),
-        width: f64::from(size.width.max(1)),
-        height: f64::from(size.height.max(1)),
+        left: frame.left,
+        top: frame.top,
+        width: frame.width.max(1.0),
+        height: frame.height.max(1.0),
         cursor_x,
         cursor_y,
     })
@@ -89,11 +221,10 @@ fn stage_cursor(pointer: Pointer) -> CursorPoint {
     CursorPoint { x, y }
 }
 
-fn on_banner(pointer: Pointer) -> bool {
+fn on_banner(state: IslandWindowState, pointer: Pointer) -> bool {
     let Some(rect) = banner_rect() else {
         return false;
     };
-    let state = read_window_state();
     if !matches!(state.mode, IslandMode::Collapsed) || state.is_tucked {
         return false;
     }
@@ -111,7 +242,13 @@ fn emit_hover(window: &WebviewWindow, (inside, on_banner): (Option<bool>, Option
 }
 
 pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
-    thread::spawn(move || {
+    window.on_window_event(|event| match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            note_main_window_dirty();
+        }
+        _ => {}
+    });
+    let _ = thread::Builder::new().name("island-passthrough".into()).spawn(move || {
         let mut ignoring_cursor = false;
         let mut hover = HoverReport::default();
         let mut was_held = false;
@@ -120,18 +257,22 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
         let mut dim_wake = DimWakeTracker::default();
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
+        let mut hover_haptic = HoverHapticTracker::default();
 
         loop {
-            if !window.is_visible().unwrap_or(true) {
+            let now = Instant::now();
+            let frame = current_window_frame(&window, now);
+            if frame.is_some_and(|frame| !frame.visible) {
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
+                hover_haptic.reset();
                 emit_hover(&window, hover.hidden());
                 thread::sleep(passthrough_sleep_duration(false, false));
                 continue;
             }
             let mut state = read_window_state();
-            let pointer = pointer(&window);
+            let pointer = frame.and_then(pointer_from_frame);
             let raw_inside = pointer.map_or(!state.dimmed_passthrough(), |pointer| {
                 cursor_on_island(pointer.left, pointer.top, pointer.width, pointer.height, pointer.cursor_x, pointer.cursor_y, state)
             });
@@ -148,7 +289,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 let _ = window.emit(ISLAND_DIM_WAKE_EVENT, ());
             }
             let panel = pointer.map(|p| island_rect(p.left, p.top, p.width, p.height, state));
-            let is_on_banner = pointer.is_some_and(on_banner);
+            let is_on_banner = pointer.is_some_and(|p| on_banner(state, p));
             let external_drag = external_drag_guard.poll(
                 crate::macos::input::is_left_button_down(),
                 raw_inside,
@@ -167,6 +308,11 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 ignoring_cursor = should_ignore;
             }
             let sliding = sliding();
+            if !sliding {
+                if let Some(strength) = hover_haptic.poll(state, is_inside, now) {
+                    let _ = window.run_on_main_thread(move || perform_strength(strength));
+                }
+            }
             emit_hover(&window, (hover.inside(is_inside, sliding), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();
@@ -198,5 +344,30 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
             thread::sleep(passthrough_sleep_duration(true, active));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_cache_stays_clean_within_ttl_and_invalidates_on_dirty_or_expiry() {
+        let start = Instant::now();
+        let mut cache = WindowFrameCache::new();
+        assert!(cache.needs_sync(start));
+        let frame = WindowFrame { left: 100.0, top: 0.0, width: 820.0, height: 460.0, visible: true };
+        cache.update(frame, start);
+        assert!(!cache.needs_sync(start + Duration::from_millis(500)));
+        cache.note_position(140.0, 12.0);
+        cache.note_size(900.0, 500.0);
+        cache.note_visible(false);
+        assert!(!cache.needs_sync(start + Duration::from_millis(500)));
+        assert_eq!(cache.frame, Some(WindowFrame { left: 140.0, top: 12.0, width: 900.0, height: 500.0, visible: false }));
+        cache.mark_dirty();
+        assert!(cache.needs_sync(start + Duration::from_millis(500)));
+        cache.update(frame, start + Duration::from_millis(500));
+        assert!(!cache.needs_sync(start + Duration::from_millis(2400)));
+        assert!(cache.needs_sync(start + Duration::from_millis(2500)));
+    }
 }
 

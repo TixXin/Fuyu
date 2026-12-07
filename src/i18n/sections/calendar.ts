@@ -23,7 +23,13 @@ export type CalendarText = {
   started: string;
   rangeTwoDays: string;
   rangeSevenDays: string;
+  rangeWeek: string;
+  viewSwitchLabel: string;
   toggleRangeLabel: (sevenDays: boolean) => string;
+  previousWeek: string;
+  nextWeek: string;
+  weekNumber: (week: number) => string;
+  weekRange: (start: Date, end: Date) => string;
   moreAllDay: (count: number) => string;
   foldAllDay: string;
   emptyTitle: string;
@@ -57,6 +63,7 @@ export type CalendarText = {
   syncing: string;
   syncingDay: string;
   unknownCalendar: string;
+  mergedSourcesLabel: (sources: readonly string[]) => string;
 };
 
 const ZH_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -87,7 +94,16 @@ export const zhCN: CalendarText = {
   started: "已开始",
   rangeTwoDays: "近两日",
   rangeSevenDays: "7 天",
+  rangeWeek: "周视图",
+  viewSwitchLabel: "日程视图",
   toggleRangeLabel: (sevenDays) => (sevenDays ? "切换到近两日视图" : "切换到未来 7 天视图"),
+  previousWeek: "上一周",
+  nextWeek: "下一周",
+  weekNumber: (week) => `第 ${week} 周`,
+  weekRange: (start, end) =>
+    start.getFullYear() === end.getFullYear()
+      ? `${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`
+      : `${start.getFullYear()}年${start.getMonth() + 1}月${start.getDate()}日 – ${end.getFullYear()}年${end.getMonth() + 1}月${end.getDate()}日`,
   moreAllDay: (count) => `展开其余 ${count} 项全天日程`,
   foldAllDay: "收起全天日程",
   emptyTitle: "还没有日历",
@@ -121,6 +137,7 @@ export const zhCN: CalendarText = {
   syncing: "正在同步…",
   syncingDay: "正在同步日历，读完会自动显示",
   unknownCalendar: "日历",
+  mergedSourcesLabel: (sources) => `已合并 ${sources.length} 个来源：${sources.join("、")}`,
 };
 
 export const en: CalendarText = {
@@ -148,7 +165,18 @@ export const en: CalendarText = {
   started: "started",
   rangeTwoDays: "2 days",
   rangeSevenDays: "7 days",
+  rangeWeek: "Week",
+  viewSwitchLabel: "Schedule view",
   toggleRangeLabel: (sevenDays) => (sevenDays ? "Switch to 2-day agenda" : "Switch to 7-day agenda"),
+  previousWeek: "Previous week",
+  nextWeek: "Next week",
+  weekNumber: (week) => `W${week}`,
+  weekRange: (start, end) => {
+    const fmt = (date: Date, withYear: boolean) =>
+      `${EN_MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}${withYear ? `, ${date.getFullYear()}` : ""}`;
+    const diffYear = start.getFullYear() !== end.getFullYear();
+    return `${fmt(start, diffYear)} – ${fmt(end, diffYear)}`;
+  },
   moreAllDay: (count) => (count === 1 ? "Show 1 more all-day event" : `Show ${count} more all-day events`),
   foldAllDay: "Fold all-day events",
   emptyTitle: "No calendar yet",
@@ -182,4 +210,5 @@ export const en: CalendarText = {
   syncing: "Syncing…",
   syncingDay: "Syncing the calendars; events show up when done",
   unknownCalendar: "Calendar",
+  mergedSourcesLabel: (sources) => `Merged from ${sources.length} sources: ${sources.join(", ")}`,
 };

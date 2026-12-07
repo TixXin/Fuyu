@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rescheduleTaggedTodo } from "./anchorMove.ts";
 import { setTodoHolidayMarks } from "./api";
+import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
@@ -8,8 +9,8 @@ import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
 import type { TodoTags } from "./tags.ts";
-import { canRolloverTodoFile, subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
+import { canRolloverTodoFile, subscribeTodoCompletions } from "./todoStore.ts";
 import type { AddTodoOptions, ScheduledTodo, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
 import { useScheduledTodos } from "./useScheduledTodos";
@@ -28,7 +29,8 @@ import { useTodoSaving } from "./useTodoSaving";
 
 type TodosOptions = {
   carryOverIncompleteTodos: boolean;
-  gameDoNotDisturb?: boolean;
+  remindersEnabled?: boolean;
+  gameQuiet?: TodoGameQuietSettings;
   projects: readonly TodoProject[];
   onProjectsChange: (projects: TodoProject[]) => void;
   onStartTodo: () => void;
@@ -37,7 +39,8 @@ type TodosOptions = {
 
 export function useTodos({
   carryOverIncompleteTodos,
-  gameDoNotDisturb = false,
+  remindersEnabled = true,
+  gameQuiet,
   projects,
   onProjectsChange,
   onStartTodo,
@@ -66,8 +69,8 @@ export function useTodos({
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
   useTodoFileField("date", setCurrentTodoDate);
-  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, gameDoNotDisturb);
-  const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, { enabled: remindersEnabled, gameQuiet });
+  const { archives, setArchives, upsertArchive, refreshArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
@@ -216,6 +219,7 @@ export function useTodos({
     dailyNote,
     prefs,
     upsertArchive,
+    refreshArchive,
     onMissingSaveDirectory,
   });
 
@@ -273,6 +277,7 @@ export function useTodos({
     saveDirectory,
     saveTodosToDisk,
     upsertArchive,
+    refreshArchive,
     onStartDay: startDay,
     onAtomicRollover,
   });

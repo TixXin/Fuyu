@@ -193,7 +193,7 @@ function runPlan({ lint, tests, pages, rust }) {
 }
 
 function runRemotely(plan) {
-  console.log("[test:changed] 本机只挑要跑的，整条转到远程机器跑（FUYU_HEAVY_REMOTE=off 改回本机）。");
+  console.log("[test:changed] 本机只挑要跑的，整条转到远程机器跑；远程忙时那边自己排队。");
   return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
 }
 
@@ -230,7 +230,7 @@ function main(args, env = process.env) {
   if (dryRun) return 0;
   const plan = { lint: [...lintGroups(linted)], tests, pages: pages.map(pageWord), rust };
   if (planIsEmpty(plan)) return report(0);
-  if (env[HEAVY_ENV] !== "1" && remoteConfig(env)) return runRemotely(plan);
+  if (env[HEAVY_ENV] !== "1" && remoteConfig(env, undefined, { tests: true })) return runRemotely(plan);
   return report(runPlan(plan));
 }
 

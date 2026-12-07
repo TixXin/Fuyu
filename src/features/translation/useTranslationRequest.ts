@@ -3,9 +3,8 @@ import { useCallback, type KeyboardEvent } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { copyTranslationResult } from "./api";
-import "./plugin/services";
-import type { TranslationSettings } from "./storage";
-import { unwrapTranslatorError } from "./useTranslatorEngines";
+import { resolvePurposeEngine, type TranslationSettings } from "../../lib/ai-services/storage";
+import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 
 const translator = windowServices.get(translatorV1);
 
@@ -47,13 +46,13 @@ export function useTranslationRequest({
     setOutput("");
     setIsLoading(true);
     try {
-      const { provider } = settings;
+      const { provider, model } = resolvePurposeEngine(settings, "translate");
       const result = await translator.translate({
         text,
         direction: settings.direction,
         engine: {
           engine: provider,
-          model: settings.models[provider]?.trim() || null,
+          model,
         },
       });
       if (currentId === requestId.current) setOutput(result.text);

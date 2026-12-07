@@ -9,6 +9,8 @@
   --fuyu-plugin-border: var(--color-white-a12);
   --fuyu-plugin-accent: var(--color-accent);
   --fuyu-plugin-on-accent: var(--color-on-accent);
+  --fuyu-plugin-success: var(--color-light-working);
+  --fuyu-plugin-info: var(--color-accent);
   --fuyu-plugin-warning: var(--color-warning);
   --fuyu-plugin-danger: var(--usage-danger);
   --fuyu-plugin-font: var(--font-ui);
@@ -17,5 +19,7 @@
 
 .island-light .plugin-slot {
   color-scheme: light;
+  --fuyu-plugin-success: var(--mint-text);
+  --fuyu-plugin-info: var(--info-text);
   --fuyu-plugin-warning: var(--warning-text);
 }

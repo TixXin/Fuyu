@@ -63,18 +63,20 @@ fn data_size(object: AudioObjectID, selector: u32, scope: u32) -> Option<u32> {
 fn system_list(selector: u32) -> Option<Vec<AudioObjectID>> {
     let system = AudioObjectID::try_from(kAudioObjectSystemObject).ok()?;
     let item = std::mem::size_of::<AudioObjectID>();
-    let mut size = data_size(system, selector, kAudioObjectPropertyScopeGlobal)?;
-    let mut ids: Vec<AudioObjectID> = vec![0; size as usize / item];
+    let reported = data_size(system, selector, kAudioObjectPropertyScopeGlobal)?;
+    let mut ids: Vec<AudioObjectID> = vec![0; reported as usize / item];
     if ids.is_empty() {
         return Some(ids);
     }
+    let capacity = (ids.len() * item) as u32;
+    let mut size = capacity;
     let buffer = NonNull::new(ids.as_mut_ptr().cast::<c_void>())?;
     let mut address = address(selector, kAudioObjectPropertyScopeGlobal);
     let status = unsafe { AudioObjectGetPropertyData(system, NonNull::from(&mut address), 0, std::ptr::null(), NonNull::from(&mut size), buffer) };
     if status != 0 {
         return None;
     }
-    ids.truncate(size as usize / item);
+    ids.truncate((size as usize).min(capacity as usize) / item);
     Some(ids)
 }
 

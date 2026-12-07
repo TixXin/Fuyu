@@ -5,11 +5,11 @@ const FIT_SLACK = 2;
 
 export type SummaryGrow = { width: number; height: number };
 
-export type FitState = { extra: number; wrap: boolean; rounds: number; lastAvailable: number; height: number };
+export type FitState = { extra: number; wrap: boolean; scroll: boolean; rounds: number; lastAvailable: number; height: number };
 
 export type FitMeasure = { deficit: number; available: number; chrome: number; content: number };
 
-export const INITIAL_FIT: FitState = { extra: 0, wrap: false, rounds: 0, lastAvailable: -1, height: BAR_HEIGHT };
+export const INITIAL_FIT: FitState = { extra: 0, wrap: false, scroll: false, rounds: 0, lastAvailable: -1, height: BAR_HEIGHT };
 
 export function stepFit(state: FitState, measure: FitMeasure): FitState {
   if (!state.wrap) {
@@ -20,7 +20,8 @@ export function stepFit(state: FitState, measure: FitMeasure): FitState {
   }
   const wanted = Math.ceil(measure.chrome + measure.content);
   const height = Math.min(MAX_GROWN_HEIGHT, Math.max(BAR_HEIGHT, wanted));
-  return height === state.height ? state : { ...state, height };
+  const scroll = wanted > MAX_GROWN_HEIGHT;
+  return height === state.height && scroll === state.scroll ? state : { ...state, height, scroll };
 }
 
 export function fitGrow(state: FitState): SummaryGrow | null {

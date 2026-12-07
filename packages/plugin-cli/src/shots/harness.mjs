@@ -103,6 +103,7 @@ export const SHELL_CSS = `
   --color-white-a12: rgba(255, 255, 255, 0.12);
   --color-accent: #74d6ff;
   --color-on-accent: #06202c;
+  --color-light-working: #34c759;
   --color-warning: #ffd166;
   --usage-danger: #ff7a7a;
   --island-fill: #030303;
@@ -123,6 +124,8 @@ export const SHELL_CSS = `
   --color-white-a12: rgba(0, 0, 0, 0.09);
   --color-accent: #0a7fd1;
   --color-on-accent: #ffffff;
+  --mint-text: #1f8a5b;
+  --info-text: #0a6db3;
   --color-warning: #b7791f;
   --warning-text: #9a6700;
   --usage-danger: #c42b2b;
@@ -157,12 +160,14 @@ button, input, textarea, select { font: inherit; }
   --fuyu-plugin-border: var(--color-white-a12);
   --fuyu-plugin-accent: var(--color-accent);
   --fuyu-plugin-on-accent: var(--color-on-accent);
+  --fuyu-plugin-success: var(--color-light-working);
+  --fuyu-plugin-info: var(--color-accent);
   --fuyu-plugin-warning: var(--color-warning);
   --fuyu-plugin-danger: var(--usage-danger);
   --fuyu-plugin-font: var(--font-ui);
   --fuyu-plugin-radius: var(--radius-md);
 }
-.island-light .plugin-slot { color-scheme: light; --fuyu-plugin-warning: var(--warning-text); }
+.island-light .plugin-slot { color-scheme: light; --fuyu-plugin-success: var(--mint-text); --fuyu-plugin-info: var(--info-text); --fuyu-plugin-warning: var(--warning-text); }
 `;
 
 export const escapeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { hideTranslationWindow, setTranslationSelectionShortcut, setTranslationShortcut, setTranslationTarget } from "./api";
-import { loadSettings } from "./storage";
+import { loadSettings } from "../../lib/ai-services/storage";
 
 export function useTranslationEnabled(enabled: boolean, inIsland: boolean) {
   useEffect(() => {

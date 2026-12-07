@@ -177,7 +177,8 @@ async function runChecks() {
     await settle();
     await waitFor(() => Boolean(wrapped()) && bar().height > 38, "放不下一行的消息换行");
     const twoLines = wrapped()!;
-    check(bar().width === 520 && bar().height > 50 && bar().height < 92 && twoLines.scrollHeight <= twoLines.clientHeight + 1,
+    check(bar().width === 520 && bar().height > 50 && bar().height < 92 && twoLines.scrollHeight <= twoLines.clientHeight + 1
+      && getComputedStyle(twoLines).overflowY === "hidden" && twoLines.offsetWidth === twoLines.clientWidth,
       `加宽到上限仍放不下时换行，岛按两行长高、不滚动（${bar().width} × ${bar().height}）`);
     check(!clipped(), "换行后好友名和正文不再省略");
     const messageStyle = getComputedStyle(summary().querySelector(".island-message-preview")!);

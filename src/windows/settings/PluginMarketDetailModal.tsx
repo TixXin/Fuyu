@@ -18,8 +18,9 @@ import { MAX_MARKET_SCREENSHOTS, formatBytes, localized, offeredCandidate } from
 const TABS: readonly PluginMarketDetailTab[] = ["readme", "changelog", "versions"];
 const LINKS = ["repository", "homepage", "bugs", "funding"] as const;
 
-export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, nameOf, onClose, ...handlers }: Omit<MarketCardHandlers, "onOpen"> & {
+export function PluginMarketDetailModal({ plugin, curated = false, isNew = false, categoryName, nameOf, onClose, ...handlers }: Omit<MarketCardHandlers, "onOpen"> & {
   plugin: MarketCatalogPlugin;
+  curated?: boolean;
   isNew?: boolean;
   categoryName: (id: string) => string;
   nameOf: (id: string) => string;
@@ -54,7 +55,9 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
   const published = latestEntry?.publishedAt ?? (candidate?.version === latest ? candidate.publishedAt : null);
   const publisher = plugin.official ? copy.official : details?.publisherName || details?.author || plugin.publisher.github;
   const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
-  const sub = [publisher, details && details.likes !== null ? copy.likes(details.likes) : null, category].filter(Boolean).join(" · ");
+  const sub = [publisher, details && details.likes !== null ? copy.likes(details.likes) : null].filter(Boolean).join(" · ");
+  const networkLabel = candidate ? (candidate.confirmation.network.length > 0 ? text.card.network : text.card.noNetwork) : null;
+  const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   const requires = [latestEntry?.enginesFuyu ? copy.requiresFuyu(latestEntry.enginesFuyu) : null, ...Object.keys(details?.requires ?? {}).map(nameOf)].filter(Boolean).join(" · ");
   const info: [string, string | null | undefined][] = [
     [copy.info.version, latest ? `v${latest}` : null],
@@ -107,6 +110,20 @@ export function PluginMarketDetailModal({ plugin, isNew = false, categoryName, n
         </div>
       </div>
       <div className="plugin-dialog__body">
+        <div className="market-detail__lead" data-market-detail-lead>
+          <p className={fallback ? "market-detail__summary" : "market-detail__summary market-card__desc--empty"}>
+            {fallback || text.card.noDescription}
+          </p>
+          <div className="market-detail__tags" data-market-detail-tags>
+            <span className={plugin.official ? "market-tag market-tag--accent" : "market-tag"} data-detail-tag="source">
+              {plugin.official ? copy.official : copy.community}
+            </span>
+            {curated && !plugin.official ? <span className="market-tag market-tag--accent" data-detail-tag="curated">{copy.curated}</span> : null}
+            {category ? <span className="market-tag" data-detail-tag="category">{category}</span> : null}
+            {networkLabel ? <span className="market-tag" data-detail-tag="network">{networkLabel}</span> : null}
+            {showFreshTag ? <span className="market-tag market-tag--warn" data-detail-tag="fresh">{text.card.freshTag}</span> : null}
+          </div>
+        </div>
         {error ? <p className="plugin-callout plugin-callout--bad" role="alert">{error}</p> : null}
         {!details && !error ? <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{copy.loading}</div> : null}
         {trying && details?.try ? <PluginMarketTry name={plugin.name} title={title} onClose={() => setTrying(false)} /> : null}

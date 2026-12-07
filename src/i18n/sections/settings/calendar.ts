@@ -49,10 +49,13 @@ export type SettingsCalendarText = {
   agendaRangeHint: string;
   rangeTwoDays: string;
   rangeSevenDays: string;
+  rangeWeek: string;
   hideDeclined: string;
   hideDeclinedHint: string;
   ignoreFreeInCountdown: string;
   ignoreFreeInCountdownHint: string;
+  mergeDuplicateEvents: string;
+  mergeDuplicateEventsHint: string;
   foldAllDay: string;
   foldAllDayHint: string;
   showWeekNumbers: string;
@@ -76,7 +79,10 @@ export type SettingsCalendarText = {
   noSources: string;
   icsFrom: (host: string) => string;
   remove: (name: string) => string;
+  sourceShow: (name: string) => string;
+  sourceHidden: string;
   subCalendarsCount: (count: number) => string;
+  subCalendarsHiddenCount: (count: number, hidden: number) => string;
   subCalendarShow: (name: string) => string;
   subCalendarColor: (name: string) => string;
   subCalendarCountdownOn: string;
@@ -158,10 +164,13 @@ export const zhCN: SettingsCalendarText = {
   agendaRangeHint: "打开日历页时默认展示的议程跨度，面板右上角也可以随时切换。",
   rangeTwoDays: "近两日",
   rangeSevenDays: "未来 7 天",
+  rangeWeek: "周视图",
   hideDeclined: "隐藏已拒绝的日程",
   hideDeclinedHint: "不显示你已在日历邀请中选择「拒绝」的会议。",
   ignoreFreeInCountdown: "空闲日程不参与倒计时",
   ignoreFreeInCountdownHint: "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起条倒计时和强提醒。",
+  mergeDuplicateEvents: "合并多来源重复日程",
+  mergeDuplicateEventsHint: "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。",
   foldAllDay: "在列表中折叠全天日程",
   foldAllDayHint: "同一天有多条全天日程时默认折叠其余项，点击可展开。",
   showWeekNumbers: "月历显示周数",
@@ -185,7 +194,10 @@ export const zhCN: SettingsCalendarText = {
   noSources: "还没有日历。可以先订阅中国节假日，不用账号；工作日历在下面添加。",
   icsFrom: (host) => `订阅 · ${host}`,
   remove: (name) => `删除日历「${name}」`,
+  sourceShow: (name) => `切换显示日历「${name}」`,
+  sourceHidden: "已隐藏",
   subCalendarsCount: (count) => `${count} 个子日历`,
+  subCalendarsHiddenCount: (count, hidden) => `${count} 个子日历 · 已隐藏 ${hidden}`,
   subCalendarShow: (name) => `切换显示子日历「${name}」`,
   subCalendarColor: (name) => `切换子日历「${name}」的颜色`,
   subCalendarCountdownOn: "参与倒计时",
@@ -289,10 +301,13 @@ export const en: SettingsCalendarText = {
   agendaRangeHint: "How many days open by default in the calendar panel; also switchable in the panel header.",
   rangeTwoDays: "2 days",
   rangeSevenDays: "7 days",
+  rangeWeek: "Week view",
   hideDeclined: "Hide declined events",
   hideDeclinedHint: "Hide invitations you have declined.",
   ignoreFreeInCountdown: "Skip free events in countdown",
   ignoreFreeInCountdownHint: "Keep free / transparent events in the list without triggering countdowns or banners.",
+  mergeDuplicateEvents: "Merge duplicate events",
+  mergeDuplicateEventsHint: "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once.",
   foldAllDay: "Fold extra all-day events",
   foldAllDayHint: "Collapse additional all-day events when a day has more than one.",
   showWeekNumbers: "Show week numbers",
@@ -316,7 +331,10 @@ export const en: SettingsCalendarText = {
   noSources: "No calendar yet. Subscribe to China's holidays without an account, or add a work calendar below.",
   icsFrom: (host) => `Subscription · ${host}`,
   remove: (name) => `Delete the calendar "${name}"`,
+  sourceShow: (name) => `Toggle visibility of "${name}"`,
+  sourceHidden: "Hidden",
   subCalendarsCount: (count) => `${count} sub-calendars`,
+  subCalendarsHiddenCount: (count, hidden) => `${count} sub-calendars · ${hidden} hidden`,
   subCalendarShow: (name) => `Toggle visibility of "${name}"`,
   subCalendarColor: (name) => `Cycle color of "${name}"`,
   subCalendarCountdownOn: "In countdown",

@@ -12,7 +12,26 @@ export function normalizeTrustedAuthors(raw) {
   const out = {};
   for (const [name, pin] of Object.entries(raw)) {
     if (!isObject(pin) || typeof pin.repository !== "string" || !pin.repository) continue;
-    out[name] = { keyId: typeof pin.keyId === "string" && pin.keyId ? pin.keyId : null, repository: pin.repository };
+    out[name] = {
+      keyId: typeof pin.keyId === "string" && pin.keyId ? pin.keyId : null,
+      ...(typeof pin.publicKey === "string" && pin.publicKey ? { publicKey: pin.publicKey } : {}),
+      repository: pin.repository,
+    };
+  }
+  return out;
+}
+
+export function normalizeManualSignatures(raw) {
+  if (!isObject(raw)) return {};
+  const out = {};
+  for (const [id, entry] of Object.entries(raw)) {
+    if (!isObject(entry) || typeof entry.version !== "string" || !entry.version) continue;
+    const status = entry.status === "verified-market" || entry.status === "verified-author" || entry.status === "unverified" ? entry.status : null;
+    if (!status) continue;
+    const role = entry.role === "market" || entry.role === "author" ? entry.role : null;
+    const keyId = typeof entry.keyId === "string" && entry.keyId ? entry.keyId : null;
+    const reason = entry.reason === "missing" || entry.reason === "mismatch" ? entry.reason : null;
+    out[id] = { version: entry.version, status, role, keyId, reason };
   }
   return out;
 }
@@ -33,7 +52,7 @@ export function normalizeRevokedDisabled(raw) {
 
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
-  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null });
+  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null });
   if (!existsSync(statePath)) return empty();
   try {
     const raw = JSON.parse(readFileSync(statePath, "utf8"));
@@ -42,6 +61,7 @@ export function readState(dataDir) {
       lastIndexSerial: Number.isSafeInteger(raw?.lastIndexSerial) ? raw.lastIndexSerial : null,
       revocations: isObject(raw?.revocations) && Array.isArray(raw.revocations.entries) ? raw.revocations : emptyRevocations(),
       trustedAuthors: normalizeTrustedAuthors(raw?.trustedAuthors),
+      manualSignatures: normalizeManualSignatures(raw?.manualSignatures),
       revokedDisabled: normalizeRevokedDisabled(raw?.revokedDisabled),
       updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
       lastError: typeof raw?.lastError === "string" ? raw.lastError : null,

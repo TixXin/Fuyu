@@ -6,10 +6,12 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { entryOf, settingsCategoryFor, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { checkAboutPlugins } from "./settings-about-plugins";
+import { checkAiPurposeOverrides } from "./settings-ai-overrides";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
 import { checkBehaviorAndPowerMode } from "./settings-power-mode";
@@ -67,6 +69,7 @@ windowServices.provide(commandsV1, {
   },
 }, { owner: "settings-regression" });
 
+saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const mount = () => root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>);
 const messages: string[] = [];
@@ -150,6 +153,9 @@ if (!automated) {
       "Its link opens the Translation page, where the same shortcuts are recorded in place");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-group__header .settings-link-button")].find((link) => link.textContent === "全部快捷键 ›")?.click(); });
     check(element(".settings-page__title").textContent === "快捷键", "A feature page's shortcut group links back to all shortcuts");
+    await openPage("translation"); const aiLink = settingRow("翻译用的 AI 服务");
+    check(!texts(".settings-group__title").includes("默认服务") && !settingRow("API 密钥") && Boolean(aiLink?.querySelector(".settings-link-button")), "The Translation page keeps only its own settings, with a row that points to AI services");
+    await act(async () => { aiLink!.querySelector<HTMLButtonElement>(".settings-link-button")!.click(); }); check(element(".settings-page__title").textContent === "AI 服务" && texts(".settings-group__title") === "默认服务|按用途指定|用到 AI 的功能" && Boolean(settingRow("API 密钥")) && Boolean(settingRow("岛上快问")), "That row opens AI services, with the provider, model and key rows and the quick ask and selection switches");
     await checkBehaviorAndPowerMode(check, { openPage, texts, settingRow, element });
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");
@@ -334,8 +340,7 @@ if (!automated) {
     await type(filterInput, "E:\\Projects\\scratch");
     await act(async () => { filterGroup().querySelector<HTMLFormElement>(".session-filter__form")!.requestSubmit(); });
     const savedFilters = JSON.parse(localStorage.getItem("fuyu-agent-session-filters") ?? "[]") as { kind: string; value: string }[];
-    check(savedFilters.length === 1 && savedFilters[0].kind === "folder" && savedFilters[0].value === "E:\\Projects\\scratch" && filterInput.value === ""
-      && filterGroup().querySelector(".session-filter__value")?.textContent === "E:\\Projects\\scratch", "Adding a hide-sessions rule saves and lists it");
+    check(savedFilters.length === 1 && savedFilters[0].kind === "folder" && savedFilters[0].value === "E:\\Projects\\scratch" && filterInput.value === "" && filterGroup().querySelector(".session-filter__value")?.textContent === "E:\\Projects\\scratch", "Adding a hide-sessions rule saves and lists it");
     await act(async () => { filterGroup().querySelector<HTMLButtonElement>(".session-filter__remove")!.click(); });
     check(localStorage.getItem("fuyu-agent-session-filters") === "[]" && !filterGroup().querySelector(".session-filter__value"), "Removing the rule clears it");
 
@@ -345,38 +350,33 @@ if (!automated) {
     check(texts(".settings-tabs__tab") === "概览|更新日志|插件系统|帮助和交流群" && aboutTab() === "about", "About starts on the overview, with the changelog, the plugin system and help as tabs beside it");
     const hero = element(".about-hero");
     check(hero.querySelector(".about-hero__name")?.textContent === "浮屿" && hero.getBoundingClientRect().height >= hero.scrollHeight - 1, "The overview shows the app's card, not clipped");
-    check(document.querySelectorAll(".about-hero__links .about-hero__link").length === 4 && !document.querySelector(".about-logo-pill") && texts(".settings-group__title").includes("重置与退出") && !document.querySelector(".version-history__row"),
-      "The overview card holds the four links, the title has no logo pill, reset and quit stay on the overview, and the changelog has its own tab");
+    check(document.querySelectorAll(".about-hero__links .about-hero__link").length === 4 && !document.querySelector(".about-logo-pill") && texts(".settings-group__title").includes("重置与退出") && !document.querySelector(".version-history__row"), "The overview card holds the four links, the title has no logo pill, reset and quit stay on the overview, and the changelog has its own tab");
     await click(".settings-tabs__tab[data-tab='aboutChangelog']");
     check(document.querySelector(".version-history__row") && document.querySelectorAll(".version-history__item--open").length === 1 && localStorage.getItem("fuyu-about-tab") === "changelog", "The changelog tab lists the releases with one open, and is remembered");
     await openPage("general");
     await click(".settings-sidebar__item[data-category='about']");
     check(aboutTab() === "aboutChangelog", "Coming back to About from the sidebar reopens the last tab");
     await checkAboutPlugins(check);
+    await checkAiPurposeOverrides(check, () => openPage("aiServices"));
+    await click(".settings-sidebar__item[data-category='about']");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now(), tab: "help" }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "aboutHelp" && texts(".settings-group__title").includes("帮助") && localStorage.getItem("fuyu-about-tab") === "help", "A jump to updates with a tab opens that tab and remembers it");
     const tipsSwitch = () => settingRow("在岛上显示小贴士")?.querySelector<HTMLInputElement>("input");
     const tipsOff = () => (JSON.parse(localStorage.getItem("fuyu-first-hints") ?? "{}") as { off?: boolean }).off === true;
     check(tipsSwitch()?.checked === true && !tipsOff(), "Help has the island tips switch, on by default");
-    await act(async () => { tipsSwitch()!.click(); });
-    check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
-    await act(async () => { tipsSwitch()!.click(); });
-    check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
+    await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
+    await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now() }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "about", "A jump to updates without a tab lands on the overview");
-    const aboutLink = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent === label);
+    const aboutLink = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent === label);
     await act(async () => { aboutLink("重置")!.click(); });
     check(aboutLink("确认重置") && aboutLink("取消"), "Reset all settings asks first");
     check(storedSettings().carryOverIncompleteTodos === false, "Asking changes nothing yet");
-    await act(async () => { aboutLink("确认重置")!.click(); });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-    check(storedSettings().carryOverIncompleteTodos === DEFAULT_SETTINGS.carryOverIncompleteTodos && !aboutLink("确认重置"),
-      "Confirming resets every setting, not just the appearance");
-    await act(async () => { aboutLink("退出")!.click(); });
-    check(commands.includes("quit_island"), "Quit asks the island to exit");
+    await act(async () => { aboutLink("确认重置")!.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    check(storedSettings().carryOverIncompleteTodos === DEFAULT_SETTINGS.carryOverIncompleteTodos && !aboutLink("确认重置"), "Confirming resets every setting, not just the appearance");
+    await act(async () => { aboutLink("退出")!.click(); }); check(commands.includes("quit_island"), "Quit asks the island to exit");
 
     const closeCount = () => commands.filter((command) => command === "plugin:window|close").length;
     const beforeClose = closeCount();
@@ -390,11 +390,8 @@ if (!automated) {
     await act(async () => { root.unmount(); });
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {
-    document.documentElement.dataset.testResult = "failed";
-    messages.push(`FAIL ${String(error)}`);
-    console.error(error);
+    document.documentElement.dataset.testResult = "failed"; messages.push(`FAIL ${String(error)}`); console.error(error);
   } finally {
-    restore();
-    document.getElementById("results")!.textContent = messages.join("\n");
+    restore(); document.getElementById("results")!.textContent = messages.join("\n");
   }
 }

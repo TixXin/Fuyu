@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { createPortal } from "react-dom";
 import { Info, Store, Trash2, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
-import { PluginEnableSwitch, PluginRowNote, PluginSetupNote, useVersionText, type RowAction } from "./InstalledPluginRow";
+import { isManualSignatureVerified, PluginEnableSwitch, PluginRowNote, PluginSetupNote, useVersionText, type RowAction } from "./InstalledPluginRow";
 import { OfficialMark } from "./OfficialMark";
 import { PluginLogo } from "./PluginLogo";
 import { PluginNoticeSwitch } from "./PluginNoticeSwitch";
@@ -61,12 +61,23 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   const technical = detailText(entry.plugin, t);
   const version = useVersionText(entry);
   const manual = entry.source === "manual";
+  const manualVerified = manual && isManualSignatureVerified(entry);
+  const manualSignatureText = !manual
+    ? null
+    : entry.signature?.status === "verified-market"
+      ? text.detail.signature.verifiedMarket(entry.signature.keyId ?? null)
+      : entry.signature?.status === "verified-author"
+        ? text.detail.signature.verifiedAuthor(entry.signature.keyId ?? null)
+        : entry.signature?.status === "unverified" && entry.signature.reason === "mismatch"
+          ? text.detail.signature.unverifiedMismatch
+          : text.detail.signature.unverifiedMissing;
   const fromDisk = manual || entry.source === "local";
   const newer = manual && versionStanding(entry.version, entry.marketVersion) === "newer";
   const facts: [string, string][] = [
     [text.detail.facts.version, entry.version ? (manual ? text.versions.local(entry.version) : `v${entry.version}`) : "–"],
     ...(manual && entry.marketVersion ? [[text.detail.facts.marketVersion, `v${entry.marketVersion}`] as [string, string]] : []),
     [text.detail.facts.source, text.sources[entry.source]],
+    ...(manualSignatureText ? [[text.detail.facts.signature, manualSignatureText] as [string, string]] : []),
     ...(entry.publisher ? [[text.detail.facts.publisher, entry.publisher] as [string, string]] : []),
     [text.detail.facts.state, status.label ? text.labels[status.label] : text.running],
     [text.detail.facts.id, entry.id],
@@ -113,7 +124,11 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
             <div className="plugin-row__line plugin-row__line--wrap">
               <span className="plugin-dialog__title">{entry.title}</span>
               {entry.source === "official" ? <OfficialMark /> : null}
-              {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
+              {manual ? (
+                manualVerified
+                  ? <span className="plugin-badge plugin-badge--new" data-badge="signed">{text.badges.signed}</span>
+                  : <span className="plugin-badge plugin-badge--warn" data-badge="unverified">{text.badges.unverified}</span>
+              ) : null}
               {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
             </div>
             <span className="plugin-dialog__sub">

@@ -63,7 +63,7 @@ export function CollapsedMessageContent({
   }
 
   const rowRef = useRef<HTMLSpanElement>(null);
-  const wrap = useSummaryFit(rowRef, current ? key : null, grow && !bodyOnly && current !== null);
+  const { wrap, scroll } = useSummaryFit(rowRef, current ? key : null, grow && !bodyOnly && current !== null);
   const { previous, version } = transition;
   const moving = previous !== undefined;
   const settle = () => setTransition((state) => state.version === version && state.previous !== undefined
@@ -96,7 +96,7 @@ export function CollapsedMessageContent({
         </span>
       )}
       <span key={version} className={`island__summary-layer${moving ? " island__summary-layer--incoming" : ""}`}>
-        <span ref={rowRef} className={`island__summary-row${transition.animated ? " island__summary-row--animated" : ""}${current ? " island-message-preview" : ""}${wrap ? " island-message-preview--wrap" : ""}`}
+        <span ref={rowRef} className={`island__summary-row${transition.animated ? " island__summary-row--animated" : ""}${current ? " island-message-preview" : ""}${wrap ? " island-message-preview--wrap" : ""}${scroll ? " island-message-preview--scroll" : ""}`}
           onAnimationEnd={(event) => { if (event.target === event.currentTarget) settle(); }}>
           {row(current)}
         </span>

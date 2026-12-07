@@ -3,6 +3,15 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 use crate::win32::registry::{read_u64, subkey_names};
 
+#[cfg(debug_assertions)]
+#[path = "dev_override.rs"]
+mod dev_override;
+
+#[cfg(debug_assertions)]
+pub(crate) fn set_dev_override(value: Option<(Vec<String>, Vec<String>)>) {
+    dev_override::set(value);
+}
+
 const CONSENT_STORE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 const NON_PACKAGED: &str = "NonPackaged";
 
@@ -55,6 +64,10 @@ fn read_device_use() -> DeviceUse {
 
 #[tauri::command]
 pub async fn get_device_use() -> DeviceUse {
+    #[cfg(debug_assertions)]
+    if let Some((camera, microphone)) = dev_override::get() {
+        return DeviceUse { camera, microphone };
+    }
     read_device_use()
 }
 

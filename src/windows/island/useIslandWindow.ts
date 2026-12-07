@@ -149,6 +149,9 @@ export function useIslandWindow({
           previewHeight: nextPreviewHeight,
           notchRingExtra: nextNotchRingExtra,
           glassHidden,
+          motionSpeed: reducedMotion ? 1 : nextSettings.islandMotionSpeed,
+          hoverHaptic: nextSettings.hoverHaptic,
+          hoverHapticStrength: nextSettings.hoverHapticStrength,
         });
         setNativeGlassState(glassState);
       } catch (error) {
@@ -315,6 +318,9 @@ export function useIslandWindow({
     settings.tuckStyle,
     settings.tuckLipHeight,
     settings.tuckLipWidth,
+    settings.islandMotionSpeed,
+    settings.hoverHaptic,
+    settings.hoverHapticStrength,
     reducedMotion,
     showReadyIsland,
   ]);

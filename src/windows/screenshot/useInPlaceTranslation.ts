@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Annotation, CoverAnnotation } from "../../features/screenshot/annotations";
 import type { OcrWord } from "../../features/screenshot/redact";
 import { coversFor, splitTranslation, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
-import { hasTranslationSecret, translateText } from "../../features/translation/api";
-import { isLoopbackCustomBaseUrl } from "../../features/translation/providers";
-import { loadSettings, reasoningEffortParam } from "../../features/translation/storage";
+import { hasTranslationSecret, translateText } from "../../features/ai-services/api";
+import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
+import { loadSettings, reasoningEffortFor, resolvePurposeEngine } from "../../lib/ai-services/storage";
 
 export type InPlaceState = "idle" | "busy" | "shown" | "original";
 
@@ -20,13 +20,14 @@ export type InPlaceDeps = {
 
 async function translateBlocks(blocks: readonly TranslationBlock[]) {
   const settings = loadSettings();
-  const local = settings.provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
-  if (!local && !(await hasTranslationSecret(settings.provider))) return null;
+  const { provider, model } = resolvePurposeEngine(settings, "translate");
+  const local = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
+  if (!local && !(await hasTranslationSecret(provider))) return null;
   const service = {
-    provider: settings.provider,
-    baseUrl: settings.provider === "custom" ? settings.customBaseUrl.trim() || null : null,
-    model: settings.models[settings.provider]?.trim() || null,
-    reasoningEffort: reasoningEffortParam(settings.reasoningEffort),
+    provider,
+    baseUrl: provider === "custom" ? settings.customBaseUrl.trim() || null : null,
+    model,
+    reasoningEffort: reasoningEffortFor(settings, provider, model),
   };
   const texts = blocks.map((block) => block.text);
   const together = splitTranslation(texts.length, await translateText(texts.join("\n"), settings.direction, service));

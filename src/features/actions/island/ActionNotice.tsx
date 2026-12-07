@@ -80,7 +80,7 @@ export function ActionNoticeActions({ running, card, onCancel, onClose, onSettin
         );
       })}
       {fix && (
-        <button type="button" className="action-notice__action" aria-label={fix === "translation" ? t.error.aiSettings : t.error.plugins} title={fix === "translation" ? t.error.aiSettings : t.error.plugins} onClick={stop(() => onSettings(fix))}>
+        <button type="button" className="action-notice__action" aria-label={fix === "aiServices" ? t.error.aiSettings : t.error.plugins} title={fix === "aiServices" ? t.error.aiSettings : t.error.plugins} onClick={stop(() => onSettings(fix))}>
           <Settings2 size={13} strokeWidth={2} aria-hidden="true" />
         </button>
       )}

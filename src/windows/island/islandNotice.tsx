@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowUpRight, Blocks, Check, Layers } from "lucide-react";
+import { ArrowUpRight, Blocks, Check, Layers, Power } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot, type IslandNoticeMeta } from "../../features/plugin-kernel/slots";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
@@ -10,6 +10,7 @@ import { FirstHintActions, FirstHintNotice } from "./first-hints/FirstHintNotice
 import type { FirstHintsController } from "./first-hints/useFirstHints";
 import type { IslandLayerNoticeController } from "./useIslandLayerNotice";
 import type { V2UpgradeNoticeController } from "./useV2UpgradeNotice";
+import { QUIT_GUARD_NOTICE_ID } from "./useIslandQuitNotice";
 import "./slots/builtins";
 
 export type IslandNotice = { content: ReactNode; actions: ReactNode };
@@ -21,6 +22,16 @@ type NoticeSources = {
 };
 
 const noticeSlot = defineSlot<NoticeSources, IslandNoticeMeta<NoticeSources>>("island.notice/v1");
+
+function QuitGuardContent() {
+  const hint = useTranslation().common.quitConfirmHint;
+  return (
+    <span className="first-hint" role="status" aria-live="polite">
+      <Power className="first-hint__icon" size={14} strokeWidth={2} aria-hidden="true" />
+      <span className="first-hint__text">{hint}</span>
+    </span>
+  );
+}
 
 function LayerContent({ layer }: NoticeSources) {
   if (!layer?.text) return null;
@@ -88,6 +99,7 @@ function FirstHintButtons({ firstHints }: NoticeSources) {
   return <FirstHintActions hints={firstHints} onAction={(action) => openSettingsWindow(action.kind === "connectTools" ? "agentConnect" : action.section)} />;
 }
 
+noticeSlot.add({ id: QUIT_GUARD_NOTICE_ID, order: 5, component: QuitGuardContent, actions: NoButtons });
 noticeSlot.add({ id: "island-layer", order: 60, active: ({ layer }) => Boolean(layer?.active), component: LayerContent, actions: NoButtons });
 noticeSlot.add({ id: "v2-plugin-migration", order: 65, active: ({ v2Upgrade }) => Boolean(v2Upgrade?.active), component: V2UpgradeContent, actions: V2UpgradeButtons });
 noticeSlot.add({ id: "first-hints", order: 70, active: ({ firstHints }) => Boolean(firstHints.current), component: FirstHintContent, actions: FirstHintButtons });

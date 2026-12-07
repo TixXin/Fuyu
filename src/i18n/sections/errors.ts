@@ -15,6 +15,8 @@ export type ErrorCode =
   | "credential.staleApp"
   | "file.read"
   | "file.write"
+  | "fileShelf.quickLookFailed"
+  | "fileShelf.shareFailed"
   | "file.create"
   | "file.backup"
   | "updateBackup.failed"
@@ -486,6 +488,8 @@ export const zhCN: ErrorsText = {
     "credential.staleApp": "浮屿已经更新，请退出后重新打开。",
     "file.read": ({ path }) => `读不了 ${path}。`,
     "file.write": ({ path }) => `无法写入 ${path}。`,
+    "fileShelf.quickLookFailed": "打不开快速查看。",
+    "fileShelf.shareFailed": "打不开系统分享菜单。",
     "file.create": ({ path }) => `无法创建 ${path}。`,
     "file.backup": ({ path }) => `无法备份 ${path}。`,
     "updateBackup.failed": "安装前没能备份数据，这次没有安装。",
@@ -625,7 +629,7 @@ export const zhCN: ErrorsText = {
     "calendar.needPassword": "请填写密码。",
     "calendar.needAccount": "请填写账号。",
     "translation.provider": ({ service }) => `不支持的翻译服务：${service}`,
-    "translation.noAddress": ({ service }) => `请先在翻译设置中填写${service}的地址。`,
+    "translation.noAddress": ({ service }) => `请先在「设置 → AI 服务」中填写${service}的地址。`,
     "translation.url": "接口地址无效。",
     "translation.urlEmpty": "请填写自定义接口地址。",
     "translation.urlLong": "接口地址过长。",
@@ -650,7 +654,7 @@ export const zhCN: ErrorsText = {
     "pluginsV3.openFolder": "无法打开插件文件夹。",
     "translation.urlQuery": "接口地址不能带查询参数。",
     "translation.modelLong": "模型名称过长。",
-    "translation.noModel": ({ service }) => `请先在翻译设置中填写${service}的模型名称。`,
+    "translation.noModel": ({ service }) => `请先在「设置 → AI 服务」中填写${service}的模型名称。`,
     "translation.noResult": ({ service }) => `${service} 未返回译文。`,
     "translation.cutOff": ({ service }) => `${service} 未完成翻译，请重试或缩短文本。`,
     "ai.empty": "请先输入问题。",
@@ -954,6 +958,8 @@ export const en: ErrorsText = {
     "credential.staleApp": "Fuyu has been updated; quit it and open it again.",
     "file.read": ({ path }) => `Could not read ${path}.`,
     "file.write": ({ path }) => `Could not write ${path}.`,
+    "fileShelf.quickLookFailed": "Could not open Quick Look.",
+    "fileShelf.shareFailed": "Could not open the system share menu.",
     "file.create": ({ path }) => `Could not create ${path}.`,
     "file.backup": ({ path }) => `Could not back up ${path}.`,
     "updateBackup.failed": "Could not back up your data before installing, so the update was not installed.",
@@ -1093,7 +1099,7 @@ export const en: ErrorsText = {
     "calendar.needPassword": "Fill in the password.",
     "calendar.needAccount": "Fill in the account.",
     "translation.provider": ({ service }) => `Unsupported translation service: ${service}`,
-    "translation.noAddress": ({ service }) => `Fill in the address of ${service} in the translation settings first.`,
+    "translation.noAddress": ({ service }) => `Fill in the address of ${service} in Settings → AI services first.`,
     "translation.url": "The service address is not valid.",
     "translation.urlEmpty": "Fill in the custom service address.",
     "translation.urlLong": "The service address is too long.",
@@ -1118,7 +1124,7 @@ export const en: ErrorsText = {
     "pluginsV3.openFolder": "Could not open the plugins folder.",
     "translation.urlQuery": "The service address cannot have query parameters.",
     "translation.modelLong": "The model name is too long.",
-    "translation.noModel": ({ service }) => `Fill in the model name for ${service} in the translation settings first.`,
+    "translation.noModel": ({ service }) => `Fill in the model name for ${service} in Settings → AI services first.`,
     "translation.noResult": ({ service }) => `${service} returned no translation.`,
     "translation.cutOff": ({ service }) => `${service} did not finish the translation; try again or shorten the text.`,
     "ai.empty": "Type a question first.",

@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
-import { type Direction } from "../../features/translation/storage";
+import { type Direction, resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
-import { useTranslationSettings } from "../../features/translation/useTranslationSettings";
-import { useTranslatorEngines } from "../../features/translation/useTranslatorEngines";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
+import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEngines";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { openSettingsWindow } from "../settings/api";
@@ -20,6 +21,7 @@ export function TranslationWindow() {
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
+  useAiServiceSync(settings.customBaseUrl);
   useWindowAccent();
   const light = useWindowLight();
   const [input, setInput] = useState("");
@@ -44,7 +46,8 @@ export function TranslationWindow() {
     : settings.direction === "en-zh"
       ? t.translator.chinese
       : t.translator.bilingual;
-  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(settings.provider, true, secretCheck, settings.customBaseUrl);
+  const effective = resolvePurposeEngine(settings, "translate");
+  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(effective.provider, true, secretCheck, settings.customBaseUrl);
 
   useEffect(() => {
     if (engineError) setError(engineError);
@@ -148,9 +151,9 @@ export function TranslationWindow() {
     setDidCopy,
     onStart: noteAutoSource,
   });
-  const model = settings.models[settings.provider]?.trim() || defaultModel;
+  const model = effective.model || defaultModel;
   const providerLabel = model ? `${providerTitle} · ${model}` : providerTitle;
-  const autoTranslateKey = `${settings.direction}\0${settings.provider}\0${settings.customBaseUrl}\0${settings.models[settings.provider] ?? ""}`;
+  const autoTranslateKey = `${settings.direction}\0${effective.provider}\0${settings.customBaseUrl}\0${effective.model ?? ""}`;
   useAutoTranslate(settings.autoTranslate && hasSecret && !isLoading, input, autoTranslateKey, skipAutoSource, submit);
 
   const openSettings = () => openSettingsWindow("translation");
@@ -217,7 +220,7 @@ export function TranslationWindow() {
           </section>
         </div>
         <footer className="translation-window__footer">
-          <div className="translation-window__footer-info">{error || shortcutError ? <span className="translation-window__error" role="alert">{error || shortcutError}</span> : !hasSecret ? <button type="button" className="translation-window__setup" onClick={openSettings}>{t.translator.configureSecret}</button> : <span>{t.translator.enterHint}</span>}</div>
+          <div className="translation-window__footer-info">{error || shortcutError ? <span className="translation-window__error" role="alert">{error || shortcutError}</span> : !hasSecret ? <button type="button" className="translation-window__setup" onClick={() => openSettingsWindow("aiServices")}>{t.translator.configureSecret}</button> : <span>{t.translator.enterHint}</span>}</div>
           <button type="button" className="translation-window__primary translation-window__translate" onClick={() => void submit()} disabled={isLoading}>{isLoading ? t.translator.loading : t.translator.translate} {!isLoading && <ArrowRight size={15} aria-hidden="true" />}</button>
         </footer>
         <div className="translation-window__resize translation-window__resize--east" onPointerDown={(event) => startResize(event, "East")} aria-hidden="true" />

@@ -6,9 +6,17 @@
           <span class="calendar-panel__status">
             10:05 更新
           </span>
-          <button aria-label="切换到未来 7 天视图" aria-pressed="false" class="calendar-panel__range" type="button">
-            近两日
-          </button>
+          <div aria-label="日程视图" class="calendar-panel__ranges" role="group">
+            <button aria-pressed="true" class="calendar-panel__range calendar-panel__range--active" type="button">
+              近两日
+            </button>
+            <button aria-pressed="false" class="calendar-panel__range" type="button">
+              7 天
+            </button>
+            <button aria-pressed="false" class="calendar-panel__range" type="button">
+              周视图
+            </button>
+          </div>
           <button aria-label="重新读取日历" class="calendar-panel__icon" type="button">
             <svg aria-hidden="true" class="lucide lucide-refresh-ccw" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
           </button>
@@ -461,7 +469,11 @@
             <div class="settings-row__main">
               <div class="settings-row__text">
                 <span class="settings-row__title">
-                  飞书
+                  <span class="calendar-source__title">
+                    <span>
+                      飞书
+                    </span>
+                  </span>
                 </span>
                 <span class="settings-row__description">
                   u_new · caldav.feishu.cn
@@ -472,6 +484,9 @@
               </div>
               <div class="settings-row__control">
                 <span class="calendar-source__row-controls">
+                  <button aria-label="切换显示日历「飞书」" aria-pressed="true" class="calendar-source__vis" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-eye" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                   <button aria-label="删除日历「飞书」" class="calendar-source__remove" type="button">
                     <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
@@ -485,7 +500,11 @@
             <div class="settings-row__main">
               <div class="settings-row__text">
                 <span class="settings-row__title">
-                  Google 日历
+                  <span class="calendar-source__title">
+                    <span>
+                      Google 日历
+                    </span>
+                  </span>
                 </span>
                 <span class="settings-row__description">
                   订阅 · calendar.google.com
@@ -496,6 +515,9 @@
               </div>
               <div class="settings-row__control">
                 <span class="calendar-source__row-controls">
+                  <button aria-label="切换显示日历「Google 日历」" aria-pressed="true" class="calendar-source__vis" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-eye" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                   <button aria-label="删除日历「Google 日历」" class="calendar-source__remove" type="button">
                     <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
@@ -509,7 +531,11 @@
             <div class="settings-row__main">
               <div class="settings-row__text">
                 <span class="settings-row__title">
-                  中国节假日
+                  <span class="calendar-source__title">
+                    <span>
+                      中国节假日
+                    </span>
+                  </span>
                 </span>
                 <span class="settings-row__description">
                   订阅 · calendars.icloud.com
@@ -520,6 +546,9 @@
               </div>
               <div class="settings-row__control">
                 <span class="calendar-source__row-controls">
+                  <button aria-label="切换显示日历「中国节假日」" aria-pressed="true" class="calendar-source__vis" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-eye" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                   <button aria-label="删除日历「中国节假日」" class="calendar-source__remove" type="button">
                     <svg aria-hidden="true" class="lucide lucide-trash2 lucide-trash-2" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
@@ -614,6 +643,87 @@
                 <button class="settings-link-button" type="button">
                   订阅
                 </button>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="settings-group">
+      <div class="settings-group__header">
+        <h2 class="settings-group__title">
+          哪些日程不算
+        </h2>
+      </div>
+      <div class="settings-group__card">
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <label class="settings-row__title" for="_id3_">
+                隐藏已拒绝的日程
+              </label>
+              <span class="settings-row__description">
+                不显示你已在日历邀请中选择「拒绝」的会议。
+              </span>
+            </div>
+            <div class="settings-row__control">
+              <span class="settings-switch">
+                <input checked="" id="_id3_" role="switch" type="checkbox">
+                <span aria-hidden="true" class="settings-switch__track"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <label class="settings-row__title" for="_id4_">
+                空闲日程不参与倒计时
+              </label>
+              <span class="settings-row__description">
+                标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起条倒计时和强提醒。
+              </span>
+            </div>
+            <div class="settings-row__control">
+              <span class="settings-switch">
+                <input checked="" id="_id4_" role="switch" type="checkbox">
+                <span aria-hidden="true" class="settings-switch__track"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <label class="settings-row__title" for="_id5_">
+                合并多来源重复日程
+              </label>
+              <span class="settings-row__description">
+                不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。
+              </span>
+            </div>
+            <div class="settings-row__control">
+              <span class="settings-switch">
+                <input checked="" id="_id5_" role="switch" type="checkbox">
+                <span aria-hidden="true" class="settings-switch__track"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <label class="settings-row__title" for="_id6_">
+                以时间开头的待办并入日程
+              </label>
+              <span class="settings-row__description">
+                今天未完成的待办若以时间开头（如「15:00 周会」「9:30-10:00 站会」），自动排入日程并参与会前倒计时。
+              </span>
+            </div>
+            <div class="settings-row__control">
+              <span class="settings-switch">
+                <input checked="" id="_id6_" role="switch" type="checkbox">
+                <span aria-hidden="true" class="settings-switch__track"></span>
               </span>
             </div>
           </div>
@@ -729,7 +839,7 @@
         <div class="settings-row">
           <div class="settings-row__main">
             <div class="settings-row__text">
-              <label class="settings-row__title" for="_id3_">
+              <label class="settings-row__title" for="_id7_">
                 显示会议标题
               </label>
               <span class="settings-row__description">
@@ -738,7 +848,7 @@
             </div>
             <div class="settings-row__control">
               <span class="settings-switch">
-                <input id="_id3_" role="switch" type="checkbox">
+                <input id="_id7_" role="switch" type="checkbox">
                 <span aria-hidden="true" class="settings-switch__track"></span>
               </span>
             </div>

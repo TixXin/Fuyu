@@ -7,6 +7,7 @@ mod builtins_file;
 mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
+pub(crate) mod host_log;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
@@ -524,13 +525,15 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
         }
     };
     restricted::configure(restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) });
-    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), |event| {
+    let log_home = home.clone();
+    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
         restricted::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
             system_context::stop();
         }
+        host_log::observe(&log_home, &event);
         track(&event);
         report(event);
     })?;

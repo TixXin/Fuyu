@@ -189,9 +189,13 @@ export function useVersionText(entry: InstalledEntry): { text: string; strong: b
   return { text: `v${entry.version}`, strong: false };
 }
 
+export function isManualSignatureVerified(entry: InstalledEntry): boolean {
+  return entry.signature?.status === "verified-market" || entry.signature?.status === "verified-author";
+}
+
 export function useOriginText(entry: InstalledEntry): { text: string; warn: boolean } | null {
   const text = useTranslation().settings.pluginHost.page;
-  if (entry.source === "manual") return { text: text.sources.manual, warn: true };
+  if (entry.source === "manual") return { text: text.sources.manual, warn: !isManualSignatureVerified(entry) };
   if (entry.source === "local") return { text: text.sources.local, warn: false };
   return entry.publisher ? { text: entry.publisher, warn: false } : null;
 }
@@ -222,7 +226,11 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
           <button className="plugin-row__name" type="button" title={entry.title} onClick={() => onOpen()}>{entry.title}</button>
           {unseen > 0 ? <span className="plugin-row__dev-dot" role="img" data-dev-unseen={unseen} aria-label={text.devTools.unseen(unseen)} title={text.devTools.unseen(unseen)} /> : null}
           {entry.source === "official" ? <OfficialMark /> : null}
-          {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
+          {entry.source === "manual" ? (
+            isManualSignatureVerified(entry)
+              ? <span className="plugin-badge plugin-badge--new" data-badge="signed">{text.badges.signed}</span>
+              : <span className="plugin-badge plugin-badge--warn" data-badge="unverified">{text.badges.unverified}</span>
+          ) : null}
               {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
           {entry.setup ? <button className="plugin-badge plugin-badge--setup" type="button" data-badge="setup" title={text.setup.badgeTitle} onClick={() => onOpen("settings")}>{text.badges.setup}</button> : null}
           {version ? <span className={`plugin-row__version${version.strong ? " plugin-row__version--strong" : ""}`} title={version.text}>{version.text}</span> : null}

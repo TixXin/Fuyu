@@ -1,4 +1,4 @@
-import { findGameModeApp, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
+import { findGameModeApp, gameModeQuiet, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
 import type { IslandMode } from "./types.ts";
 
 export type GameModeSettings = {
@@ -37,7 +37,7 @@ export function gameModeEffects(
   context: GameModeContext = {},
 ): GameModeEffects {
   const listed = app ? findGameModeApp(settings.gameModeApps ?? [], app.process) : null;
-  const quiet = (fullscreen.active && settings.gameDoNotDisturb) || (listed !== null && listed.action !== "tuck");
+  const quiet = gameModeQuiet(fullscreen.active, settings, app?.process);
   const gameTuck = (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
     || (listed !== null && listed.action !== "quiet" && app !== null && app.onIslandMonitor);
   const windowTuck = !context.onTaskbar

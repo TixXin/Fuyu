@@ -8,7 +8,7 @@ import { DEFAULT_SHORTCUTS as SCREENSHOT_DEFAULTS, SHORTCUT_ACTIONS } from "../.
 import { openKeybindingFor } from "../../src/features/search/host/index.mjs";
 import { OPEN_KEYBINDING as TEXT_ACTIONS_OPEN_KEYBINDING } from "../../src/features/text-actions/host/index.mjs";
 import { DEFAULT_TIMER_SHORTCUT } from "../../src/features/timer/timerConfig.ts";
-import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../src/features/translation/storage.ts";
+import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../src/lib/ai-services/storage.ts";
 import { DEFAULT_VOICE_SHORTCUT } from "../../src/features/voice-input/settings.ts";
 import {
   DEFAULT_PAGE_DIGIT_MODIFIERS,

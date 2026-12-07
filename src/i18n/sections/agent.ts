@@ -68,6 +68,27 @@ export type AgentText = {
       groupOptions: { computer: string; project: string; status: string; none: string };
       viewOptions: { focused: string; split: string; bento: string; projects: string; minimal: string };
     };
+    keepAwake: {
+      label: string;
+      manualLabel: string;
+      autoLabel: string;
+      displayLabel: string;
+      on: string;
+      off: string;
+      presets: { off: string; "30": string; "60": string; "120": string; indefinite: string };
+      status: {
+        off: string;
+        agentOnly: string;
+        manualIndefinite: string;
+        manualTimed: (remaining: string) => string;
+        bothIndefinite: string;
+        bothTimed: (remaining: string) => string;
+        lessThanMinute: string;
+        minutes: (minutes: number) => string;
+        hours: (hours: number) => string;
+        hoursMinutes: (hours: number, minutes: number) => string;
+      };
+    };
     views: {
       filterAll: string;
       filterNeed: string;
@@ -327,6 +348,27 @@ export const zhCN: AgentText = {
       sortOptions: { status: "状态优先", recent: "最近活动", firstSeen: "首次出现" },
       groupOptions: { computer: "按电脑", project: "按项目", status: "按状态", none: "不分组" },
       viewOptions: { focused: "分层聚焦", split: "双栏工作台", bento: "双列卡片", projects: "项目指挥台", minimal: "极简清单" },
+    },
+    keepAwake: {
+      label: "防休眠",
+      manualLabel: "手动限时防休眠",
+      autoLabel: "有 Agent 活跃时自动防休眠",
+      displayLabel: "同时保持屏幕常亮",
+      on: "已开",
+      off: "已关",
+      presets: { off: "关闭", "30": "30 分钟", "60": "1 小时", "120": "2 小时", indefinite: "一直" },
+      status: {
+        off: "未开启防休眠",
+        agentOnly: "Agent 活跃自动防休眠中",
+        manualIndefinite: "手动防休眠中（持续）",
+        manualTimed: (remaining) => `手动防休眠 · 剩余 ${remaining}`,
+        bothIndefinite: "Agent 与手动防休眠中",
+        bothTimed: (remaining) => `Agent 活跃 + 手动剩余 ${remaining}`,
+        lessThanMinute: "不足 1 分钟",
+        minutes: (minutes) => `${minutes} 分钟`,
+        hours: (hours) => `${hours} 小时`,
+        hoursMinutes: (hours, minutes) => `${hours} 小时 ${minutes} 分`,
+      },
     },
     views: {
       filterAll: "全部",
@@ -593,6 +635,27 @@ export const en: AgentText = {
       sortOptions: { status: "Status", recent: "Recent", firstSeen: "First seen" },
       groupOptions: { computer: "Computer", project: "Project", status: "Status", none: "None" },
       viewOptions: { focused: "Focused", split: "Split", bento: "Bento", projects: "Projects", minimal: "Minimal" },
+    },
+    keepAwake: {
+      label: "Keep awake",
+      manualLabel: "Manual keep awake timer",
+      autoLabel: "Auto keep awake while an Agent is active",
+      displayLabel: "Also keep display awake",
+      on: "On",
+      off: "Off",
+      presets: { off: "Off", "30": "30m", "60": "1h", "120": "2h", indefinite: "Always" },
+      status: {
+        off: "Sleep allowed",
+        agentOnly: "Awake while an Agent is active",
+        manualIndefinite: "Manual keep awake (until off)",
+        manualTimed: (remaining) => `Manual keep awake · ${remaining} left`,
+        bothIndefinite: "Agent + manual keep awake",
+        bothTimed: (remaining) => `Agent active + ${remaining} manual`,
+        lessThanMinute: "< 1m",
+        minutes: (minutes) => `${minutes}m`,
+        hours: (hours) => `${hours}h`,
+        hoursMinutes: (hours, minutes) => `${hours}h ${minutes}m`,
+      },
     },
     views: {
       filterAll: "All",

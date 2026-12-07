@@ -35,7 +35,7 @@ export type SettingsPluginPageText = {
   loading: string;
   footnote: { before: string; link: string; after: string };
   empty: { title: string; body: string; popular: string; install: string };
-  badges: { unreviewed: string; setup: string; restricted: string };
+  badges: { unreviewed: string; unverified: string; signed: string; setup: string; restricted: string };
   setup: {
     note: (hint: string | null) => string;
     go: string;
@@ -213,7 +213,13 @@ export type SettingsPluginPageText = {
     tabs: Record<PluginPageDetailTab, string>;
     diagnosis: SettingsPluginDiagnosisText;
     close: string;
-    facts: { version: string; marketVersion: string; source: string; publisher: string; state: string; id: string };
+    facts: { version: string; marketVersion: string; source: string; signature: string; publisher: string; state: string; id: string };
+    signature: {
+      verifiedMarket: (keyId: string | null) => string;
+      verifiedAuthor: (keyId: string | null) => string;
+      unverifiedMissing: string;
+      unverifiedMismatch: string;
+    };
     where: string;
     openOnIsland: string;
     newerThanMarket: (local: string, market: string) => string;
@@ -368,7 +374,7 @@ export const zhCN: SettingsPluginPageText = {
     popular: "大家都在装",
     install: "安装",
   },
-  badges: { unreviewed: "未经审核", setup: "待设置", restricted: "受限运行" },
+  badges: { unreviewed: "未经审核", unverified: "未验证", signed: "已验签", setup: "待设置", restricted: "受限运行" },
   setup: {
     note: (hint) => (hint ? `还差一步：${hint}` : "还差一步：设置好才能用"),
     go: "去设置",
@@ -572,7 +578,13 @@ export const zhCN: SettingsPluginPageText = {
     tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况", diagnosis: "诊断" },
     diagnosis: zhDiagnosis,
     close: "关闭",
-    facts: { version: "版本", marketVersion: "市场上", source: "来源", publisher: "发布者", state: "状态", id: "标识" },
+    facts: { version: "版本", marketVersion: "市场上", source: "来源", signature: "签名", publisher: "发布者", state: "状态", id: "标识" },
+    signature: {
+      verifiedMarket: (keyId) => (keyId ? `浮屿签名 · ${keyId}` : "浮屿签名"),
+      verifiedAuthor: (keyId) => (keyId ? `作者签名 · ${keyId}` : "作者签名"),
+      unverifiedMissing: "未验证（无签名）",
+      unverifiedMismatch: "未验证（签名不匹配）",
+    },
     where: "出现在",
     openOnIsland: "在岛上打开",
     newerThanMarket: (local, market) => `这个版本是从文件装的，比市场上的 v${market} 新。文件没经过市场核对，所以名字旁边没有官方对勾。市场上出了比 v${local} 更新的版本时，插件页这一行会提示你更新。`,
@@ -727,7 +739,7 @@ export const en: SettingsPluginPageText = {
     popular: "Popular",
     install: "Install",
   },
-  badges: { unreviewed: "Unreviewed", setup: "Needs setup", restricted: "Restricted" },
+  badges: { unreviewed: "Unreviewed", unverified: "Unverified", signed: "Signed", setup: "Needs setup", restricted: "Restricted" },
   setup: {
     note: (hint) => (hint ? `One more step: ${hint}` : "One more step: it needs setting up before it works"),
     go: "Set up",
@@ -931,7 +943,13 @@ export const en: SettingsPluginPageText = {
     tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity", diagnosis: "Diagnosis" },
     diagnosis: enDiagnosis,
     close: "Close",
-    facts: { version: "Version", marketVersion: "In the market", source: "Source", publisher: "Publisher", state: "State", id: "ID" },
+    facts: { version: "Version", marketVersion: "In the market", source: "Source", signature: "Signature", publisher: "Publisher", state: "State", id: "ID" },
+    signature: {
+      verifiedMarket: (keyId) => (keyId ? `Fuyu key · ${keyId}` : "Fuyu key"),
+      verifiedAuthor: (keyId) => (keyId ? `Author key · ${keyId}` : "Author key"),
+      unverifiedMissing: "Unverified (unsigned)",
+      unverifiedMismatch: "Unverified (signature mismatch)",
+    },
     where: "Shows up in",
     openOnIsland: "Open on the island",
     newerThanMarket: (local, market) => `This version was installed from a file and is newer than v${market} in the market. Files aren't checked by the market, so there is no official check mark. When the market has something newer than v${local}, this plugin's row will offer the update.`,

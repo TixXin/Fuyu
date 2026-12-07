@@ -104,10 +104,43 @@ export interface LocaleStore {
   pick(map: LocalizedText | null | undefined): string;
 }
 
+export interface DocumentLocaleObserver {
+  observe(target: unknown, options: { attributes: boolean; attributeFilter: string[] }): void;
+  disconnect(): void;
+}
+
+export type DocumentLocaleObserverConstructor = new (callback: () => void) => DocumentLocaleObserver;
+
+export interface DocumentLocaleOptions {
+  document?: { documentElement?: { lang?: string } | null } | null;
+  window?: {
+    localStorage?: { getItem(key: string): string | null } | null;
+    addEventListener?(type: "storage", listener: (event: { key: string | null }) => void): void;
+    removeEventListener?(type: "storage", listener: (event: { key: string | null }) => void): void;
+  } | null;
+  storageKey?: string;
+  MutationObserver?: DocumentLocaleObserverConstructor | null;
+}
+
+export interface PluginLocaleClient {
+  current(): LocaleId;
+  pick(map: LocalizedText | null | undefined): string;
+  onChange(listener: (locale: LocaleId) => void): () => void;
+  bind(ctx: { locale?: PluginLocaleLike | null } | PluginLocaleLike | null | undefined): () => void;
+}
+
+export interface PluginLocaleLike {
+  readonly current: LocaleId | (() => LocaleId);
+  onChange(listener: (locale: LocaleId) => void): (() => void) | (() => Promise<void>);
+}
+
 export declare const DEFAULT_LOCALE: "zh-CN";
 export function normalizeLocale(value: unknown): LocaleId;
 export function pickLocale(map: LocalizedText | null | undefined, locale?: string): string;
 export function createLocaleStore(initial?: string): LocaleStore;
+export function bindDocumentLocale(store: LocaleStore, options?: DocumentLocaleOptions): () => void;
+export function createPluginLocaleClient(initialCtx?: { locale?: PluginLocaleLike | null } | PluginLocaleLike | null, fallback?: string): PluginLocaleClient;
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "../tokens.mjs";
 
 export declare class PluginLocale {
   readonly current: LocaleId;

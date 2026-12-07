@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 import { autoMosaicAt } from "../../features/screenshot/annotations";
+import { screenshotOverlayPointerLeft } from "../../features/screenshot/api";
 import { hitTest, pixelAt, toPixels, type PixelRect, type Point, type Size } from "../../features/screenshot/selection";
 import type { AnnotationSelect } from "./useAnnotationSelect";
 import type { Annotations } from "./useAnnotations";
@@ -115,6 +116,8 @@ export function useOverlayPointer({ scale, bounds, chosen, leaving, measure, ann
   const handlePointerLeave = () => {
     flushMove();
     onPointerLeave();
+    if (leaving || chosen || dragging || measure.dragging) return;
+    screenshotOverlayPointerLeft().catch(() => {});
   };
 
   return { at, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerLeave };
