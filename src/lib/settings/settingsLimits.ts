@@ -1,4 +1,4 @@
-import type { CollapsedEdgeResize } from "./types";
+import type { CollapsedEdgeResize, HoverHapticStrength } from "./types";
 
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
@@ -65,3 +65,4 @@ export function oneOf<T>(allowed: readonly T[], value: unknown, fallback: T): T 
 }
 
 export const COLLAPSED_EDGE_RESIZES = ["alt", "hold", "hover", "off"] as const satisfies readonly CollapsedEdgeResize[];
+export const HOVER_HAPTIC_STRENGTHS = ["light", "medium", "strong"] as const satisfies readonly HoverHapticStrength[];

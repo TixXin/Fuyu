@@ -37,6 +37,7 @@ export type TuckHintColor = "contrast" | "island" | "custom";
 export type MessageNotice = "line" | "banner" | "panel";
 export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
+export type HoverHapticStrength = "light" | "medium" | "strong";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
 export type PageSwitchIndicator = "stretch" | "slide" | "jump";
@@ -128,6 +129,8 @@ export type IslandSettings = CalendarSettingValues &
   clickCollapseOnLeave: boolean;
   hoverExpandDelayMs: number;
   hoverCollapseDelayMs: number;
+  hoverHaptic: boolean;
+  hoverHapticStrength: HoverHapticStrength;
   hoverSwitchPage: boolean;
   hoverSwitchDelayMs: number;
   wheelSwitchPage: boolean;

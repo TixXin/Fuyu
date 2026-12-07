@@ -14,7 +14,7 @@ src-tauri/src/
 ├── tray_visibility.rs       # 托盘 / 菜单栏图标显示与否（tray-icon.json，建托盘时页面还没加载所以放原生侧）；隐藏后再次打开浮屿时显示岛并打开设置
 ├── taskbar_host/            # 把窗口挂到 Win11 任务栏上（C154）：窗口所有者设成任务栏、加 NOACTIVATE | TOOLWINDOW；岛的预留槽位另由一个透明原生占位窗口（win32/taskbar_slot.rs）挂在任务栏上，岛的窗口挂在占位窗口下面（dock.rs，每 500ms 跟随任务栏位置、自动隐藏、全屏和 Explorer 重启，发 taskbar-dock-changed）；空白区域和排位的纯计算在 layout.rs，读任务栏在 snapshot.rs；命令 get_taskbar_layout / taskbar_dock / taskbar_undock；Mac 上是 unsupported.rs
 ├── taskbar_lyrics/          # 任务栏歌词条窗口 taskbar-lyrics（C154.3）：命令 set_taskbar_lyrics（只在 Win11 建、关时取下并销毁）/ show_taskbar_lyrics（不抢焦点地显示或隐藏）；挂任务栏走 taskbar_host；Mac 上是 unsupported.rs
-├── island/                  # 主窗口：命令、窗口状态、几何计算、毛玻璃、鼠标穿透（banner_hit.rs：新消息横幅的可点区域；hover_report.rs：悬停和横幅悬停的变化只报一次，窗口滑动时不报、隐藏时报离开，D142）、贴边动画
+├── island/                  # 主窗口：命令、窗口状态、几何计算、毛玻璃、鼠标穿透（banner_hit.rs：新消息横幅的可点区域；hover_report.rs：悬停和横幅悬停的变化只报一次，窗口滑动时不报、隐藏时报离开，D142；hover_haptic.rs：Mac 鼠标从外移进收起岛时的触控板触感状态机与 600ms 冷却，命令 preview_island_haptic，G3）、贴边动画
 ├── side_dock/               # 屏幕左右侧边翼（C182）：按需创建、定位、显示隐藏窗口 side-left / side-right（`?window=side&edge=left|right`），按显示器外侧边摆放、避开多屏拼接边（geometry.rs），轮询光标发 side-dock-hover，转发 side-dock-open-page / side-dock-preview；命令 sync_side_dock / set_side_dock_geometry / set_side_dock_visible / focus_side_dock / request_side_dock_page / preview_side_dock；玻璃（glass.rs：Mac 上 glass_macos.rs 挂原生玻璃，命令 sync_side_dock_glass；Windows 借 island::glass_capture 透出窗口，命令 start_side_dock_glass_capture / set_side_dock_glass_capture_options）
 ├── wallpaper/               # 读各显示器的桌面壁纸给岛的背景用（get_wallpapers，thumbnail.rs 缩成 JPEG），变了发 wallpaper-changed；Mac 上是 unsupported.rs
 ├── todos/                   # 待办与每日笔记：todos.json 持久化、从旧版 localStorage 迁移、命令与插件/本地接口读写
@@ -82,7 +82,7 @@ src-tauri/src/
 ├── user_error_codes.json    # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/native-error.test.mjs 核对它和 errors.ts 的文案一致
 ├── platform_support.rs      # 命令 get_platform_support：当前系统和它还不支持的功能，前端据此在设置和岛上隐藏
 ├── platform.rs              # 两个平台都有的平台层模块（icon、input、job、network_status、ocr、power、private_memory、process、process_env、process_times、process_tree、session、system_stats、tree_watch、window_frame）：Windows 上取 win32/，macOS 上取 macos/
-├── macos/                   # macOS 平台层（G1，决定 M10），和 win32/ 一样是允许 unsafe 的地方：和 win32/ 同名同签名的平台模块（process、session、icon、job、window_frame 等），以及 Mac 独有的实现（岛和托盘的 NSPanel、刘海、系统通知、毛玻璃、程序坞角标、辅助功能、热键、截屏、OCR 等），各功能在 Mac 上的支持情况见 docs/architecture/platforms.md
+├── macos/                   # macOS 平台层（G1，决定 M10），和 win32/ 一样是允许 unsafe 的地方：和 win32/ 同名同签名的平台模块（process、session、icon、job、window_frame 等），以及 Mac 独有的实现（岛和托盘的 NSPanel、刘海、系统通知、毛玻璃、触控板触感反馈 haptic.rs、程序坞角标、辅助功能、热键、截屏、OCR 等），各功能在 Mac 上的支持情况见 docs/architecture/platforms.md
 └── win32/                   # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方：window（窗口查询、枚举、前台切换）、window_frame（按屏幕工作区约束调整并平滑过渡窗口尺寸与位置）、
                              # message_window（隐藏消息窗口与安全的窗口过程）、named_mutex（探测、持有命名互斥量）、hotkey、win_key_hook、clipboard、shell_hook、input、
                              # com（COM / WinRT 初始化守卫）、audio、ole（文件拖出）、process / process_times / process_env /
