@@ -197,6 +197,13 @@ else {
     check(document.querySelector("h1")?.textContent === "Quick translation", "A fresh translation window loads the persisted language");
     await click(".translation-window__translate");
     check(document.querySelector("[role='alert']")?.textContent?.includes("Enter source text"), "Translation validation follows the interface language");
+    const iconButtons = [...document.querySelectorAll<HTMLButtonElement>(".translation-window__actions button, .translation-window__copy")];
+    check(iconButtons.length === 3 && iconButtons.every((btn) => Boolean(btn.getAttribute("aria-label"))), "Translation window icon buttons expose localized aria-labels");
+    const directionSelect = document.querySelector<HTMLSelectElement>("#translation-direction")!;
+    directionSelect.focus();
+    const tabOutsideInput = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tabOutsideInput);
+    check(!tabOutsideInput.defaultPrevented, "Tab navigation outside the translation input is not hijacked");
     await act(async () => { translationRoot.unmount(); });
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {

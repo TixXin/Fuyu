@@ -84,15 +84,36 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     inputRef.current?.focus({ preventScroll: true });
   };
   const setDirection = (direction: Direction) => setSettings((current) => ({ ...current, direction }));
+  const directionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const moveDirection = (index: number, step: number) => {
+    const next = (index + step + directions.length) % directions.length;
+    setDirection(directions[next].value);
+    directionRefs.current[next]?.focus();
+  };
   const count = [...input].length;
 
   return (
     <div className="translation-panel">
       <div className="translation-panel__bar">
         <div className="translation-panel__directions" role="radiogroup" aria-label={text.direction}>
-          {directions.map(({ value, label }) => (
-            <button key={value} type="button" role="radio" aria-checked={settings.direction === value}
-              className={settings.direction === value ? "is-on" : undefined} disabled={isLoading} onClick={() => setDirection(value)}>
+          {directions.map(({ value, label }, index) => (
+            <button
+              key={value}
+              ref={(node) => { directionRefs.current[index] = node; }}
+              type="button"
+              role="radio"
+              aria-checked={settings.direction === value}
+              tabIndex={settings.direction === value ? 0 : -1}
+              className={settings.direction === value ? "is-on" : undefined}
+              disabled={isLoading}
+              onClick={() => setDirection(value)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight" || event.key === "ArrowDown") { event.preventDefault(); moveDirection(index, 1); }
+                else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { event.preventDefault(); moveDirection(index, -1); }
+                else if (event.key === "Home") { event.preventDefault(); moveDirection(directions.length - 1, 1); }
+                else if (event.key === "End") { event.preventDefault(); moveDirection(0, -1); }
+              }}
+            >
               {label}
             </button>
           ))}
@@ -109,8 +130,8 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
           <textarea ref={inputRef} aria-label={text.source} value={input} placeholder={text.panelPlaceholder} onKeyDown={handleInputKeyDown} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} />
           <div className="translation-panel__foot">
             <span className="translation-panel__count">{count > 0 ? text.charCount(count) : ""}</span>
-            <button type="button" className="translation-panel__icon" onClick={() => void paste()} aria-label={text.paste} title={text.paste}><Clipboard size={15} /></button>
-            <button type="button" className="translation-panel__icon" onClick={clearSource} disabled={!input} aria-label={text.clearSource} title={text.clearSource}><X size={15} /></button>
+            <button type="button" className="translation-panel__icon" onClick={() => void paste()} aria-label={text.paste} title={text.paste}><Clipboard size={15} aria-hidden="true" /></button>
+            <button type="button" className="translation-panel__icon" onClick={clearSource} disabled={!input} aria-label={text.clearSource} title={text.clearSource}><X size={15} aria-hidden="true" /></button>
             <button type="button" className="translation-panel__primary" onClick={() => void submit()} disabled={isLoading || !input.trim()}>
               {text.translate}<kbd aria-hidden="true">Enter</kbd>
             </button>
@@ -141,7 +162,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
               <div className="translation-panel__output">{output || <span className="translation-panel__empty">{text.emptyResult}</span>}</div>
               <div className="translation-panel__foot">
                 {didCopy && <span className="translation-panel__copied">{text.copied}</span>}
-                <button type="button" className="translation-panel__icon" onClick={() => void copyResult()} disabled={!output} aria-label={didCopy ? text.copied : text.copy} title={text.copy}>{didCopy ? <Check size={15} /> : <Copy size={15} />}</button>
+                <button type="button" className="translation-panel__icon" onClick={() => void copyResult()} disabled={!output} aria-label={didCopy ? text.copied : text.copy} title={text.copy}>{didCopy ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}</button>
               </div>
             </>
           )}
