@@ -35,6 +35,7 @@ export function MeetingBannerActions({
         <button
           className="island-meeting-join"
           type="button"
+          aria-label={text.joinLabel(banner.title)}
           onClick={stop(() => {
             joinCalendarMeeting(banner.meetingLink!, pauseMediaOnJoin);
             onDismiss();

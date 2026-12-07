@@ -6,6 +6,7 @@ import { I18nProvider } from "../../src/i18n";
 import type { CalendarEvent, CalendarSnapshot } from "../../src/features/calendar/api";
 import { CalendarPanel } from "../../src/features/calendar/CalendarPanel";
 import { MeetingLine } from "../../src/features/calendar/MeetingLine";
+import { runMeetingBannerChecks } from "./calendarExtraChecks";
 import { CalendarSourcesSection } from "../../src/features/calendar/CalendarSourcesSection";
 import { CalendarFilterSection } from "../../src/features/calendar/CalendarFilterSection";
 import { CalendarDemoSection } from "../../src/features/calendar/CalendarDemoSection";
@@ -241,6 +242,8 @@ try {
   sources = sources.filter((source) => source.host !== "calendars.icloud.com");
 
   const line = createRoot(document.getElementById("line")!);
+  await runMeetingBannerChecks({ line, calls, check });
+
   const upcoming = { event: EVENTS[2], minutes: 8 };
   await act(async () => { line.render(<I18nProvider><MeetingLine meeting={upcoming} showTitle /></I18nProvider>); });
   const lineTitle = document.querySelector<HTMLElement>(".island-meeting__title")!;
