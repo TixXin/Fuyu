@@ -1889,6 +1889,30 @@
       "since": "0.3.16-beta.8"
     },
     {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式",
+        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
+        "options": [
+          "正常",
+          "智能",
+          "省电"
+        ]
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode",
+        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
+        "options": [
+          "Normal",
+          "Smart",
+          "Power saver"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "behaviorTuck",
       "zh-CN": {
         "group": "隐藏后的样子",

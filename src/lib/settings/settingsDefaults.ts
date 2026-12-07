@@ -152,6 +152,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   gameDoNotDisturb: !isMacOS,
   gameAutoTuck: isMacOS,
   gameModeApps: [],
+  powerMode: "smart",
   hoverTakesKeyboard: false,
   pageArrows: true,
   pageArrowKeys: true,

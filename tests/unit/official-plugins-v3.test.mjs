@@ -24,6 +24,7 @@ const OFFICIAL_PLUGINS = [
   "launcher",
   "calculator",
   "file-search",
+  "teleprompter",
 ];
 const EXPERIMENTAL = {};
 

@@ -26,10 +26,12 @@ type Notices = Parameters<typeof useIslandMessagePanel>[0]["notices"];
 const QUIET = { preview: null, previewReceivedAt: null, previewMessage: null, previewAccount: null, snapshot: { items: [] } };
 const PANEL_MS = automated ? 3000 : 8000;
 const TRACK_MS = automated ? 500 : 3000;
+const HOLD_MS = automated ? 30_000 : 8000;
 const COVER = "data:image/gif;base64,R0lGODlhAQABAIAAAP8AAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
 const LOGO = "data:image/gif;base64,R0lGODlhAQABAIAAAAAA/////yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
 const NOTE = "data:image/gif;base64,R0lGODlhAQABAIAAAAD/AP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
 const opened: string[] = [];
+const shownTitles = new Set<string>();
 let state = { mode: "collapsed" as IslandMode, page: "todo" as IslandPage };
 let setBlocked: (blocked: boolean) => void;
 let collapse: () => void;
@@ -59,6 +61,7 @@ function Fixture() {
   collapse = collapseIsland;
   openPage = openIslandPage;
   const kept = panel.arrivals ?? panel.closingArrivals;
+  if (panel.arrivals) for (const item of panel.arrivals) shownTitles.add(item.title);
   const heading = useArrivalsHeading(panel.arrivals);
   const art = useTrackArt();
   return <div className="stage" data-mode={mode} data-page={page} data-kept={kept ? kept.map((item) => item.title).join("|") : "messages"}>
@@ -78,7 +81,7 @@ function Fixture() {
 const track = (title: string, durationMs = TRACK_MS): IslandNotice => ({
   pluginId: "@fuyu/now-playing", pluginName: null, title, body: "宋冬野", durationMs, actions: [], layout: "inline", controls: "media", iconUrl: NOTE,
 });
-const alarm: IslandNotice = { pluginId: "@fuyu/alarm", pluginName: null, title: "起床", body: "07:30", durationMs: PANEL_MS, actions: [], layout: "inline" };
+const alarm: IslandNotice = { pluginId: "@fuyu/alarm", pluginName: null, title: "起床", body: "07:30", durationMs: HOLD_MS, actions: [], layout: "inline" };
 
 const messages: string[] = [];
 function check(condition: unknown, label: string) {
@@ -109,7 +112,7 @@ async function runChecks() {
   try {
     updatePluginNames([{ id: "@fuyu/alarm", displayName: { "zh-CN": "闹钟", en: "Alarm" }, icon: "assets/icon.svg" }]);
 
-    check(await deliver(track("安和桥")), "换歌提示在收起的岛上显示");
+    check(await deliver(track("安和桥", HOLD_MS)), "换歌提示在收起的岛上显示");
     await waitFor(() => rows().length === 1, "卡片弹出");
     check(label() === "切歌" && !document.querySelector(".island__notch-band-logo"), "认不出播放软件时标题是「切歌」，不是「消息」");
     check(rows()[0].querySelector<HTMLImageElement>(".message-brand-icon--app")?.src === NOTE, "没有封面时用插件自带的图标");
@@ -124,9 +127,15 @@ async function runChecks() {
     await act(async () => setBand(false));
     check(getComputedStyle(from()!).display !== "none" && rows()[0].querySelector(".message-arrivals__body")?.textContent === "宋冬野 · 汽水音乐", "没有标题带的岛上，软件名接在歌手后面");
     await act(async () => setBand(true));
+    await act(async () => collapse());
+    await act(async () => openPage("qq"));
+    await act(async () => collapse());
+    await waitFor(() => rows().length === 0 && state.mode === "collapsed", "检查完样式后收起卡片");
 
+    shownTitles.clear();
     const shownAt = performance.now();
-    await waitFor(() => rows().length === 0, "卡片按提示自己的时长收起", PANEL_MS - 500);
+    check(await deliver(track("安和桥", TRACK_MS)), "短时长换歌提示在收起的岛上显示");
+    await waitFor(() => shownTitles.has("安和桥") && rows().length === 0 && state.mode === "collapsed", "卡片弹出并按提示自己的时长收起", PANEL_MS - 500);
     check(performance.now() - shownAt < PANEL_MS - 500, "没有等到「消息面板停留」的时长");
     const kept = () => document.querySelector<HTMLElement>(".stage")?.dataset.kept;
     check(state.mode === "collapsed" && kept() === "安和桥", "岛收回的过程中消息页仍是这张卡片，不换成 QQ、微信、邮件的消息页");
@@ -135,7 +144,7 @@ async function runChecks() {
     await act(async () => collapse());
     check(kept() === "messages", "从平常的消息页收回时不会冒出上次的卡片");
 
-    check(await deliver(track("董小姐", PANEL_MS)), "下一首照常提示");
+    check(await deliver(track("董小姐", HOLD_MS)), "下一首照常提示");
     await waitFor(() => rows().length === 1, "卡片再次弹出");
     const row = rows()[0].querySelector<HTMLButtonElement>(".message-arrivals__row")!;
     row.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -169,13 +178,13 @@ async function runChecks() {
     check(!(await notify("@fuyu/alarm", "起床")), "被静音的插件发提醒，如实回答没显示");
     await wait(120);
     check(rows().length === 0 && state.mode === "collapsed", "被静音的插件的提醒不在岛上弹");
+    shownTitles.clear();
     check(await notify("@fuyu/now-playing", "安和桥"), "别的插件的提醒照常显示");
-    await waitFor(() => rows().length === 1, "别的插件的卡片弹出");
-    await waitFor(() => rows().length === 0, "卡片自己收起", PANEL_MS);
+    await waitFor(() => shownTitles.has("安和桥") && rows().length === 0, "别的插件的卡片弹出并自己收起", PANEL_MS);
     localStorage.setItem(MUTES, "[]");
+    shownTitles.clear();
     check(await notify("@fuyu/alarm", "起床"), "取消静音后马上又能弹，不用重启");
-    await waitFor(() => rows().length === 1, "取消静音后卡片弹出");
-    await waitFor(() => rows().length === 0 && state.mode === "collapsed", "卡片自己收起", PANEL_MS);
+    await waitFor(() => shownTitles.has("起床") && rows().length === 0 && state.mode === "collapsed", "取消静音后卡片弹出并自己收起", PANEL_MS);
     check(["@fuyu/alarm", "@fuyu/now-playing"].every((id) => (JSON.parse(localStorage.getItem("fuyu-plugin-notice-senders") ?? "[]") as string[]).includes(id)), "发过提醒的插件被记下来，插件页据此显示开关");
     localStorage.removeItem(MUTES);
     localStorage.removeItem("fuyu-plugin-notice-senders");

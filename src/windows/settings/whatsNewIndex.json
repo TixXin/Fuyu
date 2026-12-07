@@ -218,6 +218,18 @@
       }
     },
     {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式"
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode"
+      }
+    },
+    {
       "page": "shortcutsIsland",
       "since": "0.3.14",
       "zh-CN": {

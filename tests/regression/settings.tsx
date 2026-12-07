@@ -161,6 +161,9 @@ if (!automated) {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click(); });
     check(element(".settings-tabs__tab--active").dataset.tab === "shortcutsIsland" && texts(".settings-group__title").includes("页面切换") && texts(".shortcut-record-button .shortcut-keys__cap").startsWith("Alt|1–9"), "Its link opens Shortcuts > On the island: page keys on top as key caps");
     await openPage("behavior"); await checkGameModeApps(check);
+    const powerButton = (label: string) => [...(settingRow("省电模式")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === label);
+    check(powerButton("智能")?.getAttribute("aria-pressed") === "true", "Power mode defaults to Smart");
+    await act(async () => { powerButton("省电")?.click(); }); check(powerButton("省电")?.getAttribute("aria-pressed") === "true" && (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { powerMode?: string }).powerMode === "saver", "Switching power mode to Power saver saves it"); await act(async () => { powerButton("智能")?.click(); });
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");
     if (onlineSwitch && !onlineSwitch.checked) await act(async () => { onlineSwitch.click(); });

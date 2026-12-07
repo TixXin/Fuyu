@@ -1,6 +1,22 @@
-use std::{ffi::CString, ptr::NonNull};
+use std::{
+    ffi::CString,
+    ptr::NonNull,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
+};
 
+use block2::RcBlock;
+use objc2::{
+    rc::Retained,
+    runtime::{AnyClass, AnyObject},
+};
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_foundation::{NSProcessInfo, NSString};
+
+static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
+static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
 
 #[link(name = "IOKit", kind = "framework")]
 extern "C" {
@@ -151,6 +167,47 @@ pub(crate) fn power_source() -> Option<PowerSource> {
     source.design_mwh = details.design_mwh;
     source.rate_mw = details.rate_mw;
     Some(source)
+}
+
+pub(crate) fn is_low_power_mode() -> bool {
+    let info = NSProcessInfo::processInfo();
+    unsafe { objc2::msg_send![&*info, isLowPowerModeEnabled] }
+}
+
+pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
+    ON_LOW_POWER_CHANGE.set(on_change).map_err(|_| "Low power mode is already watched.".to_string())?;
+    LAST_LOW_POWER.store(is_low_power_mode(), Ordering::SeqCst);
+    let Some(center_cls) = AnyClass::get(c"NSNotificationCenter") else {
+        return Err("NSNotificationCenter class unavailable.".to_string());
+    };
+    let center: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![center_cls, defaultCenter] };
+    let Some(center) = center else {
+        return Err("Failed to get default NSNotificationCenter.".to_string());
+    };
+    let name = NSString::from_str("NSProcessInfoPowerStateDidChangeNotification");
+    let handler = RcBlock::new(|_note: *mut AnyObject| {
+        let next = is_low_power_mode();
+        if LAST_LOW_POWER.swap(next, Ordering::SeqCst) != next {
+            if let Some(callback) = ON_LOW_POWER_CHANGE.get() {
+                callback(next);
+            }
+        }
+    });
+    let observer: Option<Retained<AnyObject>> = unsafe {
+        objc2::msg_send![
+            &*center,
+            addObserverForName: &*name,
+            object: std::ptr::null::<AnyObject>(),
+            queue: std::ptr::null::<AnyObject>(),
+            usingBlock: &*handler
+        ]
+    };
+    let Some(observer) = observer else {
+        return Err("Failed to observe low power mode notifications.".to_string());
+    };
+    std::mem::forget(observer);
+    std::mem::forget(handler);
+    Ok(())
 }
 
 #[cfg(test)]

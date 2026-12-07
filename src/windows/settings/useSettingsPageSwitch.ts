@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import type { PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed } from "../../lib/settings/types";
 import { nextCarouselTurn, pageSwitchSpeed, resolveIndicator, resolvePageSwitch, type SwitchAxis } from "../../lib/theme/pageSwitch";
 import { playPageSwitch, type PageSwitchHandle } from "../../lib/theme/playPageSwitch";
+import { isReducedMotionActive } from "../../lib/theme/useReducedMotion";
 import { glideIndicator } from "./glideIndicator";
 import type { SettingsCategory } from "./categories";
 
@@ -59,7 +60,7 @@ export function useSettingsPageSwitch(
       return;
     }
     const current = motionRef.current;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = isReducedMotionActive();
     const speed = pageSwitchSpeed(current.speed);
     const indicator = resolveIndicator(current.indicator, reduced);
     const list = root.querySelector<HTMLElement>(".settings-sidebar__list");
