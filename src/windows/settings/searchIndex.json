@@ -2885,6 +2885,20 @@
       "page": "calendar",
       "zh-CN": {
         "group": "哪些日程不算",
+        "title": "合并多来源重复日程",
+        "description": "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events",
+        "description": "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once."
+      },
+      "since": "next"
+    },
+    {
+      "page": "calendar",
+      "zh-CN": {
+        "group": "哪些日程不算",
         "title": "以时间开头的待办并入日程",
         "description": "今天未完成的待办若以时间开头（如「15:00 周会」「9:30-10:00 站会」），自动排入日程并参与会前倒计时。"
       },

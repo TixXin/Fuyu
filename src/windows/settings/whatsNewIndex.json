@@ -302,6 +302,18 @@
       }
     },
     {
+      "page": "calendar",
+      "since": "next",
+      "zh-CN": {
+        "group": "哪些日程不算",
+        "title": "合并多来源重复日程"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events"
+      }
+    },
+    {
       "page": "music",
       "since": "0.3.14",
       "zh-CN": {
