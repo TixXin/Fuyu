@@ -406,7 +406,7 @@
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: light-dark(#ffffff, #ffffff);
+  background: light-dark(#ffffff, #f8fafc);
   box-shadow: 0 0 0 1px light-dark(#0f172a4d, #0f172a99);
   transform: translate(-50%, -50%);
 }
