@@ -76,7 +76,7 @@ define_class!(
             guard
                 .url
                 .as_ref()
-                .map_or(std::ptr::null_mut(), |entry| Retained::as_ptr(&entry.0) as *mut AnyObject)
+                .map_or(std::ptr::null_mut(), |entry| Retained::autorelease_return(entry.0.clone()).cast())
         }
 
         #[unsafe(method(previewPanel:handleEvent:))]
