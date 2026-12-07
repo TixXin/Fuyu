@@ -1,9 +1,14 @@
 import { useMemo } from "react";
+import type { IntegrationHealthEntry } from "../../../lib/integration-health/health";
+import { useIntegrationHealthNotices } from "../../../lib/integration-health/useIntegrationHealthNotices";
+import { islandNoticesV1 } from "../../../lib/island-notices/service";
 import { useUnsupportedFeatures } from "../../../lib/platform";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { IslandHost } from "../../plugin-kernel/islandHost";
+import { windowServices } from "../../plugin-kernel/services";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { IM_SOURCE_IDS } from "../im-sources/imSourcesState";
+import { mailboxHealth } from "../mail/mailAccounts";
 import { useArrivalsHeading } from "../island/useArrivalsHeading";
 import { useIslandBanner } from "../island/useIslandBanner";
 import { useIslandMessagePanel } from "../island/useIslandMessagePanel";
@@ -28,12 +33,14 @@ type RunnerProps = {
   quiet: boolean;
   host: IslandHost;
   openIslandPage: (page: "qq") => void;
+  openSettings?: (section?: "messages" | "mail") => void;
   collapseIsland: () => void;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
+const islandNotices = windowServices.get(islandNoticesV1);
 
-function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslandPage, collapseIsland }: RunnerProps) {
+function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslandPage, openSettings, collapseIsland }: RunnerProps) {
   const unsupported = useUnsupportedFeatures();
   const notices = useIslandNotices({ mode, isTucked, quiet, revealOnMessage: settings.revealOnMessage });
   const { qqNotifications, wechatReminders, qqMail, pluginNotifications, imSources, hasMessagePreview } = notices;
@@ -47,6 +54,24 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     notices, mode, page, openIslandPage, collapseIsland, onOpenMessages: openMessages, host,
   });
   const mailOn = useMailEnabled(settings.mailEnabled);
+  const mailHealthEntries = useMemo<IntegrationHealthEntry[]>(() => {
+    if (!mailOn) return [];
+    return qqMail.mailboxes
+      .filter((mailbox): mailbox is typeof mailbox & { email: string } => Boolean(mailbox.email && mailbox.configured && mailbox.enabled))
+      .map((mailbox) => ({
+        sourceKey: `mail:${mailbox.email}`,
+        label: mailbox.email,
+        health: mailboxHealth(mailbox),
+      }));
+  }, [mailOn, qqMail.mailboxes]);
+  useIntegrationHealthNotices({
+    pluginId: OWNER,
+    section: "mail",
+    entries: mailHealthEntries,
+    notices: islandNotices,
+    onOpenSettings: () => openSettings?.("mail"),
+    enabled: mailOn,
+  });
   const hold = useTuckHold({ ...settings, mailEnabled: mailOn }, { messagesOpen: mode === "expanded" && page === "qq", notices });
   useSourceReconcile(settings.mailEnabled);
   useMailSwitch(mailOn, qqMail);

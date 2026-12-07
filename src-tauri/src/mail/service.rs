@@ -1,3 +1,4 @@
+use crate::integration_health::{sanitize_user_error, HealthTracker};
 use crate::user_error::UserError;
 use serde::Serialize;
 use std::{
@@ -35,6 +36,7 @@ pub(super) struct MailState {
     pub(super) cursor: Option<Cursor>,
     pub(super) failures: u32,
     pub(super) next_check: Option<Instant>,
+    pub(super) health: HealthTracker,
 }
 
 impl MailState {
@@ -44,6 +46,8 @@ impl MailState {
         self.failures = 0;
         self.next_check = None;
         self.snapshot.syncing = false;
+        self.health.reset_failures();
+        self.snapshot.health = self.health.snapshot();
     }
 
     pub(super) fn changed(&mut self) -> MailSnapshot {
@@ -86,7 +90,10 @@ impl MailState {
         self.snapshot.error = None;
         self.snapshot.items = inbox.items;
         self.snapshot.unread_count = Some(inbox.unread_count);
-        self.snapshot.last_synced_at = Some(now_ms());
+        let synced_at = now_ms();
+        self.snapshot.last_synced_at = Some(synced_at);
+        self.health.record_success(synced_at);
+        self.snapshot.health = self.health.snapshot();
         self.failures = 0;
         self.next_check = Some(Instant::now() + SYNC_INTERVAL);
         Some((self.changed(), newest_id))
@@ -96,13 +103,17 @@ impl MailState {
         if generation != self.generation {
             return None;
         }
+        let email = self.snapshot.email.as_deref().unwrap_or("");
+        let sanitized = sanitize_user_error(failure.error.clone(), &[email]);
         self.snapshot.syncing = false;
         self.snapshot.status = if failure.authentication {
             MailStatus::AuthRequired
         } else {
             MailStatus::Error
         };
-        self.snapshot.error = Some(failure.error.clone());
+        self.health.record_user_error(now_ms(), &sanitized);
+        self.snapshot.health = self.health.snapshot();
+        self.snapshot.error = Some(sanitized);
         self.failures = self.failures.saturating_add(1);
         self.next_check =
             if failure.authentication || !self.snapshot.configured || !self.snapshot.enabled {
@@ -168,11 +179,14 @@ impl MailService {
         state.invalidate();
         state.failures = state.failures.saturating_add(1);
         state.snapshot.status = MailStatus::Error;
-        state.snapshot.error = Some(if restarting {
+        let crash_error = if restarting {
             UserError::new("mail.crashedRetrying", "The mail connection broke off; connecting again.")
         } else {
             UserError::new("mail.crashedStopped", "The mail connection broke off several times and stopped retrying. Authorize again in Settings, pause and resume receiving, or restart the island.")
-        });
+        };
+        state.health.record_user_error(now_ms(), &crash_error);
+        state.snapshot.health = state.health.snapshot();
+        state.snapshot.error = Some(crash_error);
         state.next_check = (restarting && state.snapshot.enabled && state.snapshot.configured)
             .then(|| Instant::now() + retry_delay(state.failures));
         let snapshot = state.changed();
@@ -484,7 +498,7 @@ pub(super) fn retry_delay(failures: u32) -> Duration {
     })
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

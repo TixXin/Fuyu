@@ -925,3 +925,40 @@ fn crashes_long_ago_do_not_count_toward_the_limit() {
     }
     assert!(policy.allow_restart(start + Duration::from_secs(10 * 60 + 1)));
 }
+
+#[test]
+fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
+    use crate::integration_health::IntegrationHealthStatus;
+
+    let mut state = active_state();
+    state.snapshot.email = Some("alice@qq.com".into());
+    let (ok_snap, _) = state.accept(0, inbox(1, &[10])).unwrap();
+    assert_eq!(ok_snap.health.status, IntegrationHealthStatus::Ok);
+    assert!(ok_snap.health.last_success_at.is_some());
+    assert_eq!(ok_snap.health.consecutive_failures, 0);
+
+    let limited = login_failure(imap::Error::No("421 Too many connections from alice@qq.com".into()));
+    assert!(!limited.authentication);
+    assert_eq!(limited.error.code(), "mail.rateLimited");
+
+    let fail_snap = state.fail(0, &limited).unwrap();
+    assert_eq!(fail_snap.health.status, IntegrationHealthStatus::RateLimited);
+    assert_eq!(fail_snap.health.consecutive_failures, 1);
+    assert!(fail_snap.health.first_failure_at.is_some());
+    assert_eq!(fail_snap.health.last_success_at, ok_snap.health.last_success_at);
+    assert_eq!(fail_snap.health.error_code.as_deref(), Some("mail.rateLimited"));
+    let err_json = serde_json::to_string(&fail_snap.error).unwrap();
+    assert!(!err_json.contains("alice@qq.com"), "{err_json}");
+
+    let auth_fail = login_failure(imap::Error::No("Authentication failed".into()));
+    assert!(auth_fail.authentication);
+    let fail_snap2 = state.fail(0, &auth_fail).unwrap();
+    assert_eq!(fail_snap2.health.status, IntegrationHealthStatus::AuthFailed);
+    assert_eq!(fail_snap2.health.consecutive_failures, 2);
+    assert_eq!(fail_snap2.health.first_failure_at, fail_snap.health.first_failure_at);
+
+    let (recovered, _) = state.accept(0, inbox(1, &[10, 11])).unwrap();
+    assert_eq!(recovered.health.status, IntegrationHealthStatus::Ok);
+    assert_eq!(recovered.health.consecutive_failures, 0);
+    assert_eq!(recovered.health.first_failure_at, None);
+}
