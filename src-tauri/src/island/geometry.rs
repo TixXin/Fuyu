@@ -631,7 +631,8 @@ pub(super) fn point_in_notch(
 
     let top_radius = top_radius.min(width / 2.0).min(height / 2.0);
     if y < top + top_radius && (x < left + top_radius || x > right - top_radius) {
-        let dx = x - x.clamp(left + top_radius, right - top_radius);
+        let center_x = if x < left + top_radius { left + top_radius } else { right - top_radius };
+        let dx = x - center_x;
         let dy = y - (top + top_radius);
         return shape.contains(dx, dy, top_radius);
     }

@@ -955,3 +955,9 @@ fn stacked_monitors_clip_lower_top_tuck_without_entering_upper_screen() {
         assert!((shown_rect.height - COLLAPSED_ISLAND_HEIGHT * scale).abs() < 1e-9);
     }
 }
+
+#[test]
+fn point_in_notch_handles_rounding_inverted_top_radius_bounds_without_panicking() {
+    let _ = point_in_notch(137.02, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Squircle);
+    let _ = point_in_notch(137.08, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Round);
+}
