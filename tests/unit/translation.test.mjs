@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createEngineRegistry } from "../../src/features/translation/host/engines.mjs";
 import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/features/translation/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings } from "../../src/features/translation/storage.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortParam } from "../../src/features/translation/storage.ts";
 import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../src/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {
@@ -16,6 +16,7 @@ test("settings saved before providers existed keep DeepSeek and their shortcut a
     pasteClipboardOnOpen: true,
     autoTranslate: false,
     imageModels: [],
+    reasoningEffort: "default",
   });
   assert.deepEqual(normalizeTranslationSettings(null), DEFAULT_SETTINGS);
   assert.equal(DEFAULT_SETTINGS.provider, "siliconflow");
@@ -35,6 +36,14 @@ test("provider, custom base URL and per-provider models are kept when valid", ()
   assert.equal(normalizeTranslationSettings({ provider: "baidu" }).provider, "deepseek");
   assert.equal(normalizeTranslationSettings({ provider: "siliconflow" }).provider, "siliconflow");
   assert.deepEqual(normalizeTranslationSettings({ models: "x" }).models, {});
+  assert.equal(normalizeTranslationSettings({}).reasoningEffort, "default");
+  assert.equal(normalizeTranslationSettings({ reasoningEffort: "none" }).reasoningEffort, "none");
+  assert.equal(normalizeTranslationSettings({ reasoningEffort: "low" }).reasoningEffort, "low");
+  assert.equal(normalizeTranslationSettings({ reasoningEffort: "medium" }).reasoningEffort, "medium");
+  assert.equal(normalizeTranslationSettings({ reasoningEffort: "high" }).reasoningEffort, "high");
+  assert.equal(normalizeTranslationSettings({ reasoningEffort: "xhigh" }).reasoningEffort, "default");
+  assert.equal(reasoningEffortParam("default"), null);
+  assert.equal(reasoningEffortParam("none"), "none");
 });
 
 test("clipboard fill stays on, auto-translate stays off unless switched, and empty shortcuts stay off while missing ones get defaults", () => {

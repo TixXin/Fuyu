@@ -3,7 +3,7 @@ import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../providers";
-import { canSeeImages, loadSettings } from "../storage";
+import { canSeeImages, loadSettings, reasoningEffortParam } from "../storage";
 import { fromRust } from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
 
@@ -19,6 +19,7 @@ function builtinService(id: BuiltinTranslationProvider, model: string | null): T
     provider: id,
     baseUrl: id === "custom" ? settings.customBaseUrl.trim() || null : null,
     model,
+    reasoningEffort: reasoningEffortParam(settings.reasoningEffort),
   };
 }
 
