@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./SelectControl.css";
 
 export type SelectOption<T extends string> = { value: T; label: string };
@@ -22,6 +23,8 @@ export function SelectControl<T extends string>({
   const [activeIndex, setActiveIndex] = useState(0);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const optionId = (index: number) => `${listId}-${index}`;
+
+  useIslandOverlayDismiss(isOpen, () => setIsOpen(false));
 
   useEffect(() => {
     if (isOpen) document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: "nearest" });

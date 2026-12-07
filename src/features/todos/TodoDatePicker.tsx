@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { CalendarDays } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { addDays } from "./schedule";
 import { placeCalendar } from "./datePicker";
 import { TodoDateCalendar } from "./TodoDateCalendar";
@@ -40,6 +41,8 @@ export function TodoDatePicker({
     setPlace(null);
     if (refocus) buttonRef.current?.focus();
   };
+
+  useIslandOverlayDismiss(open, () => close(false));
 
   useLayoutEffect(() => {
     const button = buttonRef.current;

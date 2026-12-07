@@ -4,6 +4,7 @@ import { CalendarClock, Clock, Flag, Repeat } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { IslandHoverCard } from "../../../components/IslandHoverCard";
 import { RowMenu, type RowMenuGroup } from "../../../components/list/RowMenu";
+import { useIslandOverlayDismiss } from "../../../lib/island-overlay/dismissOverlays";
 import { getLocalDateString } from "../../../utils/date";
 import { placeCalendar } from "../datePicker";
 import { parseLeadingTodoTime } from "../leadingTime";
@@ -125,6 +126,8 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
     setPopover(null);
     setPlace(null);
   };
+
+  useIslandOverlayDismiss(popover !== null, closePopover);
 
   const groups: RowMenuGroup[] = [
     {
