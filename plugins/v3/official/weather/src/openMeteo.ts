@@ -173,10 +173,12 @@ export async function fetchOpenMeteo(
   units: TemperatureUnit,
   model: "best_match" | "cma_grapes_global" = "best_match",
   fetcher: HttpFetch = defaultFetch,
+  days: number = FORECAST_DAYS,
 ): Promise<WeatherForecast> {
+  const forecastDays = Math.max(1, Math.min(16, Math.round(days)));
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("timezone", "auto");
-  url.searchParams.set("forecast_days", String(FORECAST_DAYS));
+  url.searchParams.set("forecast_days", String(forecastDays));
   url.searchParams.set("forecast_minutely_15", "8");
   url.searchParams.set("latitude", String(place.latitude));
   url.searchParams.set("longitude", String(place.longitude));
@@ -324,11 +326,12 @@ export async function fetchOpenMeteoCma(
   place: WeatherPlace,
   units: TemperatureUnit,
   fetcher: HttpFetch = defaultFetch,
+  days: number = FORECAST_DAYS,
 ): Promise<WeatherForecast> {
-  const cma = await fetchOpenMeteo(place, units, "cma_grapes_global", fetcher);
-  if (cma.daily.length >= FORECAST_DAYS && cma.hourly.length >= 24) return cma;
+  const cma = await fetchOpenMeteo(place, units, "cma_grapes_global", fetcher, days);
+  if (cma.daily.length >= days && cma.hourly.length >= 24) return cma;
   try {
-    const aux = await fetchOpenMeteo(place, units, "best_match", fetcher);
+    const aux = await fetchOpenMeteo(place, units, "best_match", fetcher, days);
     return fillForecastGaps(cma, aux);
   } catch {
     return cma;
@@ -339,8 +342,9 @@ export async function fetchForecast(
   place: WeatherPlace,
   units: TemperatureUnit,
   fetcher: HttpFetch = defaultFetch,
+  days: number = FORECAST_DAYS,
 ): Promise<WeatherForecast> {
-  return fetchOpenMeteo(place, units, "best_match", fetcher);
+  return fetchOpenMeteo(place, units, "best_match", fetcher, days);
 }
 
 export async function fetchAirQuality(

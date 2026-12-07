@@ -2,7 +2,7 @@ import { Button, ListRow, Spinner, TextInput } from "fuyu-plugin/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_CITIES, coordsId, type SavedCity } from "./config.ts";
 import { placeDetail } from "./format.ts";
-import { StarIcon, XIcon } from "./icons.tsx";
+import { LocateIcon, StarIcon, XIcon } from "./icons.tsx";
 import type { textFor } from "./text.ts";
 import type { WeatherPlace } from "./types.ts";
 
@@ -19,6 +19,7 @@ export function CityManager({
   cities,
   copy,
   searchCities,
+  locateCity,
   addCity,
   removeCity,
   setPrimaryCity,
@@ -26,6 +27,7 @@ export function CityManager({
   cities: readonly SavedCity[];
   copy: Copy;
   searchCities: (query: string) => Promise<WeatherPlace[]>;
+  locateCity: () => Promise<WeatherPlace>;
   addCity: (place: WeatherPlace) => void;
   removeCity: (id: string) => void;
   setPrimaryCity: (id: string) => void;
@@ -35,8 +37,18 @@ export function CityManager({
   const [results, setResults] = useState<WeatherPlace[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
   const seqRef = useRef(0);
+  const aliveRef = useRef(true);
   const debounceRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   const clearDebounce = useCallback(() => {
     if (debounceRef.current !== null) {
@@ -101,6 +113,24 @@ export function CityManager({
     setDraft("");
     setResults(null);
     setSearchError(null);
+    setLocateError(null);
+  };
+
+  const runLocate = async () => {
+    clearDebounce();
+    setLocating(true);
+    setLocateError(null);
+    setSearchError(null);
+    try {
+      const place = await locateCity();
+      if (!aliveRef.current) return;
+      pickCandidate(place);
+    } catch {
+      if (!aliveRef.current) return;
+      setLocateError(copy.locateFailed);
+    } finally {
+      if (aliveRef.current) setLocating(false);
+    }
   };
 
   return (
@@ -136,9 +166,20 @@ export function CityManager({
           >
             {copy.searchAction}
           </Button>
+          <Button
+            icon={<LocateIcon />}
+            title={copy.locateTip}
+            disabled={atLimit || locating}
+            onClick={() => void runLocate()}
+          >
+            {copy.locateAction}
+          </Button>
         </div>
       </div>
 
+      <p className="fuyu-weather-set__hint">{copy.locateHint}</p>
+      {locating && <Spinner size="sm" label={copy.locating} />}
+      {locateError && <p className="fuyu-weather-set__hint">{locateError}</p>}
       {searching && <Spinner size="sm" label={copy.searching} />}
       {searchError && <p className="fuyu-weather-set__hint">{copy.offline(searchError)}</p>}
 

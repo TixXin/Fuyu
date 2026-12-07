@@ -5,31 +5,17 @@ import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
 import { clockOfIso, convertForecastUnits, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
+import { locateCurrentCity } from "./ipLocation.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { fetchAirQuality } from "./openMeteo.ts";
 import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
 import { fetchWeatherWithFallback } from "./sources.ts";
-import {
-  loadCacheStore,
-  lookupCityCache,
-  placeToSaved,
-  pruneCacheEntries,
-  readJson,
-  savedToPlace,
-  writeJson,
-  type CityCache,
-} from "./store.ts";
+import { loadCacheStore, lookupCityCache, placeToSaved, pruneCacheEntries, readJson, savedToPlace, writeJson, type CityCache } from "./store.ts";
 import { SETUP_HINT, textFor } from "./text.ts";
 import { METHODS, TOPICS, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
 
 export const name = "@fuyu/weather";
-export const inject = {
-  clients: null,
-  commands: null,
-  "messages/v1": null,
-  http: { required: false },
-  settings: { required: false },
-};
+export const inject = { clients: null, commands: null, "messages/v1": null, http: { required: false }, settings: { required: false } };
 
 const CONFIG_FILE = "config.json";
 const CACHE_FILE = "cache.json";
@@ -71,8 +57,13 @@ export function apply(ctx: Context) {
   const activeCity = (): SavedCity | null =>
     config.cities.find((item) => item.id === config.activeCityId) ?? primaryCity();
 
-  const viewForecast = (hit: CityCache | null): WeatherForecast | null =>
-    hit ? convertForecastUnits(hit.forecast, hit.units, config.units) : null;
+  const viewForecast = (hit: CityCache | null): WeatherForecast | null => {
+    if (!hit) return null;
+    const converted = convertForecastUnits(hit.forecast, hit.units, config.units);
+    return converted.daily.length > config.forecastDays
+      ? { ...converted, daily: converted.daily.slice(0, config.forecastDays) }
+      : converted;
+  };
 
   const snapshot = (): WeatherState => {
     const active = activeCity();
@@ -207,13 +198,7 @@ export function apply(ctx: Context) {
         loading = false;
         return snapshot();
       }
-      const result = await fetchWeatherWithFallback(
-        found,
-        config.units,
-        config.weatherSource,
-        config.autoFallback,
-        fetcher,
-      );
+      const result = await fetchWeatherWithFallback(found, config.units, config.weatherSource, config.autoFallback, fetcher, config.forecastDays);
       const resolved = hydrateCityMeta(target, found, result.nmcStationId);
       const place = result.nmcStationId ? { ...found, nmcStationId: result.nmcStationId } : found;
       let aqi = result.nmcAqi ?? existing?.aqi ?? null;
@@ -295,7 +280,9 @@ export function apply(ctx: Context) {
     const hit = lookupCityCache(store, target);
     const sourceChanged =
       config.weatherSource !== prev.weatherSource || config.autoFallback !== prev.autoFallback;
-    if (config.units !== prev.units && hit && !sourceChanged) {
+    const needMoreDays =
+      config.forecastDays > prev.forecastDays && (!hit || hit.forecast.daily.length < config.forecastDays);
+    if (config.units !== prev.units && hit && !sourceChanged && !needMoreDays) {
       hit.forecast = convertForecastUnits(hit.forecast, hit.units, config.units);
       hit.units = config.units;
       saveCacheFile();
@@ -304,6 +291,7 @@ export function apply(ctx: Context) {
     }
     const needFetch =
       sourceChanged ||
+      needMoreDays ||
       nextPrimary !== prevPrimary ||
       config.activeCityId !== prev.activeCityId ||
       (config.showAqi && !prev.showAqi) ||
@@ -391,16 +379,12 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.getState, async () => snapshot());
   ctx.clients.handle(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
   ctx.clients.handle(METHODS.refresh, async () => refreshAll());
-  ctx.clients.handle(METHODS.searchCities, async (params?: { query?: string }) => ({
-    results: await searchPlacesMulti(String(params?.query ?? ""), fetcher),
-  }));
+  ctx.clients.handle(METHODS.searchCities, async (params?: { query?: string }) => ({ results: await searchPlacesMulti(String(params?.query ?? ""), fetcher) }));
+  ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
   ctx.clients.handle(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
   ctx.clients.handle(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
   ctx.clients.handle(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
   ctx.clients.handle(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
   ctx.clients.handle(METHODS.restoreSample, async () => restoreSample());
-
-  ctx.commands.register("refresh", () => refreshAll(), {
-    title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" },
-  });
+  ctx.commands.register("refresh", () => refreshAll(), { title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" } });
 }

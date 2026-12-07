@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.7.0
+
+- 设置页新增「定位」按钮：点击后通过免费 HTTPS 接口 `ipwho.is`（失败自动回退 `get.geojs.io`）按当前网络 IP 一键定位并添加当前城市；不点不联网，失败时柔和提示且不影响手动搜索。
+- 每日预报的温度范围条上，在「今天」一行加入当前实时温度白点（岛页与大尺寸面板组件同步显示），位置按整段预报温差刻度对齐。
+- 岛上页面设置新增「预报天数」，支持在 7 天（默认）与 15 天之间切换；Open-Meteo 单次请求直接返回 15 天（自动模式下国内中央气象台也会复用同一次 Open-Meteo 补齐第 8–15 天），切回 7 天与离线切换 °C / °F 均直接复用本地缓存，不改变缓存过期策略。
+
+- Added a "Locate" button in Settings: clicking it detects and adds your approximate city via free HTTPS IP geolocation (`ipwho.is`, falling back to `get.geojs.io`); it never calls out unless clicked, and fails gracefully without affecting manual search.
+- Added a current-temperature white dot on the "Today" row's temperature range bar (in both the island page and tall panel widget), aligned to the full displayed forecast temperature range.
+- Added a "Daily forecast" setting (7 days default / 15 days): Open-Meteo fetches 15 days in a single request (and Auto mode in China fills days 8–15 from the same Open-Meteo pass), while switching back to 7 days and offline °C / °F toggles reuse cached data without changing cache expiration.
+
 ## 1.6.0
 
 - 设置里的勾选框换成开关，城市搜索框、搜索按钮、候选城市和已保存的城市换成浮屿统一的输入框、按钮和列表行，数据源、刷新间隔等下拉框和温度单位等分段选择也换成浮屿统一的样式，打拼音时照旧等选完字再搜，读屏能念出「设为主城市」「移除城市」这两个图标按钮；天气页的「还没有设置城市」和「正在获取」换成浮屿统一的空状态和加载圈。深色、浅色岛上都按主题配色，键盘能走到每个控件。设置项和行为都没变。
