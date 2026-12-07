@@ -49,7 +49,6 @@ export type TodoPrefs = {
   showCarriedDays: boolean;
   deadlineReminder: TodoDeadlineReminder;
   deadlineReminderEnabled: boolean;
-  deadlineApproachingBanner: boolean;
   deadlineApproachingDays: TodoDeadlineThresholdDays;
   deadlineOverdueDays: TodoDeadlineThresholdDays;
   approachingAlertLevel: TodoReminderAlertLevel;
@@ -107,7 +106,6 @@ export const DEFAULT_TODO_PREFS: TodoPrefs = {
   showCarriedDays: true,
   deadlineReminder: "dayBefore",
   deadlineReminderEnabled: true,
-  deadlineApproachingBanner: false,
   deadlineApproachingDays: 1,
   deadlineOverdueDays: 1,
   approachingAlertLevel: "weak",
@@ -152,9 +150,6 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     DEFAULT_TODO_PREFS.timedReminderLeadMinutes,
   );
   const deadlineReminder = pickOne(TODO_DEADLINE_REMINDERS, saved.deadlineReminder, DEFAULT_TODO_PREFS.deadlineReminder);
-  const hasExplicitApproaching = (TODO_REMINDER_ALERT_LEVELS as readonly unknown[]).includes(
-    saved.approachingAlertLevel,
-  );
   const legacyLeadThreshold: TodoTimedThresholdMinutes =
     timedReminderLeadMinutes !== 0 ? timedReminderLeadMinutes : DEFAULT_TODO_PREFS.timedApproachingMinutes;
   const legacyApproachingLevel: TodoReminderAlertLevel =
@@ -163,7 +158,6 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     timedReminderLeadMinutes > 0 ? "weak" : DEFAULT_TODO_PREFS.dueAlertLevel;
   const legacyDeadlineEnabled =
     saved.deadlineReminder === "off" ? false : DEFAULT_TODO_PREFS.deadlineReminderEnabled;
-  const legacyDeadlineApproachingBanner = !hasExplicitApproaching && saved.deadlineReminder === "dayBefore";
 
   return {
     showElapsed: pickBoolean(saved.showElapsed, DEFAULT_TODO_PREFS.showElapsed),
@@ -197,7 +191,6 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     showCarriedDays: pickBoolean(saved.showCarriedDays, DEFAULT_TODO_PREFS.showCarriedDays),
     deadlineReminder,
     deadlineReminderEnabled: pickBoolean(saved.deadlineReminderEnabled, legacyDeadlineEnabled),
-    deadlineApproachingBanner: pickBoolean(saved.deadlineApproachingBanner, legacyDeadlineApproachingBanner),
     deadlineApproachingDays: pickOne(
       TODO_DEADLINE_THRESHOLD_DAYS,
       saved.deadlineApproachingDays,
