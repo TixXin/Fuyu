@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { remindersV1 } from "@fuyu/plugin-services";
 import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
+import { retagScheduledTodo } from "./anchorMove.ts";
 import { DUE_REMINDER_SOURCE, dueReminderId, pickDueReminders } from "./dueReminders.ts";
 import { normalizeTodoNote, sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
 import { createTodoId, loadScheduledTodos, saveScheduledTodos } from "./storage.ts";
-import { readTags, withTags, type TodoTags } from "./tags.ts";
+import { readTags, type TodoTags } from "./tags.ts";
 import { getLogicalTodoDate, type TodoDueReminderScope } from "./todoPrefs.ts";
 import type { ScheduledTodo, TodoItem } from "./types.ts";
 import { useTodoFileField } from "./useTodoFileField";
@@ -74,7 +75,7 @@ export function useScheduledTodos(
   }, []);
 
   const tagScheduledTodo = useCallback((id: string, tags: TodoTags) => {
-    setScheduledTodos((current) => current.map((todo) => (todo.id === id ? withTags(todo, tags) : todo)));
+    setScheduledTodos((current) => sortScheduledTodos(current.map((todo) => (todo.id === id ? retagScheduledTodo(todo, tags) : todo))));
   }, []);
 
   return { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo };

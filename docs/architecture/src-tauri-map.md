@@ -60,6 +60,7 @@ src-tauri/src/
 ├── plugin_try_window/       # 插件市场的试用窗口 plugin-try-<n>（E77.8.5）：命令 open_plugin_try_window（id、theme、title，返回窗口 label）/ close_plugin_try_window，同一时间只留一个，摆在设置窗口上方居中（placement.rs），设置窗口销毁时一起关，关掉时给设置窗口发 plugin-try-window-closed
 ├── settings_window/         # 设置窗口：按需创建与显示（mod.rs）
 ├── app_identity/            # 只在 macOS 上编译：应用菜单栏（menu.rs）、Dock 上的应用名和设置窗口标题，都跟岛的语言（set_tray_language）走；设置窗口开着时应用进 Dock（settings_window/dock_icon.rs），改名用 macos/display_name.rs 的 LaunchServices 私有接口，失败时退回包里按系统语言的名字
+├── ocr_language/            # 识别文字用哪个语言的识别器（C204.14）：mod.rs 是哪些引擎要帮手（中日韩）、拉丁文字识别器怎么挑（英语优先）、给设置页的状态和两个命令（`ocr_language_status`、`ocr_open_language_settings`）；merge.rs 是两遍识别结果按行合并的纯逻辑（带汉字的行留默认引擎的，整行英文换成拉丁识别器的，混排的图只替换不新增），只在 Windows 和测试里编译
 ├── onboarding_window/       # 新手引导：按需创建的透明遮罩，铺满岛所在屏幕的工作区（mod.rs）；跟着真岛发位置、只在卡片上接住鼠标（overlay.rs）；卡片避不开岛时把遮罩提到岛上面（card_layer.rs，Mac 上是空实现 card_layer_unsupported.rs）
 ├── webview_gpu.rs           # Windows WebView2 图形兼容模式（D123）：建 WebView2 前读家目录 webview-gpu.json / FUYU_GPU_MODE / --software-rendering，按需拼 --use-angle=warp 并清理损坏 GPU 着色器缓存；命令 get_webview_gpu_state / set_webview_gpu_mode / clear_webview_gpu_cache_and_restart
 ├── webview_recovery.rs      # 窗口的 WebView2 渲染进程崩溃或无响应后自动重载（D66），以及 GPU 进程 60 秒内连崩 3 次自动切 WARP 软渲染重启、不稳定态退回原生托盘菜单（D123）：on_page_load 时给每个 WebView 挂一次，记 webview-crashes.log；Mac 上是 webview_recovery_unsupported.rs

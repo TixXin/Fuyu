@@ -153,10 +153,11 @@ function check(condition: unknown, label: string) {
   if (!condition) throw new Error(label);
   messages.push(`PASS ${label}`);
 }
+const seen = () => `${Math.round(performance.now())}ms，条 ${bar().width}×${bar().height}，${wrapped() ? "已换行" : "未换行"}，${summary().children.length} 层：${summary().textContent?.slice(0, 24)}`;
 async function waitFor(condition: () => boolean, label: string, timeout = 1500) {
   const deadline = performance.now() + timeout;
   while (!condition()) {
-    if (performance.now() > deadline) throw new Error(`等待超时：${label}`);
+    if (performance.now() > deadline) throw new Error(`等待超时：${label}（${seen()}）`);
     await act(async () => { await new Promise(requestAnimationFrame); });
   }
 }
@@ -186,14 +187,16 @@ async function runChecks() {
     check(incoming() === sameRow && summary().children.length === 1, "无关状态更新不重播消息动画");
     await notify("wechat");
     check(incoming().textContent === "你收到了一条消息" && incoming().querySelector(".message-brand-icon--wechat"), "微信仅显示图标和简洁提醒");
+    const enteringWeChat = incoming();
+    const entrance = enteringWeChat.firstElementChild!.getAnimations()[0];
+    entrance?.pause();
     await waitFor(() => bar().width === 280 && bar().height === 38 && !wrapped(), "短消息回到原来的宽高");
     await waitFor(() => Math.abs(document.querySelector(".island")!.getBoundingClientRect().width - width) < 1, "岛的外形收回原来的宽度");
     check(!incoming().querySelector(".island-message-preview--wrap") && bar().height === 38, "短消息外观不变：不加宽、不长高");
-    const enteringWeChat = incoming();
-    const entrance = enteringWeChat.firstElementChild!.getAnimations()[0];
     await notify("qqMail");
     check(summary().children.length === 2 && summary().firstElementChild?.textContent === "你收到了一条消息", "动画中被新来源打断时仅保留上一条和最新一条");
     check(entrance && summary().firstElementChild === enteringWeChat && enteringWeChat.firstElementChild!.getAnimations()[0] === entrance, "快速交接沿用原内容的运动进度，不跳回起点");
+    entrance.play();
     check(incoming().textContent === "本周项目进度已更新" && incoming().querySelector(".message-brand-icon--qqMail"), "邮箱显示图标和邮件摘要");
     await settle();
     await act(async () => button().click());

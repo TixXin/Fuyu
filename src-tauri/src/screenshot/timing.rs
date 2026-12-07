@@ -37,6 +37,13 @@ pub(super) fn opened(stage: &str) {
     }
 }
 
+pub(super) fn since_last(stage: &str) {
+    let opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner).map(|(since, _)| since);
+    if let Some(since) = opened.or_else(now) {
+        write(stage, since);
+    }
+}
+
 pub(super) fn shown() {
     let first = OPENED.lock().unwrap_or_else(PoisonError::into_inner).as_mut().filter(|(_, shown)| !*shown).map(|(since, shown)| {
         *shown = true;
