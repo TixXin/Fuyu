@@ -46,6 +46,7 @@ export type TodoIslandText = {
   inProgressElapsed: (elapsed: string) => string;
   todayDone: (done: number, total: number) => string;
   clearDone: (count: number) => string;
+  confirmClearDone: (count: number) => string;
   doneSection: (count: number) => string;
   projectFilter: string;
   allProjects: string;
@@ -214,6 +215,7 @@ export const zhCN: TodoIslandText = {
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
   todayDone: (done, total) => `今天完成 ${done}/${total}`,
   clearDone: (count) => (count > 0 ? `清除已完成（${count} 件）` : "清除已完成"),
+  confirmClearDone: (count) => (count > 0 ? `确认清除（${count} 件）` : "确认清除"),
   doneSection: (count) => `已完成 ${count}`,
   projectFilter: "按项目筛选",
   allProjects: "全部",
@@ -380,6 +382,7 @@ export const en: TodoIslandText = {
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,
   todayDone: (done, total) => `${done} of ${total} done today`,
   clearDone: (count) => (count > 0 ? `Clear done (${count})` : "Clear done"),
+  confirmClearDone: (count) => (count > 0 ? `Confirm clear (${count})` : "Confirm clear"),
   doneSection: (count) => `Done ${count}`,
   projectFilter: "Filter by project",
   allProjects: "All",
