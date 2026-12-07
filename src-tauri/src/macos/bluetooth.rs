@@ -53,8 +53,13 @@ pub(crate) fn parse_devices(report: &Value) -> Vec<ConnectedDevice> {
     found
 }
 
+fn batteries_from_devices(devices: Vec<ConnectedDevice>) -> HashMap<String, u8> {
+    devices.into_iter().filter_map(|device| Some((device.key, device.battery?))).collect()
+}
+
+#[cfg(test)]
 pub(crate) fn parse_batteries(report: &Value) -> HashMap<String, u8> {
-    parse_devices(report).into_iter().filter_map(|device| Some((device.key, device.battery?))).collect()
+    batteries_from_devices(parse_devices(report))
 }
 
 fn report() -> Option<Value> {
@@ -79,10 +84,7 @@ pub(crate) fn connected_devices() -> Vec<ConnectedDevice> {
 }
 
 pub(crate) fn connected_batteries() -> HashMap<String, u8> {
-    connected_devices()
-        .into_iter()
-        .filter_map(|device| Some((device.key, device.battery?)))
-        .collect()
+    batteries_from_devices(connected_devices())
 }
 
 #[cfg(test)]
