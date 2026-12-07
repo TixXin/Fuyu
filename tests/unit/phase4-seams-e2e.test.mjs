@@ -225,7 +225,7 @@ test("any of the 6 service-backed seams can be replaced as a whole service and r
   writeFileSync(
     join(dir, "plugins.yml"),
     [
-      "- id: translation",
+      "- id: ai-services",
       "  disabledServices: [translator/v1]",
       "- id: music",
       "  disabledServices: [lyrics/v1]",

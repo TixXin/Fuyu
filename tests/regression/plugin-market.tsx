@@ -6,6 +6,8 @@ import "../../src/styles/base.css";
 import "../../src/windows/settings/SettingsWindow.css";
 import { ipc, locale, market, NORMAL, HOST } from "./pluginPageMocks";
 import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, RSS_DETAILS, TOOLBOX_PACKAGE } from "./pluginMarketFixtures";
+import { checkDetailLead, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
+import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
 import { I18nProvider, TRANSLATIONS } from "../../src/i18n";
 import type { PluginHostConnector } from "../../src/windows/settings/usePluginHostStatus";
 import type { PluginMarketViewProps } from "../../src/windows/settings/PluginMarketView";
@@ -82,8 +84,15 @@ try {
   const { stage } = browse;
   check(!/v3|第 3 版/i.test(stage.textContent!), "The market page never mentions the plugin platform's version");
   check(stage.querySelector("[data-market-update='@fuyu/github-notify']") && stage.querySelector("[data-market-update='@lin-dev/pomo-stats']") && !card(stage, "@fuyu/github-notify"), "Plugins with an update are listed once, in the updates section");
-  check(card(stage, "@ryo/clip-sync")?.querySelector("[data-publisher-avatar='ryo'] img")?.getAttribute("src") === "https://avatars.githubusercontent.com/ryo?s=32" && !card(stage, "@fuyu/rss")?.querySelector("[data-publisher-avatar]"), "Third-party cards show the publisher's GitHub avatar next to the name; official ones keep the check mark only");
-  check(cards(stage, "fresh").length === 9 && !stage.querySelector("[data-market-section^='group:']"), "Plugins that are not installed come first as one flat list, not grouped by category");
+  check(stage.querySelector("[data-market-scope='curated']")?.getAttribute("aria-pressed") === "true" && stage.querySelector("[data-market-scope='all']")?.getAttribute("aria-pressed") === "false", "The market opens on the Curated scope by default with All as the secondary toggle");
+  check(cards(stage, "fresh").length === 5 && !card(stage, "@ryo/clip-sync") && !card(stage, "@kai/vscode-status") && !card(stage, "@mio/focus-sync") && stage.querySelector("[data-market-more-all='4'] [data-action='market-show-all']"), "Curated view shows runnable official and vetted plugins only, offering a one-click jump to the 4 remaining plugins in All");
+  checkUnifiedCardLayout(stage, check);
+  const curatedChips = [...stage.querySelectorAll(".market-toolbar [data-market-category]")].map((chip) => ({ id: chip.getAttribute("data-market-category"), count: Number(chip.querySelector(".plugin-chip__count")?.textContent) }));
+  const curatedSum = curatedChips.filter((chip) => chip.id !== "all").reduce((sum, chip) => sum + chip.count, 0);
+  check(curatedChips[0].id === "all" && curatedChips[0].count === 8 && curatedSum === 8, `Curated category chips count only curated plugins and add up cleanly (${curatedSum} of 8)`);
+  await click(stage.querySelector("[data-action='market-show-all']"));
+  check(stage.querySelector("[data-market-scope='all']")?.getAttribute("aria-pressed") === "true" && cards(stage, "fresh").length === 9 && !stage.querySelector("[data-market-section^='group:']"), "Switching to All reveals newly listed and incompatible plugins as one flat list");
+  check(card(stage, "@ryo/clip-sync")?.querySelector("[data-publisher-avatar='ryo'] img")?.getAttribute("src") === "https://avatars.githubusercontent.com/ryo?s=32" && !card(stage, "@fuyu/rss")?.querySelector("[data-publisher-avatar]") && card(stage, "@ryo/clip-sync")?.querySelector("[data-market-tag='fresh']")?.textContent === text.card.freshTag, "Third-party cards show the publisher's GitHub avatar and fresh-release tag; official ones keep the check mark only");
   const ownedToggle = stage.querySelector<HTMLElement>("[data-market-section='installed'] [data-action='market-toggle-installed']")!;
   check(ownedToggle.getAttribute("aria-expanded") === "false" && ownedToggle.textContent!.includes(text.sections.installed(1)) && !card(stage, "@fuyu/weather"), "Installed plugins are folded into one line that says how many there are, not shown as cards again");
   check(stage.querySelector("[data-market-section='updates']")?.compareDocumentPosition(stage.querySelector("[data-market-section='fresh']")!) === Node.DOCUMENT_POSITION_FOLLOWING && stage.querySelector("[data-market-section='fresh']")?.compareDocumentPosition(stage.querySelector("[data-market-section='installed']")!) === Node.DOCUMENT_POSITION_FOLLOWING, "Updates come first, then what is not installed, and the installed line sits at the bottom");
@@ -121,10 +130,13 @@ try {
   const chips = [...stage.querySelectorAll(".market-toolbar [data-market-category]")].map((chip) => ({ id: chip.getAttribute("data-market-category"), count: Number(chip.querySelector(".plugin-chip__count")?.textContent) }));
   const chipSum = chips.filter((chip) => chip.id !== "all").reduce((sum, chip) => sum + chip.count, 0);
   check(chips[0].id === "all" && chips[0].count === MARKET_PLUGINS.length && chipSum === MARKET_PLUGINS.length, `Each plugin counts once, under its first category, so the categories add up to All (${chipSum} of ${MARKET_PLUGINS.length})`);
+  await click(stage.querySelector("[data-market-scope='curated']"));
+  check(stage.querySelector("[data-market-scope='curated']")?.getAttribute("aria-pressed") === "true" && cards(stage, "fresh").length === 5, "Switching back to Curated restores the vetted default view");
 
   const DAY = 24 * 60 * 60 * 1000;
   const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
   const settled = await view("browse-month", zh ? "浏览：市场上线一个多月后" : "Browse: the market has been open over a month", {
+    initialScope: "all",
     snapshot: marketFixture({ marketSince: ago(60), plugins: MARKET_PLUGINS.map((item) => ({ ...item, firstPublishedAt: ago(item.name === "@ryo/clip-sync" ? 2 : 40) })) }),
   });
   const marked = [...settled.stage.querySelectorAll("[data-new]")].map((item) => item.closest("[data-market-plugin]")?.getAttribute("data-market-plugin"));
@@ -157,7 +169,9 @@ try {
 
   const category = await view("category", zh ? "分类筛选" : "Category filter");
   await click(category.stage.querySelector(".market-toolbar [data-market-category='productivity']"));
-  check(category.stage.querySelector(".market-toolbar [data-market-category='productivity']")?.getAttribute("aria-pressed") === "true" && cards(category.stage, "category:productivity").length === 4 && !cards(category.stage, "category:productivity").includes("@fuyu/page-summary"), "Picking a category shows the plugins whose first category it is");
+  check(category.stage.querySelector(".market-toolbar [data-market-category='productivity']")?.getAttribute("aria-pressed") === "true" && cards(category.stage, "category:productivity").length === 2 && category.stage.querySelector("[data-market-more-all='2']"), "Picking a category in Curated shows vetted plugins in that category and notes hidden ones");
+  await click(category.stage.querySelector("[data-action='market-show-all']"));
+  check(cards(category.stage, "category:productivity").length === 4 && !cards(category.stage, "category:productivity").includes("@fuyu/page-summary"), "Showing All in a category reveals every plugin whose first category it is");
   await type(category.stage.querySelector<HTMLInputElement>(".market-toolbar input")!, zh ? "效率" : "productivity");
   check(cards(category.stage, "results").includes("@fuyu/page-summary"), "Searching a category name still finds plugins that list it second");
 
@@ -166,7 +180,7 @@ try {
   const member = (root: ParentNode, name: string) => root.querySelector<HTMLElement>(`[data-bundle-member='${name}']`);
   const bundles = await view("bundles", zh ? "套装" : "Bundles", withBundles);
   const bundleSection = bundles.stage.querySelector<HTMLElement>("[data-market-section='bundles']")!;
-  check(bundles.stage.querySelector("[data-market-section='updates']")!.compareDocumentPosition(bundleSection) === Node.DOCUMENT_POSITION_FOLLOWING && bundleSection.compareDocumentPosition(bundles.stage.querySelector("[data-market-section='fresh']")!) === Node.DOCUMENT_POSITION_FOLLOWING && cards(bundles.stage, "fresh").length === 9, "Bundles sit between the updates and the plugins that are not installed, and take no plugin out of that list");
+  check(bundles.stage.querySelector("[data-market-section='updates']")!.compareDocumentPosition(bundleSection) === Node.DOCUMENT_POSITION_FOLLOWING && bundleSection.compareDocumentPosition(bundles.stage.querySelector("[data-market-section='fresh']")!) === Node.DOCUMENT_POSITION_FOLLOWING && cards(bundles.stage, "fresh").length === 6, "Bundles sit between updates and curated plugins, and bundled third-party plugins qualify for Curated");
   check(bundleCard(bundleSection, "starter")?.querySelector("[data-action='bundle-install']")?.textContent === text.bundles.installAll && bundleCard(bundleSection, "starter")?.textContent!.includes(text.bundles.count(3)), "A bundle with nothing installed says how many plugins it has and offers to install them all");
   check(bundleCard(bundleSection, "focus")?.querySelector("[data-action='bundle-install']")?.textContent === text.bundles.installRest(2) && bundleCard(bundleSection, "focus")?.textContent!.includes(text.bundles.owned(1, 4)), "A bundle that is partly installed says how many you have and offers the ones still missing, not counting one this computer cannot run");
   check(!bundleCard(bundleSection, "daily")?.querySelector("[data-action='bundle-install']") && bundleCard(bundleSection, "daily")?.textContent!.includes(text.bundles.done), "A bundle that is all installed has no install button");
@@ -194,7 +208,7 @@ try {
   check(bundleCard(bundleSearch.stage, "focus") && !bundleCard(bundleSearch.stage, "starter") && !bundleSearch.stage.querySelector("[data-market-empty]") && cards(bundleSearch.stage, "results").length === 0, "Searching a bundle's name shows that bundle, even when no single plugin matches");
   await click(bundleSearch.stage.querySelector(".plugin-search__clear"));
   await click(bundleSearch.stage.querySelector(".market-toolbar [data-market-category='productivity']"));
-  check(!bundleSearch.stage.querySelector("[data-market-section='bundles']") && cards(bundleSearch.stage, "category:productivity").length === 4, "Picking a category shows only that category's plugins, without the bundles");
+  check(!bundleSearch.stage.querySelector("[data-market-section='bundles']") && cards(bundleSearch.stage, "category:productivity").length === 3, "Picking a category shows only that category's curated plugins, without the bundles");
 
   const handedBundle = await view("bundles-handed", zh ? "从别处点名一个套装" : "A bundle asked for from elsewhere", { ...withBundles, followRequests: true, initialBundle: "starter" });
   check(await modal("[data-stage='bundles-handed'] [data-bundle-modal='starter']"), "The market page can open straight on a bundle's confirmation");
@@ -206,6 +220,7 @@ try {
   const rss = await waitFor(() => detail.stage.querySelector<HTMLElement>("[data-market-detail-modal='@fuyu/rss'] .market-markdown"), "the RSS readme")
     .then((node) => node.closest<HTMLElement>("[data-market-detail-modal]")!);
   check(rss.querySelector("[data-official]") && rss.querySelector(".plugin-dialog__sub")?.textContent!.startsWith(text.detail.official) && rss.querySelector<HTMLImageElement>(".plugin-dialog__head .plugin-icon__img")?.getAttribute("src") === ICON_SVG, "The detail header has the plugin's icon, the check mark and the Fuyu team as publisher");
+  checkDetailLead(rss, text, check);
   check(rss.textContent!.includes(text.detail.likes(212)) && rss.textContent!.includes("MIT") && rss.querySelectorAll(".market-shot").length === 3, "The detail shows likes, license and screenshots");
   check(rss.querySelector("[data-market-link='repository']") && rss.querySelector("[data-action='market-install']"), "and links and an install button");
   check(rss.querySelector("[data-plugin-capabilities] [data-capability='network']") && rss.querySelector("[data-market-commands]") && !rss.querySelector("[data-detail-tab='permissions']"), "The overview lists what the plugin does and its commands, with no permissions tab");
@@ -232,14 +247,14 @@ try {
   const narrowDetail = await view("detail-narrow", zh ? "插件详情（窄窗口）" : "Plugin detail (narrow window)", { initialDetail: "@fuyu/rss" }, true);
   await waitFor(() => narrowDetail.stage.querySelector("[data-market-detail-modal] .market-markdown"), "the narrow readme");
 
-  const confirm = await view("confirm", zh ? "安装确认（第一次信任发布者）" : "Install (first plugin from a publisher)");
+  const confirm = await view("confirm", zh ? "安装确认（第一次信任发布者）" : "Install (first plugin from a publisher)", { initialScope: "all" });
   await click(card(confirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
   const first = await modal("[data-install-modal='@ryo/clip-sync']");
   check(first.querySelector("[data-callout='first']") && first.querySelector("[data-callout='fresh']") && first.querySelector("[data-install-note]") && !first.querySelector("[data-capability]"), "Installing a first plugin from a publisher explains the trust and the waiting period, with one honest line instead of a list of abilities");
   check(!/权限|permission/i.test(first.textContent ?? ""), "and never talks about permissions");
   check(first.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmTrust, "and the button says you trust the publisher");
 
-  const narrowConfirm = await view("confirm-narrow", zh ? "安装确认（窄窗口）" : "Install (narrow window)", {}, true);
+  const narrowConfirm = await view("confirm-narrow", zh ? "安装确认（窄窗口）" : "Install (narrow window)", { initialScope: "all" }, true);
   await click(card(narrowConfirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
   await modal("[data-stage='confirm-narrow'] [data-install-modal='@ryo/clip-sync']");
 
@@ -287,7 +302,8 @@ try {
   await view("file", zh ? "从 .fuyu 文件安装" : "Install from a .fuyu file", { openedPackage: { seq: 1, fileName: "my-toolbox.fuyu", base64: "AAAA" }, onConsumePackage: () => undefined });
   const local = await modal("[data-install-modal='my-toolbox']");
   market.inspected = null;
-  check(local.querySelector("[data-callout='unreviewed']") && local.querySelector(`.market-mono[title='${TOOLBOX_PACKAGE.sha256}']`) && local.querySelector("[data-callout='manual']"), "A local file is flagged unreviewed, shows its SHA-256 and says installing turns on manual installs");
+  check(local.querySelector("[data-callout='unreviewed'][data-signature-status='missing']") && local.querySelector(`.market-mono[title='${TOOLBOX_PACKAGE.sha256}']`) && local.querySelector("[data-callout='manual']"), "A local file is flagged unreviewed, shows its SHA-256 and says installing turns on manual installs");
+  await checkManualSignatureModals({ market, view, modal, text, check });
 
   requestPluginDetail("@fuyu/weather");
   const manage = await mount("manage", "manage", <PluginsSettingsPage connect={connect} />);

@@ -1,5 +1,6 @@
 use std::ptr::NonNull;
 
+use objc2::rc::autoreleasepool;
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
 use objc2_foundation::NSURL;
 
@@ -16,9 +17,14 @@ extern "C" {
     fn AXUIElementCopyAttributeValue(element: *const CFType, attribute: *const CFString, value: *mut *mut CFType) -> i32;
     fn AXUIElementSetAttributeValue(element: *const CFType, attribute: *const CFString, value: *const CFType) -> i32;
     fn AXUIElementPerformAction(element: *const CFType, action: *const CFString) -> i32;
+    fn AXValueGetTypeID() -> usize;
     fn AXValueGetValue(value: *const CFType, kind: u32, out: *mut core::ffi::c_void) -> u8;
     fn CFGetTypeID(cf: *const CFType) -> usize;
     fn CFURLGetTypeID() -> usize;
+}
+
+fn is_ax_value(value: &CFType) -> bool {
+    unsafe { CFGetTypeID(value) == AXValueGetTypeID() }
 }
 
 const AX_VALUE_POINT: u32 = 1;
@@ -88,6 +94,9 @@ impl Element {
 
     fn value<T: Default>(&self, name: &str, kind: u32) -> Option<T> {
         let value = attribute(&self.0, name)?;
+        if !is_ax_value(&value) {
+            return None;
+        }
         let mut out = T::default();
         let read = unsafe { AXValueGetValue(&*value, kind, (&mut out as *mut T).cast()) };
         (read != 0).then_some(out)
@@ -132,8 +141,10 @@ impl Element {
         if unsafe { CFGetTypeID(&*value) != CFURLGetTypeID() } {
             return None;
         }
-        let url: &NSURL = unsafe { &*(CFRetained::as_ptr(&value).as_ptr() as *const NSURL) };
-        Some(url.path()?.to_string())
+        autoreleasepool(|_| {
+            let url: &NSURL = unsafe { &*CFRetained::as_ptr(&value).as_ptr().cast::<NSURL>() };
+            Some(url.path()?.to_string())
+        })
     }
 }
 
@@ -166,10 +177,18 @@ pub(crate) fn selected_text() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::selected_text;
+    use objc2_core_foundation::CFString;
+
+    use super::{is_ax_value, selected_text};
 
     #[test]
     fn reading_the_selection_never_fails_hard() {
         let _ = selected_text();
+    }
+
+    #[test]
+    fn rejects_non_ax_value_cftypes() {
+        let text = CFString::from_static_str("not-an-ax-value");
+        assert!(!is_ax_value(text.as_ref()));
     }
 }

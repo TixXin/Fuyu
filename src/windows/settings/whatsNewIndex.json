@@ -614,6 +614,78 @@
       }
     },
     {
+      "page": "aiServices",
+      "since": "next",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "翻译"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Translation"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "next",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "问答与改写"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Ask and rewrite"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "next",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "看图"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Vision"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock"
+      }
+    },
+    {
       "page": "agentRings",
       "since": "0.3.15-beta.3",
       "zh-CN": {

@@ -43,10 +43,11 @@ function openFromHost(data: unknown) {
 async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
-  const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
+  const { bindDocumentLocale, connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
   installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
   const localeStore = createLocaleStore(loadLocale());
+  bindDocumentLocale(localeStore);
   let connection: Connection | null = null;
   const bridge = createBridge((method, params) => connection?.call(method, params) ?? Promise.reject(new Error("the plugin host is not connected")));
   const callHost = (method: string, params?: unknown) => connection?.call(method, params) ?? Promise.reject(new HostCallError("not-ready", "the plugin host is not connected"));

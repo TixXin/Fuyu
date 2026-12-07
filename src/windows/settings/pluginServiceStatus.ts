@@ -15,7 +15,7 @@ export const BUILTIN_PROVIDES: Readonly<Partial<Record<BuiltinPluginName, readon
   clipboard: ["clipboard/v1", "clipboard.actions/v1"],
   screenshot: ["screenshot.actions/v1"],
   "file-shelf": ["file-shelf/v1"],
-  translation: ["translator/v1", "ai/v1"],
+  "ai-services": ["translator/v1", "ai/v1"],
   timer: ["timers/v1", "reminders/v1"],
   agents: ["agents/v1"],
   "cc-connect": ["cc-connect/v1"],

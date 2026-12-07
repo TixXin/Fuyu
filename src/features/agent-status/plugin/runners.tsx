@@ -23,8 +23,10 @@ import { useTideRecorder } from "../useAgentTide";
 import { demoAgentSessions } from "./demo";
 import { agentFeed, agentFeedOf, announceAgentsChanged } from "./agentFeed";
 import { useAgentGlow } from "./agentGlow";
+import { shouldKeepAwakeForAgents } from "../keep-awake/model";
+import { useAgentKeepAwakeSync, useKeepAwakeState } from "../keep-awake/useKeepAwake";
 import { agentLineContribution, pickAgentSession } from "./agentLine";
-import { agentArrange, agentLine, agentPage, agentShell, quotaAlertState, type AgentArrange } from "./islandState";
+import { agentArrange, agentKeepAwake, agentLine, agentPage, agentShell, quotaAlertState, type AgentArrange } from "./islandState";
 import { OWNER } from "./owner.ts";
 import { OPEN_AGENTS_ACTION } from "./widgets.ts";
 
@@ -102,6 +104,24 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   quotaAlertState.useProvide(quotaAlert);
   const arrangeChange = useCallback<AgentArrange["onChange"]>((patch) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
   agentArrange.useProvide(useMemo(() => ({ view: settings.agentSessionView, sort: settings.agentSessionSort, group: settings.agentSessionGroup, onChange: arrangeChange }), [settings.agentSessionView, settings.agentSessionSort, settings.agentSessionGroup, arrangeChange]));
+  const keepAwakeState = useKeepAwakeState();
+  const keepAwakeAgentActive = shouldKeepAwakeForAgents(
+    agentSessions,
+    features.agents && settings.agentStatusEnabled && settings.agentKeepAwake && !demo.active,
+    approvals.current !== null,
+  );
+  useAgentKeepAwakeSync(keepAwakeAgentActive, settings.agentKeepAwakeDisplay);
+  const toggleKeepAwakeAuto = useCallback((next: boolean) => setSettings((current) => ({ ...current, agentKeepAwake: next })), [setSettings]);
+  const toggleKeepAwakeDisplay = useCallback((next: boolean) => setSettings((current) => ({ ...current, agentKeepAwakeDisplay: next })), [setSettings]);
+  agentKeepAwake.useProvide(useMemo(() => ({
+    snapshot: keepAwakeState.snapshot,
+    now: keepAwakeState.now,
+    autoEnabled: settings.agentKeepAwake,
+    keepDisplay: settings.agentKeepAwakeDisplay,
+    onManualChange: keepAwakeState.setManual,
+    onToggleAuto: toggleKeepAwakeAuto,
+    onToggleDisplay: toggleKeepAwakeDisplay,
+  }), [keepAwakeState.snapshot, keepAwakeState.now, keepAwakeState.setManual, settings.agentKeepAwake, settings.agentKeepAwakeDisplay, toggleKeepAwakeAuto, toggleKeepAwakeDisplay]));
   agentShell.useProvide(useMemo(
     () => ({ sessions: agentSessions, listed: listedAgentSessions, unseenKeys: unseenAgentSessions.keys, activeCount: badgeCount, named: agentSession, interjection: agentInterjection, activity: agentActivity }),
     [agentSessions, listedAgentSessions, unseenAgentSessions.keys, badgeCount, agentSession, agentInterjection, agentActivity],

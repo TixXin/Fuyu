@@ -77,7 +77,8 @@ mod voice_input;
 #[cfg_attr(not(windows), path = "wallpaper/unsupported.rs")]
 mod wallpaper;
 mod webview_gpu;
-#[cfg_attr(not(windows), path = "webview_recovery_unsupported.rs")]
+#[cfg_attr(target_os = "macos", path = "webview_recovery_macos.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "webview_recovery_unsupported.rs")]
 mod webview_recovery;
 #[cfg_attr(not(windows), path = "webview_visibility_unsupported.rs")]
 mod webview_visibility;
@@ -108,6 +109,7 @@ macro_rules! collect_commands {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    home_dir::panic_log::install();
     #[cfg(target_os = "macos")]
     if let Some(code) = macos::ocr_worker::run_from_args() {
         std::process::exit(code);
@@ -216,6 +218,12 @@ pub fn run() {
             }
 
         })
+        .on_menu_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            app_identity::handle_menu_event(app, event.id.as_ref());
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        })
         .setup(move |app| {
             startup_trace::attach_home(app.handle());
             #[cfg(debug_assertions)]
@@ -225,6 +233,7 @@ pub fn run() {
             });
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
+                system::keep_awake::init(app.handle());
                 system::download_mirrors::init(app.handle());
                 system::proxy::init(app.handle());
             });
@@ -408,6 +417,7 @@ pub fn run() {
                     home_dir::before_exit();
                     wechat_reminders::shutdown();
                     desktop_widgets::shutdown();
+                    system::keep_awake::shutdown();
                 }
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {

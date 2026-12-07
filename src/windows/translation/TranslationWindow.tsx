@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
-import { type Direction } from "../../lib/ai-services/storage";
+import { type Direction, resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
@@ -46,7 +46,8 @@ export function TranslationWindow() {
     : settings.direction === "en-zh"
       ? t.translator.chinese
       : t.translator.bilingual;
-  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(settings.provider, true, secretCheck, settings.customBaseUrl);
+  const effective = resolvePurposeEngine(settings, "translate");
+  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(effective.provider, true, secretCheck, settings.customBaseUrl);
 
   useEffect(() => {
     if (engineError) setError(engineError);
@@ -150,9 +151,9 @@ export function TranslationWindow() {
     setDidCopy,
     onStart: noteAutoSource,
   });
-  const model = settings.models[settings.provider]?.trim() || defaultModel;
+  const model = effective.model || defaultModel;
   const providerLabel = model ? `${providerTitle} · ${model}` : providerTitle;
-  const autoTranslateKey = `${settings.direction}\0${settings.provider}\0${settings.customBaseUrl}\0${settings.models[settings.provider] ?? ""}`;
+  const autoTranslateKey = `${settings.direction}\0${effective.provider}\0${settings.customBaseUrl}\0${effective.model ?? ""}`;
   useAutoTranslate(settings.autoTranslate && hasSecret && !isLoading, input, autoTranslateKey, skipAutoSource, submit);
 
   const openSettings = () => openSettingsWindow("translation");

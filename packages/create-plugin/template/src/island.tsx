@@ -16,7 +16,7 @@ function TimerIcon({ size = 16 }: { size?: number | string }) {
 
 export default function apply(ctx: Context) {
   function Page() {
-    const [locale, setLocale] = useState(() => ctx.locale?.current ?? navigator.language);
+    const [locale, setLocale] = useState(() => ctx.locale?.current ?? "zh-CN");
     useEffect(() => {
       if (!ctx.locale) return undefined;
       setLocale(ctx.locale.current);

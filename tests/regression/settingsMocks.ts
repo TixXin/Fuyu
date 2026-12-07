@@ -43,6 +43,7 @@ export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
+const savedTranslationSecrets = new Set<string>(["deepseek"]);
 export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
@@ -86,14 +87,7 @@ mockIPC((command, payload) => {
   switch (command) {
     case "get_system_low_power_mode": return false;
     case "set_power_runtime_state": return null;
-    case "get_desktop_widgets_status": return {
-      supported: true,
-      open: false,
-      visible: false,
-      suspended: false,
-      monitorKey: null,
-      platform: "windows",
-    };
+    case "get_desktop_widgets_status": return { supported: true, open: false, visible: false, suspended: false, monitorKey: null, platform: "windows" };
     case "list_desktop_widget_monitors": return [
       { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
       { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false },
@@ -101,14 +95,7 @@ mockIPC((command, payload) => {
     case "set_desktop_widgets_enabled": {
       const monitorKey = typeof args.monitorKey === "string" ? args.monitorKey : null;
       desktopWidgetsCalls.push({ enabled: Boolean(args.enabled), monitorKey });
-      return {
-        supported: true,
-        open: Boolean(args.enabled),
-        visible: Boolean(args.enabled),
-        suspended: false,
-        monitorKey: monitorKey ?? "0,0:1920x1080",
-        platform: "windows",
-      };
+      return { supported: true, open: Boolean(args.enabled), visible: Boolean(args.enabled), suspended: false, monitorKey: monitorKey ?? "0,0:1920x1080", platform: "windows" };
     }
     case "set_desktop_widget_rects": return null;
     case "set_desktop_widgets_interactive": return null;
@@ -159,6 +146,7 @@ mockIPC((command, payload) => {
       return { tools: [{ key: "@fuyu/weather/forecast", name: "fuyu_weather__forecast", plugin: "@fuyu/weather", pluginName: "天气", tool: "forecast", title: { "zh-CN": "天气预报", en: "Forecast" }, description: "Weather for a city.", readOnly: true, enabled: true }] };
     case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
+    case "collect_diagnostic_summary": return { markdown: "`FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0`\n\n## Environment\n- App: Fuyu v0.3.16-beta.10", fingerprint: "FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0", latestCrashAtMs: null, latestLogFile: null, logFiles: [] };
     case "get_webview_gpu_state": return { supported: true, configuredMode: "auto", activeMode: "auto", autoEnabled: false, autoReason: null, restartRequired: false, gpuUnstable: false };
     case "set_webview_gpu_mode": {
       const mode = args.mode === "warp" ? "warp" : "auto";
@@ -172,18 +160,7 @@ mockIPC((command, payload) => {
       return null;
     case "get_sync_status":
     case "set_sync_config":
-      return {
-        phase: "off",
-        folder: null,
-        deviceId: "demo-device-id",
-        lastSyncAt: null,
-        lastError: null,
-        confirm: null,
-        categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })),
-        optionalGroups: [],
-        devices: [],
-        skippedFiles: [],
-      };
+      return { phase: "off", folder: null, deviceId: "demo-device-id", lastSyncAt: null, lastError: null, confirm: null, categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })), optionalGroups: [], devices: [], skippedFiles: [] };
     case "sync_now":
     case "confirm_sync_deletions":
       return null;
@@ -251,7 +228,9 @@ mockIPC((command, payload) => {
     case "request_im_notification_access": return "allowed";
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": case "set_wechat_watch_filter": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
-    case "has_translation_secret": return args.provider === "deepseek";
+    case "has_translation_secret": return savedTranslationSecrets.has(String(args.provider ?? "deepseek"));
+    case "save_translation_secret": savedTranslationSecrets.add(String(args.provider ?? "deepseek")); return null;
+    case "delete_translation_secret": savedTranslationSecrets.delete(String(args.provider ?? "deepseek")); return null;
     case "translate_text":
       translateCalls.push(args);
       if (args.reasoningEffort || args.model === "broken") throw "HTTP 400: unknown parameter";
@@ -354,18 +333,7 @@ mockIPC((command, payload) => {
       return { mode: "system", scheme: "http", host: "", port: null, username: "", hasPassword: false, bypass: "", systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     case "save_network_proxy": {
       const input = (args.input ?? {}) as Record<string, unknown>;
-      return {
-        mode: String(input.mode ?? "system"),
-        scheme: String(input.scheme ?? "http"),
-        host: String(input.host ?? ""),
-        port: typeof input.port === "number" ? input.port : null,
-        username: String(input.username ?? ""),
-        hasPassword: Boolean(input.password),
-        bypass: String(input.bypass ?? ""),
-        systemProxy: "http://127.0.0.1:7890",
-        systemPac: null,
-        systemWpad: false,
-      };
+      return { mode: String(input.mode ?? "system"), scheme: String(input.scheme ?? "http"), host: String(input.host ?? ""), port: typeof input.port === "number" ? input.port : null, username: String(input.username ?? ""), hasPassword: Boolean(input.password), bypass: String(input.bypass ?? ""), systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     }
     case "test_network_proxy":
       return { ok: true, latencyMs: 42, target: "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.v3.json", via: "http://127.0.0.1:7890" };

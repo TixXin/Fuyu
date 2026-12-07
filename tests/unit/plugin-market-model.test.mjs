@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../src/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -158,4 +158,33 @@ test("install progress names the required plugin while it goes in first, then th
   assert.equal(installProgressText(at({ total: null }), text, (id) => id), "2 KB/null");
   assert.equal(installProgressText(at({ phase: "install" }), text, (id) => id), "install");
   assert.equal(installProgressText(at({ plugin: "@a/base", phase: "start" }), text, (id) => id), "start");
+});
+
+test("curated scope keeps runnable official, installed, cooled or bundled plugins and leaves blocked, warned, unreviewed, empty-desc or fresh third-party ones to All", () => {
+  const official = plugin("@fuyu/rss", { description: { "zh-CN": "订阅", en: "RSS" } });
+  const installedThird = plugin("@a/owned", { installedVersion: "1.0.0" });
+  const cooledThird = plugin("@a/linear", { description: { "zh-CN": "同步任务", en: "Sync issues" } });
+  const freshThird = plugin("@a/fresh", { description: { "zh-CN": "新插件", en: "New" }, install: candidate("1.0.0", { fresh: true }) });
+  const bundledFresh = plugin("@a/bundled", { description: { "zh-CN": "套装成员", en: "In bundle" }, install: candidate("1.0.0", { fresh: true }) });
+  const noDesc = plugin("@a/nodesc", { description: { "zh-CN": "", en: "   " } });
+  const warned = plugin("@a/warned", { description: { "zh-CN": "有警告", en: "Warned" }, install: candidate("1.0.0", { warned: true }) });
+  const unreviewed = plugin("@a/unreviewed", { description: { "zh-CN": "未审", en: "Unreviewed" }, install: candidate("1.0.0", { confirmation: caps({ unreviewed: true }) }) });
+  const blocked = plugin("@a/blocked", { description: { "zh-CN": "不可用", en: "Blocked" }, install: null, blocked: { reason: "platform" } });
+  const revoked = plugin("@a/revoked", { description: { "zh-CN": "撤销", en: "Revoked" }, revoked: true });
+  const bundled = bundledPluginNames([{ id: "focus", displayName: { "zh-CN": "专注", en: "Focus" }, description: { "zh-CN": "", en: "" }, onboarding: false, members: [{ name: "@a/bundled", state: "available" }] }]);
+
+  const list = [official, installedThird, cooledThird, freshThird, bundledFresh, noDesc, warned, unreviewed, blocked, revoked];
+  assert.equal(isCuratedPlugin(official, bundled), true);
+  assert.equal(isCuratedPlugin(installedThird, bundled), true);
+  assert.equal(isCuratedPlugin(cooledThird, bundled), true);
+  assert.equal(isCuratedPlugin(freshThird, bundled), false);
+  assert.equal(isCuratedPlugin(bundledFresh, bundled), true);
+  assert.equal(isCuratedPlugin(noDesc, bundled), false);
+  assert.equal(isCuratedPlugin(warned, bundled), false);
+  assert.equal(isCuratedPlugin(unreviewed, bundled), false);
+  assert.equal(isCuratedPlugin(blocked, bundled), false);
+  assert.equal(isCuratedPlugin(revoked, bundled), false);
+
+  assert.deepEqual(filterPluginsByScope(list, "curated", bundled).map((item) => item.name), ["@fuyu/rss", "@a/owned", "@a/linear", "@a/bundled"]);
+  assert.equal(filterPluginsByScope(list, "all", bundled).length, list.length);
 });

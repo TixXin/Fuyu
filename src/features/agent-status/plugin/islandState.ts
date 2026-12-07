@@ -1,6 +1,8 @@
 import { createRunnerStore } from "../../plugin-kernel/runnerStore";
 import type { AgentSettingValues } from "../agentSettings";
 import type { AgentSessionSummary } from "../api";
+import type { KeepAwakeSnapshot } from "../keep-awake/api";
+import type { KeepAwakeManualOption } from "../keep-awake/model";
 import type { QuotaAlert } from "../quotaAlerts";
 import type { AgentSession } from "../session";
 import type { useIslandAgentAlerts } from "../useIslandAgentAlerts";
@@ -36,7 +38,18 @@ export type AgentArrange = {
   onChange: (patch: Partial<AgentSettingValues>) => void;
 };
 
+export type AgentKeepAwake = {
+  snapshot: KeepAwakeSnapshot;
+  now: number;
+  autoEnabled: boolean;
+  keepDisplay: boolean;
+  onManualChange: (option: KeepAwakeManualOption) => void;
+  onToggleAuto: (next: boolean) => void;
+  onToggleDisplay: (next: boolean) => void;
+};
+
 export const agentArrange = createRunnerStore<AgentArrange | null>(null);
+export const agentKeepAwake = createRunnerStore<AgentKeepAwake | null>(null);
 export const agentPage = createRunnerStore<AgentPage | null>(null);
 export const quotaAlertState = createRunnerStore<QuotaAlert | null>(null);
 export const agentLine = createRunnerStore<AgentSession | null>(null);

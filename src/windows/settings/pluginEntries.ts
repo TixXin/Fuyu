@@ -1,4 +1,4 @@
-import type { InstalledMarketPlugin, InstalledPluginReach, MarketCatalogPlugin, MarketCatalogSnapshot, MarketLocalizedText, MarketRevocation } from "@fuyu/plugin-services";
+import type { InstalledMarketPlugin, InstalledPluginReach, InstalledPluginSignature, MarketCatalogPlugin, MarketCatalogSnapshot, MarketLocalizedText, MarketRevocation } from "@fuyu/plugin-services";
 import { isExternalPlugin } from "./pluginDisplay.ts";
 import { iconSources, packageIconUrl } from "./pluginIconSources.ts";
 import { newestMarketVersion, pluginPlaces, pluginSettingsKnown, type PluginPlace } from "./pluginReach.ts";
@@ -29,6 +29,7 @@ export interface InstalledEntry {
   settings: boolean | null;
   places: PluginPlace[];
   setup?: PluginSetupNeed | null;
+  signature?: InstalledPluginSignature | null;
 }
 
 export type InstalledFilter = "all" | "on" | "off" | "attention";
@@ -93,6 +94,7 @@ export function installedEntries(
         settings,
         places: pluginPlaces(reach, settings),
         setup: pluginSetupNeed(plugin, context.live, locale),
+        signature: installed?.signature ?? null,
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, locale));

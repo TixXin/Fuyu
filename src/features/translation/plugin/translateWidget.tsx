@@ -10,6 +10,7 @@ import { saveTranslationHandoff } from "../../../lib/translation-handoff/storage
 import { windowServices } from "../../plugin-kernel/services";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { copyTranslationResult } from "../api";
+import { resolvePurposeEngine } from "../../../lib/ai-services/storage";
 import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
 import { unwrapTranslatorError } from "../../../utils/aiErrors.mjs";
 import "./translateWidget.css";
@@ -34,8 +35,8 @@ export function TranslateWidget() {
     const id = ++request.current;
     setResult({ kind: "busy" });
     try {
-      const { provider } = settings;
-      const translated = await translator.translate({ text: source.slice(0, 5000), direction: settings.direction, engine: { engine: provider, model: settings.models[provider]?.trim() || null } });
+      const { provider, model } = resolvePurposeEngine(settings, "translate");
+      const translated = await translator.translate({ text: source.slice(0, 5000), direction: settings.direction, engine: { engine: provider, model } });
       if (id === request.current) setResult({ kind: "done", source, text: translated.text });
     } catch (failure) {
       if (id === request.current) setResult({ kind: "failed", text: errorText(unwrapTranslatorError(failure)) });

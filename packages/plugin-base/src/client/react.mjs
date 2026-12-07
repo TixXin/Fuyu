@@ -1,4 +1,42 @@
 import { Component, Suspense, createElement, useCallback, useSyncExternalStore } from "react";
+import { DEFAULT_LOCALE, normalizeLocale } from "../locale.mjs";
+
+function resolveLocaleSource(input) {
+  if (!input || typeof input !== "object") return null;
+  try {
+    if ("locale" in input && input.locale && typeof input.locale === "object") return input.locale;
+  } catch {
+    return null;
+  }
+  return input;
+}
+
+export function usePluginLocale(input, fallback = DEFAULT_LOCALE) {
+  const defaultLocale = normalizeLocale(fallback);
+  const read = useCallback(() => {
+    const source = resolveLocaleSource(input);
+    if (!source) return defaultLocale;
+    try {
+      if (typeof source.current === "string") return normalizeLocale(source.current);
+      if (typeof source.current === "function") return normalizeLocale(source.current());
+    } catch {
+      return defaultLocale;
+    }
+    return defaultLocale;
+  }, [input, defaultLocale]);
+  const subscribe = useCallback(
+    (notify) => {
+      const source = resolveLocaleSource(input);
+      if (!source || typeof source.onChange !== "function") return () => {};
+      const off = source.onChange(() => notify());
+      return () => {
+        if (typeof off === "function") void off();
+      };
+    },
+    [input],
+  );
+  return useSyncExternalStore(subscribe, read, read);
+}
 
 export function useSlotItems(registry, name, group) {
   const subscribe = useCallback((notify) => registry.subscribe((changed) => changed === name && notify()), [registry, name]);

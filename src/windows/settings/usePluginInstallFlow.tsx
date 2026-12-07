@@ -68,7 +68,16 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
       kind: "file",
       base64,
       title: localized(inspected.confirmation.displayName, locale, inspected.id),
-      modal: { id: inspected.id, version: inspected.version, kind: "file", confirmation: inspected.confirmation, fileName, sha256: inspected.sha256, manualAllowed: catalog?.manualAllowed ?? false },
+      modal: {
+        id: inspected.id,
+        version: inspected.version,
+        kind: "file",
+        confirmation: inspected.confirmation,
+        signature: inspected.signature,
+        fileName,
+        sha256: inspected.sha256,
+        manualAllowed: catalog?.manualAllowed ?? false,
+      },
     });
   };
 
@@ -83,6 +92,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
 
   const confirm = () => {
     if (!pending) return;
+    if (pending.kind === "file" && pending.modal.signature?.blocked) return;
     setBusy(true);
     setError(null);
     void run(pending)

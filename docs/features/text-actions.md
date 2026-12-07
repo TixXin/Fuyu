@@ -4,7 +4,7 @@
 
 ## 用法
 
-1. 设置 → AI 服务 →「用到 AI 的功能」里打开「划词动作条」（**默认关**）。解释、总结、改写用同一页「默认服务」里配置的服务和模型，也可以改用本机模型。
+1. 设置 → AI 服务 →「用到 AI 的功能」里打开「划词动作条」（**默认关**）。翻译、解释、总结、改写用同一页「默认服务」或「按用途指定」（翻译 / 问答与改写）里配置的服务和模型（由内置插件 `ai-services` 提供，关闭快捷翻译不影响划词动作条），也可以改用本机模型。
 2. 在别的应用里选中文字，按 `Alt+Shift+S`（Mac 上是 Option+Shift+S）。岛展开到「划词」页，上面是选中的文字，下面一排动作。快捷键在设置 → 快捷键里改。
 3. 点动作，或者按动作上标的数字键（前九个）：
    - **翻译**：用「设置 › AI 服务」里的服务，结果是纯文本。
@@ -58,6 +58,6 @@ ctx.inject(["clipboard.actions"], (inner) => {
 | 跑翻译、AI、插件动作 | `src/features/text-actions/useTextActionRun.ts` |
 | 插件动作的 `surfaces` | `src/features/clipboard/host/actions.mjs` |
 | 搜索带文字打开 | `search/v1` 的 `open({ query? })`（`src/features/search/host/`） |
-| 设置里的开关 | `src/features/translation/AiPluginRow.tsx` |
+| 设置里的开关 | `src/features/ai-services/AiPluginRow.tsx` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.3 那条。

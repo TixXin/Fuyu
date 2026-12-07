@@ -297,6 +297,15 @@ export type SettingsAgentText = {
     copy: string;
     copied: string;
   };
+  keepAwake: {
+    title: string;
+    footer: string;
+    autoToggle: string;
+    autoHint: string;
+    displayToggle: string;
+    displayHint: string;
+    manualTitle: string;
+  };
   replyMarker: {
     title: string;
     toggle: string;
@@ -678,6 +687,15 @@ export const zhCN: SettingsAgentText = {
     copy: "复制",
     copied: "已复制",
   },
+  keepAwake: {
+    title: "防休眠",
+    footer: "浮屿退出后系统会自动释放防休眠断言；也可以在岛上 Agent 页顶部随时开关或设置限时锁。",
+    autoToggle: "有 Agent 运行或等待时自动防休眠",
+    autoHint: "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。",
+    displayToggle: "同时保持屏幕常亮",
+    displayHint: "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。",
+    manualTitle: "手动限时防休眠",
+  },
   replyMarker: {
     title: "回复状态标记",
     toggle: "让 AI 代理在回复末尾标出在等什么（推荐打开）",
@@ -1058,6 +1076,15 @@ export const en: SettingsAgentText = {
     shells: { sh: "bash / zsh", powershell: "PowerShell", node: "Node.js" },
     copy: "Copy",
     copied: "Copied",
+  },
+  keepAwake: {
+    title: "Keep awake",
+    footer: "The system automatically releases the power assertion when Fuyu exits. You can also toggle or start a timed lock from the Agent header on the island.",
+    autoToggle: "Prevent sleep while an Agent is active",
+    autoHint: "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle.",
+    displayToggle: "Also keep display awake",
+    displayHint: "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too.",
+    manualTitle: "Manual timed lock",
   },
   replyMarker: {
     title: "Reply status marker",

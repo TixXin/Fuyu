@@ -572,12 +572,14 @@ pub(crate) fn hide_island(app: &AppHandle) {
             .run_on_main_thread(move || {
                 let _ = target.hide();
                 crate::webview_memory::hidden_island(&target);
+                passthrough::note_main_window_visible(false);
                 crate::tray::refresh_now(&handle);
             })
             .is_err()
         {
             let _ = window.hide();
             crate::webview_memory::hidden_island(&window);
+            passthrough::note_main_window_visible(false);
             crate::tray::refresh_now(app);
         }
     }

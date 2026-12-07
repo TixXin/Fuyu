@@ -202,9 +202,17 @@ pub(super) fn own_dir(app_dir: &Path) -> std::path::PathBuf {
 }
 
 fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    read_agent_status_inner(app, true)
+}
+
+pub(super) fn read_agent_status_for_watch(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    read_agent_status_inner(app, false)
+}
+
+fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStatusSnapshot, String> {
     let app_dir = crate::home_dir::agent_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    if may_change_hook_files() {
+    if ensure_dir && may_change_hook_files() {
         fs::create_dir_all(&app_dir)
             .map_err(|error| format!("Failed to create app data directory: {error}"))?;
     }

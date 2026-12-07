@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv, lowerPriority } from "./build-load.mjs";
 import { pruneMainTarget } from "./prune-build-cache.mjs";
+import { checkLandingReleaseNotes } from "./check-release-notes.mjs";
 import { readVersion, VERSION_FILES, writeVersion } from "./release/versions.mjs";
 
 const RUST_INPUTS = ["src-tauri/", "plugins/"];
@@ -150,6 +151,7 @@ function main(args = []) {
     return 1;
   }
   if (run("node scripts/tasks/tasks.mjs landing") !== 0) return 1;
+  for (const line of checkLandingReleaseNotes().lines) console.log(line);
   const files = changedFiles();
   const { frontend, rust } = checksFor(files, versionBumpOnly);
   const tree = cleanTree();

@@ -6,8 +6,8 @@
   --sysmon-memory: light-dark(#0a84c6, #5ac8fa);
   --sysmon-down: light-dark(#0a84c6, #64d2ff);
   --sysmon-up: light-dark(#c76a00, #ff9f0a);
-  --sysmon-warm: var(--fuyu-plugin-warning, #ffd166);
-  --sysmon-hot: var(--fuyu-plugin-danger, #ff7a7a);
+  --sysmon-warm: var(--fuyu-plugin-warning);
+  --sysmon-hot: var(--fuyu-plugin-danger);
   --sysmon-text: var(--fuyu-plugin-text, currentColor);
   --sysmon-muted: color-mix(in srgb, var(--sysmon-text) 54%, transparent);
   --sysmon-track: color-mix(in srgb, var(--sysmon-text) 10%, transparent);
