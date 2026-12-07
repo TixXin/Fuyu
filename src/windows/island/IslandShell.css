@@ -112,7 +112,7 @@
 .island__surface {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   border-radius: inherit;
   corner-shape: var(--island-corner-shape, round);
 }

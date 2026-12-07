@@ -8,7 +8,7 @@
   flex: 1;
   min-width: 0;
   height: calc(var(--collapsed-island-height, 38px) - 10px);
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 

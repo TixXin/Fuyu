@@ -63,7 +63,7 @@
   inset: 0;
   z-index: 1;
   display: block;
-  overflow: hidden;
+  overflow: clip;
   container-type: size;
   border-radius: inherit;
   corner-shape: var(--island-corner-shape, round);
