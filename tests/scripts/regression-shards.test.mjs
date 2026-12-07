@@ -31,7 +31,7 @@ test("a page with no recorded time counts as a median one, and the query string 
 test("--shard takes index/count within range, --jobs a whole number", () => {
   assert.deepEqual(parseShard("2/3"), { index: 2, count: 3 });
   for (const bad of ["0/3", "4/3", "1/0", "3", "a/b", undefined]) assert.equal(parseShard(bad), null);
-  assert.deepEqual(runnerOptions(["todo", "--shard", "1/2", "--jobs", "3", "--update-snapshots"]), { words: ["todo"], shard: { index: 1, count: 2 }, jobs: 3, update: true });
+  assert.deepEqual(runnerOptions(["todo", "--shard", "1/2", "--jobs", "3", "--update-snapshots"]), { words: ["todo"], shard: { index: 1, count: 2 }, jobs: 3, update: true, matrix: null });
   assert.match(runnerOptions(["--shard", "5/2"]).error, /--shard/);
   assert.match(runnerOptions(["--jobs", "0"]).error, /--jobs/);
 });

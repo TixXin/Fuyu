@@ -17,6 +17,7 @@
   height: 100%;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   padding-top: 2px;
@@ -25,7 +26,9 @@
 }
 
 .island-light .todo-island {
-  --todo-later: color-mix(in srgb, #a68bff 55%, rgb(var(--todo-ink)));
+  --todo-accent: color-mix(in srgb, #0a6db3 82%, rgb(var(--todo-ink)));
+  --todo-accent-rgb: 10, 109, 179;
+  --todo-later: color-mix(in srgb, #6a4bc4 78%, rgb(var(--todo-ink)));
 }
 
 .todo-island *,
@@ -49,13 +52,21 @@
 }
 
 .todo-island__header {
+  min-width: 0;
   min-height: 28px;
   display: flex;
   align-items: center;
   gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.todo-island__header::-webkit-scrollbar {
+  display: none;
 }
 
 .todo-island__tab {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;

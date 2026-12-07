@@ -217,7 +217,11 @@ async function runTodoOverlayChecks() {
   collapses = 0;
 
   const firstDelete = () => find<HTMLButtonElement>("[data-todo-id='t1'] .todo-island-row__action--delete")!;
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  const pressDelete = async () => {
+    await act(async () => { firstDelete().focus(); });
+    await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  };
+  await pressDelete();
   check(firstDelete().getAttribute("data-confirm-control") === "true" && deletedTodoIds.length === 0, "点击待办删除按钮进入原位确认态");
 
   await pressAt(panelBlank.x, panelBlank.y);
@@ -227,11 +231,11 @@ async function runTodoOverlayChecks() {
   check(collapses === 1, "退出待办确认态后再点面板空白正常收起岛");
   collapses = 0;
 
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressDelete();
   await pressAt(collapseSpot.x, collapseSpot.y);
   check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下点页头空白收起区只退出确认态不收起岛");
 
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressDelete();
   await act(async () => {
     firstDelete().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });

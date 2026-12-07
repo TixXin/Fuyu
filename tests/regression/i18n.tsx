@@ -149,7 +149,20 @@ const switchTo = async (locale: string) => {
 };
 
 if (!automated) mount();
-else {
+else if (translation) {
+  try {
+    await preloadI18n("zh-CN", null);
+    await act(async () => { mount(); });
+    check(document.querySelector(".translation-window") !== null, "Translation window mounts for matrix audit");
+    document.documentElement.dataset.testResult = "passed";
+  } catch (error) {
+    document.documentElement.dataset.testResult = "failed";
+    messages.push(`FAIL ${String(error)}`);
+    console.error(error);
+  } finally {
+    document.getElementById("results")!.textContent = messages.join("\n");
+  }
+} else {
   try {
     await preloadI18n("zh-CN", null);
     v2MigrationIslandPending = true;
