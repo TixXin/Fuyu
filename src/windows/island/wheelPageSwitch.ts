@@ -49,3 +49,38 @@ export function createWheelPageSwitchTracker() {
     },
   };
 }
+
+export type HeaderWheelEvent = {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+};
+
+export type WheelPageSwitchTracker = ReturnType<typeof createWheelPageSwitchTracker>;
+
+export function handleHeaderWheelSwitch<Page extends string>(
+  event: HeaderWheelEvent,
+  options: {
+    enabled: boolean;
+    pages: readonly Page[];
+    currentPage: Page;
+    tracker: WheelPageSwitchTracker;
+    now: number;
+    onPageChange: (page: Page) => void;
+  },
+): boolean {
+  const { enabled, pages, currentPage, tracker, now, onPageChange } = options;
+  if (!enabled || pages.length <= 1) return false;
+  event.stopPropagation();
+  const step = tracker.feed(normalizeWheelDelta(event.deltaY, event.deltaX, event.deltaMode), now);
+  if (step === 0) return false;
+  const currentIndex = pages.indexOf(currentPage);
+  if (currentIndex < 0) return false;
+  const nextIndex = stepPageIndex(currentIndex, step, pages.length);
+  if (nextIndex === currentIndex) return false;
+  event.preventDefault();
+  onPageChange(pages[nextIndex]);
+  return true;
+}
