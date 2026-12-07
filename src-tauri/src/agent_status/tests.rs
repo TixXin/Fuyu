@@ -1490,6 +1490,29 @@ fn focus_attempts_log_their_steps_without_titles() {
     assert!(line.ends_with(" ms\n"));
 }
 
+#[test]
+fn focus_log_truncates_multibyte_utf8_without_panicking() {
+    use super::focus_log::{Attempt, FILE_NAME};
+
+    let app_dir = std::env::temp_dir().join(format!("fuyu-focus-log-utf8-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&app_dir);
+    fs::create_dir_all(&app_dir).unwrap();
+    let log_path = app_dir.join(FILE_NAME);
+    let content = format!("aa\n{}", "中文\n".repeat(10_000));
+    assert!(content.len() > 64 * 1024);
+    assert!(!content.is_char_boundary(content.len() / 2));
+    fs::write(&log_path, &content).unwrap();
+
+    let mut attempt = Attempt::new("codex", Some("abcd1234-5678"));
+    attempt.note("window=中文标题");
+    attempt.finish(Some(&app_dir), "focused");
+
+    let after = fs::read_to_string(&log_path).unwrap();
+    assert!(after.len() < content.len());
+    assert!(after.contains("codex abcd1234 | window=中文标题 | focused in"));
+    let _ = fs::remove_dir_all(&app_dir);
+}
+
 
 #[cfg(windows)]
 #[test]
