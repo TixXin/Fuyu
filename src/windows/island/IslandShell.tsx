@@ -32,6 +32,7 @@ import { IslandTuckHint, type TuckHintSettings } from "./IslandTuckHint";
 import { sideBubbleTop } from "./sideColumn";
 import type { IslandSide } from "./useIslandSide";
 import { ISLAND_OUTLINE_STYLE } from "./islandOutline";
+import { IslandBackContext } from "../../lib/island-back/useIslandBack";
 import { useBlankCollapse } from "./useBlankCollapse";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import "./IslandOutline.css";
@@ -253,7 +254,7 @@ export function IslandShell({
   const { lines } = contributed;
   const collapsedLabel = (showCollapsedText ? labelLine(lines)?.label : null) ?? t.island.appName;
   const lead = leadLine(lines);
-  const { canPointerCollapse, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
+  const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
   const leadPage = (lead?.page ?? page) as IslandPage;
   const showTuckHint = isTucked && tuckStyle === "hidden" && !notch && !isExpanded && tuckHint !== undefined && tuckHint.tuckHintStyle !== "none";
 
@@ -351,7 +352,7 @@ export function IslandShell({
               agentStatusLabel={agentStatusLabel}
               onPageChange={onPageChange}
               onCollapse={onCollapse}
-              canPointerCollapse={canPointerCollapse}
+              onPointerBlankClick={onPointerBlankClick}
               onOpenSettings={onOpenSettings}
               onOpenTranslator={onOpenTranslator}
               onResetPosition={onResetPosition}
@@ -365,7 +366,7 @@ export function IslandShell({
               fuyuTabIcon={fuyuTabIcon}
             />
             <div ref={contentRef} className="island__content">
-              <IslandPreparingContext.Provider value={preparingContext}>{children}</IslandPreparingContext.Provider>
+              <IslandBackContext.Provider value={backStack}><IslandPreparingContext.Provider value={preparingContext}>{children}</IslandPreparingContext.Provider></IslandBackContext.Provider>
               {pageArrows}
             </div>
           </div>}

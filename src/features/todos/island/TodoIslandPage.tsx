@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useTranslation } from "../../../i18n";
+import { useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { readArchiveNote } from "../archiveNote.ts";
 import { formatNoteImage, removeNoteImageTag } from "../noteImages.ts";
 import { ScheduledTodoList } from "../ScheduledTodoList";
@@ -25,6 +26,7 @@ export function TodoIslandPage(props: TodoPageProps) {
   const reviewNote = isReview ? readArchiveNote(selectedArchive?.dailyNote) : null;
   const dailyNoteRef = useRef(props.dailyNote);
   dailyNoteRef.current = props.dailyNote;
+  useIslandBack(isReview, props.onShowArchive);
 
   const dailyUpload = useTodoImageUpload({
     ocr: false,
