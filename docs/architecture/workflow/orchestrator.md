@@ -9,7 +9,8 @@
 | `scripts/orchestrator/db.mjs` | 打开 WAL 模式 SQLite，初始化 `tasks`、`leases`、`runs`、`telemetry_events` 四张表，提供 `BEGIN IMMEDIATE` 事务与基础读写 |
 | `scripts/orchestrator/lease.mjs` | 原子租约抢占（`UNIQUE(task_id)` + 事务防双抢）、`scope` 路径前缀互斥检查、心跳续租、过期租约与崩溃 PID 回收、3 次连续失败熔断与 429 冷却不计失败 |
 | `scripts/orchestrator/runner.mjs` | 解析 `agy usage --json` 双池（`gemini` / `3p`）额度并做 20% 水位路由、封装 `agy -p --output-format stream-json --print-timeout <分钟>` 无头执行器、NDJSON 事件流心跳、分级静默超时与进程树回收 |
-| `scripts/orchestrator/scheduler.mjs` | 复用 `scripts/tasks/` 从 `docs/tasks/` 同步任务、自动推断平台与任务类型、过滤父任务 / `needs: user` / 外部已认领 / 未完依赖 / 真机任务、驱动单轮 `--dry-run` 或执行循环 |
+| `scripts/orchestrator/claims.mjs` | 只读扫描 `origin/main` 与未合入的 `origin/land/*` 分支上的 `status: 进行中` 任务，防止跨机重复派发尚在 PR 中认领的任务 |
+| `scripts/orchestrator/scheduler.mjs` | 复用 `scripts/tasks/` 从 `docs/tasks/` 同步任务、自动推断平台与任务类型（含外部账号/额外软件 `needs_user` 过滤）、跳过父任务 / `needs: user` / 本地与远程 PR 已认领 / 未完依赖 / 真机任务、驱动单轮 `--dry-run` 或执行循环 |
 | `scripts/orchestrator/cli.mjs` | 命令行入口：`sync`、`usage`、`status`、`reap`、`run [--dry-run] [--once] [--hours N]` |
 
 ## 状态机与安全约束
