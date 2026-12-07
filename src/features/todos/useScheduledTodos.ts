@@ -4,7 +4,7 @@ import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { retagScheduledTodo } from "./anchorMove.ts";
 import { DUE_REMINDER_SOURCE, dueReminderId, pickDueReminders } from "./dueReminders.ts";
-import { normalizeTodoNote, sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
+import { normalizeOptionalToken, normalizeTimeOfDay, normalizeTodoNote, sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
 import { createTodoId, loadScheduledTodos, saveScheduledTodos } from "./storage.ts";
 import { readTags, type TodoTags } from "./tags.ts";
 import { getLogicalTodoDate, type TodoDueReminderScope } from "./todoPrefs.ts";
@@ -59,9 +59,10 @@ export function useScheduledTodos(
       date: string,
       project?: string,
       tags?: TodoTags,
-      extra?: { note?: string; createdAt?: number },
+      extra?: { note?: string; createdAt?: number; seriesId?: string; timeOfDay?: string },
     ): ScheduledTodo => {
       const createdAt = typeof extra?.createdAt === "number" && Number.isFinite(extra.createdAt) ? extra.createdAt : Date.now();
+      const seriesId = normalizeOptionalToken(extra?.seriesId);
       const todo: ScheduledTodo = {
         id: createTodoId(),
         title,
@@ -70,6 +71,8 @@ export function useScheduledTodos(
         ...(project ? { project } : {}),
         ...(tags ? readTags(tags) : {}),
         ...normalizeTodoNote(extra?.note),
+        ...(seriesId ? { seriesId } : {}),
+        ...normalizeTimeOfDay(extra?.timeOfDay),
       };
       setScheduledTodos((current) => sortScheduledTodos([...current, todo]));
       return todo;

@@ -26,13 +26,13 @@ type TodoRolloverOptions = {
   currentTodoDate: string;
   dayStartHour?: number;
   archiveRetentionDays?: number;
+  recurrenceHolidayAware?: boolean;
   markdownOptions?: TodoMarkdownOptions;
   noteTemplate?: string;
   todos: TodoItem[];
   dailyNote: string;
   carryOverIncompleteTodos: boolean;
   saveDirectory: string;
-  planLeftBehindScheduled: () => ScheduledTodo[];
   saveTodosToDisk: (date: string, todoList: TodoItem[], nextDailyNote: string) => Promise<unknown>;
   upsertArchive: (date: string, todoList: TodoItem[], nextDailyNote: string, savedToDisk: boolean) => void;
   onStartDay: (nextDate: string, carriedTodos: TodoItem[]) => void;
@@ -43,13 +43,13 @@ export function useTodoRollover({
   currentTodoDate,
   dayStartHour = 0,
   archiveRetentionDays = 0,
+  recurrenceHolidayAware = true,
   markdownOptions,
   noteTemplate = "",
   todos,
   dailyNote,
   carryOverIncompleteTodos,
   saveDirectory,
-  planLeftBehindScheduled,
   saveTodosToDisk,
   upsertArchive,
   onStartDay,
@@ -65,14 +65,14 @@ export function useTodoRollover({
       try {
         if (canRolloverTodoFile()) {
           await flushTodoChanges();
-          const leftBehindScheduled = carryOverIncompleteTodos ? [] : planLeftBehindScheduled();
           const result = await rolloverTodoFile({
             expectedDate: currentTodoDate,
             targetDate: nextDate,
             carryOverIncomplete: carryOverIncompleteTodos,
             noteTemplate,
             archiveRetentionDays,
-            leftBehindScheduled,
+            holidayAware: recurrenceHolidayAware,
+            leftBehindScheduled: [],
           });
           if (!result) return;
           adoptTodoFileData(result.data, result.revision, ROLLOVER_FIELDS);
@@ -156,7 +156,7 @@ export function useTodoRollover({
       noteTemplate,
       onAtomicRollover,
       onStartDay,
-      planLeftBehindScheduled,
+      recurrenceHolidayAware,
       saveDirectory,
       saveTodosToDisk,
       todos,

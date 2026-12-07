@@ -59,6 +59,7 @@ export type TodosChange = Partial<TodosData> & {
 export type AppliedTodosChange = {
   revision: number;
   conflicts: (keyof TodosData)[];
+  updatedFields?: (keyof TodosData)[];
   data: TodosData | null;
 };
 
@@ -68,6 +69,7 @@ export type RolloverTodosRequest = {
   carryOverIncomplete: boolean;
   noteTemplate: string;
   archiveRetentionDays: number;
+  holidayAware?: boolean;
   leftBehindScheduled: ScheduledTodo[];
 };
 
@@ -108,6 +110,10 @@ export function applyTodosChange(change: TodosChange) {
 
 export function rolloverTodosDay(request: RolloverTodosRequest) {
   return invoke<RolloverTodosResult>("rollover_todos_day", { request });
+}
+
+export function setTodoHolidayMarks(marks: Record<string, "off" | "work">, holidayAware: boolean) {
+  return invoke<void>("set_todo_holiday_marks", { marks, holidayAware });
 }
 
 const PLUGIN_HOST_EVENT = "plugin-host-event";

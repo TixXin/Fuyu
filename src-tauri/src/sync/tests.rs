@@ -354,4 +354,54 @@ mod scheme_a_sync_tests {
         assert_eq!(arch_todos[0]["id"], "t1@2026-12-06");
         assert_eq!(arch_todos[0]["title"], "新版快照");
     }
+
+    #[test]
+    fn old_sync_peer_reads_rust_spawned_series_id_scheduled_occurrence_without_conflict() {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct LegacyScheduled {
+            id: String,
+            title: String,
+            date: String,
+            #[serde(flatten)]
+            extra: Map<String, Value>,
+        }
+
+        let (folder, mut newer, mut older) = pair("phase2-series-id-old-peer");
+        let s1 = newer.stamp();
+        let s2 = newer.stamp();
+        newer.todos.data["date"] = json!("2026-12-06");
+        newer.todos.data["todos"] = json!([{
+            "id": "rec-1",
+            "title": "09:00 晨会",
+            "completed": true,
+            "createdAt": 100,
+            "seriesId": "rec-1",
+            "timeOfDay": "09:00",
+            "recurrence": { "kind": "lunarYearly", "month": 8, "monthDay": 15, "remaining": 3 },
+            "updatedAt": s1.to_string(),
+            "deviceId": "deva"
+        }]);
+        newer.todos.data["scheduled"] = json!([{
+            "id": "rec-1-next",
+            "title": "09:00 晨会",
+            "date": "2027-09-15",
+            "createdAt": 200,
+            "seriesId": "rec-1",
+            "timeOfDay": "09:00",
+            "recurrence": { "kind": "lunarYearly", "month": 8, "monthDay": 15, "remaining": 2 },
+            "updatedAt": s2.to_string(),
+            "deviceId": "deva"
+        }]);
+
+        settle(&folder, &mut newer, &mut older);
+        let legacy_sched: Vec<LegacyScheduled> =
+            serde_json::from_value(older.todos.data["scheduled"].clone()).expect("legacy scheduled decode");
+        assert_eq!(legacy_sched.len(), 1);
+        assert_eq!(legacy_sched[0].id, "rec-1-next");
+        assert_eq!(legacy_sched[0].date, "2027-09-15");
+        assert_eq!(legacy_sched[0].title, "09:00 晨会");
+        assert_eq!(legacy_sched[0].extra.get("seriesId"), Some(&json!("rec-1")));
+        assert_eq!(legacy_sched[0].extra.get("timeOfDay"), Some(&json!("09:00")));
+    }
 }
