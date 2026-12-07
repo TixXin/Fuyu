@@ -233,20 +233,7 @@ mockIPC((command, payload) => {
         };
       });
     }
-    case "set_im_source_auto_clear": {
-      const source = String(args.source) as ImSourceId;
-      const msgConfig = mockBuiltinPlugins().find((plugin) => plugin.id === "messages")?.config ?? {};
-      const enabled = msgConfig[source] === true;
-      return {
-        source,
-        revision: ++revision,
-        enabled,
-        installed: INSTALLED_MOCK_IM_SOURCES.has(source),
-        status: enabled ? "listening" : "disabled",
-        items: [],
-        error: null,
-      };
-    }
+    case "set_im_source_auto_clear":
     case "retry_im_source": {
       const source = String(args.source) as ImSourceId;
       const msgConfig = mockBuiltinPlugins().find((plugin) => plugin.id === "messages")?.config ?? {};

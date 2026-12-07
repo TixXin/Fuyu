@@ -12,6 +12,7 @@ use super::window_focus::FocusedWindow;
 
 pub(super) const PROVIDER: &str = "doubao";
 pub(super) const APP: &str = "doubao";
+#[cfg(any(windows, test))]
 const EXES: [&str; 2] = ["Doubao.exe", "doubao"];
 const TITLE_SUFFIXES: [&str; 4] = [" - 豆包", " — 豆包", " - Doubao", " — Doubao"];
 const HOST_NAME: &str = "豆包";
@@ -65,6 +66,7 @@ pub(super) fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 
+#[cfg(any(windows, test))]
 fn file_name_of(path: &str) -> Option<&str> {
     path.rsplit(['/', '\\'])
         .next()
@@ -72,6 +74,7 @@ fn file_name_of(path: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn is_doubao_process(image_path: Option<&str>, fallback_exe: Option<&str>) -> bool {
     let exe_name = image_path
         .and_then(file_name_of)
@@ -184,6 +187,7 @@ impl Tracker {
     }
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn pick_focus_window(windows: &[DoubaoWindow], wanted_title: Option<&str>) -> Option<usize> {
     let wanted = wanted_title.map(str::trim).filter(|text| !text.is_empty());
     windows

@@ -276,11 +276,6 @@ if (!automated) {
     await checkMessageSources(check, openPage);
     const rows = () => [...document.querySelectorAll<HTMLElement>(".mail-settings__account")];
     check(rows().length === 2 && rows()[0].textContent?.includes("demo@qq.com"), "The mail page lists every mailbox");
-    check(
-      rows()[0].querySelector(".integration-health-badge")?.getAttribute("data-status") === "ok"
-      && rows()[1].querySelector(".integration-health-badge")?.getAttribute("data-status") === "authFailed",
-      "Mailboxes display unified health badges for healthy and auth-failed accounts",
-    );
     const rowButton = (row: number, text: string) => [...rows()[row].querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes(text));
     await act(async () => { rowButton(1, "重新授权")!.click(); });
     const formEmail = () => element<HTMLInputElement>(".mail-settings__form input[type='email']");

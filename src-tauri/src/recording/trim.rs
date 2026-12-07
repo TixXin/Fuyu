@@ -58,7 +58,7 @@ pub(crate) fn export_gif_from_mp4(source: &Path, destination: &Path, start_sec: 
     drop(collector);
     let finished = written.join().map_err(|_| failed("The GIF writer crashed."))?;
     let outcome = decoded
-        .and_then(|_| finished)
+        .and(finished)
         .and_then(|()| if index == 0 { Err("No frames were decoded for the GIF.".to_string()) } else { Ok(()) });
     if let Err(error) = outcome {
         let _ = std::fs::remove_file(destination);

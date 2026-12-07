@@ -1,22 +1,23 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::{
     core::BOOL,
     Win32::{
-        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
             Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         },
-        System::Threading::{AttachThreadInput, GetCurrentThreadId},
+        System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
         UI::{
-            Input::KeyboardAndMouse::IsWindowEnabled,
-            Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
+            Shell::{DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
             WindowsAndMessaging::{
-                AllowSetForegroundWindow, BringWindowToTop, EnumWindows, FlashWindowEx, IsGUIThread,
-                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GetClassNameW, GetCursorPos,
+                AllowSetForegroundWindow, BringWindowToTop, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, IsGUIThread,
+                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_ROOT, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
-                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SendMessageTimeoutW,
+                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
                 SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
-                SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_NULL,
+                SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
             },
         },
@@ -24,6 +25,7 @@ use windows::{
 };
 
 const MAX_CLASS_NAME_UNITS: usize = 256;
+const NO_ACTIVATE_SUBCLASS_ID: usize = 0x4655_5956;
 
 pub(crate) fn for_each_top_level_window(mut visit: impl FnMut(HWND)) -> windows::core::Result<()> {
     unsafe extern "system" fn visit_window(window: HWND, context: LPARAM) -> BOOL {
@@ -271,6 +273,84 @@ pub(crate) fn set_no_activate(window: HWND, enabled: bool) {
     }
 }
 
+unsafe extern "system" fn no_activate_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    match message {
+        WM_MOUSEACTIVATE => {
+            let allowed = data != 0 && unsafe { &*(data as *const AtomicBool) }.load(Ordering::SeqCst);
+            if !allowed {
+                return LRESULT(MA_NOACTIVATE as isize);
+            }
+        }
+        WM_NCDESTROY => {
+            let _ = unsafe { RemoveWindowSubclass(hwnd, Some(no_activate_proc), id) };
+            return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+        }
+        _ => {}
+    }
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+fn attach_no_activate_subclass(hwnd: HWND, allow_ptr: usize) {
+    if hwnd.is_invalid() {
+        return;
+    }
+    let mut existing = 0usize;
+    let installed = unsafe { GetWindowSubclass(hwnd, Some(no_activate_proc), NO_ACTIVATE_SUBCLASS_ID, Some(&mut existing)) }.as_bool();
+    if installed {
+        return;
+    }
+    let _ = unsafe { SetWindowSubclass(hwnd, Some(no_activate_proc), NO_ACTIVATE_SUBCLASS_ID, allow_ptr) };
+}
+
+pub(crate) fn install_no_activate_guard(window: HWND, allow_activate: &'static AtomicBool) {
+    if window.is_invalid() {
+        return;
+    }
+    let allow_ptr = allow_activate as *const AtomicBool as usize;
+    attach_no_activate_subclass(window, allow_ptr);
+    struct ChildContext {
+        own_pid: u32,
+        allow_ptr: usize,
+    }
+    unsafe extern "system" fn visit_child(child: HWND, lparam: LPARAM) -> BOOL {
+        let context = unsafe { &*(lparam.0 as *const ChildContext) };
+        let mut pid = 0u32;
+        unsafe {
+            let _ = GetWindowThreadProcessId(child, Some(&mut pid));
+        }
+        if pid == context.own_pid {
+            attach_no_activate_subclass(child, context.allow_ptr);
+        }
+        true.into()
+    }
+    let context = ChildContext { own_pid: unsafe { GetCurrentProcessId() }, allow_ptr };
+    unsafe {
+        let _ = EnumChildWindows(Some(window), Some(visit_child), LPARAM(&context as *const ChildContext as isize));
+    }
+}
+
+pub(crate) fn foreground_belongs_to(window: HWND) -> bool {
+    if window.is_invalid() {
+        return false;
+    }
+    let foreground = foreground_window();
+    if foreground.is_invalid() {
+        return false;
+    }
+    foreground == window || unsafe { GetAncestor(foreground, GA_ROOT) } == window
+}
+
+pub(crate) fn left_mouse_button_down() -> bool {
+    (unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } as u16 & 0x8000) != 0
+}
+
 pub(crate) fn share_monitor(a: HWND, b: HWND) -> bool {
     unsafe { MonitorFromWindow(a, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(b, MONITOR_DEFAULTTONEAREST) }
 }
@@ -346,5 +426,50 @@ mod tests {
         for_each_top_level_window(|window| visited.push(window)).unwrap();
         assert!(!visited.is_empty());
         assert!(visited.iter().all(|window| !window.is_invalid()));
+    }
+
+    #[test]
+    fn no_activate_guard_blocks_mouse_activation_and_preserves_visibility() {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SendMessageW, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
+        };
+
+        static ALLOW: AtomicBool = AtomicBool::new(false);
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0),
+                w!("STATIC"),
+                w!("fuyu-no-activate-test"),
+                WS_POPUP | WS_VISIBLE,
+                -32000,
+                -32000,
+                16,
+                16,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        install_no_activate_guard(hwnd, &ALLOW);
+        let blocked = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        assert_eq!(blocked.0, MA_NOACTIVATE as isize);
+        assert!(is_visible(hwnd));
+
+        ALLOW.store(true, Ordering::SeqCst);
+        set_no_activate(hwnd, false);
+        assert!(is_visible(hwnd));
+        assert!(!is_tool_or_no_activate(hwnd) || (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0) == 0);
+        let allowed = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        assert_ne!(allowed.0, MA_NOACTIVATE as isize);
+
+        ALLOW.store(false, Ordering::SeqCst);
+        set_no_activate(hwnd, true);
+        assert!(is_visible(hwnd));
+        assert_ne!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0, 0);
+        assert!(!foreground_belongs_to(HWND::default()));
+        let _ = unsafe { DestroyWindow(hwnd) };
     }
 }

@@ -384,13 +384,13 @@ pub(crate) fn apply_loaded(
                 updated_fields.push("dailyNote");
             }
         }
-    } else if change.daily_note.is_some() && change.notes.is_none() {
-        if calls::sync_daily_note_into_notes(&mut next_data.notes, &next_data.date, &next_data.daily_note, now_ms)
-            && !conflicts.contains(&"notes")
-            && !updated_fields.contains(&"notes")
-        {
-            updated_fields.push("notes");
-        }
+    } else if change.daily_note.is_some()
+        && change.notes.is_none()
+        && calls::sync_daily_note_into_notes(&mut next_data.notes, &next_data.date, &next_data.daily_note, now_ms)
+        && !conflicts.contains(&"notes")
+        && !updated_fields.contains(&"notes")
+    {
+        updated_fields.push("notes");
     }
     let data = stamped(&loaded.file.data, next_data);
     let mut saved = false;

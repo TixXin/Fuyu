@@ -40,7 +40,7 @@ function ChatRow({ source, state, health, statusText, exposeUi = false, installe
   const canRetry = Boolean(state.enabled && onRetry && !access && (state.status === "error" || Boolean(state.error) || (health && health.status !== "ok")));
   const action = access && !isMacOS && act
     ? <SettingsLinkButton disabled={busy} onClick={act}>{asks ? t.qq.grant : t.qq.settings}</SettingsLinkButton>
-    : canRetry
+    : canRetry && onRetry
       ? <SettingsLinkButton disabled={busy} onClick={onRetry}>{busy ? healthText.retrying : healthText.retry}</SettingsLinkButton>
       : undefined;
   const badge = installed && !state.enabled

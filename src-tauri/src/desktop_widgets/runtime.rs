@@ -487,15 +487,18 @@ fn start_worker(app: &AppHandle) {
                     };
                     let occluded = is_canvas_occluded(&window, own_pid, slot.work_rect);
                     let next_since = if occluded { slot.occluded_since_ms.or(Some(now_ms)) } else { None };
-                    let mut next_suspended = slot.suspended;
                     #[cfg(windows)]
-                    if occluded && !slot.suspended && suspend_due(next_since, now_ms, SUSPEND_AFTER_MS) {
+                    let next_suspended = if occluded && !slot.suspended && suspend_due(next_since, now_ms, SUSPEND_AFTER_MS) {
                         schedule_suspend_canvas(&handle, &slot.label);
-                        next_suspended = true;
+                        true
                     } else if !occluded && slot.suspended {
                         schedule_resume_canvas(&handle, &slot.label);
-                        next_suspended = false;
-                    }
+                        false
+                    } else {
+                        slot.suspended
+                    };
+                    #[cfg(not(windows))]
+                    let next_suspended = slot.suspended;
                     if occluded != slot.occluded || next_suspended != slot.suspended {
                         emit_visibility(&handle, &slot.label, occluded, next_suspended);
                     }

@@ -1678,7 +1678,8 @@ mod phase2_recurrence_tests {
         marks.insert("2026-10-05".into(), HolidayMark::Off);
         marks.insert("2026-10-10".into(), HolidayMark::Work);
 
-        let cases: &[(&str, serde_json::Value, Option<&HashMap<String, HolidayMark>>, &str)] = &[
+        type RecurrenceCase<'a> = (&'a str, serde_json::Value, Option<&'a HashMap<String, HolidayMark>>, &'a str);
+        let cases: &[RecurrenceCase<'_>] = &[
             ("2026-12-01", json!({ "kind": "daily" }), None, "2026-12-02"),
             ("2026-12-01", json!({ "kind": "daily", "interval": 3 }), None, "2026-12-04"),
             ("2026-12-02", json!({ "kind": "weekly", "weekdays": [1, 5] }), None, "2026-12-04"),
@@ -1762,7 +1763,7 @@ mod phase2_recurrence_tests {
         .expect("update");
         assert!(saved);
         assert_eq!(loaded.file.revision, 2);
-        assert_eq!(loaded.file.data.todos[0].completed, true);
+        assert!(loaded.file.data.todos[0].completed);
         assert_eq!(loaded.file.data.todos[0].series_id.as_deref(), Some("legacy-rec"));
         assert_eq!(loaded.file.data.scheduled.len(), 1);
         let next = &loaded.file.data.scheduled[0];
