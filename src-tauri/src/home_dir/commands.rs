@@ -17,6 +17,7 @@ pub struct DataHome {
     source: Source,
     portable_blocked: Option<String>,
     crash_log: Option<String>,
+    latest_crash_at_ms: Option<u64>,
 }
 
 fn app_data(app: &AppHandle) -> Result<PathBuf, UserError> {
@@ -31,12 +32,14 @@ fn current(app: &AppHandle) -> Result<PathBuf, UserError> {
 pub fn get_data_home(app: AppHandle) -> Result<DataHome, UserError> {
     let home = current(&app)?;
     let crash_log = super::panic_log::latest_crash_log(&home).map(|path| path.display().to_string());
+    let (_, latest_crash_at_ms) = super::diagnostics::latest_crash_meta(&home);
     Ok(DataHome {
         home: home.display().to_string(),
         default_home: super::default_home().unwrap_or_default().display().to_string(),
         source: super::source(),
         portable_blocked: super::portable_blocked().map(|path| path.display().to_string()),
         crash_log,
+        latest_crash_at_ms,
     })
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { FileText, Power, RotateCw } from "lucide-react";
-import { useTranslation } from "../../i18n";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, FileText, Power, RotateCw } from "lucide-react";
+import { useLocale, useTranslation } from "../../i18n";
 import "./WindowCrashFallback.css";
 
 export type WindowCrashVariant = "island" | "window";
@@ -11,6 +11,8 @@ export type WindowCrashActions = {
   restart: () => void;
   openLog: () => void;
   close: () => void;
+  copySummary?: () => Promise<boolean> | boolean;
+  reportIssue?: (locale: "zh-CN" | "en", message: string) => void;
 };
 
 type WindowCrashFallbackProps = {
@@ -23,16 +25,33 @@ type WindowCrashFallbackProps = {
 };
 
 export function WindowCrashFallback({ variant, retried, dev, message, retryAfterMs, actions }: WindowCrashFallbackProps) {
+  const { locale } = useLocale();
   const t = useTranslation();
   const text = t.common.crash;
   const [busy, setBusy] = useState<"reload" | "restart" | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
   const { autoReload } = actions;
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+  }, []);
 
   useEffect(() => {
     if (variant !== "island" || retryAfterMs === undefined) return;
     const timer = window.setTimeout(autoReload, retryAfterMs);
     return () => window.clearTimeout(timer);
   }, [variant, retryAfterMs, autoReload]);
+
+  const handleCopy = () => {
+    if (!actions.copySummary) return;
+    void Promise.resolve(actions.copySummary()).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+    });
+  };
 
   const restarts = retried && !dev;
   const run = () => {
@@ -68,6 +87,22 @@ export function WindowCrashFallback({ variant, retried, dev, message, retryAfter
         <p className="window-crash__title">{text.window}</p>
         <p className="window-crash__detail">{dev ? text.devHint : retried ? text.detailRetried : text.detail}</p>
         {message && <code className="window-crash__error">{message}</code>}
+        {(actions.copySummary || actions.reportIssue) && (
+          <div className="window-crash__diag">
+            {actions.copySummary && (
+              <button type="button" className="window-crash__button window-crash__button--diag" data-action="copy-summary" onClick={handleCopy}>
+                {copied ? <Check size={12} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={12} strokeWidth={2.2} aria-hidden="true" />}
+                {copied ? text.copied : text.copySummary}
+              </button>
+            )}
+            {actions.reportIssue && (
+              <button type="button" className="window-crash__button window-crash__button--diag" data-action="report-issue" onClick={() => actions.reportIssue?.(locale, message)}>
+                <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
+                {text.reportIssue}
+              </button>
+            )}
+          </div>
+        )}
         <div className="window-crash__actions">
           <button type="button" className="window-crash__button window-crash__button--link" onClick={actions.openLog}>
             <FileText size={12} strokeWidth={2.2} aria-hidden="true" />

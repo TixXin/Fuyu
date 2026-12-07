@@ -35,6 +35,7 @@ import { settingsRunners } from "../../features/plugin-kernel/settingsSlots";
 import { focusSection } from "../../lib/settings/sectionFocus";
 import { PluginMarketHeaderActions } from "./PluginMarketHeaderActions";
 import { PluginPageActions } from "./PluginPageActions";
+import { RecentCrashBanner } from "./RecentCrashBanner";
 import { requestMarketView, requestPluginDetail } from "./pluginPageHandoff";
 import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
@@ -178,6 +179,7 @@ export function SettingsWindow() {
       : null;
   const content = (
     <>
+      <RecentCrashBanner />
       {offFeature && (
         <FeatureOffPage
           feature={offFeature}
