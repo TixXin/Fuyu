@@ -2,9 +2,9 @@ import { aiV1, translatorV1, type EngineChoice, type TranslationEngine } from "@
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
-import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../providers";
-import { canSeeImages, loadSettings, reasoningEffortFor } from "../storage";
-import { fromRust } from "../host/index.mjs";
+import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../../../lib/ai-services/providers";
+import { canSeeImages, loadSettings, reasoningEffortFor } from "../../../lib/ai-services/storage";
+import { fromRust } from "../../../utils/aiErrors.mjs";
 import { OWNER } from "./owner.ts";
 
 function chosenEngine(engine: EngineChoice | undefined): { id: TranslationEngine; model: string | null } {

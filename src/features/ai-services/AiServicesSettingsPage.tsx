@@ -9,10 +9,12 @@ import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { AiPluginRow } from "./AiPluginRow";
 import { AiServiceGroup } from "./AiServiceGroup";
 import { OWNER } from "./plugin/owner.ts";
-import { useTranslationSettings } from "./useTranslationSettings";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useAiServiceSync } from "./useAiServiceSync";
 
 function DefaultService() {
   const [translation, setTranslation] = useTranslationSettings();
+  useAiServiceSync(translation.customBaseUrl);
   return <AiServiceGroup settings={translation} setSettings={setTranslation} />;
 }
 
@@ -20,7 +22,10 @@ export function AiServicesSettingsPage({ settings }: { settings: IslandSettings 
   const t = useTranslation();
   const text = t.settings.translation;
   const plugins = useBuiltinPlugins();
-  const on = isBuiltinEnabled(plugins, OWNER, settings.translationEnabled);
+  const aiOn = isBuiltinEnabled(plugins, OWNER, true);
+  const translationOn = isBuiltinEnabled(plugins, "translation", settings.translationEnabled);
+  const on = aiOn && translationOn;
+  const blockedBy = !aiOn ? OWNER : "translation";
   return (
     <>
       <section className="settings-group">
@@ -33,7 +38,7 @@ export function AiServicesSettingsPage({ settings }: { settings: IslandSettings 
             title={text.aiOffTitle}
             description={text.aiOffHint}
             checked={false}
-            onChange={(next) => void switchBuiltinPlugin(OWNER, next).catch(() => undefined)}
+            onChange={(next) => void switchBuiltinPlugin(blockedBy, next).catch(() => undefined)}
           />
         </SettingsGroup>
       )}

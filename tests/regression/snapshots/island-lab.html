@@ -1,0 +1,292 @@
+<body>
+  <header class="top">
+    <h1>
+      岛屿实验台
+    </h1>
+    <p class="status" data-state="ok" id="status" role="status">
+      已连上正在运行的开发版岛。
+    </p>
+    <button id="refresh" type="button">
+      重新检查
+    </button>
+  </header>
+  <main class="layout">
+    <div class="groups" id="groups">
+      <section class="group">
+        <h2>
+          刘海
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            不模拟刘海（用屏幕真实的）
+          </button>
+          <button type="button">
+            Air 13 寸（208×37.5）
+          </button>
+          <button type="button">
+            Pro 14 寸（185×32）
+          </button>
+          <button type="button">
+            Pro 16 寸（185×38）
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          吸附边
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            顶边
+          </button>
+          <button type="button">
+            底边
+          </button>
+          <button type="button">
+            左侧竖向岛
+          </button>
+          <button type="button">
+            右侧竖向岛
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          岛
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            展开：待办
+          </button>
+          <button type="button">
+            展开：Agent
+          </button>
+          <button type="button">
+            展开：音乐
+          </button>
+          <button type="button">
+            展开：日历
+          </button>
+          <button type="button">
+            展开：消息
+          </button>
+          <button type="button">
+            展开：剪贴板
+          </button>
+          <button type="button">
+            展开：文件中转
+          </button>
+          <button type="button">
+            展开：截图
+          </button>
+          <button type="button">
+            收起
+          </button>
+          <button type="button">
+            贴边收起
+          </button>
+          <button type="button">
+            从贴边弹出
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          音乐与歌词
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            播放中文歌（带歌词）
+          </button>
+          <button type="button">
+            播放英文歌（逐字 + 翻译）
+          </button>
+          <button type="button">
+            暂停播放
+          </button>
+          <button type="button">
+            播放无歌词曲目
+          </button>
+          <button type="button">
+            清除假音乐（回到真实播放）
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          摄像头 / 麦克风
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            摄像头使用中（FaceTime）
+          </button>
+          <button type="button">
+            麦克风使用中（Discord）
+          </button>
+          <button type="button">
+            摄像头 + 麦克风（Zoom）
+          </button>
+          <button type="button">
+            清除占用（回到真实检测）
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          消息
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            QQ 消息
+          </button>
+          <button type="button">
+            QQ Markdown 表格
+          </button>
+          <button type="button">
+            QQ 带符号的日常消息
+          </button>
+          <button type="button">
+            微信消息
+          </button>
+          <button type="button">
+            插件通知（一行）
+          </button>
+          <button type="button">
+            插件通知（卡片）
+          </button>
+          <button type="button">
+            换歌提示
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          系统
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            音量 45%
+          </button>
+          <button type="button">
+            静音
+          </button>
+          <button type="button">
+            亮度 70%
+          </button>
+          <button type="button">
+            耳机连上
+          </button>
+          <button type="button">
+            耳机断开
+          </button>
+          <button type="button">
+            耳机电量低
+          </button>
+          <button type="button">
+            接上电源
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          Agent
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            运行中
+          </button>
+          <button type="button">
+            等你确认
+          </button>
+          <button type="button">
+            完成
+          </button>
+          <button type="button">
+            失败
+          </button>
+          <button type="button">
+            清除
+          </button>
+          <button type="button">
+            Claude 审批（Bash）
+          </button>
+          <button type="button">
+            Codex 审批
+          </button>
+          <button type="button">
+            Claude 提问
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          内置插件
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            逐个关掉内置插件并核对
+          </button>
+        </div>
+      </section>
+      <section class="group">
+        <h2>
+          场景
+        </h2>
+        <div class="group__buttons">
+          <button type="button">
+            刘海 + 消息 + Agent 一起来
+          </button>
+          <button type="button">
+            刘海 + 音乐歌词 + 摄像头
+          </button>
+          <button type="button">
+            侧边 + 消息气泡 + 音量
+          </button>
+          <button type="button">
+            复原
+          </button>
+        </div>
+      </section>
+    </div>
+    <aside class="side">
+      <h2>
+        记录
+      </h2>
+      <ul class="log" id="log">
+        <li class="log__line log__line--error">
+          10:00:00 播放中文歌（带歌词）：找不到 island-lab.json：先跑 pnpm tauri dev。
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 复原
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 清除占用（回到真实检测）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 摄像头 + 麦克风（Zoom）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 麦克风使用中（Discord）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 摄像头使用中（FaceTime）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 清除假音乐（回到真实播放）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 播放无歌词曲目
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 暂停播放
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 播放英文歌（逐字 + 翻译）
+        </li>
+        <li class="log__line log__line--ok">
+          10:00:00 播放中文歌（带歌词）
+        </li>
+      </ul>
+    </aside>
+  </main>
+</body>

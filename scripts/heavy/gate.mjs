@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lex, shellCommands } from "../gate/shell.mjs";
+import { emitHookResult, normalizeHookInput } from "../gate/protocol.mjs";
 import { remoteConfig } from "./remote.mjs";
 
 const SHELL_TOOLS = ["Bash", "PowerShell"];
@@ -303,10 +304,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } catch {
     process.exit(0);
   }
-  if (!SHELL_TOOLS.includes(input.tool_name)) process.exit(0);
-  const message = heavyGate(input.tool_input?.command, process.env, () => remoteConfig(process.env, undefined, { tests: true }), { powershell: input.tool_name === "PowerShell" });
-  if (message) {
-    process.stderr.write(`${message}\n`);
-    process.exit(2);
-  }
+  const normalized = normalizeHookInput(input);
+  const message = SHELL_TOOLS.includes(normalized.tool_name)
+    ? heavyGate(normalized.command, process.env, () => remoteConfig(process.env, undefined, { tests: true }), { powershell: normalized.powershell })
+    : null;
+  emitHookResult(input, message);
 }

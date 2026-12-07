@@ -97,3 +97,107 @@ export function questionRequest(now) {
     },
   };
 }
+
+function coverArt(top, bottom, mark) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${top}"/><stop offset="100%" stop-color="${bottom}"/></linearGradient></defs><rect width="160" height="160" rx="24" fill="url(#g)"/><text x="80" y="96" text-anchor="middle" font-size="48" font-family="sans-serif" fill="#ffffff">${mark}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const CHINESE_LRC = [
+  "[00:01.00]让我再看你一遍",
+  "[00:08.00]从南到北",
+  "[00:14.00]像是被五环路蒙住的双眼",
+  "[00:22.00]请你再讲一遍",
+  "[00:29.00]关于那天",
+  "[00:36.00]抱着盒子的姑娘和擦汗的男人",
+  "[00:46.00]我知道 那些夏天就像青春一样回不来",
+].join("\n");
+
+const BILINGUAL_LRC = [
+  "[00:01.00]<00:01.00>Yesterday <00:03.00>all <00:03.60>my <00:04.20>troubles <00:05.20>seemed <00:06.00>so <00:06.60>far <00:07.20>away<00:08.80>",
+  "[00:09.50]<00:09.50>Now <00:10.40>it <00:11.00>looks <00:11.80>as <00:12.40>though <00:13.20>they're <00:14.00>here <00:14.80>to <00:15.40>stay<00:17.20>",
+  "[00:18.00]<00:18.00>Oh <00:19.00>I <00:19.60>believe <00:21.00>in <00:21.80>yesterday<00:24.00>",
+].join("\n");
+
+const BILINGUAL_TRANSLATION = [
+  "[00:01.00]昨日，一切烦恼似乎都如此遥远",
+  "[00:09.50]如今看来它们却要留在这里",
+  "[00:18.00]哦，我相信昨日的美好",
+].join("\n");
+
+export function mediaTrack(preset = "chinese") {
+  if (preset === "bilingual") {
+    return {
+      title: "Yesterday",
+      artist: "The Beatles",
+      album: "Help!",
+      thumbnail: coverArt("#2d5a88", "#1b2838", "Y"),
+      trackId: "lab-bilingual",
+      playing: true,
+      positionMs: 1_500,
+      durationMs: 125_000,
+      volume: 0.72,
+      audioPeak: 0.52,
+      sourceApp: "island-lab",
+      sourceLabel: "实验台音乐",
+      lrc: BILINGUAL_LRC,
+      translation: BILINGUAL_TRANSLATION,
+    };
+  }
+  if (preset === "paused") {
+    return {
+      title: "安和桥",
+      artist: "宋冬野",
+      album: "安和桥北",
+      thumbnail: coverArt("#8f4b2a", "#2c1e18", "安"),
+      trackId: "lab-chinese",
+      playing: false,
+      positionMs: 24_000,
+      durationMs: 248_000,
+      volume: 0.75,
+      audioPeak: 0,
+      sourceApp: "island-lab",
+      sourceLabel: "实验台音乐",
+      lrc: CHINESE_LRC,
+      translation: null,
+    };
+  }
+  if (preset === "plain") {
+    return {
+      title: "纯音乐示例",
+      artist: "实验台",
+      album: "无歌词专辑",
+      thumbnail: coverArt("#2f7a68", "#182d2a", "♪"),
+      trackId: "lab-plain",
+      playing: true,
+      positionMs: 16_000,
+      durationMs: 180_000,
+      volume: 0.68,
+      audioPeak: 0.42,
+      sourceApp: "island-lab",
+      sourceLabel: "实验台音乐",
+      lrc: null,
+      translation: null,
+    };
+  }
+  return {
+    title: "安和桥",
+    artist: "宋冬野",
+    album: "安和桥北",
+    thumbnail: coverArt("#8f4b2a", "#2c1e18", "安"),
+    trackId: "lab-chinese",
+    playing: true,
+    positionMs: 12_000,
+    durationMs: 248_000,
+    volume: 0.75,
+    audioPeak: 0.48,
+    sourceApp: "island-lab",
+    sourceLabel: "实验台音乐",
+    lrc: CHINESE_LRC,
+    translation: null,
+  };
+}
+
+export function deviceUse(camera = [], microphone = []) {
+  return { camera, microphone };
+}

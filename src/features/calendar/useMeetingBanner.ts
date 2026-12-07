@@ -4,13 +4,13 @@ import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import type { CalendarEvent } from "./api";
 import type { CalendarPrefs } from "./calendarPrefs";
-import { dueMeetingBanner, formatMeetingBanner, type MeetingBannerPayload } from "./upcoming";
+import { dueMeetingBanner, formatMeetingBanner, meetingBannerUntil, type MeetingBannerPayload } from "./upcoming";
 
 const reminders = windowServices.get(remindersV1);
 
 type ActiveBanner = {
   payload: MeetingBannerPayload;
-  endMs: number;
+  untilMs: number;
 };
 
 export type MeetingBannerState = {
@@ -35,15 +35,16 @@ export function useMeetingBanner(
       setActive(null);
       return;
     }
-    if (active && now >= active.endMs) {
+    if (active && now >= active.untilMs) {
       setActive(null);
     }
     const due = dueMeetingBanner(events, now, prefs, remindedRef.current);
     if (!due) return;
     remindedRef.current.add(due.id);
     const payload = formatMeetingBanner(due, showTitle, text);
+    const untilMs = meetingBannerUntil(due.event, now);
     if (payload.meetingLink) {
-      setActive({ payload, endMs: due.event.endMs });
+      setActive({ payload, untilMs });
       return;
     }
     void reminders
@@ -56,7 +57,7 @@ export function useMeetingBanner(
         snoozable: true,
       })
       .catch(() => {
-        setActive({ payload, endMs: due.event.endMs });
+        setActive({ payload, untilMs });
       });
   }, [active, enabled, events, now, prefs, showTitle, text]);
 
