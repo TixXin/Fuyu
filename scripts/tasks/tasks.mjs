@@ -11,7 +11,7 @@ import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { thisMachine } from "../machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
-import { createFileExclusive, reserveNextId, usedIds } from "./taskIds.mjs";
+import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
 import { hostReminders, landingProblems } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
@@ -144,6 +144,7 @@ async function add(root, options) {
   const existing = id.length > 1 ? findTask(root, id) : null;
   const reusingPlaceholder = Boolean(existing && isLocalPlaceholder(existing));
   if (existing && !reusingPlaceholder) throw new Error(`${id} 已经存在`);
+  if (id.length > 1 && options.issue) await verifyIssueTitleId(id, options.issue);
   const used = await usedIds(root, {
     skipIssue: Number(options.issue) || undefined,
     skipLocalId: reusingPlaceholder ? id : undefined,
@@ -151,9 +152,22 @@ async function add(root, options) {
   const baseFields = { title: options.title, status, scope: [], depends, parent: options.parent, needs: options.needs, issue: options.issue };
   const body = options.body ? `## 说明\n\n${options.body}` : "";
   if (id.length === 1) {
-    id = reserveNextId(root, id, used, {
+    const reserved = reserveNextId(root, id, used, {
       content: (picked) => formatTask({ fields: { id: picked, ...baseFields }, body }),
-    }).id;
+    });
+    id = reserved.id;
+    if (options.issue) {
+      try {
+        await verifyIssueTitleId(id, options.issue);
+      } catch (error) {
+        try {
+          unlinkSync(path.join(root, reserved.file));
+        } catch (cleanupError) {
+          if (cleanupError?.code !== "ENOENT") throw cleanupError;
+        }
+        throw error;
+      }
+    }
   } else {
     if (used.has(id)) {
       if (reusingPlaceholder && existing && tryGit(["-C", root, "ls-files", "--error-unmatch", taskPath(id, false)]) === null) {

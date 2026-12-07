@@ -9,10 +9,16 @@ import { TASKS_DIR, findTask, readEntries, taskPath } from "./taskRepo.mjs";
 const exec = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
 export const OPEN_ISSUE_LIMIT = 1000;
-export const CLOSED_ISSUE_LIMIT = 200;
+export const CLOSED_ISSUE_LIMIT = 1000;
+export const RECENT_CLOSED_DAYS = 30;
 export const OPEN_PR_LIMIT = 200;
+const DAY_MS = 86_400_000;
 const MAX_RESERVE_ATTEMPTS = 200;
 const TITLE_ID = /\[([A-Z][0-9]+[a-z]?(?:\.[0-9]+)*)\]/g;
+
+export function recentClosedSince(now = new Date(), days = RECENT_CLOSED_DAYS) {
+  return new Date(now.getTime() - days * DAY_MS).toISOString().slice(0, 10);
+}
 
 export async function runGit(root, args) {
   const { stdout } = await exec("git", ["-C", root, ...args], {
@@ -54,7 +60,7 @@ async function scanRef(root, ref, { git, warn, note }) {
   }
 }
 
-export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.warn, skipIssue, skipLocalId } = {}) {
+export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.warn, skipIssue, skipLocalId, now = new Date() } = {}) {
   const used = new Map();
   const note = (ids, where) => {
     for (const id of ids) if (!used.has(id)) used.set(id, where);
@@ -82,8 +88,11 @@ export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.
   }
   const openLandHeads = new Set();
   try {
-    const list = (state, limit) => gh(["issue", "list", "--state", state, "--limit", String(limit), "--json", "number,title"]);
-    const [open, closed] = await Promise.all([list("open", OPEN_ISSUE_LIMIT), list("closed", CLOSED_ISSUE_LIMIT)]);
+    const since = recentClosedSince(now);
+    const [open, closed] = await Promise.all([
+      gh(["issue", "list", "--state", "open", "--limit", String(OPEN_ISSUE_LIMIT), "--json", "number,title"]),
+      gh(["issue", "list", "--state", "closed", "--search", `closed:>=${since}`, "--limit", String(CLOSED_ISSUE_LIMIT), "--json", "number,title"]),
+    ]);
     for (const { id, where } of idsInTitles([...open, ...closed], skipIssue)) note([id], where);
     try {
       const openPrs = await gh(["pr", "list", "--state", "open", "--limit", String(OPEN_PR_LIMIT), "--json", "number,title,headRefName"]);
@@ -109,6 +118,27 @@ export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.
     }
   }
   return used;
+}
+
+export async function verifyIssueTitleId(id, issueNumber, { gh = ghJson, warn = console.warn } = {}) {
+  const number = Number(issueNumber);
+  if (!Number.isInteger(number) || number <= 0) return;
+  let issue;
+  try {
+    issue = await gh(["issue", "view", String(number), "--json", "number,title"]);
+  } catch (error) {
+    warn(`[tasks] 读不到 issue #${number} 标题（${reason(error)}），跳过编号一致性校验`);
+    return;
+  }
+  const found = idsInTitles([{ number: issue?.number ?? number, title: issue?.title ?? "" }]);
+  if (found.length === 0) {
+    warn(`[tasks] issue #${number} 标题里没有 [${id}]；若是自己新建的任务，请在标题前加上 [${id}] 以防跨机撞号`);
+    return;
+  }
+  if (!found.some((entry) => entry.id === id)) {
+    const listed = found.map((entry) => `[${entry.id}]`).join("、");
+    throw new Error(`issue #${number} 的标题编号是 ${listed}，和要建的 ${id} 不一致；请核对 --issue 或修改 issue 标题`);
+  }
 }
 
 function largest(ids, pattern) {

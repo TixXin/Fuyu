@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isPlaceholderTask, parseTask } from "../../scripts/tasks/taskFile.mjs";
-import { idsInPaths, idsInTitles, nextId, reserveNextId, runGit, usedIds } from "../../scripts/tasks/taskIds.mjs";
+import { idsInPaths, idsInTitles, nextId, recentClosedSince, reserveNextId, runGit, usedIds, verifyIssueTitleId } from "../../scripts/tasks/taskIds.mjs";
 import { checkTasks } from "../../scripts/tasks/taskRepo.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -88,12 +88,13 @@ test("ids in issue titles count as used, so a task not pushed yet still blocks i
       calls.push(args.join(" "));
       return args.includes("open") ? [{ number: 690, title: "[B12] other machine" }] : [{ number: 600, title: "[B9] closed" }];
     };
-    const used = await usedIds(here, { gh, warn: () => {} });
+    const used = await usedIds(here, { gh, warn: () => {}, now: new Date("2026-12-07T00:00:00Z") });
     assert.equal(used.get("B12"), "#690");
     assert.equal(used.get("B9"), "#600");
     assert.equal(nextId("B", used), "B13");
-    assert.ok(calls.some((call) => call.includes("--state closed --limit 200")));
-    const skipping = await usedIds(here, { gh, warn: () => {}, skipIssue: 690 });
+    assert.equal(recentClosedSince(new Date("2026-12-07T00:00:00Z")), "2026-11-07");
+    assert.ok(calls.some((call) => call.includes("--state closed --search closed:>=2026-11-07 --limit 1000")));
+    const skipping = await usedIds(here, { gh, warn: () => {}, skipIssue: 690, now: new Date("2026-12-07T00:00:00Z") });
     assert.equal(skipping.has("B12"), false);
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -219,4 +220,34 @@ test("concurrent tasks id CLI calls reserve distinct IDs and tasks add upgrades 
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("verifyIssueTitleId enforces matching [id] in issue titles, warns on untagged external issues, and tolerates gh errors", async () => {
+  const warnings = [];
+  const viewOf = (title) => async (args) => {
+    assert.deepEqual(args, ["issue", "view", "1689", "--json", "number,title"]);
+    return { number: 1689, title };
+  };
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[F81] 跨机防撞"), warn: (line) => warnings.push(line) });
+  assert.deepEqual(warnings, []);
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[F81] [群反馈] 标题里多个标"), warn: (line) => warnings.push(line) });
+  assert.deepEqual(warnings, []);
+
+  await assert.rejects(
+    () => verifyIssueTitleId("F81", 1689, { gh: viewOf("[F80] 另一个任务"), warn: (line) => warnings.push(line) }),
+    /issue #1689 的标题编号是 \[F80\]，和要建的 F81 不一致/,
+  );
+
+  await verifyIssueTitleId("F81", 1689, { gh: viewOf("[群反馈] 外部反馈无编号"), warn: (line) => warnings.push(line) });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /issue #1689 标题里没有 \[F81\]/);
+
+  const ghDown = async () => {
+    throw Object.assign(new Error("no gh"), { code: "ENOENT" });
+  };
+  await verifyIssueTitleId("F81", 1689, { gh: ghDown, warn: (line) => warnings.push(line) });
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1], /读不到 issue #1689 标题（找不到命令），跳过编号一致性校验/);
 });
