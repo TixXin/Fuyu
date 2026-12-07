@@ -9,10 +9,12 @@ export function usePinPicture() {
   useEffect(() => {
     let cancelled = false;
     let stop: (() => void) | null = null;
-    void listenPinAssigned((event) => setInfo(event.payload)).then((unlisten) => {
-      if (cancelled) unlisten();
-      else stop = unlisten;
-    });
+    void listenPinAssigned((event) => setInfo(event.payload))
+      .then((unlisten) => {
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for pin assignment", getErrorMessage(error)));
     getPinInfo()
       .then((current) => { if (!cancelled && current) setInfo(current); })
       .catch((error: unknown) => console.error("Failed to read the pin", getErrorMessage(error)));

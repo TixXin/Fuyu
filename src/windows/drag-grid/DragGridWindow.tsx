@@ -16,10 +16,12 @@ export function DragGridWindow() {
   useEffect(() => {
     let cancelled = false;
     let stop: (() => void) | null = null;
-    void listenDragGridState(setState).then((unlisten) => {
-      if (cancelled) unlisten();
-      else stop = unlisten;
-    });
+    void listenDragGridState(setState)
+      .then((unlisten) => {
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for drag grid state", error));
     void getDragGridState()
       .then((next) => {
         if (!cancelled) setState(next);

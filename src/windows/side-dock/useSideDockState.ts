@@ -286,22 +286,28 @@ export function useSideDockState({ edge, sideDocks, saveSideDocks, stripCount, i
     void listenSideDockOpenPage(edge, (pageId) => {
       setActivePage(pageId);
       revealTo("drawer");
-    }).then((dispose) => {
-      if (cancelled) dispose();
-      else disposeOpen = dispose;
-    });
-    void listenSideDockHover(edge, handleHoverChange).then((dispose) => {
-      if (cancelled) dispose();
-      else disposeHover = dispose;
-    });
+    })
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposeOpen = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock page opens", error));
+    void listenSideDockHover(edge, handleHoverChange)
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposeHover = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock hover", error));
     void listenSideDockPreview(edge, (open) => {
       setPreviewHold(open);
       if (open) revealTo("drawer");
       else if (!stateRef.current.sideConfig.pinned) collapseToHandle();
-    }).then((dispose) => {
-      if (cancelled) dispose();
-      else disposePreview = dispose;
-    });
+    })
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposePreview = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock preview", error));
     return () => {
       cancelled = true;
       disposeOpen?.();

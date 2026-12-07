@@ -48,7 +48,7 @@ export function useOverlayKeys({ annotations, select, chosen, color, copy, finis
       } else if (ctrl && letter === "c") {
         event.preventDefault();
         copy();
-      } else if (event.key === "Escape") void cancelScreenshot();
+      } else if (event.key === "Escape") void cancelScreenshot().catch((error: unknown) => console.error("Failed to cancel screenshot", error));
       else if (event.key === "Enter") copy();
       else if (letter === "g" && !ctrl && quickMode === "record") setGif((value) => !value);
       else if (letter === "f" && !ctrl && quickMode === "record" && session && ready) setSelection({ x: 0, y: 0, width: session.width, height: session.height });
@@ -61,7 +61,10 @@ export function useOverlayKeys({ annotations, select, chosen, color, copy, finis
         }
       }
       else if (letter === "c" && !ctrl && color) {
-        void navigator.clipboard.writeText(color).then(() => setNotice(t.colorCopied(color)));
+        void navigator.clipboard
+          .writeText(color)
+          .then(() => setNotice(t.colorCopied(color)))
+          .catch((error: unknown) => console.error("Failed to copy sampled color", error));
       }
     };
     window.addEventListener("keydown", onKey);

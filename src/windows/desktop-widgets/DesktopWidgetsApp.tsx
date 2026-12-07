@@ -104,10 +104,12 @@ export function DesktopWidgetsApp() {
     setPanelAwake(true);
     void listenDesktopWidgetsVisibility(({ visible }) => {
       setPanelAwake(visible);
-    }).then((unlisten) => {
-      if (active) stop = unlisten;
-      else unlisten();
-    });
+    })
+      .then((unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten();
+      })
+      .catch((error: unknown) => console.error("Failed to listen for desktop widgets visibility", error));
     return () => {
       active = false;
       stop?.();

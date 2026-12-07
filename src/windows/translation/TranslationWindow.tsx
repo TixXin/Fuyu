@@ -102,13 +102,18 @@ export function TranslationWindow() {
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let didCancel = false;
-    void listenTranslationWindowOpened(handleOpened).then((nextUnlisten) => {
-      if (didCancel) nextUnlisten();
-      else unlisten = nextUnlisten;
-    });
-    void getCurrentWindow().isVisible().then((visible) => {
-      if (!didCancel && visible) handleOpened();
-    });
+    void listenTranslationWindowOpened(handleOpened)
+      .then((nextUnlisten) => {
+        if (didCancel) nextUnlisten();
+        else unlisten = nextUnlisten;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for translation window open", error));
+    void getCurrentWindow()
+      .isVisible()
+      .then((visible) => {
+        if (!didCancel && visible) handleOpened();
+      })
+      .catch((error: unknown) => console.error("Failed to check translation window visibility", error));
     return () => { didCancel = true; unlisten?.(); };
   }, [handleOpened]);
 
