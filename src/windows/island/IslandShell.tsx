@@ -101,6 +101,7 @@ export type IslandShellProps = {
   pageArrows?: ReactNode;
   pageSwitch?: PageSwitchMotion;
   collapsedSlots?: CollapsedSlots;
+  onPointerHoverChange?: (hovered: boolean) => void;
   children: ReactNode;
 };
 
@@ -200,6 +201,7 @@ export function IslandShell({
   pageArrows,
   pageSwitch = FADE_PAGE_SWITCH,
   collapsedSlots,
+  onPointerHoverChange,
   children,
 }: IslandShellProps) {
   const t = useTranslation();
@@ -277,12 +279,16 @@ export function IslandShell({
             onOpenPage(homePage);
           }
         }}
-        onPointerEnter={prewarm.wake}
+        onPointerEnter={() => {
+          prewarm.wake();
+          onPointerHoverChange?.(true);
+        }}
         onPointerDown={prewarm.wake}
         onPointerMove={handleGlassPointerMove}
         onPointerLeave={(event) => {
           resetGlassPointer(event);
           prewarm.leave();
+          onPointerHoverChange?.(false);
         }}
         onMouseEnter={() => {
           if (isTucked) {

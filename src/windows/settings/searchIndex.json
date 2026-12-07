@@ -1875,6 +1875,30 @@
       "since": "0.3.16-beta.8"
     },
     {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式",
+        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
+        "options": [
+          "正常",
+          "智能",
+          "省电"
+        ]
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode",
+        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
+        "options": [
+          "Normal",
+          "Smart",
+          "Power saver"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "behaviorTuck",
       "zh-CN": {
         "group": "隐藏后的样子",
@@ -2523,7 +2547,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "0.3.14-beta.3",
       "zh-CN": {
         "group": "到点和到期",
         "title": "截止日提醒",
@@ -2533,7 +2556,8 @@
         "group": "Timed and due",
         "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      }
+      },
+      "since": "0.3.14-beta.3"
     },
     {
       "page": "todosReminders",
@@ -2572,7 +2596,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒",
@@ -2582,11 +2605,11 @@
         "group": "Stage alert levels",
         "title": "Approaching alert",
         "description": "How to alert when a task enters its approaching window."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒",
@@ -2596,11 +2619,11 @@
         "group": "Stage alert levels",
         "title": "Due alert",
         "description": "How to alert when a task reaches its scheduled time or due date."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒",
@@ -2610,7 +2633,8 @@
         "group": "Stage alert levels",
         "title": "Overdue alert",
         "description": "How to alert once a task passes its overdue threshold."
-      }
+      },
+      "since": "next"
     },
     {
       "page": "todosReminders",

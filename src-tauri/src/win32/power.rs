@@ -1,12 +1,35 @@
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    OnceLock,
+};
+
 use windows::{
+    core::GUID,
     Devices::Power::Battery as WinRtBattery,
     System::Power::BatteryStatus,
-    Win32::System::Power::{GetPwrCapabilities, GetSystemPowerStatus, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS},
+    Win32::{
+        Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM},
+        System::Power::{
+            GetPwrCapabilities, GetSystemPowerStatus, RegisterPowerSettingNotification,
+            UnregisterPowerSettingNotification, GUID_POWER_SAVING_STATUS,
+            POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
+        },
+        UI::WindowsAndMessaging::{
+            PBT_APMPOWERSTATUSCHANGE, PBT_POWERSETTINGCHANGE, REGISTER_NOTIFICATION_FLAGS,
+            WM_POWERBROADCAST,
+        },
+    },
 };
+
+use super::message_window::{self, WindowMessages};
 
 const CHARGING_FLAG: u8 = 8;
 const NO_SYSTEM_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
+const DEVICE_NOTIFY_WINDOW_HANDLE: REGISTER_NOTIFICATION_FLAGS = REGISTER_NOTIFICATION_FLAGS(0);
+
+static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
+static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PowerSource {
@@ -105,4 +128,102 @@ pub(crate) fn power_source() -> Option<PowerSource> {
         design_mwh: d.design_mwh,
         rate_mw: d.rate_mw,
     })
+}
+
+pub(crate) fn is_low_power_mode() -> bool {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    if unsafe { GetSystemPowerStatus(&mut status) }.is_err() {
+        return false;
+    }
+    status.SystemStatusFlag != 0
+}
+
+fn low_power_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
+    if guid != &GUID_POWER_SAVING_STATUS {
+        return None;
+    }
+    data.first().map(|&flag| flag != 0)
+}
+
+fn notify_low_power(next: bool) {
+    if LAST_LOW_POWER.swap(next, Ordering::SeqCst) != next {
+        if let Some(callback) = ON_LOW_POWER_CHANGE.get() {
+            callback(next);
+        }
+    }
+}
+
+struct PowerSaverWindow;
+
+impl WindowMessages for PowerSaverWindow {
+    fn handle(_window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        if message != WM_POWERBROADCAST {
+            return None;
+        }
+        let event = wparam.0 as u32;
+        if event == PBT_POWERSETTINGCHANGE && lparam.0 != 0 {
+            let setting = unsafe { &*(lparam.0 as *const POWERBROADCAST_SETTING) };
+            let len = usize::try_from(setting.DataLength).unwrap_or(0);
+            let data = if len > 0 {
+                unsafe { std::slice::from_raw_parts(setting.Data.as_ptr(), len) }
+            } else {
+                &[]
+            };
+            if let Some(next) = low_power_from_setting_data(&setting.PowerSetting, data) {
+                notify_low_power(next);
+            }
+        } else if event == PBT_APMPOWERSTATUSCHANGE {
+            notify_low_power(is_low_power_mode());
+        }
+        None
+    }
+}
+
+pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
+    ON_LOW_POWER_CHANGE.set(on_change).map_err(|_| "Low power mode is already watched.".to_string())?;
+    LAST_LOW_POWER.store(is_low_power_mode(), Ordering::SeqCst);
+    std::thread::Builder::new()
+        .name("power-saver-watch".into())
+        .spawn(|| {
+            const CLASS_NAME: &str = "FuyuPowerSaverWatch";
+            let Ok(instance) = message_window::module_instance() else {
+                return;
+            };
+            if message_window::register_class::<PowerSaverWindow>(instance, CLASS_NAME).is_err() {
+                return;
+            }
+            let Ok(window) = message_window::create_tool_popup_window(instance, CLASS_NAME, "") else {
+                return;
+            };
+            let registration = unsafe {
+                RegisterPowerSettingNotification(
+                    HANDLE(window.0),
+                    &GUID_POWER_SAVING_STATUS,
+                    DEVICE_NOTIFY_WINDOW_HANDLE,
+                )
+            }
+            .ok();
+            message_window::run_message_loop();
+            if let Some(handle) = registration {
+                let _ = unsafe { UnregisterPowerSettingNotification(handle) };
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::core::GUID;
+    use windows::Win32::System::Power::GUID_POWER_SAVING_STATUS;
+
+    use super::low_power_from_setting_data;
+
+    #[test]
+    fn parses_power_saving_status_guid_payload() {
+        assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[1, 0, 0, 0]), Some(true));
+        assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[0, 0, 0, 0]), Some(false));
+        assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[]), None);
+        assert_eq!(low_power_from_setting_data(&GUID::zeroed(), &[1]), None);
+    }
 }

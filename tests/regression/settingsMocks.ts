@@ -79,6 +79,8 @@ mockIPC((command, payload) => {
     command = "list_plugins";
   }
   switch (command) {
+    case "get_system_low_power_mode": return false;
+    case "set_power_runtime_state": return null;
     case "get_builtin_plugins": return mockBuiltinPlugins();
     case "get_app_notices_state": return {
       status: "listening",

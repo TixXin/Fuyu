@@ -273,6 +273,7 @@
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",
         "gameModeApps": "local",
+        "powerMode": "local",
         "hoverTakesKeyboard": "local",
         "idleDim": "sync",
         "idleDimOpacity": "sync",
