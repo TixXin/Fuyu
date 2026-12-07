@@ -262,6 +262,10 @@ try {
   market.installHold = null;
   release();
   await waitFor(() => !document.querySelector("[data-install-modal='@fuyu/github-notify']"), "the update dialog to close");
+  const updatedToast = await waitFor(() => update.stage.querySelector<HTMLElement>("[data-installed-toast='@fuyu/github-notify']"), "the update confirmation toast");
+  check(updatedToast.textContent!.includes("2.1.0"), "After updating, a confirmation toast reports the installed version");
+  await click(updatedToast.querySelector("[data-action='toast-dismiss']"));
+  await waitFor(() => !update.stage.querySelector("[data-installed-toast='@fuyu/github-notify']"), "the update confirmation toast to dismiss");
 
   const trust = await view("trust", zh ? "更新确认（换了签名密钥）" : "Update (signing key changed)");
   await click(trust.stage.querySelector("[data-market-update='@lin-dev/pomo-stats'] [data-action='market-update']"));
@@ -376,6 +380,7 @@ try {
   check(opened.includes("sidebar:pluginMarket") && await modal("[data-stage='settings-search'] [data-market-detail-modal='@someone/notes']"), "Clicking it goes to the market page and opens that plugin's detail, even when the market page is already showing");
   await side.unmount();
 
+  check(!document.querySelector("[data-installed-toast]"), "No timed install toast remains on the page before snapshot");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {
