@@ -4,7 +4,7 @@ import type { OcrWord } from "../../features/screenshot/redact";
 import { coversFor, splitTranslation, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
 import { hasTranslationSecret, translateText } from "../../features/translation/api";
 import { isLoopbackCustomBaseUrl } from "../../features/translation/providers";
-import { loadSettings } from "../../features/translation/storage";
+import { loadSettings, reasoningEffortParam } from "../../features/translation/storage";
 
 export type InPlaceState = "idle" | "busy" | "shown" | "original";
 
@@ -26,6 +26,7 @@ async function translateBlocks(blocks: readonly TranslationBlock[]) {
     provider: settings.provider,
     baseUrl: settings.provider === "custom" ? settings.customBaseUrl.trim() || null : null,
     model: settings.models[settings.provider]?.trim() || null,
+    reasoningEffort: reasoningEffortParam(settings.reasoningEffort),
   };
   const texts = blocks.map((block) => block.text);
   const together = splitTranslation(texts.length, await translateText(texts.join("\n"), settings.direction, service));

@@ -30,6 +30,15 @@ export type TranslatorText = {
   localPick: string;
   modelImages: string;
   modelImagesHint: string;
+  reasoningEffort: string;
+  reasoningEffortHint: string;
+  reasoningEfforts: {
+    default: string;
+    none: string;
+    low: string;
+    medium: string;
+    high: string;
+  };
   aiTitle: string;
   quickAsk: string;
   quickAskHint: (shortcut: string) => string;
@@ -122,6 +131,15 @@ export const zhCN: TranslatorText = {
   localPick: "选择模型",
   modelImages: "这个模型能看图",
   modelImagesHint: "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾",
+  reasoningEffort: "思考深度",
+  reasoningEffortHint: "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应",
+  reasoningEfforts: {
+    default: "默认（不发送）",
+    none: "关闭",
+    low: "低",
+    medium: "中",
+    high: "高",
+  },
   aiTitle: "快问与划词",
   quickAsk: "岛上快问",
   quickAskHint: (shortcut) => `按 ${shortcut} 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改`,
@@ -214,6 +232,15 @@ export const en: TranslatorText = {
   localPick: "Pick a model",
   modelImages: "This model can see pictures",
   modelImagesHint: "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model",
+  reasoningEffort: "Reasoning effort",
+  reasoningEffortHint: "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster",
+  reasoningEfforts: {
+    default: "Default (not sent)",
+    none: "Off",
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+  },
   aiTitle: "Quick ask and selection",
   quickAsk: "Quick ask on the island",
   quickAskHint: (shortcut) => `Press ${shortcut} to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page`,
