@@ -76,7 +76,37 @@ test("resolveTaskInterval applies mode and island state while keeping critical t
   assert.equal(resolveTaskInterval(background, { userMode: "normal", systemLowPower: false, active: true, hidden: true }), null);
 
   const critical = { id: "alarm", normalMs: 1_000, critical: true };
+  assert.equal(resolveTaskInterval(critical, { userMode: "smart", systemLowPower: false, active: false, hidden: true }), 1_000);
   assert.equal(resolveTaskInterval(critical, { userMode: "saver", systemLowPower: true, active: false, hidden: false }), 1_000);
+  assert.equal(resolveTaskInterval(critical, { userMode: "saver", systemLowPower: true, active: false, hidden: true }), 1_000);
+});
+
+test("scheduler keeps critical tasks running even when document is hidden in smart or saver mode", () => {
+  const fake = createFakeClock(20_000);
+  const scheduler = createRefreshScheduler(fake.clock);
+  let alarmRuns = 0;
+
+  scheduler.setUserPowerMode("smart");
+  scheduler.setIslandActivity(false);
+  scheduler.setDocumentHidden(true);
+  const stop = scheduler.register(
+    { id: "alarm", normalMs: 1_000, critical: true },
+    () => {
+      alarmRuns += 1;
+    },
+  );
+
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
+  fake.advance(3_000);
+  assert.equal(alarmRuns, 3);
+
+  scheduler.setSystemLowPower(true);
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
+  fake.advance(2_000);
+  assert.equal(alarmRuns, 5);
+
+  stop();
+  assert.deepEqual(fake.activeIntervals(), []);
 });
 
 test("scheduler slows down while collapsed, refreshes immediately on wake when stale, and restores saved mode after low power", () => {
