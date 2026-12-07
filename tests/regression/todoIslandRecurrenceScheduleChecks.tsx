@@ -10,7 +10,7 @@ import {
 import type { ScheduledTodo, TodoItem } from "../../src/features/todos/types";
 import { useTodos } from "../../src/features/todos/useTodos";
 import { getLocalDateString } from "../../src/utils/date";
-import { click, settle } from "./todoIslandImageChecks";
+import { click, scrollQuiet, settle } from "./todoIslandImageChecks";
 
 const STORAGE_KEYS = [
   TODO_DATE_STORAGE_KEY, TODOS_STORAGE_KEY, SCHEDULED_TODOS_STORAGE_KEY,
@@ -102,27 +102,6 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
     );
   }
 
-  let scrolledTo = window.scrollY;
-  const onScroll = () => {
-    scrolledTo = window.scrollY;
-  };
-  document.addEventListener("scroll", onScroll, true);
-
-  const waitFrames = () =>
-    act(async () => {
-      await new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => resolve());
-        });
-      });
-    });
-
-  const flushScroll = async () => {
-    void document.documentElement.offsetHeight;
-    await waitFrames();
-    await settle(() => scrolledTo === window.scrollY);
-  };
-
   const host = document.createElement("div");
   host.style.cssText = "position: fixed; top: 16px; left: 16px; z-index: 930;";
   document.body.append(host);
@@ -131,7 +110,7 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
   const hoverCard = () => document.querySelector<HTMLElement>(".island-hover-card");
   const hoverLines = () => [...document.querySelectorAll<HTMLElement>(".island-hover-card .island-hover-card__line")].map((el) => el.textContent);
   const openTagMenu = async (row: HTMLElement, expectedLabel?: string) => {
-    await flushScroll();
+    await scrollQuiet();
     await click(row.querySelector<HTMLElement>(".todo-tag-button"));
     await settle(
       () =>
@@ -146,13 +125,10 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
   };
 
   try {
-    window.scrollTo(0, 0);
-    await flushScroll();
     await act(async () => {
       setLocale("zh-CN");
       root.render(<StrictMode><I18nProvider key="zh-CN"><LiveHarness /></I18nProvider></StrictMode>);
     });
-    await flushScroll();
 
     const row = (id: string) => host.querySelector<HTMLElement>(`[data-todo-id='${id}']`)!;
 
@@ -305,7 +281,6 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
     await leave(schedTagBtn);
     await settle(() => !hoverCard());
   } finally {
-    document.removeEventListener("scroll", onScroll, true);
     try {
       await act(async () => {
         setLocale(previousLocale);
