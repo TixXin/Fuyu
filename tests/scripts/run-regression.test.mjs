@@ -154,5 +154,5 @@ test("regression Vite server disables HMR so TSX modules never require a Fast Re
     assert.equal(response.ok, true);
     const code = await response.text();
     assert.doesNotMatch(code, /can't detect preamble|\$RefreshReg\$/);
-  });
+  }, { optimizeDeps: { noDiscovery: true } });
 });

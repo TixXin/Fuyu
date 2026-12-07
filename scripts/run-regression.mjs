@@ -231,22 +231,24 @@ function stopOnSignal(signal) {
   process.exit(128 + (constants.signals[signal] ?? 0));
 }
 
-export function regressionViteConfig(root, port) {
+export function regressionViteConfig(root, port, extra = {}) {
   return {
     root,
     logLevel: "silent",
-    server: { port, strictPort: true, host: "127.0.0.1", hmr: false, watch: null },
+    ...extra,
+    plugins: [{ name: "fuyu-regression-no-watch", configResolved(config) { config.server.watch = null; } }, ...(extra.plugins ?? [])],
+    server: { port, strictPort: true, host: "127.0.0.1", hmr: false, watch: null, ...(extra.server ?? {}) },
   };
 }
 
-export async function withRegressionVite(root, firstPage, use) {
+export async function withRegressionVite(root, firstPage, use, extra) {
   removeStaleProfiles(tmpdir());
   const vitePort = Number(process.env.REGRESSION_PORT ?? await freePort());
   const base = `http://127.0.0.1:${vitePort}/tests/regression/`;
   let vite;
   try {
     const { createServer: createViteServer } = await import("vite");
-    vite = await createViteServer(regressionViteConfig(root, vitePort));
+    vite = await createViteServer(regressionViteConfig(root, vitePort, extra));
     await vite.listen();
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     return await use(base);
