@@ -85,11 +85,11 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 
 pub(crate) fn start(app: &AppHandle, mode: Mode) {
     if session().is_some() {
-        super::timing::finished("start-ignored session-open", super::timing::now());
+        super::timing::since_last("start-ignored session-open");
         return;
     }
     if STARTING.swap(true, Ordering::SeqCst) {
-        super::timing::finished("start-ignored starting", super::timing::now());
+        super::timing::since_last("start-ignored starting");
         return;
     }
     let app = app.clone();
@@ -494,6 +494,21 @@ fn focus_overlay(window: &WebviewWindow) {
     });
 }
 
+#[cfg(target_os = "macos")]
+fn log_key_at_end(app: &AppHandle, labels: Vec<String>) {
+    if super::timing::now().is_none() {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let key = labels.iter().find(|label| crate::macos::island_panel::is_panel_key(&handle, label));
+        super::timing::opened(&format!("key-at-end {}", key.map_or("none", String::as_str)));
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn log_key_at_end(_app: &AppHandle, _labels: Vec<String>) {}
+
 #[cfg(not(target_os = "macos"))]
 fn focus_overlay(window: &WebviewWindow) {
     let _ = window.set_focus();
@@ -563,8 +578,12 @@ pub(crate) fn end_if(app: &AppHandle, id: u64) {
 }
 
 pub(crate) fn end(app: &AppHandle) {
-    let ended = session().take().is_some();
+    let closed = session().take();
+    let ended = closed.is_some();
     CAPTURED.notify_all();
+    if let Some(closed) = closed {
+        log_key_at_end(app, closed.frames.into_iter().map(|frame| frame.label).collect());
+    }
     let overlays = app.webview_windows().into_iter().filter(|(name, _)| name.starts_with(WINDOW_PREFIX)).map(|(_, window)| window).collect();
     super::capture::finish_overlays(app, overlays);
     if ended {
