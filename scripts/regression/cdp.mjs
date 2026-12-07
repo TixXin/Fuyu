@@ -1,5 +1,6 @@
 import { KEY_BINDING, pressKeys } from "./keys.mjs";
 
+const ANSWER_MS = 150_000;
 export const PIPE_STDIO = ["ignore", "ignore", "pipe", "pipe", "pipe"];
 
 export function splitFrames(buffer) {
@@ -40,7 +41,12 @@ function openPipe(browser, browserLog) {
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     if (closed) { reject(new Error(closed)); return; }
     const next = ++id;
-    pending.set(next, { resolve, reject });
+    const timer = setTimeout(() => {
+      pending.delete(next);
+      reject(new Error(`The browser did not answer ${method} within ${ANSWER_MS / 1000}s.`));
+    }, ANSWER_MS);
+    const settle = (finish) => (value) => { clearTimeout(timer); finish(value); };
+    pending.set(next, { resolve: settle(resolve), reject: settle(reject) });
     toBrowser.write(`${JSON.stringify({ id: next, method, params, sessionId })}\0`);
   });
   return { send, listeners, fail, close: () => toBrowser.end() };

@@ -76,13 +76,7 @@ export function readRecurrence(value: unknown): TodoRecurrence | undefined {
   };
 }
 
-export function hasRecurrenceAnchor(recurrence: TodoRecurrence | undefined): boolean {
-  const normalized = readRecurrence(recurrence);
-  if (!normalized) return false;
-  return Boolean((normalized.weekdays && normalized.weekdays.length > 0) || normalized.monthDay !== undefined);
-}
-
-export function isoWeekdayOf(dateStr: string): number {
+function isoWeekdayOf(dateStr: string): number {
   const day = new Date(`${dateStr}T00:00:00`).getDay();
   return day === 0 ? 7 : day;
 }
@@ -200,18 +194,33 @@ function sameWeekdays(a: readonly number[] | undefined, b: readonly number[] | u
   return a.every((day, index) => day === b[index]);
 }
 
-function sameRecurrenceCadence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
+export function sameRecurrenceAnchor(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
   const left = readRecurrence(a);
   const right = readRecurrence(b);
-  if (!left && !right) return true;
-  if (!left || !right) return false;
+  if (!left || !right) return !left && !right;
   return (
     left.kind === right.kind &&
-    (left.interval ?? 1) === (right.interval ?? 1) &&
     left.month === right.month &&
     left.monthDay === right.monthDay &&
     sameWeekdays(left.weekdays, right.weekdays)
   );
+}
+
+function sameRecurrenceCadence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {
+  return sameRecurrenceAnchor(a, b) && (readRecurrence(a)?.interval ?? 1) === (readRecurrence(b)?.interval ?? 1);
+}
+
+export function alignToRecurrenceAnchor(date: string, recurrence: TodoRecurrence | undefined): string {
+  const normalized = readRecurrence(recurrence);
+  if (!isDateString(date) || !normalized || (!normalized.weekdays && normalized.monthDay === undefined)) return date;
+  const { kind, weekdays, month, monthDay } = normalized;
+  const anchorOnly: TodoRecurrence = {
+    kind,
+    ...(weekdays ? { weekdays } : {}),
+    ...(month !== undefined ? { month } : {}),
+    ...(monthDay !== undefined ? { monthDay } : {}),
+  };
+  return nextOccurrenceDate(addDays(date, -1), anchorOnly);
 }
 
 export function sameRecurrence(a: TodoRecurrence | undefined, b: TodoRecurrence | undefined): boolean {

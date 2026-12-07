@@ -90,6 +90,7 @@ fn refresh() {
 }
 
 fn run_action(action: ShortcutAction) {
+    super::timing::since_last(&format!("pressed {action:?}"));
     let Some(app) = APP.get() else { return };
     if !STARTED.load(Ordering::SeqCst) || !ENABLED.load(Ordering::SeqCst) {
         return;

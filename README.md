@@ -211,7 +211,7 @@ pnpm tauri build    # 打包安装程序
 - **改代码、文档或翻译**：直接提 PR。怎么提、提之前跑哪些检查，见 [CONTRIBUTING.md](CONTRIBUTING.md)；代码怎么组织，见 [AGENTS.md](AGENTS.md)。
 - **写插件**：不用改岛屿本体，做好了放进[插件市场](https://github.com/TixXin/fuyu-plugins)。
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="浮屿的贡献者"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="docs/assets/readme/contributors.svg" alt="浮屿的贡献者"></a>
 
 ## Star 趋势
 

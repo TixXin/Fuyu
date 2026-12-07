@@ -86,16 +86,47 @@ function OptionalTimeSection({
   );
 }
 
+type ScheduleDraft = { weekdays: number[]; month: number; monthDay: number | undefined; timeDraft: string };
+type ScheduleTags = { recurrence: TodoRecurrence; time?: string };
+
+function pickedTimeOf(timeDraft: string): string | null | undefined {
+  const trimmed = timeDraft.trim();
+  return trimmed === "" ? undefined : normalizeTodoTime(trimmed);
+}
+
+function maxDaysFor(kind: TodoRecurrence["kind"], month: number): number {
+  if (kind === "monthly") return 31;
+  return kind === "lunarYearly" ? LUNAR_MONTH_MAX_DAY : SOLAR_MONTH_MAX_DAYS[month - 1];
+}
+
+function draftRecurrence(base: TodoRecurrence, draft: ScheduleDraft): TodoRecurrence {
+  const { kind } = base;
+  const next: TodoRecurrence = {
+    kind,
+    ...(base.interval && base.interval > 1 ? { interval: base.interval } : {}),
+    ...(base.remaining !== undefined ? { remaining: base.remaining } : {}),
+  };
+  if (kind === "weekly" && draft.weekdays.length > 0) next.weekdays = draft.weekdays;
+  else if (kind === "monthly" && draft.monthDay !== undefined) next.monthDay = draft.monthDay;
+  else if ((kind === "yearly" || kind === "lunarYearly") && draft.monthDay !== undefined) {
+    next.month = draft.month;
+    next.monthDay = Math.min(draft.monthDay, maxDaysFor(kind, draft.month));
+  }
+  return next;
+}
+
 export function TodoRecurrencePanel({
   recurrence,
   time,
   today,
+  onDraft,
   onPick,
 }: {
   recurrence: TodoRecurrence;
   time?: string;
   today: string;
-  onPick: (tags: { recurrence: TodoRecurrence; time: string | undefined }) => void;
+  onDraft: (tags: ScheduleTags) => void;
+  onPick: (tags: ScheduleTags) => void;
 }) {
   const t = useTranslation();
   const text = t.todoIsland.tags;
@@ -105,45 +136,39 @@ export function TodoRecurrencePanel({
   const isLunar = kind === "lunarYearly";
   const hasDayGrid = kind === "monthly" || isYearly;
 
-  const [weekdays, setWeekdays] = useState<number[]>(() => recurrence.weekdays ?? []);
-  const [month, setMonth] = useState<number>(() => defaultMonthFor(recurrence, today));
-  const [monthDay, setMonthDay] = useState<number | undefined>(() => recurrence.monthDay);
+  const [draft, setDraft] = useState<ScheduleDraft>(() => ({
+    weekdays: recurrence.weekdays ?? [],
+    month: defaultMonthFor(recurrence, today),
+    monthDay: recurrence.monthDay,
+    timeDraft: time ?? "",
+  }));
   const [pickingMonth, setPickingMonth] = useState(false);
-  const [timeDraft, setTimeDraft] = useState<string>(() => time ?? "");
+  const { weekdays, month, monthDay, timeDraft } = draft;
 
-  const trimmedTime = timeDraft.trim();
-  const pickedTime = trimmedTime === "" ? undefined : normalizeTodoTime(trimmedTime);
-  const timeValid = trimmedTime === "" || pickedTime !== null;
-  const maxDays = kind === "monthly" ? 31 : isLunar ? LUNAR_MONTH_MAX_DAY : SOLAR_MONTH_MAX_DAYS[month - 1];
+  const pickedTime = pickedTimeOf(timeDraft);
+  const timeValid = pickedTime !== null;
+  const maxDays = maxDaysFor(kind, month);
   const monthNames = isLunar ? text.lunarMonths : text.monthsShort;
 
+  const update = (patch: Partial<ScheduleDraft>) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    const picked = pickedTimeOf(next.timeDraft);
+    onDraft({ recurrence: draftRecurrence(recurrence, next), ...(picked !== null ? { time: picked } : {}) });
+  };
+
   const changeMonth = (nextMonth: number) => {
-    setMonth(nextMonth);
-    if (!isLunar && monthDay !== undefined && monthDay > SOLAR_MONTH_MAX_DAYS[nextMonth - 1]) {
-      setMonthDay(SOLAR_MONTH_MAX_DAYS[nextMonth - 1]);
-    }
+    const limit = SOLAR_MONTH_MAX_DAYS[nextMonth - 1];
+    update({ month: nextMonth, ...(!isLunar && monthDay !== undefined && monthDay > limit ? { monthDay: limit } : {}) });
   };
 
   const toggleWeekday = (day: number) => {
-    setWeekdays((current) =>
-      current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort((a, b) => a - b),
-    );
+    update({ weekdays: weekdays.includes(day) ? weekdays.filter((item) => item !== day) : [...weekdays, day].sort((a, b) => a - b) });
   };
 
   const submit = () => {
-    if (!timeValid) return;
-    const next: TodoRecurrence = {
-      kind,
-      ...(recurrence.interval && recurrence.interval > 1 ? { interval: recurrence.interval } : {}),
-      ...(recurrence.remaining !== undefined ? { remaining: recurrence.remaining } : {}),
-    };
-    if (kind === "weekly" && weekdays.length > 0) next.weekdays = weekdays;
-    else if (kind === "monthly" && monthDay !== undefined) next.monthDay = monthDay;
-    else if (isYearly && monthDay !== undefined) {
-      next.month = month;
-      next.monthDay = Math.min(monthDay, maxDays);
-    }
-    onPick({ recurrence: next, time: pickedTime ?? undefined });
+    if (pickedTime === null) return;
+    onPick({ recurrence: draftRecurrence(recurrence, draft), time: pickedTime });
   };
 
   return (
@@ -214,7 +239,7 @@ export function TodoRecurrencePanel({
                 data-month-day={day}
                 aria-label={aria}
                 aria-pressed={day === monthDay}
-                onClick={() => setMonthDay((current) => (current === day ? undefined : day))}
+                onClick={() => update({ monthDay: monthDay === day ? undefined : day })}
               >
                 {label}
               </button>
@@ -231,7 +256,7 @@ export function TodoRecurrencePanel({
         label={text.scheduleOptionalTimeLabel}
         noTimeLabel={text.noTimeChip}
         setLabel={text.setTime}
-        onTimeDraftChange={setTimeDraft}
+        onTimeDraftChange={(next) => update({ timeDraft: next })}
         onSubmit={submit}
       />
     </div>

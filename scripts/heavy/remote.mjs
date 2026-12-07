@@ -174,7 +174,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, env: forwardedEnv(env) };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
   const script = path.join(local, `${id}.ps1`);
-  writeFileSync(script, jobScript(params, body), "utf8");
+  writeFileSync(script, jobScript(params, `${readFileSync(path.join(HERE, "remote-lock.ps1"), "utf8")}\n${body}`), "utf8");
   const uploaded = spawnSync("scp", ["-q", ...SSH, script, `${config.host}:${config.root}/out/${id}.ps1`], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
   rmSync(local, { recursive: true, force: true });
   const launched = uploaded.status === 0 ? ssh(config, jobScript({ step: "start", root: config.root, id }, body), ["ignore", "pipe", "pipe"]) : uploaded;
