@@ -272,7 +272,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
     }
     for label in &shown {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.show();
+            show_overlay(&window, label == &pointer_label);
             super::timing::shown();
             if label == &pointer_label {
                 focus_overlay(&window);
@@ -471,7 +471,7 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
     };
     super::timing::opened(&format!("ready {}", window.label()));
     if show {
-        let _ = window.show();
+        show_overlay(window, focus);
         super::timing::shown();
         if focus {
             focus_overlay(window);
@@ -492,6 +492,26 @@ fn focus_overlay(window: &WebviewWindow) {
         let key = crate::macos::island_panel::is_panel_key(&app, &label);
         super::timing::opened(&format!("focused {label} {}", if key { "key" } else { "not-key" }));
     });
+}
+
+#[cfg(target_os = "macos")]
+fn show_overlay(window: &WebviewWindow, takes_key: bool) {
+    if takes_key {
+        let _ = window.show();
+        return;
+    }
+    let (app, label) = (window.app_handle().clone(), window.label().to_string());
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if !crate::macos::island_panel::show_panel_without_key(&app, &label) {
+            let _ = target.show();
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_overlay(window: &WebviewWindow, _takes_key: bool) {
+    let _ = window.show();
 }
 
 #[cfg(target_os = "macos")]
