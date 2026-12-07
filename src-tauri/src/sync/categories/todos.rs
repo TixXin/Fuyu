@@ -12,6 +12,7 @@ const ARCHIVE_PREFIX: &str = "archive:";
 const TODAY: &str = "today";
 const SCHEDULED: &str = "scheduled";
 const ARCHIVE: &str = "archive";
+const NOTE: &str = "note";
 
 fn stamp_of(value: &Value, field: &str) -> Option<Hlc> {
     value.get(field).and_then(Value::as_str).and_then(|text| text.parse().ok())
@@ -47,6 +48,7 @@ pub(crate) fn to_doc(data: &Value, device: &str) -> Doc {
     let mut doc = Doc { tombstones: doc_tombstones(&serde_json::from_value::<Vec<Tombstone>>(data.get("tombstones").cloned().unwrap_or(Value::Null)).unwrap_or_default()), ..Doc::default() };
     put_items(&mut doc, array(data, "todos"), json!(TODAY), device);
     put_items(&mut doc, array(data, "scheduled"), json!(SCHEDULED), device);
+    put_items(&mut doc, array(data, "notes"), json!(NOTE), device);
     put_note(&mut doc, text(data, "date"), text(data, "dailyNote"), stamp_of(data, "dailyNoteUpdatedAt"), device);
     for archive in array(data, "archives") {
         let date = text(archive, "date");
@@ -73,6 +75,7 @@ fn is_valid_item(item: &Value) -> bool {
 struct Placed {
     today: Vec<Value>,
     scheduled: Vec<Value>,
+    notes: Vec<Value>,
     archived: BTreeMap<String, Vec<Value>>,
 }
 
@@ -83,6 +86,12 @@ fn place_items(merged: &Doc) -> Placed {
             continue;
         }
         let item = stamped(entry.value.get("item").unwrap_or(&Value::Null), &entry.updated_at);
+        if matches!(entry.value.get("place"), Some(Value::String(place)) if place == NOTE) {
+            if !text(&item, "id").trim().is_empty() {
+                placed.notes.push(item);
+            }
+            continue;
+        }
         if !is_valid_item(&item) {
             continue;
         }
@@ -174,6 +183,10 @@ pub(crate) fn apply(local: &Value, merged: &Doc) -> Value {
     }
     next.insert("todos".into(), Value::Array(today));
     next.insert("scheduled".into(), Value::Array(in_order(array(local, "scheduled"), placed.scheduled)));
+    let merged_notes = in_order(array(local, "notes"), placed.notes);
+    if !merged_notes.is_empty() || next.contains_key("notes") {
+        next.insert("notes".into(), Value::Array(merged_notes));
+    }
     next.insert("archives".into(), Value::Array(build_archives(local, merged, placed.archived)));
     if let Some(note) = merged.notes.get(text(local, "date")) {
         next.insert("dailyNote".into(), json!(note.text));

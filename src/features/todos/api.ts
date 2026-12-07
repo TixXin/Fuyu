@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
+import type { ScheduledTodo, TodoArchive, TodoItem, TodoNote } from "./types";
 
 export type SaveTodoResult = {
   filePath: string;
@@ -24,6 +24,7 @@ export type TodosData = {
   scheduled: ScheduledTodo[];
   archives: TodoArchive[];
   dailyNote: string;
+  notes?: TodoNote[];
   activeTodoId: string | null;
   dailyNoteUpdatedAt?: string;
   tombstones?: TodoTombstone[];

@@ -6,7 +6,7 @@
 
   <p><b>데스크톱의 자잘한 일들을 섬 하나에</b></p>
 
-  <p>Windows와 macOS용 데스크톱 다이내믹 아일랜드입니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태를 화면 위쪽의 작은 섬 하나에 모았습니다.</p>
+  <p>이것 하나만 설치하면 충분합니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태처럼 자주 쓰는 작은 도구들이 화면 위쪽의 작은 섬 하나에 모여 있고, 백그라운드에서 일이 생기면 섬이 먼저 알려 줍니다. Windows와 macOS를 모두 지원하며, 무료 오픈 소스입니다.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows용 다운로드 (x64)" width="156" height="38"></a>
@@ -45,7 +45,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>이 문서는 2026-12-04 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
+  <p><sub>이 문서는 2026-12-06 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">웹사이트</a>

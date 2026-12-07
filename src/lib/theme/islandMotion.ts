@@ -3,7 +3,7 @@ import { landingCurve, springCurve, springResponse } from "./motionCurves.ts";
 import { MOTION_BASE_MS, MOTION_FAST_MS, MOTION_MEDIUM_MS } from "./motionTokens.ts";
 import type { IslandBounce, IslandMotion } from "../settings/types";
 
-export const ISLAND_MOTIONS = ["pop", "lively", "spring", "snappy", "soft", "unfold", "grow", "smooth", "fast", "bouncy", "none"] as const satisfies readonly IslandMotion[];
+export const ISLAND_MOTIONS = ["unified", "pop", "lively", "spring", "snappy", "soft", "unfold", "grow", "smooth", "fast", "bouncy", "none"] as const satisfies readonly IslandMotion[];
 
 type MotionTiming = {
   width: number;
@@ -116,6 +116,29 @@ function popClose(bounce: IslandBounce): MotionTiming {
 
 const POP = Object.fromEntries(ISLAND_BOUNCES.map((bounce) => [bounce, { open: popOpen(bounce), close: popClose(bounce) }])) as Record<IslandBounce, { open: MotionTiming; close: MotionTiming }>;
 
+const UNIFIED_OMEGA = (2 * Math.PI) / 0.5;
+const UNIFIED_DAMPING = 0.6;
+const UNIFIED_HEIGHT_DAMPING = 0.64;
+const UNIFIED_SHELL_MS = 560;
+const UNIFIED_CLOSE_OMEGA = (2 * Math.PI) / 0.3;
+const UNIFIED_CLOSE_DAMPING = 0.8;
+const UNIFIED_CLOSE_HEIGHT_DAMPING = 0.9;
+const UNIFIED_CLOSE_MS = 400;
+const unifiedEase = (damping: number, ms: number, omega = UNIFIED_OMEGA) => springResponse(damping, omega, ms);
+
+const UNIFIED_OPEN: MotionTiming = {
+  width: UNIFIED_SHELL_MS, widthEase: unifiedEase(UNIFIED_DAMPING, UNIFIED_SHELL_MS),
+  height: UNIFIED_SHELL_MS, heightEase: unifiedEase(UNIFIED_HEIGHT_DAMPING, UNIFIED_SHELL_MS),
+  radius: UNIFIED_SHELL_MS, radiusEase: unifiedEase(UNIFIED_DAMPING, UNIFIED_SHELL_MS), ease: EASE_OUT,
+  fade: 300, fadeDelay: 0, layer: 60, collapsedDelay: 140, bloom: 360, contentScale: 0.5, bounces: true,
+};
+const UNIFIED_CLOSE: MotionTiming = {
+  width: UNIFIED_CLOSE_MS, widthEase: unifiedEase(UNIFIED_CLOSE_DAMPING, UNIFIED_CLOSE_MS, UNIFIED_CLOSE_OMEGA),
+  height: UNIFIED_CLOSE_MS, heightEase: unifiedEase(UNIFIED_CLOSE_HEIGHT_DAMPING, UNIFIED_CLOSE_MS, UNIFIED_CLOSE_OMEGA),
+  radius: UNIFIED_CLOSE_MS, radiusEase: unifiedEase(UNIFIED_CLOSE_DAMPING, UNIFIED_CLOSE_MS, UNIFIED_CLOSE_OMEGA), ease: EASE_OUT,
+  fade: 100, fadeDelay: 0, layer: 100, collapsedDelay: 200, bloom: 300, contentScale: 0.5,
+};
+
 const SOFT_OPEN: MotionTiming = {
   width: 480, widthEase: springCurve(0.8), height: 480, heightEase: springCurve(0.8), radius: 480, radiusEase: springCurve(0.8), ease: EASE_OUT,
   fade: 200, fadeDelay: 140, layer: 100, collapsedDelay: 140, bloom: 400,
@@ -144,6 +167,7 @@ const GROW_CLOSE: MotionTiming = {
 };
 
 const PRESETS: Record<IslandMotion, { open: MotionTiming; close: MotionTiming }> = {
+  unified: { open: UNIFIED_OPEN, close: UNIFIED_CLOSE },
   pop: POP.regular,
   lively: { open: LIVELY_OPEN, close: LIVELY_CLOSE },
   spring: { open: WEBSITE_OPEN, close: WEBSITE_CLOSE },

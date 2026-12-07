@@ -94,7 +94,7 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 
 144 Hz / 164 Hz+ 实体高刷屏上的复测数据待真机采样后补入。
 
-## 设置里能直接看（D149，2026-12-06）
+## 设置里能直接看（D150，2026-12-06）
 
 「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
 

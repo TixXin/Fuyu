@@ -93,6 +93,8 @@ test("every source this computer can read gets a line, in a fixed order, and cre
   assert.deepEqual(lines.map((line) => line.source), ["codex", "antigravity", "cursor", "workbuddy", "dsh"], "a plan with no numbers has no line");
   assert.deepEqual(lines[3].credit, { kind: "credits", today: 5, sevenDay: 40 });
   assert.deepEqual(lines[4].credit, { kind: "balance", currency: "CNY", total: "32.10" });
+  const longWallet = credit({ provider: "dsh", wallets: [{ currency: "CNY", total: "56.8285536000000000", toppedUp: "56.8285536000000000", granted: "0.00" }] });
+  assert.deepEqual(availableLines({ ...EMPTY_USAGES, credits: { dsh: longWallet } }).at(-1).credit, { kind: "balance", currency: "CNY", total: "56.82" }, "a balance with many decimals is cut to cents, not rounded up");
   assert.equal(availableLines({ ...usages, credits: { workbuddy: credit({}) } }).some((line) => line.source === "workbuddy"), false, "no credits and no wallet means no line");
   const view = { hidden: ["cursor", "fiveHour"], tightest: false, reset: "tightest", style: "number", agentsOff: ["antigravity", "dsh"] };
   const shown = usageLines(usages, view);

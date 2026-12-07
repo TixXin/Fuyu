@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import { I18nProvider } from "../../src/i18n";
 import { ScreenshotOverlay } from "../../src/windows/screenshot/ScreenshotOverlay";
+import { drag, key, overlay, pointer, typeInto } from "./screenshotOverlayInput";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -31,6 +32,12 @@ const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TA
 const mockedInvoke = internals.invoke;
 internals.invoke = (command, payload, options) => {
   calls.push({ command, payload, headers: options?.headers ?? {} });
+  if (command === "plugin:event|listen" && (payload as { event?: string }).event === "screenshot-targets") {
+    return new Promise((resolve) => setTimeout(resolve, 30)).then(() => mockedInvoke(command, payload, options)).then((handle) => {
+      calls.push({ command: "listening:screenshot-targets", payload: null, headers: {} });
+      return handle;
+    });
+  }
   return mockedInvoke(command, payload, options);
 };
 
@@ -49,16 +56,6 @@ const check = (condition: unknown, message: string) => {
   messages.push(`PASS ${message}`);
 };
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-const overlay = () => document.querySelector<HTMLElement>(".screenshot-overlay")!;
-const pointer = (type: string, x: number, y: number, button = 0) =>
-  act(async () => { overlay().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button, pointerId: 1, isPrimary: true })); });
-const drag = async (from: [number, number], to: [number, number]) => {
-  await pointer("pointerdown", ...from);
-  await pointer("pointermove", (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
-  await pointer("pointermove", ...to);
-  await pointer("pointerup", ...to);
-};
-const key = (init: KeyboardEventInit, target: EventTarget = window) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`.screenshot-overlay__toolbar button[aria-label="${label}"]`);
 const click = (label: string) => act(async () => { button(label)!.click(); });
 const layerPixel = (x: number, y: number) => {
@@ -67,10 +64,6 @@ const layerPixel = (x: number, y: number) => {
 };
 const isRed = ([r, g, b, a]: number[]) => a > 200 && r > 200 && g < 90 && b < 90;
 const last = (command: string) => [...calls].reverse().find((call) => call.command === command);
-const typeInto = (box: HTMLTextAreaElement, text: string) => act(async () => {
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-});
 
 async function runChecks() {
   try {
@@ -82,6 +75,9 @@ async function runChecks() {
     };
     check(ownListen("screenshot-session"), "Each overlay listens only for its own screen's session, so another screen's size cannot replace its own");
     check(ownListen("screenshot-targets") && ownListen("screenshot-long-progress"), "…and only for its own targets and long-screenshot progress");
+    for (let tries = 0; tries < 50 && !calls.some((call) => call.command === "screenshot_targets"); tries += 1) await wait(20);
+    const firstRead = calls.findIndex((call) => call.command === "screenshot_targets");
+    check(firstRead > calls.findIndex((call) => call.command === "listening:screenshot-targets") && calls.some((call) => call.command === "listening:screenshot-targets"), "The overlay reads its window targets only once it is listening for them, so targets that arrive in between are not lost");
     const sheet = () => document.querySelector<HTMLElement>(".screenshot-sheet");
     check(sheet()?.textContent?.includes("复制颜色") && sheet()?.textContent?.includes("标注工具") && sheet()?.textContent?.includes("删除选中标注"), "The cheat sheet lists the selecting, finishing and tool keys");
     const sheetBefore = { text: sheet()!.textContent, width: sheet()!.offsetWidth, height: sheet()!.offsetHeight };

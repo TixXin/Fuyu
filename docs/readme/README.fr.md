@@ -6,7 +6,7 @@
 
   <p><b>Une île qui range le fouillis de votre bureau</b></p>
 
-  <p>Une île dynamique de bureau pour Windows et macOS : tâches, presse-papiers, messages Telegram, Discord, WhatsApp et autres, traduction, musique et état de vos agents IA, le tout sur une petite île en haut de l'écran.</p>
+  <p>Il vous suffit d'installer cette seule application : les outils de tous les jours (tâches, presse-papiers, messages Telegram, Discord, WhatsApp et autres, traduction, musique et état de vos agents IA) tiennent sur une petite île en haut de l'écran, et quand il se passe quelque chose en arrière-plan, c'est elle qui vient vous prévenir. Pour Windows et macOS, gratuite et open source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Télécharger pour Windows (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-12-04 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
+  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-12-06 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Site web</a>

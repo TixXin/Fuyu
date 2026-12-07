@@ -30,7 +30,6 @@ import "./IslandHeader.css";
 
 const FUYU_TAB_MARK_HEIGHT = 15;
 const INTERACTIVE = "button, a, input, textarea, select, label, [role='button'], [contenteditable='true']";
-const allowPointerCollapse = () => true;
 
 type IslandHeaderProps = {
   page: IslandPage;
@@ -42,7 +41,7 @@ type IslandHeaderProps = {
   agentStatusLabel: string;
   onPageChange: (page: IslandPage) => void;
   onCollapse: () => void;
-  canPointerCollapse?: () => boolean;
+  onPointerBlankClick?: () => void;
   onOpenSettings: (section?: "updates") => void;
   onOpenTranslator: (() => void) | null;
   onResetPosition: () => void;
@@ -66,7 +65,7 @@ export function IslandHeader({
   agentStatusLabel,
   onPageChange,
   onCollapse,
-  canPointerCollapse = allowPointerCollapse,
+  onPointerBlankClick,
   onOpenSettings,
   onOpenTranslator,
   onResetPosition,
@@ -263,9 +262,10 @@ export function IslandHeader({
       onPointerUp={cancelWindowDrag}
       onPointerCancel={cancelWindowDrag}
       onClick={(event) => {
-        if (didDragRef.current || (event.detail > 0 && !canPointerCollapse())) return;
+        if (didDragRef.current) return;
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
-        onCollapse();
+        if (event.detail > 0) (onPointerBlankClick ?? onCollapse)();
+        else onCollapse();
       }}
     >
       <span ref={pillRef} className="island__page-pill" aria-hidden="true" />
@@ -327,7 +327,11 @@ export function IslandHeader({
         data-tooltip=""
         onClick={(event) => {
           event.stopPropagation();
-          if (event.detail > 0 && (didDragRef.current || !canPointerCollapse())) return;
+          if (event.detail > 0) {
+            if (didDragRef.current) return;
+            (onPointerBlankClick ?? onCollapse)();
+            return;
+          }
           onCollapse();
         }}
       />
