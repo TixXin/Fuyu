@@ -316,7 +316,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 
 ## 没读到、没确认的
 
-- **E95（Windows `win-agy-3`）的最终具体实现**尚未落地到本地 `main`，本方案对 E95 改动文件的判断基于 [E95.md](/docs/tasks/E/E95.md) 的描述和现有代码结构；动手实现 C213 时需按 E95 实际合入的命令名和同步字段调整 `useAiServiceSync.ts` 与 `ai-services/host/index.mjs`。
+- **E95（Windows `win-agy-3`）的最终具体实现**尚未落地到本地 `main`，本方案对 E95 改动文件的判断基于 [E95.md](/docs/tasks/0-archive/E/E95.md) 的描述和现有代码结构；动手实现 C213 时需按 E95 实际合入的命令名和同步字段调整 `useAiServiceSync.ts` 与 `ai-services/host/index.mjs`。
 - **`useQuickTranslation.ts` 切到 `translator/v1` 后**，当用户选了自定义引擎（如 `@fuyu/ecdict`）时，`translator.engines()` 里的 `hasSecret` 对离线词典为 `true`，但当前 `useQuickTranslation.ts` 里「没配密钥时写 `saveTranslationHandoff(text, "")` 并提示去配密钥」的交互需要在实现时用单测和真机验证一次，确保没有边界差异。
 - **`tests/regression/settingsMocks.ts` 与 `builtinsOffMocks.ts`**：`builtinsOffMocks.ts:17` 当前写死了 `id === "updater" ? "essential" : "builtin"`，若选做法 1 无需改这一行（只需确认新增的 `ai-services` 在 mock 列表里默认开启且 `settingsMocks.ts` 覆盖相关命令）；若选做法 2/3 则需把写死的 `id === "updater"` 改为读 `catalog` 的 `kind`。
 - **外部/开发中的第三方 `translator/v1` 替换插件**：目前官方插件目录 `plugins/v3/official/` 下只有 `@fuyu/ecdict` 用了 `translator.engines`，没有官方插件写 `replaces: ["translator/v1"]`；自动让位与窗口侧 `replacedOnHost` 的行为依据读 `packages/plugin-base/src/host/services.mjs`、`packages/plugin-base/test/replaces.test.mjs` 和 `packages/plugin-base/src/client/window-services.mjs` 得出，没有在真岛上装一个真实第三方替换插件实测过。

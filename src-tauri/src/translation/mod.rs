@@ -9,15 +9,15 @@ pub(crate) mod local_models;
 mod provider;
 mod request;
 pub(crate) mod rewrite;
+pub(crate) mod saved_settings;
 mod stream;
 pub(crate) mod selection;
 #[cfg(test)]
 mod tests;
 
-use crate::user_error::{credential, UserError};
+use crate::user_error::UserError;
 use crate::clipboard_history::{parse_shortcut_binding, ShortcutBinding};
 use arboard::Clipboard;
-use keyring::{Entry, Error as KeyringError};
 use plugin_base::host_service;
 use provider::{find_provider, providers, Provider};
 use request::{complete, Translated};
@@ -150,16 +150,78 @@ pub fn copy_translation_result(text: String) -> Result<(), UserError> {
         .map_err(|error| UserError::new("translation.copy", "Could not copy the translation.").detail(error))
 }
 
-fn entry(provider: &Provider) -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service("com.tixxin.fuyu.translation"), provider.id).map_err(credential::open)
+#[cfg(not(test))]
+mod secret_store {
+    use super::Provider;
+    use crate::user_error::{credential, UserError};
+    use keyring::{Entry, Error as KeyringError};
+
+    fn entry(provider: &Provider) -> Result<Entry, UserError> {
+        Entry::new(&crate::dev_lane::service("com.tixxin.fuyu.translation"), provider.id).map_err(credential::open)
+    }
+
+    pub(super) fn read(provider: &Provider) -> Result<Option<String>, UserError> {
+        match entry(provider)?.get_password() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(credential::read(error)),
+        }
+    }
+
+    pub(super) fn write(provider: &Provider, secret: &str) -> Result<(), UserError> {
+        entry(provider)?.set_password(secret).map_err(credential::save)
+    }
+
+    pub(super) fn delete(provider: &Provider) -> Result<(), UserError> {
+        match entry(provider)?.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(credential::delete(error)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod secret_store {
+    use super::Provider;
+    use crate::user_error::UserError;
+    use std::collections::HashMap;
+    use std::sync::{Mutex, PoisonError};
+
+    static STORED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+    pub(super) fn read(provider: &Provider) -> Result<Option<String>, UserError> {
+        Ok(STORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .and_then(|map| map.get(provider.id).cloned()))
+    }
+
+    pub(super) fn write(provider: &Provider, secret: &str) -> Result<(), UserError> {
+        STORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new)
+            .insert(provider.id.to_owned(), secret.to_owned());
+        Ok(())
+    }
+
+    pub(super) fn delete(provider: &Provider) -> Result<(), UserError> {
+        if let Some(map) = STORED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+            map.remove(provider.id);
+        }
+        Ok(())
+    }
+
+    pub(super) fn clear() {
+        if let Some(map) = STORED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+            map.clear();
+        }
+    }
 }
 
 fn read_secret(provider: &Provider) -> Result<Option<String>, UserError> {
-    match entry(provider)?.get_password() {
-        Ok(secret) => Ok(Some(secret)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(credential::read(error)),
-    }
+    secret_store::read(provider)
 }
 
 #[tauri::command]
@@ -213,15 +275,12 @@ pub fn save_translation_secret(secret: String, provider: Option<String>) -> Resu
     if secret.is_empty() || secret.len() > 2_000 {
         return Err(UserError::new("translation.key", "Enter a valid API key."));
     }
-    entry(provider)?.set_password(secret).map_err(credential::save)
+    secret_store::write(provider, secret)
 }
 
 #[tauri::command]
 pub fn delete_translation_secret(provider: Option<String>) -> Result<(), UserError> {
-    match entry(find_provider(provider.as_deref())?)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(credential::delete(error)),
-    }
+    secret_store::delete(find_provider(provider.as_deref())?)
 }
 
 #[tauri::command]
@@ -238,7 +297,8 @@ pub async fn translate_text(
 
 #[host_service("translator.translate", timeout_ms = 60_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
-    translate(text, direction, provider, None, model, None).await
+    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
+    translate(text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await
 }
 
 pub(crate) async fn translate(

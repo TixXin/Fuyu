@@ -1,5 +1,5 @@
 import { basename, resolve } from "node:path";
-import { locate, operands, shellCommands } from "./shell.mjs";
+import { locate, normalizeMsysPath, operands, shellCommands } from "./shell.mjs";
 
 const READERS = new Set(["cat", "head", "tail", "sed", "less", "more", "bat", "nl", "awk", "get-content", "gc", "type"]);
 const SHELL_TOOLS = ["Bash", "PowerShell", "run_command"];
@@ -85,10 +85,10 @@ function shellArgCommand(call) {
 }
 
 export function hasRead(text, file, { root, home } = {}) {
-  const wanted = resolve(root, file);
-  const matches = (path, base) => typeof path === "string" && path !== "" && sameFile(resolve(base, path), wanted);
+  const wanted = resolve(normalizeMsysPath(root), normalizeMsysPath(file));
+  const matches = (path, base) => typeof path === "string" && path !== "" && sameFile(resolve(normalizeMsysPath(base), normalizeMsysPath(path)), wanted);
   for (const entry of entries(text, [basename(file)])) {
-    const base = typeof entry.cwd === "string" ? entry.cwd : root;
+    const base = typeof entry.cwd === "string" ? normalizeMsysPath(entry.cwd) : normalizeMsysPath(root);
     if (entry.type === "attachment" && entry.attachment?.type === "instructions") {
       if ((entry.attachment.files ?? []).some((loaded) => matches(loaded?.path, base))) return true;
     }
