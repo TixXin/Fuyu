@@ -7,6 +7,7 @@ import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { IslandPages } from "../../src/windows/island/IslandPages";
+import { useIslandKeyboard } from "../../src/windows/island/useIslandKeyboard";
 import type { IslandFeatures } from "../../src/windows/island/features";
 import { normalizeSettings } from "../../src/lib/settings/settings";
 import { requestTranslationHandoffOpen, saveTranslationHandoff } from "../../src/lib/translation-handoff/storage";
@@ -34,6 +35,7 @@ const FEATURES: IslandFeatures = { todo: true, music: false, clipboard: false, s
 const SETTINGS = normalizeSettings({});
 const noop = () => {};
 let collapses = 0;
+const deletedTodoIds: string[] = [];
 
 const TODO_PROPS: TodoPageProps = {
   todos: [
@@ -65,7 +67,7 @@ const TODO_PROPS: TodoPageProps = {
   onUpdateTodo: noop,
   onTagTodo: noop,
   onStartTodo: noop,
-  onDeleteTodo: noop,
+  onDeleteTodo: (id) => { deletedTodoIds.push(id); },
   onReorderTodo: noop,
   onSaveToday: noop,
   onShowArchive: noop,
@@ -76,6 +78,7 @@ const TODO_PROPS: TodoPageProps = {
 };
 
 function TodoIsland() {
+  useIslandKeyboard(() => { collapses += 1; }, noop, "expanded", FEATURES, "todo", noop, "Alt", "Ctrl+Tab", "Ctrl+Shift+Tab");
   return <div className="stage stage--expanded">
     <IslandShell
       mode="expanded" page="todo" isTucked={false} isDetached={true} showTitle={false}
@@ -205,6 +208,33 @@ async function runTodoOverlayChecks() {
   await act(async () => {
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   });
+  collapses = 0;
+
+  const firstDelete = () => find<HTMLButtonElement>("[data-todo-id='t1'] .todo-island-row__action--delete")!;
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  check(firstDelete().getAttribute("data-confirm-control") === "true" && deletedTodoIds.length === 0, "点击待办删除按钮进入原位确认态");
+
+  await pressAt(panelBlank.x, panelBlank.y);
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0 && deletedTodoIds.length === 0, "待办确认删除态下点面板空白只退出确认态不收起岛");
+
+  await pressAt(panelBlank.x, panelBlank.y);
+  check(collapses === 1, "退出待办确认态后再点面板空白正常收起岛");
+  collapses = 0;
+
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressAt(collapseSpot.x, collapseSpot.y);
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下点页头空白收起区只退出确认态不收起岛");
+
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await act(async () => {
+    firstDelete().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下按 Esc 只退出确认态不收起岛");
+
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  check(collapses === 1, "退出待办确认态后再按 Esc 正常收起岛");
   collapses = 0;
 }
 

@@ -80,6 +80,7 @@ export function TodoIslandRow({
   isDragOver,
   isEditing,
   isExpanded = false,
+  isConfirmingDelete = false,
   titleDraft,
   onTitleDraftChange,
   onCommitEdit,
@@ -111,6 +112,7 @@ export function TodoIslandRow({
   showCarriedDays?: boolean;
   isEditing: boolean;
   isExpanded?: boolean;
+  isConfirmingDelete?: boolean;
   titleDraft: string;
   onTitleDraftChange: (value: string) => void;
   onCommitEdit: () => void;
@@ -273,8 +275,14 @@ export function TodoIslandRow({
               <ListChecks {...ICON} />
             </button>
           )}
-          <button className="todo-island-row__action todo-island-row__action--delete" type="button" aria-label={t.todo.deleteTask(todo.title)} onClick={() => onDelete(todo.id)}>
-            <Trash2 {...ICON} />
+          <button
+            className={isConfirmingDelete ? "todo-island-row__action todo-island-row__action--delete todo-island-row__action--confirm" : "todo-island-row__action todo-island-row__action--delete"}
+            type="button"
+            data-confirm-control={isConfirmingDelete ? "true" : undefined}
+            aria-label={isConfirmingDelete ? t.todo.confirmDeleteTask(todo.title) : t.todo.deleteTask(todo.title)}
+            onClick={() => onDelete(todo.id)}
+          >
+            {isConfirmingDelete ? t.todo.confirmDelete : <Trash2 {...ICON} />}
           </button>
         </span>
       )}

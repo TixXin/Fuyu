@@ -9,7 +9,9 @@ export type TodoText = {
   stop: string;
   elapsedFocus: (elapsed: string) => string;
   delete: string;
+  confirmDelete: string;
   deleteTask: (taskTitle: string) => string;
+  confirmDeleteTask: (taskTitle: string) => string;
   reorderTask: (taskTitle: string) => string;
   expandDetails: (taskTitle: string) => string;
   collapseDetails: (taskTitle: string) => string;
@@ -28,7 +30,9 @@ export const zhCN: TodoText = {
   stop: "结束",
   elapsedFocus: (elapsed) => `已进行 ${elapsed}`,
   delete: "删除",
+  confirmDelete: "确认删除",
   deleteTask: (taskTitle) => `删除：${taskTitle}`,
+  confirmDeleteTask: (taskTitle) => `确认删除：${taskTitle}`,
   reorderTask: (taskTitle) => `拖动排序：${taskTitle}`,
   expandDetails: (taskTitle) => `展开子步骤与备注：${taskTitle}`,
   collapseDetails: (taskTitle) => `收起子步骤与备注：${taskTitle}`,
@@ -47,7 +51,9 @@ export const en: TodoText = {
   stop: "Stop",
   elapsedFocus: (elapsed) => `${elapsed} elapsed`,
   delete: "Delete",
+  confirmDelete: "Confirm delete",
   deleteTask: (taskTitle) => `Delete: ${taskTitle}`,
+  confirmDeleteTask: (taskTitle) => `Confirm delete: ${taskTitle}`,
   reorderTask: (taskTitle) => `Reorder: ${taskTitle}`,
   expandDetails: (taskTitle) => `Expand subtasks and note: ${taskTitle}`,
   collapseDetails: (taskTitle) => `Collapse subtasks and note: ${taskTitle}`,
