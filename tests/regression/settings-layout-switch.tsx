@@ -52,9 +52,28 @@ const subTab = () => document.querySelector<HTMLElement>(".isf-tabs .settings-ta
 const title = () => text(".isf-detail .settings-page__title");
 const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as Record<string, unknown>;
 const pluginOn = (id: string) => mockBuiltinPlugins().find((plugin) => plugin.id === id)?.enabled;
+const dragsWindowAt = (x: number, y: number) => {
+  const hit = document.elementFromPoint(x, y);
+  for (let node = hit; node instanceof HTMLElement; node = node.parentElement) {
+    const attr = node.getAttribute("data-tauri-drag-region");
+    const role = node.getAttribute("role") ?? "";
+    const clickable = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|LABEL|SUMMARY)$/.test(node.tagName)
+      || (node.hasAttribute("contenteditable") && node.getAttribute("contenteditable") !== "false")
+      || (node.hasAttribute("tabindex") && node.getAttribute("tabindex") !== "-1")
+      || /^(button|link|menuitem|tab|checkbox|radio|switch|option)$/.test(role);
+    if (clickable && attr === null) return false;
+    if (attr === null) continue;
+    if (attr === "false") return false;
+    if (attr === "deep") return true;
+    if (attr === "" || attr === "true") return node === hit;
+  }
+  return false;
+};
 const chooseLayout = async (layout: string) => {
   await click(".layout-switch__button");
   check(document.querySelectorAll(".layout-switch__item[role='menuitemradio']").length === 2, "The layout menu lists the island-first and classic layouts");
+  const hint = element(".layout-switch__hint").getBoundingClientRect();
+  check(!dragsWindowAt((hint.left + hint.right) / 2, (hint.top + hint.bottom) / 2), "Open popovers under the top bar do not drag the window");
   await click(`.layout-switch__item[data-layout='${layout}']`);
 };
 const type = async (value: string) => {
@@ -67,6 +86,30 @@ try {
   await mount();
   check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar"), "A fresh settings window opens in the island-first layout");
   check(topTab() === "island" && title() === "收起条" && element(".isf-map__part[data-region='bar']").getAttribute("aria-pressed") === "true", "It starts on the island tab with the collapsed bar picked on the map");
+  const bar = element(".isf-bar").getBoundingClientRect();
+  const firstTabBox = element(".isf-bar__tab[data-top-tab='island']").getBoundingClientRect();
+  const secondTabBox = element(".isf-bar__tab[data-top-tab='features']").getBoundingClientRect();
+  const lastTabBox = element(".isf-bar__tab[data-top-tab='about']").getBoundingClientRect();
+  const searchBox = element(".isf-search").getBoundingClientRect();
+  const switchBox = element(".layout-switch").getBoundingClientRect();
+  const barMidY = (bar.top + bar.bottom) / 2;
+  check(
+    dragsWindowAt((lastTabBox.right + searchBox.left) / 2, barMidY)
+      && dragsWindowAt((firstTabBox.right + secondTabBox.left) / 2, barMidY)
+      && dragsWindowAt((searchBox.right + switchBox.left) / 2, barMidY)
+      && !dragsWindowAt((firstTabBox.left + firstTabBox.right) / 2, barMidY)
+      && !dragsWindowAt((searchBox.left + searchBox.right) / 2, barMidY),
+    "Empty space across the island-first top bar drags the window while tabs and controls stay clickable",
+  );
+  const stage = element(".settings-stage");
+  const hadMac = stage.classList.contains("settings-stage--mac");
+  stage.classList.add("settings-stage--mac");
+  const macBar = element(".isf-bar").getBoundingClientRect();
+  const macFirstTab = element(".isf-bar__tab[data-top-tab='island']").getBoundingClientRect();
+  const macLead = macFirstTab.left - macBar.left;
+  const macTabCenterY = (macFirstTab.top + macFirstTab.bottom) / 2 - macBar.top;
+  if (!hadMac) stage.classList.remove("settings-stage--mac");
+  check(macLead >= 98 && macTabCenterY >= 28 && macTabCenterY <= 30, `On macOS the top bar leaves room past the traffic lights (lead=${macLead}, centerY=${macTabCenterY})`);
 
   await click(".isf-map__part[data-region='panel']");
   check(title() === "展开面板" && element(".isf-map__item[data-region='panel']").classList.contains("isf-map__item--active"), "Clicking the panel on the map opens its settings and marks it in the list under the map");

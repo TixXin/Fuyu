@@ -13,9 +13,15 @@
 }
 
 .settings-stage--mac .isf {
-  --isf-bar-left: 84px;
+  --isf-bar-left: 102px;
   --isf-bar-right: 16px;
   background: var(--settings-mac-content);
+}
+
+.settings-stage--mac .isf-bar {
+  min-height: 58px;
+  padding-top: 14px;
+  padding-bottom: 13px;
 }
 
 .isf-bar {

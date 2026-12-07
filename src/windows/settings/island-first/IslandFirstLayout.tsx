@@ -152,7 +152,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, mot
     <div className="isf" ref={root} data-tauri-drag-region>
       {!isMacOS && <WindowControls style="windows" />}
       <header className="isf-bar" data-tauri-drag-region>
-        <nav className="isf-bar__tabs" aria-label={s.title}>
+        <nav className="isf-bar__tabs" aria-label={s.title} data-tauri-drag-region>
           {TOP_TABS.map((item) => (
             <button key={item} className={`isf-bar__tab${tab === item ? " isf-bar__tab--active" : ""}`} type="button" data-top-tab={item} aria-current={tab === item ? "page" : undefined} onClick={() => chooseTab(item)}>
               {text.tabs[item]}
@@ -160,7 +160,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, mot
             </button>
           ))}
         </nav>
-        <div className="isf-bar__tools">
+        <div className="isf-bar__tools" data-tauri-drag-region>
           {whatsNew && whatsNew.unreadCount > 0 && firstUnread ? (
             <span className="isf-bar__new">
               <button type="button" title={s.categories.whatsNew.label} onClick={() => go(firstUnread)}>
