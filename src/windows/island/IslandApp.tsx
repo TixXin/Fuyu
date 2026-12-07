@@ -34,6 +34,7 @@ import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { islandMotionVariables } from "../../lib/theme/islandMotion";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
+import { useIslandActivity } from "./useIslandActivity";
 import { useIslandGlass } from "./useIslandGlass";
 import { useIslandGlassStatus } from "./useIslandGlassStatus";
 import { useAccentColor } from "../../lib/theme/useAccentColor";
@@ -227,6 +228,7 @@ export function IslandApp() {
     isTucked: isTucked || navigation.isPeeking, homePage, collapsedIslandWidth,
     collapsedIslandHeight, expandedIslandWidth, onExpand: () => openEnabledPage(homePage),
   });
+  const islandActivity = useIslandActivity({ powerMode: settings.powerMode, mode, previewOpen: hoverPreview.previewOpen, isTucked, isPeeking: navigation.isPeeking });
   const {
     isPositionDetached,
     nativeGlassState,
@@ -297,7 +299,6 @@ export function IslandApp() {
   });
   usePageSwipe({ enabled: settings.pageSwipe && mode === "expanded" && !hasOpenPopup && !panelEditing, features, page, onPageChange: setPage });
 
-
   useSettleIslandContributions();
 
   const pageSwitch = useMemo(
@@ -363,6 +364,7 @@ export function IslandApp() {
     notice: islandNotice,
     collapsedSlots,
     pageSwitch,
+    onPointerHoverChange: islandActivity.onPointerHoverChange,
     pageArrows: settings.pageArrows && !hasOpenPopup && !panelEditing && side === null ? <IslandPageArrows features={features} page={page} onPageChange={setPage} /> : null,
     resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={!popup && !isTucked && side === null && !taskbarParts.panelled} barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
   };

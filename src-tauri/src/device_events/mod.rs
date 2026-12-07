@@ -18,6 +18,7 @@ use crate::plugin_kernel::{
     builtins,
     worker::{Stop, Worker},
 };
+use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 use batteries::{collect, latest, publish, Published};
 pub use batteries::PeripheralBattery;
 use peripherals::{Peripheral, PeripheralTracker};
@@ -34,6 +35,43 @@ const BATTERY_POLL: Duration = Duration::from_secs(60);
 const POWER_POLL: Duration = Duration::from_secs(2);
 const PERIPHERAL_POLL: Duration = Duration::from_secs(15);
 const BATTERIES_WITHOUT_BLUETOOTH_OUTPUT: bool = cfg!(windows);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PollIntervals {
+    pub(crate) output: Duration,
+    pub(crate) power: Duration,
+    pub(crate) peripheral: Duration,
+    pub(crate) battery: Duration,
+}
+
+pub(crate) fn poll_intervals(state: PowerRuntimeState) -> PollIntervals {
+    match (state.mode, state.active) {
+        (PowerMode::Normal, _) | (PowerMode::Smart, true) => PollIntervals {
+            output: OUTPUT_POLL,
+            power: POWER_POLL,
+            peripheral: PERIPHERAL_POLL,
+            battery: BATTERY_POLL,
+        },
+        (PowerMode::Smart, false) => PollIntervals {
+            output: Duration::from_secs(2),
+            power: Duration::from_secs(4),
+            peripheral: Duration::from_secs(45),
+            battery: Duration::from_secs(180),
+        },
+        (PowerMode::Saver, true) => PollIntervals {
+            output: Duration::from_secs(2),
+            power: Duration::from_secs(4),
+            peripheral: Duration::from_secs(30),
+            battery: Duration::from_secs(120),
+        },
+        (PowerMode::Saver, false) => PollIntervals {
+            output: Duration::from_secs(3),
+            power: Duration::from_secs(6),
+            peripheral: Duration::from_secs(90),
+            battery: Duration::from_secs(300),
+        },
+    }
+}
 
 struct PeripheralReader {
     ask: mpsc::Sender<()>,
@@ -93,10 +131,13 @@ fn watch(app: &AppHandle, stop: &Stop) {
     let mut peripherals = Vec::new();
     let mut reader = PeripheralReader::start();
     let _published = Published;
+    let waker = stop.waker();
+    let _power_wake = power_mode::on_change(move || waker.wake());
     loop {
+        let intervals = poll_intervals(power_mode::runtime_state());
         let current = read_outputs(&mut thread);
         let has_bluetooth = current.iter().any(|output| output.bluetooth);
-        let battery_due = batteries_read.is_none_or(|at| at.elapsed() >= BATTERY_POLL);
+        let battery_due = batteries_read.is_none_or(|at| at.elapsed() >= intervals.battery);
         if outputs.wants_batteries() || (wants_batteries(has_bluetooth) && battery_due) {
             batteries = read_batteries();
             batteries_read = Some(Instant::now());
@@ -104,14 +145,14 @@ fn watch(app: &AppHandle, stop: &Stop) {
         for alert in outputs.update(current.clone(), &batteries) {
             emit(alert);
         }
-        if power_read.is_none_or(|at| at.elapsed() >= POWER_POLL) {
+        if power_read.is_none_or(|at| at.elapsed() >= intervals.power) {
             power_read = Some(Instant::now());
             let (plugged_in, battery) = power_source();
             if let Some(alert) = power_tracker.update(plugged_in, battery) {
                 emit(alert);
             }
         }
-        if peripherals_read.is_none_or(|at| at.elapsed() >= PERIPHERAL_POLL) {
+        if peripherals_read.is_none_or(|at| at.elapsed() >= intervals.peripheral) {
             peripherals_read = Some(Instant::now());
             match reader.as_mut() {
                 Some(reader) => reader.request(),
@@ -133,7 +174,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
         if publish(&list) {
             let _ = app.emit_to(WINDOW_LABEL, PERIPHERAL_BATTERIES_EVENT, list);
         }
-        if stop.wait(OUTPUT_POLL) {
+        if stop.wait(intervals.output) {
             return;
         }
     }
