@@ -6,8 +6,8 @@ use windows::{
         Foundation::E_FAIL,
         Media::MediaFoundation::{
             eAVEncCommonRateControlMode_UnconstrainedVBR, eAVEncH264VProfile_High, IMFAttributes, IMFMediaType,
-            IMFSample, IMFSinkWriter, IMFSourceReader, MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer,
-            MFCreateSample, MFCreateSinkWriterFromURL, MFCreateSourceReaderFromURL, MFMediaType_Audio,
+            IMFSample, IMFSinkWriter, IMFSourceReader, MFCreateAttributes, MFCreateMediaType,
+            MFCreateSinkWriterFromURL, MFCreateSourceReaderFromURL, MFMediaType_Audio,
             MFMediaType_Video, MFAudioFormat_AAC, MFAudioFormat_PCM, MFShutdown, MFStartup,
             MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32, MFVideoInterlace_Progressive,
             CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncMPVGOPSize, MFSTARTUP_FULL,
@@ -451,6 +451,7 @@ pub(crate) fn read_mp4_rgba_frames(
 
 #[cfg(test)]
 pub(crate) fn write_test_mp4(destination: &Path, width: u32, height: u32, fps: u32, frames: usize) -> Result<(), String> {
+    use windows::Win32::Media::MediaFoundation::{MFCreateMemoryBuffer, MFCreateSample};
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
     let _media = MediaFoundation::start().map_err(|error| error.to_string())?;
     let input = unsafe { MFCreateMediaType() }.map_err(|error| error.to_string())?;
