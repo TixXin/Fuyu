@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
 import type { TranslationProvider } from "./providers";
-import type { Direction } from "./storage";
+import type { Direction, ReasoningEffort } from "./storage";
 
 export const TRANSLATION_WINDOW_OPENED_EVENT = "translation-window-opened";
 export const TRANSLATION_SELECTION_EVENT = "translation-selection";
@@ -11,6 +11,7 @@ export type TranslationService = {
   provider: TranslationProvider;
   baseUrl: string | null;
   model: string | null;
+  reasoningEffort?: Exclude<ReasoningEffort, "default"> | null;
 };
 
 export function hasTranslationSecret(provider: TranslationProvider) {
@@ -109,7 +110,7 @@ export type AiReadiness = {
 };
 
 export function getAiStatus(service: TranslationService) {
-  return invoke<AiReadiness>("ai_status", { ...service });
+  return invoke<AiReadiness>("ai_status", { provider: service.provider, baseUrl: service.baseUrl, model: service.model });
 }
 
 export type LocalServer = {

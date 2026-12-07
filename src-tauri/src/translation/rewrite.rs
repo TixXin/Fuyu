@@ -9,6 +9,7 @@ use crate::user_error::UserError;
 const MAX_PROMPT_CHARACTERS: usize = 2_000;
 
 #[tauri::command]
+#[expect(clippy::too_many_arguments, reason = "IPC parameters match the frontend invoke contract")]
 pub async fn rewrite_text(
     text: String,
     task: String,
@@ -16,21 +17,23 @@ pub async fn rewrite_text(
     provider: Option<String>,
     base_url: Option<String>,
     model: Option<String>,
+    reasoning_effort: Option<String>,
     on_chunk: Channel<String>,
 ) -> Result<String, UserError> {
     let send = |piece: String| {
         let _ = on_chunk.send(piece);
         true
     };
-    rewrite(text, task, prompt, provider, base_url, model, &send).await.map(|translated| translated.text)
+    rewrite(text, task, prompt, provider, base_url, model, reasoning_effort, &send).await.map(|translated| translated.text)
 }
 
 #[host_service("translator.rewrite", timeout_ms = 120_000)]
 async fn rewrite_for_host(text: String, task: String, prompt: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Translated, UserError> {
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    rewrite(text, task, prompt, provider, None, model, &send).await
+    rewrite(text, task, prompt, provider, None, model, None, &send).await
 }
 
+#[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]
 pub(crate) async fn rewrite(
     text: String,
     task: String,
@@ -38,6 +41,7 @@ pub(crate) async fn rewrite(
     provider: Option<String>,
     base_url: Option<String>,
     model: Option<String>,
+    reasoning_effort: Option<String>,
     on_piece: Pieces<'_>,
 ) -> Result<Translated, UserError> {
     let text = text.trim();
@@ -49,7 +53,7 @@ pub(crate) async fn rewrite(
     }
     let instruction = rewrite_instruction(&task, prompt.as_deref(), text)
         .ok_or_else(|| UserError::new("translation.direction", "Unsupported translation direction."))?;
-    complete(&instruction, text, provider.as_deref(), base_url.as_deref(), model.as_deref(), Some(on_piece)).await
+    complete(&instruction, text, provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), Some(on_piece)).await
 }
 
 fn rewrite_instruction(task: &str, prompt: Option<&str>, text: &str) -> Option<String> {

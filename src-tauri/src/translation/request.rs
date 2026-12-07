@@ -36,16 +36,25 @@ pub(super) struct Target {
     pub(super) endpoint: Url,
     pub(super) model: String,
     pub(super) secret: Option<String>,
+    pub(super) reasoning_effort: Option<String>,
 }
 
-pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Target, UserError> {
-    target_with(provider, base_url, model, read_secret)
+pub(super) fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
+    match raw.map(str::trim) {
+        Some(value @ ("none" | "low" | "medium" | "high")) => Some(value.to_owned()),
+        _ => None,
+    }
+}
+
+pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
+    target_with(provider, base_url, model, reasoning_effort, read_secret)
 }
 
 pub(super) fn target_with(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
+    reasoning_effort: Option<&str>,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
 ) -> Result<Target, UserError> {
     let provider = find_provider(provider)?;
@@ -53,7 +62,7 @@ pub(super) fn target_with(
     let endpoint = completions_url(provider, base_url.as_deref())?;
     let model = resolve_model(provider, model)?;
     let secret = resolve_secret(provider, &endpoint, read)?;
-    Ok(Target { provider, endpoint, model, secret })
+    Ok(Target { provider, endpoint, model, secret, reasoning_effort: normalize_reasoning_effort(reasoning_effort) })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,9 +94,10 @@ pub(super) async fn complete(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
+    reasoning_effort: Option<&str>,
     on_chunk: Option<Pieces<'_>>,
 ) -> Result<Translated, UserError> {
-    let target = target(provider, base_url, model)?;
+    let target = target(provider, base_url, model, reasoning_effort)?;
     request(&target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
 }
 
@@ -108,12 +118,16 @@ pub(super) async fn request(target: &Target, messages: serde_json::Value, wait: 
     if let Some(secret) = target.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty()) {
         builder = builder.bearer_auth(secret);
     }
+    let mut payload = serde_json::json!({
+        "model": target.model,
+        "stream": on_chunk.is_some(),
+        "messages": messages
+    });
+    if let Some(effort) = target.reasoning_effort.as_deref() {
+        payload["reasoning_effort"] = serde_json::json!(effort);
+    }
     let response = builder
-        .json(&serde_json::json!({
-            "model": target.model,
-            "stream": on_chunk.is_some(),
-            "messages": messages
-        }))
+        .json(&payload)
         .send()
         .await
         .map_err(|error| UserError::new("net.unreachable", format!("Could not reach {name}.")).arg("service", name).detail(error))?;

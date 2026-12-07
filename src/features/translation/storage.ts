@@ -6,6 +6,8 @@ import {
 } from "./providers.ts";
 
 export type Direction = "auto" | "zh-en" | "en-zh";
+export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
+export const REASONING_EFFORTS: readonly ReasoningEffort[] = ["default", "none", "low", "medium", "high"];
 export type TranslationSettings = {
   shortcut: string;
   selectionShortcut: string;
@@ -16,6 +18,7 @@ export type TranslationSettings = {
   pasteClipboardOnOpen: boolean;
   autoTranslate: boolean;
   imageModels: string[];
+  reasoningEffort: ReasoningEffort;
 };
 export const STORAGE_KEY = "fuyu-translation-settings";
 const LEGACY_DEFAULT_SHORTCUTS = new Set(["Alt+Space", "Alt+C"]);
@@ -31,6 +34,7 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   pasteClipboardOnOpen: true,
   autoTranslate: false,
   imageModels: [],
+  reasoningEffort: "default",
 };
 
 function normalizeModels(value: unknown): TranslationSettings["models"] {
@@ -73,6 +77,14 @@ function normalizeShortcut(value: unknown, fallback: string, legacyDefaults?: Re
   return legacyDefaults?.has(trimmed) ? fallback : trimmed;
 }
 
+export function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return typeof value === "string" && REASONING_EFFORTS.includes(value as ReasoningEffort);
+}
+
+export function reasoningEffortParam(effort: ReasoningEffort): Exclude<ReasoningEffort, "default"> | null {
+  return effort === "default" ? null : effort;
+}
+
 export function normalizeTranslationSettings(stored: unknown): TranslationSettings {
   if (typeof stored !== "object" || stored === null) return DEFAULT_SETTINGS;
   const value = stored as Record<string, unknown>;
@@ -86,6 +98,7 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     pasteClipboardOnOpen: value.pasteClipboardOnOpen !== false,
     autoTranslate: value.autoTranslate === true,
     imageModels: normalizeImageModels(value.imageModels),
+    reasoningEffort: isReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : "default",
   };
 }
 
