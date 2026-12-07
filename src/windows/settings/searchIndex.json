@@ -4834,7 +4834,7 @@
         "title": "Translation",
         "description": "Quick translation, selection translation, widget, screenshot translation and host calls"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -4848,7 +4848,7 @@
         "title": "Ask and rewrite",
         "description": "Quick ask, selection AI actions, clipboard rewrite, note title generation and host ask calls"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -4862,7 +4862,7 @@
         "title": "Vision",
         "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -4954,7 +4954,7 @@
         "title": "Prevent sleep while an Agent is active",
         "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agents",
@@ -4968,7 +4968,7 @@
         "title": "Also keep display awake",
         "description": "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agents",
@@ -4996,7 +4996,7 @@
           "Always"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agentConnect",

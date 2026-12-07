@@ -543,7 +543,7 @@
     },
     {
       "page": "aiServices",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "按用途指定",
         "title": "翻译"
@@ -555,7 +555,7 @@
     },
     {
       "page": "aiServices",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "按用途指定",
         "title": "问答与改写"
@@ -567,7 +567,7 @@
     },
     {
       "page": "aiServices",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "按用途指定",
         "title": "看图"
@@ -579,7 +579,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "防休眠",
         "title": "有 Agent 运行或等待时自动防休眠"
@@ -591,7 +591,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "防休眠",
         "title": "同时保持屏幕常亮"
@@ -603,7 +603,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "防休眠",
         "title": "手动限时防休眠"
