@@ -237,6 +237,14 @@ pub fn screenshot_overlay_ready(window: WebviewWindow, session: u64) {
     session::overlay_ready(&window, session);
 }
 
+#[tauri::command]
+pub async fn screenshot_overlay_pointer_left(window: WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    session::hand_key_to_pointer(&window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Copy,
@@ -708,6 +716,7 @@ macro_rules! tauri_commands {
             crate::screenshot::screenshot_frame,
             crate::screenshot::screenshot_targets,
             crate::screenshot::screenshot_overlay_ready,
+            crate::screenshot::screenshot_overlay_pointer_left,
             crate::screenshot::screenshot_finish,
             crate::screenshot::screenshot_cancel,
             crate::screenshot::screenshot_pin_info,

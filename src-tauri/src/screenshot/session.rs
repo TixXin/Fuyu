@@ -603,6 +603,27 @@ fn focus_overlay(window: &WebviewWindow, _id: u64) {
     let _ = webview.set_focus();
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn hand_key_to_pointer(from: &WebviewWindow) {
+    let (app, from) = (from.app_handle(), from.label());
+    let Some(pointer) = screen::cursor_position().map(|(x, y)| (x.round() as i32, y.round() as i32)) else {
+        return;
+    };
+    let Ok(monitors) = app.available_monitors() else {
+        return;
+    };
+    let Some(index) = monitors.iter().position(|monitor| contains(monitor, pointer)) else {
+        return;
+    };
+    let to = label(index);
+    let id = session().as_ref().filter(|session| session.captured && to != from && session.shown.contains(&to)).map(|session| session.id);
+    let (Some(id), Some(window)) = (id, app.get_webview_window(&to)) else {
+        return;
+    };
+    super::timing::opened(&format!("key-to-pointer {to}"));
+    focus_overlay(&window, id);
+}
+
 pub(crate) fn origin(label: &str) -> Option<(i32, i32)> {
     session().as_ref()?.frames.iter().find(|frame| frame.label == label).map(|frame| frame.origin)
 }
