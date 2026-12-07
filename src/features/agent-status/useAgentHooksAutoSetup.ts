@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import type { Translations } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
 import { loadDevBuild } from "../../lib/platform";
+import { getDataHome } from "../../lib/settings-backup/api";
 import { windowServices } from "../plugin-kernel/services";
 import { getAgentHooksState, installAgentHooks } from "./api";
-import { autoHookKey, autoHookTargets, hookStateOf } from "./hookPlan";
+import { allowsAutoHooks, autoHookKey, autoHookTargets, hookStateOf } from "./hookPlan";
 import { AGENT_PROVIDER_LABELS, getAgentProviderLabel } from "./status";
 import { OWNER } from "./plugin/owner.ts";
 
@@ -16,12 +17,17 @@ const PROVIDERS = Object.keys(AGENT_PROVIDER_LABELS);
 type AutoSetupOptions = { hidden: readonly string[]; install: boolean; update: boolean; t: Translations };
 
 async function runAutoSetup({ hidden, install, update, t }: AutoSetupOptions, tried: Set<string>) {
-  if ((!install && !update) || (await loadDevBuild())) return;
+  if (!install && !update) return;
+  const [devBuild, home] = await Promise.all([
+    loadDevBuild(),
+    getDataHome().catch(() => null),
+  ]);
+  if (!allowsAutoHooks({ devBuild, homeSource: home?.source })) return;
   const before = await getAgentHooksState();
   const targets = autoHookTargets(before, PROVIDERS, hidden, { install, update }, tried);
   if (targets.length === 0) return;
   for (const provider of targets) tried.add(autoHookKey(before, provider));
-  await installAgentHooks(targets);
+  await installAgentHooks(targets, { automatic: true });
   const after = await getAgentHooksState();
   const done = targets.filter((provider) => hookStateOf(after, provider) === "current");
   if (done.length === 0) return;

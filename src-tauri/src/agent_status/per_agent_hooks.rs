@@ -74,6 +74,19 @@ pub(super) fn install_in(
     Ok(AgentHooksBatchResult { results, dsh_bridge })
 }
 
+pub(super) fn install_in_with_mode(
+    app_dir: &Path,
+    home_dir: &Path,
+    providers: &[String],
+    automatic: bool,
+    allow_auto: bool,
+) -> Result<AgentHooksBatchResult, String> {
+    if automatic && !allow_auto {
+        return Ok(AgentHooksBatchResult { results: Vec::new(), dsh_bridge: None });
+    }
+    install_in(app_dir, home_dir, providers)
+}
+
 pub(super) fn uninstall_in(app_dir: &Path, home_dir: &Path, provider: &str) -> Result<(), String> {
     let hooks = find_hooks(provider).ok_or_else(|| format!("Unknown agent: {provider}"))?;
     with_env(app_dir, home_dir, |env| (hooks.uninstall)(env))
@@ -88,11 +101,19 @@ fn agent_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub async fn install_agent_hooks(
     app: AppHandle,
     providers: Vec<String>,
+    automatic: Option<bool>,
 ) -> Result<AgentHooksBatchResult, String> {
+    let automatic = automatic.unwrap_or(false);
+    let allow_auto = super::may_auto_change_hooks();
+    if automatic && !allow_auto {
+        return Ok(AgentHooksBatchResult { results: Vec::new(), dsh_bridge: None });
+    }
     let app_dir = agent_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || install_in(&app_dir, &windows_home_dir()?, &providers))
-        .await
-        .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        install_in_with_mode(&app_dir, &windows_home_dir()?, &providers, automatic, allow_auto)
+    })
+    .await
+    .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
 }
 
 #[tauri::command]

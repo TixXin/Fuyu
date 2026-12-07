@@ -1710,7 +1710,7 @@
         "title": "Animation speed",
         "description": "Applies to all open and close presets; ignored when the system reduces motion"
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "behavior",
@@ -1887,6 +1887,30 @@
         "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
       },
       "since": "0.3.16-beta.8"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式",
+        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
+        "options": [
+          "正常",
+          "智能",
+          "省电"
+        ]
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode",
+        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
+        "options": [
+          "Normal",
+          "Smart",
+          "Power saver"
+        ]
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "behaviorTuck",
@@ -2596,7 +2620,7 @@
         "title": "Approaching alert",
         "description": "How to alert when a task enters its approaching window."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2610,7 +2634,7 @@
         "title": "Due alert",
         "description": "How to alert when a task reaches its scheduled time or due date."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2624,7 +2648,7 @@
         "title": "Overdue alert",
         "description": "How to alert once a task passes its overdue threshold."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2907,7 +2931,7 @@
         "title": "Merge duplicate events",
         "description": "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once."
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "calendar",
@@ -3410,7 +3434,7 @@
         "title": "AI service for translation",
         "description": "Not set up yet"
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "clipboard",
@@ -4734,7 +4758,7 @@
         "title": "Reasoning effort",
         "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
       },
-      "since": "next"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "aiServices",

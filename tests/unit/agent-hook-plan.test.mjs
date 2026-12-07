@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { autoHookKey, autoHookTargets, hookWork, repairTargets } from "../../src/features/agent-status/hookPlan.ts";
+import { allowsAutoHooks, autoHookKey, autoHookTargets, hookWork, repairTargets } from "../../src/features/agent-status/hookPlan.ts";
 
 const PROVIDERS = ["codex", "claudeCode", "qoder", "dsh", "grok"];
 const AUTO = { install: true, update: true };
@@ -35,4 +35,15 @@ test("an agent tried in the same state is not tried again until its state change
   const tried = new Set([autoHookKey(state, "dsh")]);
   assert.deepEqual(autoHookTargets(state, PROVIDERS, [], AUTO, tried), []);
   assert.deepEqual(autoHookTargets({ ...state, dsh: "notInstalled" }, PROVIDERS, [], AUTO, tried), ["dsh"]);
+});
+
+test("automatic hook setup is skipped for dev builds, FUYU_HOME overrides, and unknown home sources", () => {
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: "default" }), true);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: "pointer" }), true);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: "portable" }), true);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: "appData" }), true);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: "env" }), false);
+  assert.equal(allowsAutoHooks({ devBuild: true, homeSource: "default" }), false);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: null }), false);
+  assert.equal(allowsAutoHooks({ devBuild: false, homeSource: undefined }), false);
 });

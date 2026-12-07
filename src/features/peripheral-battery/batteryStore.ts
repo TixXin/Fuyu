@@ -1,8 +1,12 @@
 import { useSyncExternalStore } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { getPeripheralBatteries, listenPeripheralBatteries, type PeripheralBattery } from "./api";
 
+const TASK_ID = "peripheral-battery";
 const POLL_MS = 60_000;
+const SMART_COLLAPSED_MS = 180_000;
+const SAVER_ACTIVE_MS = 120_000;
+const SAVER_COLLAPSED_MS = 300_000;
 
 export type PeripheralBatteries = { list: readonly PeripheralBattery[]; loaded: boolean };
 
@@ -12,6 +16,7 @@ let stop: (() => void) | null = null;
 
 function set(list: readonly PeripheralBattery[]) {
   snapshot = { list, loaded: true };
+  refreshScheduler.markRan(TASK_ID);
   for (const listener of listeners) listener();
 }
 
@@ -34,8 +39,18 @@ function start() {
       else stopListening();
     })
     .catch((failure: unknown) => console.error("Failed to listen for peripheral batteries", failure));
-  read();
-  const stopPolling = visibilityInterval(read, POLL_MS);
+  const stopPolling = refreshScheduler.register(
+    {
+      id: TASK_ID,
+      normalMs: POLL_MS,
+      smartCollapsedMs: SMART_COLLAPSED_MS,
+      saverActiveMs: SAVER_ACTIVE_MS,
+      saverCollapsedMs: SAVER_COLLAPSED_MS,
+      refreshOnWake: true,
+    },
+    read,
+    { runImmediately: true },
+  );
   return () => {
     alive = false;
     unlisten?.();

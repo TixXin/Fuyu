@@ -68,6 +68,7 @@
 | `pomodoro` | `#f25a4c` | 自己画的番茄钟（lucide 没有） |
 | `stock` | `#e04f5f` | `chart-candlestick` |
 | `system-monitor` | `#1fb877` | `activity` |
+| `teleprompter` | `#7862e8` | `scroll-text` |
 | `todo-digest` | `#1fb5b5` | `list-checks` |
 | `todo-ring` | `#4fbf4a` | `circle-check-big` |
 | `weather` | `#22a8ee` | `cloud-sun` |

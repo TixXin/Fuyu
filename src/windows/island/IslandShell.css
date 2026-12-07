@@ -291,3 +291,8 @@
     transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
   }
 }
+
+html[data-power-motion="reduce"] .island {
+  --island-opacity-duration: var(--motion-base);
+  transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
+}

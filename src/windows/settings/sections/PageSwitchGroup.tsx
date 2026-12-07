@@ -8,6 +8,7 @@ import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS, nextCarouselTurn, pageSwitchSpeed, resolvePageSwitch, type SwitchAxis } from "../../../lib/theme/pageSwitch";
 import { playPageSwitch, type PageSwitchHandle } from "../../../lib/theme/playPageSwitch";
+import { isReducedMotionActive } from "../../../lib/theme/useReducedMotion";
 import type { IslandSettings, PageSwitchEffect, PageSwitchSpeed } from "../../../lib/settings/types";
 import "./PageSwitchGroup.css";
 
@@ -20,7 +21,7 @@ function PageSwitchThumb({ effect, speed, axis, turn }: { effect: PageSwitchEffe
     if (shown.current === turn || !stage.current || !page.current) return;
     shown.current = turn;
     running.current?.finish();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = isReducedMotionActive();
     const kind = resolvePageSwitch(effect, effect === "carousel" ? nextCarouselTurn() : 0, reduced);
     running.current = playPageSwitch({ stage: stage.current, targets: [page.current], effect: kind, direction: 1, axis, origin: null, speed: pageSwitchSpeed(speed) });
   }, [axis, effect, speed, turn]);

@@ -18,6 +18,7 @@ import type { SettingsTranslationText } from "./translation";
 import type { SettingsPositionText } from "./position";
 import type { SettingsExpandText } from "./expand";
 import type { SettingsGameModeText } from "./gameMode";
+import type { SettingsPowerModeText } from "./powerMode";
 import type { SettingsDeviceUseText } from "./deviceUse";
 import type { SettingsLevelPopupText } from "./levelPopup";
 import type { SettingsDeviceAlertsText } from "./deviceAlerts";
@@ -70,6 +71,7 @@ import * as translation from "./translation.ts";
 import * as position from "./position.ts";
 import * as expand from "./expand.ts";
 import * as gameMode from "./gameMode.ts";
+import * as powerMode from "./powerMode.ts";
 import * as deviceUse from "./deviceUse.ts";
 import * as levelPopup from "./levelPopup.ts";
 import * as deviceAlerts from "./deviceAlerts.ts";
@@ -128,6 +130,7 @@ export type SettingsText = {
   expand: SettingsExpandText;
 
   gameMode: SettingsGameModeText;
+  powerMode: SettingsPowerModeText;
   localApi: SettingsLocalApiText;
   actions: SettingsActionsText;
   deviceUse: SettingsDeviceUseText;
@@ -203,6 +206,7 @@ export const zhCN: SettingsText = {
   expand: expand.zhCN,
 
   gameMode: gameMode.zhCN,
+  powerMode: powerMode.zhCN,
   localApi: localApi.zhCN,
   actions: actions.zhCN,
   deviceUse: deviceUse.zhCN,
@@ -278,6 +282,7 @@ export const en: SettingsText = {
   expand: expand.en,
 
   gameMode: gameMode.en,
+  powerMode: powerMode.en,
   localApi: localApi.en,
   actions: actions.en,
   deviceUse: deviceUse.en,
