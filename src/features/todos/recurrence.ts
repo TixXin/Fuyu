@@ -1,5 +1,5 @@
 import { getLocalDateString } from "../../utils/date.ts";
-import { lunarDate, lunarParts, lunarToSolar } from "../../utils/lunar.ts";
+import { lunarDate, lunarMonthDays, lunarParts, lunarToSolar } from "../../utils/lunar.ts";
 import { isStatutoryWorkday, type HolidayDayMark } from "../../utils/workday.ts";
 import { addDays, isDateString } from "./schedule.ts";
 import type { ScheduledTodo, TodoItem, TodoRecurrence, TodoRecurrenceKind } from "./types.ts";
@@ -103,6 +103,13 @@ function lunarOf(dateStr: string) {
   return lunarDate(new Date(`${dateStr}T00:00:00`));
 }
 
+function clampedLunarDate(year: number, month: number, targetDay: number): string | null {
+  const maxDay = lunarMonthDays(year, month, false);
+  if (maxDay <= 0) return null;
+  const clamped = lunarToSolar(year, month, Math.min(targetDay, maxDay), false);
+  return clamped ? getLocalDateString(clamped) : null;
+}
+
 function addLunarYears(dateStr: string, years: number): string {
   const anchor = lunarOf(dateStr);
   if (!anchor) return addMonthsClamped(dateStr, 12 * years);
@@ -168,13 +175,9 @@ export function nextOccurrenceDate(
       }
       const parts = lunarParts(new Date(`${fromDate}T00:00:00`));
       if (!parts) return addLunarYears(fromDate, interval);
-      const thisYear = lunarToSolar(parts.year, normalized.month, normalized.monthDay);
-      if (thisYear) {
-        const thisYearStr = getLocalDateString(thisYear);
-        if (thisYearStr > fromDate) return thisYearStr;
-      }
-      const nextYear = lunarToSolar(parts.year + interval, normalized.month, normalized.monthDay);
-      return nextYear ? getLocalDateString(nextYear) : addLunarYears(fromDate, interval);
+      const thisYear = clampedLunarDate(parts.year, normalized.month, normalized.monthDay);
+      if (thisYear && thisYear > fromDate) return thisYear;
+      return clampedLunarDate(parts.year + interval, normalized.month, normalized.monthDay) ?? addLunarYears(fromDate, interval);
     }
     case "workdays": {
       let cursor = fromDate;
