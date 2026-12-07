@@ -4,7 +4,10 @@ param(
     [string]$ExecutablePath,
     [ValidateRange(1, 3600)][int]$IntervalSeconds = 60,
     [ValidateRange(0.01, 240)][double]$Hours = 8,
-    [string]$Output
+    [string]$Output,
+    [string]$StopFile,
+    [switch]$WaitForStart,
+    [ValidateRange(1, 300)][int]$WaitPollSeconds = 5
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,8 +31,9 @@ function Get-GuiCount([uint32]$Id, [uint32]$Flag) {
 function Get-Kind($Process, [bool]$IsRoot) {
     if ($IsRoot) { return 'island' }
     $name = $Process.Name.ToLowerInvariant() -replace '\.exe$', ''
-    if ($name -ne 'msedgewebview2') { return $name }
     $line = [string]$Process.CommandLine
+    if ($name -eq 'node' -and $line -match 'plugin-base[\\/].*host[\\/]main\.mjs') { return 'plugin-host' }
+    if ($name -ne 'msedgewebview2') { return $name }
     if ($line -notmatch '--type=([a-z-]+)') { return 'browser' }
     $type = $Matches[1]
     if ($type -eq 'utility' -and $line -match '--utility-sub-type=([A-Za-z_.]+)') {
@@ -38,29 +42,97 @@ function Get-Kind($Process, [bool]$IsRoot) {
     return $type
 }
 
-if (-not $ProcessId) {
-    $candidates = @(Get-CimInstance Win32_Process -Filter "Name = 'fuyu.exe'")
-    if ($ExecutablePath) {
-        $wanted = (Resolve-Path -LiteralPath $ExecutablePath).Path
-        $candidates = @($candidates | Where-Object { $_.ExecutablePath -eq $wanted })
-    }
-    if ($candidates.Count -ne 1) { throw "Found $($candidates.Count) fuyu.exe processes; pass -ProcessId or -ExecutablePath." }
-    $ProcessId = [int]$candidates[0].ProcessId
+function Test-StopRequested([string]$Path) {
+    return (-not [string]::IsNullOrWhiteSpace($Path)) -and (Test-Path -LiteralPath $Path)
 }
 
-$root = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId"
-if (-not $root) { throw "Process $ProcessId is not running." }
+function Find-TargetProcess([int]$WantedPid, [string]$WantedExe) {
+    if ($WantedPid -gt 0) {
+        return Get-CimInstance Win32_Process -Filter "ProcessId = $WantedPid"
+    }
+    $candidates = @(Get-CimInstance Win32_Process -Filter "Name = 'fuyu.exe'")
+    if ($WantedExe) {
+        $resolved = if (Test-Path -LiteralPath $WantedExe) { (Resolve-Path -LiteralPath $WantedExe).Path } else { [IO.Path]::GetFullPath($WantedExe) }
+        $candidates = @($candidates | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.Equals($resolved, [StringComparison]::OrdinalIgnoreCase) })
+    }
+    if ($candidates.Count -eq 1) { return $candidates[0] }
+    if ($candidates.Count -gt 1) { throw "Found $($candidates.Count) fuyu.exe processes; pass -ProcessId or -ExecutablePath." }
+    return $null
+}
+
+function Write-Meta([string]$MetaPath, [hashtable]$Meta) {
+    $Meta | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $MetaPath -Encoding utf8
+}
+
+function Wait-Interruptible([int]$Seconds, [datetime]$Deadline, [string]$Path) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    if ($until -gt $Deadline) { $until = $Deadline }
+    while ((Get-Date) -lt $until) {
+        if (Test-StopRequested $Path) { return $true }
+        $remaining = ($until - (Get-Date)).TotalMilliseconds
+        if ($remaining -le 0) { break }
+        Start-Sleep -Milliseconds ([int][Math]::Min(1000, $remaining))
+    }
+    return (Test-StopRequested $Path)
+}
+
+$root = Find-TargetProcess $ProcessId $ExecutablePath
+while (-not $root) {
+    if (-not $WaitForStart) {
+        if ($ProcessId -gt 0) { throw "Process $ProcessId is not running." }
+        throw "Found 0 fuyu.exe processes; pass -ProcessId, -ExecutablePath, or -WaitForStart."
+    }
+    if (Test-StopRequested $StopFile) {
+        Write-Host 'Stop requested while waiting for target process.'
+        exit 0
+    }
+    Start-Sleep -Seconds $WaitPollSeconds
+    $root = Find-TargetProcess $ProcessId $ExecutablePath
+}
+
+$ProcessId = [int]$root.ProcessId
 if (-not $Output) {
     $directory = Join-Path $repository 'src-tauri\target\perf'
     $null = New-Item -ItemType Directory -Path $directory -Force
     $Output = Join-Path $directory ((Get-Date -Format 'yyyyMMdd-HHmmss') + "-pid$ProcessId.csv")
+} else {
+    $outDir = Split-Path -Parent $Output
+    if ($outDir) { $null = New-Item -ItemType Directory -Path $outDir -Force }
 }
-'time,elapsedSeconds,pid,kind,privateBytes,workingSetBytes,handles,gdi,user' | Set-Content -LiteralPath $Output -Encoding ascii
-Write-Host "Sampling $($root.ExecutablePath) (pid $ProcessId) every $IntervalSeconds s for $Hours h -> $Output"
+$metaPath = [IO.Path]::ChangeExtension($Output, '.meta.json')
 
+$versionInfo = $null
+if ($root.ExecutablePath -and (Test-Path -LiteralPath $root.ExecutablePath)) {
+    $versionInfo = (Get-Item -LiteralPath $root.ExecutablePath).VersionInfo
+}
+
+'time,elapsedSeconds,pid,kind,privateBytes,workingSetBytes,handles,gdi,user' | Set-Content -LiteralPath $Output -Encoding ascii
 $started = Get-Date
 $deadline = $started.AddHours($Hours)
+$meta = [ordered]@{
+    pid = $ProcessId
+    executablePath = [string]$root.ExecutablePath
+    productVersion = if ($versionInfo) { [string]$versionInfo.ProductVersion } else { '' }
+    fileVersion = if ($versionInfo) { [string]$versionInfo.FileVersion } else { '' }
+    startedAt = $started.ToString('s')
+    finishedAt = $null
+    intervalSeconds = $IntervalSeconds
+    targetHours = $Hours
+    samples = 0
+    stopReason = 'running'
+    csv = $Output
+}
+Write-Meta $metaPath $meta
+Write-Host "Sampling $($root.ExecutablePath) (pid $ProcessId) every $IntervalSeconds s for $Hours h -> $Output"
+
+$sampleCount = 0
+$stopReason = 'completed'
 while ((Get-Date) -lt $deadline) {
+    if (Test-StopRequested $StopFile) {
+        $stopReason = 'stop-file'
+        Write-Host 'Stop file detected; sampling stops.'
+        break
+    }
     $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, PrivatePageCount, WorkingSetSize, HandleCount)
     $byId = @{}
     $children = @{}
@@ -71,6 +143,7 @@ while ((Get-Date) -lt $deadline) {
         $children[$parent].Add($process)
     }
     if (-not $byId.ContainsKey($ProcessId) -or $byId[$ProcessId].Name -ne $root.Name) {
+        $stopReason = 'target-exited'
         Write-Host 'The island exited; sampling stops.'
         break
     }
@@ -91,6 +164,19 @@ while ((Get-Date) -lt $deadline) {
         if ($children.ContainsKey($id)) { foreach ($child in $children[$id]) { $queue.Enqueue($child) } }
     }
     Add-Content -LiteralPath $Output -Value $lines -Encoding ascii
-    Start-Sleep -Seconds $IntervalSeconds
+    $sampleCount++
+    $meta.samples = $sampleCount
+    Write-Meta $metaPath $meta
+    if ((Get-Date) -ge $deadline) { break }
+    if (Wait-Interruptible $IntervalSeconds $deadline $StopFile) {
+        $stopReason = 'stop-file'
+        Write-Host 'Stop file detected; sampling stops.'
+        break
+    }
 }
-Write-Host "Done: $Output"
+
+$meta.samples = $sampleCount
+$meta.stopReason = $stopReason
+$meta.finishedAt = (Get-Date).ToString('s')
+Write-Meta $metaPath $meta
+Write-Host "Done ($stopReason, $sampleCount samples): $Output"
