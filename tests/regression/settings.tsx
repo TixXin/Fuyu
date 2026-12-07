@@ -6,6 +6,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { entryOf, settingsCategoryFor, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
@@ -67,6 +68,7 @@ windowServices.provide(commandsV1, {
   },
 }, { owner: "settings-regression" });
 
+saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const mount = () => root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>);
 const messages: string[] = [];
@@ -150,6 +152,9 @@ if (!automated) {
       "Its link opens the Translation page, where the same shortcuts are recorded in place");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-group__header .settings-link-button")].find((link) => link.textContent === "全部快捷键 ›")?.click(); });
     check(element(".settings-page__title").textContent === "快捷键", "A feature page's shortcut group links back to all shortcuts");
+    await openPage("translation"); const aiLink = settingRow("翻译用的 AI 服务");
+    check(!texts(".settings-group__title").includes("默认服务") && !settingRow("API 密钥") && Boolean(aiLink?.querySelector(".settings-link-button")), "The Translation page keeps only its own settings, with a row that points to AI services");
+    await act(async () => { aiLink!.querySelector<HTMLButtonElement>(".settings-link-button")!.click(); }); check(element(".settings-page__title").textContent === "AI 服务" && texts(".settings-group__title") === "默认服务|用到 AI 的功能" && Boolean(settingRow("API 密钥")) && Boolean(settingRow("岛上快问")), "That row opens AI services, with the provider, model and key rows and the quick ask and selection switches");
     await checkBehaviorAndPowerMode(check, { openPage, texts, settingRow, element });
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");

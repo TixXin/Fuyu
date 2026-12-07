@@ -212,7 +212,7 @@ export function IslandApp() {
   const stageStyle = useMemo(
     () => ({
       ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio),
-      ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce),
+      ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
       ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
       ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
       ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
@@ -220,7 +220,7 @@ export function IslandApp() {
       ...style.vars,
       ...glassStyle,
     }),
-    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, reducedMotion, islandOpacity, style.vars, glassStyle],
+    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
   const hoverPreview = useIslandPreviewControl({

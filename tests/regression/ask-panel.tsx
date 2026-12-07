@@ -123,8 +123,8 @@ const voiceState = (payload: Record<string, unknown>) => act(async () => { await
 try {
   check(await until(() => document.activeElement === input()), "打开后光标在输入条里");
   check(await until(() => $(".ask-panel__failure--setup")?.textContent?.includes("还没配置模型") === true), "没配置模型时直接给出引导");
-  await click(button("去翻译设置"));
-  check(settingsOpened.includes("dark"), "引导按钮打开翻译设置");
+  await click(button("去 AI 服务设置"));
+  check(settingsOpened.includes("dark"), "引导按钮打开 AI 服务设置");
   check(!$(".ai-source-badge"), "没配置时不显示本地 / 云端");
 
   ready = true;

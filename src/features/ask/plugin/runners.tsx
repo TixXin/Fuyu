@@ -9,7 +9,7 @@ import { ASK_PAGE } from "./page.ts";
 type RunnerProps = {
   openIslandPage: (page: string) => void;
   collapseIsland: () => void;
-  openSettings: (section: "translation") => void;
+  openSettings: (section: "aiServices") => void;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
@@ -33,7 +33,7 @@ function AskRunner({ openIslandPage, collapseIsland, openSettings }: RunnerProps
     openedAt: opened.at,
     text: opened.text,
     collapse: collapseIsland,
-    openTranslationSettings: () => openSettings("translation"),
+    openTranslationSettings: () => openSettings("aiServices"),
   }), [collapseIsland, openSettings, opened]));
   return null;
 }

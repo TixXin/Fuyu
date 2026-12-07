@@ -143,6 +143,12 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
         "clipboard.list" => crate::clipboard_history::local_api_history(&call.params).map_err(to_api_error),
         #[cfg(debug_assertions)]
         super::dev_island::NOTCH => super::dev_island::set_notch(app, &call.params),
+        #[cfg(debug_assertions)]
+        super::dev_island::EDGE => super::dev_island::set_edge(app, &call.params),
+        #[cfg(debug_assertions)]
+        super::dev_island::MEDIA => super::dev_island::set_media(app, &call.params),
+        #[cfg(debug_assertions)]
+        super::dev_island::DEVICE_USE => super::dev_island::set_device_use(&call.params),
         _ => bridge::dispatch(app, call),
     }
 }

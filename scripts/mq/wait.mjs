@@ -1,5 +1,6 @@
 import { thisMachine } from "../machine-name.mjs";
-import { mergedReminder } from "../tasks/taskIssues.mjs";
+import { syncTaskIssues } from "../issues/labelSync.mjs";
+import { doneIdsInMerge, mergedReminder } from "../tasks/taskIssues.mjs";
 import { flakyReport } from "./flaky.mjs";
 import { MAX_SHORTAGE_RERUNS, rerunStarved } from "./runnerShortage.mjs";
 import { failedChecks, isNetworkError, github as realGitHub, landBranchName } from "./github.mjs";
@@ -18,6 +19,7 @@ async function afterMerge(oid) {
   sync();
   const root = tryGit(["rev-parse", "--show-toplevel"]).out.trim();
   for (const line of await mergedReminder(root, oid)) console.log(line.startsWith(" ") ? line : `[wait] ${line}`);
+  syncTaskIssues(root, doneIdsInMerge(root, oid));
 }
 
 export async function waitFor(number, options = {}) {

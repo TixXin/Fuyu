@@ -50,8 +50,10 @@ const snapshot = (): ClipboardHistorySnapshot => ({
   settings: { shortcutEnabled: true, shortcut: "Ctrl+Shift+W" } as ClipboardHistorySnapshot["settings"],
   items,
 });
+let shelfSupportsQuickLook = false;
+let shelfNotice: "missing" | "unreachable" | null = null;
 const shelf = (list: FileShelfItem[]): FileShelfController => ({
-  items: list, error: null, busy: false, recentDrop: null,
+  items: list, error: null, busy: false, notice: shelfNotice, recentDrop: null,
   refresh: async () => {}, addPaths: async () => {}, startDrag: async () => {}, isDraggingOut: () => false,
   remove: async (ids: string[]) => { calls.push(`remove:${ids.join()}`); },
   togglePin: async (id: string) => { calls.push(`pin:${id}`); },
@@ -61,6 +63,36 @@ const shelf = (list: FileShelfItem[]): FileShelfController => ({
   reveal: async (id: string) => { calls.push(`reveal:${id}`); },
   convertImage: async (id: string, format: string) => { calls.push(`convert:${id}:${format}`); return true; },
   packZip: async (ids: string[]) => { calls.push(`zip:${ids.join()}`); return true; },
+  quickLook: async (id: string) => {
+    calls.push(`quick-look:${id}`);
+    const entry = list.find((item) => item.id === id);
+    if (entry?.unreachable) {
+      shelfNotice = "unreachable";
+      renderAll();
+      return "unreachable";
+    }
+    if (entry?.missing) {
+      shelfNotice = "missing";
+      renderAll();
+      return "missing";
+    }
+    return "ok";
+  },
+  share: async (ids: string[]) => {
+    calls.push(`share:${ids.join()}`);
+    const entries = list.filter((item) => ids.includes(item.id));
+    if (entries.every((item) => item.unreachable)) {
+      shelfNotice = "unreachable";
+      renderAll();
+      return "unreachable";
+    }
+    if (entries.every((item) => item.missing)) {
+      shelfNotice = "missing";
+      renderAll();
+      return "missing";
+    }
+    return "ok";
+  },
 } as unknown as FileShelfController);
 
 const roots: ReturnType<typeof createRoot>[] = [];
@@ -73,7 +105,13 @@ function renderAll() {
     onDeleteItem={(id) => { calls.push(`delete:${id}`); items = items.filter((item) => item.id !== id); renderAll(); }}
     onClear={() => { calls.push("clear"); items = items.filter((item) => item.favorite); renderAll(); }}
   />;
-  const pages = [clip, clip, <FileShelfPanel shelf={shelf(SHELF)} isDropTarget={false} revealOnDoubleClick={false} />, <FileShelfPanel shelf={shelf(SHELF)} isDropTarget={false} revealOnDoubleClick={false} />, <FileShelfPanel shelf={shelf([])} isDropTarget={false} revealOnDoubleClick={false} />];
+  const pages = [
+    clip,
+    clip,
+    <FileShelfPanel shelf={shelf(SHELF)} isDropTarget={false} revealOnDoubleClick={false} supportsQuickLook={shelfSupportsQuickLook} />,
+    <FileShelfPanel shelf={shelf(SHELF)} isDropTarget={false} revealOnDoubleClick={false} supportsQuickLook={false} />,
+    <FileShelfPanel shelf={shelf([])} isDropTarget={false} revealOnDoubleClick={false} supportsQuickLook={false} />,
+  ];
   ["clip-dark", "clip-light", "shelf-dark", "shelf-light", "shelf-empty"].forEach((id, index) => {
     roots[index] ??= createRoot(document.getElementById(id)!);
     roots[index].render(<StrictMode><I18nProvider>{pages[index]}</I18nProvider></StrictMode>);
@@ -210,6 +248,10 @@ async function runChecks() {
     check(desk.classList.contains("island-list-row--selected"), "点文件选中它");
     await click($('button[aria-haspopup="menu"]', desk));
     check(Boolean(menuItem("打包为 ZIP")) && !menuItem("转为"), "非图片文件的「⋯」提供打包为 ZIP，不显示图片格式转换");
+    check(Boolean(menuItem("分享…")) && !menuItem("快速查看"), "Windows 形态「⋯」里有「分享…」，不显示「快速查看」");
+    await click(menuItem("分享…"));
+    check(calls.includes("share:s2"), "点「分享…」触发系统分享");
+    await click($('button[aria-haspopup="menu"]', desk));
     await click(menuItem("打开"));
     check(calls.includes("open:s2"), "「⋯」里的「打开」打开文件");
     const gifRow = row(shelfPage, "s4")!;
@@ -226,6 +268,34 @@ async function runChecks() {
     check(Boolean(selBar) && Boolean(zipBtn) && selBar!.scrollWidth <= selBar!.clientWidth + 1, "多选工具栏显示「打包 ZIP」按钮且不溢出");
     await click(zipBtn);
     check(calls.includes("zip:s1,s2") && !$(".shelf-selection-bar", shelfPage), "点击「打包 ZIP」触发多选打包并退出多选态");
+
+    await click($('button[aria-haspopup="menu"]', row(shelfPage, "s5")!));
+    await click(menuItem("分享…"));
+    check($(".shelf-page__notice", shelfPage)?.textContent?.includes("移走或删除") && !$(".shelf-page__error", shelfPage), "失效文件点「分享…」给出温和提示而不报错");
+    await click($('button[aria-haspopup="menu"]', row(shelfPage, "s6")!));
+    await click(menuItem("分享…"));
+    check($(".shelf-page__notice", shelfPage)?.textContent?.includes("暂时无法访问") && !$(".shelf-page__error", shelfPage), "不可访问卷点「分享…」给出温和提示而不报错");
+
+    shelfSupportsQuickLook = true;
+    shelfNotice = null;
+    await act(async () => renderAll());
+    await click($(".island-list-row__hit", desk));
+    await act(async () => {
+      $(".island-list-row__hit", desk)!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true, cancelable: true }));
+    });
+    check(calls.includes("quick-look:s2"), "Mac 形态选中文件按空格触发快速查看");
+    const shelfSearch = $<HTMLInputElement>(".island-list-search input", shelfPage)!;
+    const quickLookCountBeforeSearch = calls.filter((entry) => entry === "quick-look:s2").length;
+    await act(async () => {
+      shelfSearch.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true, cancelable: true }));
+    });
+    check(calls.filter((entry) => entry === "quick-look:s2").length === quickLookCountBeforeSearch, "搜索框内按空格不抢占触发快速查看");
+    await click($('button[aria-haspopup="menu"]', desk));
+    check(Boolean(menuItem("快速查看")) && Boolean(menuItem("分享…")), "Mac 形态「⋯」里同时有「快速查看」和「分享…」");
+    await click($(".island-list-count", shelfPage));
+    shelfSupportsQuickLook = false;
+    shelfNotice = null;
+    await act(async () => renderAll());
     await click(chip(shelfPage, "置顶"));
     check($$(".island-list-row", shelfPage).length === 1, "「置顶」只列置顶的文件");
     const empty = document.getElementById("shelf-empty")!;

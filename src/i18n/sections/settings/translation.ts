@@ -15,10 +15,17 @@ export type SettingsTranslationText = {
   shortcutOff: string;
   setShortcut: string;
   turnOffShortcut: (action: string) => string;
+  aiIntro: string;
+  aiOffTitle: string;
+  aiOffHint: string;
+  aiLink: string;
+  aiLinkUsing: (provider: string, model: string) => string;
+  aiLinkNotSet: string;
+  aiLinkOpen: string;
 };
 
 export const zhCN: SettingsTranslationText = {
-  serviceTitle: "翻译服务",
+  serviceTitle: "默认服务",
   targetTitle: "打开位置",
   target: "翻译打开在",
   targetWindow: "独立窗口",
@@ -34,10 +41,17 @@ export const zhCN: SettingsTranslationText = {
   shortcutOff: "未设置",
   setShortcut: "设置快捷键",
   turnOffShortcut: (action) => `关闭「${action}」的快捷键`,
+  aiIntro: "快捷翻译、岛上快问、划词动作条、截图问 AI、剪贴板改写、快捷动作和插件，都用这里选的服务和模型。",
+  aiOffTitle: "快捷翻译关着",
+  aiOffHint: "AI 服务现在由快捷翻译提供，打开后才能选服务、填密钥。",
+  aiLink: "翻译用的 AI 服务",
+  aiLinkUsing: (provider, model) => (model ? `现在用 ${provider} · ${model}` : `现在用 ${provider}`),
+  aiLinkNotSet: "还没配置",
+  aiLinkOpen: "去 AI 服务设置 ›",
 };
 
 export const en: SettingsTranslationText = {
-  serviceTitle: "Translation service",
+  serviceTitle: "Default service",
   targetTitle: "Where it opens",
   target: "Open translation in",
   targetWindow: "Its own window",
@@ -53,4 +67,11 @@ export const en: SettingsTranslationText = {
   shortcutOff: "Not set",
   setShortcut: "Set shortcut",
   turnOffShortcut: (action) => `Turn off the shortcut for ${action}`,
+  aiIntro: "Quick translation, quick ask, selection actions, Ask AI on screenshots, clipboard rewrite, actions and plugins all use the service and model chosen here.",
+  aiOffTitle: "Quick translation is off",
+  aiOffHint: "AI services are provided by Quick translation for now. Turn it on to pick a service and enter keys.",
+  aiLink: "AI service for translation",
+  aiLinkUsing: (provider, model) => (model ? `Using ${provider} · ${model}` : `Using ${provider}`),
+  aiLinkNotSet: "Not set up yet",
+  aiLinkOpen: "Open AI services ›",
 };

@@ -4,6 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { isSearchIndexLoaded } from "../../src/windows/settings/SettingsSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
@@ -37,6 +38,7 @@ if (query.get("state") === "on") {
   localStorage.setItem("fuyu-agent-sounds", JSON.stringify({ enabled: true, quietHours: { enabled: true, start: "22:00", end: "08:00" } }));
 }
 
+saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const results = document.getElementById("results")!;
 const messages: string[] = [];

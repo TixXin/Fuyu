@@ -2,6 +2,7 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
+import "../../src/features/ai-services/plugin/services";
 import "../../src/windows/island/IslandApp";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";

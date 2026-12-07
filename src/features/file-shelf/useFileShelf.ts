@@ -9,20 +9,28 @@ import {
   listenFileShelfChanged,
   openFileShelfItem,
   packFileShelfZip,
+  quickLookFileShelfItem,
   removeFileShelfItems,
   revealFileShelfItem,
   setFileShelfOptions,
+  shareFileShelfItems,
   startFileShelfDrag,
   toggleFileShelfPin,
   type FileShelfActionResult,
+  type FileShelfActionStatus,
   type FileShelfItem,
   type FileShelfOptions,
   type FileShelfSnapshot,
+  type FileShelfTransformResult,
+  type ShareAnchor,
 } from "./api";
 import type { ImageTargetFormat } from "./convert";
 import { getDropResult } from "./fileShelf";
 
 const RECENT_DROP_MS = 1_200;
+const NOTICE_MS = 3_500;
+
+export type FileShelfNotice = Exclude<FileShelfActionStatus, "ok">;
 
 export type FileShelfController = ReturnType<typeof useFileShelf>;
 
@@ -37,6 +45,7 @@ export function useFileShelf(
   const errorText = useErrorText();
   const [items, setItems] = useState<FileShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FileShelfNotice | null>(null);
   const [recentDrop, setRecentDrop] = useState<FileShelfDrop | null>(null);
   const [busy, setBusy] = useState(false);
   const itemsRef = useRef(items);
@@ -86,6 +95,25 @@ export function useFileShelf(
     return () => window.clearTimeout(timer);
   }, [recentDrop]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const runItemAction = useCallback(async (action: () => Promise<FileShelfActionResult>) => {
+    try {
+      const result = await action();
+      setError(null);
+      setNotice(result.status === "ok" ? null : result.status);
+      return result.status;
+    } catch (caught) {
+      setNotice(null);
+      setError(errorText(caught));
+      return false as const;
+    }
+  }, [errorText]);
+
   const addPaths = useCallback(async (paths: string[]) => {
     if (draggingOutRef.current || paths.length === 0) return;
     const before = itemsRef.current;
@@ -105,7 +133,7 @@ export function useFileShelf(
     }
   }, [removeAfterDragOut, run]);
 
-  const runCreated = useCallback(async (action: () => Promise<FileShelfActionResult>) => {
+  const runCreated = useCallback(async (action: () => Promise<FileShelfTransformResult>) => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
@@ -132,6 +160,7 @@ export function useFileShelf(
     items,
     error,
     busy,
+    notice,
     recentDrop,
     refresh,
     addPaths,
@@ -146,5 +175,7 @@ export function useFileShelf(
     convertImage: (id: string, format: ImageTargetFormat) =>
       runCreated(() => convertFileShelfImage(id, format)),
     packZip: (ids: string[]) => runCreated(() => packFileShelfZip(ids)),
-  }), [addPaths, busy, error, isDraggingOut, items, recentDrop, refresh, run, runCreated, startDrag]);
+    quickLook: (id: string) => runItemAction(() => quickLookFileShelfItem(id)),
+    share: (ids: string[], anchor?: ShareAnchor) => runItemAction(() => shareFileShelfItems(ids, anchor)),
+  }), [addPaths, busy, error, isDraggingOut, items, notice, recentDrop, refresh, run, runCreated, runItemAction, startDrag]);
 }

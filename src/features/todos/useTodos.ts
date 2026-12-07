@@ -7,6 +7,7 @@ import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
 import { createTodoId, loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
 import { readTags, type TodoTags } from "./tags.ts";
+import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import type { AddTodoOptions, ScheduledTodo, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
@@ -27,7 +28,8 @@ import { useTodoSaving } from "./useTodoSaving";
 
 type TodosOptions = {
   carryOverIncompleteTodos: boolean;
-  gameDoNotDisturb?: boolean;
+  remindersEnabled?: boolean;
+  gameQuiet?: TodoGameQuietSettings;
   projects: readonly TodoProject[];
   onProjectsChange: (projects: TodoProject[]) => void;
   onStartTodo: () => void;
@@ -36,7 +38,8 @@ type TodosOptions = {
 
 export function useTodos({
   carryOverIncompleteTodos,
-  gameDoNotDisturb = false,
+  remindersEnabled = true,
+  gameQuiet,
   projects,
   onProjectsChange,
   onStartTodo,
@@ -65,8 +68,8 @@ export function useTodos({
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
   useTodoFileField("date", setCurrentTodoDate);
-  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, gameDoNotDisturb);
-  const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, { enabled: remindersEnabled, gameQuiet });
+  const { archives, setArchives, upsertArchive, refreshArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
@@ -197,6 +200,7 @@ export function useTodos({
     dailyNote,
     prefs,
     upsertArchive,
+    refreshArchive,
     onMissingSaveDirectory,
   });
 
@@ -264,6 +268,7 @@ export function useTodos({
     planLeftBehindScheduled,
     saveTodosToDisk,
     upsertArchive,
+    refreshArchive,
     onStartDay: startDay,
     onAtomicRollover,
   });

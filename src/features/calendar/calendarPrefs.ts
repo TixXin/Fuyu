@@ -1,4 +1,5 @@
 import type { CalendarEvent } from "./api";
+import { eventCalendars, mergeDuplicateEvents } from "./dedup.ts";
 
 export const COUNTDOWN_SCOPES = ["all", "meetingsOnly"] as const;
 export type CountdownScope = (typeof COUNTDOWN_SCOPES)[number];
@@ -12,7 +13,7 @@ export type CalendarHoldMinutes = (typeof CALENDAR_HOLD_MINUTES)[number];
 export const CALENDAR_BANNER_MINUTES = [0, 1, 3, 5] as const;
 export type CalendarBannerMinutes = (typeof CALENDAR_BANNER_MINUTES)[number];
 
-export const AGENDA_RANGES = ["twoDays", "sevenDays"] as const;
+export const AGENDA_RANGES = ["twoDays", "sevenDays", "week"] as const;
 export type AgendaRange = (typeof AGENDA_RANGES)[number];
 
 export const WEEK_STARTS_ON = ["auto", "monday", "sunday"] as const;
@@ -38,6 +39,7 @@ export type CalendarPrefs = {
   agendaRange: AgendaRange;
   hideDeclined: boolean;
   ignoreFreeInCountdown: boolean;
+  mergeDuplicateEvents: boolean;
   foldAllDay: boolean;
   showWeekNumbers: boolean;
   showInternationalFestivals: boolean;
@@ -60,6 +62,7 @@ export const DEFAULT_CALENDAR_PREFS: CalendarPrefs = {
   agendaRange: "twoDays",
   hideDeclined: true,
   ignoreFreeInCountdown: true,
+  mergeDuplicateEvents: true,
   foldAllDay: false,
   showWeekNumbers: false,
   showInternationalFestivals: true,
@@ -191,16 +194,31 @@ export function withCalendarEventPrefs(event: CalendarEvent, customDomain: strin
 
 export function prepareCalendarEvents(
   events: readonly CalendarEvent[],
-  prefs: Pick<CalendarPrefs, "hideDeclined" | "customMeetingDomain"> & { hiddenCalendars?: readonly string[] },
+  prefs: Pick<CalendarPrefs, "hideDeclined" | "customMeetingDomain"> & {
+    hiddenCalendars?: readonly string[];
+    mergeDuplicateEvents?: boolean;
+  },
 ): CalendarEvent[] {
-  const hidden = prefs.hiddenCalendars && prefs.hiddenCalendars.length > 0 ? new Set(prefs.hiddenCalendars) : null;
+  const hidden = prefs.hiddenCalendars && prefs.hiddenCalendars.length > 0 ? new Set(prefs.hiddenCalendars.map((name) => name.trim()).filter(Boolean)) : null;
   const out: CalendarEvent[] = [];
   for (const event of events) {
     if (prefs.hideDeclined && event.declined === true) continue;
-    if (hidden && event.calendar && hidden.has(event.calendar.trim())) continue;
-    out.push(withCalendarEventPrefs(event, prefs.customMeetingDomain));
+    let next = event;
+    if (hidden) {
+      const sources = eventCalendars(event);
+      if (sources.length > 0) {
+        const visible = sources.filter((name) => !hidden.has(name));
+        if (visible.length === 0) continue;
+        if (visible.length !== sources.length) {
+          next = { ...event, calendar: visible[0] };
+          if (visible.length > 1) next.calendars = visible;
+          else delete next.calendars;
+        }
+      }
+    }
+    out.push(withCalendarEventPrefs(next, prefs.customMeetingDomain));
   }
-  return out;
+  return (prefs.mergeDuplicateEvents ?? DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents) ? mergeDuplicateEvents(out) : out;
 }
 
 export function normalizeCalendarPrefs(value: unknown): CalendarPrefs {
@@ -219,6 +237,7 @@ export function normalizeCalendarPrefs(value: unknown): CalendarPrefs {
     agendaRange: pick(AGENDA_RANGES, saved.agendaRange, DEFAULT_CALENDAR_PREFS.agendaRange),
     hideDeclined: saved.hideDeclined !== undefined ? Boolean(saved.hideDeclined) : DEFAULT_CALENDAR_PREFS.hideDeclined,
     ignoreFreeInCountdown: saved.ignoreFreeInCountdown !== undefined ? Boolean(saved.ignoreFreeInCountdown) : DEFAULT_CALENDAR_PREFS.ignoreFreeInCountdown,
+    mergeDuplicateEvents: saved.mergeDuplicateEvents !== undefined ? Boolean(saved.mergeDuplicateEvents) : DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents,
     foldAllDay: saved.foldAllDay !== undefined ? Boolean(saved.foldAllDay) : DEFAULT_CALENDAR_PREFS.foldAllDay,
     showWeekNumbers: saved.showWeekNumbers !== undefined ? Boolean(saved.showWeekNumbers) : DEFAULT_CALENDAR_PREFS.showWeekNumbers,
     showInternationalFestivals:
