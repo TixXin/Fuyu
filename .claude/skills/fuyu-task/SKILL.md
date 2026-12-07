@@ -14,7 +14,7 @@ description: >
 
 # 做一个任务：从认领到关 issue
 
-做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；每提交一个功能单元就 `pnpm mq:land --unverified` 并经 `pnpm mq:wait` 等到 PR 合入（被主 agent 派来的也一样）。每次提交前只跑 `pnpm test:changed`，全量交给 PR 的 CI（根 `AGENTS.md`「验证」「Git 与协作」，用户定）。PR 合入之后，issue 还要有完成回复并关闭：这一步最常丢。
+做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；独立会话随后跑完 `pnpm mq:verify`、`pnpm mq:land` 并经 `pnpm mq:wait` 等到 PR 合入（被主 agent 派来的子会话除外，见最后一节）。开发中每次提交前只跑 `pnpm test:changed`，全量验证留到会话完成准备提 PR 时跑（根 `AGENTS.md`「验证」「Git 与协作」，用户定）。PR 合入之后，issue 还要有完成回复并关闭：这一步最常丢。
 
 规则本体在 `docs/tasks/README.md`（字段、状态、issue 和 PR 的回复格式、实测清单）和 `docs/architecture/workflow.md`（提交、land、排队、排障的主线，细则按它的索引在 `docs/architecture/workflow/` 下）。这里只排顺序和坑，细节去那两处查。
 
@@ -38,7 +38,7 @@ description: >
    - 只提交自己的文件：新文件先 `git add <文件>`，再 `git commit -m "<标题>" -- <文件…>`。
    - 同一个文件里有别人的改动：`pnpm mq:commit-part --list <文件>` 列出每一处，再 `pnpm mq:commit-part -m "<标题>" --take <文件>:<编号,…>` 只带自己的，先加 `--dry-run` 看一眼。不手写 `GIT_INDEX_FILE`，照旧 `HEAD` 搭的提交会把别人刚提交的改动冲回去。
    - 热点文件（`package.json`、`workflow.md` 这类，列表在 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）：改之前 `git status --short -- <文件>` 看有没有别人没提交的改动，改完马上单独提交，混着别人的改动就用上一条。挂着不提交会让本地 `main` 跟不上 `origin/main`。
-6. **本机不跑全量**：提交前只跑 `pnpm test:changed`，不跑 `pnpm check`、`pnpm test`、全量回归页、构建、`cargo test`、`mq:try`，全量由 PR 的 CI 跑。下面几条在要本机复现 CI 的失败、或改了打包和清单要先 `pnpm mq:verify` 时用：
+6. **开发中不跑全量**：单次提交前只跑 `pnpm test:changed`，不跑 `pnpm check`、`pnpm test`、全量回归页、构建、`cargo test`、`mq:try`。下面几条在会话完成、准备 land 前按根 `AGENTS.md`「验证」的表跑时用：
    - `cargo`、`tauri build` 写成 `pnpm heavy -- <命令>`，用共用的 `src-tauri/target/agents`，不跑 `pnpm tauri dev`（`docs/architecture/workflow/rust-build.md`）；没排队的会被钩子拦下。
    - 构建、`cargo test` 这类长命令放后台跑，前台的工具结束前读不到别的会话发来的消息。
    - `pnpm check` 是一串 `&&`，一步失败后面的都不跑。失败的是别人没提交的文件时不去改它，记下文件和哪一步，再把后面的步骤单独跑完（顺序看 `package.json` 的 `check`，例如 `pnpm run check:colors`、`pnpm test`），汇报里写明哪些失败不是自己造成的。
@@ -50,7 +50,7 @@ description: >
    - 功能已经分几次提交过的（接线、热点文件都要求改完马上提交）：`tasks done` 跟最后一个提交，`--commit "<标题 1>" --commit "<标题 2>"` 把每个都记上。
    - 功能提交之后才能做的（贴真实输出、补验证）：新开一个小提交，标题写清补的是哪个提交。`HEAD` 不是自己那个提交时不 amend，那会改到别的会话的提交；是自己的也先 `git branch -r --contains <提交>`，有输出（`origin/main` 或 `origin/land/…`）就是推过了，也新开提交：别的会话随时会把本地 `main` 整批 land 走，不会先告诉你。`pnpm mq:pending` 查不出来，land 的 PR 没合入前它照样列着。
    - 多行的记录（真实输出、回放数字）在 `tasks done` 之后直接改归档任务文件的 `## 备注`，再 `pnpm check:tasks`；`tasks note` 只写得了一行交接。
-8. **提交一个功能单元就提 PR**（用户定，被主 agent 派来的也一样；用户明确说先不推的除外）：先 `pnpm mq:sync`，PR 正文照 `docs/architecture/workflow/land.md`「PR 的标题和正文」写进文件，`pnpm mq:land --yes --upto <自己的提交> --unverified --body <文件>`，然后后台 `pnpm mq:wait`。合入由 CI 必过项把关，挂了自己修（改了打包、安装、清单或签名的先 `pnpm mq:verify <提交>`）。不等整个会话做完：两台各攒一批再推会分叉冲突。
+8. **会话完成，自动验证并提 PR**（被主 agent 派来的不做，见最后一节；用户明确说先不推的除外）：先 `pnpm mq:sync`，照第 6 步跑 `pnpm mq:verify`（仅文档免验）并修好挂项，PR 正文照 `docs/architecture/workflow/land.md`「PR 的标题和正文」写进文件，`pnpm mq:land --yes --upto <验过的提交> --body <文件>`，然后后台 `pnpm mq:wait`。
    - PR 合入才算数；CI 没过、冲突都要回来处理（`docs/architecture/workflow/troubleshooting.md`）。
 9. **合入后回复并关 issue**：`gh issue comment <N> --repo TixXin/fuyu --body-file <文件>` 写原因、改了什么、怎么拿到、验证结果和实测清单，引用任务文档（这时在 `docs/tasks/0-archive/<分组>/<编号>.md`），列出提交（短提交号加标题）；再 `gh issue close <N> --repo TixXin/fuyu`。
    - 不在提交说明里写 `Closes #N`，它会在完成回复之前把 issue 关掉。
@@ -67,6 +67,6 @@ description: >
 ## 被主 agent 派来时不一样的地方
 
 - 任务编号、`--scope`、怎样算做完听简报的；简报没写的照上面做。
-- 照第 8 步自己 land，PR 号写进汇报（用户定，为了两台进度同步）。
-- 第 8 步开了 PR 后向主 agent 汇报，第一句写提交号和 PR 号，再写实测清单、不是自己造成的检查失败和还没提交的文件。
-- 第 9 步在 `pnpm mq:wait` 报合入后自己做，主 agent 只在收口时补漏。
+- 不自己 `pnpm mq:land`：整批由主 agent 发起，各自 land 会把别人没验完的提交一起推上去。
+- 第 7 步提交后向主 agent 汇报，第一句写提交号，再写「没验证」（简报点名要跑的除外）、实测清单、不是自己造成的检查失败和还没提交的文件，然后停下。这时任务已归档而 issue 还开着，`pnpm progress` 把它列成「还没合入」是对的。
+- 第 9 步等主 agent 通知已合入再做。回复和关闭仍是你的事，主 agent 只在收口时补漏。

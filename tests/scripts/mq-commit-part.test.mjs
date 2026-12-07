@@ -100,11 +100,23 @@ test("arguments: every way of naming what is mine, and the shapes that are refus
   assert.deepEqual(request.whole, ["d.ts", "-odd"]);
   assert.equal(request.dryRun, true);
   assert.deepEqual(parseArgs(["-m", "t", "--", "d.ts", "--dry-run"]).request, { ...request, messageFile: null, parts: [], whole: ["d.ts"] }, "--dry-run counts after -- too");
+  assert.deepEqual(parseArgs(["-m", "t", "--take", "a.ts:ab12cd", "d.ts", "e.ts", "--dry-run"]).request, {
+    list: null,
+    messages: ["t"],
+    messageFile: null,
+    parts: [{ file: "a.ts", ids: ["ab12cd"], patterns: [], prepared: null }],
+    whole: ["d.ts", "e.ts"],
+    dryRun: true,
+  }, "positional whole-file args work when PowerShell consumes a bare --");
+  assert.deepEqual(parseArgs(["-m", "t", "--file", "-odd", "--file", "d.ts"]).request.whole, ["-odd", "d.ts"], "--file passes dash-prefixed and ordinary whole files without --");
+  assert.deepEqual(parseArgs(["--list", "--file", "a.ts", "b.ts"]).request.list, ["a.ts", "b.ts"]);
   assert.deepEqual(parseArgs(["--list", "a.ts", "b.ts"]).request.list, ["a.ts", "b.ts"]);
   assert.match(parseArgs(["--take", "a.ts"]).error, /<文件>:<编号/);
   assert.match(parseArgs(["--as", "a.ts"]).error, /<文件>=<准备好的文件>/);
   assert.match(parseArgs(["-m"]).error, /后面要写内容/);
+  assert.match(parseArgs(["--file"]).error, /后面要写内容/);
   assert.match(parseArgs(["--amend"]).error, /不认识参数 --amend/);
+  assert.match(parseArgs(["-x"]).error, /不认识参数 -x/);
 });
 
 test("paths are taken relative to where the command runs plus git's own prefix, so the spelling of the repo root never matters", () => {
@@ -318,4 +330,31 @@ test("the pre-commit refusal points here, a commit through a custom index gets a
   assert.equal(subjects(root)[0], "from the entry");
   assert.match(cli().stdout, /^用法：/);
   assert.equal(cli("--amend").status, 1);
+}));
+
+test("whole files work via positional args and --file without --, including mixed partial commits", () => inTempRepo((root) => {
+  seed(root, { "part.txt": TEN, "keep.txt": "k\n" });
+  write(root, "part.txt", TEN.replace("two", "TWO mine").replace("eight", "EIGHT theirs"));
+  write(root, "plain.txt", "p\n");
+  write(root, "-dash.txt", "d\n");
+  write(root, "keep.txt", "k theirs\n");
+  const [mine] = listed("part.txt");
+
+  const dry = captured(() => commitPart(["--dry-run", "-m", "test: 中文提交", "plain.txt"]));
+  assert.equal(dry.code, 0, dry.said);
+  assert.match(dry.said, /A plain\.txt/);
+
+  const done = captured(() => commitPart(["-m", "feat: mixed without separator", "--take", `part.txt:${mine.id}`, "plain.txt", "--file", "-dash.txt"]));
+  assert.equal(done.code, 0, done.said);
+  assert.deepEqual(git(["show", "--no-renames", "--name-status", "--format=", "HEAD"], root).split("\n").sort(), ["A\t-dash.txt", "A\tplain.txt", "M\tpart.txt"]);
+  assert.deepEqual(status(root), [" M keep.txt", " M part.txt"]);
+
+  if (process.platform === "win32") {
+    write(root, "pwsh.txt", "ps\n");
+    const pwsh = spawnSync("pwsh", ["-NoProfile", "-Command", `& "${process.execPath}" "${MQ}" commit-part --dry-run -m "test: 中文" -- pwsh.txt`], { cwd: root, encoding: "utf8" });
+    if (!pwsh.error) {
+      assert.equal(pwsh.status, 0, `${pwsh.stdout}\n${pwsh.stderr}`);
+      assert.match(pwsh.stdout, /A pwsh\.txt/);
+    }
+  }
 }));
