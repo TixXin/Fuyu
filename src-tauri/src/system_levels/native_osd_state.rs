@@ -8,9 +8,12 @@ use serde::{Deserialize, Serialize};
 use crate::fs_write::replace_file;
 
 pub(crate) const CLASSIC_OSD_CLASS: &str = "NativeHWNDHost";
+#[cfg(windows)]
 pub(crate) const CLASSIC_OSD_CHILD_CLASS: &str = "DirectUIHWND";
 pub(crate) const XAML_OSD_CLASS: &str = "XamlExplorerHostIslandWindow";
+#[cfg(windows)]
 pub(crate) const XAML_BRIDGE_CHILD_CLASS: &str = "Windows.UI.Composition.DesktopWindowContentBridge";
+#[cfg(windows)]
 pub(crate) const STATE_FILE_NAME: &str = "native-osd-state.json";
 
 const MAX_CLASSIC_WIDTH: i32 = 640;

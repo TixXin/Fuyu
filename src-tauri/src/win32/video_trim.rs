@@ -117,26 +117,31 @@ fn h264_output_type(width: u32, height: u32, fps_num: u32, fps_den: u32, bitrate
     Ok(made)
 }
 
-fn create_sink_writer(
-    destination: &Path,
-    video_input: &IMFMediaType,
-    audio_input: Option<&IMFMediaType>,
+#[derive(Clone, Copy)]
+struct VideoOutputSpec {
     width: u32,
     height: u32,
     fps_num: u32,
     fps_den: u32,
     bitrate: u32,
     hardware: bool,
+}
+
+fn create_sink_writer(
+    destination: &Path,
+    video_input: &IMFMediaType,
+    audio_input: Option<&IMFMediaType>,
+    spec: VideoOutputSpec,
 ) -> windows::core::Result<(IMFSinkWriter, u32, Option<u32>)> {
     let settings = attributes(2)?;
     unsafe {
-        settings.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, u32::from(hardware))?;
+        settings.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, u32::from(spec.hardware))?;
         settings.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
     }
     let writer = unsafe { MFCreateSinkWriterFromURL(&HSTRING::from(destination.as_os_str()), None, &settings) }?;
-    let video_out = h264_output_type(width, height, fps_num, fps_den, bitrate)?;
+    let video_out = h264_output_type(spec.width, spec.height, spec.fps_num, spec.fps_den, spec.bitrate)?;
     let video_stream = unsafe { writer.AddStream(&video_out) }?;
-    let fps = (fps_num / fps_den.max(1)).clamp(1, 60);
+    let fps = (spec.fps_num / spec.fps_den.max(1)).clamp(1, 60);
     let encoding = attributes(2)?;
     unsafe {
         encoding.SetUINT32(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_UnconstrainedVBR.0 as u32)?;
@@ -224,31 +229,17 @@ pub(crate) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_se
     });
     let audio_reader_index = audio_in.as_ref().map(|_| resolve_stream_index(&reader, FIRST_AUDIO));
 
-    let (writer, video_out_stream, audio_out_stream) = create_sink_writer(
-        destination,
-        &video_in,
-        audio_in.as_ref(),
-        width,
-        height,
-        fps_num,
-        fps_den,
-        bitrate,
-        true,
-    )
-    .or_else(|_| {
-        create_sink_writer(
-            destination,
-            &video_in,
-            audio_in.as_ref(),
-            width,
-            height,
-            fps_num,
-            fps_den,
-            bitrate,
-            false,
-        )
-    })
-    .map_err(|error| format!("Could not start trimmed video writer: {error}"))?;
+    let spec = VideoOutputSpec { width, height, fps_num, fps_den, bitrate, hardware: true };
+    let (writer, video_out_stream, audio_out_stream) = create_sink_writer(destination, &video_in, audio_in.as_ref(), spec)
+        .or_else(|_| {
+            create_sink_writer(
+                destination,
+                &video_in,
+                audio_in.as_ref(),
+                VideoOutputSpec { hardware: false, ..spec },
+            )
+        })
+        .map_err(|error| format!("Could not start trimmed video writer: {error}"))?;
 
     let start_ticks = to_ticks(start_sec);
     let end_ticks = to_ticks(end_sec);
@@ -364,7 +355,7 @@ fn bgra_to_rgba(raw: &[u8], width: u32, height: u32, stride: i32) -> Result<Vec<
         let src_y = if bottom_up { (height as usize) - 1 - y } else { y };
         let src_row = &raw[src_y * abs_stride..src_y * abs_stride + row_bytes];
         let dst_row = &mut out[y * row_bytes..(y + 1) * row_bytes];
-        for (src, dst) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+        for (src, dst) in src_row.as_chunks::<4>().0.iter().zip(dst_row.as_chunks_mut::<4>().0.iter_mut()) {
             dst[0] = src[2];
             dst[1] = src[1];
             dst[2] = src[0];
@@ -464,8 +455,13 @@ pub(crate) fn write_test_mp4(destination: &Path, width: u32, height: u32, fps: u
         input.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pair(1, 1)).map_err(|e| e.to_string())?;
         input.SetUINT32(&MF_MT_DEFAULT_STRIDE, width * 4).map_err(|e| e.to_string())?;
     }
-    let (writer, stream, _) = create_sink_writer(destination, &input, None, width, height, fps, 1, 2_000_000, false)
-        .map_err(|error| error.to_string())?;
+    let (writer, stream, _) = create_sink_writer(
+        destination,
+        &input,
+        None,
+        VideoOutputSpec { width, height, fps_num: fps, fps_den: 1, bitrate: 2_000_000, hardware: false },
+    )
+    .map_err(|error| error.to_string())?;
     let duration = (10_000_000i64) / i64::from(fps);
     let byte_len = (width * height * 4) as usize;
     for index in 0..frames {
@@ -474,7 +470,7 @@ pub(crate) fn write_test_mp4(destination: &Path, width: u32, height: u32, fps: u
         unsafe { buffer.Lock(&mut ptr, None, None) }.map_err(|e| e.to_string())?;
         let slice = unsafe { std::slice::from_raw_parts_mut(ptr, byte_len) };
         let shade = ((index * 17) % 255) as u8;
-        for pixel in slice.chunks_exact_mut(4) {
+        for pixel in slice.as_chunks_mut::<4>().0 {
             pixel[0] = shade;
             pixel[1] = 128;
             pixel[2] = 255 - shade;

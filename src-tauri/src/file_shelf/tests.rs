@@ -256,7 +256,7 @@ fn unique_file_and_zip_entry_names_avoid_collisions() {
 
     let dotted_dir = dir.join("release.v1");
     std::fs::create_dir_all(&dotted_dir).expect("create dotted dir");
-    assert_eq!(default_zip_stem(&[first.clone()]), "shot");
+    assert_eq!(default_zip_stem(std::slice::from_ref(&first)), "shot");
     assert_eq!(default_zip_stem(&[dotted_dir]), "release.v1");
     assert_eq!(default_zip_stem(&[first, second]), "archive");
 

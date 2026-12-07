@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use super::specs::ImSourceSpec;
+#[cfg(any(windows, test))]
+use crate::integration_health::redact_sensitive_text;
 use crate::integration_health::{
-    classify_error_code, redact_sensitive_text, HealthTracker, IntegrationHealth,
-    IntegrationHealthStatus,
+    classify_error_code, HealthTracker, IntegrationHealth, IntegrationHealthStatus,
 };
 #[cfg(any(windows, test))]
 use crate::toast_notifications::{ToastItem, ToastPoll};
