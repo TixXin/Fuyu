@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { createPortal } from "react-dom";
 import { Ellipsis } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { NOTCH_MENU_INSET, notchHeaderMenuMaxHeight } from "./notchHeaderOverflow";
 import type { IslandPage } from "./types";
 import type { SpotlightProps } from "./usePluginSpotlight";
@@ -57,6 +58,7 @@ export function NotchHeaderMore({
   }, [buttonRef]);
 
   const hide = useCallback(() => setPlace(null), []);
+  useIslandOverlayDismiss(open, hide);
 
   const show = useCallback((focusItem = false) => {
     const trigger = triggerRef.current;

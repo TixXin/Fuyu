@@ -11,20 +11,35 @@
   box-shadow: 0 0 12px -6px var(--glow);
 }
 
-.agent-card--sparkle.agent-card--lively {
-  animation: agent-card-breathe 2.8s var(--motion-ease-in-out) infinite;
-}
-
-@keyframes agent-card-breathe {
-  0%,
-  100% {
+@media (prefers-reduced-motion: no-preference) {
+  .agent-card--sparkle.agent-card--lively,
+  .agent-focused__row--active.agent-card--sparkle.agent-card--lively {
+    overflow: visible;
     border-color: color-mix(in srgb, var(--card-color) 50%, transparent);
     box-shadow: 0 0 8px -5px var(--glow);
   }
 
-  50% {
-    border-color: color-mix(in srgb, var(--card-color) 95%, transparent);
+  .agent-card--sparkle.agent-card--lively::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
     box-shadow: 0 0 18px -4px var(--glow);
+    opacity: 0;
+    animation: agent-card-breathe 2.8s var(--motion-ease-in-out) infinite;
+  }
+
+  .agent-card.agent-card--sparkle.agent-card--lively::after {
+    inset: -1px;
+    border: 1px solid color-mix(in srgb, var(--card-color) 90%, transparent);
+  }
+}
+
+@keyframes agent-card-breathe {
+  50% {
+    opacity: 1;
   }
 }
 
@@ -169,7 +184,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-card--sparkle.agent-card--lively,
   .agent-card__band::before,
   .agent-card__band::after,
   .agent-orbit-ring::before {

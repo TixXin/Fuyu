@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signDevBinary } from "./dev-signing.mjs";
@@ -32,9 +32,35 @@ export function planInvocation(args, { env = process.env, cwd = process.cwd(), p
   return { mode: subcommand, buildArgs: ["build", ...cargoArgs, ...(bin === undefined ? ["--bin", BINARY] : [])], binary };
 }
 
+function descendants(pid) {
+  const children = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).stdout?.split("\n").filter(Boolean).map(Number) ?? [];
+  return children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+function stopTree(pid) {
+  for (const target of [pid, ...descendants(pid)]) {
+    try {
+      process.kill(target, "SIGTERM");
+    } catch {}
+  }
+}
+
 function cargo(args) {
-  const result = spawnSync("cargo", args, { stdio: "inherit" });
-  return result.status ?? 1;
+  const parent = process.ppid;
+  return new Promise((resolve) => {
+    const child = spawn("cargo", args, { stdio: "inherit" });
+    const watch = setInterval(() => {
+      if (process.ppid === parent) return;
+      clearInterval(watch);
+      stopTree(child.pid);
+    }, 250);
+    const done = (status) => {
+      clearInterval(watch);
+      resolve(status);
+    };
+    child.on("error", () => done(1));
+    child.on("exit", (code) => done(code ?? 1));
+  });
 }
 
 function sign(binary) {
@@ -47,21 +73,21 @@ function sign(binary) {
   }
 }
 
-export function main(argv) {
+export async function main(argv) {
   const prepare = argv[0] === "--prepare";
   const args = prepare ? argv.slice(1) : argv;
   const plan = planInvocation(args);
   if (prepare) {
     if (plan.mode !== "run") return 0;
-    const status = cargo(plan.buildArgs);
+    const status = await cargo(plan.buildArgs);
     if (status === 0) sign(plan.binary);
     return status;
   }
-  const status = cargo(args);
+  const status = await cargo(args);
   if (status === 0 && plan.mode === "build") sign(plan.binary);
   return status;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exit(main(process.argv.slice(2)));
+  process.exit(await main(process.argv.slice(2)));
 }

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { HIDE_TOOLTIP_EVENT } from "../../components/IconButtonTooltip";
+import { dismissIslandOverlays } from "../../lib/island-overlay/dismissOverlays";
 import type { SideDockEdge, SideDocksSettings } from "../../lib/settings/sideDocks";
 import { MOTION_BASE_MS } from "../../lib/theme/motionTokens";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
@@ -234,6 +236,18 @@ export function useSideDockState({ edge, sideDocks, saveSideDocks, stripCount, i
     },
     [clearTimers, openOnTrigger, scheduleLeave],
   );
+
+  const drawerActive = visualState === "drawer" && phase !== "closing" && drawerPhase !== "closing";
+  const wasDrawerActiveRef = useRef(drawerActive);
+  useLayoutEffect(() => {
+    const wasActive = wasDrawerActiveRef.current;
+    wasDrawerActiveRef.current = drawerActive;
+    if (!wasActive || drawerActive) return;
+    dismissIslandOverlays();
+    window.dispatchEvent(new Event(HIDE_TOOLTIP_EVENT));
+    const active = document.activeElement;
+    if (active instanceof HTMLSelectElement && active.closest(".side-dock-drawer")) active.blur();
+  }, [drawerActive]);
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 

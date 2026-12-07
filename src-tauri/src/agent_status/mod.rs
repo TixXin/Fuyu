@@ -43,9 +43,12 @@ mod session_process;
 mod session_records;
 mod subagents;
 mod snapshot;
+mod status_watch;
 pub(crate) mod sound_packs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod idle_probe;
 mod session_scan;
 mod sessions;
 pub(crate) use sessions::parse_timestamp_ms;
@@ -170,6 +173,7 @@ pub struct AgentHooksInstallResult {
 
 #[tauri::command]
 pub async fn get_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    status_watch::ensure_started(&app);
     tauri::async_runtime::spawn_blocking(move || read_agent_status(app))
         .await
         .map_err(|error| format!("Failed to join the agent status task: {error}"))?

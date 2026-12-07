@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -147,4 +147,42 @@ test("the runner builds before run, then hands over to cargo run, and passes exi
     ? ["build --color always --bin fuyu", "run --color always -- --x", "build --release", "check"]
     : ["run --color always -- --x", "build --release", "check"];
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), expected);
+});
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function waitFor(check, ms) {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return true;
+}
+
+test("a runner tauri kills mid-build takes its build down with it, so the next run does not wait on cargo's lock", { skip: process.platform !== "darwin" }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fuyu-dev-cargo-kill-"));
+  const pids = path.join(dir, "pids");
+  const cargo = path.join(dir, "cargo");
+  writeFileSync(cargo, `#!/bin/sh\nsleep 60 &\necho "$$ $!" > "${pids}"\nwait\n`);
+  chmodSync(cargo, 0o755);
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, CARGO_TARGET_DIR: path.join(dir, "target") };
+  const runner = spawn(path.join(root, "scripts/macos/dev-cargo.sh"), ["run", "--color", "always", "--"], { env, stdio: "ignore" });
+  let build = [];
+  try {
+    assert.ok(await waitFor(() => existsSync(pids) && readFileSync(pids, "utf8").includes(" "), 10_000), "the build started");
+    build = readFileSync(pids, "utf8").trim().split(" ").map(Number);
+    runner.kill("SIGKILL");
+    assert.ok(await waitFor(() => !build.some(alive), 5_000), "cargo and the rustc it started are gone");
+  } finally {
+    runner.kill("SIGKILL");
+    for (const pid of build) if (alive(pid)) process.kill(pid, "SIGKILL");
+  }
 });
