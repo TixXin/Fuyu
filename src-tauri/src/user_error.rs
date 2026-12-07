@@ -38,16 +38,19 @@ impl UserError {
     }
 
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn redact(mut self, secret: &str) -> Self {
+    pub(crate) fn redact(self, secret: &str) -> Self {
         if secret.is_empty() {
             return self;
         }
-        let hide = |text: &str| text.replace(secret, "[token]");
-        self.message = hide(&self.message);
-        self.detail = self.detail.as_deref().map(hide);
+        self.sanitize_with(|text| text.replace(secret, "[token]"))
+    }
+
+    pub(crate) fn sanitize_with(mut self, transform: impl Fn(&str) -> String) -> Self {
+        self.message = transform(&self.message);
+        self.detail = self.detail.as_deref().map(&transform);
         for value in self.args.values_mut() {
             if let Value::String(text) = value {
-                *text = hide(text);
+                *text = transform(text);
             }
         }
         self

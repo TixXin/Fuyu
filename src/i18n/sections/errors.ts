@@ -131,6 +131,7 @@ export type ErrorCode =
   | "calendar.unreachable"
   | "calendar.login"
   | "calendar.status"
+  | "calendar.rateLimited"
   | "calendar.read"
   | "calendar.tooLarge"
   | "calendar.address"
@@ -263,6 +264,7 @@ export type ErrorCode =
   | "mail.structure"
   | "mail.subject"
   | "mail.sync"
+  | "mail.rateLimited"
   | "mail.tls"
   | "mail.dns"
   | "mail.offline"
@@ -411,6 +413,10 @@ export type ErrorCode =
   | "qq.requestAccessStart"
   | "qq.requestAccess"
   | "qq.accessFailed"
+  | "im.notInstalled"
+  | "im.permissionDenied"
+  | "im.permissionRequired"
+  | "im.pollFailed"
   | "qq.openSettings"
   | "qq.openApp"
   | "qq.notInstalled"
@@ -594,6 +600,7 @@ export const zhCN: ErrorsText = {
     "calendar.unreachable": "连不上日历。",
     "calendar.login": "日历账号或密码不对。",
     "calendar.status": ({ status }) => `日历返回 ${status}。`,
+    "calendar.rateLimited": "日历服务请求过于频繁，已被限流，请稍后重试。",
     "calendar.read": "读取日历失败。",
     "calendar.tooLarge": "日历文件太大。",
     "calendar.address": "日历地址无效。",
@@ -726,6 +733,7 @@ export const zhCN: ErrorsText = {
     "mail.structure": "无法读取邮件结构，请稍后重试。",
     "mail.subject": "主题太长或包含换行。",
     "mail.sync": "无法同步邮箱，请检查网络或稍后重试。",
+    "mail.rateLimited": "邮箱服务器连接或同步过于频繁，已被限流，请稍后重试。",
     "mail.tls": "无法建立加密连接。",
     "mail.dns": ({ host }) => `找不到邮箱服务器 ${host}，请检查服务器地址或网络的 DNS。`,
     "mail.offline": "网络不可用，请确认这台电脑已联网。",
@@ -874,6 +882,10 @@ export const zhCN: ErrorsText = {
     "qq.requestAccessStart": "无法发起通知授权。",
     "qq.requestAccess": "无法请求 Windows 通知权限。",
     "qq.accessFailed": "Windows 通知授权失败。",
+    "im.notInstalled": "未检测到该聊天应用，请确认已安装后再试。",
+    "im.permissionDenied": "系统拒绝了消息通知权限，请在系统设置中重新允许。",
+    "im.permissionRequired": "尚未授予消息通知权限，请先授权后再试。",
+    "im.pollFailed": "读取消息通知失败，请重试或检查系统通知服务。",
     "qq.openSettings": isMacOS ? "无法打开系统辅助功能设置。" : "无法打开 Windows 通知设置。",
     "qq.openApp": "无法打开 QQ。",
     "qq.notInstalled": "未找到 QQ 安装路径。请先打开 QQ，再试一次。",
@@ -1054,6 +1066,7 @@ export const en: ErrorsText = {
     "calendar.unreachable": "Could not reach the calendar.",
     "calendar.login": "The calendar account or password is wrong.",
     "calendar.status": ({ status }) => `The calendar answered ${status}.`,
+    "calendar.rateLimited": "The calendar service is rate-limiting requests; try again later.",
     "calendar.read": "Could not read the calendar.",
     "calendar.tooLarge": "The calendar is too large.",
     "calendar.address": "The calendar address is not valid.",
@@ -1186,6 +1199,7 @@ export const en: ErrorsText = {
     "mail.structure": "Could not read the mail's structure; try again later.",
     "mail.subject": "The subject is too long or has a line break.",
     "mail.sync": "Could not sync the mailbox; check the network or try again later.",
+    "mail.rateLimited": "The mail server is rate-limiting connections; try again later.",
     "mail.tls": "Could not set up an encrypted connection.",
     "mail.dns": ({ host }) => `Could not find the mail server ${host}; check the server address or the network's DNS.`,
     "mail.offline": "The network is unreachable; check that this computer is online.",
@@ -1334,6 +1348,10 @@ export const en: ErrorsText = {
     "qq.requestAccessStart": "Could not start the notification permission request.",
     "qq.requestAccess": "Could not request Windows notification permission.",
     "qq.accessFailed": "Windows notification authorization failed.",
+    "im.notInstalled": "This chat app was not detected on this device; check that it is installed.",
+    "im.permissionDenied": "Notification access was denied; allow it in system settings.",
+    "im.permissionRequired": "Notification access has not been granted yet; grant access first.",
+    "im.pollFailed": "Could not read message notifications; retry or check the system notification service.",
     "qq.openSettings": isMacOS ? "Could not open Accessibility settings." : "Could not open Windows notification settings.",
     "qq.openApp": "Could not open QQ.",
     "qq.notInstalled": "QQ installation path was not found. Open QQ first and try again.",
