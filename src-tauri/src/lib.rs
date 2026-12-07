@@ -213,6 +213,12 @@ pub fn run() {
                 return;
             }
 
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                window.app_handle().exit(0);
+                return;
+            }
+
             if let WindowEvent::Moved(position) = event {
                 island::record_dragged_position(*position);
             }

@@ -84,8 +84,35 @@ public static class SmokeWindows {
 
   public static int RequestClose(uint pid) {
     int sent = 0;
-    EnumWindows((h, l) => { uint owner; GetWindowThreadProcessId(h, out owner); if (owner == pid) { PostMessageW(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); sent++; } return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => {
+      uint owner;
+      GetWindowThreadProcessId(h, out owner);
+      if (owner != pid) return true;
+      var cls = new StringBuilder(64);
+      GetClassNameW(h, cls, cls.Capacity);
+      if (!string.Equals(cls.ToString(), "Tauri Window", StringComparison.Ordinal)) return true;
+      PostMessageW(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+      sent++;
+      return true;
+    }, IntPtr.Zero);
     return sent;
+  }
+
+  public static string[] DescribeTauriWindows(uint pid) {
+    var found = new List<string>();
+    EnumWindows((h, l) => {
+      uint owner;
+      GetWindowThreadProcessId(h, out owner);
+      if (owner != pid) return true;
+      var cls = new StringBuilder(64);
+      GetClassNameW(h, cls, cls.Capacity);
+      if (!string.Equals(cls.ToString(), "Tauri Window", StringComparison.Ordinal)) return true;
+      var title = new StringBuilder(128);
+      GetWindowTextW(h, title, title.Capacity);
+      found.Add(title + (IsWindowVisible(h) ? " [visible]" : " [hidden]"));
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
   }
 
   public static string[] FindErrorDialogs(string exeLeaf) {
@@ -150,17 +177,23 @@ function Assert-NoDialogs($Run) {
 function Stop-Fuyu($Run) {
   $proc = $Run.Process
   $deadline = (Get-Date).AddSeconds($GraceSeconds)
-  $closed = 0
+  $closed = [SmokeWindows]::RequestClose([uint32]$proc.Id)
+  $lastSignal = Get-Date
   while (-not $proc.HasExited -and (Get-Date) -lt $deadline) {
-    $closed = [SmokeWindows]::RequestClose([uint32]$proc.Id)
-    if ($proc.WaitForExit(500)) { break }
+    if ($proc.WaitForExit(250)) { break }
     $proc.Refresh()
+    if (-not $proc.HasExited -and ((Get-Date) - $lastSignal).TotalSeconds -ge 2) {
+      $closed = [SmokeWindows]::RequestClose([uint32]$proc.Id)
+      $lastSignal = Get-Date
+    }
   }
   if (-not $proc.HasExited) {
+    $remaining = [SmokeWindows]::DescribeTauriWindows([uint32]$proc.Id)
     Show-Log $Run.Log
     try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
     Get-Process -Name node -ErrorAction SilentlyContinue | Stop-Process -Force
-    Fail "fuyu.exe did not exit gracefully within ${GraceSeconds}s after WM_CLOSE during $($Run.Name) ($closed window(s) signalled)"
+    $detail = if ($remaining.Count -gt 0) { "; remaining Tauri window(s): $($remaining -join ', ')" } else { "" }
+    Fail "fuyu.exe did not exit gracefully within ${GraceSeconds}s after WM_CLOSE during $($Run.Name) ($closed window(s) signalled$detail)"
   }
   $code = $proc.ExitCode
   if ($code -ne 0) {
