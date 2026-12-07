@@ -77,7 +77,7 @@ static STARTING: AtomicBool = AtomicBool::new(false);
 static ISLAND_KEPT_OPEN: AtomicBool = AtomicBool::new(false);
 static PLACED: Mutex<Vec<(String, Placement)>> = Mutex::new(Vec::new());
 
-type Placement = (i32, i32, u32, u32, u64);
+pub(super) type Placement = (i32, i32, u32, u32, u64);
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -327,11 +327,15 @@ fn placed() -> std::sync::MutexGuard<'static, Vec<(String, Placement)>> {
     PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+pub(super) fn reusable(parks: bool, placed: &[(String, Placement)], label: &str, wanted: Placement) -> bool {
+    parks && placed.iter().any(|(name, at)| name == label && *at == wanted)
+}
+
 fn rebuild_if_moved(app: &AppHandle, label: &str, wanted: Placement) {
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
-    if placed().iter().any(|(name, at)| name == label && *at == wanted) {
+    if reusable(super::capture::PARKS_OVERLAYS, &placed(), label, wanted) {
         return;
     }
     super::capture::close_overlay(app, window);
@@ -339,6 +343,7 @@ fn rebuild_if_moved(app: &AppHandle, label: &str, wanted: Placement) {
     while app.get_webview_window(label).is_some() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(10));
     }
+    super::timing::opened(&format!("rebuilt {label}"));
 }
 
 fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {

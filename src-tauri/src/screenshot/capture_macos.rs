@@ -17,6 +17,7 @@ use crate::macos::{
 
 const PRIVACY_PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 const PANEL_WAIT: Duration = Duration::from_secs(2);
+pub(super) const PARKS_OVERLAYS: bool = false;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 static OVERLAYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
