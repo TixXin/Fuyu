@@ -831,3 +831,14 @@ fn an_approved_plan_goes_back_with_its_injected_input() {
     assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedInput"], plan);
     assert_eq!(reply["hookSpecificOutput"]["decision"]["updatedPermissions"][0]["mode"], "acceptEdits");
 }
+
+#[test]
+fn chunked_request_rejects_overflowing_chunk_size_without_panicking() {
+    let raw = format!(
+        "POST /claude/permission-request HTTP/1.1\r\nHost: 127.0.0.1:1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n{:x}\r\n",
+        usize::MAX
+    );
+    let mut reader = std::io::Cursor::new(raw.into_bytes());
+    let err = super::http::read_request(&mut reader).unwrap_err();
+    assert_eq!(err.status, 413);
+}

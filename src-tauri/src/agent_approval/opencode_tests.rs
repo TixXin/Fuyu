@@ -276,3 +276,14 @@ fn shows_a_plugin_question_as_a_question_card_and_answers_with_labels_in_order()
     let one = json!({ "questions": [input.tool_input["questions"][1].clone()] });
     assert_eq!(serde_json::from_str::<Value>(&question_reply(Agent::Opencode, Some(&typed), &one)).unwrap(), json!({ "answers": [["lint, deploy"]] }));
 }
+
+#[test]
+fn chunked_response_stops_cleanly_on_overflowing_chunk_size() {
+    let raw = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\nabcd\r\n0\r\n\r\n",
+        usize::MAX
+    );
+    let (status, body) = parse_response(raw.as_bytes()).unwrap();
+    assert_eq!(status, 200);
+    assert!(body.is_empty());
+}
