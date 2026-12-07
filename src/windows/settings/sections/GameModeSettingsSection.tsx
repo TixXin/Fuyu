@@ -31,6 +31,20 @@ export function GameModeSettingsSection({
         onChange={(gameAutoTuck) => onSettingsChange({ ...settings, gameAutoTuck })}
       />
     </SettingsGroup>
+    <SettingsGroup title={text.windowTuck.title} footer={<SettingsFootnote text={text.windowTuck.hint} />}>
+      <SettingsToggleRow
+        title={text.windowTuck.maximized}
+        description={text.windowTuck.maximizedHint}
+        checked={settings.maximizedAutoTuck}
+        onChange={(maximizedAutoTuck) => onSettingsChange({ ...settings, maximizedAutoTuck })}
+      />
+      <SettingsToggleRow
+        title={text.windowTuck.browser}
+        description={text.windowTuck.browserHint}
+        checked={settings.browserAutoTuck}
+        onChange={(browserAutoTuck) => onSettingsChange({ ...settings, browserAutoTuck })}
+      />
+    </SettingsGroup>
     <GameModeAppsGroup apps={settings.gameModeApps} onChange={(gameModeApps) => onSettingsChange({ ...settings, gameModeApps })} />
     </>
   );

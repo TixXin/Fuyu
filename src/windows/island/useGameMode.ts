@@ -36,6 +36,8 @@ function useWatched<T>(watching: boolean, read: () => Promise<T>, subscribe: (ha
 type GameModeActions = {
   mode: IslandMode;
   isTucked: boolean;
+  previewActive?: boolean;
+  onTaskbar?: boolean;
   collapseIsland: () => void;
   tuckIsland: () => void;
   revealIsland: () => void;
@@ -43,11 +45,22 @@ type GameModeActions = {
 
 export function useGameMode(
   settings: GameModeSettings,
-  { mode, isTucked, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
+  { mode, isTucked, previewActive = false, onTaskbar = false, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
 ): GameModeEffects {
-  const fullscreen = useWatched(settings.gameDoNotDisturb || settings.gameAutoTuck, getForegroundFullscreen, listenForegroundFullscreen, NOT_FULLSCREEN);
-  const app = useWatched<ForegroundAppState | null>((settings.gameModeApps?.length ?? 0) > 0, getForegroundApp, listenForegroundApp, null);
-  const effects = gameModeEffects(fullscreen, settings, app);
+  const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
+  const fullscreen = useWatched(
+    settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow,
+    getForegroundFullscreen,
+    listenForegroundFullscreen,
+    NOT_FULLSCREEN,
+  );
+  const app = useWatched<ForegroundAppState | null>(
+    (settings.gameModeApps?.length ?? 0) > 0 || watchWindow,
+    getForegroundApp,
+    listenForegroundApp,
+    null,
+  );
+  const effects = gameModeEffects(fullscreen, settings, app, { previewActive, onTaskbar });
   const tuckedByGameRef = useRef(false);
   const stateRef = useRef({ mode, isTucked });
   useEffect(() => {

@@ -240,7 +240,7 @@ export function listenForegroundFullscreen(handler: (state: ForegroundFullscreen
 
 export const FOREGROUND_APP_CHANGED_EVENT = "foreground-app-changed";
 
-export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean; maximized: boolean; isBrowser: boolean };
 
 export function getForegroundApp() {
   return invoke<ForegroundApp | null>("get_foreground_app");

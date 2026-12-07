@@ -14,7 +14,7 @@ use windows::{
                 AllowSetForegroundWindow, BringWindowToTop, EnumWindows, FlashWindowEx, IsGUIThread,
                 FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
-                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SendMessageTimeoutW,
+                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SendMessageTimeoutW,
                 SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
                 SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_NULL,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
@@ -72,6 +72,10 @@ pub(crate) fn is_visible(window: HWND) -> bool {
 
 pub(crate) fn is_minimized(window: HWND) -> bool {
     unsafe { IsIconic(window) }.as_bool()
+}
+
+pub(crate) fn is_maximized(window: HWND) -> bool {
+    unsafe { IsZoomed(window) }.as_bool()
 }
 
 pub(crate) fn process_id(window: HWND) -> u32 {
@@ -332,6 +336,7 @@ mod tests {
         assert!(!has_owner(HWND::default()));
         assert_eq!(normal_position(HWND::default()).map(|_| ()), None);
         assert!(!is_visible(HWND::default()));
+        assert!(!is_maximized(HWND::default()));
         assert!(!notify_icon_exists(HWND::default(), 1));
     }
 

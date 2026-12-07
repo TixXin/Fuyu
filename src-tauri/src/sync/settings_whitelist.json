@@ -272,6 +272,8 @@
         "mailEnabled": "firstMergeOnly",
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",
+        "maximizedAutoTuck": "local",
+        "browserAutoTuck": "local",
         "gameModeApps": "local",
         "powerMode": "local",
         "hoverTakesKeyboard": "local",

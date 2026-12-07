@@ -1885,6 +1885,34 @@
     {
       "page": "behavior",
       "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
         "group": "按应用",
         "title": "最近用过的应用",
         "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"

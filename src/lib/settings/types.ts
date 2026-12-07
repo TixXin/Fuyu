@@ -3,6 +3,7 @@ import type { CalendarSettingValues } from "./calendarSettings";
 import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
 import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
+import type { PeripheralBatterySettingValues } from "./peripheralBatterySettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
@@ -48,6 +49,7 @@ export type PowerMode = "normal" | "smart" | "saver";
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
   HoverPreviewSettingValues &
+  PeripheralBatterySettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {
@@ -199,6 +201,8 @@ export type IslandSettings = CalendarSettingValues &
   jellyfishNightDoze: boolean;
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
+  maximizedAutoTuck: boolean;
+  browserAutoTuck: boolean;
   gameModeApps: GameModeApp[];
   powerMode: PowerMode;
   hoverTakesKeyboard: boolean;

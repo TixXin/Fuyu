@@ -1,6 +1,7 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
+pub(crate) mod browsers;
 mod command_flags;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;

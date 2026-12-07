@@ -207,6 +207,30 @@
     },
     {
       "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
