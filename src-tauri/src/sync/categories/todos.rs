@@ -138,7 +138,7 @@ fn later(left: Option<Hlc>, right: Option<&Hlc>) -> Option<Hlc> {
     }
 }
 
-fn archive_origin_key<'a>(item: &'a Value) -> &'a str {
+fn archive_origin_key(item: &Value) -> &str {
     let entity = text(item, "entityId").trim();
     if !entity.is_empty() {
         entity
