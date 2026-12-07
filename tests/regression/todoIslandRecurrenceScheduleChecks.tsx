@@ -88,7 +88,7 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
     return (
       <div
         className={light ? "stage island-light" : "stage"}
-        style={{ position: "fixed", top: 16, left: 16, zIndex: 930, "--island-background-color": fill } as CSSProperties}
+        style={{ "--island-background-color": fill } as CSSProperties}
       >
         <div
           className={light ? "frame frame--light island island-light" : "frame island"}
@@ -102,27 +102,62 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
     );
   }
 
+  let scrolledTo = window.scrollY;
+  const onScroll = () => {
+    scrolledTo = window.scrollY;
+  };
+  document.addEventListener("scroll", onScroll, true);
+
+  const waitFrames = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+    });
+
+  const flushScroll = async () => {
+    void document.documentElement.offsetHeight;
+    await waitFrames();
+    await settle(() => scrolledTo === window.scrollY);
+  };
+
   const host = document.createElement("div");
+  host.style.cssText = "position: fixed; top: 16px; left: 16px; z-index: 930;";
   document.body.append(host);
   const root = createRoot(host);
   const schedulePanel = () => document.querySelector<HTMLElement>(".todo-date-calendar .todo-recurrence-panel");
   const hoverCard = () => document.querySelector<HTMLElement>(".island-hover-card");
   const hoverLines = () => [...document.querySelectorAll<HTMLElement>(".island-hover-card .island-hover-card__line")].map((el) => el.textContent);
-  const openTagMenu = async (row: HTMLElement) => {
+  const openTagMenu = async (row: HTMLElement, expectedLabel?: string) => {
+    await flushScroll();
     await click(row.querySelector<HTMLElement>(".todo-tag-button"));
-    await settle(() => document.querySelectorAll(".row-menu").length === 1);
+    await settle(
+      () =>
+        document.querySelectorAll(".row-menu").length === 1
+        && (expectedLabel === undefined || findMenuItem(expectedLabel) !== null),
+    );
+  };
+  const clickMenuItem = async (label: string) => {
+    const item = findMenuItem(label);
+    if (!item) throw new Error(`未找到菜单项：${label}（当前打开菜单数 ${document.querySelectorAll(".row-menu").length}）`);
+    await click(item);
   };
 
   try {
+    window.scrollTo(0, 0);
+    await flushScroll();
     await act(async () => {
-      setLocale(null);
-      root.render(<StrictMode><I18nProvider><LiveHarness /></I18nProvider></StrictMode>);
+      setLocale("zh-CN");
+      root.render(<StrictMode><I18nProvider key="zh-CN"><LiveHarness /></I18nProvider></StrictMode>);
     });
+    await flushScroll();
 
     const row = (id: string) => host.querySelector<HTMLElement>(`[data-todo-id='${id}']`)!;
 
-    await openTagMenu(row("rs-week"));
-    await click(findMenuItem("每周重复"));
+    await openTagMenu(row("rs-week"), "每周重复");
+    await clickMenuItem("每周重复");
     await settle(() => Boolean(schedulePanel()) && document.querySelectorAll(".row-menu").length === 0);
     const weekPanel = schedulePanel()!;
     const weekDialog = weekPanel.closest<HTMLElement>(".todo-date-calendar")!;
@@ -160,8 +195,8 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
       "完成带周几节点的待办后生成的下次计划待办保留时间与周几节点",
     );
 
-    await openTagMenu(row("rs-month"));
-    await click(findMenuItem("每月重复"));
+    await openTagMenu(row("rs-month"), "每月重复");
+    await clickMenuItem("每月重复");
     await settle(() => Boolean(schedulePanel()));
     const monthPanel = schedulePanel()!;
     const monthDialog = monthPanel.closest<HTMLElement>(".todo-date-calendar")!;
@@ -183,8 +218,8 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
       "每月节点不选时间时保持无时间前缀，仅保存每月 15 日节点",
     );
 
-    await openTagMenu(row("rs-year"));
-    await click(findMenuItem("每年重复"));
+    await openTagMenu(row("rs-year"), "每年重复");
+    await clickMenuItem("每年重复");
     await settle(() => Boolean(schedulePanel()));
     const yearPanel = schedulePanel()!;
     await click(yearPanel.querySelector<HTMLElement>(".todo-recurrence-panel__month-toggle"));
@@ -201,9 +236,9 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
       "每年节点支持切换月份、选择日期与自定义提醒时间",
     );
 
-    await openTagMenu(row("rs-daily"));
+    await openTagMenu(row("rs-daily"), "循环节点与时间…");
     check(Boolean(findMenuItem("循环节点与时间…")), "每天重复待办在重复分组中提供循环节点与时间入口");
-    await click(findMenuItem("循环节点与时间…"));
+    await clickMenuItem("循环节点与时间…");
     await settle(() => Boolean(schedulePanel()));
     await click(schedulePanel()!.querySelector<HTMLElement>("[data-time-slot='08:00']"));
     await click(schedulePanel()!.querySelector<HTMLElement>(".todo-time-panel__set"));
@@ -213,9 +248,9 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
         && latestTodos.find((item) => item.id === "rs-daily")?.recurrence?.remaining === 3,
       "每天重复通过循环面板设置时间时保留已设定的剩余重复次数",
     );
-    await openTagMenu(row("rs-daily"));
+    await openTagMenu(row("rs-daily"), "循环节点（08:00）…");
     check(Boolean(findMenuItem("循环节点（08:00）…")), "每天重复设好时间后菜单摘要显示当前时间");
-    await click(findMenuItem("循环节点（08:00）…"));
+    await clickMenuItem("循环节点（08:00）…");
     await settle(() => Boolean(schedulePanel()));
     await click(schedulePanel()!.querySelector<HTMLElement>("[data-time-slot='none']"));
     await click(schedulePanel()!.querySelector<HTMLElement>(".todo-time-panel__set"));
@@ -224,15 +259,18 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
 
     await act(async () => {
       setLocale("en");
-      root.render(<StrictMode><I18nProvider><LiveHarness light /></I18nProvider></StrictMode>);
+      root.render(<StrictMode><I18nProvider key="en"><LiveHarness light /></I18nProvider></StrictMode>);
     });
-    await click([...host.querySelectorAll<HTMLElement>(".todo-island__tab")].find((tab) => tab.textContent?.includes("Upcoming"))!);
+    const upcomingTab = () => [...host.querySelectorAll<HTMLElement>(".todo-island__tab")].find((tab) => tab.textContent?.includes("Upcoming")) ?? null;
+    await settle(() => upcomingTab() !== null);
+    await click(upcomingTab());
     const scheduledRow = () => host.querySelector<HTMLElement>(".scheduled-list__item")!;
-    await openTagMenu(scheduledRow());
+    await settle(() => Boolean(host.querySelector(".scheduled-list__item")));
+    await openTagMenu(scheduledRow(), "Schedule (Mon, Fri)…");
     const enScheduleItem = findMenuItem("Schedule (Mon, Fri)…");
     const enSpan = enScheduleItem?.querySelector("span");
     check(Boolean(enSpan) && enSpan!.scrollWidth <= enSpan!.clientWidth + 1, "英文浅色窄岛下已安排列表菜单展示 Schedule (Mon, Fri)… 且不溢出");
-    await click(enScheduleItem);
+    await clickMenuItem("Schedule (Mon, Fri)…");
     await settle(() => Boolean(schedulePanel()));
     const enPanel = schedulePanel()!;
     const enDialog = enPanel.closest<HTMLElement>(".todo-date-calendar")!;
@@ -267,6 +305,7 @@ export async function runTodoIslandRecurrenceScheduleChecks({ check }: { check: 
     await leave(schedTagBtn);
     await settle(() => !hoverCard());
   } finally {
+    document.removeEventListener("scroll", onScroll, true);
     try {
       await act(async () => {
         setLocale(previousLocale);
