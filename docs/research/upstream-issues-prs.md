@@ -1,6 +1,6 @@
 # 上游 fly-island 全量 Issue 与 PR 梳理（值得吸纳清单）
 
-> 日期：2026-12-07。问题：整理上游仓库 `flyl1u/fly-island` 的全部 Issue 与 PR，过滤 Fuyu 已有或已修内容，列出值得吸纳的 Bug 修复、性能/稳定性优化与功能/插件点子。范围：2026-12-07 通过 GitHub REST API 拉取 `flyl1u/fly-island` 全量 126 条 Issue（10 开 / 116 关）、84 条 PR（4 开 / 43 已合 / 37 未合关闭）、全部 337 条评论，以及 2026-12-03 至 2026-12-07 主线提交（接续 [upstream-recent-changes.md](upstream-recent-changes.md)），并逐项核对 Fuyu 当前 `main` 源码。上游快照（2026-12-07）：1,315 star，许可证 GPL-3.0。相关任务：D159–D166、C222–C231、B109（共 19 项，2026-12-07 已全部建单）。
+> 日期：2026-12-07。问题：整理上游仓库 `flyl1u/fly-island` 的全部 Issue 与 PR，过滤 Fuyu 已有或已修内容，列出值得吸纳的 Bug 修复、性能/稳定性优化与功能/插件点子。范围：2026-12-07 通过 GitHub REST API 拉取 `flyl1u/fly-island` 全量 126 条 Issue（10 开 / 116 关）、84 条 PR（4 开 / 43 已合 / 37 未合关闭）、全部 337 条评论，以及 2026-12-03 至 2026-12-07 主线提交（接续 [upstream-recent-changes.md](upstream-recent-changes.md)），并逐项核对 Fuyu 当前 `main` 源码。上游快照（2026-12-07）：1,315 star，许可证 GPL-3.0。相关任务：D160–D166、D168、C222–C231、B109（共 19 项，2026-12-07 已全部建单）。
 
 ## 结论
 
@@ -16,7 +16,7 @@
 
 ## 一、立即修复：Fuyu 已实锤存在的同类 Bug 与隐患（P0）
 
-2026-12-07 已建任务：1 + 2 → [D159](/docs/tasks/D/D159.md)（#1646）、3 → [D160](/docs/tasks/D/D160.md)（#1648）、4 → [D161](/docs/tasks/D/D161.md)（#1649）。
+2026-12-07 已建任务：1 + 2 → [D168](/docs/tasks/D/D168.md)（#1646）、3 → [D160](/docs/tasks/D/D160.md)（#1648）、4 → [D161](/docs/tasks/D/D161.md)（#1649）。
 
 | # | 问题 | 上游来源 | Fuyu 实锤位置 | 根因与修复要点 |
 |---|---|---|---|---|
