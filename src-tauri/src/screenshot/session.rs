@@ -18,6 +18,7 @@ const SESSION_EVENT: &str = "screenshot-session";
 const CAPTURE_SETTLE: Duration = Duration::from_millis(80);
 const CAPTURE_WAIT: Duration = Duration::from_secs(5);
 const REBUILD_WAIT: Duration = Duration::from_millis(500);
+const REPLAY_WITHIN: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,8 +77,17 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static STARTING: AtomicBool = AtomicBool::new(false);
 static ISLAND_KEPT_OPEN: AtomicBool = AtomicBool::new(false);
 static PLACED: Mutex<Vec<(String, Placement)>> = Mutex::new(Vec::new());
+static DROPPED: Mutex<Option<(Instant, Mode)>> = Mutex::new(None);
 
 pub(super) type Placement = (i32, i32, u32, u32, u64);
+
+fn dropped() -> std::sync::MutexGuard<'static, Option<(Instant, Mode)>> {
+    DROPPED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub(super) fn replayable(dropped: Option<(Instant, Mode)>, now: Instant) -> Option<Mode> {
+    dropped.filter(|(at, _)| now.saturating_duration_since(*at) <= REPLAY_WITHIN).map(|(_, mode)| mode)
+}
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -86,8 +96,10 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 pub(crate) fn start(app: &AppHandle, mode: Mode) {
     if session().is_some() {
         super::timing::since_last("start-ignored session-open");
+        *dropped() = Some((Instant::now(), mode));
         return;
     }
+    *dropped() = None;
     if STARTING.swap(true, Ordering::SeqCst) {
         super::timing::since_last("start-ignored starting");
         return;
@@ -272,7 +284,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
     }
     for label in &shown {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.show();
+            show_overlay(&window, label == &pointer_label);
             super::timing::shown();
             if label == &pointer_label {
                 focus_overlay(&window);
@@ -471,7 +483,7 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
     };
     super::timing::opened(&format!("ready {}", window.label()));
     if show {
-        let _ = window.show();
+        show_overlay(window, focus);
         super::timing::shown();
         if focus {
             focus_overlay(window);
@@ -492,6 +504,26 @@ fn focus_overlay(window: &WebviewWindow) {
         let key = crate::macos::island_panel::is_panel_key(&app, &label);
         super::timing::opened(&format!("focused {label} {}", if key { "key" } else { "not-key" }));
     });
+}
+
+#[cfg(target_os = "macos")]
+fn show_overlay(window: &WebviewWindow, takes_key: bool) {
+    if takes_key {
+        let _ = window.show();
+        return;
+    }
+    let (app, label) = (window.app_handle().clone(), window.label().to_string());
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if !crate::macos::island_panel::show_panel_without_key(&app, &label) {
+            let _ = target.show();
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_overlay(window: &WebviewWindow, _takes_key: bool) {
+    let _ = window.show();
 }
 
 #[cfg(target_os = "macos")]
@@ -590,6 +622,11 @@ pub(crate) fn end(app: &AppHandle) {
         crate::clipboard_history::refocus_popup(app);
     }
     release_island(app);
+    let again = replayable(dropped().take(), Instant::now());
+    if let Some(mode) = again.filter(|_| ended) {
+        super::timing::since_last("start-replayed");
+        start(app, mode);
+    }
 }
 
 pub(crate) fn discard_parked(app: &AppHandle) {
