@@ -67,7 +67,7 @@ pub(super) fn readiness_with(
     model: Option<&str>,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
 ) -> Result<Readiness, UserError> {
-    match target_with(provider, base_url, model, read) {
+    match target_with(provider, base_url, model, None, read) {
         Ok(target) => Ok(Readiness { engine: target.provider.id, ready: true, local: is_loopback_url(&target.endpoint) }),
         Err(error) if NOT_SET_UP.contains(&error.code()) => Ok(Readiness { engine: find_provider(provider)?.id, ready: false, local: false }),
         Err(error) => Err(error),
@@ -81,16 +81,17 @@ pub async fn ask_ai(
     provider: Option<String>,
     base_url: Option<String>,
     model: Option<String>,
+    reasoning_effort: Option<String>,
     on_chunk: Channel<String>,
 ) -> Result<Answer, UserError> {
     let send = |piece: String| on_chunk.send(piece).is_ok();
-    ask(&messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), &send).await
+    ask(&messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), &send).await
 }
 
 #[host_service("translator.ask", timeout_ms = 300_000)]
 async fn ask_for_host(messages: Vec<AskMessage>, system: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Answer, UserError> {
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    ask(&messages, system.as_deref(), provider.as_deref(), None, model.as_deref(), &send).await
+    ask(&messages, system.as_deref(), provider.as_deref(), None, model.as_deref(), None, &send).await
 }
 
 async fn ask(
@@ -99,10 +100,11 @@ async fn ask(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
+    reasoning_effort: Option<&str>,
     on_piece: Pieces<'_>,
 ) -> Result<Answer, UserError> {
     let conversation = conversation(messages, system)?;
-    let target = target(provider, base_url, model)?;
+    let target = target(provider, base_url, model, reasoning_effort)?;
     let local = is_loopback_url(&target.endpoint);
     let name = target.provider.name;
     let answered = request(&target, conversation, Wait::Conversation, Some(on_piece)).await.map_err(|error| for_answers(error, name))?;

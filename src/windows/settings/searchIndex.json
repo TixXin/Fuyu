@@ -3335,6 +3335,20 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "思考深度",
+        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Reasoning effort",
+        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "这个模型能看图",
         "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
       },
