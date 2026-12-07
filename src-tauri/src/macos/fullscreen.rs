@@ -68,6 +68,12 @@ pub(crate) fn front_window_of_others() -> Option<Area> {
     front_window(i64::from(std::process::id()))
 }
 
+pub(crate) fn display_of_front_window() -> Option<Area> {
+    let window = front_window_of_others()?;
+    let (x, y) = (window.x + window.width / 2.0, window.y + window.height / 2.0);
+    displays().into_iter().find(|display| display.contains(x, y))
+}
+
 pub(crate) fn fullscreen_display_in_front() -> Option<Area> {
     let window = front_window_of_others()?;
     displays().into_iter().find(|&display| covers(window, display))

@@ -1,0 +1,75 @@
+.game-apps__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.game-apps__icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.game-apps__icon:hover {
+  color: var(--color-text);
+  background: var(--color-white-a08);
+}
+
+.game-apps__icon:focus-visible,
+.game-apps__chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.game-apps__recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--space-sm);
+}
+
+.game-apps__none {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+}
+
+.game-apps__chip {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 28px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--color-white-a10);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.game-apps__chip:hover {
+  color: var(--text-1);
+  background: var(--color-white-a06);
+}
+
+.game-apps__chip-name,
+.game-apps__chip-process {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-apps__chip-process {
+  max-width: 160px;
+  color: var(--text-3);
+}

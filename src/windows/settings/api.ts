@@ -162,6 +162,12 @@ export function testNetworkProxy(input: SaveNetworkProxyInput) {
   return invoke<NetworkProxyTestResult>("test_network_proxy", { input });
 }
 
+export type RecentApp = { process: string; name: string };
+
+export function getRecentForegroundApps() {
+  return invoke<RecentApp[]>("get_recent_foreground_apps");
+}
+
 export function getAppUsage() {
   return invoke<ProcessUsage[]>("get_app_usage");
 }

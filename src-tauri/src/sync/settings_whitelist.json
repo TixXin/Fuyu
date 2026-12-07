@@ -272,6 +272,7 @@
         "mailEnabled": "firstMergeOnly",
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",
+        "gameModeApps": "local",
         "hoverTakesKeyboard": "local",
         "idleDim": "sync",
         "idleDimOpacity": "sync",
