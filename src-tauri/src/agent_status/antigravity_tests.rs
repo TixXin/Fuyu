@@ -216,3 +216,164 @@ fn installs_its_own_hook_group_only_where_antigravity_lives() {
     assert_eq!(hooks_state(&env), HookInstallState::Current);
     fs::remove_dir_all(&home).unwrap();
 }
+
+fn head_reads_for(target: &Path) -> usize {
+    HEAD_READS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|path| path.as_path() == target).count()
+}
+
+fn corrupt_keeping_stamp(path: &Path) {
+    let meta = fs::metadata(path).unwrap();
+    let (len, modified) = (usize::try_from(meta.len()).unwrap(), meta.modified().unwrap());
+    fs::write(path, vec![b' '; len]).unwrap();
+    fs::File::options().write(true).open(path).unwrap().set_modified(modified).unwrap();
+}
+
+#[test]
+fn skips_reading_transcript_head_when_annotation_title_is_present() {
+    let root = temp_dir("lazy-head");
+    let app_dir = root.join("app");
+    let ag_dir = root.join(".gemini").join("antigravity");
+    fs::create_dir_all(ag_dir.join("annotations")).unwrap();
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let write_log = |id: &str, file: &str, lines: &[Value]| -> PathBuf {
+        let path = ag_dir.join("brain").join(id).join("logs").join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")).unwrap();
+        path
+    };
+    let hook = |id: &str, transcript: &Path| {
+        json!({ "conversationId": id, "artifactDirectoryPath": ag_dir.join("brain").join(id).to_string_lossy(),
+            "transcriptPath": transcript.to_string_lossy(), "cwd": "/work/fuyu", "lastUserInput": "继续" }).to_string()
+    };
+
+    let t_named = write_log("named-lazy", "transcript_full.jsonl", &[json!({ "type": "USER_INPUT", "content": "init" })]);
+    fs::write(ag_dir.join("annotations").join("named-lazy.pbtxt"), "title:\"已有注解标题\"").unwrap();
+    save(&app_dir, "stop-named.json", &hook("named-lazy", &t_named), 1_000);
+
+    let t_named_sub = write_log("named-sub", "transcript_full.jsonl", &[json!({ "type": "SYSTEM_MESSAGE", "content": "sub" })]);
+    fs::write(ag_dir.join("annotations").join("named-sub.pbtxt"), "title:\"带标题子会话\"").unwrap();
+    save(&app_dir, "stop-named-sub.json", &hook("named-sub", &t_named_sub), 1_000);
+
+    let t_unnamed_sub = write_log("unnamed-sub", "transcript_full.jsonl", &[json!({ "type": "SYSTEM_MESSAGE", "content": "sub" })]);
+    save(&app_dir, "stop-unnamed-sub.json", &hook("unnamed-sub", &t_unnamed_sub), 1_000);
+
+    let t_fresh_fallback = write_log("fresh-lazy", "transcript.jsonl", &[json!({ "type": "USER_INPUT", "content": "<USER_REQUEST>\nfirst prompt title\n</USER_REQUEST>" })]);
+    save(&app_dir, "running-fresh.json", &hook("fresh-lazy", &t_fresh_fallback.with_file_name("transcript_full.jsonl")), 1_000);
+
+    let mut listed = sessions_at(&app_dir, Some(&root), true, now, 60 * 60 * 1000);
+    listed.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+    let titles: Vec<_> = listed.iter().map(|s| (s.session_id.as_str(), s.title.as_deref(), s.title_source)).collect();
+    assert_eq!(titles, [
+        ("fresh-lazy", Some("first prompt title"), Some("prompt")),
+        ("named-lazy", Some("已有注解标题"), Some("agent")),
+        ("named-sub", Some("带标题子会话"), Some("agent")),
+    ]);
+    assert_eq!((head_reads_for(&t_named), head_reads_for(&t_named_sub), head_reads_for(&t_unnamed_sub), head_reads_for(&t_fresh_fallback)), (0, 0, 1, 1));
+
+    let _ = sessions_at(&app_dir, Some(&root), true, now, 60 * 60 * 1000);
+    assert_eq!((head_reads_for(&t_named), head_reads_for(&t_unnamed_sub), head_reads_for(&t_fresh_fallback)), (0, 1, 1));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn caches_local_and_mirrored_session_files_until_stamp_changes() {
+    let root = temp_dir("cache");
+    let (local_app, local_home, mirror_home) = (root.join("local-app"), root.join("local-home"), root.join("mirror-home"));
+    let mirror_app = mirror_home.join(".fuyu");
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+
+    let local_ag = local_home.join(".gemini").join("antigravity");
+    fs::create_dir_all(local_ag.join("annotations")).unwrap();
+    let pbtxt = local_ag.join("annotations").join("loc1.pbtxt");
+    fs::write(&pbtxt, "title:\"本地缓存标题\"").unwrap();
+
+    let transcript = local_ag.join("brain").join("loc1").join("logs").join("transcript_full.jsonl");
+    fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    let user_line = json!({ "type": "USER_INPUT", "content": "start" }).to_string();
+    let reply_line = json!({ "type": "PLANNER_RESPONSE", "content": "Initial reply.\n\n✓", "input_tokens": 1200,
+        "cache_read_tokens": 300, "output_tokens": 100, "tool_calls": [{ "name": "run_command", "args": { "CommandLine": "cargo check" } }] }).to_string();
+    fs::write(&transcript, format!("{user_line}\n{reply_line}")).unwrap();
+
+    let local_hook_body = json!({ "conversationId": "loc1", "transcriptPath": transcript.to_string_lossy(),
+        "cwd": "/work/local", "lastUserInput": "继续本地", "modelName": "gemini-3.8-flash-high" }).to_string();
+    save(&local_app, "running-1.json", &local_hook_body, 1_000);
+
+    let remote_pbtxt = mirror_home.join(".gemini").join("antigravity-cli").join("annotations").join("rem1.pbtxt");
+    fs::create_dir_all(remote_pbtxt.parent().unwrap()).unwrap();
+    fs::write(&remote_pbtxt, "title:\"远程镜像标题\"").unwrap();
+    let remote_hook_body = json!({ "conversationId": "rem1", "transcriptPath": transcript.to_string_lossy(),
+        "cwd": "/srv/remote", "lastUserInput": "继续远程", "modelName": "gemini-3.8-flash-low" }).to_string();
+    save(&mirror_app, "running-rem1.json", &remote_hook_body, 1_000);
+
+    let first_local = sessions_at(&local_app, Some(&local_home), true, now, 60_000);
+    let first_remote = sessions_at(&mirror_app, Some(&mirror_home), false, now, 60_000);
+    assert_eq!((first_local[0].title.as_deref(), first_local[0].last_message.as_deref(), first_local[0].context_tokens), (Some("本地缓存标题"), Some("Initial reply."), Some(1600)));
+    assert_eq!(first_local[0].current_tool.as_ref().map(|t| t.name.as_str()), Some("run_command"));
+    assert_eq!((first_remote[0].title.as_deref(), first_remote[0].last_message.as_deref()), (Some("远程镜像标题"), None));
+
+    for path in [&local_app.join(SAVED_DIR).join("running-1.json"), &pbtxt, &transcript, &mirror_app.join(SAVED_DIR).join("running-rem1.json"), &remote_pbtxt] {
+        corrupt_keeping_stamp(path);
+    }
+    assert_eq!(sessions_at(&local_app, Some(&local_home), true, now, 60_000), first_local);
+    assert_eq!(sessions_at(&mirror_app, Some(&mirror_home), false, now, 60_000), first_remote);
+
+    save(&local_app, "stop-2.json", &local_hook_body, 800);
+    let stopped = sessions_at(&local_app, Some(&local_home), true, now, 60_000);
+    assert_eq!((stopped[0].phase, stopped[0].title.as_deref(), stopped[0].last_message.as_deref(), &stopped[0].current_tool), ("completed", Some("本地缓存标题"), Some("Initial reply."), &None));
+
+    fs::write(&pbtxt, "title:\"更新后的本地标题\"").unwrap();
+    let updated_reply = json!({ "type": "PLANNER_RESPONSE", "content": "Updated reply.\n\n↩", "input_tokens": 2000 }).to_string();
+    fs::write(&transcript, format!("{user_line}\n{updated_reply}")).unwrap();
+    save(&local_app, "stop-3.json", &local_hook_body, 500);
+    let refreshed = sessions_at(&local_app, Some(&local_home), true, now, 60_000);
+    assert_eq!((refreshed[0].title.as_deref(), refreshed[0].last_message.as_deref(), refreshed[0].reply_marker, refreshed[0].context_tokens),
+        (Some("更新后的本地标题"), Some("Updated reply."), Some("yourTurn"), Some(2000)));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn session_cache_prunes_discarded_stale_and_overflow_entries() {
+    let root = temp_dir("prune");
+    let (local_app, remote_app, home) = (root.join("local-app"), root.join("remote-app"), root.join("home"));
+    let ag = home.join(".gemini").join("antigravity");
+    fs::create_dir_all(ag.join("annotations")).unwrap();
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+
+    let transcript = ag.join("brain").join("p1").join("logs").join("transcript.jsonl");
+    fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    fs::write(&transcript, json!({ "type": "USER_INPUT", "content": "hello" }).to_string()).unwrap();
+    fs::write(ag.join("annotations").join("p1.pbtxt"), "title:\"Prune Test\"").unwrap();
+
+    let body = json!({ "conversationId": "p1", "transcriptPath": transcript.to_string_lossy(), "cwd": "/work/prune" }).to_string();
+    save(&local_app, "running-1.json", &body, 2_000);
+    save(&remote_app, "stop-rem.json", &body.replace("p1", "r1"), 2_000);
+
+    let mut cache = SessionCache::new();
+    assert_eq!(scan_sessions(&mut cache, &local_app, Some(&home), true, now, 60_000).len(), 1);
+    assert_eq!(scan_sessions(&mut cache, &remote_app, None, false, now, 60_000).len(), 1);
+    assert_eq!((cache.hooks.as_ref().unwrap().len(), cache.annotations.as_ref().unwrap().len(), cache.transcripts.as_ref().unwrap().len()), (2, 1, 1));
+
+    save(&local_app, "stop-2.json", &body, 1_000);
+    let _ = scan_sessions(&mut cache, &local_app, Some(&home), true, now + 1_000, 60_000);
+    let hooks = cache.hooks.as_ref().unwrap();
+    assert!(!hooks.contains_key(&local_app.join(SAVED_DIR).join("running-1.json")));
+    assert!(hooks.contains_key(&local_app.join(SAVED_DIR).join("stop-2.json")));
+    assert!(hooks.contains_key(&remote_app.join(SAVED_DIR).join("stop-rem.json")));
+
+    let _ = scan_sessions(&mut cache, &local_app, Some(&home), true, now + SESSION_CACHE_TTL_MS + 2_000, 60_000);
+    assert!(!cache.hooks.as_ref().unwrap().contains_key(&remote_app.join(SAVED_DIR).join("stop-rem.json")));
+
+    fs::remove_file(local_app.join(SAVED_DIR).join("stop-2.json")).unwrap();
+    let _ = scan_sessions(&mut cache, &local_app, Some(&home), true, now + 2 * SESSION_CACHE_TTL_MS + 5_000, 60_000);
+    assert!(cache.hooks.as_ref().unwrap().is_empty() && cache.annotations.as_ref().unwrap().is_empty() && cache.transcripts.as_ref().unwrap().is_empty());
+
+    let hooks_map = cache.hooks.get_or_insert_with(HashMap::new);
+    for index in 0..(MAX_CACHED_FILES + 5) {
+        hooks_map.insert(root.join(format!("other-{index:03}.json")), CachedEntry { stamp: (1, None), value: None, last_seen_ms: index as i64 + 1 });
+    }
+    cache.prune(&local_app.join(SAVED_DIR), &HashSet::new(), (MAX_CACHED_FILES + 10) as i64);
+    let hooks_map = cache.hooks.as_ref().unwrap();
+    assert_eq!(hooks_map.len(), MAX_CACHED_FILES);
+    assert!(!hooks_map.contains_key(&root.join("other-004.json")) && hooks_map.contains_key(&root.join("other-005.json")));
+    fs::remove_dir_all(&root).unwrap();
+}
