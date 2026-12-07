@@ -20,6 +20,14 @@ impl NodeVersion {
         Some(Self(next()?, next()?, next()?))
     }
 
+    pub fn permission_flag(self) -> &'static str {
+        if (self.0 == 22 && self >= NodeVersion(22, 13, 0)) || self >= NodeVersion(23, 5, 0) {
+            "--permission"
+        } else {
+            "--experimental-permission"
+        }
+    }
+
     pub fn has_permission_audit(self) -> bool {
         (self.0 == 24 && self.1 >= 20) || self >= NodeVersion(25, 8, 0)
     }
@@ -207,6 +215,15 @@ mod tests {
         let has = |major, minor| NodeVersion(major, minor, 0).has_permission_audit();
         assert!(!has(22, 22) && !has(24, 19) && !has(25, 7));
         assert!(has(24, 20) && has(25, 8) && has(26, 0));
+    }
+
+    #[test]
+    fn node_23_before_23_5_uses_the_experimental_permission_flag() {
+        assert_eq!(NodeVersion(22, 15, 0).permission_flag(), "--permission");
+        assert_eq!(NodeVersion(23, 0, 0).permission_flag(), "--experimental-permission");
+        assert_eq!(NodeVersion(23, 4, 9).permission_flag(), "--experimental-permission");
+        assert_eq!(NodeVersion(23, 5, 0).permission_flag(), "--permission");
+        assert_eq!(NodeVersion(24, 0, 0).permission_flag(), "--permission");
     }
 
     #[test]

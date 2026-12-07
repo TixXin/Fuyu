@@ -9,6 +9,7 @@ import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { ShortcutReferenceGroup } from "../../../components/settings/ShortcutReferenceGroup";
 import { shortcutReferences, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { TranslationSettingsPage } from "../TranslationSettingsPage";
+import { AiServicesSettingsPage } from "../AiServicesSettingsPage";
 import { TranslationShortcutGroup } from "../TranslationShortcutGroup";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
@@ -17,6 +18,7 @@ type PageProps = {
   settings: IslandSettings;
   onSettingsChange(settings: IslandSettings): void;
   onOpenShortcuts(): void;
+  onOpenPage(page: string): void;
 };
 
 function TranslationShortcutOwners({ settings }: SettingsRunnerProps) {
@@ -57,4 +59,5 @@ function TranslationInputReference({ settings }: ShortcutsSectionProps) {
 shortcutSections.add({ id: "shortcuts.translation", category: "shortcuts", order: 10, component: TranslationShortcutsSection }, OWNER);
 shortcutReferences.add({ id: "shortcutsReference.input", category: "shortcutsReference", order: 20, component: TranslationInputReference }, OWNER);
 
-addSettingsCategory("translation", ({ settings, onSettingsChange, onOpenShortcuts }: PageProps) => <TranslationSettingsPage settings={settings} onSettingsChange={onSettingsChange} onOpenShortcuts={onOpenShortcuts} />, OWNER);
+addSettingsCategory("translation", ({ settings, onSettingsChange, onOpenShortcuts, onOpenPage }: PageProps) => <TranslationSettingsPage settings={settings} onSettingsChange={onSettingsChange} onOpenShortcuts={onOpenShortcuts} onOpenPage={onOpenPage} />, OWNER);
+addSettingsCategory("aiServices", ({ settings }: PageProps) => <AiServicesSettingsPage settings={settings} />);

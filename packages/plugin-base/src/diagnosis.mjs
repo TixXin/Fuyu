@@ -148,6 +148,11 @@ export const DIAGNOSIS = Object.freeze({
     { message: "The plugin host refused an access: {error}", fix: "Keep files under ctx.dataDir and call other plugins through services. A plugin installed by hand runs restricted: install it from the market or trust it." },
     { message: "插件进程拒绝了一次访问：{error}", fix: "文件放在 ctx.dataDir 下，调别的插件走服务。手动安装的插件受限运行：从市场安装或信任它。" },
   ),
+  "restricted-host-failed": code(
+    "error",
+    { message: "The restricted plugin process did not start: {error}", fix: "Trust it on its detail page to run it in the main process, or copy the error from Activity and report it." },
+    { message: "受限插件进程没有启动成功：{error}", fix: "在它的详情页信任它以改在主进程运行，或在「运行情况」里复制报错反馈。" },
+  ),
   "network-undeclared": code(
     "warning",
     { message: "Requests to addresses not in fuyu.network were blocked: {hosts}", fix: "Add these addresses to fuyu.network in package.json and build again." },

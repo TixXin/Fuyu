@@ -3,6 +3,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type IslandGlassStatus } from "../island/glassStatus";
 import type { ProcessUsage } from "./appUsage";
+import type { SettingsLayout } from "./island-first/storage";
 import { requestSettingsFocus, type SettingsFocusSection } from "./storage";
 
 export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string): Promise<void> {
@@ -26,6 +27,10 @@ export function openPluginSettingsWindow(plugin: string): Promise<void> {
 
 export function showSettingsWindow() {
   return invoke("show_settings_window");
+}
+
+export function setSettingsWindowLayout(layout: SettingsLayout, animate: boolean) {
+  return invoke<void>("set_settings_window_layout", { layout, animate });
 }
 
 const SETTINGS_WINDOW_REOPENED_EVENT = "settings-window-reopened";

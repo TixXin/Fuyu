@@ -123,12 +123,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "pnpm install failed ($LASTEXITCODE)" }
     Set-Content -Path $marker -Value $lockHash
   }
-  $sharedTarget = Join-Path $main "src-tauri\target"
-  $target = Join-Path $wt "src-tauri\target"
-  New-Item -ItemType Directory -Force -Path $sharedTarget | Out-Null
-  if (-not (Test-Path $target)) { New-Item -ItemType Junction -Path $target -Target $sharedTarget | Out-Null }
+  $target = Initialize-CheckoutTarget $wt
   foreach ($name in $p.env.PSObject.Properties.Name) { Set-Item -Path "Env:$name" -Value $p.env.$name }
   $env:FUYU_HEAVY_REMOTE = "off"
+  $env:FUYU_CARGO_TARGET_ROOT = $target
   Write-Host "[heavy:remote] $env:COMPUTERNAME checkout $slot at $($p.sha.Substring(0, 9)): $($p.argv -join ' ')"
   $at = if ($p.subdir) { Join-Path $wt $p.subdir } else { $wt }
   Push-Location $at

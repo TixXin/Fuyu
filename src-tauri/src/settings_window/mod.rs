@@ -7,6 +7,7 @@ pub(crate) mod open_trace;
 mod sizing;
 
 use open_trace::WindowTrace;
+pub use sizing::SettingsLayout;
 use sizing::Size;
 use std::{
     sync::{Mutex, PoisonError},
@@ -22,8 +23,10 @@ pub const WINDOW_LABEL: &str = "settings";
 const REOPENED_EVENT: &str = "settings-window-reopened";
 
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(600);
+const LAYOUT_RESIZE_DURATION: Duration = Duration::from_millis(240);
 
 static PENDING_TRACE: Mutex<Option<WindowTrace>> = Mutex::new(None);
+static ACTIVE_LAYOUT: Mutex<SettingsLayout> = Mutex::new(SettingsLayout::Island);
 
 pub fn open(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
@@ -54,14 +57,13 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     };
     let monitors = app.available_monitors().unwrap_or_default();
     let saved = bounds::load(app);
+    let layout = saved.and_then(|saved| saved.layout).unwrap_or_default();
+    *lock_layout() = layout;
     let saved_screen = saved.and_then(|saved| bounds::screen_of(saved, &monitors));
     let screen = saved_screen.cloned().or_else(|| island_screen(app));
     let screen_size = screen.as_ref().map(logical_work_area);
 
-    let wanted = Size {
-        width: config.width,
-        height: config.height,
-    };
+    let wanted = sizing::wanted_for(layout);
     let size = match screen_size {
         Some(screen_size) => sizing::fit(wanted, min, screen_size),
         None => Size {
@@ -88,7 +90,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     }
     let closing = window.clone();
     window.on_window_event(move |event| match event {
-        WindowEvent::CloseRequested { .. } => bounds::save(&closing),
+        WindowEvent::CloseRequested { .. } => bounds::save(&closing, *lock_layout()),
         #[cfg(target_os = "macos")]
         WindowEvent::Destroyed => dock_icon::hide(closing.app_handle()),
         _ => {}
@@ -109,6 +111,10 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 
 fn lock_pending() -> std::sync::MutexGuard<'static, Option<WindowTrace>> {
     PENDING_TRACE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn lock_layout() -> std::sync::MutexGuard<'static, SettingsLayout> {
+    ACTIVE_LAYOUT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn reveal_traced(app: &AppHandle, window: &WebviewWindow, via: &str) -> Result<(), String> {
@@ -152,7 +158,7 @@ fn centered(monitor: &Monitor, size: Size) -> PhysicalPosition<i32> {
 
 pub fn remember_bounds(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        bounds::save(&window);
+        bounds::save(&window, *lock_layout());
     }
 }
 
@@ -182,11 +188,47 @@ pub async fn show_settings_window(app: AppHandle) -> Result<(), String> {
     reveal_traced(&app, &window, "frontend")
 }
 
+#[tauri::command]
+pub async fn set_settings_window_layout(
+    app: AppHandle,
+    layout: SettingsLayout,
+    animate: bool,
+) -> Result<(), String> {
+    *lock_layout() = layout;
+    let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+        return Ok(());
+    };
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|entry| entry.label == WINDOW_LABEL);
+    let min_width = config.and_then(|entry| entry.min_width).unwrap_or(580.0);
+    let min_height = config.and_then(|entry| entry.min_height).unwrap_or(420.0);
+    let wanted = sizing::wanted_for(layout);
+    let duration = if animate {
+        LAYOUT_RESIZE_DURATION
+    } else {
+        Duration::ZERO
+    };
+    crate::platform::window_frame::resize_to_logical(
+        &window,
+        wanted.width,
+        wanted.height,
+        min_width,
+        min_height,
+        sizing::SCREEN_MARGIN,
+        duration,
+    )
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::settings_window::open_settings_window,
             crate::settings_window::show_settings_window,
+            crate::settings_window::set_settings_window_layout,
             crate::settings_window::quit_island,
         ] $($rest)*)
     };
@@ -195,7 +237,8 @@ pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests {
-    use super::bounds::title_bar_on_screen;
+    use super::bounds::{parse, title_bar_on_screen};
+    use super::SettingsLayout;
 
     #[test]
     fn a_saved_place_on_a_screen_is_reused() {
@@ -211,5 +254,21 @@ mod tests {
         assert!(!title_bar_on_screen(1850, 200, &screens));
         assert!(!title_bar_on_screen(100, 1030, &screens));
         assert!(!title_bar_on_screen(-32000, -32000, &screens));
+    }
+
+    #[test]
+    fn saved_bounds_accept_legacy_files_without_layout_and_keep_layout_when_present() {
+        let legacy = parse(r#"{"x":100,"y":80,"width":1080.0,"height":860.0}"#);
+        assert_eq!(legacy.and_then(|bounds| bounds.layout), None);
+        let classic = parse(r#"{"x":100,"y":80,"width":1080.0,"height":860.0,"layout":"classic"}"#);
+        assert_eq!(
+            classic.and_then(|bounds| bounds.layout),
+            Some(SettingsLayout::Classic)
+        );
+        let island = parse(r#"{"x":226,"y":440,"width":1255.0,"height":1193.0,"layout":"island"}"#);
+        assert_eq!(
+            island.and_then(|bounds| bounds.layout),
+            Some(SettingsLayout::Island)
+        );
     }
 }

@@ -11,8 +11,8 @@ const POS_PREFIX_RE = /^(?:[a-z]{1,6}\.\s*|\[[^\]]+\]\s*)+/i;
 const PAREN_NOTE_RE = /（[^）]*）|\([^)]*\)/g;
 
 export const LONG_SENTENCE_MESSAGE = [
-  "离线词典仅支持单词、短语与简短词组查询，暂不支持整句或段落翻译。如需长句互译，请在「设置 → 翻译 → 翻译服务」中切换至大模型或在线翻译服务。",
-  "The offline dictionary only supports words and short phrases. For full-sentence or paragraph translation, switch to an LLM or online translation service in Settings → Translation.",
+  "离线词典仅支持单词、短语与简短词组查询，暂不支持整句或段落翻译。如需长句互译，请在「设置 → AI 服务」（旧版在「设置 → 翻译」）的服务商里换成大模型或在线翻译服务。",
+  "The offline dictionary only supports words and short phrases. For full-sentence or paragraph translation, switch to an LLM or online translation service under Provider in Settings → AI services (Settings → Translation in older versions).",
 ].join("\n");
 
 interface ReverseItem {
@@ -113,8 +113,8 @@ function suggestSimilar(key: string, entries: Readonly<Record<string, EntryTuple
 
 function notFoundMessage(query: string, suggestions: readonly string[]): string {
   const lines = [
-    `未在离线词典中找到“${query}”。请检查拼写，或在「设置 → 翻译 → 翻译服务」中切换至大模型或在线翻译服务。`,
-    `No offline dictionary entry found for "${query}". Check the spelling or switch to an LLM or online service in Settings → Translation.`,
+    `未在离线词典中找到“${query}”。请检查拼写，或在「设置 → AI 服务」（旧版在「设置 → 翻译」）的服务商里换成大模型或在线翻译服务。`,
+    `No offline dictionary entry found for "${query}". Check the spelling or switch to an LLM or online service under Provider in Settings → AI services (Settings → Translation in older versions).`,
   ];
   if (suggestions.length > 0) {
     lines.push(`相近词条 / Similar: ${suggestions.join(", ")}`);

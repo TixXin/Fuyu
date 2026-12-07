@@ -116,10 +116,15 @@ function mountAlertClock(initialNow, initialArgs) {
     }
     now = targetMs;
   };
+  const sleep = (durationMs) => {
+    for (const timer of timers.values()) timer.at += durationMs;
+    now += durationMs;
+  };
   render();
   return {
     render,
     advanceTo,
+    sleep,
     get timerCount() {
       return timers.size;
     },
@@ -186,4 +191,20 @@ test("useTodoAlertNow refreshes immediately when a timed todo is added inside an
     resolveTodoAlertState(call, { today: date, nowMs: clock.value.nowMs, prefs, includeTimed: clock.value.includeTimed })?.stage,
     "due",
   );
+});
+
+test("useTodoAlertNow catches up within a minute after the computer sleeps past a stage boundary", () => {
+  const date = "2026-12-06";
+  const prefs = normalizeTodoPrefs({ timedApproachingMinutes: 15, timedOverdueMinutes: 15 });
+  const call = { id: "c1", title: "15:00 回电话", completed: false };
+  const clock = mountAlertClock(scheduledTodoTimeMs(date, 9, 0), [[call], date, prefs, "boundary"]);
+  const stage = () =>
+    resolveTodoAlertState(call, { today: date, nowMs: clock.value.nowMs, prefs, includeTimed: clock.value.includeTimed })?.stage ?? null;
+
+  clock.advanceTo(scheduledTodoTimeMs(date, 10, 0));
+  assert.equal(stage(), null);
+  clock.sleep(5 * 60 * 60_000);
+  clock.advanceTo(scheduledTodoTimeMs(date, 15, 1));
+  assert.equal(stage(), "due");
+  assert.equal(clock.timerCount, 1);
 });

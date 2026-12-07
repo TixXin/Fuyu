@@ -133,7 +133,7 @@
 | `todo` | `title`、`date?`、`project?`、`note?` | 新待办的 id | `todos/v1.add` | 低 |
 | `note` | `append` | 无 | `todos/v1.setNote({ append })` | 低 |
 | `http` | `method`、`url`、`headers?`、`body?` 或 `json?`、`pick?`（取 JSON 里的一项）、`timeoutMs?` | 响应正文，或 `pick` 取到的值 | 宿主 `ctx.http` | 中 |
-| `ai` | `task`（`summarize`、`polish`、`grammar`、`translate`，同 `translator/v1.rewrite` 的任务）或 `prompt`（转成 `custom`），二选一；`text` | 模型回答 | `translator/v1.rewrite`（模型和密钥用翻译设置里的） | 中 |
+| `ai` | `task`（`summarize`、`polish`、`grammar`、`translate`，同 `translator/v1.rewrite` 的任务）或 `prompt`（转成 `custom`），二选一；`text` | 模型回答 | `translator/v1.rewrite`（模型和密钥用「设置 › AI 服务」里的） | 中 |
 | `command` | `plugin`、`command`、`args?` | 命令的返回值（转成文字） | `commands/v1.run` | 中 |
 | `run` | `program`、`args`（数组）、`cwd?`、`stdin?`、`timeoutMs?` | 标准输出 | 宿主 `child_process.execFile` | 高 |
 
@@ -192,7 +192,7 @@
 「它会做什么」由校验器从步骤推出来，写成用户能懂的话，参考 [plugin-security.md](../../research/plugin-security.md) 4.1 节的建议，写具体后果：
 
 - 「会把选中的文字发给 api.github.com」
-- 「会把文字交给云端 AI（你在翻译设置里选的 DeepSeek）」
+- 「会把文字交给云端 AI（你在「设置 › AI 服务」里选的 DeepSeek）」
 - 「会在你的电脑上运行 `git pull`」
 
 **密钥**：`http` 步骤要用 API Key 时，写 `{{secret.<名字>}}`。动作装上后，设置页提示「还差一步：填 <名字>」，值经 `secrets/v1` 存进系统凭据，按动作 id 分开。密钥只能出现在 `http` 的请求头和请求体里，校验器拒绝出现在其他地方的 `{{secret.*}}`，免得被复制、显示或拼进网址里泄露。
@@ -291,7 +291,7 @@
 | JSON 格式化 | `@fuyu/json-format` | 无 | `json-format` → `show` |
 | Base64 编解码、网址编解码 | `@fuyu/base64`、`@fuyu/url-codec` | 无 | 见下 |
 | 总结成待办 | `@fuyu/summarize-to-todo` | 中 | `ai` 总结 → `todo`（第一行作标题，原文进备注） |
-| 翻译后复制 | `@fuyu/translate-and-copy` | 中 | `ai` 翻译（目标语言用翻译设置里的）→ `copy` |
+| 翻译后复制 | `@fuyu/translate-and-copy` | 中 | `ai` 翻译（目标语言用翻译设置里的方向）→ `copy` |
 | 查汇率 | `@fuyu/exchange-rate` | 中 | 参数 `from`、`to`（13 种货币）；`http` 取 Frankfurter 的 `api.frankfurter.dev/v2/rate/<from>/<to>`（欧洲央行每日参考汇率，免密钥），`json-get` 取 `rate`、`date`。格式没有算术，所以只显示「1 USD = x CNY」，不换算金额 |
 | 在 VS Code 打开路径 | 不上架（带 `run`） | 高 | Mac：`/usr/bin/open -a "Visual Studio Code" <路径>`；Windows：`rundll32.exe url.dll,FileProtocolHandler vscode://file/<路径>`（`code` 是 `.cmd`，动作不经 shell 跑不了；直接跑 `Code.exe` 会被 15 秒超时连 VS Code 一起杀掉）。新建时按当前系统选，写上 `platforms` |
 

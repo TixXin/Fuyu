@@ -16,6 +16,7 @@ export type CalendarEvent = {
   location: string | null;
   meetingLink: string | null;
   calendar: string;
+  calendars?: string[];
   declined?: boolean;
   free?: boolean;
 };

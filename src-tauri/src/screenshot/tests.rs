@@ -914,8 +914,14 @@ fn a_press_dropped_while_the_last_screenshot_was_closing_is_replayed_only_when_i
     use std::time::{Duration, Instant};
 
     let pressed = Instant::now();
-    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(20)), Some(Mode::Region));
-    assert_eq!(replayable(Some((pressed, Mode::Text)), pressed + Duration::from_millis(250)), Some(Mode::Text));
-    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900)), None, "the selection stayed up, so the press was a stray one");
-    assert_eq!(replayable(None, pressed), None);
+    let closing = Duration::from_millis(250);
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(20), closing), Some(Mode::Region));
+    assert_eq!(replayable(Some((pressed, Mode::Text)), pressed + Duration::from_millis(250), closing), Some(Mode::Text));
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900), closing), None, "the selection stayed up, so the press was a stray one");
+    assert_eq!(replayable(None, pressed, closing), None);
+    assert_eq!(
+        replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900), Duration::from_secs(1)),
+        Some(Mode::Region),
+        "an Esc cancelled the screenshot while its windows were still being built, so a press made then opens the next one once they are"
+    );
 }

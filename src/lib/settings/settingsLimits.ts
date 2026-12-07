@@ -1,4 +1,4 @@
-import type { CollapsedEdgeResize, PowerMode } from "./types";
+import type { CollapsedEdgeResize, HoverHapticStrength, PowerMode } from "./types";
 
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
@@ -19,6 +19,9 @@ export const MAX_TOP_FILLET_RADIUS = 12;
 export const DEFAULT_ISLAND_CORNER_RADIUS = 24;
 export const MIN_ISLAND_CORNER_RADIUS = 16;
 export const MAX_ISLAND_CORNER_RADIUS = 40;
+export const DEFAULT_ISLAND_MOTION_SPEED = 1;
+export const MIN_ISLAND_MOTION_SPEED = 0.5;
+export const MAX_ISLAND_MOTION_SPEED = 2;
 export const DEFAULT_ISLAND_OPACITY = 100;
 export const MIN_ISLAND_OPACITY = 20;
 export const MAX_ISLAND_OPACITY = 100;
@@ -63,3 +66,4 @@ export function oneOf<T>(allowed: readonly T[], value: unknown, fallback: T): T 
 
 export const COLLAPSED_EDGE_RESIZES = ["alt", "hold", "hover", "off"] as const satisfies readonly CollapsedEdgeResize[];
 export const POWER_MODES = ["normal", "smart", "saver"] as const satisfies readonly PowerMode[];
+export const HOVER_HAPTIC_STRENGTHS = ["light", "medium", "strong"] as const satisfies readonly HoverHapticStrength[];

@@ -7,6 +7,7 @@ import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
 import type { TodoTags } from "./tags.ts";
+import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import type { AddTodoOptions, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
@@ -27,7 +28,8 @@ import { useTodoSaving } from "./useTodoSaving";
 
 type TodosOptions = {
   carryOverIncompleteTodos: boolean;
-  gameDoNotDisturb?: boolean;
+  remindersEnabled?: boolean;
+  gameQuiet?: TodoGameQuietSettings;
   projects: readonly TodoProject[];
   onProjectsChange: (projects: TodoProject[]) => void;
   onStartTodo: () => void;
@@ -36,7 +38,8 @@ type TodosOptions = {
 
 export function useTodos({
   carryOverIncompleteTodos,
-  gameDoNotDisturb = false,
+  remindersEnabled = true,
+  gameQuiet,
   projects,
   onProjectsChange,
   onStartTodo,
@@ -64,7 +67,7 @@ export function useTodos({
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
-  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, gameDoNotDisturb);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, { enabled: remindersEnabled, gameQuiet });
   const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),

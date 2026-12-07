@@ -9,6 +9,7 @@ import { CalendarProblems } from "./CalendarProblems";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarTodoInput } from "./CalendarTodoInput";
 import { prepareCalendarEvents, resolveCalendarColor } from "./calendarPrefs";
+import { eventCalendars } from "./dedup.ts";
 import { nextHolidayBreak } from "./holidayBreaks.ts";
 import { joinCalendarMeeting } from "./joinMeeting";
 import { chineseDay } from "../../utils/lunar.ts";
@@ -112,15 +113,36 @@ export function CalendarPanel({
     const running = event.startMs <= now && now < event.endMs;
     const todo = event.uid.startsWith(SCHEDULED_TODO_UID);
     const time = event.allDay ? (todo ? text.todo : text.allDay) : `${clockTime(event.startMs)}–${clockTime(event.endMs)}`;
-    const color = todo ? null : resolveCalendarColor(event.calendar, prefs.calendarColors, snapshot.calendarColors);
+    const sources = todo ? [] : eventCalendars(event);
+    const merged = sources.length > 1;
+    const colors = todo
+      ? []
+      : sources
+          .map((name) => resolveCalendarColor(name, prefs.calendarColors, snapshot.calendarColors))
+          .filter((value): value is string => value !== null);
+    const mergedTitle = merged ? text.mergedSourcesLabel(sources) : undefined;
     return (
       <li key={`${event.uid}:${event.startMs}`} className={`calendar-event${past ? " calendar-event--past" : ""}${running && !event.allDay ? " calendar-event--now" : ""}${todo ? " calendar-event--todo" : ""}`}>
         <span className="calendar-event__time">{todo && <ListTodo size={12} strokeWidth={2.2} aria-label={text.todo} />}{time}</span>
         <span className="calendar-event__main">
           <span className="calendar-event__title">{event.title || text.untitled}</span>
-          <span className="calendar-event__place">
-            {color && <span className="calendar-event__dot" style={{ backgroundColor: color }} aria-hidden="true" />}
-            {[event.location, event.calendar].filter(Boolean).join(" · ")}
+          <span className="calendar-event__place" title={mergedTitle}>
+            {merged ? (
+              <>
+                {colors.map((dotColor, index) => (
+                  <span key={index} className="calendar-event__dot" style={{ backgroundColor: dotColor }} aria-hidden="true" />
+                ))}
+                {event.location && <span className="calendar-event__location">{event.location}</span>}
+                <span className="calendar-event__sources" aria-label={mergedTitle}>
+                  {sources.join(" · ")}
+                </span>
+              </>
+            ) : (
+              <>
+                {colors[0] && <span className="calendar-event__dot" style={{ backgroundColor: colors[0] }} aria-hidden="true" />}
+                {[event.location, event.calendar].filter(Boolean).join(" · ")}
+              </>
+            )}
           </span>
         </span>
         {event.meetingLink && !past && (

@@ -16,7 +16,7 @@ const GEOMETRY_PROPS = new Set([
   "border-bottom-right-radius",
 ]);
 
-const MAX_LOOP_MS = 1200;
+const MAX_LOOP_MS = 1600;
 
 export function readIslandGlassFrame(activeTransition = false): IslandGlassFrame | null {
   if (typeof document === "undefined") return null;

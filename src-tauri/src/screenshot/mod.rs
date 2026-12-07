@@ -10,6 +10,8 @@ mod capture;
 mod clipboard;
 mod delay;
 mod deliver;
+#[cfg(target_os = "macos")]
+mod early_escape;
 mod errors;
 mod file_name;
 #[cfg_attr(target_os = "macos", path = "front_window_macos.rs")]
@@ -26,6 +28,8 @@ mod save_format;
 mod pin;
 pub(crate) mod pin_commands;
 mod pin_edit;
+#[cfg(target_os = "macos")]
+mod pin_focus;
 mod pin_store;
 pub(crate) mod qr;
 mod session;
@@ -231,6 +235,14 @@ pub fn screenshot_targets(window: WebviewWindow) -> Vec<LocalTarget> {
 #[tauri::command]
 pub fn screenshot_overlay_ready(window: WebviewWindow, session: u64) {
     session::overlay_ready(&window, session);
+}
+
+#[tauri::command]
+pub async fn screenshot_overlay_pointer_left(window: WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    session::hand_key_to_pointer(&window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -704,6 +716,7 @@ macro_rules! tauri_commands {
             crate::screenshot::screenshot_frame,
             crate::screenshot::screenshot_targets,
             crate::screenshot::screenshot_overlay_ready,
+            crate::screenshot::screenshot_overlay_pointer_left,
             crate::screenshot::screenshot_finish,
             crate::screenshot::screenshot_cancel,
             crate::screenshot::screenshot_pin_info,

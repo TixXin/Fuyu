@@ -21,9 +21,11 @@ export function SubCalendarList({
   }
 
   const toggleHidden = (name: string) => {
+    const key = name.trim();
+    if (!key) return;
     const hidden = new Set(prefs.hiddenCalendars);
-    if (hidden.has(name)) hidden.delete(name);
-    else hidden.add(name);
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
     onPrefsChange({ ...prefs, hiddenCalendars: [...hidden] });
   };
 
@@ -46,8 +48,9 @@ export function SubCalendarList({
   return (
     <ul className="calendar-sublist">
       {calendars.map((sub) => {
-        const hidden = prefs.hiddenCalendars.includes(sub.name);
-        const noCountdown = prefs.noCountdownCalendars.includes(sub.name);
+        const key = sub.name.trim();
+        const hidden = prefs.hiddenCalendars.includes(key);
+        const noCountdown = prefs.noCountdownCalendars.includes(key);
         const color = resolveCalendarColor(sub.name, prefs.calendarColors, nativeMap);
         return (
           <li key={sub.name} className={`calendar-sublist__item${hidden ? " calendar-sublist__item--hidden" : ""}`}>

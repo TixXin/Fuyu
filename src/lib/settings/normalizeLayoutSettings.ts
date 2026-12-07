@@ -3,8 +3,8 @@ import { getColorSetting } from "../../utils/color.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
 import {
   CUSTOM_FONT_ID_PATTERN, ISLAND_FONTS, MAX_FONT_SCALE, MIN_FONT_SCALE,
-  MAX_ISLAND_CORNER_RADIUS, MAX_ISLAND_OPACITY, MAX_MAX_PANEL_HEIGHT, MAX_TOP_FILLET_RADIUS,
-  MIN_ISLAND_CORNER_RADIUS, MIN_ISLAND_OPACITY, MIN_MAX_PANEL_HEIGHT, MIN_TOP_FILLET_RADIUS,
+  MAX_ISLAND_CORNER_RADIUS, MAX_ISLAND_MOTION_SPEED, MAX_ISLAND_OPACITY, MAX_MAX_PANEL_HEIGHT, MAX_TOP_FILLET_RADIUS,
+  MIN_ISLAND_CORNER_RADIUS, MIN_ISLAND_MOTION_SPEED, MIN_ISLAND_OPACITY, MIN_MAX_PANEL_HEIGHT, MIN_TOP_FILLET_RADIUS,
   MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX,
 } from "./settingsLimits.ts";
 import { hasThemeSets, THEME_COLOR_KEYS, THEME_COLORS, THEME_MODES, themeSetsFromSingleColors } from "../theme/themeMode.ts";
@@ -106,6 +106,9 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     islandMotion: oneOf(ISLAND_MOTIONS, settings?.islandMotion, DEFAULT_SETTINGS.islandMotion),
     islandHover: oneOf(ISLAND_HOVERS, settings?.islandHover, settings?.islandMotion === "none" ? "none" : DEFAULT_SETTINGS.islandHover),
     islandBounce: oneOf(ISLAND_BOUNCES, settings?.islandBounce, DEFAULT_SETTINGS.islandBounce),
+    islandMotionSpeed: typeof settings?.islandMotionSpeed === "number" && Number.isFinite(settings.islandMotionSpeed)
+      ? Math.round(clamp(settings.islandMotionSpeed, MIN_ISLAND_MOTION_SPEED, MAX_ISLAND_MOTION_SPEED) * 100) / 100
+      : DEFAULT_SETTINGS.islandMotionSpeed,
     widgetEntrance: oneOf(WIDGET_ENTRANCES, settings?.widgetEntrance, DEFAULT_SETTINGS.widgetEntrance),
     widgetDataMotion: typeof settings?.widgetDataMotion === "boolean" ? settings.widgetDataMotion : DEFAULT_SETTINGS.widgetDataMotion,
     maxPanelHeight: typeof settings?.maxPanelHeight === "number" && Number.isFinite(settings.maxPanelHeight)
