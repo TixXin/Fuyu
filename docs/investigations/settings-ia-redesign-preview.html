@@ -1,0 +1,4874 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>定稿方案：A 骨架 + C 首页搜索 + D 只看改过的 + B 点岛定位 — 浮屿设置预览</title>
+<style>
+  :root {
+    --bg-window: #1c1c1e;
+    --bg-sidebar: #222224;
+    --bg-card: #242426;
+    --bg-card-hover: #2a2a2d;
+    --bg-recessed: #171719;
+    --bg-control: #323236;
+    --bg-control-hover: #3c3c41;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-row: rgba(255, 255, 255, 0.06);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text-primary: #f2f2f7;
+    --text-secondary: #98989f;
+    --text-tertiary: #6e6e73;
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --accent-border: rgba(10, 132, 255, 0.45);
+    --danger: #ff453a;
+    --danger-soft: rgba(255, 69, 58, 0.14);
+    --success: #30d158;
+    --radius-window: 12px;
+    --radius-card: 10px;
+    --radius-ctrl: 6px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    color: #1d1d1f;
+    background: linear-gradient(160deg, #eff1f5 0%, #dde1e8 100%);
+  }
+
+  .stage {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 24px 28px;
+  }
+
+  .proposal-header {
+    width: 1080px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .proposal-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .proposal-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #1d1d1f;
+  }
+
+  .proposal-tag {
+    font-size: 11px;
+    font-weight: 600;
+    color: #0a66cc;
+    background: rgba(10, 132, 255, 0.10);
+    border: 1px solid rgba(10, 132, 255, 0.22);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .proposal-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #48484f;
+  }
+
+  /* macOS Window Frame */
+  .mac-window {
+    width: 1080px;
+    height: 860px;
+    background: var(--bg-window);
+    border-radius: var(--radius-window);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 30px 72px rgba(0, 0, 0, 0.30),
+      0 8px 20px rgba(0, 0, 0, 0.16),
+      0 0 0 1px rgba(0, 0, 0, 0.45);
+    display: flex;
+    overflow: hidden;
+    color: var(--text-primary);
+    position: relative;
+    user-select: none;
+  }
+
+  /* Left Sidebar (no top search box) */
+  .sidebar {
+    width: 184px;
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .traffic-lights {
+    height: 46px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .tl-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0, 0, 0, 0.28);
+  }
+  .tl-red { background: #ff5f57; }
+  .tl-yellow { background: #febc2e; }
+  .tl-green { background: #28c840; }
+
+  .sidebar-brand {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    letter-spacing: 0.04em;
+  }
+
+  /* Sidebar Nav */
+  .sidebar-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px 12px;
+  }
+
+  .nav-group-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    padding: 11px 8px 4px;
+    letter-spacing: 0.03em;
+  }
+
+  .nav-item {
+    width: 100%;
+    height: 31px;
+    padding: 0 8px;
+    margin-bottom: 1px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #d4d4da;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s, color 0.12s;
+    position: relative;
+  }
+
+  .nav-item:hover {
+    background: rgba(255, 255, 255, 0.055);
+    color: #ffffff;
+  }
+
+  .nav-item.active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  .nav-item svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    opacity: 0.84;
+  }
+  .nav-item.active svg { opacity: 1; }
+
+  .nav-right-meta {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .nav-mod-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(10, 132, 255, 0.7);
+  }
+  .nav-item.active .nav-mod-dot {
+    background: #ffffff;
+    box-shadow: none;
+  }
+
+  .nav-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+  }
+  .nav-item.active .nav-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .sidebar-footer {
+    padding: 9px 12px;
+    border-top: 1px solid var(--border-row);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success);
+    display: inline-block;
+    margin-right: 5px;
+  }
+
+  /* Main Pane */
+  .main-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-window);
+  }
+
+  .main-header {
+    padding: 15px 28px 0;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-window);
+  }
+
+  .main-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    min-height: 30px;
+  }
+
+  .page-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .page-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .page-subtitle {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Modified Filter Button (Scheme D) */
+  .mod-filter-btn {
+    height: 27px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .mod-filter-btn:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-border);
+  }
+  .mod-filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .mod-filter-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .mod-filter-btn.active .mod-filter-dot {
+    background: #ffffff;
+  }
+  .mod-filter-btn.empty .mod-filter-dot {
+    background: var(--text-tertiary);
+  }
+  .mod-count-pill {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 0 5px;
+    min-width: 18px;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    border-radius: 999px;
+    background: rgba(10, 132, 255, 0.22);
+    color: #7cc0ff;
+    font-family: var(--font-mono);
+  }
+  .mod-filter-btn.active .mod-count-pill {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+  .mod-filter-btn.empty .mod-count-pill {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-tertiary);
+  }
+
+  .save-pill {
+    height: 27px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    padding: 0 9px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .save-pill.flash {
+    border-color: var(--accent-border);
+    color: var(--text-primary);
+  }
+  .save-pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+
+  /* Page Tabs */
+  .page-tabs {
+    display: flex;
+    gap: 2px;
+    margin-bottom: -1px;
+  }
+
+  .page-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 6px 12px 10px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color 0.14s, border-color 0.14s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .page-tab:hover { color: var(--text-primary); }
+  .page-tab.active {
+    color: var(--text-primary);
+    border-bottom-color: var(--accent);
+  }
+  .tab-mod-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* Scrollable Content */
+  .content-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 28px 34px;
+  }
+
+  .content-inner {
+    max-width: 840px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .content-scroll::-webkit-scrollbar,
+  .sidebar-nav::-webkit-scrollbar {
+    width: 7px;
+  }
+  .content-scroll::-webkit-scrollbar-track,
+  .sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .content-scroll::-webkit-scrollbar-thumb,
+  .sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+  }
+
+  /* Settings Group & Card */
+  .settings-group {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-card);
+    transition: box-shadow 0.25s;
+  }
+  .settings-group.group-highlight-flash .settings-card {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.28), 0 0 22px rgba(10, 132, 255, 0.18);
+  }
+  .settings-group.group-highlight-flash .group-title {
+    color: #7cc0ff;
+  }
+
+  .group-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 4px 7px;
+  }
+
+  .group-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+    transition: color 0.25s;
+  }
+
+  .group-hint {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .settings-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+
+  .setting-row {
+    min-height: 46px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--border-row);
+    transition: background 0.2s, box-shadow 0.25s;
+  }
+  .setting-row:last-child { border-bottom: none; }
+
+  .setting-row.highlight-flash {
+    background: rgba(10, 132, 255, 0.18) !important;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .row-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .row-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.35;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .mod-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    box-shadow: 0 0 6px rgba(10, 132, 255, 0.65);
+    display: inline-block;
+  }
+
+  .row-desc {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  .row-path-crumb {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin-left: 2px;
+  }
+
+  .row-control {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Controls */
+  .toggle-switch {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: #3a3a3f;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    position: relative;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.18s, border-color 0.18s;
+    flex-shrink: 0;
+  }
+  .toggle-switch::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.18s cubic-bezier(0.25, 0.9, 0.3, 1);
+  }
+  .toggle-switch.on {
+    background: var(--accent);
+    border-color: transparent;
+  }
+  .toggle-switch.on::after {
+    transform: translateX(16px);
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: #19191b;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--text-primary); }
+  .seg-btn.active {
+    background: #3a3a3f;
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+
+  .ctrl-select {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 28px;
+    min-width: 122px;
+    background-color: var(--bg-control);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' stroke='%2398989f' stroke-width='1.3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-ctrl);
+    padding: 0 26px 0 10px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    outline: none;
+  }
+  .ctrl-select:hover { background-color: var(--bg-control-hover); }
+  .ctrl-select:focus { border-color: var(--accent); }
+  .ctrl-select.compact {
+    height: 25px;
+    min-width: 96px;
+    font-size: 11.5px;
+    padding: 0 22px 0 8px;
+  }
+
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ctrl-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 124px;
+    height: 4px;
+    background: #3a3a3f;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+  }
+  .ctrl-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+  }
+
+  .slider-val {
+    min-width: 46px;
+    text-align: right;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--text-secondary);
+  }
+
+  .swatch-list {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch-btn {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.14s, box-shadow 0.14s;
+  }
+  .swatch-btn:hover { transform: scale(1.1); }
+  .swatch-btn.active {
+    box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 3.5px #ffffff;
+  }
+
+  .ctrl-btn {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-control);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s;
+    white-space: nowrap;
+  }
+  .ctrl-btn:hover { background: var(--bg-control-hover); }
+  .ctrl-btn.sm {
+    height: 24px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+  .ctrl-btn.primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: #ffffff;
+  }
+  .ctrl-btn.primary:hover { filter: brightness(1.08); }
+  .ctrl-btn.danger {
+    background: var(--danger-soft);
+    border-color: rgba(255, 69, 58, 0.35);
+    color: #ff6961;
+  }
+  .ctrl-btn.danger:hover { background: rgba(255, 69, 58, 0.24); }
+  .ctrl-btn.ghost {
+    background: transparent;
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
+  }
+  .ctrl-btn.ghost:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+  }
+
+  .locate-btn {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+    white-space: nowrap;
+  }
+  .locate-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #7cc0ff;
+  }
+
+  .ctrl-input {
+    height: 28px;
+    width: 196px;
+    background: var(--bg-recessed);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-ctrl);
+    padding: 0 9px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text-primary);
+    outline: none;
+  }
+  .ctrl-input:focus { border-color: var(--accent); }
+  .ctrl-input.mono { font-family: var(--font-mono); font-size: 11.5px; }
+
+  .kbd-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    background: #1b1b1e;
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-primary);
+  }
+
+  .crosslink-bar {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .crosslink-text {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .crosslink-text strong { color: var(--text-primary); font-weight: 500; }
+  .crosslink-btn {
+    background: transparent;
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .crosslink-btn:hover { background: var(--accent-soft); }
+
+  /* ── Home Page (Scheme C) ─────────────────────────────────────── */
+  .home-search-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .big-search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .big-search-icon {
+    position: absolute;
+    left: 14px;
+    width: 17px;
+    height: 17px;
+    color: var(--text-secondary);
+    pointer-events: none;
+  }
+
+  .big-search-input {
+    width: 100%;
+    height: 44px;
+    background: #151517;
+    border: 1px solid var(--border-strong);
+    border-radius: 11px;
+    padding: 0 76px 0 41px;
+    font-family: inherit;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+  }
+  .big-search-input::placeholder {
+    color: var(--text-tertiary);
+  }
+  .big-search-input:focus {
+    background: #121214;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.20);
+  }
+
+  .big-search-right {
+    position: absolute;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .big-search-clear {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: #3a3a40;
+    color: #e5e5ea;
+    font-size: 13px;
+    line-height: 20px;
+    text-align: center;
+    padding: 0;
+    cursor: pointer;
+    display: none;
+  }
+  .big-search-clear.visible { display: inline-block; }
+  .big-search-clear:hover { background: #52525a; }
+
+  .search-hint-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    padding: 0 2px;
+  }
+  .search-hint-label {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+  .search-try-chip {
+    height: 21px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .search-try-chip:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #7cc0ff;
+  }
+
+  /* Search Results Panel on Home */
+  .sr-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .sr-summary-bar strong { color: var(--text-primary); }
+
+  .sr-mark {
+    background: rgba(10, 132, 255, 0.26);
+    color: #93ccff;
+    border-radius: 3px;
+    padding: 0 2px;
+    font-weight: 600;
+  }
+
+  .sr-val-pill {
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: #1b1b1e;
+    border: 1px solid var(--border-subtle);
+    padding: 2px 8px;
+    border-radius: 5px;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sr-empty-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 34px 20px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Common 8 Grid */
+  .common-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .common-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .common-item:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-strong);
+  }
+  .common-info {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .common-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .common-path {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+  .common-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* 6 Quick Entry Cards */
+  .shortcut-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .entry-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 12px 14px;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transition: background 0.14s, border-color 0.14s, transform 0.12s;
+  }
+  .entry-card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-border);
+  }
+  .entry-card-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .entry-card-ico {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: #1b1b1e;
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .entry-card-ico svg { width: 14px; height: 14px; }
+  .entry-card-name {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .entry-card-tag {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .entry-card-desc {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  /* Feature Switches Grid */
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+  .feature-cell {
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border-row);
+    border-right: 1px solid var(--border-row);
+  }
+  .feature-cell:nth-child(2n) { border-right: none; }
+  .feature-cell:nth-last-child(-n+2) { border-bottom: none; }
+  .feature-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .feature-ico {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #1a1a1d;
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .feature-ico svg { width: 13px; height: 13px; }
+  .feature-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .feature-sub {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  /* ── Modified-Only View (Scheme D) ────────────────────────────── */
+  .mod-banner {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .mod-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .mod-banner-left strong { color: var(--text-primary); }
+  .mod-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .inline-confirm-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 69, 58, 0.10);
+    border: 1px solid rgba(255, 69, 58, 0.30);
+    border-radius: 7px;
+    padding: 3px 6px 3px 10px;
+  }
+  .inline-confirm-text {
+    font-size: 11.5px;
+    color: #ff8a80;
+    font-weight: 500;
+  }
+  .mod-default-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: #1a1a1d;
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    padding: 1px 7px;
+    white-space: nowrap;
+  }
+  .mod-current-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    color: #7cc0ff;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-radius: 5px;
+    padding: 1px 7px;
+    white-space: nowrap;
+  }
+
+  /* ── Interactive Clickable Island Schematic (Scheme B) ────────── */
+  .island-b-stage {
+    background: radial-gradient(circle at 50% 0%, #1d2028 0%, #131316 70%);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 0 16px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ib-topbar {
+    width: 100%;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    margin-bottom: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .ib-hover-readout {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    transition: color 0.14s;
+  }
+  .ib-hover-readout.active {
+    color: #7cc0ff;
+    font-weight: 500;
+  }
+  .ib-hover-pill {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: #8cc9ff;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+  }
+
+  /* Desktop Top Screen Mockup */
+  .ib-canvas {
+    width: 100%;
+    max-width: 680px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.008) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 0 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  /* Hotspot Base */
+  .ib-hotspot {
+    position: relative;
+    cursor: pointer;
+    transition: box-shadow 0.16s, border-color 0.16s, background 0.16s, transform 0.14s;
+  }
+  .ib-hotspot::after {
+    content: attr(data-hs-label);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 6px);
+    transform: translateX(-50%) translateY(3px);
+    background: #0a84ff;
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 5px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: opacity 0.14s, transform 0.14s;
+    z-index: 20;
+  }
+  .ib-hotspot.tip-bottom::after {
+    bottom: auto;
+    top: calc(100% + 6px);
+    transform: translateX(-50%) translateY(-3px);
+  }
+  .ib-hotspot:hover,
+  .ib-hotspot.is-hovered {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 16px rgba(10, 132, 255, 0.35) !important;
+    border-color: var(--accent) !important;
+    z-index: 8;
+  }
+  .ib-hotspot:hover::after,
+  .ib-hotspot.is-hovered::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* 1. Notch Area */
+  .ib-notch {
+    width: 144px;
+    height: 20px;
+    background: #050507;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top: none;
+    border-radius: 0 0 11px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .ib-camera-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2f436e, #0c1018);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .ib-notch-txt {
+    font-size: 9.5px;
+    color: var(--text-tertiary);
+    letter-spacing: 0.04em;
+  }
+
+  /* 2. Collapsed Island Row (Left Wing + Island + Right Wing) */
+  .ib-collapsed-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    width: 100%;
+  }
+
+  .ib-wing {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: #222227;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+  .ib-wing.dimmed {
+    opacity: 0.55;
+    border-style: dashed;
+    color: var(--text-secondary);
+  }
+
+  .ib-pill-shell {
+    height: 40px;
+    background: #0a0a0c;
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    padding: 3px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+    transition: width 0.2s, border-radius 0.2s, opacity 0.2s, border-color 0.2s;
+  }
+
+  .ib-sub-center {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--text-primary);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .ib-sub-info {
+    height: 30px;
+    flex: 1;
+    min-width: 0;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ib-info-text {
+    font-size: 11.5px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ib-info-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .ib-mini-badge {
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-primary);
+  }
+
+  .ib-sub-light {
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .ib-status-orb {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .ib-light-txt {
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+
+  /* 3. Expanded Panel Area */
+  .ib-panel-connector {
+    font-size: 10px;
+    color: var(--text-tertiary);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ib-expanded-panel {
+    width: 440px;
+    background: rgba(24, 24, 28, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 13px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  }
+  .ib-ep-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 6px;
+  }
+  .ib-ep-tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .ib-ep-tab {
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .ib-ep-tab.active {
+    background: var(--accent-soft);
+    color: #8cc9ff;
+  }
+  .ib-ep-body {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 8px;
+  }
+  .ib-ep-card {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 7px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .ib-ep-card-t { font-size: 11px; font-weight: 500; color: var(--text-primary); }
+  .ib-ep-card-s { font-size: 10px; color: var(--text-secondary); }
+
+  /* Quick Hotspot Legend Chips */
+  .ib-chip-bar {
+    width: 100%;
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ib-chip {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .ib-chip:hover,
+  .ib-chip.is-hovered {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #8cc9ff;
+  }
+  .ib-chip-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* Compact Live Island Strip (on non-样子 tabs of 岛) */
+  .island-mini-strip {
+    background: #151517;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .island-mini-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .island-mini-pill {
+    height: 28px;
+    padding: 0 12px;
+    background: #0a0a0c;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-primary);
+  }
+  .island-mini-meta {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    display: flex;
+    gap: 10px;
+  }
+
+  /* ── Notification Matrix Table ────────────────────────────────── */
+  .matrix-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .matrix-header {
+    display: grid;
+    grid-template-columns: 224px 1fr 1fr 1fr 128px 30px;
+    align-items: center;
+    padding: 9px 14px;
+    background: #1f1f22;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .matrix-header > div:not(:first-child) {
+    text-align: center;
+  }
+
+  .matrix-row-wrap {
+    border-bottom: 1px solid var(--border-row);
+  }
+  .matrix-row-wrap:last-child { border-bottom: none; }
+
+  .matrix-row {
+    display: grid;
+    grid-template-columns: 224px 1fr 1fr 1fr 128px 30px;
+    align-items: center;
+    padding: 11px 14px;
+    cursor: pointer;
+    transition: background 0.14s;
+  }
+  .matrix-row:hover { background: var(--bg-card-hover); }
+  .matrix-row.expanded { background: #29292d; }
+  .matrix-row-wrap.highlight-flash > .matrix-row {
+    background: rgba(10, 132, 255, 0.18);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .matrix-source {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .matrix-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: #1b1b1e;
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+  .matrix-icon svg { width: 15px; height: 15px; }
+
+  .matrix-source-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .matrix-source-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .matrix-cell {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .matrix-na {
+    font-size: 13px;
+    color: var(--text-tertiary);
+    font-weight: 500;
+  }
+
+  .matrix-chevron {
+    display: flex;
+    justify-content: center;
+    color: var(--text-tertiary);
+    transition: transform 0.18s;
+  }
+  .matrix-row.expanded .matrix-chevron {
+    transform: rotate(90deg);
+    color: var(--text-primary);
+  }
+
+  .matrix-detail {
+    display: none;
+    background: #1b1b1e;
+    border-top: 1px solid var(--border-row);
+    padding: 4px 16px 8px 52px;
+  }
+  .matrix-detail.open { display: block; }
+  .matrix-detail .setting-row {
+    padding: 8px 0;
+    min-height: 40px;
+  }
+
+  /* Pill Multi-select */
+  .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+    max-width: 440px;
+  }
+
+  .chip-toggle {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: #26262a;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .chip-toggle:hover { color: var(--text-primary); }
+  .chip-toggle.on {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #7cc0ff;
+  }
+
+  .plugin-badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(48, 209, 88, 0.14);
+    color: #5de27e;
+    font-weight: 500;
+  }
+  .plugin-badge.muted {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+  }
+
+  /* Bottom-right legend outside window */
+  .legend-bar {
+    width: 1080px;
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .legend-pill {
+    font-size: 12px;
+    color: #48484f;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 8px;
+    padding: 6px 13px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="proposal-header">
+    <div class="proposal-title-row">
+      <h1 class="proposal-title">定稿方案：A 骨架 + C 首页搜索 + D 只看改过的 + B 点岛定位</h1>
+      <span class="proposal-tag">合并定稿 · 1080×860</span>
+    </div>
+    <p class="proposal-desc">
+      以方案 A 的 15 入口精简骨架为基底，合并方案 C 的「首页大搜索（⌘K 聚焦，支持中文、拼音首字母与同义词，结果行可直改开关或定位高亮 1.5s）+ 最近改过 + 常用 + 功能开关」、方案 D 的顶栏「只看我改过的 N」差异清单与行内恢复确认（含蓝点标注），以及方案 B 的「岛 › 样子」可点击岛屿示意。全部一级入口一屏可见、tab 最多一层，兼顾极速直达与可视化定位。
+    </p>
+  </header>
+
+  <main class="mac-window" aria-label="浮屿设置窗口">
+    <!-- Left Sidebar (15 entries, 3 group headers, no search box) -->
+    <aside class="sidebar">
+      <div class="traffic-lights">
+        <span class="tl-dot tl-red"></span>
+        <span class="tl-dot tl-yellow"></span>
+        <span class="tl-dot tl-green"></span>
+        <span class="sidebar-brand">浮屿设置</span>
+      </div>
+
+      <nav id="sidebarNav" class="sidebar-nav" aria-label="设置分类"></nav>
+
+      <div class="sidebar-footer">
+        <span><span class="status-dot"></span>岛屿运行中</span>
+        <span>v2.4.1</span>
+      </div>
+    </aside>
+
+    <!-- Right Content Pane -->
+    <section class="main-pane">
+      <header class="main-header">
+        <div class="main-header-top">
+          <div class="page-heading">
+            <h2 id="pageTitle" class="page-title">首页</h2>
+            <span id="pageSubtitle" class="page-subtitle"></span>
+          </div>
+          <div class="header-actions">
+            <button id="modFilterBtn" class="mod-filter-btn" title="查看所有与默认值不同的设置项">
+              <span class="mod-filter-dot"></span>
+              <span>只看我改过的</span>
+              <span id="modCountPill" class="mod-count-pill">0</span>
+            </button>
+            <div id="savePill" class="save-pill">
+              <span class="dot"></span>
+              <span id="savePillText">改后即时生效</span>
+            </div>
+          </div>
+        </div>
+        <div id="pageTabs" class="page-tabs"></div>
+      </header>
+
+      <div id="contentScroll" class="content-scroll">
+        <div id="contentInner" class="content-inner"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="legend-bar">
+    <div class="legend-pill">
+      入口 15（原 27）· tab 最多 1 层 · 任一设置 ≤ 2 次点击或 1 次搜索
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ── SVG Icons ────────────────────────────────────────────────── */
+  const ICONS = {
+    home: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.4 7.4L8 2.6l5.6 4.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.8 6.4V13a1 1 0 0 0 1 1h2.2V9.8h2V14h2.2a1 1 0 0 0 1-1V6.4" stroke-linejoin="round"/></svg>',
+    general: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke-linecap="round"/></svg>',
+    island: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="4.5" width="12.4" height="7" rx="3.5"/><circle cx="5.2" cy="8" r="1.2" fill="currentColor" stroke="none"/><path d="M8 8h3.2" stroke-linecap="round"/></svg>',
+    notifications: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.2 6.8a3.8 3.8 0 1 1 7.6 0c0 2.8 1 3.7 1.4 4.2H2.8c.4-.5 1.4-1.4 1.4-4.2Z"/><path d="M6.6 13a1.6 1.6 0 0 0 2.8 0" stroke-linecap="round"/></svg>',
+    shortcuts: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="3.5" width="12.4" height="9" rx="2"/><path d="M4.5 6.8h1M7.5 6.8h1M10.5 6.8h1M5.5 9.8h5" stroke-linecap="round"/></svg>',
+    todos: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    calendar: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.2 1.8v2.4M10.8 1.8v2.4" stroke-linecap="round"/></svg>',
+    music: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6.2 12V4.2l6.6-1.4v7.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4.6" cy="12" r="1.6"/><circle cx="11.2" cy="10.6" r="1.6"/></svg>',
+    clipboard: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.2" y="3.2" width="9.6" height="11" rx="1.8"/><path d="M6 2h4v2.2H6z"/><path d="M5.8 7.6h4.4M5.8 10.3h3.2" stroke-linecap="round"/></svg>',
+    screenshot: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.2 5.2V3.5A1.3 1.3 0 0 1 3.5 2.2h1.7M10.8 2.2h1.7a1.3 1.3 0 0 1 1.3 1.3v1.7M13.8 10.8v1.7a1.3 1.3 0 0 1-1.3 1.3h-1.7M5.2 13.8H3.5a1.3 1.3 0 0 1-1.3-1.3v-1.7" stroke-linecap="round"/><circle cx="8" cy="8" r="2.2"/></svg>',
+    translate: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.4 4.2h6.8M5.8 2.4v1.8M4 4.2c.4 2.2 1.8 4 3.8 5M7.6 4.2c-.6 2.2-2.2 4-4.6 5" stroke-linecap="round"/><path d="M9.4 13.4l2.1-5.6 2.1 5.6M10.1 11.6h2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shelf: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.2 4.4A1.4 1.4 0 0 1 3.6 3h3l1.3 1.5h4.5a1.4 1.4 0 0 1 1.4 1.4v5.7a1.4 1.4 0 0 1-1.4 1.4H3.6a1.4 1.4 0 0 1-1.4-1.4V4.4Z"/></svg>',
+    agent: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.6" y="3.8" width="10.8" height="8.4" rx="2.5"/><path d="M8 1.8v2M5.8 7.8v.8M10.2 7.8v.8M6.2 10.3h3.6" stroke-linecap="round"/></svg>',
+    plugins: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6.5 2.5a1.5 1.5 0 0 1 3 0v1h2.8v3h1a1.5 1.5 0 0 1 0 3h-1v3H3.7v-9h2.8v-1Z" stroke-linejoin="round"/></svg>',
+    about: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.5" stroke-linecap="round"/><circle cx="8" cy="5.1" r="0.7" fill="currentColor" stroke="none"/></svg>',
+    timer: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8.8" r="5"/><path d="M6.2 2h3.6M8 8.8V6.2M8 8.8l2 1.2" stroke-linecap="round"/></svg>',
+    message: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3.6h11a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H6.4L3 13.8v-2h-.5a1 1 0 0 1-1-1V4.6a1 1 0 0 1 1-1Z" stroke-linejoin="round"/></svg>',
+    system: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.8" width="12" height="8.4" rx="1.4"/><path d="M5.6 13.4h4.8M8 11.2v2.2" stroke-linecap="round"/></svg>',
+    search: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"></circle><path d="M10.8 10.8L14 14" stroke-linecap="round"></path></svg>',
+    jelly: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M3.5 8.2a4.5 4.5 0 0 1 9 0c0 .8-.5 1.3-1.2 1.3H4.7c-.7 0-1.2-.5-1.2-1.3Z"/><path d="M5.5 9.6v2.6M8 9.6v3.2M10.5 9.6v2.4" stroke-linecap="round"/></svg>'
+  };
+
+  /* ── Sidebar Navigation Structure (15 entries, 3 group titles) ── */
+  const NAV_STRUCTURE = [
+    {
+      group: null,
+      items: [
+        { id: "home", label: "首页", icon: "home" }
+      ]
+    },
+    {
+      group: "基础",
+      items: [
+        { id: "general", label: "通用", icon: "general" },
+        { id: "island", label: "岛", icon: "island", badge: "5" },
+        { id: "notifications", label: "通知中心", icon: "notifications", badge: "4" },
+        { id: "shortcuts", label: "快捷键", icon: "shortcuts" }
+      ]
+    },
+    {
+      group: "功能",
+      items: [
+        { id: "todos", label: "待办", icon: "todos" },
+        { id: "calendar", label: "日历", icon: "calendar" },
+        { id: "music", label: "音乐", icon: "music" },
+        { id: "clipboard", label: "剪贴板", icon: "clipboard" },
+        { id: "screenshot", label: "截图", icon: "screenshot" },
+        { id: "translate", label: "翻译与语音", icon: "translate" },
+        { id: "shelf", label: "文件中转", icon: "shelf" }
+      ]
+    },
+    {
+      group: "智能与扩展",
+      items: [
+        { id: "agent", label: "AI Agent", icon: "agent", badge: "3" },
+        { id: "plugins", label: "插件", icon: "plugins" },
+        { id: "about", label: "关于", icon: "about" }
+      ]
+    }
+  ];
+
+  /* ── Factory Defaults ─────────────────────────────────────────── */
+  const DEFAULTS = {
+    // 功能模块总开关（首页底部「功能开关」区）
+    "feat.todos": true,
+    "feat.calendar": true,
+    "feat.music": true,
+    "feat.clipboard": true,
+    "feat.screenshot": true,
+    "feat.translate": true,
+    "feat.shelf": true,
+    "feat.agent": true,
+    "feat.plugins": true,
+    "feat.sys": true,
+
+    // 岛 · 样子
+    "theme.builtin": "obsidian",
+    "theme.mode": "dark",
+    "theme.keepDark": true,
+    "theme.accent": "#0a84ff",
+    "theme.highlightColor": "#64d2ff",
+    "theme.cornerStyle": "capsule",
+    "theme.islandRadius": 18,
+    "theme.tuckRadius": 10,
+    "theme.fontStyle": "system",
+    "theme.fontSize": 13,
+    "theme.material": "glass",
+    "theme.opacity": 94,
+    "theme.glassStrength": 62,
+    "theme.blur": 24,
+    "theme.textProtect": true,
+    "theme.idleDim": true,
+    "theme.idleDimDelay": 15,
+    "theme.idleDimOpacity": 55,
+    "theme.noise": 12,
+    "theme.oilEdge": false,
+    "theme.sheen": true,
+    "theme.specular": true,
+    "theme.flowCollapsed": false,
+
+    // 岛 · 布局
+    "layout.showCollapsedText": true,
+    "layout.showIslandName": false,
+    "layout.overflowCollapse": true,
+    "layout.idleTodoCount": true,
+    "layout.battery": true,
+    "layout.batteryCurve": false,
+    "layout.sessionCount": true,
+    "layout.centerIcon": "jellyfish",
+    "layout.jellyStyle": "minimal",
+    "layout.petSize": 22,
+    "layout.nightSleep": true,
+    "layout.ringOuter": true,
+    "layout.ringInner": true,
+    "layout.ringTrigger": "active",
+    "layout.ringThickness": 2,
+    "layout.ringBrightness": 75,
+    "layout.panelName": "浮屿",
+    "layout.ringHoverCard": true,
+
+    // 岛 · 位置与尺寸
+    "pos.dockTo": "top-center",
+    "pos.displayOn": "main",
+    "pos.topBar": "notch",
+    "pos.topOffset": 6,
+    "pos.islandShape": "pill",
+    "pos.collapsedSize": "standard",
+    "pos.collapsedWidth": 248,
+    "pos.dragResize": true,
+    "pos.showDragWidth": true,
+    "pos.panelSize": "standard",
+    "pos.panelWidth": 540,
+    "pos.panelHeight": 340,
+    "pos.centerGuide": true,
+
+    // 岛 · 展开收起与贴边
+    "beh.expandBy": "hover",
+    "beh.hoverDelay": 180,
+    "beh.autoCollapse": true,
+    "beh.collapseWait": 420,
+    "beh.hoverSwitchTab": false,
+    "beh.wheelSwitch": true,
+    "beh.rememberPage": true,
+    "beh.animCurve": "spring",
+    "beh.bounce": 28,
+    "beh.hoverFx": true,
+    "beh.pageSlide": "slide",
+    "beh.idleTuck": false,
+    "beh.idleTuckWait": 20,
+    "beh.tuckStyle": "edge-bar",
+    "beh.tuckWidth": 88,
+    "beh.stealthMark": true,
+    "beh.markBreathe": false,
+    "beh.revealOnMsg": true,
+    "beh.minBtn": true,
+    "beh.gameDnd": true,
+    "beh.gameTuck": true,
+
+    // 岛 · 侧边翼
+    "wing.left": "music",
+    "wing.right": "agent",
+
+    // 通知中心矩阵 (6 sources)
+    "mx.todo.island": true, "mx.todo.sound": true, "mx.todo.push": false, "mx.todo.duration": "8s",
+    "mx.cal.island": true, "mx.cal.sound": true, "mx.cal.push": false, "mx.cal.duration": "sticky",
+    "mx.timer.island": true, "mx.timer.sound": true, "mx.timer.duration": "5s",
+    "mx.sys.island": true, "mx.sys.duration": "3s",
+    "mx.msg.island": true, "mx.msg.sound": false, "mx.msg.duration": "5s",
+    "mx.agent.island": true, "mx.agent.sound": true, "mx.agent.push": true, "mx.agent.duration": "sticky",
+
+    // 通知中心细项
+    "nt.todo.onTime": true, "nt.todo.lead": "10m", "nt.todo.scope": "all", "nt.todo.deadline": true, "nt.todo.dailyWrap": true, "nt.todo.checkSound": true,
+    "nt.cal.barFormat": "countdown", "nt.cal.showTitle": true, "nt.cal.range": "15m", "nt.cal.keepAfter": "5m", "nt.cal.strongBanner": true, "nt.cal.holidayEve": true, "nt.cal.pauseMedia": true, "nt.cal.domains": "meet.feishu.cn, meeting.tencent.com",
+    "nt.timer.chime": true, "nt.timer.layout": "standard", "nt.timer.break": true,
+    "nt.msg.sources": ["微信", "飞书", "QQ", "Telegram", "邮箱"],
+    "nt.msg.showSummary": true, "nt.msg.style": "banner", "nt.msg.otp": true, "nt.msg.clearRead": true, "nt.msg.layout": "session",
+    "nt.agent.confirm": "sticky", "nt.agent.reRemind": "2m", "nt.agent.reply": "banner", "nt.agent.done": "5s", "nt.agent.look": "detail", "nt.agent.notch": "below", "nt.agent.markdown": true, "nt.agent.pauseHover": true, "nt.agent.btnOrder": "allow-right", "nt.agent.btnKey": true, "nt.agent.muteForeground": true,
+    "nt.agent.pushEvents": ["等你确认", "出错", "等你回复"],
+    "nt.sys.volBright": true, "nt.sys.audioPower": true, "nt.sys.btPanel": true, "nt.sys.btBar": false, "nt.sys.caps": true, "nt.sys.capsStyle": "micro", "nt.sys.capsClickOff": true, "nt.sys.capsPwd": true, "nt.sys.numLock": false, "nt.sys.camMic": true,
+    // 全局声音与推送
+    "nt.global.soundOn": true, "nt.global.volume": 70, "nt.global.soundPack": "glass-tap", "nt.global.quietOn": true, "nt.global.quietRange": "23:00 – 08:00",
+    "nt.push.enabled": true, "nt.push.channel": "bark", "nt.push.server": "https://api.day.app", "nt.push.key": "fuyu_dev_••••9a2f", "nt.push.when": "away", "nt.push.ccStart": true,
+
+    // 通用
+    "gen.autostart": true, "gen.tray": true, "gen.trayStyle": "card", "gen.lang": "zh-CN", "gen.proxy": "system",
+    "gen.dataDir": "~/Library/Application Support/Fuyu", "gen.warp": false,
+    "gen.syncMode": "icloud", "gen.syncDir": "~/iCloud Drive/FuyuSync", "gen.syncE2e": true,
+    "gen.apiAddr": "127.0.0.1:21890", "gen.apiToken": "fy_live_892a••••c410", "gen.apiWrite": true, "gen.apiToast": true, "gen.apiLive": true, "gen.apiCli": true,
+
+    // 快捷键
+    "sc.winV": true, "sc.openKey": "⌥ Space", "sc.hoverKeys": true, "sc.sideArrows": false, "sc.arrowNav": true, "sc.tabNav": true, "sc.trackpad": true,
+
+    // 待办
+    "td.elapsed": true, "td.postponed": true, "td.marquee": false, "td.dwell": 8, "td.sort": "priority", "td.drag": true, "td.doneStyle": "collapse", "td.inlineSyntax": true, "td.insertPos": "top", "td.defProj": "收集箱", "td.defPrio": "medium", "td.autoFocus": false, "td.autoComplete": true,
+    "td.dayStart": "04:00", "td.rollover": true, "td.cnWorkday": true, "td.mdMeta": true, "td.keepDays": "90d", "td.weeklySummary": true,
+
+    // 日历
+    "cal.provider": "apple", "cal.holiday": "cn", "cal.view": "agenda", "cal.weekStart": "mon", "cal.weekNum": true, "cal.intl": false, "cal.foldAllDay": true, "cal.hideDeclined": true, "cal.ignoreFree": true, "cal.mergeTodo": true,
+
+    // 音乐
+    "mus.barLyric": true, "mus.intro": true, "mus.taskbar": false, "mus.showWhat": "lyric", "mus.idle": "hide", "mus.keepOpen": false,
+    "mus.online": true, "mus.cnSources": true, "mus.appleOfficial": true, "mus.inflink": true, "mus.offset": 0,
+    "mus.wordHighlight": true, "mus.followCover": true, "mus.fallback": "line", "mus.brighten": "smooth", "mus.glow": false, "mus.scrollLong": true,
+
+    // 剪贴板
+    "cb.shortcut": "⇧ ⌘ V", "cb.pos": "cursor", "cb.width": 420, "cb.autoPaste": true, "cb.pinFav": true, "cb.islandCard": true, "cb.imgPathTerm": true, "cb.oneLineTerm": true, "cb.hideShare": true, "cb.linkMeta": true, "cb.prewarm": true,
+    "cb.recImg": true, "cb.ocr": true, "cb.recFile": true, "cb.keepFmt": false, "cb.noPwd": true, "cb.noSecret": true, "cb.clearLast": true, "cb.delMasked": true, "cb.localApi": false, "cb.maxChars": "64 KB", "cb.maxItems": "500", "cb.autoClean": "30d", "cb.linkHint": true,
+
+    // 截图
+    "ss.guides": true, "ss.hint": true, "ss.delay": "0s", "ss.afterSelect": "toolbar", "ss.format": "png", "ss.islandCard": true, "ss.keep": "30d", "ss.ocr": true, "ss.agentSrc": true, "ss.restorePins": true, "ss.askAi": true, "ss.prtsc": false,
+    "ss.recFmt": "mp4", "ss.fps": "60", "ss.quality": "high", "ss.sysAudio": true, "ss.mic": false, "ss.recSelf": false,
+
+    // 翻译与语音
+    "tr.openIn": "island", "tr.fillClip": true, "tr.autoTrans": true, "tr.provider": "local", "tr.model": "Qwen2.5-7B-Instruct", "tr.vision": true, "tr.quickAsk": true, "tr.selBar": true,
+    "tr.senseVoice": true,
+
+    // 文件中转
+    "sh.autoExpand": true, "sh.dblClick": "open", "sh.countBadge": true, "sh.autoClean": "24h", "sh.removeDead": true, "sh.removeOut": false, "sh.max": 30,
+
+    // AI Agent
+    "ag.autoConfig": true, "ag.autoUpdate": true, "ag.endMarker": true, "ag.approveInIsland": true, "ag.popForeground": false,
+    "ag.showTitle": true, "ag.showWhen": "running", "ag.listStyle": "card", "ag.cardGlow": false, "ag.archiveAnim": true, "ag.showModel": true, "ag.showTool": true, "ag.showDuration": true, "ag.timeRange": "24h", "ag.subExpand": false, "ag.onlyActive": false, "ag.hideExited": true,
+    "ag.budgetDay": "$15", "ag.budgetWeek": "$80", "ag.anthropicDirect": true, "ag.staleRecheck": true,
+    "ag.remoteProxy": true, "ag.remoteHost": "127.0.0.1:7890",
+
+    // 插件
+    "pl.autoUpdate": true, "pl.sandbox": true, "pl.gitPlugin": true, "pl.pomodoro": true, "pl.linear": false, "pl.weather": true,
+
+    // 关于
+    "ab.tips": true
+  };
+
+  function cloneVal(v) {
+    return Array.isArray(v) ? v.slice() : v;
+  }
+
+  /* ── Mutable Reactive State (with 6 realistic pre-modified items) */
+  const STATE = {};
+  Object.keys(DEFAULTS).forEach(k => { STATE[k] = cloneVal(DEFAULTS[k]); });
+
+  // Pre-seed 6 customized settings so Scheme D & Scheme C "最近改过" work immediately
+  STATE["beh.idleTuck"] = true;
+  STATE["theme.opacity"] = 86;
+  STATE["theme.blur"] = 32;
+  STATE["mx.msg.sound"] = true;
+  STATE["ag.popForeground"] = true;
+  STATE["mus.glow"] = true;
+
+  let RECENT_MODIFIED = [
+    "beh.idleTuck",
+    "theme.opacity",
+    "ag.popForeground",
+    "mx.msg.sound",
+    "mus.glow"
+  ];
+
+  const COMMON_KEYS = [
+    "beh.expandBy",
+    "beh.idleTuck",
+    "ag.approveInIsland",
+    "mus.barLyric",
+    "nt.global.quietOn",
+    "theme.opacity",
+    "beh.gameDnd",
+    "cb.autoPaste"
+  ];
+
+  const FEATURE_SWITCHES = [
+    { id: "feat.todos", title: "待办", desc: "任务清单、行内语法与归档", icon: "todos", pageId: "todos" },
+    { id: "feat.calendar", title: "日历", desc: "日程时间轴与会前倒计时", icon: "calendar", pageId: "calendar" },
+    { id: "feat.music", title: "音乐", desc: "收起条逐字歌词与律动", icon: "music", pageId: "music" },
+    { id: "feat.clipboard", title: "剪贴板", desc: "历史检索、OCR 与隐私过滤", icon: "clipboard", pageId: "clipboard" },
+    { id: "feat.screenshot", title: "截图", desc: "标注贴图与桌面录屏", icon: "screenshot", pageId: "screenshot" },
+    { id: "feat.translate", title: "翻译与语音", desc: "划词翻译与离线语音识别", icon: "translate", pageId: "translate" },
+    { id: "feat.shelf", title: "文件中转", desc: "顶部拖拽暂存与自动清理", icon: "shelf", pageId: "shelf" },
+    { id: "feat.agent", title: "AI Agent", desc: "钩子审批、会话卡片与 SSH", icon: "agent", pageId: "agent" },
+    { id: "feat.plugins", title: "插件", desc: "扩展市场与自定义动作", icon: "plugins", pageId: "plugins" },
+    { id: "feat.sys", title: "系统提示", desc: "音量亮度、外设与大小写微标", icon: "system", pageId: "notifications" }
+  ];
+
+  /* ── Notification Center Matrix Sources (Exact 6 rows) ────────── */
+  const NOTIFICATION_SOURCES = [
+    {
+      id: "todo",
+      name: "待办",
+      sub: "到点、截止日与每日收尾",
+      icon: "todos",
+      hasSound: true,
+      hasPush: true,
+      details: [
+        { id: "nt.todo.onTime", title: "带时刻（HH:mm）的待办到点提醒", desc: "含具体时刻的任务到点自动弹出提醒", type: "toggle" },
+        { id: "nt.todo.lead", title: "提前提醒", desc: "到点前预留准备时间", type: "select", options: [{ v: "0", l: "不提前" }, { v: "5m", l: "提前 5 分钟" }, { v: "10m", l: "提前 10 分钟" }, { v: "15m", l: "提前 15 分钟" }] },
+        { id: "nt.todo.scope", title: "到期提醒哪些待办", desc: "过滤低优先级任务减少打扰", type: "segment", options: [{ v: "all", l: "全部" }, { v: "high", l: "仅高优先级" }, { v: "today", l: "仅今日计划" }] },
+        { id: "nt.todo.deadline", title: "截止日提醒", desc: "任务临近截止日期当天上午提醒", type: "toggle" },
+        { id: "nt.todo.dailyWrap", title: "每天收尾提醒", desc: "每晚 21:00 汇总今日未完成任务", type: "toggle" },
+        { id: "nt.todo.checkSound", title: "勾选完成时播放轻音效", desc: "完成任务时播放清脆反馈音", type: "toggle" }
+      ]
+    },
+    {
+      id: "cal",
+      name: "日历",
+      sub: "会前倒计时、强提醒横幅与调休",
+      icon: "calendar",
+      hasSound: true,
+      hasPush: true,
+      details: [
+        { id: "nt.cal.barFormat", title: "收起条显示格式", desc: "即将开会时收起条呈现的信息样式", type: "segment", options: [{ v: "countdown", l: "仅倒计时" }, { v: "both", l: "标题 + 倒计时" }, { v: "icon", l: "极简图标" }] },
+        { id: "nt.cal.showTitle", title: "显示会议标题", desc: "在提醒横幅与收起条展示会议主题", type: "toggle" },
+        { id: "nt.cal.range", title: "倒计时范围", desc: "距离开会多久以内开始在岛上倒计时", type: "select", options: [{ v: "5m", l: "会前 5 分钟" }, { v: "15m", l: "会前 15 分钟" }, { v: "30m", l: "会前 30 分钟" }] },
+        { id: "nt.cal.keepAfter", title: "开始后保留时长", desc: "会议开始后仍在岛上保留一键入会入口", type: "select", options: [{ v: "5m", l: "5 分钟" }, { v: "10m", l: "10 分钟" }, { v: "end", l: "直到结束" }] },
+        { id: "nt.cal.strongBanner", title: "会前弹出岛屿强提醒横幅", desc: "临近开会时展开带「加入会议」按钮的横幅", type: "toggle" },
+        { id: "nt.cal.holidayEve", title: "调休和放假前一晚提醒", desc: "避免忘记调休闹钟或次日放假安排", type: "toggle" },
+        { id: "nt.cal.pauseMedia", title: "点击加入会议时自动暂停媒体", desc: "一键入会时自动暂停正在播放的音乐", type: "toggle" },
+        { id: "nt.cal.domains", title: "自定义视频会议域名", desc: "识别企业内部会议链接以便一键入会", type: "input", mono: true }
+      ]
+    },
+    {
+      id: "timer",
+      name: "计时与休息",
+      sub: "专注倒计时结束与久坐休息",
+      icon: "timer",
+      hasSound: true,
+      hasPush: false,
+      details: [
+        { id: "nt.timer.chime", title: "到点响一声", desc: "倒计时归零时播放清脆提示音", type: "toggle" },
+        { id: "nt.timer.layout", title: "计时器页布局", desc: "选择岛上计时器面板的展示密度", type: "segment", options: [{ v: "compact", l: "紧凑" }, { v: "standard", l: "标准" }, { v: "big", l: "大数字" }] },
+        { id: "nt.timer.break", title: "休息提醒", desc: "连续专注 45 分钟后在岛上温和提醒起身活动", type: "toggle" }
+      ]
+    },
+    {
+      id: "sys",
+      name: "系统提示",
+      sub: "音量亮度、蓝牙充电、大小写与隐私灯",
+      icon: "system",
+      hasSound: false,
+      hasPush: false,
+      details: [
+        { id: "nt.sys.volBright", title: "音量与亮度", desc: "接管系统调节提示，在岛上顺滑展示进度条", type: "toggle" },
+        { id: "nt.sys.audioPower", title: "耳机与充电", desc: "连接蓝牙耳机或插拔电源时弹出状态胶囊", type: "toggle" },
+        { id: "nt.sys.btPanel", title: "外设电量放到 Fuyu 面板", desc: "在展开面板集中展示耳机、键盘与鼠标电量", type: "toggle" },
+        { id: "nt.sys.btBar", title: "外设电量显示在收起条上", desc: "外设低电量时常驻收起条提醒", type: "toggle" },
+        { id: "nt.sys.caps", title: "大写锁定", desc: "切换 CapsLock 时在岛上轻提示", type: "toggle" },
+        { id: "nt.sys.capsStyle", title: "大写锁定提示方式", desc: "大小写锁定的视觉形态", type: "segment", options: [{ v: "micro", l: "岛上微标" }, { v: "pill", l: "独立胶囊" }] },
+        { id: "nt.sys.capsClickOff", title: "点角标关掉大写", desc: "直接点击岛上大写标记即可解除锁定", type: "toggle" },
+        { id: "nt.sys.capsPwd", title: "输密码时一直提醒", desc: "聚焦密码输入框且大写开启时保持提示", type: "toggle" },
+        { id: "nt.sys.numLock", title: "数字锁定也提示", desc: "切换 NumLock 时同步提示", type: "toggle" },
+        { id: "nt.sys.camMic", title: "摄像头和麦克风使用提示", desc: "任意应用调用相机或麦克风时亮起隐私指示灯", type: "toggle" }
+      ]
+    },
+    {
+      id: "msg",
+      name: "消息",
+      sub: "IM 应用消息与验证码提取",
+      icon: "message",
+      hasSound: true,
+      hasPush: false,
+      details: [
+        { id: "nt.msg.sources", title: "消息来源（在岛上显示）", desc: "勾选允许接入浮屿通知的聊天与邮件应用", type: "pills", options: ["微信", "飞书", "QQ", "钉钉", "企业微信", "Telegram", "Discord", "WhatsApp", "邮箱", "TIM"] },
+        { id: "nt.msg.showSummary", title: "显示联系人和消息摘要", desc: "关闭后仅显示应用名保护屏幕隐私", type: "toggle" },
+        { id: "nt.msg.style", title: "消息提示方式", desc: "新消息到达时岛屿的展开形态", type: "segment", options: [{ v: "banner", l: "横幅展开" }, { v: "badge", l: "收起条角标" }, { v: "dot", l: "仅微点" }] },
+        { id: "nt.msg.otp", title: "识别通知中的验证码", desc: "自动提取短信/邮件验证码并一键复制", type: "toggle" },
+        { id: "nt.msg.clearRead", title: "看过后从岛上去掉", desc: "切换至原聊天窗口后自动清除岛上未读", type: "toggle" },
+        { id: "nt.msg.layout", title: "消息页布局", desc: "展开消息列表时的归类方式", type: "segment", options: [{ v: "session", l: "按会话分组" }, { v: "stream", l: "按时间流" }] }
+      ]
+    },
+    {
+      id: "agent",
+      name: "AI Agent",
+      sub: "待审批、回复、完成、出错与手机推送",
+      icon: "agent",
+      hasSound: true,
+      hasPush: true,
+      details: [
+        { id: "nt.agent.confirm", title: "等你确认的通知", desc: "工具调用需要人工授权时的通知策略", type: "select", options: [{ v: "sticky", l: "常驻直到处理" }, { v: "banner", l: "横幅提醒" }] },
+        { id: "nt.agent.reRemind", title: "没处理时再提醒", desc: "长时间未审批时再次轻提示", type: "select", options: [{ v: "off", l: "关闭" }, { v: "1m", l: "1 分钟后" }, { v: "2m", l: "2 分钟后" }, { v: "5m", l: "5 分钟后" }] },
+        { id: "nt.agent.reply", title: "等你回复的通知", desc: "Agent 提出澄清问题等待输入时", type: "segment", options: [{ v: "banner", l: "横幅" }, { v: "sticky", l: "常驻" }, { v: "silent", l: "仅标记" }] },
+        { id: "nt.agent.done", title: "完成的通知停留", desc: "长任务执行完毕后的提示停留时间", type: "select", options: [{ v: "3s", l: "3 秒" }, { v: "5s", l: "5 秒" }, { v: "10s", l: "10 秒" }] },
+        { id: "nt.agent.look", title: "通知样式", desc: "控制审批与结果卡片的信息完整度", type: "segment", options: [{ v: "compact", l: "紧凑" }, { v: "detail", l: "详细预览" }] },
+        { id: "nt.agent.notch", title: "Mac 刘海时", desc: "刘海屏上通知卡片的延展方向", type: "segment", options: [{ v: "below", l: "刘海下方" }, { v: "sides", l: "刘海两侧" }] },
+        { id: "nt.agent.markdown", title: "消息按 Markdown 显示", desc: "渲染代码块、列表与加粗高亮", type: "toggle" },
+        { id: "nt.agent.pauseHover", title: "鼠标停在岛上时暂停倒计时", desc: "阅读较长命令时不自动收起", type: "toggle" },
+        { id: "nt.agent.btnOrder", title: "按钮顺序", desc: "审批横幅上「允许 / 拒绝」的左右排布", type: "segment", options: [{ v: "allow-right", l: "允许在右" }, { v: "allow-left", l: "允许在左" }] },
+        { id: "nt.agent.btnKey", title: "按钮上显示快捷键", desc: "在审批按钮旁标注 ⌘↵ / ⌘⌫", type: "toggle" },
+        { id: "nt.agent.muteForeground", title: "会话的窗口在前台时不响", desc: "正在盯着终端窗口时自动静音防打扰", type: "toggle" },
+        { id: "nt.agent.pushEvents", title: "推哪些事（手机推送）", desc: "离开电脑时通过手机推送触达的事件类型", type: "pills", options: ["等你确认", "等你回复", "出错", "任务完成"] }
+      ]
+    }
+  ];
+
+  /* ── Page Definitions ─────────────────────────────────────────── */
+  const PAGES = {
+    home: {
+      title: "首页",
+      subtitle: "搜索任意设置，或直接拨动常用开关",
+      type: "home"
+    },
+    general: {
+      title: "通用",
+      subtitle: "启动、备份、同步与本机接口",
+      tabs: [
+        {
+          id: "startup",
+          label: "启动与托盘",
+          groups: [
+            {
+              id: "gen-startup",
+              title: "启动与托盘",
+              rows: [
+                { id: "gen.autostart", title: "开机自启动", desc: "登录系统后自动启动浮屿并在顶部就位", type: "toggle" },
+                { id: "gen.tray", title: "在托盘显示图标", desc: "在菜单栏 / 系统托盘保留快捷入口", type: "toggle" },
+                { id: "gen.trayStyle", title: "托盘卡片样式", desc: "点击托盘图标时弹出的菜单形态", type: "segment", options: [{ v: "menu", l: "经典菜单" }, { v: "card", l: "迷你卡片" }] }
+              ]
+            },
+            {
+              id: "gen-lang",
+              title: "语言与网络",
+              rows: [
+                { id: "gen.lang", title: "界面语言", desc: "切换后立即应用到岛屿和设置窗口", type: "select", options: [{ v: "zh-CN", l: "简体中文" }, { v: "zh-TW", l: "繁體中文" }, { v: "en", l: "English" }] },
+                { id: "gen.proxy", title: "代理模式", desc: "影响在线歌词、翻译与插件市场连接", type: "segment", options: [{ v: "direct", l: "直连" }, { v: "system", l: "跟随系统" }, { v: "custom", l: "手动代理" }] }
+              ]
+            }
+          ]
+        },
+        {
+          id: "backup",
+          label: "数据与备份",
+          groups: [
+            {
+              id: "gen-backup",
+              title: "数据与备份",
+              rows: [
+                { id: "gen.dataDir", title: "数据文件夹", desc: "存放数据库、归档笔记与本地配置", type: "input", mono: true },
+                { id: "gen.exportBtn", title: "导出设置", desc: "打包导出当前配置为 JSON 快照", type: "button", btnText: "导出文件…" },
+                { id: "gen.importBtn", title: "从文件恢复", desc: "从备份文件恢复配置并即时生效", type: "button", btnText: "选择备份…" }
+              ]
+            },
+            {
+              id: "gen-diag",
+              title: "诊断与兼容",
+              rows: [
+                { id: "gen.crashLog", title: "崩溃诊断日志", desc: "打开本地日志目录以便排查异常", type: "button", btnText: "打开目录" },
+                { id: "gen.warp", title: "兼容软渲染模式（WARP）", desc: "部分显卡出现黑屏或闪烁时开启", type: "toggle" },
+                { id: "gen.clearCache", title: "清理 WebView 图形缓存", desc: "释放渲染缓存，不丢失任何个人数据", type: "button", btnText: "立即清理" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "sync",
+          label: "跨设备同步",
+          groups: [
+            {
+              id: "gen-sync",
+              title: "跨设备同步",
+              rows: [
+                { id: "gen.syncMode", title: "选同步方式", desc: "同步配置、待办、常用语与快捷键", type: "segment", options: [{ v: "off", l: "关闭" }, { v: "icloud", l: "iCloud" }, { v: "folder", l: "本地文件夹" }, { v: "webdav", l: "WebDAV" }] },
+                { id: "gen.syncDir", title: "选一个文件夹", desc: "同步文件存放路径，可配合网盘同步", type: "input", mono: true },
+                { id: "gen.syncE2e", title: "要不要端到端加密", desc: "同步前使用主密码在本地加密敏感数据", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "api",
+          label: "本机接口",
+          groups: [
+            {
+              id: "gen-api-conn",
+              title: "HTTP / CLI 连接",
+              rows: [
+                { id: "gen.apiAddr", title: "地址", desc: "仅监听本机回环地址，外部设备不可访问", type: "input", mono: true },
+                { id: "gen.apiToken", title: "访问令牌", desc: "外部脚本调用接口时需携带此 Bearer Token", type: "input", mono: true },
+                { id: "gen.regenToken", title: "重新生成令牌", desc: "旧令牌会立刻失效", type: "button", btnText: "重新生成" },
+                { id: "gen.apiCli", title: "fuyu 命令", desc: "在终端安装 fuyu 命令行工具用于快速控制岛屿", type: "toggle" }
+              ]
+            },
+            {
+              id: "gen-api-perm",
+              title: "接口权限",
+              rows: [
+                { id: "gen.apiWrite", title: "允许修改待办、笔记和 Agent 状态", desc: "开放写入权限给本机自动化脚本", type: "toggle" },
+                { id: "gen.apiToast", title: "允许弹消息", desc: "允许通过接口在岛上推送自定义横幅", type: "toggle" },
+                { id: "gen.apiLive", title: "允许实时活动", desc: "允许脚本在收起条挂载进度与状态胶囊", type: "toggle" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    island: {
+      title: "岛",
+      subtitle: "点击「样子」页顶部岛屿示意可直达对应设置分组",
+      hasIslandPreview: true,
+      tabs: [
+        {
+          id: "look",
+          label: "样子",
+          groups: [
+            {
+              id: "isl-theme",
+              title: "主题与配色",
+              rows: [
+                { id: "theme.builtin", title: "内置主题", desc: "一键切换岛屿与面板的整体质感预设", type: "select", options: [{ v: "obsidian", l: "黑曜石（默认）" }, { v: "graphite", l: "石墨灰" }, { v: "midnight", l: "深海蓝" }, { v: "frosted", l: "雾面极简" }] },
+                { id: "theme.mode", title: "外观模式", desc: "跟随系统或固定深浅色", type: "segment", options: [{ v: "system", l: "跟随系统" }, { v: "dark", l: "深色" }, { v: "light", l: "浅色" }] },
+                { id: "theme.keepDark", title: "保持深色", desc: "浅色桌面环境下仍让收起态岛屿保持深黑融入刘海", type: "toggle" },
+                { id: "theme.accent", title: "强调色", desc: "用于高亮状态、选中项和进度指示", type: "colors", colors: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#64d2ff"] },
+                { id: "theme.highlightColor", title: "亮点颜色", desc: "用于待办截止标记与岛上状态微光", type: "colors", colors: ["#64d2ff", "#0a84ff", "#30d158", "#ffd60a", "#ff6961"] }
+              ]
+            },
+            {
+              id: "isl-corner",
+              title: "圆角与字体",
+              rows: [
+                { id: "theme.cornerStyle", title: "圆角样式", desc: "岛屿边缘与展开面板的曲率风格", type: "segment", options: [{ v: "capsule", l: "全胶囊" }, { v: "squircle", l: "超椭圆" }, { v: "crisp", l: "微圆角" }] },
+                { id: "theme.islandRadius", title: "岛屿圆角", desc: "微调展开态与收起态的圆角半径", type: "slider", min: 8, max: 26, unit: "px" },
+                { id: "theme.tuckRadius", title: "贴边圆角", desc: "贴边隐藏露出条的外侧圆角", type: "slider", min: 4, max: 18, unit: "px" },
+                { id: "theme.fontStyle", title: "字体样式", desc: "岛屿和面板文字使用的字体族", type: "select", options: [{ v: "system", l: "系统默认（苹方 / SF）" }, { v: "rounded", l: "圆体" }, { v: "mono", l: "等宽技术风" }] },
+                { id: "theme.fontSize", title: "字体大小", desc: "调整面板与列表的基准字号", type: "slider", min: 11, max: 16, unit: "px" }
+              ]
+            },
+            {
+              id: "isl-material",
+              title: "材质与不透明度",
+              rows: [
+                { id: "theme.material", title: "风格", desc: "选择背景玻璃材质或纯色表面", type: "segment", options: [{ v: "solid", l: "纯色" }, { v: "glass", l: "毛玻璃" }, { v: "liquid", l: "液态玻璃" }] },
+                { id: "theme.opacity", title: "整体不透明度", desc: "降低后可透出底层桌面与窗口内容", type: "slider", min: 55, max: 100, unit: "%" },
+                { id: "theme.glassStrength", title: "玻璃强度", desc: "控制毛玻璃的折射与透光层次", type: "slider", min: 0, max: 100, unit: "%" },
+                { id: "theme.blur", title: "模糊", desc: "背景高斯模糊半径", type: "slider", min: 0, max: 40, unit: "px" },
+                { id: "theme.textProtect", title: "文字保护", desc: "高亮壁纸下自动加深文字底衬以保障可读性", type: "toggle" },
+                { id: "theme.idleDim", title: "闲置时自动变淡", desc: "长时间未交互时降低岛屿存在感", type: "toggle" },
+                { id: "theme.idleDimDelay", title: "闲置多久后变淡", desc: "无操作达到该秒数后过渡变淡", type: "slider", min: 5, max: 60, unit: "秒" },
+                { id: "theme.idleDimOpacity", title: "变淡后不透明度", desc: "闲置淡出状态下的目标透明度", type: "slider", min: 20, max: 85, unit: "%" }
+              ]
+            },
+            {
+              id: "isl-detail",
+              title: "表面细节",
+              hint: "高级光学微调",
+              rows: [
+                { id: "theme.noise", title: "噪点", desc: "叠加轻微胶片颗粒减少色带", type: "slider", min: 0, max: 30, unit: "%" },
+                { id: "theme.oilEdge", title: "油膜边", desc: "边缘呈现极低饱和度虹彩描边", type: "toggle" },
+                { id: "theme.sheen", title: "扫光", desc: "展开瞬间沿边框掠过柔和光线", type: "toggle" },
+                { id: "theme.specular", title: "镜面高光", desc: "顶部 1px 精细高光描边", type: "toggle" },
+                { id: "theme.flowCollapsed", title: "折叠时流动", desc: "收起条空闲时保持微弱光影流动", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "layout",
+          label: "布局",
+          groups: [
+            {
+              id: "isl-collapsed-info",
+              title: "收起的岛显示内容",
+              rows: [
+                { id: "layout.showCollapsedText", title: "显示折叠岛屿文字", desc: "在收起条上滚动展示会议、歌词、Agent 标题或待办", type: "toggle" },
+                { id: "layout.showIslandName", title: "显示岛屿名称", desc: "空闲时展示自定义岛屿名称", type: "toggle" },
+                { id: "layout.overflowCollapse", title: "放不下的项目收进「+N」", desc: "同时存在多项活动时自动折叠多余角标", type: "toggle" },
+                { id: "layout.idleTodoCount", title: "空闲时显示剩余待办数", desc: "无歌词或会议时提示今日剩余任务数", type: "toggle" },
+                { id: "layout.battery", title: "收起条电池显示", desc: "在岛屿右侧显示本机或外设电量", type: "toggle" },
+                { id: "layout.sessionCount", title: "显示会话数", desc: "有活跃 AI Agent 时显示当前运行会话数", type: "toggle" }
+              ]
+            },
+            {
+              id: "isl-center-icon",
+              title: "中心图案与宠物",
+              rows: [
+                { id: "layout.centerIcon", title: "中心图案", desc: "空闲状态岛屿左侧显示的形象", type: "segment", options: [{ v: "dot", l: "极简光点" }, { v: "jellyfish", l: "水母宠物" }, { v: "wave", l: "声波" }, { v: "none", l: "隐藏" }] },
+                { id: "layout.jellyStyle", title: "水母画风", desc: "切换小水母的绘制风格", type: "select", options: [{ v: "minimal", l: "极简线稿" }, { v: "pixel", l: "像素风" }, { v: "soft", l: "柔光拟态" }] },
+                { id: "layout.petSize", title: "大小（像素）", desc: "控制中心图案的显示尺寸", type: "slider", min: 14, max: 30, unit: "px" },
+                { id: "layout.nightSleep", title: "深夜打瞌睡", desc: "23:00 后宠物自动切换为睡眠姿态", type: "toggle" }
+              ]
+            },
+            {
+              id: "isl-ring",
+              title: "刘海环与状态灯",
+              rows: [
+                { id: "layout.ringOuter", title: "外框", desc: "沿岛屿外缘显示状态呼吸环", type: "toggle" },
+                { id: "layout.ringInner", title: "内圈", desc: "贴合 Mac 刘海边缘的内圈进度指示", type: "toggle" },
+                { id: "layout.ringTrigger", title: "什么时候亮", desc: "决定外框与内圈激活的时机", type: "select", options: [{ v: "always", l: "始终点亮" }, { v: "active", l: "仅倒计时 / Agent 运行时" }, { v: "alert", l: "仅提醒时" }] },
+                { id: "layout.ringThickness", title: "粗细", desc: "指示环线条宽度", type: "slider", min: 1, max: 4, unit: "px" },
+                { id: "layout.ringBrightness", title: "亮度", desc: "指示环整体明度", type: "slider", min: 20, max: 100, unit: "%" }
+              ]
+            },
+            {
+              id: "isl-expanded-panel",
+              title: "展开面板",
+              rows: [
+                { id: "layout.panelName", title: "名称", desc: "自定义显示在面板页头或空闲条的名称", type: "input" },
+                { id: "layout.ringHoverCard", title: "环和悬停卡片显示", desc: "悬停于状态环时预览实时进度卡片", type: "toggle" },
+                { id: "layout.batteryCurve", title: "显示电量曲线", desc: "在电量卡片中展示近 6 小时变化趋势", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "position",
+          label: "位置与尺寸",
+          groups: [
+            {
+              id: "isl-notch-dock",
+              title: "吸附与刘海区域",
+              rows: [
+                { id: "pos.dockTo", title: "吸附到", desc: "决定岛屿在屏幕顶部边缘的对齐位置", type: "segment", options: [{ v: "top-left", l: "左上" }, { v: "top-center", l: "顶部居中" }, { v: "top-right", l: "右上" }] },
+                { id: "pos.displayOn", title: "显示在", desc: "多显示器环境下的出现策略", type: "select", options: [{ v: "main", l: "仅主显示器" }, { v: "cursor", l: "跟随鼠标所在屏" }, { v: "all", l: "所有显示器" }] },
+                { id: "pos.topBar", title: "顶部栏", desc: "与系统菜单栏或刘海区域的避让方式", type: "segment", options: [{ v: "notch", l: "贴合刘海" }, { v: "float", l: "悬浮其下" }] },
+                { id: "pos.topOffset", title: "顶部距离", desc: "悬浮模式下距离屏幕最顶端的像素偏移", type: "slider", min: 0, max: 24, unit: "px" },
+                { id: "pos.resetBtn", title: "回到默认位置", desc: "将岛屿坐标重置回当前主屏顶部居中", type: "button", btnText: "立即重置" }
+              ]
+            },
+            {
+              id: "isl-size",
+              title: "折叠与展开尺寸",
+              rows: [
+                { id: "pos.islandShape", title: "岛的形态", desc: "选择贴合刘海或独立悬浮药丸形态", type: "segment", options: [{ v: "notch", l: "刘海延伸" }, { v: "pill", l: "悬浮胶囊" }] },
+                { id: "pos.collapsedSize", title: "折叠岛屿大小", desc: "收起条的高度档位", type: "segment", options: [{ v: "compact", l: "紧凑" }, { v: "standard", l: "标准" }, { v: "large", l: "宽松" }] },
+                { id: "pos.collapsedWidth", title: "折叠岛屿宽度", desc: "收起状态下的默认水平宽度", type: "slider", min: 180, max: 360, unit: "px" },
+                { id: "pos.panelSize", title: "展开面板大小", desc: "快速套用预设尺寸档位", type: "segment", options: [{ v: "compact", l: "紧凑" }, { v: "standard", l: "标准" }, { v: "wide", l: "宽屏" }] },
+                { id: "pos.panelWidth", title: "面板宽度", desc: "展开面板的水平像素宽度", type: "slider", min: 420, max: 720, unit: "px" },
+                { id: "pos.panelHeight", title: "面板高度", desc: "展开面板的默认高度", type: "slider", min: 260, max: 520, unit: "px" }
+              ]
+            },
+            {
+              id: "isl-drag",
+              title: "拖拽微调辅助",
+              rows: [
+                { id: "pos.dragResize", title: "边缘拖动调宽", desc: "允许直接拖动岛屿左右边缘调整宽度", type: "toggle" },
+                { id: "pos.showDragWidth", title: "拖动时显示宽度", desc: "调整尺寸时实时显示当前像素数值", type: "toggle" },
+                { id: "pos.centerGuide", title: "拖动时显示中线辅助线", desc: "移动岛屿接近屏幕中线时显示磁吸对齐线", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "behavior",
+          label: "展开收起与贴边",
+          groups: [
+            {
+              id: "isl-expand",
+              title: "展开与收起",
+              rows: [
+                { id: "beh.expandBy", title: "展开方式", desc: "触发岛屿展开为完整面板的手势", type: "segment", options: [{ v: "hover", l: "鼠标悬停" }, { v: "click", l: "点击展开" }, { v: "both", l: "悬停或点击" }] },
+                { id: "beh.hoverDelay", title: "悬停多久后展开", desc: "防止鼠标划过顶部时误触展开", type: "slider", min: 60, max: 600, unit: "ms" },
+                { id: "beh.autoCollapse", title: "鼠标移开后自动收起", desc: "光标离开面板区域后自动折叠回岛屿", type: "toggle" },
+                { id: "beh.collapseWait", title: "鼠标移开后收起前等待", desc: "离开后的缓冲延迟时间", type: "slider", min: 150, max: 1200, unit: "ms" },
+                { id: "beh.rememberPage", title: "记住上次退出时的面板页面", desc: "下次展开直接回到上次停留的功能页", type: "toggle" }
+              ]
+            },
+            {
+              id: "isl-motion",
+              title: "切页与动效",
+              rows: [
+                { id: "beh.hoverSwitchTab", title: "悬停切换页面", desc: "光标停在页头标签上自动切页", type: "toggle" },
+                { id: "beh.wheelSwitch", title: "页头滚轮切页", desc: "在页头区域滚动鼠标滚轮快速切换标签", type: "toggle" },
+                { id: "beh.animCurve", title: "动画曲线", desc: "岛屿形变与面板过渡的物理曲线", type: "segment", options: [{ v: "spring", l: "弹性弹簧" }, { v: "ease", l: "平滑缓动" }, { v: "snappy", l: "干脆极速" }] },
+                { id: "beh.bounce", title: "弹开的回弹", desc: "弹簧曲线下的过冲回弹幅度", type: "slider", min: 0, max: 60, unit: "%" },
+                { id: "beh.hoverFx", title: "悬停效果", desc: "鼠标靠近收起条时轻微放大响应", type: "toggle" },
+                { id: "beh.pageSlide", title: "面板换页", desc: "切换功能标签时的内容过渡方式", type: "select", options: [{ v: "slide", l: "左右滑动" }, { v: "fade", l: "交叉淡入" }, { v: "none", l: "无动画" }] }
+              ]
+            },
+            {
+              id: "isl-tuck",
+              title: "贴边隐藏",
+              rows: [
+                { id: "beh.idleTuck", title: "闲置时贴边隐藏", desc: "空闲一段时间后自动缩进屏幕顶边只留细条", type: "toggle" },
+                { id: "beh.idleTuckWait", title: "闲置多久后隐藏", desc: "无活动达到该秒数后自动贴边", type: "slider", min: 5, max: 90, unit: "秒" },
+                { id: "beh.tuckStyle", title: "露出样式", desc: "贴边隐藏后保留在顶边的触发区域样式", type: "segment", options: [{ v: "edge-bar", l: "极细边缘条" }, { v: "dot", l: "隐形微点" }, { v: "pill", l: "半露胶囊" }] },
+                { id: "beh.tuckWidth", title: "露出宽度", desc: "贴边触发区域的水平宽度", type: "slider", min: 40, max: 180, unit: "px" },
+                { id: "beh.stealthMark", title: "隐身记号", desc: "隐藏后仍显示微弱位置提示", type: "toggle" },
+                { id: "beh.markBreathe", title: "记号呼吸", desc: "有后台任务时让隐身记号缓慢呼吸", type: "toggle" },
+                { id: "beh.revealOnMsg", title: "有新消息时露出", desc: "收到提醒或 Agent 待审批时自动弹出", type: "toggle" },
+                { id: "beh.minBtn", title: "最小化按钮", desc: "在面板角落显示一键手动贴边按钮", type: "toggle" }
+              ]
+            },
+            {
+              id: "isl-game",
+              title: "游戏勿扰",
+              rows: [
+                { id: "beh.gameDnd", title: "游戏勿扰", desc: "全屏游戏运行时自动抑制弹窗与悬停展开", type: "toggle" },
+                { id: "beh.gameTuck", title: "游戏时贴边隐藏", desc: "检测到全屏游戏时立刻收进屏幕边缘", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "wings",
+          label: "侧边翼",
+          groups: [
+            {
+              id: "isl-wings",
+              title: "左右附着侧边翼",
+              hint: "实时同步到岛屿示意与桌面收起条",
+              rows: [
+                { id: "wing.left", title: "左侧翼", desc: "附着在收起岛屿左侧的独立快捷微组件", type: "select", options: [{ v: "none", l: "关闭" }, { v: "music", l: "正在播放封面" }, { v: "todo", l: "当前专注待办" }, { v: "timer", l: "倒计时胶囊" }, { v: "shelf", l: "文件中转入口" }] },
+                { id: "wing.right", title: "右侧翼", desc: "附着在收起岛屿右侧的独立快捷微组件", type: "select", options: [{ v: "none", l: "关闭" }, { v: "agent", l: "AI Agent 状态灯" }, { v: "calendar", l: "下一场会议" }, { v: "battery", l: "外设电量" }, { v: "clipboard", l: "最近剪贴板" }] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    notifications: {
+      title: "通知中心",
+      subtitle: "6 处来源 × 提醒方式矩阵，统一管理声音与手机推送",
+      type: "notifications",
+      tabs: [
+        { id: "overview", label: "总览" },
+        {
+          id: "appearance",
+          label: "通知的样子",
+          groups: [
+            {
+              id: "nt-app-card",
+              title: "卡片样式与交互",
+              rows: [
+                { id: "nt.agent.look", title: "通知样式", desc: "控制审批与结果卡片的信息完整度", type: "segment", options: [{ v: "compact", l: "紧凑" }, { v: "detail", l: "详细预览" }] },
+                { id: "nt.agent.notch", title: "Mac 刘海时", desc: "刘海屏上通知卡片的延展方向", type: "segment", options: [{ v: "below", l: "刘海下方" }, { v: "sides", l: "刘海两侧" }] },
+                { id: "nt.agent.markdown", title: "消息按 Markdown 显示", desc: "渲染代码块、列表与加粗高亮", type: "toggle" },
+                { id: "nt.agent.pauseHover", title: "鼠标停在岛上时暂停倒计时", desc: "阅读较长命令时不自动收起", type: "toggle" },
+                { id: "nt.agent.btnOrder", title: "按钮顺序", desc: "审批横幅上「允许 / 拒绝」的左右排布", type: "segment", options: [{ v: "allow-right", l: "允许在右" }, { v: "allow-left", l: "允许在左" }] },
+                { id: "nt.agent.btnKey", title: "按钮上显示快捷键", desc: "在审批按钮旁标注 ⌘↵ / ⌘⌫", type: "toggle" }
+              ]
+            },
+            {
+              id: "nt-app-msg",
+              title: "消息、会议与系统微标",
+              rows: [
+                { id: "nt.msg.style", title: "消息提示方式", desc: "新消息到达时岛屿的展开形态", type: "segment", options: [{ v: "banner", l: "横幅展开" }, { v: "badge", l: "收起条角标" }, { v: "dot", l: "仅微点" }] },
+                { id: "nt.msg.showSummary", title: "显示联系人和消息摘要", desc: "关闭后仅显示应用名保护屏幕隐私", type: "toggle" },
+                { id: "nt.cal.barFormat", title: "会议收起条显示格式", desc: "即将开会时收起条呈现的信息样式", type: "segment", options: [{ v: "countdown", l: "仅倒计时" }, { v: "both", l: "标题 + 倒计时" }, { v: "icon", l: "极简图标" }] },
+                { id: "nt.sys.capsStyle", title: "大写锁定提示方式", desc: "大小写锁定的视觉形态", type: "segment", options: [{ v: "micro", l: "岛上微标" }, { v: "pill", l: "独立胶囊" }] }
+              ]
+            }
+          ]
+        },
+        {
+          id: "sound",
+          label: "声音",
+          groups: [
+            {
+              id: "nt-sound-global",
+              title: "全局声音与静音",
+              rows: [
+                { id: "nt.global.soundOn", title: "AI Agent 音效", desc: "为审批、回复与完成事件启用独立提示音", type: "toggle" },
+                { id: "nt.global.volume", title: "音量", desc: "浮屿提示音相对系统音量的比例", type: "slider", min: 0, max: 100, unit: "%" },
+                { id: "nt.global.soundPack", title: "使用的音效", desc: "选择提示音风格", type: "select", options: [{ v: "glass-tap", l: "玻璃轻敲（默认）" }, { v: "marimba", l: "木琴柔音" }, { v: "subtle-ping", l: "极简微鸣" }] },
+                { id: "nt.global.quietOn", title: "静音时段", desc: "在指定时段内自动静音所有非紧急提示音", type: "toggle" },
+                { id: "nt.global.quietRange", title: "时段", desc: "每日免打扰起止时间", type: "input", mono: true },
+                { id: "nt.global.importSound", title: "导入音效包", desc: "支持导入自定义 .wav / .m4a 音效集合", type: "button", btnText: "选择文件…" }
+              ]
+            },
+            {
+              id: "nt-sound-scene",
+              title: "场景反馈音",
+              rows: [
+                { id: "nt.todo.checkSound", title: "勾选完成时播放轻音效", desc: "完成任务时播放清脆反馈音", type: "toggle" },
+                { id: "nt.timer.chime", title: "到点响一声", desc: "倒计时归零时播放清脆提示音", type: "toggle" },
+                { id: "nt.agent.muteForeground", title: "会话的窗口在前台时不响", desc: "正在盯着终端窗口时自动静音防打扰", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "push",
+          label: "手机推送",
+          groups: [
+            {
+              id: "nt-push-chan",
+              title: "手机推送通道",
+              rows: [
+                { id: "nt.push.enabled", title: "推送到手机", desc: "离开电脑时把待办、会议或 Agent 审批推至手机", type: "toggle" },
+                { id: "nt.push.channel", title: "推送通道", desc: "选择你使用的自建或第三方推送服务", type: "segment", options: [{ v: "bark", l: "Bark" }, { v: "ntfy", l: "ntfy" }, { v: "webhook", l: "飞书 / 企微机器人" }] },
+                { id: "nt.push.server", title: "服务器地址", desc: "推送服务的 API 根地址", type: "input", mono: true },
+                { id: "nt.push.key", title: "设备 Key", desc: "目标设备令牌或机器人签名密钥", type: "input", mono: true },
+                { id: "nt.push.when", title: "什么时候推", desc: "避免坐在电脑前时手机重复震动", type: "segment", options: [{ v: "away", l: "仅离开/锁屏时" }, { v: "always", l: "始终推送" }] },
+                { id: "nt.push.ccStart", title: "由岛启动 cc-connect", desc: "随浮屿自动拉起远程推送与审批桥接进程", type: "toggle" },
+                { id: "nt.push.test", title: "发送测试", desc: "向已配置通道发送一条测试通知验证连通性", type: "button", btnText: "发送测试通知" }
+              ]
+            },
+            {
+              id: "nt-push-events",
+              title: "推送触发事件",
+              rows: [
+                { id: "nt.agent.pushEvents", title: "推哪些事（AI Agent）", desc: "离开电脑时通过手机推送触达的事件类型", type: "pills", options: ["等你确认", "等你回复", "出错", "任务完成"] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    shortcuts: {
+      title: "快捷键",
+      subtitle: "全局热键、岛上导航与速查表",
+      tabs: [
+        {
+          id: "global",
+          label: "全局与岛上",
+          groups: [
+            {
+              title: "全局唤起",
+              rows: [
+                { id: "sc.openKey", title: "用快捷键打开", desc: "在任意应用中展开或收起浮屿面板", type: "input", mono: true },
+                { id: "sc.winV", title: "用 Win+V 打开", desc: "接管系统剪贴板快捷键直接打开浮屿剪贴板", type: "toggle" },
+                { id: "sc.keyQuery", title: "按键查询", desc: "检测某组快捷键是否与当前功能冲突", type: "button", btnText: "录制并查询…" }
+              ]
+            },
+            {
+              title: "岛上键盘与触控板",
+              rows: [
+                { id: "sc.hoverKeys", title: "悬停时接管键盘", desc: "展开面板并悬停时响应方向键与快捷审批", type: "toggle" },
+                { id: "sc.sideArrows", title: "面板两侧显示翻页箭头", desc: "鼠标移至左右边缘时显示点击切页按钮", type: "toggle" },
+                { id: "sc.arrowNav", title: "方向键", desc: "使用左右方向键在已启用的功能页间切换", type: "toggle" },
+                { id: "sc.tabNav", title: "Tab 翻页和展开收起", desc: "按 Tab 切页，Shift+Tab 反向切页", type: "toggle" },
+                { id: "sc.trackpad", title: "触控板左右滑动翻页", desc: "双指在面板上左右轻扫平滑切页", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "ref",
+          label: "速查表",
+          groups: [
+            {
+              title: "岛屿与剪贴板常用热键",
+              rows: [
+                { id: "ref.1", title: "收起展开的岛", desc: "快速折叠当前面板回到收起条", type: "kbd", keys: ["Esc"] },
+                { id: "ref.2", title: "移动岛屿", desc: "按住后拖动收起条可调整停靠位置", type: "kbd", keys: ["⌥", "拖动"] },
+                { id: "ref.3", title: "空格大图 / 全文预览", desc: "在剪贴板或截图列表中快速预览", type: "kbd", keys: ["Space"] },
+                { id: "ref.4", title: "粘贴为纯文本", desc: "剥离富文本样式后直接粘贴", type: "kbd", keys: ["⇧", "↵"] },
+                { id: "ref.5", title: "AI 改写或总结", desc: "将选中剪贴板条目直接交给 AI 处理", type: "kbd", keys: ["⌘", "I"] },
+                { id: "ref.6", title: "快速粘贴第 1–9 条", desc: "剪贴板打开时一键粘贴对应序号", type: "kbd", keys: ["⌘", "1–9"] }
+              ]
+            },
+            {
+              title: "AI Agent 快捷审批",
+              rows: [
+                { id: "ref.7", title: "允许", desc: "批准当前置顶的 Agent 工具调用请求", type: "kbd", keys: ["⌘", "↵"] },
+                { id: "ref.8", title: "拒绝", desc: "拒绝当前请求并通知 Agent 停止", type: "kbd", keys: ["⌘", "⌫"] },
+                { id: "ref.9", title: "到终端", desc: "立刻聚焦对应会话所在的终端窗口", type: "kbd", keys: ["⌘", "T"] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    todos: {
+      title: "待办",
+      subtitle: "任务列表、快捷语法与每日归档",
+      crosslink: { text: "待办的<strong>到点提醒、截止日提醒、收尾提醒</strong>已统一归入「通知中心 › 总览 › 待办」", targetPage: "notifications", targetTab: "overview", targetMatrix: "todo", btn: "前往通知设置 →" },
+      tabs: [
+        {
+          id: "tasks",
+          label: "任务",
+          groups: [
+            {
+              title: "岛上与列表显示",
+              rows: [
+                { id: "td.elapsed", title: "显示进行中已用时长", desc: "在当前进行中任务旁显示累计耗时", type: "toggle" },
+                { id: "td.postponed", title: "显示已顺延天数", desc: "自动标注从前几天顺延至今的任务", type: "toggle" },
+                { id: "td.marquee", title: "多任务流动", desc: "收起条轮播显示多个进行中待办", type: "toggle" },
+                { id: "td.dwell", title: "每个任务停留时间（秒）", desc: "多任务轮播时的单条展示时长", type: "slider", min: 3, max: 20, unit: "秒" },
+                { id: "td.sort", title: "列表排序方式", desc: "待办面板默认排序规则", type: "select", options: [{ v: "manual", l: "手动顺序" }, { v: "priority", l: "按优先级" }, { v: "due", l: "按截止时间" }] },
+                { id: "td.drag", title: "允许拖动调整任务顺序", desc: "拖拽手柄即可重新排列优先级", type: "toggle" },
+                { id: "td.doneStyle", title: "已完成任务显示方式", desc: "勾选完成后的视觉呈现", type: "segment", options: [{ v: "strike", l: "原位划线" }, { v: "collapse", l: "折到底部" }, { v: "hide", l: "立即隐藏" }] }
+              ]
+            },
+            {
+              title: "新建与完成行为",
+              rows: [
+                { id: "td.inlineSyntax", title: "行内快捷语法识别", desc: "自动识别「明天 15:00」「#项目」「!高」等语法", type: "toggle" },
+                { id: "td.insertPos", title: "新建待办插入位置", desc: "新增任务添加到列表顶部或底部", type: "segment", options: [{ v: "top", l: "顶部" }, { v: "bottom", l: "底部" }] },
+                { id: "td.defProj", title: "新待办默认进哪个项目", desc: "未指定分类时的默认归属清单", type: "select", options: [{ v: "收集箱", l: "收集箱" }, { v: "今日工作", l: "今日工作" }, { v: "个人", l: "个人" }] },
+                { id: "td.defPrio", title: "新待办默认优先级", desc: "未标明优先级时的默认级别", type: "segment", options: [{ v: "low", l: "低" }, { v: "medium", l: "中" }, { v: "high", l: "高" }] },
+                { id: "td.autoFocus", title: "开始任务时启动专注倒计时", desc: "点击开始任务后联动开启番茄钟", type: "toggle" },
+                { id: "td.autoComplete", title: "子任务全部勾选后自动完成主待办", desc: "省去重复勾选父任务的步骤", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "archive",
+          label: "归档与保存",
+          groups: [
+            {
+              title: "跨日顺延与节假日",
+              rows: [
+                { id: "td.dayStart", title: "新一天开始时间", desc: "夜猫子可将新一天延后至凌晨 04:00 结算", type: "select", options: [{ v: "00:00", l: "00:00" }, { v: "04:00", l: "04:00" }, { v: "06:00", l: "06:00" }] },
+                { id: "td.rollover", title: "自动将未完成任务写入下一天", desc: "跨日后自动结转未勾选的今日待办", type: "toggle" },
+                { id: "td.cnWorkday", title: "「工作日」重复按调休算", desc: "自动跳过法定节假日并在补班日触发", type: "toggle" }
+              ]
+            },
+            {
+              title: "Markdown 与历史归档",
+              rows: [
+                { id: "td.mdMeta", title: "Markdown 导出附带信息", desc: "导出每日笔记时包含完成时间与耗时", type: "toggle" },
+                { id: "td.keepDays", title: "应用内归档保留时长", desc: "超过时长的历史任务仅保留在本地目录", type: "select", options: [{ v: "30d", l: "30 天" }, { v: "90d", l: "90 天" }, { v: "forever", l: "永久保留" }] },
+                { id: "td.weeklySummary", title: "归档页显示本周小结", desc: "在归档顶部汇总完成率与专注总时长", type: "toggle" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    calendar: {
+      title: "日历",
+      subtitle: "日程来源、视图与待办联动",
+      crosslink: { text: "日历的<strong>会前倒计时、强提醒横幅、调休前一晚提醒</strong>已统一归入「通知中心 › 总览 › 日历」", targetPage: "notifications", targetTab: "overview", targetMatrix: "cal", btn: "前往通知设置 →" },
+      groups: [
+        {
+          title: "日历源与节假日",
+          rows: [
+            { id: "cal.provider", title: "用的是", desc: "选择读取日程的系统日历或在线账户", type: "select", options: [{ v: "apple", l: "Apple 系统日历" }, { v: "google", l: "Google Calendar" }, { v: "feishu", l: "飞书日历（CalDAV）" }] },
+            { id: "cal.holiday", title: "国家/地区节假日订阅", desc: "用于展示法定假期与调休补班标记", type: "select", options: [{ v: "cn", l: "中国大陆（含调休）" }, { v: "hk", l: "中国香港" }, { v: "us", l: "美国" }] }
+          ]
+        },
+        {
+          title: "视图与显示",
+          rows: [
+            { id: "cal.view", title: "默认日程视图", desc: "展开日历页时的初始展示模式", type: "segment", options: [{ v: "agenda", l: "时间轴" }, { v: "week", l: "周视图" }, { v: "month", l: "月历" }] },
+            { id: "cal.weekStart", title: "每周起始日", desc: "日历第一列对应的星期", type: "segment", options: [{ v: "mon", l: "周一" }, { v: "sun", l: "周日" }] },
+            { id: "cal.weekNum", title: "月历显示周数", desc: "在月历最左侧标注第几周", type: "toggle" },
+            { id: "cal.intl", title: "显示国际节日", desc: "展示常见国际节日与纪念日", type: "toggle" },
+            { id: "cal.foldAllDay", title: "在列表中折叠全天日程", desc: "多个全天日程合并为单行可展开", type: "toggle" },
+            { id: "cal.hideDeclined", title: "隐藏已拒绝的日程", desc: "不在日程面板和倒计时中出现", type: "toggle" },
+            { id: "cal.ignoreFree", title: "空闲日程不参与倒计时", desc: "标为「空闲」的日程不触发会前提醒", type: "toggle" },
+            { id: "cal.mergeTodo", title: "以时间开头的待办并入日程", desc: "例如「14:30 评审」自动进入今日时间轴", type: "toggle" }
+          ]
+        }
+      ]
+    },
+
+    music: {
+      title: "音乐",
+      subtitle: "岛上歌词、来源匹配与动效样式",
+      tabs: [
+        {
+          id: "display",
+          label: "岛上显示",
+          groups: [
+            {
+              title: "收起条与任务栏",
+              rows: [
+                { id: "mus.barLyric", title: "在收起的岛上显示当前歌词", desc: "播放音乐时在收起条实时滚动歌词", type: "toggle" },
+                { id: "mus.intro", title: "前奏时显示", desc: "歌曲前奏无歌词时显示歌名与歌手", type: "toggle" },
+                { id: "mus.taskbar", title: "在任务栏显示歌词", desc: "同时在系统底部任务栏同步输出歌词", type: "toggle" },
+                { id: "mus.showWhat", title: "显示内容", desc: "收起条优先呈现的信息组合", type: "segment", options: [{ v: "lyric", l: "仅歌词" }, { v: "title", l: "歌名 + 歌词" }, { v: "spectrum", l: "律动频谱" }] },
+                { id: "mus.idle", title: "不在播放时", desc: "暂停音乐后收起条歌词模块的处理方式", type: "select", options: [{ v: "hide", l: "立即隐藏" }, { v: "fade", l: "保留 10 秒后淡出" }, { v: "keep", l: "保持显示" }] },
+                { id: "mus.keepOpen", title: "音乐播放中不收起", desc: "播放期间禁用自动贴边隐藏", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "source",
+          label: "歌词来源",
+          groups: [
+            {
+              title: "匹配与同步引擎",
+              rows: [
+                { id: "mus.online", title: "在线查找歌词", desc: "本地未命中时自动从在线词库匹配", type: "toggle" },
+                { id: "mus.cnSources", title: "也查酷狗、QQ 音乐和网易云", desc: "提高中文与日韩曲目的逐字歌词命中率", type: "toggle" },
+                { id: "mus.appleOfficial", title: "Apple Music 官方歌词", desc: "播放 Apple Music 时优先使用原生逐字时间轴", type: "toggle" },
+                { id: "mus.inflink", title: "网易云精确同步（InfLink-rs）", desc: "毫秒级对齐网易云客户端当前进度", type: "toggle" },
+                { id: "mus.offset", title: "歌词提前或推后", desc: "蓝牙耳机存在延迟时可手动微调偏移", type: "slider", min: -500, max: 500, unit: "ms" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "style",
+          label: "歌词样式",
+          groups: [
+            {
+              title: "逐字高亮与滚动",
+              rows: [
+                { id: "mus.wordHighlight", title: "逐字高亮", desc: "卡拉 OK 风格的逐字扫过效果", type: "toggle" },
+                { id: "mus.followCover", title: "跟随封面颜色", desc: "提取当前专辑封面主色作为高亮色", type: "toggle" },
+                { id: "mus.fallback", title: "没有逐字时间的歌", desc: "仅支持逐行 LRC 时的展示降级方案", type: "segment", options: [{ v: "line", l: "整行高亮" }, { v: "estimate", l: "匀速估算" }] },
+                { id: "mus.brighten", title: "变亮方式", desc: "歌词点亮时的过渡质感", type: "segment", options: [{ v: "smooth", l: "平滑渐变" }, { v: "crisp", l: "逐字切变" }] },
+                { id: "mus.glow", title: "发光", desc: "为正在演唱的字词增加柔和外发光", type: "toggle" },
+                { id: "mus.scrollLong", title: "长句跟着滚动", desc: "超出岛屿宽度时自动水平平滑滚动", type: "toggle" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    clipboard: {
+      title: "剪贴板",
+      subtitle: "快速粘贴、隐私保护与历史记录",
+      tabs: [
+        {
+          id: "open",
+          label: "打开与粘贴",
+          groups: [
+            {
+              title: "唤起与窗口",
+              rows: [
+                { id: "cb.shortcut", title: "快捷键打开", desc: "快速呼出剪贴板历史浮窗", type: "input", mono: true },
+                { id: "cb.pos", title: "弹出位置", desc: "剪贴板浮窗出现的位置基准", type: "segment", options: [{ v: "cursor", l: "跟随光标" }, { v: "island", l: "从岛展开" }, { v: "center", l: "屏幕居中" }] },
+                { id: "cb.width", title: "窗口宽度", desc: "独立剪贴板浮窗的默认宽度", type: "slider", min: 320, max: 560, unit: "px" },
+                { id: "cb.prewarm", title: "启动时预先准备剪贴板窗口", desc: "首次按下快捷键零延迟弹出", type: "toggle" }
+              ]
+            },
+            {
+              title: "粘贴增强",
+              rows: [
+                { id: "cb.autoPaste", title: "选中后自动粘贴", desc: "回车或点击条目后直接粘贴到前一个窗口", type: "toggle" },
+                { id: "cb.pinFav", title: "收藏的条目置顶", desc: "常用片段始终固定在列表最上方", type: "toggle" },
+                { id: "cb.islandCard", title: "岛上的复制卡片", desc: "复制图片或链接时在岛上短暂弹出快捷操作卡片", type: "toggle" },
+                { id: "cb.imgPathTerm", title: "粘贴图片到终端时贴文件路径", desc: "方便直接将截图路径交给 Claude Code / Codex", type: "toggle" },
+                { id: "cb.oneLineTerm", title: "多行命令贴到终端时合成一行", desc: "避免终端误执行多段换行指令", type: "toggle" },
+                { id: "cb.hideShare", title: "共享屏幕时隐藏", desc: "会议共享屏幕或录屏时自动隐藏剪贴板窗口", type: "toggle" },
+                { id: "cb.linkMeta", title: "读取链接标题和图标", desc: "复制网址后自动补全网页标题与站点图标", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "history",
+          label: "记录与隐私",
+          groups: [
+            {
+              title: "记录类型",
+              rows: [
+                { id: "cb.recImg", title: "记录图片", desc: "保存复制的截图与位图内容", type: "toggle" },
+                { id: "cb.ocr", title: "识别图片里的文字", desc: "后台自动 OCR，支持直接搜索截图中的文字", type: "toggle" },
+                { id: "cb.recFile", title: "记录复制的文件", desc: "记录访达 / 资源管理器中复制的文件引用", type: "toggle" },
+                { id: "cb.keepFmt", title: "保留格式", desc: "同时保留 RTF / HTML 富文本样式", type: "toggle" }
+              ]
+            },
+            {
+              title: "安全与排除",
+              rows: [
+                { id: "cb.noPwd", title: "不记录密码", desc: "自动忽略密码管理器写入的敏感条目", type: "toggle" },
+                { id: "cb.noSecret", title: "密钥和令牌", desc: "检测 API Key、JWT 与私钥并自动脱敏跳过", type: "toggle" },
+                { id: "cb.clearLast", title: "剪贴板被清空时删掉刚记下的那条", desc: "适配密码工具的限时自动清除机制", type: "toggle" },
+                { id: "cb.delMasked", title: "打码的条目自动删除", desc: "30 秒后自动清除临时脱敏记录", type: "toggle" },
+                { id: "cb.localApi", title: "允许本地接口读取历史", desc: "供插件或本机脚本检索剪贴板历史", type: "toggle" }
+              ]
+            },
+            {
+              title: "容量与链接提示",
+              rows: [
+                { id: "cb.maxChars", title: "单条文字大小上限", desc: "超过该体积的超大文本仅保留预览", type: "select", options: [{ v: "32 KB", l: "32 KB" }, { v: "64 KB", l: "64 KB" }, { v: "256 KB", l: "256 KB" }] },
+                { id: "cb.maxItems", title: "最大历史条数", desc: "超出上限时按最早未使用自动淘汰", type: "select", options: [{ v: "200", l: "200 条" }, { v: "500", l: "500 条" }, { v: "2000", l: "2000 条" }] },
+                { id: "cb.autoClean", title: "自动清理", desc: "定期清理未收藏的历史记录", type: "select", options: [{ v: "7d", l: "7 天后" }, { v: "30d", l: "30 天后" }, { v: "never", l: "不自动清理" }] },
+                { id: "cb.linkHint", title: "复制链接时在岛上提示", desc: "弹出打开、缩短或存入书签的快捷操作", type: "toggle" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    screenshot: {
+      title: "截图",
+      subtitle: "截图交互、贴图保存与屏幕录制",
+      tabs: [
+        {
+          id: "capture",
+          label: "截图",
+          groups: [
+            {
+              title: "选区与交互",
+              rows: [
+                { id: "ss.guides", title: "显示辅助线", desc: "框选区域时显示十字准星与像素标尺", type: "toggle" },
+                { id: "ss.hint", title: "快捷键说明", desc: "在选区边缘提示缩放、贴图等按键", type: "toggle" },
+                { id: "ss.delay", title: "延时截图时长", desc: "用于截取悬停菜单或气泡状态", type: "select", options: [{ v: "0s", l: "立即截取" }, { v: "3s", l: "延迟 3 秒" }, { v: "5s", l: "延迟 5 秒" }] },
+                { id: "ss.afterSelect", title: "选好区域后", desc: "松开鼠标后的默认动作", type: "segment", options: [{ v: "toolbar", l: "显示标注栏" }, { v: "copy", l: "直接复制" }, { v: "pin", l: "直接贴图" }] },
+                { id: "ss.askAi", title: "选区工具栏显示「问 AI」", desc: "框选后一键将图片发送给 AI 或 Agent", type: "toggle" },
+                { id: "ss.prtsc", title: "按 PrintScreen 截图", desc: "使用系统截屏键直接唤起浮屿截图", type: "toggle" }
+              ]
+            },
+            {
+              title: "保存与历史",
+              rows: [
+                { id: "ss.format", title: "保存格式", desc: "导出本地截图文件的默认图片格式", type: "segment", options: [{ v: "png", l: "PNG" }, { v: "webp", l: "WebP" }, { v: "jpg", l: "JPEG" }] },
+                { id: "ss.islandCard", title: "岛上的截图卡片", desc: "截完图后在岛上展示缩略图以便拖拽发送", type: "toggle" },
+                { id: "ss.keep", title: "截图历史保留", desc: "在岛屿面板可回溯的历史截图天数", type: "select", options: [{ v: "7d", l: "7 天" }, { v: "30d", l: "30 天" }, { v: "90d", l: "90 天" }] },
+                { id: "ss.ocr", title: "识别历史截图里的文字", desc: "允许在全局搜索中按图内文字检索截图", type: "toggle" },
+                { id: "ss.agentSrc", title: "发给 Agent 时附上来源", desc: "附带截图所在窗口应用名与标题上下文", type: "toggle" },
+                { id: "ss.restorePins", title: "重启后恢复贴图", desc: "重新打开浮屿时还原上次固定在桌面的贴图", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "record",
+          label: "录屏",
+          groups: [
+            {
+              title: "录制参数与音频",
+              rows: [
+                { id: "ss.recFmt", title: "默认格式", desc: "录屏导出的视频或动图格式", type: "segment", options: [{ v: "mp4", l: "MP4" }, { v: "mov", l: "MOV" }, { v: "gif", l: "GIF" }] },
+                { id: "ss.fps", title: "帧率", desc: "更高帧率适合演示流畅动效", type: "segment", options: [{ v: "30", l: "30 fps" }, { v: "60", l: "60 fps" }] },
+                { id: "ss.quality", title: "画质", desc: "权衡清晰度与文件体积", type: "segment", options: [{ v: "standard", l: "标准" }, { v: "high", l: "高清" }, { v: "lossless", l: "原画" }] },
+                { id: "ss.sysAudio", title: "录系统声音", desc: "同时捕获桌面播放的音频输出", type: "toggle" },
+                { id: "ss.mic", title: "录麦克风", desc: "边录屏边讲解时开启语音采集", type: "toggle" },
+                { id: "ss.recSelf", title: "录制浮屿自己的窗口", desc: "默认排除浮屿岛屿以保持录屏干净", type: "toggle" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    translate: {
+      title: "翻译与语音",
+      subtitle: "划词翻译、本机模型与离线语音识别",
+      groups: [
+        {
+          title: "翻译体验",
+          rows: [
+            { id: "tr.openIn", title: "翻译打开在", desc: "决定查词与翻译结果的承载位置", type: "segment", options: [{ v: "island", l: "岛上面板" }, { v: "popup", l: "独立浮窗" }] },
+            { id: "tr.fillClip", title: "打开时填入剪贴板", desc: "呼出翻译时自动填入刚复制的文本", type: "toggle" },
+            { id: "tr.autoTrans", title: "停稳后自动翻译", desc: "停止输入 300ms 后自动开始翻译", type: "toggle" },
+            { id: "tr.quickAsk", title: "岛上快问", desc: "允许在翻译框内直接追问语境与例句", type: "toggle" },
+            { id: "tr.selBar", title: "划词动作条", desc: "鼠标选中文字后弹出翻译、复制与解释微条", type: "toggle" }
+          ]
+        },
+        {
+          title: "翻译模型与服务",
+          rows: [
+            { id: "tr.provider", title: "翻译服务", desc: "选择云端引擎或本机推理模型", type: "segment", options: [{ v: "local", l: "本机模型" }, { v: "openai", l: "OpenAI 兼容" }, { v: "deepl", l: "DeepL" }] },
+            { id: "tr.model", title: "模型", desc: "当前用于翻译与润色的模型名称", type: "input", mono: true },
+            { id: "tr.vision", title: "这个模型能看图", desc: "启用截图翻译与图片内容问答能力", type: "toggle" }
+          ]
+        },
+        {
+          title: "语音输入",
+          rows: [
+            { id: "tr.senseVoice", title: "SenseVoice-Small 模型和识别组件", desc: "本地离线语音转文字引擎（已就绪 · 428 MB）", type: "toggle" }
+          ]
+        }
+      ]
+    },
+
+    shelf: {
+      title: "文件中转",
+      subtitle: "拖拽暂存架与自动清理策略",
+      groups: [
+        {
+          title: "拖拽与交互",
+          rows: [
+            { id: "sh.autoExpand", title: "拖入文件时自动展开", desc: "拖动文件靠近屏幕顶部时自动打开中转架", type: "toggle" },
+            { id: "sh.dblClick", title: "双击文件", desc: "在中转架中双击条目时的默认操作", type: "segment", options: [{ v: "open", l: "默认应用打开" }, { v: "preview", l: "快速预览" }, { v: "reveal", l: "在访达显示" }] },
+            { id: "sh.countBadge", title: "折叠时显示文件数量", desc: "在收起条提示当前暂存的文件个数", type: "toggle" }
+          ]
+        },
+        {
+          title: "清理与容量",
+          rows: [
+            { id: "sh.autoClean", title: "自动清理", desc: "到期后自动从暂存架移除（不删除原文件）", type: "select", options: [{ v: "6h", l: "6 小时后" }, { v: "24h", l: "24 小时后" }, { v: "7d", l: "7 天后" }, { v: "never", l: "手动清理" }] },
+            { id: "sh.removeDead", title: "自动移除已失效的文件", desc: "原文件被移动或删除时自动清理无效占位", type: "toggle" },
+            { id: "sh.removeOut", title: "拖出后从列表移除", desc: "将文件拖拽发送到其他应用后自动清空该项", type: "toggle" },
+            { id: "sh.max", title: "最多保留条数", desc: "中转架允许同时暂存的文件数量上限", type: "slider", min: 10, max: 60, unit: "个" }
+          ]
+        }
+      ]
+    },
+
+    agent: {
+      title: "AI Agent",
+      subtitle: "连接审批、岛上会话展示与 SSH 远程转发",
+      crosslink: { text: "Agent 的<strong>待确认通知、音效与手机推送</strong>已统一归入「通知中心 › 总览 › AI Agent」", targetPage: "notifications", targetTab: "overview", targetMatrix: "agent", btn: "前往通知设置 →" },
+      tabs: [
+        {
+          id: "connect",
+          label: "连接与审批",
+          groups: [
+            {
+              title: "钩子与代理连接",
+              rows: [
+                { id: "ag.autoConfig", title: "自动配置新 Agent", desc: "检测到 Claude Code、Codex、Cursor 等自动注入状态钩子", type: "toggle" },
+                { id: "ag.autoUpdate", title: "自动更新旧版钩子", desc: "浮屿升级后自动同步新版 Hook 脚本", type: "toggle" },
+                { id: "ag.endMarker", title: "让 AI 代理在回复末尾标出在等什么（推荐打开）", desc: "帮助浮屿准确区分「等你确认」与「任务完成」", type: "toggle" },
+                { id: "ag.reinstall", title: "重新安装全部钩子", desc: "修复状态不同步或权限弹窗不触发问题", type: "button", btnText: "立即重装" },
+                { id: "ag.remove", title: "移除全部钩子", desc: "从本地 Agent 配置中干净卸载浮屿钩子", type: "button", btnText: "全部移除", danger: true }
+              ]
+            },
+            {
+              title: "岛上审批",
+              rows: [
+                { id: "ag.approveInIsland", title: "在岛上允许或拒绝 Agent 的操作", desc: "无需切回终端，直接在顶部岛屿一键审批命令与编辑", type: "toggle" },
+                { id: "ag.popForeground", title: "终端在前台时也在岛上弹出", desc: "关闭时，仅在离开终端窗口后于岛上弹出审批", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "display",
+          label: "岛上显示",
+          groups: [
+            {
+              title: "状态灯与标题",
+              rows: [
+                { id: "ag.showTitle", title: "在小岛显示会话标题", desc: "收起条展示当前正在执行的任务摘要", type: "toggle" },
+                { id: "ag.showWhen", title: "什么时候显示", desc: "控制小岛接管展示 Agent 标题的时机", type: "segment", options: [{ v: "always", l: "有会话时" }, { v: "running", l: "运行或待审批" }, { v: "approval", l: "仅待审批" }] }
+              ]
+            },
+            {
+              title: "会话列表",
+              rows: [
+                { id: "ag.listStyle", title: "显示方式", desc: "展开面板中 Agent 会话的排布密度", type: "segment", options: [{ v: "compact", l: "紧凑行" }, { v: "card", l: "信息卡片" }] },
+                { id: "ag.cardGlow", title: "卡片光效", desc: "思考或执行工具时为卡片边缘叠加脉冲微光", type: "toggle" },
+                { id: "ag.archiveAnim", title: "归档动画", desc: "会话结束移出列表时播放收起过渡", type: "toggle" },
+                { id: "ag.showModel", title: "显示模型和推理强度", desc: "标注 Claude Opus / Sonnet 及 thinking 档位", type: "toggle" },
+                { id: "ag.showTool", title: "显示最近提问和正在用的工具", desc: "实时展示 Bash / Read / Edit 等工具状态", type: "toggle" },
+                { id: "ag.showDuration", title: "显示运行时长", desc: "统计当前轮次与总耗时", type: "toggle" },
+                { id: "ag.timeRange", title: "列出多久内的会话", desc: "超出该时间窗口的历史会话自动折叠", type: "select", options: [{ v: "2h", l: "最近 2 小时" }, { v: "24h", l: "最近 24 小时" }, { v: "7d", l: "最近 7 天" }] },
+                { id: "ag.subExpand", title: "子会话默认展开", desc: "有并行子 Agent 时直接展开树状进度", type: "toggle" },
+                { id: "ag.onlyActive", title: "只显示进行中的会话", desc: "隐藏已空闲等待输入的会话", type: "toggle" },
+                { id: "ag.hideExited", title: "隐藏已退出的会话", desc: "终端进程退出后从列表中移除", type: "toggle" }
+              ]
+            },
+            {
+              title: "用量与会话环",
+              rows: [
+                { id: "ag.budgetDay", title: "每日预算", desc: "接近当日额度上限时会话环转为警示色", type: "select", options: [{ v: "$5", l: "$5 / 天" }, { v: "$15", l: "$15 / 天" }, { v: "$30", l: "$30 / 天" }, { v: "none", l: "不限制" }] },
+                { id: "ag.budgetWeek", title: "每周预算", desc: "用于统计周累计消耗进度环", type: "select", options: [{ v: "$30", l: "$30 / 周" }, { v: "$80", l: "$80 / 周" }, { v: "$200", l: "$200 / 周" }] },
+                { id: "ag.anthropicDirect", title: "Claude Code：直接向 Anthropic 查询", desc: "直连官方接口获取精准剩余配额", type: "toggle" },
+                { id: "ag.staleRecheck", title: "Claude Code：额度旧了时补查一次", desc: "超过 10 分钟未更新时自动静默刷新", type: "toggle" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "remote",
+          label: "SSH 远程",
+          groups: [
+            {
+              title: "SSH 远程会话转发",
+              rows: [
+                { id: "ag.remoteProxy", title: "本地代理", desc: "通过 SSH 隧道将远端服务器上的 Claude Code / Codex 状态回传到本机浮屿", type: "toggle" },
+                { id: "ag.remoteHost", title: "代理地址", desc: "远端会话转发服务监听的本机端口", type: "input", mono: true }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    plugins: {
+      title: "插件",
+      subtitle: "已安装扩展、运行设置、插件市场与动作",
+      type: "plugins",
+      tabs: [
+        { id: "installed", label: "已安装" },
+        { id: "settings", label: "插件设置" },
+        { id: "market", label: "市场" },
+        { id: "actions", label: "动作" }
+      ]
+    },
+
+    about: {
+      title: "关于",
+      subtitle: "版本信息、帮助诊断与重置",
+      groups: [
+        {
+          title: "引导与诊断",
+          rows: [
+            { id: "ab.guide", title: "新手引导", desc: "重新浏览浮屿核心交互与手势介绍", type: "button", btnText: "打开引导" },
+            { id: "ab.tips", title: "在岛上显示小贴士", desc: "偶尔在空闲态提示未发现的实用快捷键", type: "toggle" },
+            { id: "ab.diag", title: "诊断信息", desc: "复制系统版本、权限与插件状态以便反馈问题", type: "button", btnText: "复制诊断包" },
+            { id: "ab.usage", title: "浮屿占用", desc: "当前内存 94 MB · CPU 0.4% · GPU 硬件加速正常", type: "button", btnText: "查看详情" }
+          ]
+        },
+        {
+          title: "重置与退出",
+          rows: [
+            { id: "ab.reset", title: "重置所有设置", desc: "恢复出厂默认配置，不影响本地待办和剪贴板历史", type: "button", btnText: "重置设置…", danger: true },
+            { id: "ab.quit", title: "退出岛屿", desc: "完全关闭浮屿后台进程与顶部岛屿", type: "button", btnText: "退出浮屿", danger: true }
+          ]
+        }
+      ]
+    }
+  };
+
+  /* ── Pinyin Initial Map + Synonym Dictionary ──────────────────── */
+  const PY_CHAR_GROUPS = {
+    a: "暗安按",
+    b: "保背备本壁变标表并播不步布补边编半白版报包",
+    c: "操侧草插查长常场超撤成程尺持重出初除处触传窗纯磁词次粗存错采藏",
+    d: "打大待单弹当档倒到道得登灯低底地第点电叠顶定东动懂独度短段对队顿多朵",
+    e: "二耳额",
+    f: "发翻反范方防放飞分风封锋浮符服附复富访",
+    g: "改概干感刚高告歌格隔个给跟更工功公钩构够固关管光广归规滚国过",
+    h: "还海含函行号耗好合何和核黑很横红后候呼弧划化话画怀换黄回会汇混活或",
+    j: "基机积极集几记季际继加夹家假价间检简见件建键渐江降交角胶焦教接节截结解界借今进近禁精经景警镜静净就居局具聚距据剧卷绝",
+    k: "开看考靠可克客空控口扣酷快宽框况扩",
+    l: "拉来栏蓝览老乐类冷离理里立力连联脸练亮量聊了列临邻灵令另流留刘龙漏录路露率绿滤轮逻落",
+    m: "码慢忙毛每美门们蒙密免面描秒名明鸣摸模膜默末某目木",
+    n: "拿哪内能拟你年念宁钮浓暖",
+    p: "拍排牌盘旁跑配喷碰批皮匹偏片漂频品平屏评凭破铺普",
+    q: "其奇齐起启企气器恰千前浅欠墙强敲悄切且亲轻清倾情晴请庆区曲驱取去全权圈缺确群",
+    r: "然让绕热人认任日容融柔如入软锐若",
+    s: "扫色森沙删闪善伤上尚少稍设社射摄深申身神审慎升生声省剩失师时实识史使始示世事试视室适收手守首受授书舒输熟属数刷双水睡顺说司丝私思死四松送搜苏速宿算虽随碎损缩所索锁",
+    t: "它他她台抬太态谈弹探糖套特提题体替天添条调贴铁听停通同铜统桶透突图涂土团推退吞托拖脱妥拓",
+    w: "外弯完玩晚万网往忘望微危威围维伟尾纬未位味卫温文闻稳问我卧握无五午舞务物误",
+    x: "西吸希息析稀习席洗喜细系隙下夏先纤掀鲜闲显险现限线相香箱详响想向象像项消小晓效校笑些协斜写谢心新欣信星行形型醒兴性姓修休需虚许序叙续宣悬选旋学雪血寻巡询迅训讯",
+    y: "压押雅亚延严言研沿岩演眼验厌焰央扬阳样腰摇咬药要页业叶夜一依衣医仪宜移遗已以尾艺易意毅义议异译翼因音阴银引隐印应英营迎盈影硬映用优由邮油游友有又右幼余鱼愉与语雨宇玉预域遇愈元原圆源远愿院月越阅云匀允运晕韵",
+    z: "杂再在载暂赞早噪造则责增扎摘窄沾粘展占站张章长掌涨照罩召遮折者这真珍针阵振震镇争征整正证政之支知织直值职植止只指纸志至制置治质中终钟忠种重周洲轴骤朱珠主属助注住驻柱筑抓专转装状撞追准桌卓着咨姿资子字自宗综总纵走奏租足阻组祖最罪尊遵作坐座做"
+  };
+
+  const CHAR_TO_PY = {};
+  Object.keys(PY_CHAR_GROUPS).forEach(letter => {
+    for (const ch of PY_CHAR_GROUPS[letter]) {
+      CHAR_TO_PY[ch] = letter;
+    }
+  });
+
+  function toPinyinInitials(str) {
+    let out = "";
+    for (const ch of String(str || "")) {
+      if (CHAR_TO_PY[ch]) out += CHAR_TO_PY[ch];
+      else if (/[a-zA-Z0-9]/.test(ch)) out += ch.toLowerCase();
+    }
+    return out;
+  }
+
+  // Synonyms & Pinyin aliases (including explicit tx = 提醒 / 透明, kjj = 快捷键)
+  const SYNONYM_MAP = {
+    "tx": ["提醒", "透明", "不透明度", "调休", "通知"],
+    "kjj": ["快捷键", "热键", "按键"],
+    "tm": ["透明", "不透明度", "毛玻璃", "模糊", "变淡"],
+    "透明": ["不透明度", "毛玻璃", "模糊", "玻璃强度", "变淡"],
+    "透明度": ["不透明度", "毛玻璃", "模糊", "变淡"],
+    "半透明": ["不透明度", "毛玻璃", "模糊"],
+    "热键": ["快捷键", "按键", "速查表"],
+    "按键": ["快捷键", "键盘", "速查表"],
+    "响铃": ["声音", "音效", "响一声", "静音"],
+    "铃声": ["声音", "音效", "静音", "音量"],
+    "提示音": ["声音", "音效", "轻音效", "响一声"],
+    "静音": ["声音", "静音时段", "不响"],
+    "隐藏": ["贴边隐藏", "自动收起", "隐身记号", "隐藏已"],
+    "缩边": ["贴边隐藏", "贴边", "露出样式"],
+    "贴边": ["贴边隐藏", "贴边圆角", "最小化"],
+    "皮肤": ["内置主题", "外观模式", "样子", "强调色"],
+    "颜色": ["强调色", "亮点颜色", "主题", "封面颜色"],
+    "外观": ["样子", "内置主题", "外观模式", "材质"],
+    "微信": ["消息", "消息来源"],
+    "飞书": ["消息", "日历", "飞书"],
+    "聊天": ["消息", "联系人", "摘要"],
+    "验证码": ["验证码", "消息"],
+    "手机": ["手机推送", "推送到手机", "推送通道", "推哪些事"],
+    "推送": ["手机推送", "推送到手机", "Bark", "ntfy"],
+    "bark": ["手机推送", "推送通道"],
+    "ai": ["AI Agent", "问 AI", "审批", "钩子"],
+    "claude": ["AI Agent", "Claude", "审批", "钩子"],
+    "codex": ["AI Agent", "审批", "钩子", "SSH"],
+    "审批": ["AI Agent", "允许或拒绝", "等你确认", "按钮顺序"],
+    "番茄": ["计时与休息", "专注倒计时", "休息提醒"],
+    "休息": ["计时与休息", "休息提醒"],
+    "录视频": ["录屏", "帧率", "画质", "系统声音"],
+    "宠物": ["中心图案", "水母", "深夜打瞌睡"],
+    "水母": ["中心图案", "水母画风", "深夜打瞌睡"],
+    "刘海": ["刘海", "顶部栏", "贴合刘海", "吸附"],
+    "电量": ["电池", "外设电量", "耳机与充电"],
+    "电池": ["电池", "外设电量", "电量曲线"],
+    "蓝牙": ["耳机与充电", "外设电量"],
+    "备份": ["数据与备份", "导出设置", "从文件恢复"],
+    "云同步": ["跨设备同步", "iCloud", "WebDAV"],
+    "密码": ["不记录密码", "密钥和令牌", "输密码时一直提醒"],
+    "隐私": ["不记录密码", "密钥和令牌", "摄像头和麦克风", "共享屏幕"],
+    "歌词": ["音乐", "歌词", "逐字高亮"],
+    "语音": ["翻译与语音", "SenseVoice"],
+    "文件": ["文件中转", "拖拽", "记录复制的文件"],
+    "侧翼": ["侧边翼", "左侧翼", "右侧翼"],
+    "ssh": ["SSH 远程", "本地代理", "代理地址"]
+  };
+
+  /* ── Build Unified Metadata Registry & Search Index ───────────── */
+  const SETTING_META = {}; // key -> meta object
+  const SEARCH_INDEX = [];
+
+  function registerMeta(item) {
+    if (!SETTING_META[item.id]) {
+      SETTING_META[item.id] = item;
+    }
+    const textBlob = [item.title, item.desc || "", item.pageTitle, item.tabLabel || "", item.groupTitle || ""].join(" ");
+    SEARCH_INDEX.push({
+      ...item,
+      textLower: textBlob.toLowerCase(),
+      initials: toPinyinInitials(item.title + " " + (item.groupTitle || "") + " " + item.pageTitle),
+      fullInitials: toPinyinInitials(textBlob)
+    });
+  }
+
+  function buildIndex() {
+    Object.keys(SETTING_META).forEach(k => delete SETTING_META[k]);
+    SEARCH_INDEX.length = 0;
+
+    // 1. Feature switches
+    FEATURE_SWITCHES.forEach(f => {
+      registerMeta({
+        id: f.id,
+        title: f.title + "功能开关",
+        desc: f.desc,
+        type: "toggle",
+        pageId: "home",
+        pageTitle: "首页",
+        tabId: null,
+        tabLabel: "功能开关",
+        groupTitle: "功能开关"
+      });
+    });
+
+    // 2. Standard pages & tabs
+    Object.entries(PAGES).forEach(([pageId, page]) => {
+      if (page.tabs) {
+        page.tabs.forEach(tab => {
+          (tab.groups || []).forEach(group => {
+            group.rows.forEach(row => {
+              registerMeta({
+                ...row,
+                pageId,
+                pageTitle: page.title,
+                tabId: tab.id,
+                tabLabel: tab.label,
+                groupId: group.id || null,
+                groupTitle: group.title
+              });
+            });
+          });
+        });
+      }
+      if (page.groups) {
+        page.groups.forEach(group => {
+          group.rows.forEach(row => {
+            registerMeta({
+              ...row,
+              pageId,
+              pageTitle: page.title,
+              tabId: null,
+              tabLabel: null,
+              groupId: group.id || null,
+              groupTitle: group.title
+            });
+          });
+        });
+      }
+    });
+
+    // 3. Notification Center matrix cells + details
+    const durOpts = [
+      { v: "3s", l: "3 秒" },
+      { v: "5s", l: "5 秒" },
+      { v: "8s", l: "8 秒" },
+      { v: "sticky", l: "常驻直到处理" }
+    ];
+    NOTIFICATION_SOURCES.forEach(src => {
+      registerMeta({
+        id: `mx.${src.id}.island`,
+        title: `${src.name} · 岛上提醒`,
+        desc: src.sub,
+        type: "toggle",
+        pageId: "notifications",
+        pageTitle: "通知中心",
+        tabId: "overview",
+        tabLabel: "总览",
+        matrixId: src.id,
+        groupTitle: "来源 × 方式"
+      });
+      if (src.hasSound) {
+        registerMeta({
+          id: `mx.${src.id}.sound`,
+          title: `${src.name} · 声音提醒`,
+          desc: `${src.name}触发通知时播放声音`,
+          type: "toggle",
+          pageId: "notifications",
+          pageTitle: "通知中心",
+          tabId: "overview",
+          tabLabel: "总览",
+          matrixId: src.id,
+          groupTitle: "来源 × 方式"
+        });
+      }
+      if (src.hasPush) {
+        registerMeta({
+          id: `mx.${src.id}.push`,
+          title: `${src.name} · 手机推送`,
+          desc: `离开电脑时将${src.name}提醒推送至手机`,
+          type: "toggle",
+          pageId: "notifications",
+          pageTitle: "通知中心",
+          tabId: "overview",
+          tabLabel: "总览",
+          matrixId: src.id,
+          groupTitle: "来源 × 方式"
+        });
+      }
+      registerMeta({
+        id: `mx.${src.id}.duration`,
+        title: `${src.name} · 通知停留时长`,
+        desc: `${src.name}横幅在岛上的停留时间`,
+        type: "select",
+        options: durOpts,
+        pageId: "notifications",
+        pageTitle: "通知中心",
+        tabId: "overview",
+        tabLabel: "总览",
+        matrixId: src.id,
+        groupTitle: "来源 × 方式"
+      });
+
+      src.details.forEach(row => {
+        // Avoid duplicate search index entries if also in another tab, but ensure matrix link works
+        if (!SETTING_META[row.id]) {
+          registerMeta({
+            ...row,
+            pageId: "notifications",
+            pageTitle: "通知中心",
+            tabId: "overview",
+            tabLabel: "总览",
+            matrixId: src.id,
+            groupTitle: `${src.name}细项`
+          });
+        }
+      });
+    });
+
+    // 4. Plugins custom rows
+    [
+      { id: "pl.gitPlugin", title: "Git 分支与 PR 状态（插件）", desc: "在收起条显示当前仓库分支与 CI 构建状态", type: "toggle", tabId: "installed", tabLabel: "已安装", groupTitle: "已安装插件" },
+      { id: "pl.pomodoro", title: "沉浸白噪音番茄钟（插件）", desc: "为专注倒计时叠加雨声与咖啡馆白噪音", type: "toggle", tabId: "installed", tabLabel: "已安装", groupTitle: "已安装插件" },
+      { id: "pl.weather", title: "极简降水预警（插件）", desc: "未来 2 小时有降雨时在左侧翼提示", type: "toggle", tabId: "installed", tabLabel: "已安装", groupTitle: "已安装插件" },
+      { id: "pl.linear", title: "Linear Issue 同步（插件）", desc: "将分配给我的 Linear 任务单向同步到浮屿待办", type: "toggle", tabId: "installed", tabLabel: "已安装", groupTitle: "已安装插件" },
+      { id: "pl.autoUpdate", title: "自动更新插件", desc: "有新版发布时在后台自动静默升级", type: "toggle", tabId: "settings", tabLabel: "插件设置", groupTitle: "插件运行与安全" },
+      { id: "pl.sandbox", title: "权限沙箱隔离", desc: "未签名插件需手动授权方可读取剪贴板或本机接口", type: "toggle", tabId: "settings", tabLabel: "插件设置", groupTitle: "插件运行与安全" },
+      { id: "pl.market", title: "插件市场", desc: "浏览并一键安装社区扩展插件", type: "button", tabId: "market", tabLabel: "市场", groupTitle: "精选插件市场" },
+      { id: "pl.actions", title: "自定义动作", desc: "配置脚本动作与划词触发流", type: "button", tabId: "actions", tabLabel: "动作", groupTitle: "自定义动作" }
+    ].forEach(item => {
+      registerMeta({ ...item, pageId: "plugins", pageTitle: "插件" });
+    });
+  }
+
+  /* ── App State ────────────────────────────────────────────────── */
+  let currentPage = "home"; // Default page is 首页
+  let showingModifiedOnly = false;
+  let confirmResetAll = false;
+  let homeSearchQuery = "";
+  let currentTabs = {
+    general: "startup",
+    island: "look",
+    notifications: "overview",
+    shortcuts: "global",
+    todos: "tasks",
+    music: "display",
+    clipboard: "open",
+    screenshot: "capture",
+    agent: "connect",
+    plugins: "installed"
+  };
+  let expandedMatrixRows = { agent: true };
+  let flashTimer = null;
+
+  /* ── Diff & Formatting Helpers ────────────────────────────────── */
+  function isModified(key) {
+    if (!(key in DEFAULTS)) return false;
+    const a = STATE[key];
+    const b = DEFAULTS[key];
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length) return true;
+      const sa = a.slice().sort().join("|");
+      const sb = b.slice().sort().join("|");
+      return sa !== sb;
+    }
+    return a !== b;
+  }
+
+  function getModifiedKeys() {
+    return Object.keys(DEFAULTS).filter(k => isModified(k) && SETTING_META[k]);
+  }
+
+  const COLOR_NAMES = {
+    "#0a84ff": "系统蓝",
+    "#30d158": "翡翠绿",
+    "#ff9f0a": "琥珀橙",
+    "#ff453a": "珊瑚红",
+    "#bf5af2": "星云紫",
+    "#64d2ff": "冰川青",
+    "#ffd60a": "明黄",
+    "#ff6961": "柔红"
+  };
+
+  function formatVal(key, val) {
+    const meta = SETTING_META[key];
+    if (!meta) return String(val);
+    if (meta.type === "toggle") return val ? "开启" : "关闭";
+    if ((meta.type === "segment" || meta.type === "select") && meta.options) {
+      const found = meta.options.find(o => o.v === val);
+      return found ? found.l : String(val);
+    }
+    if (meta.type === "slider") return `${val}${meta.unit ? " " + meta.unit : ""}`;
+    if (meta.type === "colors") return COLOR_NAMES[val] || val;
+    if (meta.type === "pills") return Array.isArray(val) && val.length ? val.join("、") : "未选择";
+    return String(val ?? "");
+  }
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function flashSaved(msg) {
+    const pill = document.getElementById("savePill");
+    const txt = document.getElementById("savePillText");
+    txt.textContent = msg || "已即时生效";
+    pill.classList.add("flash");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      pill.classList.remove("flash");
+      txt.textContent = "改后即时生效";
+    }, 1500);
+  }
+
+  function recordModification(key) {
+    if (!(key in DEFAULTS)) return;
+    RECENT_MODIFIED = [key, ...RECENT_MODIFIED.filter(k => k !== key)].slice(0, 5);
+  }
+
+  function pageHasModified(pageId) {
+    return getModifiedKeys().some(k => SETTING_META[k] && SETTING_META[k].pageId === pageId);
+  }
+
+  function tabHasModified(pageId, tabId) {
+    return getModifiedKeys().some(k => {
+      const m = SETTING_META[k];
+      return m && m.pageId === pageId && m.tabId === tabId;
+    });
+  }
+
+  /* ── Update Header Modified Counter & Sidebar Dots ────────────── */
+  function updateModifiedChrome() {
+    const count = getModifiedKeys().length;
+    const btn = document.getElementById("modFilterBtn");
+    const pill = document.getElementById("modCountPill");
+    pill.textContent = String(count);
+    btn.classList.toggle("active", showingModifiedOnly);
+    btn.classList.toggle("empty", count === 0);
+    renderSidebar();
+  }
+
+  function renderSidebar() {
+    const nav = document.getElementById("sidebarNav");
+    let html = "";
+    NAV_STRUCTURE.forEach(sec => {
+      if (sec.group) {
+        html += `<div class="nav-group-label">${esc(sec.group)}</div>`;
+      }
+      sec.items.forEach(item => {
+        const active = !showingModifiedOnly && item.id === currentPage ? " active" : "";
+        const hasMod = pageHasModified(item.id);
+        const modDot = hasMod ? `<span class="nav-mod-dot" title="含已修改项"></span>` : "";
+        const badge = item.badge ? `<span class="nav-badge">${esc(item.badge)}</span>` : "";
+        html += `<button class="nav-item${active}" data-nav="${esc(item.id)}">${ICONS[item.icon] || ""}<span>${esc(item.label)}</span><span class="nav-right-meta">${modDot}${badge}</span></button>`;
+      });
+    });
+    nav.innerHTML = html;
+  }
+
+  /* ── Render Control HTML ──────────────────────────────────────── */
+  function renderControl(row, compact) {
+    const val = STATE[row.id];
+    switch (row.type) {
+      case "toggle":
+        return `<button class="toggle-switch${val ? " on" : ""}" data-toggle="${esc(row.id)}" role="switch" aria-checked="${!!val}"></button>`;
+      case "segment":
+        return `<div class="segmented">${row.options.map(o =>
+          `<button class="seg-btn${val === o.v ? " active" : ""}" data-seg="${esc(row.id)}" data-val="${esc(o.v)}">${esc(o.l)}</button>`
+        ).join("")}</div>`;
+      case "select":
+        return `<select class="ctrl-select${compact ? " compact" : ""}" data-select="${esc(row.id)}">${row.options.map(o =>
+          `<option value="${esc(o.v)}"${val === o.v ? " selected" : ""}>${esc(o.l)}</option>`
+        ).join("")}</select>`;
+      case "slider":
+        return `<div class="slider-wrap"><input class="ctrl-slider" type="range" min="${row.min}" max="${row.max}" value="${val ?? row.min}" data-slider="${esc(row.id)}" data-unit="${esc(row.unit || "")}" style="${compact ? "width:88px" : ""}" /><span class="slider-val" data-slider-val="${esc(row.id)}">${val ?? row.min}${row.unit ? " " + esc(row.unit) : ""}</span></div>`;
+      case "colors":
+        return `<div class="swatch-list">${row.colors.map(c =>
+          `<button class="swatch-btn${val === c ? " active" : ""}" style="background:${c}" data-color="${esc(row.id)}" data-val="${c}" title="${c}"></button>`
+        ).join("")}</div>`;
+      case "button":
+        return `<button class="ctrl-btn${row.danger ? " danger" : ""}" data-action="${esc(row.id)}" data-label="${esc(row.btnText)}">${esc(row.btnText)}</button>`;
+      case "input":
+        return `<input class="ctrl-input${row.mono ? " mono" : ""}" type="text" value="${esc(val || "")}" data-input="${esc(row.id)}" />`;
+      case "kbd":
+        return `<div class="kbd-group">${row.keys.map(k => `<span class="kbd">${esc(k)}</span>`).join("")}</div>`;
+      case "pills": {
+        const arr = Array.isArray(val) ? val : [];
+        return `<div class="pill-group">${row.options.map(opt =>
+          `<button class="chip-toggle${arr.includes(opt) ? " on" : ""}" data-pill="${esc(row.id)}" data-val="${esc(opt)}">${esc(opt)}</button>`
+        ).join("")}</div>`;
+      }
+      default:
+        return "";
+    }
+  }
+
+  function renderModDot(key) {
+    if (!isModified(key)) return "";
+    const defText = formatVal(key, DEFAULTS[key]);
+    return `<span class="mod-dot" title="已修改（默认：${esc(defText)}）"></span>`;
+  }
+
+  function renderGroup(group) {
+    const hint = group.hint ? `<span class="group-hint">${esc(group.hint)}</span>` : "";
+    const rowsHtml = group.rows.map(row => `
+      <div class="setting-row" data-row-id="${esc(row.id)}">
+        <div class="row-info">
+          <div class="row-title">
+            <span>${esc(row.title)}</span>
+            ${renderModDot(row.id)}
+          </div>
+          ${row.desc ? `<div class="row-desc">${esc(row.desc)}</div>` : ""}
+        </div>
+        <div class="row-control">${renderControl(row)}</div>
+      </div>
+    `).join("");
+
+    return `
+      <section class="settings-group"${group.id ? ` data-group-id="${esc(group.id)}"` : ""}>
+        <div class="group-header-row">
+          <span class="group-title">${esc(group.title)}</span>
+          ${hint}
+        </div>
+        <div class="settings-card">${rowsHtml}</div>
+      </section>
+    `;
+  }
+
+  /* ── Search Matching Engine (Chinese + Pinyin Initials + Synonyms) */
+  function matchSearchQuery(rawQuery) {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+
+    // Expand synonyms for each token
+    const expandedGroups = tokens.map(tok => {
+      const set = new Set([tok]);
+      Object.entries(SYNONYM_MAP).forEach(([k, vals]) => {
+        if (k === tok || (tok.length >= 2 && k.includes(tok))) {
+          vals.forEach(v => set.add(v.toLowerCase()));
+        }
+      });
+      return Array.from(set);
+    });
+
+    const scored = [];
+    SEARCH_INDEX.forEach(item => {
+      let totalScore = 0;
+      let allMatch = true;
+
+      for (const alts of expandedGroups) {
+        let best = 0;
+        for (const term of alts) {
+          const isLatin = /^[a-z0-9]+$/.test(term);
+          if (item.title.toLowerCase().includes(term)) {
+            best = Math.max(best, term === alts[0] ? 10 : 7);
+          } else if (isLatin && item.initials.includes(term)) {
+            best = Math.max(best, 8);
+          } else if (item.textLower.includes(term)) {
+            best = Math.max(best, term === alts[0] ? 5 : 4);
+          } else if (isLatin && item.fullInitials.includes(term)) {
+            best = Math.max(best, 3);
+          }
+        }
+        if (best === 0) {
+          allMatch = false;
+          break;
+        }
+        totalScore += best;
+      }
+
+      if (allMatch) {
+        scored.push({ item, score: totalScore });
+      }
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 32).map(x => x.item);
+  }
+
+  function highlightText(text, q) {
+    const clean = q.trim();
+    if (!clean) return esc(text);
+    const terms = [clean];
+    const ql = clean.toLowerCase();
+    if (SYNONYM_MAP[ql]) terms.push(...SYNONYM_MAP[ql]);
+
+    for (const t of terms) {
+      if (!t || /^[a-z0-9]+$/.test(t) && !text.toLowerCase().includes(t)) continue;
+      const idx = text.toLowerCase().indexOf(t.toLowerCase());
+      if (idx !== -1) {
+        return esc(text.slice(0, idx)) + `<span class="sr-mark">${esc(text.slice(idx, idx + t.length))}</span>` + esc(text.slice(idx + t.length));
+      }
+    }
+    return esc(text);
+  }
+
+  /* ── Render Home Page (Scheme C) ──────────────────────────────── */
+  function renderHomeSearchResults(query) {
+    const matches = matchSearchQuery(query);
+    if (!matches.length) {
+      return `
+        <div class="sr-empty-card">
+          <div>未找到与「<strong>${esc(query)}</strong>」相关的设置项</div>
+          <div style="font-size:11.5px;color:var(--text-tertiary);">试试拼音首字母（如 tx、kjj）或同义词（如 透明、响铃、微信、贴边）</div>
+          <button class="ctrl-btn sm" data-clear-home-search="1">返回首页</button>
+        </div>
+      `;
+    }
+
+    // Group by 「入口 › tab」
+    const groupsMap = new Map();
+    matches.forEach(m => {
+      const gKey = m.tabLabel ? `${m.pageTitle} › ${m.tabLabel}` : m.pageTitle;
+      if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+      groupsMap.get(gKey).push(m);
+    });
+
+    let html = `
+      <div class="sr-summary-bar">
+        <span>找到 <strong>${matches.length}</strong> 项设置（按「入口 › tab」分组，开关可直接切换）</span>
+        <button class="ctrl-btn sm ghost" data-clear-home-search="1">清空搜索</button>
+      </div>
+    `;
+
+    groupsMap.forEach((items, gLabel) => {
+      html += `
+        <section class="settings-group">
+          <div class="group-header-row">
+            <span class="group-title">${esc(gLabel)}</span>
+            <span class="group-hint">${items.length} 项</span>
+          </div>
+          <div class="settings-card">
+            ${items.map(item => {
+              const isToggle = item.type === "toggle";
+              const rightCtrl = isToggle
+                ? renderControl(item, true)
+                : (item.id in STATE ? `<span class="sr-val-pill">${esc(formatVal(item.id, STATE[item.id]))}</span>` : "");
+              return `
+                <div class="setting-row" data-sr-row="${esc(item.id)}">
+                  <div class="row-info">
+                    <div class="row-title">
+                      <span>${highlightText(item.title, query)}</span>
+                      ${renderModDot(item.id)}
+                    </div>
+                    ${item.desc ? `<div class="row-desc">${highlightText(item.desc, query)}</div>` : ""}
+                  </div>
+                  <div class="row-control">
+                    ${rightCtrl}
+                    <button class="locate-btn" data-locate-key="${esc(item.id)}">定位 ›</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </section>
+      `;
+    });
+
+    return html;
+  }
+
+  function renderHome() {
+    const q = homeSearchQuery.trim();
+    const searchHero = `
+      <section class="home-search-hero">
+        <div class="big-search-box">
+          <span class="big-search-icon">${ICONS.search}</span>
+          <input id="homeSearchInput" class="big-search-input" type="text"
+            placeholder="搜索任意设置项：支持中文、拼音首字母（如 tx=提醒/透明, kjj=快捷键）与同义词…"
+            value="${esc(homeSearchQuery)}" autocomplete="off" />
+          <div class="big-search-right">
+            <button id="homeSearchClear" class="big-search-clear${q ? " visible" : ""}" data-clear-home-search="1" title="清除">×</button>
+            <span class="kbd">⌘K</span>
+          </div>
+        </div>
+        <div class="search-hint-row">
+          <span class="search-hint-label">试试搜索：</span>
+          ${[
+            { q: "tx", l: "tx（提醒/透明）" },
+            { q: "kjj", l: "kjj（快捷键）" },
+            { q: "透明", l: "透明（同义词）" },
+            { q: "响铃", l: "响铃（同义词）" },
+            { q: "微信", l: "微信" },
+            { q: "贴边", l: "贴边" }
+          ].map(c => `<button class="search-try-chip" data-try-query="${esc(c.q)}">${esc(c.l)}</button>`).join("")}
+        </div>
+      </section>
+    `;
+
+    if (q) {
+      return searchHero + `<div id="homeSearchResultsWrap">${renderHomeSearchResults(q)}</div>`;
+    }
+
+    // 1. 最近改过 (5 items, directly operable)
+    const recentItems = RECENT_MODIFIED.map(k => SETTING_META[k]).filter(Boolean).slice(0, 5);
+    const recentHtml = `
+      <section class="settings-group">
+        <div class="group-header-row">
+          <span class="group-title">最近改过（${recentItems.length}）</span>
+          <span class="group-hint">可直接操作，蓝点表示与默认值不同</span>
+        </div>
+        <div class="settings-card">
+          ${recentItems.map(item => {
+            const path = [item.pageTitle, item.tabLabel].filter(Boolean).join(" › ");
+            return `
+              <div class="setting-row" data-recent-row="${esc(item.id)}">
+                <div class="row-info">
+                  <div class="row-title">
+                    <span>${esc(item.title)}</span>
+                    ${renderModDot(item.id)}
+                    <span class="row-path-crumb">${esc(path)}</span>
+                  </div>
+                </div>
+                <div class="row-control">
+                  ${renderControl(item, true)}
+                  <button class="locate-btn" data-locate-key="${esc(item.id)}">定位 ›</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    `;
+
+    // 2. 常用 (8 items)
+    const commonItems = COMMON_KEYS.map(k => SETTING_META[k]).filter(Boolean);
+    const commonHtml = `
+      <section class="settings-group">
+        <div class="group-header-row">
+          <span class="group-title">常用（8）</span>
+          <span class="group-hint">高频设置一键微调</span>
+        </div>
+        <div class="common-grid">
+          ${commonItems.map(item => {
+            const path = [item.pageTitle, item.tabLabel].filter(Boolean).join(" › ");
+            return `
+              <div class="common-item" data-common-row="${esc(item.id)}">
+                <div class="common-info">
+                  <div class="common-title">
+                    <span>${esc(item.title)}</span>
+                    ${renderModDot(item.id)}
+                  </div>
+                  <div class="common-path">${esc(path)}</div>
+                </div>
+                <div class="common-ctrl">
+                  ${item.type === "segment"
+                    ? `<select class="ctrl-select compact" data-select="${esc(item.id)}">${item.options.map(o => `<option value="${esc(o.v)}"${STATE[item.id] === o.v ? " selected" : ""}>${esc(o.l)}</option>`).join("")}</select>`
+                    : renderControl(item, true)}
+                  <button class="locate-btn" data-locate-key="${esc(item.id)}" title="跳到所在页面">›</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    `;
+
+    // 3. 6 个快捷入口卡片（岛、通知中心、快捷键、AI Agent、插件、通用）
+    const activeNotifCount = NOTIFICATION_SOURCES.filter(s => STATE[`mx.${s.id}.island`]).length;
+    const enabledPluginsCount = ["pl.gitPlugin", "pl.pomodoro", "pl.weather", "pl.linear"].filter(k => STATE[k]).length;
+    const quickCards = [
+      { page: "island", tab: "look", name: "岛", icon: "island", tag: "5 标签 · 点岛定位", desc: "样子、布局、位置尺寸、展开贴边与侧边翼" },
+      { page: "notifications", tab: "overview", name: "通知中心", icon: "notifications", tag: `${activeNotifCount}/6 来源开启`, desc: "来源 × 方式总览矩阵、通知样子、声音与手机推送" },
+      { page: "shortcuts", tab: "global", name: "快捷键", icon: "shortcuts", tag: STATE["sc.openKey"], desc: "全局唤起热键、键盘触控板导航与速查表" },
+      { page: "agent", tab: "connect", name: "AI Agent", icon: "agent", tag: "3 标签", desc: "连接与审批、岛上会话显示、预算环与 SSH 远程" },
+      { page: "plugins", tab: "installed", name: "插件", icon: "plugins", tag: `${enabledPluginsCount} 个运行中`, desc: "已安装插件、权限沙箱设置、插件市场与动作" },
+      { page: "general", tab: "startup", name: "通用", icon: "general", tag: "4 标签", desc: "启动与托盘、数据与备份、跨设备同步、本机接口" }
+    ];
+
+    const quickCardsHtml = `
+      <section class="settings-group">
+        <div class="group-header-row">
+          <span class="group-title">快捷入口</span>
+          <span class="group-hint">6 个核心高频入口</span>
+        </div>
+        <div class="shortcut-cards-grid">
+          ${quickCards.map(c => `
+            <button class="entry-card" data-jump-page="${esc(c.page)}" data-jump-tab="${esc(c.tab)}">
+              <div class="entry-card-top">
+                <span class="entry-card-ico">${ICONS[c.icon]}</span>
+                <span class="entry-card-name">${esc(c.name)}</span>
+                <span class="entry-card-tag">${esc(c.tag)}</span>
+              </div>
+              <div class="entry-card-desc">${esc(c.desc)}</div>
+            </button>
+          `).join("")}
+        </div>
+      </section>
+    `;
+
+    // 4. 功能开关区
+    const featureHtml = `
+      <section class="settings-group">
+        <div class="group-header-row">
+          <span class="group-title">功能开关</span>
+          <span class="group-hint">按需启停各模块，关闭后不再占用岛屿与后台资源</span>
+        </div>
+        <div class="feature-grid">
+          ${FEATURE_SWITCHES.map(f => `
+            <div class="feature-cell" data-row-id="${esc(f.id)}">
+              <div class="feature-left">
+                <span class="feature-ico">${ICONS[f.icon] || ""}</span>
+                <div class="row-info">
+                  <div class="feature-name">
+                    <span>${esc(f.title)}</span>
+                    ${renderModDot(f.id)}
+                  </div>
+                  <div class="feature-sub">${esc(f.desc)}</div>
+                </div>
+              </div>
+              <div class="row-control">
+                ${renderControl({ id: f.id, type: "toggle" }, true)}
+                <button class="locate-btn" data-jump-page="${esc(f.pageId)}" title="进入${esc(f.title)}设置">›</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    `;
+
+    return searchHero + `<div id="homeBodyWrap" style="display:flex;flex-direction:column;gap:20px;">${recentHtml}${commonHtml}${quickCardsHtml}${featureHtml}</div>`;
+  }
+
+  function renderHomeBodyOnly() {
+    const q = homeSearchQuery.trim();
+    if (q) return renderHomeSearchResults(q);
+    // Extract everything after hero by rendering full home and slicing from homeBodyWrap
+    const full = renderHome();
+    const marker = '<div id="homeBodyWrap"';
+    const idx = full.indexOf(marker);
+    return idx >= 0 ? full.slice(idx) : "";
+  }
+
+  /* ── Render Modified-Only View (Scheme D) ─────────────────────── */
+  function renderModifiedView() {
+    const modKeys = getModifiedKeys();
+    if (!modKeys.length) {
+      return `
+        <div class="sr-empty-card">
+          <div style="font-size:14px;color:var(--text-primary);font-weight:500;">当前所有设置均与默认值一致</div>
+          <div style="font-size:12px;color:var(--text-secondary);">修改任意开关、滑块或选项后，会在这里集中列出并标注蓝点</div>
+          <button class="ctrl-btn primary" data-exit-mod="1" style="margin-top:4px;">返回「${esc(PAGES[currentPage].title)}」</button>
+        </div>
+      `;
+    }
+
+    const rightControls = confirmResetAll
+      ? `<div class="inline-confirm-box">
+           <span class="inline-confirm-text">确定恢复全部 ${modKeys.length} 项为默认值？</span>
+           <button class="ctrl-btn sm danger" data-reset-all-confirm="1">确认恢复</button>
+           <button class="ctrl-btn sm ghost" data-reset-all-cancel="1">取消</button>
+         </div>`
+      : `<button class="ctrl-btn sm danger" data-reset-all-ask="1">全部恢复默认</button>
+         <button class="ctrl-btn sm ghost" data-exit-mod="1">返回「${esc(PAGES[currentPage].title)}」</button>`;
+
+    let html = `
+      <div class="mod-banner">
+        <div class="mod-banner-left">
+          <span class="mod-dot"></span>
+          <span>共 <strong>${modKeys.length}</strong> 项设置与出厂默认值不同，按入口分组展示</span>
+        </div>
+        <div class="mod-banner-actions">${rightControls}</div>
+      </div>
+    `;
+
+    // Order groups by sidebar order
+    const pageOrder = [];
+    NAV_STRUCTURE.forEach(s => s.items.forEach(it => pageOrder.push(it.id)));
+
+    const grouped = new Map();
+    modKeys.forEach(k => {
+      const m = SETTING_META[k];
+      if (!m) return;
+      if (!grouped.has(m.pageId)) grouped.set(m.pageId, []);
+      grouped.get(m.pageId).push(m);
+    });
+
+    const sortedPageIds = Array.from(grouped.keys()).sort((a, b) => pageOrder.indexOf(a) - pageOrder.indexOf(b));
+
+    sortedPageIds.forEach(pid => {
+      const items = grouped.get(pid);
+      const pTitle = PAGES[pid] ? PAGES[pid].title : pid;
+      html += `
+        <section class="settings-group">
+          <div class="group-header-row">
+            <span class="group-title">${esc(pTitle)}</span>
+            <span class="group-hint">${items.length} 项已改</span>
+          </div>
+          <div class="settings-card">
+            ${items.map(item => `
+              <div class="setting-row" data-mod-row="${esc(item.id)}">
+                <div class="row-info">
+                  <div class="row-title">
+                    <span>${esc(item.title)}</span>
+                    <span class="mod-dot"></span>
+                    ${item.tabLabel ? `<span class="row-path-crumb">${esc(item.tabLabel)}</span>` : ""}
+                  </div>
+                  <div class="row-desc" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+                    <span class="mod-default-tag">默认：${esc(formatVal(item.id, DEFAULTS[item.id]))}</span>
+                    <span class="mod-current-tag">当前：${esc(formatVal(item.id, STATE[item.id]))}</span>
+                  </div>
+                </div>
+                <div class="row-control">
+                  <button class="ctrl-btn sm" data-reset-one="${esc(item.id)}">恢复默认</button>
+                  <button class="locate-btn" data-locate-key="${esc(item.id)}">定位 ›</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+    });
+
+    return html;
+  }
+
+  /* ── Interactive Clickable Island Schematic (Scheme B) ────────── */
+  const ISLAND_HOTSPOTS = [
+    { id: "notch", name: "刘海区域", targetTab: "position", targetGroup: "isl-notch-dock", dest: "位置与尺寸 › 吸附与刘海区域" },
+    { id: "left-wing", name: "左侧边翼", targetTab: "wings", targetGroup: "isl-wings", dest: "侧边翼 › 左右附着侧边翼" },
+    { id: "center-icon", name: "中心图案", targetTab: "layout", targetGroup: "isl-center-icon", dest: "布局 › 中心图案与宠物" },
+    { id: "info", name: "左右信息", targetTab: "layout", targetGroup: "isl-collapsed-info", dest: "布局 › 收起的岛显示内容" },
+    { id: "status-light", name: "状态灯", targetTab: "layout", targetGroup: "isl-ring", dest: "布局 › 刘海环与状态灯" },
+    { id: "right-wing", name: "右侧边翼", targetTab: "wings", targetGroup: "isl-wings", dest: "侧边翼 › 左右附着侧边翼" },
+    { id: "expanded-panel", name: "展开的面板", targetTab: "layout", targetGroup: "isl-expanded-panel", dest: "布局 › 展开面板" }
+  ];
+
+  const WING_LABELS = {
+    none: "未启用",
+    music: "♪ 封面",
+    todo: "✓ 专注待办",
+    timer: "⏱ 24:10",
+    shelf: "📁 中转(2)",
+    agent: "● Agent",
+    calendar: "📅 14:30",
+    battery: "🔋 86%",
+    clipboard: "📋 剪贴板"
+  };
+
+  function renderIslandSchematic() {
+    const accent = STATE["theme.accent"] || "#0a84ff";
+    const hiColor = STATE["theme.highlightColor"] || "#64d2ff";
+    const opacity = (STATE["theme.opacity"] ?? 94) / 100;
+    const radius = STATE["theme.cornerStyle"] === "capsule" ? 999 : (STATE["theme.islandRadius"] ?? 18);
+    const pillWidth = Math.max(250, Math.min(370, Math.round((STATE["pos.collapsedWidth"] ?? 248) * 1.25)));
+    const leftWingVal = STATE["wing.left"] || "none";
+    const rightWingVal = STATE["wing.right"] || "none";
+    const panelName = STATE["layout.panelName"] || "浮屿";
+    const centerMode = STATE["layout.centerIcon"] || "jellyfish";
+    const centerVisual = centerMode === "jellyfish"
+      ? `<span style="color:${accent};display:inline-flex;">${ICONS.jelly}</span>`
+      : centerMode === "dot"
+        ? `<span style="width:8px;height:8px;border-radius:50%;background:${accent};display:inline-block;"></span>`
+        : centerMode === "wave"
+          ? `<span style="color:${accent};font-family:var(--font-mono);font-size:11px;">ılıl</span>`
+          : `<span style="color:var(--text-tertiary);font-size:10px;">无</span>`;
+
+    const infoText = STATE["layout.showCollapsedText"]
+      ? (STATE["layout.showIslandName"] ? `${panelName} · 评审 12m` : "产品评审 · 12m 后")
+      : (STATE["layout.showIslandName"] ? panelName : "已隐藏文字");
+
+    return `
+      <section class="island-b-stage" aria-label="可点击岛屿结构示意">
+        <div class="ib-topbar">
+          <span>点岛定位 · 悬停高亮区域名称，点击直达对应 tab 与分组</span>
+          <span id="ibHoverReadout" class="ib-hover-readout">
+            <span>将鼠标移至下方任意区域</span>
+          </span>
+        </div>
+
+        <div class="ib-canvas">
+          <!-- 1. 刘海区域 -->
+          <div class="ib-notch ib-hotspot tip-bottom"
+               data-hs-id="notch"
+               data-hs-label="刘海区域 → 位置与尺寸"
+               data-island-tab="position"
+               data-island-group="isl-notch-dock">
+            <span class="ib-camera-dot"></span>
+            <span class="ib-notch-txt">刘海区域</span>
+          </div>
+
+          <!-- 2. 收起的岛 + 左右侧边翼 -->
+          <div class="ib-collapsed-row">
+            <div class="ib-wing ib-hotspot${leftWingVal === "none" ? " dimmed" : ""}"
+                 data-hs-id="left-wing"
+                 data-hs-label="左侧边翼 → 侧边翼"
+                 data-island-tab="wings"
+                 data-island-group="isl-wings">
+              <span>${esc(WING_LABELS[leftWingVal] || "左侧翼")}</span>
+            </div>
+
+            <div class="ib-pill-shell" id="ibLivePill"
+                 style="width:${pillWidth}px;border-radius:${radius}px;opacity:${opacity};border-color:${STATE["layout.ringOuter"] ? accent : "rgba(255,255,255,0.16)"};">
+              <!-- 中心图案 -->
+              <div class="ib-sub-center ib-hotspot"
+                   data-hs-id="center-icon"
+                   data-hs-label="中心图案 → 布局 › 中心图案与宠物"
+                   data-island-tab="layout"
+                   data-island-group="isl-center-icon">
+                ${centerVisual}
+              </div>
+
+              <!-- 左右信息 -->
+              <div class="ib-sub-info ib-hotspot"
+                   data-hs-id="info"
+                   data-hs-label="左右信息 → 布局 › 收起的岛显示内容"
+                   data-island-tab="layout"
+                   data-island-group="isl-collapsed-info">
+                <span class="ib-info-text">${esc(infoText)}</span>
+                <span class="ib-info-badges">
+                  ${STATE["layout.sessionCount"] ? `<span class="ib-mini-badge">2 会话</span>` : ""}
+                  ${STATE["layout.battery"] ? `<span>86%</span>` : ""}
+                </span>
+              </div>
+
+              <!-- 状态灯 -->
+              <div class="ib-sub-light ib-hotspot"
+                   data-hs-id="status-light"
+                   data-hs-label="状态灯 → 布局 › 刘海环与状态灯"
+                   data-island-tab="layout"
+                   data-island-group="isl-ring">
+                <span class="ib-status-orb" style="color:${hiColor};background:${hiColor};"></span>
+                <span class="ib-light-txt">状态灯</span>
+              </div>
+            </div>
+
+            <div class="ib-wing ib-hotspot${rightWingVal === "none" ? " dimmed" : ""}"
+                 data-hs-id="right-wing"
+                 data-hs-label="右侧边翼 → 侧边翼"
+                 data-island-tab="wings"
+                 data-island-group="isl-wings">
+              <span>${esc(WING_LABELS[rightWingVal] || "右侧翼")}</span>
+            </div>
+          </div>
+
+          <!-- 3. 展开的面板 -->
+          <div class="ib-panel-connector">↓ 悬停或点击展开 ↓</div>
+          <div class="ib-expanded-panel ib-hotspot"
+               data-hs-id="expanded-panel"
+               data-hs-label="展开的面板 → 布局 › 展开面板"
+               data-island-tab="layout"
+               data-island-group="isl-expanded-panel"
+               style="border-radius:${Math.min(20, Math.max(10, STATE["theme.islandRadius"] ?? 18))}px;opacity:${opacity};">
+            <div class="ib-ep-head">
+              <strong style="color:var(--text-primary);font-weight:600;">${esc(panelName)} · 展开面板</strong>
+              <div class="ib-ep-tabs">
+                <span class="ib-ep-tab active">AI Agent</span>
+                <span class="ib-ep-tab">待办</span>
+                <span class="ib-ep-tab">日历</span>
+                <span class="ib-ep-tab">剪贴板</span>
+              </div>
+            </div>
+            <div class="ib-ep-body">
+              <div class="ib-ep-card">
+                <span class="ib-ep-card-t">Claude Code · 等待审批</span>
+                <span class="ib-ep-card-s">运行 npm test · ⌘↵ 允许 / ⌘⌫ 拒绝</span>
+              </div>
+              <div class="ib-ep-card">
+                <span class="ib-ep-card-t">下一场日程 · 14:30</span>
+                <span class="ib-ep-card-s">设计方案定稿评审（飞书会议）</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ib-chip-bar">
+          ${ISLAND_HOTSPOTS.map(hs => `
+            <button class="ib-chip"
+                    data-hs-chip="${esc(hs.id)}"
+                    data-island-tab="${esc(hs.targetTab)}"
+                    data-island-group="${esc(hs.targetGroup)}">
+              <span class="ib-chip-dot"></span>
+              <span>${esc(hs.name)}</span>
+            </button>
+          `).join("")}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderIslandMiniStrip() {
+    const accent = STATE["theme.accent"] || "#0a84ff";
+    const radius = STATE["theme.cornerStyle"] === "capsule" ? 999 : (STATE["theme.islandRadius"] ?? 18);
+    return `
+      <div class="island-mini-strip">
+        <div class="island-mini-left">
+          <div class="island-mini-pill" style="border-radius:${radius}px;border-color:${accent};">
+            <span style="width:7px;height:7px;border-radius:50%;background:${accent};"></span>
+            <span>${esc(STATE["layout.panelName"] || "浮屿")}</span>
+            <span style="color:var(--text-secondary);">· ${STATE["pos.collapsedWidth"]}px</span>
+          </div>
+          <div class="island-mini-meta">
+            <span>不透明度 ${STATE["theme.opacity"]}%</span>
+            <span>贴边：${STATE["beh.idleTuck"] ? "开启" : "关闭"}</span>
+          </div>
+        </div>
+        <button class="crosslink-btn" data-jump-page="island" data-jump-tab="look">回到点岛示意 →</button>
+      </div>
+    `;
+  }
+
+  /* ── Render Notification Center Overview Matrix ───────────────── */
+  function renderNotificationsOverview() {
+    const durOpts = [
+      { v: "3s", l: "3 秒" },
+      { v: "5s", l: "5 秒" },
+      { v: "8s", l: "8 秒" },
+      { v: "sticky", l: "常驻直到处理" }
+    ];
+
+    const rowsHtml = NOTIFICATION_SOURCES.map(src => {
+      const isOpen = !!expandedMatrixRows[src.id];
+      const islandKey = `mx.${src.id}.island`;
+      const soundKey = `mx.${src.id}.sound`;
+      const pushKey = `mx.${src.id}.push`;
+      const durKey = `mx.${src.id}.duration`;
+
+      const rowKeys = [islandKey, durKey];
+      if (src.hasSound) rowKeys.push(soundKey);
+      if (src.hasPush) rowKeys.push(pushKey);
+      src.details.forEach(d => rowKeys.push(d.id));
+      const hasRowMod = rowKeys.some(k => isModified(k));
+
+      return `
+        <div class="matrix-row-wrap" data-matrix-wrap="${esc(src.id)}">
+          <div class="matrix-row${isOpen ? " expanded" : ""}" data-matrix-toggle="${esc(src.id)}">
+            <div class="matrix-source">
+              <span class="matrix-icon">${ICONS[src.icon] || ""}</span>
+              <div class="row-info">
+                <div class="matrix-source-title">
+                  <span>${esc(src.name)}</span>
+                  ${hasRowMod ? `<span class="mod-dot" title="该来源含已修改项"></span>` : ""}
+                </div>
+                <div class="matrix-source-sub">${esc(src.sub)}</div>
+              </div>
+            </div>
+
+            <div class="matrix-cell" data-row-id="${esc(islandKey)}" data-stop-expand="1">
+              ${renderControl({ id: islandKey, type: "toggle" }, true)}
+              ${renderModDot(islandKey)}
+            </div>
+
+            <div class="matrix-cell" ${src.hasSound ? `data-row-id="${esc(soundKey)}"` : ""} data-stop-expand="1">
+              ${src.hasSound ? renderControl({ id: soundKey, type: "toggle" }, true) + renderModDot(soundKey) : `<span class="matrix-na">—</span>`}
+            </div>
+
+            <div class="matrix-cell" ${src.hasPush ? `data-row-id="${esc(pushKey)}"` : ""} data-stop-expand="1">
+              ${src.hasPush ? renderControl({ id: pushKey, type: "toggle" }, true) + renderModDot(pushKey) : `<span class="matrix-na">—</span>`}
+            </div>
+
+            <div class="matrix-cell" data-row-id="${esc(durKey)}" data-stop-expand="1">
+              ${renderControl({ id: durKey, type: "select", options: durOpts }, true)}
+              ${renderModDot(durKey)}
+            </div>
+
+            <div class="matrix-chevron" title="${isOpen ? "收起细节" : "展开细节"}">
+              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 2.5L8 6l-4 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+
+          <div class="matrix-detail${isOpen ? " open" : ""}">
+            ${src.details.map(row => `
+              <div class="setting-row" data-row-id="${esc(row.id)}">
+                <div class="row-info">
+                  <div class="row-title">
+                    <span>${esc(row.title)}</span>
+                    ${renderModDot(row.id)}
+                  </div>
+                  ${row.desc ? `<div class="row-desc">${esc(row.desc)}</div>` : ""}
+                </div>
+                <div class="row-control">${renderControl(row)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <section class="settings-group">
+        <div class="group-header-row">
+          <span class="group-title">来源 × 方式总览</span>
+          <span class="group-hint">点击任意来源行展开细节设置；「—」表示该来源无此通道</span>
+        </div>
+        <div class="matrix-card">
+          <div class="matrix-header">
+            <div>通知来源</div>
+            <div>岛上</div>
+            <div>声音</div>
+            <div>手机</div>
+            <div>停留</div>
+            <div></div>
+          </div>
+          ${rowsHtml}
+        </div>
+      </section>
+    `;
+  }
+
+  /* ── Render Plugins Custom Tabs ───────────────────────────────── */
+  const MARKET_INSTALLED = new Set(["m.raycast-bridge"]);
+  const MARKET_ITEMS = [
+    { id: "m.raycast-bridge", name: "Raycast 快速指令桥接", desc: "在岛屿面板直接触发 Raycast 脚本命令与扩展", author: "Fuyu 社区 · v1.3.0" },
+    { id: "m.stocks", name: "行情微胶囊", desc: "在左侧翼低打扰展示自选股票 / 汇率涨跌", author: "Fuyu 社区 · v0.9.4" },
+    { id: "m.github-pr", name: "GitHub PR 评审队列", desc: "发现指派给你的 Review 请求时在岛上轻提醒", author: "Fuyu 社区 · v2.1.0" },
+    { id: "m.spotify-lyrics", name: "Spotify 罗马音歌词", desc: "为日韩歌曲自动附加罗马音与双语对照", author: "Fuyu 社区 · v1.0.8" }
+  ];
+
+  function renderPluginsTab(tabId) {
+    if (tabId === "installed") {
+      const installed = [
+        { id: "pl.gitPlugin", title: "Git 分支与 PR 状态", desc: "在收起条显示当前仓库分支与 CI 构建状态", ver: "v1.4.2" },
+        { id: "pl.pomodoro", title: "沉浸白噪音番茄钟", desc: "为专注倒计时叠加雨声与咖啡馆白噪音", ver: "v1.1.0" },
+        { id: "pl.weather", title: "极简降水预警", desc: "未来 2 小时有降雨时在左侧翼提示", ver: "v2.0.1" },
+        { id: "pl.linear", title: "Linear Issue 同步", desc: "将分配给我的 Linear 任务单向同步到浮屿待办", ver: "v0.8.5" }
+      ];
+      return `
+        <section class="settings-group">
+          <div class="group-header-row">
+            <span class="group-title">已安装插件（${installed.length}）</span>
+            <span class="group-hint">关闭开关可立即停用并释放内存</span>
+          </div>
+          <div class="settings-card">
+            ${installed.map(p => `
+              <div class="setting-row" data-row-id="${esc(p.id)}">
+                <div class="row-info">
+                  <div class="row-title">
+                    <span>${esc(p.title)}</span>
+                    <span class="plugin-badge${STATE[p.id] ? "" : " muted"}">${STATE[p.id] ? "运行中" : "已停用"} · ${esc(p.ver)}</span>
+                    ${renderModDot(p.id)}
+                  </div>
+                  <div class="row-desc">${esc(p.desc)}</div>
+                </div>
+                <div class="row-control">
+                  ${renderControl({ id: p.id, type: "toggle" })}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+    }
+
+    if (tabId === "settings") {
+      return renderGroup({
+        title: "插件运行与安全",
+        rows: [
+          { id: "pl.autoUpdate", title: "自动更新插件", desc: "有新版发布时在后台自动静默升级", type: "toggle" },
+          { id: "pl.sandbox", title: "权限沙箱隔离", desc: "未签名插件需手动授权方可读取剪贴板或本机接口", type: "toggle" },
+          { id: "pl.openDir", title: "打开插件目录", desc: "在访达中查看本地安装的插件源码与清单", type: "button", btnText: "打开目录" },
+          { id: "pl.reloadAll", title: "重新加载全部插件", desc: "开发调试时热重载所有扩展进程", type: "button", btnText: "立即重载" }
+        ]
+      });
+    }
+
+    if (tabId === "market") {
+      return `
+        <section class="settings-group" data-row-id="pl.market">
+          <div class="group-header-row">
+            <span class="group-title">精选插件市场</span>
+            <span class="group-hint">所有上架插件均通过沙箱权限审查</span>
+          </div>
+          <div class="settings-card">
+            ${MARKET_ITEMS.map(m => {
+              const has = MARKET_INSTALLED.has(m.id);
+              return `
+                <div class="setting-row">
+                  <div class="row-info">
+                    <div class="row-title">
+                      <span>${esc(m.name)}</span>
+                      <span class="row-path-crumb">${esc(m.author)}</span>
+                    </div>
+                    <div class="row-desc">${esc(m.desc)}</div>
+                  </div>
+                  <div class="row-control">
+                    <button class="ctrl-btn sm${has ? "" : " primary"}" data-market-toggle="${esc(m.id)}">${has ? "已安装" : "安装"}</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </section>
+      `;
+    }
+
+    // actions tab
+    const actions = [
+      { id: "act.clipMd", title: "剪贴板链接转 Markdown", desc: "触发条件：划词动作条 / 快捷键 ⌥M · 输出 [标题](URL)" },
+      { id: "act.img2Agent", title: "截图直发当前 Claude 会话", desc: "触发条件：截图选区「问 AI」· 附带窗口上下文路径" },
+      { id: "act.focusMode", title: "一键进入深度专注", desc: "触发条件：动作面板 · 开启静音时段 + 隐藏消息角标 + 启动 45m 计时" }
+    ];
+    return `
+      <section class="settings-group" data-row-id="pl.actions">
+        <div class="group-header-row">
+          <span class="group-title">自定义动作（${actions.length}）</span>
+          <button class="ctrl-btn sm primary" data-action="pl.newAction" data-label="新建动作">+ 新建动作</button>
+        </div>
+        <div class="settings-card">
+          ${actions.map(a => `
+            <div class="setting-row">
+              <div class="row-info">
+                <div class="row-title"><span>${esc(a.title)}</span></div>
+                <div class="row-desc">${esc(a.desc)}</div>
+              </div>
+              <div class="row-control">
+                <button class="ctrl-btn sm" data-action="${esc(a.id)}" data-label="试运行">试运行</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    `;
+  }
+
+  /* ── Main Render Pipeline ─────────────────────────────────────── */
+  function renderMain() {
+    const titleEl = document.getElementById("pageTitle");
+    const subEl = document.getElementById("pageSubtitle");
+    const tabsEl = document.getElementById("pageTabs");
+    const contentEl = document.getElementById("contentInner");
+
+    if (showingModifiedOnly) {
+      titleEl.textContent = "只看我改过的";
+      subEl.textContent = "仅列出与默认值不同的设置，支持单项或全部行内恢复";
+      tabsEl.innerHTML = "";
+      contentEl.innerHTML = renderModifiedView();
+      return;
+    }
+
+    const page = PAGES[currentPage];
+    titleEl.textContent = page.title;
+    subEl.textContent = page.subtitle || "";
+
+    // Tabs
+    if (page.tabs && page.tabs.length) {
+      const activeTabId = currentTabs[currentPage] || page.tabs[0].id;
+      currentTabs[currentPage] = activeTabId;
+      tabsEl.innerHTML = page.tabs.map(t => {
+        const active = t.id === activeTabId ? " active" : "";
+        const dot = tabHasModified(currentPage, t.id) ? `<span class="tab-mod-dot"></span>` : "";
+        return `<button class="page-tab${active}" data-tab="${esc(t.id)}"><span>${esc(t.label)}</span>${dot}</button>`;
+      }).join("");
+    } else {
+      tabsEl.innerHTML = "";
+    }
+
+    // Content
+    let html = "";
+    if (page.type === "home") {
+      html = renderHome();
+    } else {
+      if (page.crosslink) {
+        const cl = page.crosslink;
+        html += `
+          <div class="crosslink-bar">
+            <span class="crosslink-text">${cl.text}</span>
+            <button class="crosslink-btn" data-jump-page="${esc(cl.targetPage)}" data-jump-tab="${esc(cl.targetTab || "")}" data-jump-matrix="${esc(cl.targetMatrix || "")}">${esc(cl.btn)}</button>
+          </div>
+        `;
+      }
+
+      if (page.hasIslandPreview) {
+        const tabId = currentTabs.island || "look";
+        html += tabId === "look" ? renderIslandSchematic() : renderIslandMiniStrip();
+      }
+
+      if (page.type === "notifications") {
+        const tabId = currentTabs.notifications || "overview";
+        if (tabId === "overview") {
+          html += renderNotificationsOverview();
+        } else {
+          const tab = page.tabs.find(t => t.id === tabId);
+          (tab?.groups || []).forEach(g => { html += renderGroup(g); });
+        }
+      } else if (page.type === "plugins") {
+        html += renderPluginsTab(currentTabs.plugins || "installed");
+      } else if (page.tabs) {
+        const tab = page.tabs.find(t => t.id === currentTabs[currentPage]) || page.tabs[0];
+        (tab.groups || []).forEach(g => { html += renderGroup(g); });
+      } else if (page.groups) {
+        page.groups.forEach(g => { html += renderGroup(g); });
+      }
+    }
+
+    contentEl.innerHTML = html;
+  }
+
+  function renderAll() {
+    updateModifiedChrome();
+    renderMain();
+  }
+
+  /* ── Locate & Highlight Helpers (1.5s) ────────────────────────── */
+  function flashElement(el, cls) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    if (!el.classList.contains("setting-row") && !el.classList.contains("settings-group") && !el.classList.contains("matrix-row-wrap")) {
+      el.style.background = "rgba(10, 132, 255, 0.18)";
+      el.style.boxShadow = "inset 3px 0 0 var(--accent)";
+      setTimeout(() => {
+        el.style.background = "";
+        el.style.boxShadow = "";
+      }, 1500);
+    }
+    setTimeout(() => el.classList.remove(cls), 1500);
+  }
+
+  function locateSetting(key) {
+    const meta = SETTING_META[key];
+    if (!meta) return;
+    showingModifiedOnly = false;
+    confirmResetAll = false;
+    if (meta.pageId === "home") {
+      homeSearchQuery = "";
+    }
+    currentPage = meta.pageId;
+    if (meta.tabId && PAGES[meta.pageId]?.tabs) {
+      currentTabs[meta.pageId] = meta.tabId;
+    }
+    if (meta.matrixId) {
+      expandedMatrixRows[meta.matrixId] = true;
+    }
+    renderAll();
+
+    requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-row-id="${CSS.escape(key)}"]`);
+      if (target) {
+        const rowEl = target.closest(".setting-row") || target.closest(".matrix-row-wrap") || target;
+        flashElement(rowEl, "highlight-flash");
+      } else if (meta.matrixId) {
+        const wrap = document.querySelector(`[data-matrix-wrap="${CSS.escape(meta.matrixId)}"]`);
+        flashElement(wrap, "highlight-flash");
+      }
+    });
+  }
+
+  function jumpToIslandGroup(tabId, groupId) {
+    showingModifiedOnly = false;
+    confirmResetAll = false;
+    currentPage = "island";
+    currentTabs.island = tabId;
+    renderAll();
+
+    requestAnimationFrame(() => {
+      const grp = document.querySelector(`[data-group-id="${CSS.escape(groupId)}"]`);
+      if (grp) {
+        flashElement(grp, "group-highlight-flash");
+        const hs = ISLAND_HOTSPOTS.find(h => h.targetTab === tabId && h.targetGroup === groupId);
+        if (hs) flashSaved(`已定位：${hs.dest}`);
+      }
+    });
+  }
+
+  function jumpToPage(pageId, tabId, matrixId) {
+    if (!PAGES[pageId]) return;
+    showingModifiedOnly = false;
+    confirmResetAll = false;
+    currentPage = pageId;
+    if (tabId && PAGES[pageId].tabs) {
+      currentTabs[pageId] = tabId;
+    }
+    if (matrixId) {
+      expandedMatrixRows[matrixId] = true;
+    }
+    renderAll();
+    document.getElementById("contentScroll").scrollTop = 0;
+
+    if (matrixId) {
+      requestAnimationFrame(() => {
+        const wrap = document.querySelector(`[data-matrix-wrap="${CSS.escape(matrixId)}"]`);
+        flashElement(wrap, "highlight-flash");
+      });
+    }
+  }
+
+  /* ── State Mutation Helper ────────────────────────────────────── */
+  function commitChange(key, value, msg) {
+    STATE[key] = value;
+    recordModification(key);
+    flashSaved(msg || "已即时生效");
+
+    // Preserve home search input focus & IME if currently searching on Home
+    if (!showingModifiedOnly && currentPage === "home" && homeSearchQuery.trim()) {
+      updateModifiedChrome();
+      const wrap = document.getElementById("homeSearchResultsWrap");
+      if (wrap) wrap.innerHTML = renderHomeSearchResults(homeSearchQuery.trim());
+      return;
+    }
+    renderAll();
+  }
+
+  /* ── Smooth Home Search Update (never unmounts #homeSearchInput) ─ */
+  function syncHomeSearchResults() {
+    const clearBtn = document.getElementById("homeSearchClear");
+    const q = homeSearchQuery.trim();
+    if (clearBtn) clearBtn.classList.toggle("visible", !!q);
+
+    const contentEl = document.getElementById("contentInner");
+    const existingRes = document.getElementById("homeSearchResultsWrap");
+    const existingBody = document.getElementById("homeBodyWrap");
+
+    if (q) {
+      if (existingBody) existingBody.remove();
+      if (existingRes) {
+        existingRes.innerHTML = renderHomeSearchResults(q);
+      } else {
+        const div = document.createElement("div");
+        div.id = "homeSearchResultsWrap";
+        div.innerHTML = renderHomeSearchResults(q);
+        contentEl.appendChild(div);
+      }
+    } else {
+      if (existingRes) existingRes.remove();
+      if (!existingBody) {
+        const temp = document.createElement("div");
+        temp.innerHTML = renderHomeBodyOnly();
+        if (temp.firstElementChild) contentEl.appendChild(temp.firstElementChild);
+      }
+    }
+  }
+
+  /* ── Global Event Delegation ──────────────────────────────────── */
+  document.getElementById("sidebarNav").addEventListener("click", e => {
+    const btn = e.target.closest("[data-nav]");
+    if (!btn) return;
+    const pid = btn.getAttribute("data-nav");
+    showingModifiedOnly = false;
+    confirmResetAll = false;
+    currentPage = pid;
+    renderAll();
+    document.getElementById("contentScroll").scrollTop = 0;
+  });
+
+  document.getElementById("pageTabs").addEventListener("click", e => {
+    const btn = e.target.closest("[data-tab]");
+    if (!btn) return;
+    currentTabs[currentPage] = btn.getAttribute("data-tab");
+    renderAll();
+    document.getElementById("contentScroll").scrollTop = 0;
+  });
+
+  document.getElementById("modFilterBtn").addEventListener("click", () => {
+    showingModifiedOnly = !showingModifiedOnly;
+    confirmResetAll = false;
+    renderAll();
+    document.getElementById("contentScroll").scrollTop = 0;
+  });
+
+  const contentInner = document.getElementById("contentInner");
+
+  contentInner.addEventListener("click", e => {
+    // 1. Toggle switch
+    const toggleBtn = e.target.closest("[data-toggle]");
+    if (toggleBtn) {
+      const k = toggleBtn.getAttribute("data-toggle");
+      commitChange(k, !STATE[k]);
+      return;
+    }
+
+    // 2. Segmented control
+    const segBtn = e.target.closest("[data-seg]");
+    if (segBtn) {
+      const k = segBtn.getAttribute("data-seg");
+      const v = segBtn.getAttribute("data-val");
+      commitChange(k, v);
+      return;
+    }
+
+    // 3. Color swatch
+    const colorBtn = e.target.closest("[data-color]");
+    if (colorBtn) {
+      const k = colorBtn.getAttribute("data-color");
+      const v = colorBtn.getAttribute("data-val");
+      commitChange(k, v);
+      return;
+    }
+
+    // 4. Pill multi-select
+    const pillBtn = e.target.closest("[data-pill]");
+    if (pillBtn) {
+      const k = pillBtn.getAttribute("data-pill");
+      const v = pillBtn.getAttribute("data-val");
+      const cur = Array.isArray(STATE[k]) ? STATE[k].slice() : [];
+      const idx = cur.indexOf(v);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(v);
+      commitChange(k, cur);
+      return;
+    }
+
+    // 5. Locate setting button (1.5s highlight)
+    const locBtn = e.target.closest("[data-locate-key]");
+    if (locBtn) {
+      locateSetting(locBtn.getAttribute("data-locate-key"));
+      return;
+    }
+
+    // 6. Island clickable hotspot or legend chip (Scheme B)
+    const hsEl = e.target.closest("[data-island-tab][data-island-group]");
+    if (hsEl) {
+      jumpToIslandGroup(hsEl.getAttribute("data-island-tab"), hsEl.getAttribute("data-island-group"));
+      return;
+    }
+
+    // 7. Page jump cards / crosslinks
+    const jumpEl = e.target.closest("[data-jump-page]");
+    if (jumpEl) {
+      jumpToPage(
+        jumpEl.getAttribute("data-jump-page"),
+        jumpEl.getAttribute("data-jump-tab"),
+        jumpEl.getAttribute("data-jump-matrix")
+      );
+      return;
+    }
+
+    // 8. Home search try chip / clear
+    const tryChip = e.target.closest("[data-try-query]");
+    if (tryChip) {
+      homeSearchQuery = tryChip.getAttribute("data-try-query");
+      const inp = document.getElementById("homeSearchInput");
+      if (inp) { inp.value = homeSearchQuery; inp.focus(); }
+      syncHomeSearchResults();
+      return;
+    }
+    if (e.target.closest("[data-clear-home-search]")) {
+      homeSearchQuery = "";
+      const inp = document.getElementById("homeSearchInput");
+      if (inp) { inp.value = ""; inp.focus(); }
+      syncHomeSearchResults();
+      return;
+    }
+
+    // 9. Modified-Only view actions (Scheme D)
+    const resetOne = e.target.closest("[data-reset-one]");
+    if (resetOne) {
+      const k = resetOne.getAttribute("data-reset-one");
+      if (k in DEFAULTS) {
+        STATE[k] = cloneVal(DEFAULTS[k]);
+        confirmResetAll = false;
+        flashSaved(`已恢复默认：${SETTING_META[k]?.title || k}`);
+        renderAll();
+      }
+      return;
+    }
+    if (e.target.closest("[data-reset-all-ask]")) {
+      confirmResetAll = true;
+      renderMain();
+      return;
+    }
+    if (e.target.closest("[data-reset-all-cancel]")) {
+      confirmResetAll = false;
+      renderMain();
+      return;
+    }
+    if (e.target.closest("[data-reset-all-confirm]")) {
+      Object.keys(DEFAULTS).forEach(k => { STATE[k] = cloneVal(DEFAULTS[k]); });
+      confirmResetAll = false;
+      flashSaved("已将全部设置恢复为出厂默认");
+      renderAll();
+      return;
+    }
+    if (e.target.closest("[data-exit-mod]")) {
+      showingModifiedOnly = false;
+      confirmResetAll = false;
+      renderAll();
+      return;
+    }
+
+    // 10. Market install toggle
+    const mkBtn = e.target.closest("[data-market-toggle]");
+    if (mkBtn) {
+      const id = mkBtn.getAttribute("data-market-toggle");
+      if (MARKET_INSTALLED.has(id)) {
+        MARKET_INSTALLED.delete(id);
+        flashSaved("已卸载插件");
+      } else {
+        MARKET_INSTALLED.add(id);
+        flashSaved("插件已安装并启用");
+      }
+      renderMain();
+      return;
+    }
+
+    // 11. Action buttons
+    const actBtn = e.target.closest("[data-action]");
+    if (actBtn) {
+      const actId = actBtn.getAttribute("data-action");
+      const label = actBtn.getAttribute("data-label") || "操作";
+      if (actId === "pos.resetBtn") {
+        STATE["pos.dockTo"] = DEFAULTS["pos.dockTo"];
+        STATE["pos.topOffset"] = DEFAULTS["pos.topOffset"];
+        flashSaved("岛屿位置已回到顶部居中");
+        renderAll();
+      } else if (actId === "gen.regenToken") {
+        const rand = Math.random().toString(16).slice(2, 6);
+        commitChange("gen.apiToken", `fy_live_${rand}••••e7f2`, "已生成新的访问令牌");
+      } else if (actId === "ab.reset") {
+        showingModifiedOnly = true;
+        confirmResetAll = true;
+        renderAll();
+      } else {
+        flashSaved(`已执行：${label}`);
+      }
+      return;
+    }
+
+    // 12. Notification matrix row expand/collapse
+    if (e.target.closest("[data-stop-expand]")) return;
+    const mxRow = e.target.closest("[data-matrix-toggle]");
+    if (mxRow) {
+      const sid = mxRow.getAttribute("data-matrix-toggle");
+      expandedMatrixRows[sid] = !expandedMatrixRows[sid];
+      renderMain();
+    }
+  });
+
+  contentInner.addEventListener("change", e => {
+    const sel = e.target.closest("[data-select]");
+    if (sel) {
+      commitChange(sel.getAttribute("data-select"), sel.value);
+      return;
+    }
+    const inp = e.target.closest("[data-input]");
+    if (inp) {
+      commitChange(inp.getAttribute("data-input"), inp.value);
+      return;
+    }
+    const slider = e.target.closest("[data-slider]");
+    if (slider) {
+      commitChange(slider.getAttribute("data-slider"), Number(slider.value));
+    }
+  });
+
+  contentInner.addEventListener("input", e => {
+    // Home search live input
+    if (e.target && e.target.id === "homeSearchInput") {
+      homeSearchQuery = e.target.value;
+      syncHomeSearchResults();
+      return;
+    }
+    // Slider live feedback
+    const slider = e.target.closest("[data-slider]");
+    if (slider) {
+      const k = slider.getAttribute("data-slider");
+      const unit = slider.getAttribute("data-unit") || "";
+      const v = Number(slider.value);
+      STATE[k] = v;
+      const valEl = contentInner.querySelector(`[data-slider-val="${CSS.escape(k)}"]`);
+      if (valEl) valEl.textContent = v + (unit ? " " + unit : "");
+
+      // Live reflect on island schematic if visible
+      const livePill = document.getElementById("ibLivePill");
+      if (livePill) {
+        if (k === "theme.opacity") livePill.style.opacity = String(v / 100);
+        if (k === "theme.islandRadius" && STATE["theme.cornerStyle"] !== "capsule") {
+          livePill.style.borderRadius = v + "px";
+        }
+      }
+    }
+  });
+
+  // Island schematic hover sync (hotspot <-> chip <-> top readout)
+  function setIslandHover(hsId) {
+    contentInner.querySelectorAll(".ib-hotspot.is-hovered, .ib-chip.is-hovered").forEach(el => el.classList.remove("is-hovered"));
+    const readout = document.getElementById("ibHoverReadout");
+    if (!readout) return;
+    if (!hsId) {
+      readout.classList.remove("active");
+      readout.innerHTML = `<span>将鼠标移至下方任意区域</span>`;
+      return;
+    }
+    const hs = ISLAND_HOTSPOTS.find(h => h.id === hsId);
+    if (!hs) return;
+    contentInner.querySelectorAll(`[data-hs-id="${CSS.escape(hsId)}"], [data-hs-chip="${CSS.escape(hsId)}"]`).forEach(el => el.classList.add("is-hovered"));
+    readout.classList.add("active");
+    readout.innerHTML = `<span class="ib-hover-pill">${esc(hs.name)}</span><span>点击跳到：${esc(hs.dest)}</span>`;
+  }
+
+  contentInner.addEventListener("mouseover", e => {
+    const el = e.target.closest("[data-hs-id], [data-hs-chip]");
+    if (!el) return;
+    setIslandHover(el.getAttribute("data-hs-id") || el.getAttribute("data-hs-chip"));
+  });
+
+  contentInner.addEventListener("mouseout", e => {
+    const el = e.target.closest("[data-hs-id], [data-hs-chip]");
+    if (!el) return;
+    const to = e.relatedTarget ? e.relatedTarget.closest("[data-hs-id], [data-hs-chip]") : null;
+    if (!to) setIslandHover(null);
+  });
+
+  // Global Keyboard Shortcuts: ⌘K / Ctrl+K -> focus Home big search box
+  window.addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      showingModifiedOnly = false;
+      confirmResetAll = false;
+      if (currentPage !== "home") {
+        currentPage = "home";
+        renderAll();
+      } else {
+        renderAll();
+      }
+      document.getElementById("contentScroll").scrollTop = 0;
+      const inp = document.getElementById("homeSearchInput");
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      if (showingModifiedOnly) {
+        showingModifiedOnly = false;
+        confirmResetAll = false;
+        renderAll();
+      } else if (currentPage === "home" && homeSearchQuery.trim()) {
+        homeSearchQuery = "";
+        const inp = document.getElementById("homeSearchInput");
+        if (inp) inp.value = "";
+        syncHomeSearchResults();
+      }
+    }
+  });
+
+  /* ── Initialize ───────────────────────────────────────────────── */
+  buildIndex();
+  renderAll();
+})();
+</script>
+</body>
+</html>
