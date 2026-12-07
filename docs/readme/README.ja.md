@@ -213,7 +213,7 @@ Fuyu はみんなで作っています。あなたもぜひ参加してくださ
 - **コード、ドキュメント、翻訳を直す**：そのまま PR を送ってください。送り方と事前に実行するチェックは [CONTRIBUTING.md](../../CONTRIBUTING.md)、コードの構成は [AGENTS.md](../../AGENTS.md) をご覧ください（中国語）。
 - **プラグインを書く**：島本体に手を入れる必要はありません。できたら[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)に公開してください。
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Fuyu のコントリビューター"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu のコントリビューター"></a>
 
 ## スターの推移
 

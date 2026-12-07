@@ -212,7 +212,7 @@ pnpm tauri build    # 打包安裝程式
 - **修改程式碼、文件或翻譯**：直接提 PR。怎麼提、提之前要跑哪些檢查，請見 [CONTRIBUTING.md](../../CONTRIBUTING.md)；程式碼怎麼組織，請見 [AGENTS.md](../../AGENTS.md)。
 - **寫外掛**：不用改動島嶼本體，做好後上架到[外掛市集](https://github.com/TixXin/fuyu-plugins)。
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="浮嶼的貢獻者"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="浮嶼的貢獻者"></a>
 
 ## Star 趨勢
 
