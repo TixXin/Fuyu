@@ -15,7 +15,7 @@
     },
     {
       "page": "general",
-      "since": "next",
+      "since": "0.3.16-beta.11",
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "启用 GitHub 加速"
@@ -27,7 +27,7 @@
     },
     {
       "page": "general",
-      "since": "next",
+      "since": "0.3.16-beta.11",
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "选站方式"
