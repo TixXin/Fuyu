@@ -22,18 +22,10 @@ await import("../../src/windows/settings/slots/categories");
 
 const text = TRANSLATIONS[locale].settings.pluginHost.marketPage;
 const zh = locale === "zh-CN";
-const connect: PluginHostConnector = (handlers) => {
-  handlers.onState("open");
-  handlers.onSnapshot({ plugins: NORMAL, host: HOST });
-  return { close: () => undefined };
-};
-
+const connect: PluginHostConnector = (handlers) => { handlers.onState("open"); handlers.onSnapshot({ plugins: NORMAL, host: HOST }); return { close: () => undefined }; };
 const opened: string[] = [];
 const messages: string[] = [];
-const check = (condition: unknown, message: string) => {
-  if (!condition) throw new Error(message);
-  messages.push(`PASS ${message}`);
-};
+const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); messages.push(`PASS ${message}`); };
 const settle = (ms = 80) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 const gallery = document.getElementById("gallery")!;
 const results = document.getElementById("results")!;
@@ -53,14 +45,10 @@ const waitFor = async <T,>(find: () => T | null | undefined, what: string): Prom
 };
 
 async function mount(key: string, title: string, node: ReactNode, narrow = false) {
-  const host = document.createElement("section");
-  host.className = `gallery__stage settings-stage${narrow ? " gallery__stage--narrow" : ""}`;
+  const host = Object.assign(document.createElement("section"), { className: `gallery__stage settings-stage${narrow ? " gallery__stage--narrow" : ""}` });
   host.dataset.stage = key;
-  const heading = document.createElement("h2");
-  heading.className = "gallery__title";
-  heading.textContent = title;
   const body = document.createElement("div");
-  host.append(heading, body);
+  host.append(Object.assign(document.createElement("h2"), { className: "gallery__title", textContent: title }), body);
   gallery.append(host);
   const root = createRoot(body);
   await act(async () => { root.render(<StrictMode><I18nProvider>{node}</I18nProvider></StrictMode>); });

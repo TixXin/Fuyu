@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
-import { constants } from "node:os";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-contrast.mjs";
@@ -368,10 +367,7 @@ async function main() {
   if (matched.length === 0) throw new Error(`No regression page matches ${words.join(", ")}.`);
   const timings = readTimings(root);
   const pages = shardOf(matched, shard, timings);
-  if (pages.length === 0) {
-    console.log(`Shard ${shard.index}/${shard.count} has no pages.`);
-    return 0;
-  }
+  if (pages.length === 0) { console.log(`Shard ${shard.index}/${shard.count} has no pages.`); return 0; }
   const jobs = Math.min(options.jobs, pages.length);
   if (shard || jobs > 1) console.log(`${shard ? `Shard ${shard.index}/${shard.count}: ` : ""}${pages.length} pages, ${jobs} browser${jobs > 1 ? "s" : ""}.`);
   let failed = 0;
@@ -395,8 +391,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then((code) => process.exit(code), (error) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  });
+  main().then((code) => process.exit(code), (error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
 }

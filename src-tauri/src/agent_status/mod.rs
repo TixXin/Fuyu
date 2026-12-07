@@ -786,18 +786,12 @@ macro_rules! tauri_commands {
             crate::agent_status::git_state::open_agent_session_pr,
             crate::agent_status::reply_marker::get_reply_marker_state,
             crate::agent_status::reply_marker::set_reply_marker,
-            crate::agent_status::sound_packs::list_sound_packs,
-            crate::agent_status::sound_packs::import_sound_pack,
-            crate::agent_status::sound_packs::remove_sound_pack,
-            crate::agent_status::sound_packs::read_sound_pack_file,
+            crate::agent_status::sound_packs::list_sound_packs, crate::agent_status::sound_packs::import_sound_pack,
+            crate::agent_status::sound_packs::remove_sound_pack, crate::agent_status::sound_packs::read_sound_pack_file,
             crate::agent_status::sound_packs::open_sound_pack_folder,
             crate::agent_status::approval_hotkeys::set_agent_approval_hotkeys,
-            crate::agent_status::mcp_config::get_mcp_setup,
-            crate::agent_status::mcp_config::install_mcp_client,
-            crate::agent_status::mcp_config::uninstall_mcp_client,
-            crate::agent_status::config_dirs::get_agent_config_dirs,
-            crate::agent_status::config_dirs::set_agent_config_dir,
-            crate::agent_status::config_dirs::reset_agent_config_dirs,
+            crate::agent_status::mcp_config::get_mcp_setup, crate::agent_status::mcp_config::install_mcp_client, crate::agent_status::mcp_config::uninstall_mcp_client,
+            crate::agent_status::config_dirs::get_agent_config_dirs, crate::agent_status::config_dirs::set_agent_config_dir, crate::agent_status::config_dirs::reset_agent_config_dirs,
         ] $($rest)*)
     };
 }
