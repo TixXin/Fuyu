@@ -345,7 +345,7 @@ fn pack_paths_to_zip_archives_files_folders_and_deduplicates_top_names() {
     let mut names = Vec::new();
     for index in 0..archive.len() {
         let entry = archive.by_index(index).expect("zip entry");
-        names.push(entry.name().to_string());
+        names.push(entry.name().expect("zip entry name").into_owned());
     }
     names.sort();
     assert_eq!(
