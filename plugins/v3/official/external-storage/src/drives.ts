@@ -59,6 +59,8 @@ export function defaultCommandRunner(
     let settled = false;
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     child.unref();
+    (child.stdout as unknown as { unref?: () => void } | null)?.unref?.();
+    (child.stderr as unknown as { unref?: () => void } | null)?.unref?.();
     activeChildren?.add(child);
     const finish = (result: CommandOutput) => {
       if (settled) return;
@@ -73,7 +75,7 @@ export function defaultCommandRunner(
         child.stderr?.destroy();
         child.kill();
       } catch {
-        return;
+        undefined;
       }
       finish({ code: null, stdout, stderr: stderr || "timeout" });
     }, timeoutMs);

@@ -150,8 +150,10 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
 
   const prevAppDirs = process.env.FUYU_LAUNCHER_APP_DIRS;
   const prevDryRun = process.env.FUYU_LAUNCHER_DRY_RUN;
+  const prevExtDryRun = process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
   process.env.FUYU_LAUNCHER_APP_DIRS = fakeAppsDir;
   process.env.FUYU_LAUNCHER_DRY_RUN = "1";
+  process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = "1";
 
   const hostDir = join(scratch, "host-data");
   mkdirSync(hostDir, { recursive: true });
@@ -167,7 +169,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
   let host = null;
   const providers = [];
   try {
-    host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
+    host = await startHost({ dir: hostDir, appVersion: "0.4.0", fetchImpl: async () => new Response("{}", { status: 503 }) });
     providers.push(
       host.ctx.services.provide(timersV1, {
         list: async () => ({ timers: [], at: Date.now() }),
@@ -317,6 +319,8 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     else process.env.FUYU_LAUNCHER_APP_DIRS = prevAppDirs;
     if (prevDryRun === undefined) delete process.env.FUYU_LAUNCHER_DRY_RUN;
     else process.env.FUYU_LAUNCHER_DRY_RUN = prevDryRun;
+    if (prevExtDryRun === undefined) delete process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
+    else process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = prevExtDryRun;
   }
 });
 

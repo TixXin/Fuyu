@@ -52,6 +52,7 @@ export function startDriveWatcher(
       windowsHide: true,
     });
     child.unref();
+    (child.stdout as unknown as { unref?: () => void } | null)?.unref?.();
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk) => {
       if (chunk.includes("changed")) trigger();
@@ -61,6 +62,7 @@ export function startDriveWatcher(
       disposed = true;
       if (pendingCancel) pendingCancel();
       try {
+        child.stdout?.removeAllListeners();
         child.stdout?.destroy();
         child.kill();
       } catch {

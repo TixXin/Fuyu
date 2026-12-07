@@ -104,7 +104,8 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       spawnDetached(spec.command, spec.args);
     });
 
-  let config = readConfig(join(ctx.dataDir, CONFIG_FILE));
+  const dataDir = ctx.dataDir;
+  let config = readConfig(join(dataDir, CONFIG_FILE));
   let drives: ExternalDrive[] = [];
   let activeDriveId = "";
   let currentPath = "";
@@ -304,7 +305,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     getConfig: () => config,
     setConfig: (next) => {
       config = next;
-      saveConfig(ctx.dataDir, config);
+      saveConfig(dataDir, config);
     },
     getDrives: () => drives,
     getActiveDrive: activeDrive,

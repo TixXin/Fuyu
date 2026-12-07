@@ -43,15 +43,22 @@ export function apply(ctx: Context) {
   const messages = ctx.services.get(messagesV1);
   const fetcher = resolveFetcher(ctx);
 
-  let config = initialConfig(readJson<unknown>(join(ctx.dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
-  const store = loadCacheStore(readJson<unknown>(join(ctx.dataDir, CACHE_FILE)));
+  const dataDir = ctx.dataDir;
+  let config = initialConfig(readJson<unknown>(join(dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
+  const store = loadCacheStore(readJson<unknown>(join(dataDir, CACHE_FILE)));
   let loading = false;
   let problem: WeatherProblem | null = null;
   let stopTimer: (() => Promise<void>) | null = null;
   let disposed = false;
-  (ctx as unknown as { on?: (event: string, fn: () => void) => void }).on?.("dispose", () => {
+  const markDisposed = () => {
     disposed = true;
-  });
+  };
+  const lifecycle = ctx as unknown as { effect?: (fn: () => () => void) => void; on?: (event: string, fn: () => void) => void };
+  if (typeof lifecycle.effect === "function") {
+    lifecycle.effect(() => markDisposed);
+  } else {
+    lifecycle.on?.("dispose", markDisposed);
+  }
 
   const primaryCity = (): SavedCity | null => config.cities[0] ?? null;
   const activeCity = (): SavedCity | null =>
@@ -96,8 +103,12 @@ export function apply(ctx: Context) {
       return;
     }
   };
-  const saveConfigFile = () => writeJson(ctx.dataDir, CONFIG_FILE, config);
-  const saveCacheFile = () => writeJson(ctx.dataDir, CACHE_FILE, store);
+  const saveConfigFile = () => {
+    if (!disposed) writeJson(dataDir, CONFIG_FILE, config);
+  };
+  const saveCacheFile = () => {
+    if (!disposed) writeJson(dataDir, CACHE_FILE, store);
+  };
 
   const intervalMinutes = () =>
     config.rainAlert || config.extremeAlert ? Math.min(30, config.refreshMinutes) : config.refreshMinutes;
