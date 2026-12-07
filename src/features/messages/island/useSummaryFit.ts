@@ -20,8 +20,10 @@ function readMeasure(row: HTMLElement): FitMeasure {
   };
 }
 
+type FitFlags = { key: string; wrap: boolean; scroll: boolean };
+
 export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string | null, active: boolean) {
-  const [wrapped, setWrapped] = useState<string | null>(null);
+  const [flags, setFlags] = useState<FitFlags | null>(null);
 
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -32,9 +34,9 @@ export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string
       if (row.getClientRects().length === 0) return;
       const next = stepFit(state, readMeasure(row));
       if (next === state) return;
-      const wraps = next.wrap && !state.wrap;
+      const changed = next.wrap !== state.wrap || next.scroll !== state.scroll;
       state = next;
-      if (wraps) setWrapped(key);
+      if (changed) setFlags({ key, wrap: state.wrap, scroll: state.scroll });
       summaryGrow.set(fitGrow(state));
       window.clearTimeout(timer);
       timer = window.setTimeout(measure, RECHECK_MS);
@@ -50,7 +52,8 @@ export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string
     };
   }, [rowRef, key, active]);
 
-  return wrapped !== null && wrapped === key && active;
+  const matched = active && key !== null && flags?.key === key;
+  return { wrap: matched && flags.wrap, scroll: matched && flags.scroll };
 }
 
 export function useSummaryGrow() {

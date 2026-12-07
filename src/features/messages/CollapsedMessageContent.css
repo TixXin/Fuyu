@@ -113,9 +113,14 @@
   display: block;
   align-self: stretch;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: hidden;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.island-message-preview--scroll > .island-message-preview__text,
+.island-message-preview--scroll > .island-message-preview__body {
+  overflow-y: auto;
   pointer-events: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
