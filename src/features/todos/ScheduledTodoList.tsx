@@ -7,6 +7,7 @@ import { TodoTagMenu } from "./island/TodoTagMenu";
 import { noteImagePaths, stripNoteImages } from "./noteImages.ts";
 import type { TodoTags } from "./tags";
 import type { ScheduledTodo } from "./types";
+import { useTodoPrefs } from "./useTodoPrefs";
 import "./ScheduledTodoList.css";
 
 export function ScheduledTodoList({
@@ -21,6 +22,9 @@ export function ScheduledTodoList({
   onTag: (id: string, tags: TodoTags) => void;
 }) {
   const t = useTranslation();
+  const [prefs] = useTodoPrefs();
+  const approachingDays =
+    prefs.deadlineReminderEnabled && prefs.approachingAlertLevel !== "off" ? prefs.deadlineApproachingDays : 0;
 
   if (todos.length === 0) {
     return <div className="todo-empty">{t.notebook.noScheduled}</div>;
@@ -41,7 +45,7 @@ export function ScheduledTodoList({
           <div key={date} className="scheduled-list__group" role="group" aria-label={label}>
             <div className="scheduled-list__date">{label}</div>
             {items.map((todo) => {
-              const deadlineBadge = formatDeadlineBadge(todo.deadline, today, t.localeTag, t.todoIsland.tags);
+              const deadlineBadge = formatDeadlineBadge(todo.deadline, today, t.localeTag, t.todoIsland.tags, approachingDays);
               const cleanNote = stripNoteImages(todo.note);
               const hasImages = noteImagePaths(todo.note).length > 0;
               const isConfirming = confirmDeleteId === todo.id;

@@ -16,20 +16,37 @@ use super::update_notifications::escape_xml;
 #[cfg(windows)]
 use crate::win32::com::WinRtApartment;
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", test))]
 const OPENED_EVENT: &str = "agent-notification-opened";
+#[cfg(any(windows, target_os = "macos", test))]
+const TODO_OPENED_EVENT: &str = "todo-notification-opened";
 const MAX_TAG: usize = 64;
 #[cfg(windows)]
 const KEPT: usize = 8;
 #[cfg(windows)]
 static SHOWN: Mutex<Vec<ToastNotification>> = Mutex::new(Vec::new());
 
+#[cfg(any(windows, target_os = "macos", test))]
+fn opened_event_for_tag(tag: &str) -> &'static str {
+    if tag.starts_with("todo:") {
+        TODO_OPENED_EVENT
+    } else {
+        OPENED_EVENT
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn emit_opened(app: &AppHandle, tag: String) {
+    let event = opened_event_for_tag(&tag);
+    let _ = app.emit_to(crate::island::WINDOW_LABEL, event, tag);
+}
+
 pub(crate) fn init(#[cfg_attr(not(target_os = "macos"), allow(unused_variables))] app: &AppHandle) {
     #[cfg(target_os = "macos")]
     {
         let handle = app.clone();
         crate::macos::notifications::install_delegate(move |tag| {
-            let _ = handle.emit_to(crate::island::WINDOW_LABEL, OPENED_EVENT, tag);
+            emit_opened(&handle, tag);
         });
     }
 }
@@ -39,7 +56,7 @@ fn valid(tag: &str, title: &str, body: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn show(app: AppHandle, tag: String, title: String, body: String) -> windows::core::Result<bool> {
+fn show(app: AppHandle, group: &'static str, tag: String, title: String, body: String) -> windows::core::Result<bool> {
     let _apartment = WinRtApartment::multithreaded()?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
     if notifier.Setting()? != NotificationSetting::Enabled { return Ok(false); }
@@ -50,9 +67,9 @@ fn show(app: AppHandle, tag: String, title: String, body: String) -> windows::co
     )))?;
     let toast = ToastNotification::CreateToastNotification(&xml)?;
     toast.SetTag(&HSTRING::from(&tag))?;
-    toast.SetGroup(&HSTRING::from("agent"))?;
+    toast.SetGroup(&HSTRING::from(group))?;
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, OPENED_EVENT, tag.clone());
+        emit_opened(&app, tag.clone());
         Ok(())
     }))?;
     notifier.Show(&toast)?;
@@ -63,28 +80,37 @@ fn show(app: AppHandle, tag: String, title: String, body: String) -> windows::co
 }
 
 #[cfg(target_os = "macos")]
-fn show(app: AppHandle, tag: String, title: String, body: String) -> Result<bool, String> {
+fn show(app: AppHandle, _group: &'static str, tag: String, title: String, body: String) -> Result<bool, String> {
     let sent = crate::macos::notifications::notify(&tag, &title, &body, move |opened| {
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, OPENED_EVENT, opened);
+        emit_opened(&app, opened);
     });
     Ok(sent)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-fn show(_app: AppHandle, _tag: String, _title: String, _body: String) -> Result<bool, String> {
+fn show(_app: AppHandle, _group: &'static str, _tag: String, _title: String, _body: String) -> Result<bool, String> {
     Ok(false)
 }
 
 #[tauri::command]
 pub async fn agent_notify(app: AppHandle, tag: String, title: String, body: String) -> bool {
     if !valid(&tag, &title, &body) { return false; }
-    tauri::async_runtime::spawn_blocking(move || show(app, tag, title, body).unwrap_or(false))
+    tauri::async_runtime::spawn_blocking(move || show(app, "agent", tag, title, body).unwrap_or(false))
+        .await.unwrap_or(false)
+}
+
+#[tauri::command]
+pub async fn todo_notify(app: AppHandle, tag: String, title: String, body: String) -> bool {
+    if !valid(&tag, &title, &body) { return false; }
+    let tagged = if tag.starts_with("todo:") { tag } else { format!("todo:{tag}") };
+    if tagged.len() > MAX_TAG { return false; }
+    tauri::async_runtime::spawn_blocking(move || show(app, "todos", tagged, title, body).unwrap_or(false))
         .await.unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::valid;
+    use super::{opened_event_for_tag, valid, OPENED_EVENT, TODO_OPENED_EVENT};
 
     #[test]
     fn rejects_empty_or_oversized_input() {
@@ -93,5 +119,11 @@ mod tests {
         assert!(!valid(&"x".repeat(65), "Claude", "body"));
         assert!(!valid("claude:1", "", "body"));
         assert!(!valid("claude:1", "Claude", &"x".repeat(4097)));
+    }
+
+    #[test]
+    fn routes_opened_event_by_tag_prefix() {
+        assert_eq!(opened_event_for_tag("todo:12345678"), TODO_OPENED_EVENT);
+        assert_eq!(opened_event_for_tag("claude:session-1"), OPENED_EVENT);
     }
 }

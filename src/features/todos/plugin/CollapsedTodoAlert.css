@@ -1,0 +1,24 @@
+.island__active-task[data-todo-alert="approaching"],
+.island__active-task[data-todo-alert="due"],
+.island__todo-count[data-todo-alert="approaching"],
+.island__todo-count[data-todo-alert="due"],
+.island-side-cell[data-todo-alert="approaching"] .island-side-cell__num,
+.island-side-cell[data-todo-alert="due"] .island-side-cell__num {
+  color: var(--warning-text, #f2d27a);
+}
+
+.island__active-task[data-todo-alert="overdue"],
+.island__todo-count[data-todo-alert="overdue"],
+.island-side-cell[data-todo-alert="overdue"] .island-side-cell__num {
+  color: var(--error-text, #ff8a8a);
+}
+
+.island__todo-alert-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-radius: var(--radius-circle);
+  background: currentColor;
+}

@@ -16,6 +16,7 @@ import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
 import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
 import { runTodoIslandRecurrenceScheduleChecks } from "./todoIslandRecurrenceScheduleChecks";
 import { runTodoIslandDeleteConfirmChecks } from "./todoIslandDeleteConfirmChecks";
+import { runTodoStagedReminderChecks } from "./todoStagedReminderChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -374,6 +375,7 @@ try {
   await runTodoTagMenuGroupChecks({ check });
   await runTodoTagHoverChecks({ check });
   await runTodoIslandDeleteConfirmChecks({ check });
+  await runTodoStagedReminderChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

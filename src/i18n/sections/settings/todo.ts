@@ -1,4 +1,12 @@
-import type { TodoDeadlineReminder, TodoDefaultPriority, TodoDoneDisplay, TodoDueReminderScope, TodoInsertPosition, TodoSortBy } from "../../../features/todos/todoPrefs";
+import type {
+  TodoDeadlineReminder,
+  TodoDefaultPriority,
+  TodoDoneDisplay,
+  TodoDueReminderScope,
+  TodoInsertPosition,
+  TodoReminderAlertLevel,
+  TodoSortBy,
+} from "../../../features/todos/todoPrefs";
 
 export type SettingsTodoText = {
   title: string;
@@ -28,6 +36,7 @@ export type SettingsTodoText = {
   enableTimerPlugin: string;
   focusTimerMinutes: string;
   reminderGroup: string;
+  alertLevelsGroup: string;
   wrapUpGroup: string;
   soundGroup: string;
   timedReminder: string;
@@ -35,12 +44,27 @@ export type SettingsTodoText = {
   timedReminderLead: string;
   timedReminderLeadOnTime: string;
   timedReminderLeadMinutes: (minutes: number) => string;
+  timedApproaching: string;
+  timedApproachingMinutes: (minutes: number) => string;
+  timedOverdue: string;
+  timedOverdueMinutes: (minutes: number) => string;
   dueReminderScope: string;
   dueReminderScopeHint: string;
   dueReminderScopeOptions: Record<TodoDueReminderScope, string>;
   deadlineReminder: string;
   deadlineReminderHint: string;
   deadlineReminderOptions: Record<TodoDeadlineReminder, string>;
+  deadlineApproaching: string;
+  deadlineApproachingDays: (days: number) => string;
+  deadlineOverdue: string;
+  deadlineOverdueDays: (days: number) => string;
+  approachingAlert: string;
+  approachingAlertHint: string;
+  dueAlert: string;
+  dueAlertHint: string;
+  overdueAlert: string;
+  overdueAlertHint: string;
+  alertLevelOptions: Record<TodoReminderAlertLevel, string>;
   wrapUpReminder: string;
   wrapUpReminderHint: string;
   wrapUpReminderTime: string;
@@ -116,6 +140,7 @@ export const zhCN: SettingsTodoText = {
   },
   focusGroup: "专注与子任务",
   reminderGroup: "到点和到期",
+  alertLevelsGroup: "阶段提醒方式",
   wrapUpGroup: "每天收尾",
   soundGroup: "声音",
   focusTimer: "开始任务时启动专注倒计时",
@@ -125,10 +150,14 @@ export const zhCN: SettingsTodoText = {
   enableTimerPlugin: "启用计时器",
   focusTimerMinutes: "专注时长（分钟）",
   timedReminder: "带时刻（HH:mm）的待办到点提醒",
-  timedReminderHint: "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，到点弹出岛屿提醒横幅并支持推迟。",
+  timedReminderHint: "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，按临期、到达与逾期三个阶段提醒。",
   timedReminderLead: "提前提醒",
   timedReminderLeadOnTime: "准点",
   timedReminderLeadMinutes: (minutes) => `提前 ${minutes} 分钟`,
+  timedApproaching: "临期时间",
+  timedApproachingMinutes: (minutes) => `提前 ${minutes} 分钟`,
+  timedOverdue: "逾期时间",
+  timedOverdueMinutes: (minutes) => `超时 ${minutes} 分钟`,
   dueReminderScope: "到期提醒哪些待办",
   dueReminderScopeHint: "已安排的待办到了那天、并进今天的列表时，在岛上提醒一次。",
   dueReminderScopeOptions: {
@@ -138,11 +167,26 @@ export const zhCN: SettingsTodoText = {
     all: "全部",
   },
   deadlineReminder: "截止日提醒",
-  deadlineReminderHint: "设了截止日的未完成待办快到时在岛上提醒一次。",
+  deadlineReminderHint: "为设了截止日的未完成待办启用临期、当天与逾期提醒。",
   deadlineReminderOptions: {
     off: "不提醒",
     sameDay: "当天",
     dayBefore: "前一天",
+  },
+  deadlineApproaching: "截止日临期时间",
+  deadlineApproachingDays: (days) => `提前 ${days} 天`,
+  deadlineOverdue: "截止日逾期时间",
+  deadlineOverdueDays: (days) => `逾期 ${days} 天`,
+  approachingAlert: "临期提醒",
+  approachingAlertHint: "待办进入临期窗口时的提醒方式。",
+  dueAlert: "到达提醒",
+  dueAlertHint: "待办到达预定时刻或截止日当天的提醒方式。",
+  overdueAlert: "逾期提醒",
+  overdueAlertHint: "待办超过预定时刻或截止日达到逾期时间后的提醒方式。",
+  alertLevelOptions: {
+    off: "不提醒",
+    weak: "弱提醒（岛上加重）",
+    strong: "强提醒（弹出通知）",
   },
   wrapUpReminder: "每天收尾提醒",
   wrapUpReminderHint: "到点还有没做完的待办时，在岛上提醒一次。都做完了不提醒。",
@@ -234,6 +278,7 @@ export const en: SettingsTodoText = {
   },
   focusGroup: "Focus & subtasks",
   reminderGroup: "Timed and due",
+  alertLevelsGroup: "Stage alert levels",
   wrapUpGroup: "End of day",
   soundGroup: "Sound",
   focusTimer: "Start focus timer when starting a task",
@@ -243,10 +288,14 @@ export const en: SettingsTodoText = {
   enableTimerPlugin: "Enable Timer",
   focusTimerMinutes: "Focus duration (minutes)",
   timedReminder: "Remind at scheduled time (HH:mm)",
-  timedReminderHint: "Shows an island reminder banner with snooze when an unfinished task starting with HH:mm reaches its time.",
+  timedReminderHint: "Alerts across approaching, due, and overdue stages for unfinished tasks starting with HH:mm.",
   timedReminderLead: "Remind ahead",
   timedReminderLeadOnTime: "On time",
   timedReminderLeadMinutes: (minutes) => `${minutes} min before`,
+  timedApproaching: "Approaching window",
+  timedApproachingMinutes: (minutes) => `${minutes} min before`,
+  timedOverdue: "Overdue window",
+  timedOverdueMinutes: (minutes) => `${minutes} min after`,
   dueReminderScope: "Remind when scheduled tasks are due",
   dueReminderScopeHint: "Shows one island reminder when a scheduled task reaches its day and joins today's list.",
   dueReminderScopeOptions: {
@@ -256,11 +305,26 @@ export const en: SettingsTodoText = {
     all: "All",
   },
   deadlineReminder: "Deadline reminder",
-  deadlineReminderHint: "Shows one island reminder when an unfinished task with a deadline is coming due.",
+  deadlineReminderHint: "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline.",
   deadlineReminderOptions: {
     off: "Never",
     sameDay: "On the day",
     dayBefore: "Day before",
+  },
+  deadlineApproaching: "Deadline approaching window",
+  deadlineApproachingDays: (days) => (days === 1 ? "1 day before" : `${days} days before`),
+  deadlineOverdue: "Deadline overdue window",
+  deadlineOverdueDays: (days) => (days === 1 ? "1 day overdue" : `${days} days overdue`),
+  approachingAlert: "Approaching alert",
+  approachingAlertHint: "How to alert when a task enters its approaching window.",
+  dueAlert: "Due alert",
+  dueAlertHint: "How to alert when a task reaches its scheduled time or due date.",
+  overdueAlert: "Overdue alert",
+  overdueAlertHint: "How to alert once a task passes its overdue threshold.",
+  alertLevelOptions: {
+    off: "Off",
+    weak: "Weak (emphasize on island)",
+    strong: "Strong (popup notification)",
   },
   wrapUpReminder: "End-of-day reminder",
   wrapUpReminderHint: "Shows one island reminder at the set time if tasks are still open. Stays quiet when everything is done.",
