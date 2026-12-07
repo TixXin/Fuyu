@@ -4,7 +4,7 @@
 
 别人提的 PR 不走 land：直接在那个 PR 上开启自动合并。
 
-1. 读说明和改动。CI 会在 PR 上跑全套检查。要看界面效果时，`git fetch origin pull/<编号>/head:pr-<编号>`，在一个临时的 worktree 里 `git merge --no-ff pr-<编号>` 到最新的 `origin/main` 上验证，验完删掉那个 worktree；不要在主工作区切分支。
+1. 读说明和改动。先用 `gh pr diff <编号>` 审清改动（重点看 `package.json`、`Cargo.toml`、`build.rs`、`.cargo/`、`scripts/`、`.github/`、`.githooks/` 有无夹带脚本或联网请求），并等 PR 上的云端 CI 跑完。陌生外部贡献者的分支不在存有 `~/.tauri/fuyu/` 签名私钥的主账户下直接检出跑 `pnpm install` / `vite` / `cargo`；真要本机看界面效果时，放到无私钥的隔离用户（如 `fuxiauto`）或确认构建脚本完全干净后，再在一个临时的 worktree 里 `git merge --no-ff pr-<编号>` 到最新的 `origin/main` 上验证，验完删掉那个 worktree；不要在主工作区切分支。
 2. 要合的：`gh pr merge <编号> --auto --merge`，等结果用 `pnpm mq:wait <编号>`。
 3. fork 来的 PR：第一次贡献的人的 CI 要维护者在 PR 页面点批准；作者没勾 "Allow edits from maintainers" 时，落后了要请作者自己更新。
 4. 要补的修改在主工作区照常提交、攒批。冲突时请作者 rebase，或问用户，不要改写别人的分支。
