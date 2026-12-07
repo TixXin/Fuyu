@@ -30,3 +30,14 @@ export function crashVariant(windowKind: string | null): CrashVariant {
   if (windowKind === null) return "island";
   return windowKind === "drag-grid" || windowKind === "taskbar-lyrics" || windowKind === "desktop-widgets" ? "silent" : "window";
 }
+
+export async function recoverStartupFailure<T extends CrashOutcome>(options: {
+  outcome: T;
+  preload: () => Promise<unknown>;
+  render: (outcome: T) => void;
+}): Promise<boolean> {
+  if (options.outcome.step !== "fallback") return false;
+  await options.preload().catch(() => undefined);
+  options.render(options.outcome);
+  return true;
+}

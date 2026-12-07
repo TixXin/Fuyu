@@ -196,7 +196,7 @@ export function parseTodos(stored: string | null): TodoItem[] {
     }
 
     return parsed
-      .filter((todo) => typeof todo.title === "string" && todo.title.trim())
+      .filter((todo): todo is Partial<TodoItem> => typeof todo === "object" && todo !== null && typeof todo.title === "string" && todo.title.trim().length > 0)
       .map(normalizeTodo);
   } catch {
     return [];
@@ -220,13 +220,14 @@ export function parseTodoArchives(stored: string | null): TodoArchive[] {
     }
 
     return parsed
-      .filter((archive) => typeof archive.date === "string" && archive.date)
+      .filter((archive): archive is Partial<TodoArchive> => typeof archive === "object" && archive !== null && typeof archive.date === "string" && archive.date.length > 0)
       .map((archive) => ({
         date: archive.date ?? getLocalDateString(),
         todos: Array.isArray(archive.todos)
           ? archive.todos
               .filter(
-                (todo) => typeof todo.title === "string" && todo.title.trim(),
+                (todo): todo is Partial<TodoItem> =>
+                  typeof todo === "object" && todo !== null && typeof todo.title === "string" && todo.title.trim().length > 0,
               )
               .map(normalizeTodo)
           : [],

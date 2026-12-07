@@ -11,7 +11,7 @@ import { I18nProvider, loadLocale, preloadI18n, preloadScreenshotI18n } from "./
 import { WindowCrashBoundary } from "./components/window-crash/WindowCrashBoundary";
 import { closeWindow, crashOutcome, handleCrash, installCrashReporting, openCrashLog, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
 import { summarizeError } from "./lib/crash-report/errorSummary";
-import { CRASH_RELOAD_WINDOW_MS, crashVariant, type CrashOutcome } from "./lib/crash-report/recovery";
+import { CRASH_RELOAD_WINDOW_MS, crashVariant, recoverStartupFailure, type CrashOutcome } from "./lib/crash-report/recovery";
 import { setPluginSettingsOpener } from "./features/plugin-kernel/settingsOpener";
 import { prefetchScreenshot } from "./features/screenshot/frame/api";
 
@@ -202,16 +202,18 @@ void startup.then(({ content, applyFont }) => {
   markMounted();
   if (windowKind === "screenshot") {
     window.setTimeout(() => {
-      void preloadI18n(loadLocale(), windowKind);
-      void installFont();
-      void loadWindowServices(windowKind);
-      void syncSettingsFile();
+      void preloadI18n(loadLocale(), windowKind).catch((error: unknown) => console.error("Failed to preload screenshot i18n", error));
+      void installFont().catch((error: unknown) => console.error("Failed to install window font", error));
+      void loadWindowServices(windowKind).catch((error: unknown) => console.error("Failed to load screenshot window services", error));
+      void syncSettingsFile().catch((error: unknown) => console.error("Failed to sync settings file", error));
     }, 250);
   }
 }).catch(async (error: unknown) => {
   console.error("Failed to start the window", error);
   const outcome = crashOutcome("startup", error);
-  if (outcome.step !== "fallback") return;
-  await preloadI18n(loadLocale(), windowKind);
-  renderWindow(null, { ...outcome, message: summarizeError(error).message });
+  await recoverStartupFailure({
+    outcome: { ...outcome, message: summarizeError(error).message },
+    preload: () => preloadI18n(loadLocale(), windowKind),
+    render: (failure) => renderWindow(null, failure),
+  });
 }).catch((error: unknown) => console.error("Failed to show the startup failure", error));
