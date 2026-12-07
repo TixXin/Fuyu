@@ -58,7 +58,7 @@ src-tauri/src/
 ├── voice_input/             # 语音输入：快捷键、录音（capture.rs）、下载识别组件和模型并核对 SHA-256（download.rs、packs.rs）、经 crates/sherpa-runtime 离线识别（engine.rs）；Mac 上换成 `*_macos.rs`
 ├── timer/                   # 内置插件 timer 的全局快捷键（默认 Ctrl+Alt+K，配置在 plugins.yml），按下时打开岛的计时器页；Mac 上是 hotkey_macos.rs
 ├── plugin_try_window/       # 插件市场的试用窗口 plugin-try-<n>（E77.8.5）：命令 open_plugin_try_window（id、theme、title，返回窗口 label）/ close_plugin_try_window，同一时间只留一个，摆在设置窗口上方居中（placement.rs），设置窗口销毁时一起关，关掉时给设置窗口发 plugin-try-window-closed
-├── settings_window/         # 设置窗口：按需创建与显示（mod.rs）
+├── settings_window/         # 设置窗口：按需创建与显示、按布局（island 1255×1193 / classic 1080×860）适配尺寸与切换平滑缩放（mod.rs、sizing.rs、bounds.rs；命令 open_settings_window / show_settings_window / set_settings_window_layout / quit_island）
 ├── app_identity/            # 只在 macOS 上编译：应用菜单栏（menu.rs）、Dock 上的应用名和设置窗口标题，都跟岛的语言（set_tray_language）走；设置窗口开着时应用进 Dock（settings_window/dock_icon.rs），改名用 macos/display_name.rs 的 LaunchServices 私有接口，失败时退回包里按系统语言的名字
 ├── ocr_language/            # 识别文字用哪个语言的识别器（C204.14）：mod.rs 是哪些引擎要帮手（中日韩）、拉丁文字识别器怎么挑（英语优先）、给设置页的状态和两个命令（`ocr_language_status`、`ocr_open_language_settings`）；merge.rs 是两遍识别结果按行合并的纯逻辑（带汉字的行留默认引擎的，整行英文换成拉丁识别器的，混排的图只替换不新增），只在 Windows 和测试里编译
 ├── onboarding_window/       # 新手引导：按需创建的透明遮罩，铺满岛所在屏幕的工作区（mod.rs）；跟着真岛发位置、只在卡片上接住鼠标（overlay.rs）；卡片避不开岛时把遮罩提到岛上面（card_layer.rs，Mac 上是空实现 card_layer_unsupported.rs）
@@ -81,9 +81,9 @@ src-tauri/src/
 │                            #   Mac 上的 unsupported()（错误码 platform.unsupported）和批量生成「暂不支持」命令的 unsupported_commands!
 ├── user_error_codes.json    # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/native-error.test.mjs 核对它和 errors.ts 的文案一致
 ├── platform_support.rs      # 命令 get_platform_support：当前系统和它还不支持的功能，前端据此在设置和岛上隐藏
-├── platform.rs              # 两个平台都有的平台层模块（icon、input、job、network_status、ocr、power、private_memory、process、process_env、process_times、process_tree、session、system_stats、tree_watch）：Windows 上取 win32/，macOS 上取 macos/
-├── macos/                   # macOS 平台层（G1，决定 M10），和 win32/ 一样是允许 unsafe 的地方：和 win32/ 同名同签名的平台模块（process、session、icon、job 等），以及 Mac 独有的实现（岛和托盘的 NSPanel、刘海、系统通知、毛玻璃、程序坞角标、辅助功能、热键、截屏、OCR 等），各功能在 Mac 上的支持情况见 docs/architecture/platforms.md
-└── win32/                   # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方：window（窗口查询、枚举、前台切换）、
+├── platform.rs              # 两个平台都有的平台层模块（icon、input、job、network_status、ocr、power、private_memory、process、process_env、process_times、process_tree、session、system_stats、tree_watch、window_frame）：Windows 上取 win32/，macOS 上取 macos/
+├── macos/                   # macOS 平台层（G1，决定 M10），和 win32/ 一样是允许 unsafe 的地方：和 win32/ 同名同签名的平台模块（process、session、icon、job、window_frame 等），以及 Mac 独有的实现（岛和托盘的 NSPanel、刘海、系统通知、毛玻璃、程序坞角标、辅助功能、热键、截屏、OCR 等），各功能在 Mac 上的支持情况见 docs/architecture/platforms.md
+└── win32/                   # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方：window（窗口查询、枚举、前台切换）、window_frame（按屏幕工作区约束调整并平滑过渡窗口尺寸与位置）、
                              # message_window（隐藏消息窗口与安全的窗口过程）、named_mutex（探测、持有命名互斥量）、hotkey、win_key_hook、clipboard、shell_hook、input、
                              # com（COM / WinRT 初始化守卫）、audio、ole（文件拖出）、process / process_times / process_env /
                              # process_memory / process_tree、registry、credentials、dwm、icon、ocr、chinese、screen_capture、

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, settingsCategoryFor, type SettingsCategory } from "./categories";
 import { FeatureOffPage } from "./FeatureOffPage";
@@ -10,11 +10,12 @@ import { LayoutEditor } from "./LayoutEditor";
 import { ISLAND_HOME } from "./island-first/groups";
 import { IslandFirstLayout } from "./island-first/IslandFirstLayout";
 import { LayoutSwitch } from "./island-first/LayoutSwitch";
+import type { SettingsLayout } from "./island-first/storage";
 import { useSettingsLayout } from "./island-first/useSettingsLayout";
 import "./slots/categories";
 import "./slots/runners";
 import { SETTINGS_FOCUS_STORAGE_KEY, aboutTabPage, rememberAboutPage, takeFocusRequest } from "./storage";
-import { listenSettingsWindowReopened, showSettingsWindow } from "./api";
+import { listenSettingsWindowReopened, setSettingsWindowLayout, showSettingsWindow } from "./api";
 import { DEFAULT_SETTINGS, withLayoutFrom, withThemeFrom } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import type { IslandSettings } from "../../lib/settings/types";
@@ -24,6 +25,7 @@ import { useSettingPresets } from "../../lib/settings/useSettingPresets";
 import { useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { useLocale, useTranslation } from "../../i18n";
 import { activeTone } from "../../lib/theme/themeMode";
+import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { IconButtonTooltip } from "../../components/IconButtonTooltip";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -52,6 +54,9 @@ export function SettingsWindow() {
   const systemDark = useSystemDark();
   const presets = useSettingPresets(settings, setSettings);
   const [layout, setLayout] = useSettingsLayout();
+  const reducedMotion = useReducedMotion();
+  const [layoutEntering, setLayoutEntering] = useState(false);
+  const initialLayoutRef = useRef(layout);
   const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (layout === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
   const unsupported = useUnsupportedFeatures();
   useSlotEntries(categorySlot);
@@ -88,9 +93,15 @@ export function SettingsWindow() {
   }, []);
 
   useEffect(() => {
-    void showSettingsWindow().catch((error) => {
-      console.error("Failed to show settings window", error);
-    });
+    void setSettingsWindowLayout(initialLayoutRef.current, false)
+      .catch((error) => {
+        console.error("Failed to size settings window for layout", error);
+      })
+      .finally(() => {
+        void showSettingsWindow().catch((error) => {
+          console.error("Failed to show settings window", error);
+        });
+      });
   }, []);
 
   useEffect(() => {
@@ -190,7 +201,15 @@ export function SettingsWindow() {
       />
     </>
   );
-  const layoutSwitch = <LayoutSwitch layout={layout} onChange={setLayout} />;
+  const switchLayout = (next: SettingsLayout) => {
+    if (next === layout) return;
+    setLayoutEntering(true);
+    setLayout(next);
+    void setSettingsWindowLayout(next, !reducedMotion).catch((error) => {
+      console.error("Failed to resize settings window for layout", error);
+    });
+  };
+  const layoutSwitch = <LayoutSwitch layout={layout} onChange={switchLayout} />;
   const changeSettings = (patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch }));
 
   return (
@@ -205,6 +224,7 @@ export function SettingsWindow() {
               hidden={features.hiddenPages}
               whatsNew={whatsNew.view}
               titleAction={titleAction}
+              entering={layoutEntering}
               motion={switchMotion}
               settings={settings}
               switches={features.switches}
@@ -220,6 +240,7 @@ export function SettingsWindow() {
               category={category}
               hidden={features.hiddenPages}
               whatsNew={whatsNew.view}
+              entering={layoutEntering}
               motion={switchMotion}
               titleAction={titleAction}
               layoutSwitch={layoutSwitch}

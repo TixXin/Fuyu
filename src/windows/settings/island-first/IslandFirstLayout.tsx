@@ -26,11 +26,12 @@ import "./IslandFirstLayout.css";
 
 const NOTHING: ReadonlySet<SettingsCategory> = new Set();
 
-export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, motion, settings, switches, available, layoutSwitch, children, onCategoryChange, onSettingsChange }: {
+export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, entering, motion, settings, switches, available, layoutSwitch, children, onCategoryChange, onSettingsChange }: {
   category: SettingsCategory;
   hidden: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
   titleAction?: ReactNode;
+  entering?: boolean;
   motion: SettingsSwitchMotion;
   settings: IslandSettings;
   switches: FeatureSwitches;
@@ -149,7 +150,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, mot
   }
 
   return (
-    <div className="isf" ref={root} data-tauri-drag-region>
+    <div className={`isf${entering ? " isf--enter" : ""}`} ref={root} data-tauri-drag-region>
       {!isMacOS && <WindowControls style="windows" />}
       <header className="isf-bar" data-tauri-drag-region>
         <nav className="isf-bar__tabs" aria-label={s.title} data-tauri-drag-region>

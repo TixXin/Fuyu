@@ -40,6 +40,7 @@ export const revokedPermissions: string[] = [];
 export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
+export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
   unreadCount: 2, items: [], lastSyncedAt: 0, error: null, ...extra,
@@ -131,6 +132,9 @@ mockIPC((command, payload) => {
     }
     case "clear_webview_gpu_cache_and_restart":
     case "restart_island":
+      return null;
+    case "set_settings_window_layout":
+      settingsLayoutCalls.push({ layout: String(args.layout ?? ""), animate: Boolean(args.animate) });
       return null;
     case "get_sync_status":
     case "set_sync_config":

@@ -8,7 +8,7 @@ import { SETTINGS_LAYOUT_STORAGE_KEY } from "../../src/windows/settings/island-f
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../src/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
-import { mockBuiltinPlugins } from "./settingsMocks";
+import { mockBuiltinPlugins, settingsLayoutCalls } from "./settingsMocks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -52,6 +52,7 @@ const subTab = () => document.querySelector<HTMLElement>(".isf-tabs .settings-ta
 const title = () => text(".isf-detail .settings-page__title");
 const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as Record<string, unknown>;
 const pluginOn = (id: string) => mockBuiltinPlugins().find((plugin) => plugin.id === id)?.enabled;
+const lastLayoutCall = () => settingsLayoutCalls[settingsLayoutCalls.length - 1];
 const dragsWindowAt = (x: number, y: number) => {
   const hit = document.elementFromPoint(x, y);
   for (let node = hit; node instanceof HTMLElement; node = node.parentElement) {
@@ -85,6 +86,7 @@ const type = async (value: string) => {
 try {
   await mount();
   check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar"), "A fresh settings window opens in the island-first layout");
+  check(!document.querySelector(".isf--enter") && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
   check(topTab() === "island" && title() === "收起条" && element(".isf-map__part[data-region='bar']").getAttribute("aria-pressed") === "true", "It starts on the island tab with the collapsed bar picked on the map");
   const bar = element(".isf-bar").getBoundingClientRect();
   const firstTabBox = element(".isf-bar__tab[data-top-tab='island']").getBoundingClientRect();
@@ -146,19 +148,23 @@ try {
   check(topTab() === "features" && sidePage() === "todos" && subTab() === "todosArchive", "A link from the island lands on the right page and tab in this layout too");
 
   await click(".isf-bar__tab[data-top-tab='agents']");
-  check(topTab() === "agents" && sidePage() === "agents", "Other tabs list their pages on the left");
+  check(topTab() === "agents" && sidePage() === "aiServices", "Other tabs list their pages on the left, with AI services first under AI Agent");
 
   await chooseLayout("classic");
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "classic", "Choosing the classic layout switches to the sidebar and remembers it");
+  check(Boolean(document.querySelector(".settings-layout--enter")) && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === true, "Switching to the classic layout animates the window size and fades the incoming chrome");
   check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
   await act(async () => { root.unmount(); });
   root = createRoot(host);
   await mount();
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "The settings window opens in the remembered classic layout");
+  check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Reopening in the remembered classic layout sizes the window without replaying the switch animation");
   await chooseLayout("island");
   check(document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "island", "Switching back brings the island-first layout");
+  check(Boolean(document.querySelector(".isf--enter")) && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === true, "Switching back to the island-first layout animates back to the larger window size");
   await click(".isf-bar__tab[data-top-tab='features']");
   check(topTab() === "features" && document.querySelector(".isf-cards"), "The island-first layout works again after switching back");
+  await Promise.all(host.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
 
   document.getElementById("results")!.textContent = `${messages.join("\n")}\nALL PASS`;
   document.documentElement.dataset.testResult = "passed";
