@@ -231,7 +231,10 @@ try {
   check(await until(() => Boolean($(".ask-panel__failure")) && $$(".ask-panel__queue-item").length === 1), "当前轮失败时保留排队项，不静默误发");
   await click($(".ask-panel__queue-item .ask-panel__mini-btn[aria-label='立即发送']"));
   check(
-    await until(() => $$(".ask-panel__queue-item").length === 0 && $$(".ask-panel__question").at(-1)?.textContent === "失败后保留的追问" && $$(".ask-panel__action").length === 3),
+    await until(() => {
+      const questions = $$(".ask-panel__question");
+      return $$(".ask-panel__queue-item").length === 0 && questions[questions.length - 1]?.textContent === "失败后保留的追问" && $$(".ask-panel__action").length === 3;
+    }),
     "失败后可手动点立即发送排队追问",
   );
 
