@@ -11,6 +11,7 @@ import { getUpdateState, subscribeToUpdate } from "../../features/updater/update
 import { useTranslation } from "../../i18n";
 import { openOnboardingWindow, openWhatsNewOnboardingWindow } from "../onboarding/api";
 import { AboutPluginSystem } from "./AboutPluginSystem";
+import { FeatureTipsRow } from "./FeatureTipsRow";
 import { AppUsageRow } from "./AppUsageRow";
 import type { SettingsCategory } from "./categories";
 import { QuitIslandRow } from "./QuitIslandRow";
@@ -37,6 +38,7 @@ function HelpSection({ onOpenPage }: { onOpenPage: (page: SettingsCategory) => v
           </>
         }
       />
+      <FeatureTipsRow />
       <UpdateDiagnosticsRow />
       <AppUsageRow onOpenDiagnostics={() => onOpenPage("pluginDiagnostics")} />
     </SettingsGroup>

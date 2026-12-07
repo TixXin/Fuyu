@@ -81,11 +81,11 @@ function V2UpgradeButtons({ v2Upgrade }: NoticeSources) {
 }
 
 function FirstHintContent({ firstHints }: NoticeSources) {
-  return <FirstHintNotice key={firstHints.current} hints={firstHints} />;
+  return <FirstHintNotice key={firstHints.current?.id} hints={firstHints} />;
 }
 
 function FirstHintButtons({ firstHints }: NoticeSources) {
-  return <FirstHintActions hints={firstHints} onConnectTools={() => openSettingsWindow("agentConnect")} />;
+  return <FirstHintActions hints={firstHints} onAction={(action) => openSettingsWindow(action.kind === "connectTools" ? "agentConnect" : action.section)} />;
 }
 
 noticeSlot.add({ id: "island-layer", order: 60, active: ({ layer }) => Boolean(layer?.active), component: LayerContent, actions: NoButtons });

@@ -1,9 +1,11 @@
 use std::{
     collections::HashMap,
+    ffi::OsString,
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
-    time::Duration,
+    sync::{Mutex, PoisonError},
+    time::{Duration, SystemTime},
 };
 
 use rusqlite::{Connection, OpenFlags};
@@ -26,6 +28,12 @@ const HOOKS_FILE: &str = "hooks.json";
 const HOME_DIR: &str = ".cursor";
 const STATUS_TIMEOUT: i64 = 10;
 const HEAD_BYTES: usize = 64 * 1024;
+
+type Stamp = Vec<(PathBuf, Option<(SystemTime, u64)>)>;
+
+type TitleCache = Mutex<Option<(Stamp, HashMap<String, TitleMeta>)>>;
+
+static TITLES: TitleCache = Mutex::new(None);
 
 pub(super) const HARNESS: Harness = Harness {
     id: PROVIDER,
@@ -220,15 +228,55 @@ fn sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSumm
     if !cursor_home.is_dir() {
         return Vec::new();
     }
-    let titles = load_titles(&cursor_home, roots.home_dir);
-    transcript_files(&cursor_home)
+    let recent: Vec<_> = transcript_files(&cursor_home)
         .into_iter()
-        .filter_map(|(project, file)| {
-            let empty = TitleMeta::default();
-            let meta = titles.get(&session_id_of(&file)).unwrap_or(&empty);
-            read_session(&project, &file, meta, now, window_ms)
+        .filter(|(_, file)| file_modified_unix_millis(file).is_some_and(|updated| now.saturating_sub(updated) <= window_ms))
+        .collect();
+    if recent.is_empty() {
+        return Vec::new();
+    }
+    with_titles(&TITLES, &cursor_home, roots.home_dir, |titles| {
+        recent
+            .iter()
+            .filter_map(|(project, file)| {
+                let empty = TitleMeta::default();
+                let meta = titles.get(&session_id_of(file)).unwrap_or(&empty);
+                read_session(project, file, meta, now, window_ms)
+            })
+            .collect()
+    })
+}
+
+fn with_titles<T>(titles: &TitleCache, cursor_home: &Path, home_dir: &Path, read: impl FnOnce(&HashMap<String, TitleMeta>) -> T) -> T {
+    let stamp = title_stamp(cursor_home, home_dir);
+    let mut cache = titles.lock().unwrap_or_else(PoisonError::into_inner);
+    let fresh = cache.as_ref().is_some_and(|(cached, _)| *cached == stamp);
+    if !fresh {
+        *cache = Some((stamp, load_titles(cursor_home, home_dir)));
+    }
+    match cache.as_ref() {
+        Some((_, titles)) => read(titles),
+        None => read(&HashMap::new()),
+    }
+}
+
+fn title_stamp(cursor_home: &Path, home_dir: &Path) -> Stamp {
+    title_dbs(cursor_home, home_dir)
+        .into_iter()
+        .flat_map(|db| {
+            let mut wal = OsString::from(db.as_os_str());
+            wal.push("-wal");
+            [db, PathBuf::from(wal)]
+        })
+        .map(|path| {
+            let stamp = fs::metadata(&path).ok().and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+            (path, stamp)
         })
         .collect()
+}
+
+fn title_dbs(cursor_home: &Path, home_dir: &Path) -> [PathBuf; 3] {
+    [search_db(home_dir), cursor_home.join("ai-tracking").join("ai-code-tracking.db"), state_db(home_dir)]
 }
 
 fn session_id_of(file: &Path) -> String {
@@ -406,9 +454,10 @@ fn read_head(path: &Path) -> String {
 
 fn load_titles(cursor_home: &Path, home_dir: &Path) -> HashMap<String, TitleMeta> {
     let mut titles = HashMap::new();
-    read_search_db(&search_db(home_dir), &mut titles);
-    read_summary_db(&cursor_home.join("ai-tracking").join("ai-code-tracking.db"), &mut titles);
-    read_state_db(&state_db(home_dir), &mut titles);
+    let [search, summary, state] = title_dbs(cursor_home, home_dir);
+    read_search_db(&search, &mut titles);
+    read_summary_db(&summary, &mut titles);
+    read_state_db(&state, &mut titles);
     titles
 }
 
