@@ -61,7 +61,7 @@ export function withPageLayout(
   };
 }
 
-type Orderable = { shortcutOrder?: number; headerDot?: boolean; external?: boolean };
+type Orderable = { shortcutOrder?: number; headerDot?: boolean; onDemand?: boolean; external?: boolean };
 
 const LAST = Number.MAX_SAFE_INTEGER;
 
@@ -90,9 +90,9 @@ const itemEnabled = (item: PageSwitch, features: IslandFeatures) => {
 
 export function headerDotPages<Item extends PageSwitch & Orderable & { id: string }>(items: readonly Item[], features: IslandFeatures): Item[] {
   return orderIslandPages(
-    byShortcut(items.filter((item) => isHeaderDot(item) && itemEnabled(item, features) && isTopDocked(item.id, features))),
+    byShortcut(items.filter((item) => item.onDemand !== true)),
     features.pageLayout,
-  );
+  ).filter((item) => isHeaderDot(item) && itemEnabled(item, features) && isTopDocked(item.id, features));
 }
 
 const pageItem = (page: IslandPage) => pageSlot.items().find((item) => item.id === page);
@@ -121,6 +121,25 @@ export function pageShortcutOrder(features: IslandFeatures): IslandPage[] {
   return orderIslandPages(byShortcut(switchable()), features.pageLayout)
     .map((item) => item.id as IslandPage)
     .filter((page) => isPageEnabled(page, features) && isTopDocked(page, features));
+}
+
+export function headerPageOrder(features: IslandFeatures, hasTranslator = true): IslandPage[] {
+  const dots = headerDotPages(switchable(), features).map((item) => item.id as IslandPage);
+  const shortcutOrder = pageShortcutOrder(features);
+  const agentsShown = isPageShown("agents", features);
+  const agentsAt = agentsShown ? shortcutOrder.indexOf("agents") : -1;
+  const leading = dots.filter((id) => {
+    const at = shortcutOrder.indexOf(id);
+    return at >= 0 && at < agentsAt;
+  });
+  const trailing = dots.filter((id) => !leading.includes(id));
+  return [
+    ...leading,
+    ...(agentsShown ? (["agents"] as const) : []),
+    ...trailing,
+    ...(isPageShown("qq", features) ? (["qq"] as const) : []),
+    ...(hasTranslator && isPageShown("translation", features) ? (["translation"] as const) : []),
+  ];
 }
 
 export function pageForAltDigit(features: IslandFeatures, digit: number): IslandPage | null {
