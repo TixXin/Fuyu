@@ -53,7 +53,7 @@ src/
 │   ├── session-ring/        # 收起条上的 Agent 会话环（内置插件 session-ring）：按状态分段计数与悬停卡片文案（ringCounts.ts），会话经 agents/v1 取（useRingSessions.ts），样式和会话数开关在 plugins.yml（ringConfig.ts、useRingConfig.ts），设置在 AI Agent 页的「会话环」分组
 │   ├── ssh-tunnel/          # 第 3 版内置插件 ssh-tunnel：设置是 AI Agent → SSH 远程 里的一节（SshTunnelSettings.tsx 是本地代理选择、自定义端口与当前转发信息，SshTunnelHosts.tsx 是主机列表、服务器端口、占用确认、隧道状态与 export 行；useSshTunnelProxy.ts 轮询本地代理，tunnelPort.ts、tunnelConfig.ts 为纯校验）
 │   ├── theme-market/        # 设置 → 主题市场：从 TixXin/fuyu-plugins 读取 themes.json，预览并应用或保存为预设
-│   ├── ai-services/         # 第 3 版内置插件 ai-services：模型与密钥配置（AiServicesSettingsPage / AiServiceGroup / LocalModelDetect）、9 个 AI/密钥/模型命令（api.ts）、窗口侧 ai/v1 与 translator/v1 服务注册（plugin/services.ts）与启动同步 runner（plugin/runners.tsx）
+│   ├── ai-services/         # 第 3 版内置插件 ai-services：模型与密钥配置（AiServicesSettingsPage / AiServiceGroup / LocalModelDetect）、9 个 AI/密钥/模型命令（api.ts）、宿主侧 ai/v1 / translator/v1 与 translator.engines 接缝（host/index.mjs）、窗口侧服务注册（plugin/services.ts）与启动同步 runner（plugin/runners.tsx）
 │   ├── translation/         # 快捷翻译：翻译窗口与热键命令（api.ts）、请求与自动翻译 hook、划词快捷翻译（经 translator/v1）、岛内翻译页与翻译设置页
 │   ├── timer/               # 第 3 版内置插件 timer：计时器页、秒表、收起条的小块、到点提醒和休息提醒；host/ 是宿主部分（服务 timers/v1），plugin/services.ts 提供窗口服务 reminders/v1（岛上的提醒）；快捷键由 Rust 的 timer/ 注册
 │   ├── voice-input/         # 第 3 版内置插件 voice-input：收起条上的录音和识别结果（存待办、追加笔记、复制）、设置页（下载语音模型、快捷键）

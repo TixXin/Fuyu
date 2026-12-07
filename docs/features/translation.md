@@ -1,6 +1,6 @@
 # 快捷翻译
 
-内置插件 `translation`（默认开启；设置 → 概览里开关，关掉时独立翻译窗口、岛内翻译页、全局快捷键与 `translator/v1` 服务一并撤除）。支持独立窗口与岛内页面两种打开位置、选中文字快捷翻译、剪贴板 AI 改写，以及通过插件注册外部翻译引擎。
+内置插件 `translation`（默认开启；设置 → 概览里开关，关掉时独立翻译窗口、岛内翻译页、翻译小组件与快捷翻译全局快捷键一并撤除；底层 `ai/v1`、`translator/v1` 服务与 `translator.engines` 接缝由常驻内置插件 `ai-services` 提供，不受快捷翻译开关影响）。支持独立窗口与岛内页面两种打开位置、选中文字快捷翻译、剪贴板 AI 改写，以及通过插件注册外部翻译引擎。
 
 ## 打开方式与快捷键
 
@@ -14,7 +14,7 @@
 
 ## 翻译服务与凭据
 
-服务商、模型、密钥和本机模型的设置在「设置 › AI 服务」（2026-12-07 起，C212，#1548；以前在「设置 › 翻译」的「翻译服务」组）。这一页常驻，翻译关着时也在：那时最上面有一张「快捷翻译关着」卡片带开关，服务那一组等翻译打开后才出现，快问和划词的开关置灰，因为 `ai/v1`、`translator/v1` 目前仍由翻译提供（拆开见 C213）。翻译页只留打开位置、打开时填入剪贴板、停稳后自动翻译和快捷键，另有一行「翻译用的 AI 服务」显示当前服务商和模型并跳到「AI 服务」。数据没有搬：仍是 `fuyu-translation-settings` 和凭据 `com.tixxin.fuyu.translation`。
+服务商、模型、密钥和本机模型的设置在「设置 › AI 服务」（2026-12-07 起，C212，#1548；以前在「设置 › 翻译」的「翻译服务」组）。这一页归内置插件 `ai-services`（C221 / C232，#1593），常驻侧栏且与快捷翻译开关解耦：关掉快捷翻译后，「AI 服务」页照常可编辑、测试连接，岛上快问、划词动作条、截图问 AI、剪贴板 AI 改写、快捷动作 AI 步骤和插件翻译引擎均继续可用。翻译页只留打开位置、打开时填入剪贴板、停稳后自动翻译和快捷键，另有一行「翻译用的 AI 服务」显示当前服务商和模型并跳到「AI 服务」。数据没有搬：仍是 `fuyu-translation-settings` 和凭据 `com.tixxin.fuyu.translation`。
 
 - **内置服务**（OpenAI 兼容 Chat Completions）：硅基流动（默认）、DeepSeek（默认模型 `deepseek-flash`）、火山方舟、通义千问、Kimi、OpenAI、自定义（`custom`）。
 - **密钥存储**：API 密钥保存在系统凭据库（Windows 凭据管理器 / macOS 钥匙串，服务名 `com.tixxin.fuyu.translation`，按提供商 ID 分条目），不进 `localStorage`、设置文件或备份，也不会返回给前端或插件。
@@ -30,7 +30,7 @@
 快问、划词动作条、截图问 AI（C191.2–C191.4）共用「设置 › AI 服务」里的服务、模型和密钥，不另开一套配置：
 
 - 原生命令 `ask_ai`：多轮对话（`user` / `assistant`），`user` 可带 PNG、JPEG、WebP 图片（data URL，要模型本身支持看图），逐字返回，回答带 `local`（请求是否发往本机）。条数、字数、图片数和大小有上限，超时按「连上 10 秒、两次收到数据间隔 30 秒、整次 5 分钟」算。
-- 别的功能和插件经服务 `ai/v1` 的 `ask` 调用（由本插件提供，和 `translator/v1` 分开，替换翻译服务的插件不受影响）；插件注册的翻译引擎不支持问答。`ai/v1` 的 `status`（命令 `ai_status`）不发请求，只说配没配好、是不是本机，快问用它在发问前决定显示「本地 / 云端」还是「去 AI 服务设置」。
+- 别的功能和插件经服务 `ai/v1` 的 `ask` 调用（由内置插件 `ai-services` 提供，和 `translator/v1` 分开，替换翻译服务的插件只需声明 `replaces: ["translator/v1"]`，不影响 `ai/v1`）；插件注册的翻译引擎不支持问答。`ai/v1` 的 `status`（命令 `ai_status`）不发请求，只说配没配好、是不是本机，快问用它在发问前决定显示「本地 / 云端」还是「去 AI 服务设置」。
 - 「AI 服务」页「用到 AI 的功能」分组里的「岛上快问」开关切的是内置插件 `ask`（见 [ask.md](ask.md)），「划词动作条」开关切的是内置插件 `text-actions`（见 [text-actions.md](text-actions.md)，和这里的「翻译选中文字」快捷键分开）。
 - 「思考深度」（#1580，C218 起按「服务 + 模型」分开记在 `fuyu-translation-settings.reasoningEfforts`，旧的全局值升级时迁成当时那个服务和模型的）：默认不发；选了别的值时，快捷翻译、窗口里的 `ai/v1` / `translator/v1`、截图原位翻译按实际用的服务和模型带上 `reasoning_effort`。不认识这个参数的接口会报错，「测试连接」失败而这次带了参数时，错误后面提示调回「默认（不发送）」。
 - 模型下面的「这个模型能看图」（C191.4，默认不勾）按「服务 + 模型」记在 `fuyu-translation-settings.imageModels`，经 `ai/v1.status` 的 `images` 告诉调用方；目前只有截图问 AI 用它决定发截图还是只发识别出的文字（见 [screenshot.md](screenshot.md)「截图问 AI」）。
@@ -42,6 +42,7 @@
 |---|---|
 | 原生命令、凭据、`translator.*` 宿主方法 | `src-tauri/src/translation/mod.rs`、`address.rs`、`provider.rs`、`request.rs`、`rewrite.rs`、`ask.rs`、`local_models.rs`、`stream.rs` |
 | 全局快捷键与后台窗口生命周期 | `src-tauri/src/translation/background.rs`、`hotkey.rs`（Windows）、`hotkey_macos.rs`（macOS） |
-| 宿主插件与引擎注册表 | `src/features/translation/host/index.mjs`、`host/engines.mjs` |
-| 前端设置、面板、独立窗口与接线 | `src/features/translation/`、`src/windows/translation/TranslationWindow.tsx` |
-| 单元测试 | `src-tauri/src/translation/tests.rs`、`tests/unit/translation.test.mjs`、`tests/unit/translation-host.test.mjs` |
+| 宿主插件与引擎注册表 | `src/features/ai-services/host/index.mjs`、`src/utils/aiEngines.mjs`、`src/utils/aiErrors.mjs` |
+| 前端 AI 服务设置、窗口服务与共用存储 | `src/features/ai-services/`、`src/lib/ai-services/` |
+| 前端快捷翻译设置、面板、独立窗口与接线 | `src/features/translation/`、`src/windows/translation/TranslationWindow.tsx` |
+| 单元测试 | `src-tauri/src/translation/tests.rs`、`tests/unit/translation.test.mjs`、`tests/unit/translation-host.test.mjs`、`tests/unit/ai-services-host.test.mjs` |
