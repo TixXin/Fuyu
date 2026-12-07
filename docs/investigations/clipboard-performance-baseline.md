@@ -2,7 +2,7 @@
 
 > 状态：大选区复制已改并量过（D145，2026-12-05）；窗口打开耗时和空闲内存的真机数字还没量，量法在下面「窗口打开」。
 
-任务：[D145](../tasks/D/D145.md)（issue #1492）。调研依据：[剪贴板下一步](../research/clipboard-next-steps.md)。
+任务：[D145](../tasks/0-archive/D/D145.md)（issue #1492）。调研依据：[剪贴板下一步](../research/clipboard-next-steps.md)。
 
 ## 大选区复制（Excel、WPS）
 
