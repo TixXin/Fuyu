@@ -107,9 +107,12 @@ export function apply(ctx: Context) {
 
 ## 第二步：岛上的页面
 
-界面文字放在 `src/text.ts`，中英文各一份。把它整个换成：
+界面文字放在 `src/text.ts`，中英文各一份，并用一个小的 `usePluginLocale(ctx)` 订阅 `ctx.locale`（用户在浮屿设置切语言时界面会立刻跟着变，不要在模块顶层用 `navigator.language` 写死）。把它整个换成：
 
 ```ts
+import { useCallback, useSyncExternalStore } from "react";
+import type { Context, LocaleId } from "fuyu-plugin";
+
 const en = {
   drink: "I drank a glass",
   count: (cups: number) => `${cups} glasses so far`,
@@ -120,7 +123,23 @@ const zhCN: typeof en = {
   count: (cups: number) => `已经喝了 ${cups} 杯`,
 };
 
-export const text = navigator.language.toLowerCase().startsWith("zh") ? zhCN : en;
+export function textFor(locale: LocaleId | string | undefined) {
+  return typeof locale === "string" && locale.toLowerCase().startsWith("en") ? en : zhCN;
+}
+
+export function usePluginLocale(ctx: Context): LocaleId {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const off = ctx.locale?.onChange(() => notify());
+      return () => {
+        if (typeof off === "function") void off();
+      };
+    },
+    [ctx],
+  );
+  const read = useCallback((): LocaleId => (ctx.locale?.current === "en" ? "en" : "zh-CN"), [ctx]);
+  return useSyncExternalStore(subscribe, read, read);
+}
 ```
 
 再把 `src/island.tsx` 整个换成：
@@ -128,11 +147,12 @@ export const text = navigator.language.toLowerCase().startsWith("zh") ? zhCN : e
 ```tsx
 import type { Context } from "fuyu-plugin";
 import { useEffect, useState } from "react";
-import { text } from "./text.ts";
+import { textFor, usePluginLocale } from "./text.ts";
 import "./styles.css";
 
 export default function apply(ctx: Context) {
   function Page() {
+    const text = textFor(usePluginLocale(ctx));
     const [count, setCount] = useState(0);
     useEffect(() => {
       const off = ctx.host.on("count", setCount);
@@ -157,8 +177,8 @@ export default function apply(ctx: Context) {
 
 - `ctx.slots.add("island.page/v1", …)` 往岛上加一页。岛和设置窗口上能放插件界面的位置叫插槽，有哪些见[服务、接缝与插槽参考](services-and-slots.md)「三、窗口界面插槽」。
 - 页面先听 `count` 这个主题，再问一次当前的杯数。点按钮只调 `drink`，新的数字由宿主发回来，这样开着两个窗口也对得上。
-- 界面文字中英文都要有，标题写成 `{ "zh-CN": "…", en: "…" }`。
-- `src/styles.css` 里已经有 `.water`、`.water__note`、`.water__button` 这几个样式，颜色用的是 `--fuyu-plugin-text`、`--fuyu-plugin-accent` 这类主题变量，深色岛和浅色岛都能看。class 名都带插件名做前缀，因为插件的样式和浮屿的在同一个窗口里；用不上的规则可以删。
+- 界面文字中英文都要有，通过 `ctx.locale` 跟随浮屿界面语言，标题写成 `{ "zh-CN": "…", en: "…" }`。
+- `src/styles.css` 里已经有 `.water`、`.water__note`、`.water__button` 这几个样式，颜色用的是 `--fuyu-plugin-text`、`--fuyu-plugin-accent`、`--fuyu-plugin-danger` 等 14 个设计令牌（见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)），深色岛和浅色岛都能看。class 名都带插件名做前缀，因为插件的样式和浮屿的在同一个窗口里；用不上的规则可以删。
 
 ## 第三步：删掉示例，改清单
 
