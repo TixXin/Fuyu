@@ -1,17 +1,21 @@
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 use tauri::WebviewWindow;
 use windows::{
     core::w,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-        UI::{
-            Shell::{DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass},
-            WindowsAndMessaging::{
-                FindWindowW, GetWindowLongPtrW, RegisterWindowMessageW, SetWindowLongPtrW, SetWindowPos,
-                GWLP_HWNDPARENT, GWL_EXSTYLE, HWND_BOTTOM, MA_NOACTIVATE, SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED,
-                WM_MOUSEACTIVATE, WM_NCDESTROY, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-                WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-            },
+        System::Threading::GetCurrentThreadId,
+        UI::WindowsAndMessaging::{
+            CallWindowProcW, DefWindowProcW, FindWindowW, GetWindowLongPtrW,
+            GetWindowThreadProcessId, RegisterWindowMessageW, SetWindowLongPtrW, SetWindowPos,
+            GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MA_NOACTIVATE,
+            SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+            SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE,
+            WM_NCDESTROY, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+            WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
         },
     },
 };
@@ -19,10 +23,19 @@ use windows::{
 use super::{webview_suspend, window};
 use crate::desktop_widgets::geometry::rect_occludes_work_area;
 
-const SUBCLASS_ID: usize = 0x4655_5944;
-
-struct DesktopLayerData {
+#[derive(Clone, Copy)]
+struct DesktopLayerEntry {
+    prev_proc: isize,
     taskbar_created_msg: u32,
+}
+
+fn desktop_layer_entries() -> &'static Mutex<HashMap<isize, DesktopLayerEntry>> {
+    static ENTRIES: OnceLock<Mutex<HashMap<isize, DesktopLayerEntry>>> = OnceLock::new();
+    ENTRIES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn own_wnd_proc() -> isize {
+    on_message as *const () as usize as isize
 }
 
 fn progman_hwnd() -> Option<HWND> {
@@ -59,16 +72,33 @@ pub(crate) fn attach_to_desktop(hwnd: HWND) -> bool {
     if hwnd.is_invalid() {
         return false;
     }
-    let taskbar_created_msg = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-    let mut previous = 0usize;
-    let had_previous = unsafe { GetWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID, Some(&mut previous)) }.as_bool();
-    let data = Box::into_raw(Box::new(DesktopLayerData { taskbar_created_msg })) as usize;
-    if !unsafe { SetWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID, data) }.as_bool() {
-        drop(unsafe { Box::from_raw(data as *mut DesktopLayerData) });
+    if unsafe { GetWindowThreadProcessId(hwnd, None) } != unsafe { GetCurrentThreadId() } {
         return false;
     }
-    if had_previous && previous != 0 {
-        drop(unsafe { Box::from_raw(previous as *mut DesktopLayerData) });
+    let taskbar_created_msg = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+    let key = hwnd.0 as isize;
+    {
+        let mut entries = desktop_layer_entries().lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = entries.get_mut(&key) {
+            entry.taskbar_created_msg = taskbar_created_msg;
+        } else {
+            let own = own_wnd_proc();
+            let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+            if current == 0 || current == own {
+                return false;
+            }
+            let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, own) };
+            if prev == 0 || prev == own {
+                return false;
+            }
+            entries.insert(
+                key,
+                DesktopLayerEntry {
+                    prev_proc: prev,
+                    taskbar_created_msg,
+                },
+            );
+        }
     }
     apply_desktop_owner_and_styles(hwnd);
     true
@@ -78,11 +108,17 @@ pub(crate) fn detach_from_desktop(hwnd: HWND) {
     if hwnd.is_invalid() {
         return;
     }
-    let mut data = 0usize;
-    if unsafe { GetWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID, Some(&mut data)) }.as_bool() {
-        let _ = unsafe { RemoveWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID) };
-        if data != 0 {
-            drop(unsafe { Box::from_raw(data as *mut DesktopLayerData) });
+    let key = hwnd.0 as isize;
+    let entry = desktop_layer_entries()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key);
+    if let Some(entry) = entry {
+        if unsafe { GetWindowThreadProcessId(hwnd, None) } == unsafe { GetCurrentThreadId() } {
+            let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+            if current == own_wnd_proc() && entry.prev_proc != 0 {
+                let _ = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, entry.prev_proc) };
+            }
         }
     }
 }
@@ -155,16 +191,21 @@ pub(crate) fn resume_window_webview(window: &WebviewWindow) -> bool {
         .is_ok()
 }
 
-unsafe extern "system" fn on_message(
-    hwnd: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-    id: usize,
-    data: usize,
-) -> LRESULT {
-    let state = (data != 0).then(|| unsafe { &*(data as *const DesktopLayerData) });
-    if state.is_some_and(|state| state.taskbar_created_msg != 0 && message == state.taskbar_created_msg) {
+unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let key = hwnd.0 as isize;
+    let entry = if message == WM_NCDESTROY {
+        desktop_layer_entries()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key)
+    } else {
+        desktop_layer_entries()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .copied()
+    };
+    if entry.is_some_and(|state| state.taskbar_created_msg != 0 && message == state.taskbar_created_msg) {
         apply_desktop_owner_and_styles(hwnd);
     }
     match message {
@@ -180,13 +221,88 @@ unsafe extern "system" fn on_message(
             let _ = send_to_bottom(hwnd);
         }
         WM_NCDESTROY => {
-            let _ = unsafe { RemoveWindowSubclass(hwnd, Some(on_message), id) };
-            if data != 0 {
-                drop(unsafe { Box::from_raw(data as *mut DesktopLayerData) });
+            if let Some(state) = entry {
+                let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+                if current == own_wnd_proc() && state.prev_proc != 0 {
+                    let _ = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, state.prev_proc) };
+                }
             }
-            return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
         }
         _ => {}
     }
-    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+    if let Some(state) = entry {
+        if state.prev_proc != 0 {
+            let prev: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(state.prev_proc) };
+            return unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) };
+        }
+    }
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, SendMessageW, WINDOW_EX_STYLE, WS_POPUP,
+    };
+
+    #[test]
+    fn desktop_layer_guards_activation_bottom_z_order_and_cleans_up_without_comctl32() {
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!("fuyu-desktop-layer-test"),
+                WS_POPUP,
+                0,
+                0,
+                16,
+                16,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("create popup window");
+
+        let original_proc = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+        assert!(attach_to_desktop(hwnd));
+        assert!(attach_to_desktop(hwnd));
+        let key = hwnd.0 as isize;
+        assert!(desktop_layer_entries().lock().unwrap().contains_key(&key));
+
+        let mouse_activate = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        assert_eq!(mouse_activate.0, MA_NOACTIVATE as isize);
+
+        let mut pos = WINDOWPOS {
+            hwnd,
+            hwndInsertAfter: HWND::default(),
+            x: 0,
+            y: 0,
+            cx: 16,
+            cy: 16,
+            flags: SWP_NOZORDER,
+        };
+        let _ = unsafe {
+            SendMessageW(
+                hwnd,
+                WM_WINDOWPOSCHANGING,
+                Some(WPARAM(0)),
+                Some(LPARAM((&mut pos as *mut WINDOWPOS) as isize)),
+            )
+        };
+        assert_eq!(pos.hwndInsertAfter, HWND_BOTTOM);
+        assert_ne!(pos.flags.0 & SWP_NOACTIVATE.0, 0);
+        assert_eq!(pos.flags.0 & SWP_NOZORDER.0, 0);
+
+        detach_from_desktop(hwnd);
+        assert!(!desktop_layer_entries().lock().unwrap().contains_key(&key));
+        assert_eq!(unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) }, original_proc);
+
+        assert!(attach_to_desktop(hwnd));
+        assert!(desktop_layer_entries().lock().unwrap().contains_key(&key));
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert!(!desktop_layer_entries().lock().unwrap().contains_key(&key));
+    }
 }
