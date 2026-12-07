@@ -8,6 +8,7 @@ use super::audio_fallback::{
     discover_fallback_sessions_with_devices, list_candidates as fallback_candidates,
 };
 use super::players::CustomMediaPlayer;
+use super::reconnect::MediaCallError;
 use super::session::*;
 pub(crate) use super::state::{AudioLevel, MediaCommand, MediaState};
 use super::timeline_clock;
@@ -42,14 +43,33 @@ pub(crate) fn run_command(
     on_media_thread(move |state| {
         let is_track_skip = matches!(command, MediaCommand::Next | MediaCommand::Previous);
         if let Some(id) = target.as_deref() {
-            let manager = state.manager()?;
-            if let Some(session) = session_by_id(&manager, id)? {
-                if run_session_command(&session, command)? {
+            let manager = state.manager().map_err(|error| error.message)?;
+            let selected = match session_by_id(&manager, id) {
+                Ok(session) => session,
+                Err(error) => {
+                    state.invalidate_on_disconnect(&error);
+                    return Err(error.message);
+                }
+            };
+            if let Some(session) = selected {
+                let accepted = match run_session_command(&session, command) {
+                    Ok(accepted) => accepted,
+                    Err(error) => {
+                        state.invalidate_on_disconnect(&error);
+                        return Err(error.message);
+                    }
+                };
+                if accepted {
                     if is_track_skip {
                         super::events::bump_metadata_epoch();
                     }
                     thread::sleep(Duration::from_millis(40));
-                    return read_media_state_from_manager(state, &manager, Some(id));
+                    return read_media_state_from_manager(state, &manager, Some(id)).map_err(
+                        |error| {
+                            state.invalidate_on_disconnect(&error);
+                            error.message
+                        },
+                    );
                 }
                 return Err("The selected media source did not accept the command.".to_string());
             }
@@ -64,20 +84,34 @@ pub(crate) fn run_command(
                 })?;
                 send_media_key(key_command);
                 thread::sleep(Duration::from_millis(80));
-                return read_media_state_from_manager(state, &manager, Some(id));
+                return read_media_state_from_manager(state, &manager, Some(id)).map_err(|error| {
+                    state.invalidate_on_disconnect(&error);
+                    error.message
+                });
             }
             return Err("The selected media source is no longer available.".to_string());
         }
 
         if let Ok(manager) = state.manager() {
-            if let Ok(Some(session)) = target_session(&manager) {
-                if run_session_command(&session, command).unwrap_or(false) {
-                    if is_track_skip {
-                        super::events::bump_metadata_epoch();
+            match target_session(&manager) {
+                Ok(Some(session)) => match run_session_command(&session, command) {
+                    Ok(true) => {
+                        if is_track_skip {
+                            super::events::bump_metadata_epoch();
+                        }
+                        thread::sleep(Duration::from_millis(40));
+                        return read_media_state_from_manager(state, &manager, None).map_err(
+                            |error| {
+                                state.invalidate_on_disconnect(&error);
+                                error.message
+                            },
+                        );
                     }
-                    thread::sleep(Duration::from_millis(40));
-                    return read_media_state_from_manager(state, &manager, None);
-                }
+                    Ok(false) => {}
+                    Err(error) => state.invalidate_on_disconnect(&error),
+                },
+                Ok(None) => {}
+                Err(error) => state.invalidate_on_disconnect(&error),
             }
         }
 
@@ -94,12 +128,26 @@ pub(crate) fn run_command(
 
 pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
     on_media_thread(move |state| {
-        let manager = state.manager()?;
+        let manager = state.manager().map_err(|error| error.message)?;
         let session = match target.as_deref() {
-            Some(id) => session_by_id(&manager, id)?
-                .ok_or_else(|| "The selected media source is no longer available.".to_string())?,
-            None => target_session(&manager)?
-                .ok_or_else(|| "No media is currently playing.".to_string())?,
+            Some(id) => match session_by_id(&manager, id) {
+                Ok(Some(session)) => session,
+                Ok(None) => {
+                    return Err("The selected media source is no longer available.".to_string())
+                }
+                Err(error) => {
+                    state.invalidate_on_disconnect(&error);
+                    return Err(error.message);
+                }
+            },
+            None => match target_session(&manager) {
+                Ok(Some(session)) => session,
+                Ok(None) => return Err("No media is currently playing.".to_string()),
+                Err(error) => {
+                    state.invalidate_on_disconnect(&error);
+                    return Err(error.message);
+                }
+            },
         };
 
         let start_ms = session
@@ -109,17 +157,33 @@ pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaStat
             .map(ticks_to_ms)
             .unwrap_or(0);
         let ticks = (start_ms + position_ms.max(0)).saturating_mul(10_000);
-        let operation = session
-            .TryChangePlaybackPositionAsync(ticks)
-            .map_err(|error| media_error("Failed to request the seek", error))?;
-        if pollster::block_on(operation).unwrap_or(false) {
+        let operation = match session.TryChangePlaybackPositionAsync(ticks) {
+            Ok(operation) => operation,
+            Err(error) => {
+                let error = MediaCallError::from_win("Failed to request the seek", error);
+                state.invalidate_on_disconnect(&error);
+                return Err(error.message);
+            }
+        };
+        let accepted = match pollster::block_on(operation) {
+            Ok(accepted) => accepted,
+            Err(error) => {
+                let error = MediaCallError::from_win("Failed to complete the seek", error);
+                state.invalidate_on_disconnect(&error);
+                return Err(error.message);
+            }
+        };
+        if accepted {
             timeline_clock::seeked(
                 session_id(&session).as_deref(),
                 position_ms.max(0),
                 current_unix_millis(),
             );
             thread::sleep(Duration::from_millis(40));
-            read_media_state_from_manager(state, &manager, target.as_deref())
+            read_media_state_from_manager(state, &manager, target.as_deref()).map_err(|error| {
+                state.invalidate_on_disconnect(&error);
+                error.message
+            })
         } else {
             Err("The media source did not accept the seek.".to_string())
         }

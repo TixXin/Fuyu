@@ -140,7 +140,7 @@
   position: relative;
   width: 40px;
   height: 40px;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 12px;
   corner-shape: var(--island-corner-shape, round);
   background: var(--color-white-a10);
@@ -282,7 +282,7 @@
   min-width: 0;
   max-width: 300px;
   padding: 0 16px 0 12px;
-  overflow: hidden;
+  overflow: clip;
   white-space: nowrap;
   font-size: 13px;
   zoom: var(--island-collapsed-scale, 1);

@@ -147,10 +147,8 @@ fn read_reply<S: Read>(stream: &mut S) -> Result<SmtpReply, UserError> {
                 .detail("SMTP server closed connection"));
         }
         let trimmed = line.trim_end_matches(['\r', '\n']).to_string();
-        if trimmed.len() >= 3 {
-            if let Ok(parsed) = trimmed[..3].parse::<u16>() {
-                code = parsed;
-            }
+        if let Some(parsed) = trimmed.get(..3).and_then(|head| head.parse::<u16>().ok()) {
+            code = parsed;
         }
         let continues = trimmed.as_bytes().get(3) == Some(&b'-');
         lines.push(trimmed);
@@ -191,7 +189,15 @@ mod tests {
 
     use lettre::{message::header::ContentType, Message};
 
-    use super::send_over_stream;
+    use super::{read_reply, send_over_stream};
+
+    #[test]
+    fn read_reply_handles_multibyte_utf8_lines_without_panicking() {
+        let mut raw = "2中\r\n".as_bytes();
+        let reply = read_reply(&mut raw).unwrap();
+        assert_eq!(reply.code, 0);
+        assert_eq!(reply.text, "2中");
+    }
 
     #[test]
     fn sends_message_with_auth_plain_and_dot_stuffing() {

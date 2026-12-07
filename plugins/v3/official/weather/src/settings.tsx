@@ -1,7 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { SegmentedControl, Select, Switch } from "fuyu-plugin/ui";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { HOUR_CHOICES, LEAD_CHOICES, REFRESH_CHOICES, WEATHER_SOURCES, type WeatherConfig, type WeatherSourceId } from "./config.ts";
+import { FORECAST_DAY_CHOICES, HOUR_CHOICES, LEAD_CHOICES, REFRESH_CHOICES, WEATHER_SOURCES, type WeatherConfig, type WeatherSourceId } from "./config.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { CityManager } from "./settingsCities.tsx";
 import { problemText, textFor } from "./text.ts";
@@ -127,7 +127,7 @@ export default function apply(ctx: Context) {
 
   function WeatherSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, error, saveConfig, searchCities, addCity, removeCity, setPrimaryCity } = useWeather(ctx);
+    const { state, error, saveConfig, searchCities, locateCity, addCity, removeCity, setPrimaryCity } = useWeather(ctx);
     const { config } = state;
     const copy = textFor();
     const patch: Patch = saveConfig;
@@ -139,6 +139,7 @@ export default function apply(ctx: Context) {
             cities={config.cities}
             copy={copy}
             searchCities={searchCities}
+            locateCity={locateCity}
             addCity={addCity}
             removeCity={removeCity}
             setPrimaryCity={setPrimaryCity}
@@ -186,6 +187,14 @@ export default function apply(ctx: Context) {
             caption={copy.hoursCaption}
             onPick={(hours) => patch({ hours })}
           />
+          <Row label={copy.daysLabel}>
+            <SegmentedControl
+              ariaLabel={copy.daysLabel}
+              value={String(config.forecastDays)}
+              options={FORECAST_DAY_CHOICES.map((n) => ({ value: String(n), label: copy.daysCaption(n) }))}
+              onChange={(value) => patch({ forecastDays: Number(value) })}
+            />
+          </Row>
         </Group>
         <Group title={copy.barTitle}>
           <Flag label={copy.showOnBar} checked={config.showOnBar} onChange={(showOnBar) => patch({ showOnBar })} />

@@ -86,6 +86,33 @@ const total = () => root.querySelector(".test-total")?.textContent ?? "";
 const cell = () => root.querySelector<HTMLElement>(".custom-panel__cell[data-widget='test-gauge']");
 const clear = (element: HTMLElement | null) => !element || getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)";
 
+function assertClipped(container: HTMLElement, anchor: HTMLElement, label: string) {
+  const before = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  const savedX = window.scrollX;
+  const savedY = window.scrollY;
+  const probe = document.createElement("button");
+  probe.type = "button";
+  probe.textContent = "probe";
+  Object.assign(probe.style, { position: "absolute", top: `${container.clientHeight + 240}px`, left: `${container.clientWidth + 120}px`, width: "24px", height: "24px" });
+  container.appendChild(probe);
+  try {
+    probe.focus();
+    probe.scrollIntoView({ block: "end", inline: "end" });
+    const implicitTop = container.scrollTop;
+    container.scrollTop = 120;
+    const after = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    check(
+      implicitTop === 0 && container.scrollTop === 0 && Math.abs(after - before) < 0.5,
+      `${label}（隐式 scrollTop=${implicitTop}，直接 scrollTop=${container.scrollTop}）`,
+    );
+  } finally {
+    probe.remove();
+    container.scrollTop = 0;
+    container.scrollLeft = 0;
+    window.scrollTo(savedX, savedY);
+  }
+}
+
 async function until(done: () => unknown, frames = 240) {
   for (let waited = 0; waited < frames && !done(); waited += 1) await frame();
   return Boolean(done());
@@ -109,6 +136,8 @@ async function runChecks() {
   check(await until(() => (seen.add(total()), playing() === null)), "出场动效自己结束");
   check([...seen].every((text) => text.length === TOTAL.length) && seen.size > 1, `数字原地跳到位，位数一直不变（${[...seen].slice(0, 4).join(" ")} …）`);
   check(!overlay() && total() === TOTAL && !clear(cell()) && cell()?.getAnimations().length === 0, `结束后替身撤掉，卡片底色回来，数字是真实值（${total()}）`);
+  assertClipped(cell()!, root.querySelector<HTMLElement>(".test-total")!, "自定义面板小组件卡片 .custom-panel__cell 不会被焦点/scrollIntoView 隐式滚动");
+  assertClipped(root.querySelector<HTMLElement>(".island__surface")!, root.querySelector<HTMLElement>(".island__header")!, "自定义面板展开态 .island__surface 不会被焦点/scrollIntoView 隐式滚动");
 
   await close();
   const effects: string[] = [];

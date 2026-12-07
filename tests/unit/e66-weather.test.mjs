@@ -74,8 +74,8 @@ test("E66.9 weather config: new installs start quiet, v1 and v2 data migrate cle
     [true, true, false, false],
   );
   assert.deepEqual(
-    [DEFAULT_CONFIG.hours, DEFAULT_CONFIG.windUnit, DEFAULT_CONFIG.timeFormat, DEFAULT_CONFIG.rainLeadMinutes],
-    [6, "kmh", "system", 60],
+    [DEFAULT_CONFIG.hours, DEFAULT_CONFIG.forecastDays, DEFAULT_CONFIG.windUnit, DEFAULT_CONFIG.timeFormat, DEFAULT_CONFIG.rainLeadMinutes],
+    [6, 7, "kmh", "system", 60],
   );
 
   const saved = configFromStored({ city: "Hangzhou", units: "fahrenheit", showOnBar: true, rainAlert: false, refreshMinutes: 60, locale: "en" });
@@ -91,8 +91,9 @@ test("E66.9 weather config: new installs start quiet, v1 and v2 data migrate cle
   const v2 = configFromStored({ version: 2, city: "", showOnBar: true, rainAlert: true });
   assert.deepEqual([v2.showOnBar, v2.rainAlert, v2.extremeAlert, v2.showAqi], [true, true, false, false]);
 
-  const clamped = normalizeConfig({ hours: 9, windUnit: "knots", refreshMinutes: 5, quietStart: "25:00", quietEnd: "6:30", barStyle: "text" });
-  assert.deepEqual([clamped.hours, clamped.windUnit, clamped.refreshMinutes, clamped.quietStart, clamped.quietEnd, clamped.barStyle], [6, "kmh", 30, "22:00", "06:30", "text"]);
+  const clamped = normalizeConfig({ hours: 9, forecastDays: 10, windUnit: "knots", refreshMinutes: 5, quietStart: "25:00", quietEnd: "6:30", barStyle: "text" });
+  assert.deepEqual([clamped.hours, clamped.forecastDays, clamped.windUnit, clamped.refreshMinutes, clamped.quietStart, clamped.quietEnd, clamped.barStyle], [6, 7, "kmh", 30, "22:00", "06:30", "text"]);
+  assert.equal(normalizeConfig({ forecastDays: 15 }).forecastDays, 15);
 });
 
 test("E66.9 weather display: wind units, clock, weekdays, quiet hours", () => {
@@ -134,15 +135,17 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
   assert.deepEqual(rainDecision(raining, config, at(14)), { kind: "raining" });
 });
 
-test("E66.9 weather host: built 1.6.0 runs in the test host with v1 config migration and refresh command", async (t) => {
+test("E66.9 weather host: built 1.7.0 runs in the test host with v1 config migration and refresh command", async (t) => {
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "ui/v1 graduated, so nothing keeps the market from taking it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.6.0");
+  assert.equal(built.manifest.version, "1.7.0");
   assert.deepEqual(built.manifest.fuyu.experimental ?? [], []);
   assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["refresh"]);
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   assert.ok(built.manifest.fuyu.network.includes("air-quality-api.open-meteo.com"));
+  assert.ok(built.manifest.fuyu.network.includes("ipwho.is"));
+  assert.ok(built.manifest.fuyu.network.includes("get.geojs.io"));
   assert.equal(built.manifest.description, built.manifest.fuyu.description.en);
 
   const place = { name: "Hangzhou", region: "Zhejiang", country: "China", latitude: 30.29, longitude: 120.16 };

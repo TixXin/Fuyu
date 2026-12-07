@@ -161,3 +161,16 @@ export function ChevronIcon({ size = 12 }: { size?: number | string }) {
     </Svg>
   );
 }
+
+export function LocateIcon({ size = 13 }: { size?: number | string }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3" />
+      <path d="M12 19v3" />
+      <path d="M2 12h3" />
+      <path d="M19 12h3" />
+      <circle cx="12" cy="12" r="7" />
+    </Svg>
+  );
+}

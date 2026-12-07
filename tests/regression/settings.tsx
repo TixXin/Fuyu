@@ -14,6 +14,7 @@ import { checkAboutPlugins } from "./settings-about-plugins";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
 import { checkBehaviorAndPowerMode } from "./settings-power-mode";
+import { checkGithubMirrors } from "./settings-github-mirrors";
 import { checkLocalApiNotify } from "./settings-local-api";
 import { checkMcpSetup } from "./settings-mcp";
 import { checkNotchPreview } from "./settings-notch-preview";
@@ -167,7 +168,7 @@ if (!automated) {
     await act(async () => { for (const title of ["外设电量放到 Fuyu 面板", "外设电量显示在收起条上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
     check(/"widget":"peripheral-battery"/.test(localStorage.getItem("fuyu-custom-panels") ?? "") && /"id":"peripheral-battery","zone":"right"}/.test(localStorage.getItem("fuyu-collapsed-items") ?? ""), "The device battery switches on System alerts put the widget on the Fuyu panel and the item on the collapsed bar");
     for (const [key, value] of layoutKeys) if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-    await openPage("general"); check(texts(".settings-group__title") === "启动与语言|网络代理" && !texts(".settings-row__title").includes("最小化按钮") && !texts(".settings-tabs__tab").includes("本机接口"), "General opens on startup, language and network proxy, without a Local API tab");
+    await openPage("general"); check(texts(".settings-group__title") === "启动与语言|网络代理|GitHub 加速" && !texts(".settings-row__title").includes("最小化按钮") && !texts(".settings-tabs__tab").includes("本机接口"), "General opens on startup, language, network proxy and GitHub acceleration, without a Local API tab");
     const proxyModeRow = settingRow("代理模式");
     const proxyManualButton = [...(proxyModeRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === "手动代理");
     check(Boolean(proxyModeRow?.textContent?.includes("http://127.0.0.1:7890")) && !settingRow("代理地址"), "Network proxy defaults to system mode, showing detected proxy without manual fields");
@@ -175,6 +176,7 @@ if (!automated) {
     check(Boolean(settingRow("代理地址")) && Boolean(document.querySelector(".settings-advanced")), "Switching network proxy to manual shows server address row and advanced auth/bypass drawer");
     const proxySystemButton = [...(proxyModeRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === "跟随系统");
     await act(async () => { proxySystemButton?.click(); });
+    await checkGithubMirrors(check, { settingRow, commands });
     await openPage("generalData"); check(texts(".settings-group__title") === "数据|升级前的备份" && texts(".settings-row__title").includes("0.3.9 → 0.4.0") && !document.querySelector(".settings-backup__status--error"), "Data and backup tab shows data folder, backup and pre-update backups");
     await openPage("generalApi");
     const localApi = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "连接与凭据"); await act(async () => { [...(localApi?.querySelectorAll<HTMLButtonElement>(".settings-row") ?? [])].find((row) => row.textContent?.startsWith("访问令牌"))?.querySelector("button")?.click(); });

@@ -14,6 +14,8 @@ pub(crate) mod dev_override;
 mod events;
 mod host;
 mod players;
+#[cfg(windows)]
+mod reconnect;
 #[cfg_attr(target_os = "macos", path = "service_macos.rs")]
 mod service;
 #[cfg(windows)]
