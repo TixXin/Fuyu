@@ -5,7 +5,7 @@ use tauri::ipc::Channel;
 
 use super::provider::{find_provider, is_loopback_url, Provider};
 use super::request::{request, target, target_with, Pieces, Wait};
-use super::read_secret;
+use super::{read_secret, saved_settings};
 use crate::user_error::UserError;
 
 const MAX_MESSAGES: usize = 40;
@@ -37,12 +37,21 @@ pub struct Answer {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Readiness {
     pub(super) engine: &'static str,
     pub(super) ready: bool,
     pub(super) local: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostReadiness {
+    pub(super) engine: &'static str,
+    pub(super) ready: bool,
+    pub(super) local: bool,
+    pub(super) images: bool,
 }
 
 const NOT_SET_UP: [&str; 4] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty", "translation.noModel"];
@@ -53,8 +62,15 @@ pub fn ai_status(provider: Option<String>, base_url: Option<String>, model: Opti
 }
 
 #[host_service("translator.askStatus")]
-async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
-    readiness(provider.as_deref(), None, model.as_deref())
+async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
+    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
+    let base = readiness(Some(&choice.provider), None, choice.model.as_deref())?;
+    Ok(HostReadiness {
+        engine: base.engine,
+        ready: base.ready,
+        local: base.local,
+        images: choice.images,
+    })
 }
 
 fn readiness(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Readiness, UserError> {
@@ -90,8 +106,9 @@ pub async fn ask_ai(
 
 #[host_service("translator.ask", timeout_ms = 300_000)]
 async fn ask_for_host(messages: Vec<AskMessage>, system: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Answer, UserError> {
+    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    ask(&messages, system.as_deref(), provider.as_deref(), None, model.as_deref(), None, &send).await
+    ask(&messages, system.as_deref(), Some(&choice.provider), None, choice.model.as_deref(), choice.reasoning_effort.as_deref(), &send).await
 }
 
 async fn ask(
