@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use plugin_base::NodeVersion;
 use serde_json::json;
 
-use super::{args, builtins_file, ids_in, Launch};
+use super::{args, builtins_file, ids_in, plain_path, Launch};
 use crate::plugin_kernel::HostFiles;
 
 fn launch(version: NodeVersion) -> Launch {
@@ -70,4 +70,69 @@ fn trusting_a_plugin_installed_by_hand_writes_trusted_and_untrusting_removes_it(
     assert!(builtins_file::set_trusted(text, "@ann/shop", true).is_err(), "a market plugin is not trusted by hand");
     assert!(builtins_file::set_trusted(text, "@ann/none", true).is_err());
     assert!(builtins_file::set_trusted("[]\n", "@ann/hand", true).is_err());
+}
+
+#[test]
+fn plain_path_strips_windows_extended_length_and_unc_prefixes() {
+    assert_eq!(plain_path(Path::new(r"\\?\C:\Users\me\plugins-v3")), PathBuf::from(r"C:\Users\me\plugins-v3"));
+    assert_eq!(plain_path(Path::new(r"\\?\UNC\nas\share\plugins-v3")), PathBuf::from(r"\\nas\share\plugins-v3"));
+    assert_eq!(plain_path(Path::new("/Users/me/plugins-v3")), PathBuf::from("/Users/me/plugins-v3"));
+}
+
+#[test]
+fn node_23_before_23_5_gets_the_experimental_permission_flag() {
+    let all = text(&args(&launch(NodeVersion(23, 4, 0)), &[], 1, "en"));
+    assert!(all.contains(&"--experimental-permission".to_owned()), "{all:?}");
+    assert!(!all.contains(&"--permission".to_owned()), "{all:?}");
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn aliased_host_and_data_folders_grant_both_given_and_canonical_paths() {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
+    let root = std::env::temp_dir().join(format!("fuyu-restricted-test-{}-{stamp}", std::process::id()));
+    let real_app = root.join("real-app");
+    let real_data = root.join("real-data");
+    std::fs::create_dir_all(real_app.join("plugins-v3").join("host")).expect("app dir");
+    std::fs::write(real_app.join("plugins-v3").join("host").join("main.mjs"), "").expect("main.mjs");
+    std::fs::create_dir_all(real_data.join("plugins-v3")).expect("data dir");
+    #[cfg(unix)]
+    let (alias_app, alias_data) = {
+        let link_app = root.join("link-app");
+        let link_data = root.join("link-data");
+        std::os::unix::fs::symlink(&real_app, &link_app).expect("symlink app");
+        std::os::unix::fs::symlink(&real_data, &link_data).expect("symlink data");
+        (link_app, link_data)
+    };
+    #[cfg(windows)]
+    let (alias_app, alias_data) = (root.join("REAL-APP"), root.join("REAL-DATA"));
+
+    let custom = Launch {
+        node: PathBuf::from("/node/bin/node"),
+        version: NodeVersion(26, 13, 1),
+        dir: alias_data.join("plugins-v3"),
+        files: HostFiles {
+            script: alias_app.join("plugins-v3").join("host").join("main.mjs"),
+            builtins: alias_app.join("plugins-v3").join("builtins"),
+            bundled: true,
+        },
+        env: Vec::new(),
+    };
+    let all = text(&args(&custom, &["@ann/hand".to_owned()], 4321, "zh-CN"));
+    let canon_app = plain_path(&std::fs::canonicalize(real_app.join("plugins-v3")).expect("canon app"));
+    let canon_data = plain_path(&std::fs::canonicalize(real_data.join("plugins-v3")).expect("canon data"));
+    let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
+    let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
+
+    assert!(all.contains(&read(alias_app.join("plugins-v3"))), "{all:?}");
+    assert!(all.contains(&read(canon_app.clone())), "{all:?}");
+    assert!(all.contains(&read(alias_data.join("plugins-v3").join("packages").join("@ann").join("hand"))), "{all:?}");
+    assert!(all.contains(&read(canon_data.join("packages").join("@ann").join("hand"))), "{all:?}");
+    assert!(all.contains(&write(alias_data.join("plugins-v3").join("data").join("@ann").join("hand"))), "{all:?}");
+    assert!(all.contains(&write(canon_data.join("data").join("@ann").join("hand"))), "{all:?}");
+    assert!(all.contains(&canon_app.join("host").join("main.mjs").display().to_string()), "{all:?}");
+    assert!(all.windows(2).any(|pair| pair == ["--dir", &canon_data.display().to_string()]), "{all:?}");
+    assert!(!all.iter().any(|arg| arg.contains(r"\\?\")), "Windows verbatim prefix must be stripped: {all:?}");
+
+    let _ = std::fs::remove_dir_all(&root);
 }

@@ -150,6 +150,10 @@ export function classifyFailure(error, text, ctx = null) {
 
 function failureProblems(status, entry, ctx) {
   if (status.blocked?.by === "manifest") return null;
+  if (status.blocked?.by === "tier") {
+    const text = String(status.error ?? status.reason ?? "the restricted plugin host did not start");
+    return [problem("restricted-host-failed", { error: firstLine(text), detail: text.slice(0, DETAIL_LIMIT) })];
+  }
   const imported = entry?.[IMPORT_ERROR];
   const fiber = fiberOf(entry);
   const remote = entry?.options?.[TIER] === "restricted";

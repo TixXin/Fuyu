@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { HOST_PROTOCOL, SERVICE_CALLS, WINDOW_ORIGINS } from "../protocol.mjs";
+import { currentPlugin } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { SAFE_MODES } from "./gate.mjs";
 import { startHost } from "./kernel.mjs";
@@ -46,6 +47,7 @@ let host = null;
 let windows = null;
 let link = null;
 let stopping = null;
+const earlyFaults = [];
 
 function stop(code) {
   stopping ??= (async () => {
@@ -82,13 +84,24 @@ function extensionCall(method, params, window, plugin) {
   return null;
 }
 
+function activePlugin() {
+  const id = currentPlugin();
+  if (!id || id === "host") return null;
+  if (!host) return id;
+  return [...host.ctx.loader.entries()].some((entry) => entry.options.id === id) ? id : null;
+}
+
 function stray(kind, error) {
-  const plugin = host ? blame(host.ctx, error) : null;
+  const plugin = activePlugin() ?? (host ? blame(host.ctx, error) : null);
   const entry = { at: Date.now(), type: "error", name: plugin ?? "host", plugin, text: `${kind} ${plugin ? `in plugin ${plugin}` : "outside any plugin"}: ${String(error?.stack ?? error)}` };
   host?.logs.push(entry);
   rpc.notify("log", entry);
-  if (!plugin) return void stop(1);
-  host.fault(plugin, error);
+  if (!plugin) {
+    if (values.tier === "restricted" && host && kind === "unhandled rejection") return;
+    return void stop(1);
+  }
+  if (host) host.fault(plugin, error);
+  else earlyFaults.push({ plugin, error, entry });
 }
 
 process.on("uncaughtException", (error) => stray("uncaught exception", error));
@@ -137,9 +150,13 @@ try {
       if (FORWARDED_LOGS.has(entry.type)) rpc.notify("log", entry);
     },
   });
+  for (const item of earlyFaults.splice(0)) {
+    host.logs.push(item.entry);
+    host.fault(item.plugin, item.error);
+  }
+  if (link) link.host = host;
   await host.settle();
   if (link) {
-    link.host = host;
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
     await link.report();
     rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
@@ -194,7 +211,13 @@ try {
     host.peer?.attach(windows, host.restrictedIds);
     rpc.handle("peer.issue", () => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
+      host.peer.starting();
       return { port: windows.port, token: windows.issuePeerToken() };
+    });
+    rpc.handle("peer.down", (params) => {
+      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
+      host.peer.down(params?.reason);
+      return true;
     });
     let restrictedKey = JSON.stringify(host.restrictedIds());
     host.watchStatus((plugins) => {
