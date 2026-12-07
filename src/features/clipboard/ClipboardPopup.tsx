@@ -145,6 +145,15 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
     setSelected(index);
   };
 
+  const prevModeRef = useRef<Mode>(mode);
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = mode;
+    if (prev !== "list" && mode === "list") {
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [mode]);
+
   const focusSearch = () => window.setTimeout(() => inputRef.current?.focus(), 0);
   const backToList = () => {
     setMode("list");
