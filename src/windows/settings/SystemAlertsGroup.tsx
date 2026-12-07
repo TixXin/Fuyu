@@ -10,7 +10,7 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { PeripheralBatteryRows } from "./PeripheralBatteryRows";
 
-export function SystemAlertsGroup({ settings }: { settings: IslandSettings; onSettingsChange?: (settings: IslandSettings) => void }) {
+export function SystemAlertsGroup({ settings, onSettingsChange }: { settings: IslandSettings; onSettingsChange?: (settings: IslandSettings) => void }) {
   const text = useTranslation().settings;
   const plugins = useBuiltinPlugins();
   const toggle = (id: string, on: boolean) => {
@@ -32,7 +32,7 @@ export function SystemAlertsGroup({ settings }: { settings: IslandSettings; onSe
         checked={isBuiltinEnabled(plugins, "device-events", settings.deviceAlerts)}
         onChange={(on) => toggle("device-events", on)}
       />
-      <PeripheralBatteryRows />
+      <PeripheralBatteryRows settings={settings} onSettingsChange={onSettingsChange} />
       <CapsLockSettings />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Camera {...icon} />}>{text.deviceUse.indicator}</SettingsIconTitle>}

@@ -566,6 +566,18 @@
       }
     },
     {
+      "page": "behaviorAlerts",
+      "since": "next",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "低电量提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert"
+      }
+    },
+    {
       "page": "messagesIm",
       "since": "0.3.15-beta.3",
       "zh-CN": {

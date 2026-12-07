@@ -192,6 +192,8 @@
         "deviceUseIndicator": "firstMergeOnly",
         "levelPopup": "firstMergeOnly",
         "deviceAlerts": "firstMergeOnly",
+        "peripheralLowBatteryAlert": "sync",
+        "peripheralLowBatteryThreshold": "sync",
         "lyricsFolder": "local",
         "lyricsOnline": "sync",
         "lyricsChinese": "sync",

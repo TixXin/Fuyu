@@ -151,3 +151,35 @@
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
+
+.peripheral-battery-alert {
+  min-width: 0;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(var(--island-ink-rgb, 241, 240, 246), 0.92);
+}
+
+.peripheral-battery-alert__icon {
+  flex: none;
+  color: var(--warning-text, #ff9f0a);
+}
+
+.peripheral-battery-alert__text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peripheral-battery-alert__battery {
+  flex: none;
+  color: var(--warning-text, #ff9f0a);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
