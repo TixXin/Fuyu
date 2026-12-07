@@ -1189,6 +1189,53 @@ mod unknown_field_tests {
     }
 
     #[test]
+    fn recurrence_schedule_anchors_round_trip_restamp_and_omit_when_unset() {
+        let dir = temp_dir("recurrence-anchors");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-06",
+            "todos": [
+                { "id": "w1", "title": "16:00 周报", "completed": false, "createdAt": 1, "recurrence": { "kind": "weekly", "weekdays": [1, 5] } },
+                { "id": "m1", "title": "交房租", "completed": false, "createdAt": 2, "recurrence": { "kind": "monthly", "monthDay": 15 } },
+                { "id": "y1", "title": "09:00 续费域名", "completed": false, "createdAt": 3, "recurrence": { "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 } },
+                { "id": "d1", "title": "晨读", "completed": false, "createdAt": 4, "recurrence": { "kind": "daily", "weekdays": [] } }
+            ],
+            "scheduled": [
+                { "id": "s1", "title": "中秋团聚", "date": "2027-09-15", "createdAt": 5, "recurrence": { "kind": "lunarYearly", "month": 8, "monthDay": 15 } }
+            ],
+            "archives": [], "dailyNote": "", "activeTodoId": null
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["todos"][0]["recurrence"], json!({ "kind": "weekly", "weekdays": [1, 5] }));
+        assert_eq!(encoded["todos"][1]["recurrence"], json!({ "kind": "monthly", "monthDay": 15 }));
+        assert_eq!(encoded["todos"][2]["recurrence"], json!({ "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 }));
+        assert_eq!(encoded["todos"][3]["recurrence"], json!({ "kind": "daily" }));
+        assert_eq!(encoded["scheduled"][0]["recurrence"], json!({ "kind": "lunarYearly", "month": 8, "monthDay": 15 }));
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let w1_stamp = before.todos[0].updated_at.clone();
+        let m1_stamp = before.todos[1].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [
+                { "id": "w1", "title": "16:00 周报", "completed": false, "createdAt": 1, "recurrence": { "kind": "weekly", "weekdays": [3, 5] } },
+                { "id": "m1", "title": "交房租", "completed": false, "createdAt": 2, "recurrence": { "kind": "monthly", "monthDay": 15 } },
+                { "id": "y1", "title": "09:00 续费域名", "completed": false, "createdAt": 3, "recurrence": { "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 } },
+                { "id": "d1", "title": "晨读", "completed": false, "createdAt": 4, "recurrence": { "kind": "daily" } }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.todos[0].updated_at, w1_stamp);
+        assert_eq!(after.todos[1].updated_at, m1_stamp);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn notes_round_trip_stamp_and_bury_on_delete() {
         let dir = temp_dir("notes-round-trip");
         let path = dir.join("todos.json");

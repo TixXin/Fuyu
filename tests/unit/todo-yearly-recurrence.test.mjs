@@ -36,3 +36,23 @@ test("typing @每年 or @农历每年 after a todo sets the yearly kinds", () =>
   assert.deepEqual(parseTodoInlineSyntax("续费域名 @每年", "2026-11-19").recurrence, { kind: "yearly" });
   assert.deepEqual(parseTodoInlineSyntax("renew domain @Yearly", "2026-11-19").recurrence, { kind: "yearly" });
 });
+
+test("explicit yearly and lunarYearly month/day anchors survive short years and return on leap years", () => {
+  assert.deepEqual(readRecurrence({ kind: "yearly", month: 2, monthDay: 29 }), { kind: "yearly", month: 2, monthDay: 29 });
+  assert.deepEqual(readRecurrence({ kind: "yearly", month: 2, monthDay: 30 }), { kind: "yearly" });
+  assert.deepEqual(readRecurrence({ kind: "yearly", month: 4, monthDay: 31 }), { kind: "yearly" });
+  assert.deepEqual(readRecurrence({ kind: "yearly", month: 11 }), { kind: "yearly" });
+  assert.deepEqual(readRecurrence({ kind: "lunarYearly", month: 12, monthDay: 30 }), { kind: "lunarYearly", month: 12, monthDay: 30 });
+  assert.deepEqual(readRecurrence({ kind: "lunarYearly", month: 12, monthDay: 31 }), { kind: "lunarYearly" });
+
+  const leapDay = { kind: "yearly", month: 2, monthDay: 29 };
+  assert.equal(nextOccurrenceDate("2024-02-29", leapDay), "2025-02-28");
+  assert.equal(nextOccurrenceDate("2025-02-28", leapDay), "2026-02-28");
+  assert.equal(nextOccurrenceDate("2027-02-28", leapDay), "2028-02-29");
+  assert.equal(nextOccurrenceDate("2026-05-10", { kind: "yearly", month: 11, monthDay: 19 }), "2026-11-19");
+  assert.equal(nextOccurrenceDate("2026-12-06", { kind: "yearly", month: 3, monthDay: 8 }), "2027-03-08");
+
+  const midAutumn = { kind: "lunarYearly", month: 8, monthDay: 15 };
+  assert.equal(nextOccurrenceDate("2026-09-01", midAutumn), "2026-09-25");
+  assert.equal(nextOccurrenceDate("2026-09-25", midAutumn), "2027-09-15");
+});
