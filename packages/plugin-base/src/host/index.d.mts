@@ -99,7 +99,8 @@ export interface ServiceHub {
   list(): ServiceEntry[];
   watch(onChange: (services: ServiceEntry[]) => void): () => void;
   attachWindows(windows: ServiceWindows): () => void;
-  windowCall(method: ServiceCallName, params: unknown, window: string): unknown;
+  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string): unknown;
+  dropSubscriber(subscriber: string): void;
 }
 
 export function serviceError(code: string, message: string, data?: unknown): ServiceError;
@@ -250,6 +251,7 @@ export interface WindowSocket {
   token: string;
   publish(name: string, data: unknown): void;
   windows(): string[];
+  subscribers(): string[];
   close(): Promise<void>;
 }
 
@@ -257,6 +259,8 @@ export interface WindowSocketOptions {
   origins: readonly string[];
   snapshot: () => unknown;
   onCall: (method: string, params: unknown, window: string) => unknown;
+  onPeerClose?: (() => void) | null;
+  onSubscriberClose?: ((subscriber: string) => void) | null;
   helloWithinMs?: number;
   host?: string;
 }

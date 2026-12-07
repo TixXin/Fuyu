@@ -31,6 +31,7 @@ export class PeerHub {
     this.next = 0;
     this.watchers = new Set();
     this.restricted = () => [];
+    this.serviceHub = null;
   }
 
   attach(windows, restricted) {
@@ -66,6 +67,7 @@ export class PeerHub {
   gone() {
     this.statuses.clear();
     for (const [id, call] of this.pending) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id }));
+    this.serviceHub?.dropSubscriber?.(PEER_WINDOW);
     this.changed();
   }
 
@@ -97,6 +99,7 @@ export class PeerHub {
   }
 
   async call(method, params, serviceHub) {
+    this.serviceHub = serviceHub ?? this.serviceHub;
     if (method === "peer.state") {
       const next = new Map();
       for (const status of Array.isArray(params?.plugins) ? params.plugins : []) {

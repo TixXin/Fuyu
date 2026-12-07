@@ -18,8 +18,9 @@ const noUsage = (error: unknown) => {
 };
 
 const PROVIDED_IN = new Set([null, "settings"]);
+const windowName = new URLSearchParams(window.location.search).get("window");
 
-if (PROVIDED_IN.has(new URLSearchParams(window.location.search).get("window"))) {
+if (PROVIDED_IN.has(windowName)) {
   const provider = windowServices.provide(agentsV1, {
     sessions: async () => {
       const feed = agentFeed.get();
@@ -41,11 +42,11 @@ if (PROVIDED_IN.has(new URLSearchParams(window.location.search).get("window"))) 
       const hosts = await getAgentRemoteHosts().catch(failed);
       return { hosts: hosts.map((host) => ({ ...host, sessions: host.sessions ?? 0, approvalError: host.approvalError ?? null })) };
     },
-  }, { owner: OWNER });
+  }, { owner: OWNER, localEvents: windowName === null ? ["changed"] : [] });
   const watcher = watchWindowAgentsFeed({
     emit: (event) => void provider.emit("changed", event),
   });
-  const syncActive = () => watcher.setActive(windowServices.has(agentsV1.name));
+  const syncActive = () => watcher.setActive(windowServices.list().some((entry) => entry.name === agentsV1.name && entry.plugin === OWNER));
   syncActive();
   windowServices.watch(syncActive);
 }

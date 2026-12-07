@@ -27,14 +27,22 @@ const manifest = (name, app) =>
   });
 
 const ECHO = `import { defineService } from "@fuyu/plugin-base/services";
-const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true, pulse: true, interest: true }, events: { pulsed: true } });
 export function apply(ctx) {
-  ctx.services.provide(echoV1, { echo: ({ text }, caller) => ({ text, plugin: caller.plugin ?? null }) });
+  let latestInterest = [];
+  const handle = ctx.services.provide(echoV1, {
+    echo: ({ text }, caller) => ({ text, plugin: caller.plugin ?? null }),
+    pulse: ({ value }) => ({ emitted: handle.emit("pulsed", { value }) }),
+    interest: () => ({ events: latestInterest }),
+  });
+  handle.onInterest((events) => {
+    latestInterest = events;
+  });
 }
 `;
 
 const HAND = `import { defineService } from "@fuyu/plugin-base/services";
-const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true, pulse: true, interest: true }, events: { pulsed: true } });
 export const inject = ["clients", "secrets"];
 export function apply(ctx) {
   let secrets = null;
@@ -43,7 +51,10 @@ export function apply(ctx) {
   } catch (error) {
     secrets = error.code;
   }
-  ctx.clients.handle("report", async () => ({ echoed: await ctx.services.get(echoV1).echo({ text: "hi" }), secrets }));
+  const heard = [];
+  const echo = ctx.services.get(echoV1);
+  echo.on("pulsed", (event) => heard.push(event.value));
+  ctx.clients.handle("report", async () => ({ echoed: await echo.echo({ text: "hi" }), secrets, heard }));
 }
 `;
 
@@ -154,11 +165,27 @@ test("a plugin installed by hand runs in the restricted host, reaches services a
 
   const restricted = await startRestricted();
   const report = await call("plugin.call", { plugin: "@ann/hand", method: "report" });
-  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, secrets: "restricted" });
+  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, secrets: "restricted", heard: [] });
+  await eventually(
+    async () => (await call("service.call", { service: "ann.echo/v1", method: "interest", params: {} }))?.events?.includes("pulsed"),
+    "the main host provider to hear the restricted plugin's event subscription",
+  );
+  await call("service.call", { service: "ann.echo/v1", method: "pulse", params: { value: "first" } });
+  await call("service.call", { service: "ann.echo/v1", method: "pulse", params: { value: "second" } });
+  await eventually(
+    async () => (await call("plugin.call", { plugin: "@ann/hand", method: "report" })).heard.length === 2,
+    "the restricted plugin to receive multiple live service events without being dropped",
+  );
+  assert.deepEqual((await call("plugin.call", { plugin: "@ann/hand", method: "report" })).heard, ["first", "second"]);
 
   restricted.child.kill("SIGKILL");
   await once(restricted.child, "exit");
   await eventually(async () => (await handOf())?.state === "loading", "the main host to notice the restricted host is gone");
+  assert.deepEqual(
+    (await call("service.call", { service: "ann.echo/v1", method: "interest", params: {} })).events,
+    [],
+    "the restricted host's event interest is dropped when it disconnects",
+  );
   assert.equal((await handOf()).tier, "restricted");
   await assert.rejects(call("plugin.call", { plugin: "@ann/hand", method: "report" }), (error) => error.code === "not-ready");
 

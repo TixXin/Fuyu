@@ -4,6 +4,7 @@ import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { kindOf } from "./gate.mjs";
 import { fiberEntry } from "./owner.mjs";
+import { clearAllInterest, dropSubscriber, interestIn, notifyInterest, publishToSubscribers, subscriberId, watchProviderInterest } from "./service-interest.mjs";
 
 export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
@@ -100,16 +101,18 @@ export class Services {
     const provider = { definition, impl, methods, plugin: "host", ctx, pending: new Set(), active: true };
     const handle = {
       emit: (event, data) => this.emit(provider, event, data),
-      onInterest: (listener) => this.watchInterest(definition.name, listener),
+      onInterest: (listener) => this.watchInterest(provider, listener),
       dispose: () => Promise.all([unregister(), unprovide()]).then(() => {}),
     };
     const unprovide = ctx.provide(definition.name, Object.freeze({ service: definition.name }));
     const unregister = ctx.effect(() => {
       this.builtins.set(definition.name, provider);
       this.checkListening(provider);
+      this.interestChanged(definition.name);
       return () => {
         provider.active = false;
         if (this.builtins.get(definition.name) === provider) this.builtins.delete(definition.name);
+        this.interestChanged(definition.name);
         for (const call of [...provider.pending]) call.fail(serviceError("peer-gone", `the provider of ${definition.name} went away before ${call.method} answered`, { service: definition.name, method: call.method }));
       };
     }, `builtins.provide(${definition.name})`);
@@ -140,7 +143,7 @@ export class Services {
     }, `ctx.services.provide(${definition.name})`);
     return Object.freeze({
       emit: (event, data) => this.emit(provider, event, data),
-      onInterest: (listener) => ctx.effect(() => this.watchInterest(definition.name, listener), `onInterest(${definition.name})`),
+      onInterest: (listener) => ctx.effect(() => this.watchInterest(provider, listener), `onInterest(${definition.name})`),
       dispose: () => Promise.resolve(unregister()).then(() => {}),
     });
   }
@@ -170,6 +173,7 @@ export class Services {
     provider.unprovide = provider.ctx.provide(name, Object.freeze({ service: name }));
     this.providers.set(name, provider);
     this.checkListening(provider);
+    this.interestChanged(name);
     this.changed();
   }
 
@@ -183,7 +187,10 @@ export class Services {
     const name = provider.definition.name;
     const unprovide = provider.unprovide;
     provider.unprovide = null;
-    if (this.providers.get(name) === provider) this.providers.delete(name);
+    if (this.providers.get(name) === provider) {
+      this.providers.delete(name);
+      this.interestChanged(name);
+    }
     for (const call of [...provider.pending]) call.fail(serviceError("peer-gone", `the provider of ${name} ${why} before ${call.method} answered`, { service: name, method: call.method }));
     return unprovide?.();
   }
@@ -299,16 +306,7 @@ export class Services {
   }
 
   toWindows(name, event, data) {
-    const key = eventKey(name, event);
-    const wanted = this.interest.get(key);
-    if (!wanted || !this.windows) return;
-    const connected = new Set(this.windows.connected());
-    for (const window of [...wanted]) if (!connected.has(window)) wanted.delete(window);
-    if (!wanted.size) {
-      this.interest.delete(key);
-      return void this.interestChanged(name);
-    }
-    this.windows.publish("service", { service: name, event, data: data ?? null });
+    publishToSubscribers(this.interest, this.windows, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc));
   }
 
   deliver(name, event, data) {
@@ -321,9 +319,7 @@ export class Services {
     this.windows = windows;
     return () => {
       if (this.windows === windows) this.windows = null;
-      const names = new Set([...this.interest.keys()].map((key) => key.split(":")[1]));
-      this.interest.clear();
-      names.forEach((name) => this.interestChanged(name));
+      clearAllInterest(this.interest, (name) => this.interestChanged(name));
     };
   }
 
@@ -334,9 +330,10 @@ export class Services {
     checkName(params.service);
     if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) throw serviceError("bad-params", `${method} needs the name of an event`);
     const key = eventKey(params.service, params.event);
+    const subscriber = subscriberId(window, plugin);
     if (method === "service.off") {
       const wanted = this.interest.get(key);
-      wanted?.delete(window);
+      wanted?.delete(subscriber);
       if (wanted && !wanted.size) this.interest.delete(key);
       this.interestChanged(params.service);
       return true;
@@ -344,9 +341,13 @@ export class Services {
     const provider = this.providers.get(params.service) ?? this.builtins.get(params.service);
     if (provider && !declared(provider.definition.events, params.event)) throw serviceError("no-event", `${params.service} declares no event ${params.event}`);
     if (!this.interest.has(key)) this.interest.set(key, new Set());
-    this.interest.get(key).add(window);
+    this.interest.get(key).add(subscriber);
     this.interestChanged(params.service);
     return true;
+  }
+
+  dropSubscriber(subscriber) {
+    dropSubscriber(this.interest, subscriber, (name) => this.interestChanged(name));
   }
 
   async callFromWindow(params, window, plugin) {
@@ -362,21 +363,21 @@ export class Services {
     return result ?? null;
   }
 
-  interestIn(name) {
-    const events = new Set([...(this.listening.get(name) ?? [])].map(({ event }) => event));
-    for (const key of this.interest.keys()) if (key.startsWith(`service:${name}:`)) events.add(key.slice(`service:${name}:`.length));
-    return [...events].sort();
+  isActiveProvider(provider) {
+    const name = provider.definition.name;
+    return Boolean(provider.active && (this.providers.get(name) ?? this.builtins.get(name)) === provider);
   }
 
-  watchInterest(name, listener) {
-    if (!this.interestWatchers.has(name)) this.interestWatchers.set(name, new Set());
-    this.interestWatchers.get(name).add(listener);
-    listener(this.interestIn(name));
-    return () => this.interestWatchers.get(name)?.delete(listener);
+  interestIn(name) {
+    return interestIn(this.listening, this.interest, name);
+  }
+
+  watchInterest(provider, listener) {
+    return watchProviderInterest(this.interestWatchers, (item) => this.isActiveProvider(item), (name) => this.interestIn(name), provider, listener);
   }
 
   interestChanged(name) {
-    for (const listener of this.interestWatchers.get(name) ?? []) listener(this.interestIn(name));
+    notifyInterest(this.interestWatchers, (item) => this.isActiveProvider(item), (svc) => this.interestIn(svc), name);
   }
 
   list() {

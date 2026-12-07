@@ -2,6 +2,13 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { WebSocketServer } from "ws";
 import { CLOSE, PEER_ORIGIN, WINDOW_PROTOCOL } from "../protocol.mjs";
+import { subscriberId } from "./service-interest.mjs";
+
+export { subscriberId };
+
+export function connectedSubscribers(clients) {
+  return [...new Set([...clients].filter((client) => client.socket.readyState === 1).map((client) => subscriberId(client.window, client.plugin)))];
+}
 
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const CLOSE_GRACE_MS = 1000;
@@ -19,7 +26,7 @@ function failure(error) {
   return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) };
 }
 
-export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, helloWithinMs = 2000, host = "127.0.0.1" }) {
+export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 2000, host = "127.0.0.1" }) {
   const token = randomBytes(32).toString("hex");
   const pluginTokens = new Map();
   const tokensByPlugin = new Map();
@@ -52,8 +59,13 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
     const timer = setTimeout(() => socket.close(CLOSE.noHello, "no hello in time"), helloWithinMs);
     socket.on("close", () => {
       clearTimeout(timer);
-      if (client) clients.delete(client);
-      if (client?.peer) onPeerClose?.();
+      const removed = client;
+      if (removed) {
+        clients.delete(removed);
+        const id = subscriberId(removed.window, removed.plugin);
+        if (!connectedSubscribers(clients).includes(id)) onSubscriberClose?.(id);
+      }
+      if (removed?.peer) onPeerClose?.();
     });
     socket.on("message", async (data, binary) => {
       if (binary) return socket.close(1003, "text only");
@@ -133,6 +145,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
       }
     },
     windows: () => [...clients].filter((client) => client.plugin === undefined && !client.peer).map((client) => client.window),
+    subscribers: () => connectedSubscribers(clients),
     async close() {
       for (const client of clients) client.socket.close(CLOSE.stopping, "the host is stopping");
       const late = setTimeout(() => {
