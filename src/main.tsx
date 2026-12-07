@@ -8,6 +8,7 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import { I18nProvider, loadLocale, preloadI18n, preloadScreenshotI18n } from "./i18n/runtime";
+import { QuitGuardToast } from "./components/quit-guard/QuitGuardToast";
 import { WindowCrashBoundary } from "./components/window-crash/WindowCrashBoundary";
 import { closeWindow, crashOutcome, handleCrash, installCrashReporting, openCrashLog, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
 import { summarizeError } from "./lib/crash-report/errorSummary";
@@ -168,6 +169,7 @@ function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: st
           actions={crashActions}
         >
           {content}
+          {isMacOS && windowKind !== null && <QuitGuardToast />}
         </WindowCrashBoundary>
       </I18nProvider>
     </React.StrictMode>,

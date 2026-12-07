@@ -205,6 +205,12 @@ pub fn run() {
             }
 
         })
+        .on_menu_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            app_identity::handle_menu_event(app, event.id.as_ref());
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        })
         .setup(move |app| {
             #[cfg(debug_assertions)]
             emit_diagnostics::start(app.handle());

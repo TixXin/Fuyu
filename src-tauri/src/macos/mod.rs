@@ -47,6 +47,7 @@ pub(crate) mod process_name;
 pub(crate) mod process_times;
 pub(crate) mod process_tree;
 pub(crate) mod quick_look;
+pub(crate) mod quit_event;
 pub(crate) mod screen_capture;
 pub(crate) mod screen_stream;
 pub(crate) mod session;
