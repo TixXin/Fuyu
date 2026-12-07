@@ -8,6 +8,7 @@ import {
   alertLevelForStage,
   evaluateDeadlineAlert,
   highestTodoAlertStage,
+  logicalTodoTimeMs,
   nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
   resolveTodoAlertState,
@@ -20,7 +21,6 @@ import {
   TIMED_REMINDER_STARTUP_GRACE_MS,
   TIMED_REMINDER_WINDOW_MS,
   TIMED_TODO_REMINDER_SOURCE,
-  scheduledTodoTimeMs,
 } from "./useTodoTimedReminders.ts";
 
 export {
@@ -48,7 +48,6 @@ export type StagedReminderEntry = {
   reminder: Reminder;
   desktopTitle: string;
   desktopBody: string;
-  desktopNotify?: boolean;
 };
 
 export function todoNotificationTag(key: string): string {
@@ -107,7 +106,7 @@ export function collectStagedTimedReminders({
     if (todo.completed) continue;
     const parsed = parseLeadingTodoTime(todo.title);
     if (!parsed) continue;
-    const scheduledMs = scheduledTodoTimeMs(date, parsed.hours, parsed.minutes);
+    const scheduledMs = logicalTodoTimeMs(date, parsed.hours, parsed.minutes, prefs.dayStartHour);
     if (scheduledMs === null) continue;
     const approachingStartMs = scheduledMs - prefs.timedApproachingMinutes * 60_000;
     const overdueStartMs = scheduledMs + prefs.timedOverdueMinutes * 60_000;
@@ -176,14 +175,7 @@ export function collectStagedDeadlineReminders({
   const entries: StagedReminderEntry[] = [];
   for (const todo of todos) {
     const state = evaluateDeadlineAlert(todo, date, prefs);
-    if (!state) continue;
-    const legacyBannerOnly =
-      state.stage === "approaching" &&
-      state.level === "weak" &&
-      Boolean(prefs.deadlineApproachingBanner) &&
-      prefs.deadlineReminder !== "sameDay";
-    const blockedByLegacySameDay = state.stage === "approaching" && prefs.deadlineReminder === "sameDay";
-    if (blockedByLegacySameDay || (state.level !== "strong" && !legacyBannerOnly)) continue;
+    if (!state || state.level !== "strong") continue;
     const key = stagedDeadlineReminderKey(date, todo.id, state.deadline, state.stage);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -204,13 +196,7 @@ export function collectStagedDeadlineReminders({
       snoozable: true,
     };
     const reminder = withReminderComplete(base, onCompleteTodo ? () => onCompleteTodo(todo.id) : undefined);
-    entries.push({
-      stage: state.stage,
-      reminder,
-      desktopTitle: title,
-      desktopBody: todo.title,
-      desktopNotify: !legacyBannerOnly,
-    });
+    entries.push({ stage: state.stage, reminder, desktopTitle: title, desktopBody: todo.title });
   }
   return entries;
 }
@@ -226,7 +212,6 @@ export function dispatchStagedTodoReminders({
   deadlineSeen,
   text,
   onCompleteTodo,
-  doNotDisturb = false,
   notifyDesktop,
 }: {
   services: Pick<WindowServices, "get" | "has">;
@@ -239,7 +224,6 @@ export function dispatchStagedTodoReminders({
   deadlineSeen: Set<string>;
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
-  doNotDisturb?: boolean;
   notifyDesktop?: (tag: string, title: string, body: string) => void;
 }): StagedReminderEntry[] {
   if (!services.has(remindersV1.name)) return [];
@@ -264,9 +248,7 @@ export function dispatchStagedTodoReminders({
   const combined = [...timed, ...deadlines];
   for (const entry of combined) {
     void services.get(remindersV1).push(entry.reminder).catch(() => undefined);
-    if (!doNotDisturb && entry.desktopNotify !== false && notifyDesktop) {
-      notifyDesktop(todoNotificationTag(entry.reminder.id), entry.desktopTitle, entry.desktopBody);
-    }
+    notifyDesktop?.(todoNotificationTag(entry.reminder.id), entry.desktopTitle, entry.desktopBody);
   }
   return combined;
 }

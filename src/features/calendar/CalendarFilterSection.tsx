@@ -22,6 +22,12 @@ export function CalendarFilterSection() {
         onChange={(ignoreFreeInCountdown) => setPrefs({ ...prefs, ignoreFreeInCountdown })}
       />
       <SettingsToggleRow
+        title={text.mergeDuplicateEvents}
+        description={text.mergeDuplicateEventsHint}
+        checked={prefs.mergeDuplicateEvents}
+        onChange={(mergeDuplicateEvents) => setPrefs({ ...prefs, mergeDuplicateEvents })}
+      />
+      <SettingsToggleRow
         title={text.includeTimedTodos}
         description={text.includeTimedTodosHint}
         checked={prefs.includeTimedTodos}

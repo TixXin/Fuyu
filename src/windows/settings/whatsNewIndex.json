@@ -207,6 +207,18 @@
     },
     {
       "page": "behavior",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "动画速度"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
@@ -231,7 +243,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "省电",
         "title": "省电模式"
@@ -279,7 +291,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒"
@@ -291,7 +303,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒"
@@ -303,7 +315,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒"
@@ -335,6 +347,18 @@
       "en": {
         "group": "Calendar panel",
         "title": "Show international festivals"
+      }
+    },
+    {
+      "page": "calendar",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "哪些日程不算",
+        "title": "合并多来源重复日程"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events"
       }
     },
     {
@@ -375,62 +399,14 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "本机模型"
+        "group": "使用",
+        "title": "翻译用的 AI 服务"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Local models"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "思考深度"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Reasoning effort"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "这个模型能看图"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "This model can see pictures"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "岛上快问"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Quick ask on the island"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "划词动作条"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Selection actions"
+        "group": "Using it",
+        "title": "AI service for translation"
       }
     },
     {
@@ -551,6 +527,18 @@
       "en": {
         "group": "Other apps' notifications",
         "title": "Show on the island"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort"
       }
     },
     {

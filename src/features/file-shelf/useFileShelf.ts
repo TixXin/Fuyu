@@ -7,18 +7,26 @@ import {
   getFileShelf,
   listenFileShelfChanged,
   openFileShelfItem,
+  quickLookFileShelfItem,
   removeFileShelfItems,
   revealFileShelfItem,
   setFileShelfOptions,
+  shareFileShelfItems,
   startFileShelfDrag,
   toggleFileShelfPin,
+  type FileShelfActionResult,
+  type FileShelfActionStatus,
   type FileShelfItem,
   type FileShelfOptions,
   type FileShelfSnapshot,
+  type ShareAnchor,
 } from "./api";
 import { getDropResult } from "./fileShelf";
 
 const RECENT_DROP_MS = 1_200;
+const NOTICE_MS = 3_500;
+
+export type FileShelfNotice = Exclude<FileShelfActionStatus, "ok">;
 
 export type FileShelfController = ReturnType<typeof useFileShelf>;
 
@@ -33,6 +41,7 @@ export function useFileShelf(
   const errorText = useErrorText();
   const [items, setItems] = useState<FileShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FileShelfNotice | null>(null);
   const [recentDrop, setRecentDrop] = useState<FileShelfDrop | null>(null);
   const itemsRef = useRef(items);
   useEffect(() => {
@@ -80,6 +89,25 @@ export function useFileShelf(
     return () => window.clearTimeout(timer);
   }, [recentDrop]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const runItemAction = useCallback(async (action: () => Promise<FileShelfActionResult>) => {
+    try {
+      const result = await action();
+      setError(null);
+      setNotice(result.status === "ok" ? null : result.status);
+      return result.status;
+    } catch (caught) {
+      setNotice(null);
+      setError(errorText(caught));
+      return false as const;
+    }
+  }, [errorText]);
+
   const addPaths = useCallback(async (paths: string[]) => {
     if (draggingOutRef.current || paths.length === 0) return;
     const before = itemsRef.current;
@@ -104,6 +132,7 @@ export function useFileShelf(
   return useMemo(() => ({
     items,
     error,
+    notice,
     recentDrop,
     refresh,
     addPaths,
@@ -115,5 +144,7 @@ export function useFileShelf(
     copy: async (ids: string[]) => (await run(() => copyFileShelfItems(ids))) !== false,
     open: (id: string) => run(() => openFileShelfItem(id)),
     reveal: (id: string) => run(() => revealFileShelfItem(id)),
-  }), [addPaths, error, isDraggingOut, items, recentDrop, refresh, run, startDrag]);
+    quickLook: (id: string) => runItemAction(() => quickLookFileShelfItem(id)),
+    share: (ids: string[], anchor?: ShareAnchor) => runItemAction(() => shareFileShelfItems(ids, anchor)),
+  }), [addPaths, error, isDraggingOut, items, notice, recentDrop, refresh, run, runItemAction, startDrag]);
 }

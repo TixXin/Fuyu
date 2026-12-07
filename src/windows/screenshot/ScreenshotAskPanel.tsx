@@ -75,7 +75,7 @@ function FailureLine({ failure }: { failure: AskFailure }) {
     return (
       <div className="screenshot-ask__failure screenshot-ask__failure--setup" role="alert">
         <span>{t.notConfigured}</span>
-        <button type="button" className="screenshot-ask__link" onClick={() => { openSettingsWindow("translation"); void cancelScreenshot(); }}>{t.openSettings}</button>
+        <button type="button" className="screenshot-ask__link" onClick={() => { openSettingsWindow("aiServices"); void cancelScreenshot(); }}>{t.openSettings}</button>
       </div>
     );
   }

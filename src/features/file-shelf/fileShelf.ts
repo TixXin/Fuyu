@@ -40,6 +40,28 @@ export function shouldAcceptFileDrop(enabled: boolean, expandOnDrop: boolean, mo
   return enabled && (expandOnDrop || (mode === "expanded" && page === "shelf"));
 }
 
+export type SpaceQuickLookInput = {
+  supportsQuickLook: boolean;
+  key: string;
+  code?: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  menuOpen: boolean;
+  editableTarget: boolean;
+  selectedIds: readonly string[];
+  anchorId: string | null;
+};
+
+export function quickLookTargetOnSpace(input: SpaceQuickLookInput): string | null {
+  if (!input.supportsQuickLook || input.menuOpen || input.editableTarget) return null;
+  if (input.altKey || input.ctrlKey || input.metaKey || input.shiftKey) return null;
+  if (input.key !== " " && input.code !== "Space") return null;
+  if (input.anchorId && input.selectedIds.includes(input.anchorId)) return input.anchorId;
+  return input.selectedIds[0] ?? null;
+}
+
 const SIZE_UNITS =["B", "KB", "MB", "GB", "TB"];
 
 export function formatFileSize(bytes: number) {

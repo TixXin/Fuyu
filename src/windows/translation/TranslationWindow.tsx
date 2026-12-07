@@ -208,7 +208,7 @@ export function TranslationWindow() {
           </section>
         </div>
         <footer className="translation-window__footer">
-          <div className="translation-window__footer-info">{error || shortcutError ? <span className="translation-window__error" role="alert">{error || shortcutError}</span> : !hasSecret ? <button type="button" className="translation-window__setup" onClick={openSettings}>{t.translator.configureSecret}</button> : <span>{t.translator.enterHint}</span>}</div>
+          <div className="translation-window__footer-info">{error || shortcutError ? <span className="translation-window__error" role="alert">{error || shortcutError}</span> : !hasSecret ? <button type="button" className="translation-window__setup" onClick={() => openSettingsWindow("aiServices")}>{t.translator.configureSecret}</button> : <span>{t.translator.enterHint}</span>}</div>
           <button type="button" className="translation-window__primary translation-window__translate" onClick={() => void submit()} disabled={isLoading}>{isLoading ? t.translator.loading : t.translator.translate} {!isLoading && <ArrowRight size={15} />}</button>
         </footer>
         <div className="translation-window__resize translation-window__resize--east" onPointerDown={(event) => startResize(event, "East")} aria-hidden="true" />

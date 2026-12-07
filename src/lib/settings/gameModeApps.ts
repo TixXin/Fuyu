@@ -38,6 +38,15 @@ export function findGameModeApp(apps: readonly GameModeApp[], process: string | 
   return key ? apps.find((app) => processKey(app.process) === key) ?? null : null;
 }
 
+export function gameModeQuiet(
+  fullscreenActive: boolean,
+  settings: { gameDoNotDisturb: boolean; gameModeApps?: readonly GameModeApp[] },
+  process: string | null | undefined,
+): boolean {
+  const listed = findGameModeApp(settings.gameModeApps ?? [], process);
+  return (fullscreenActive && settings.gameDoNotDisturb) || (listed !== null && listed.action !== "tuck");
+}
+
 export function addGameModeApp(apps: readonly GameModeApp[], process: string, name = ""): GameModeApp[] {
   if (findGameModeApp(apps, process) || !processKey(process)) return [...apps];
   return normalizeGameModeApps([...apps, { process, name: name || process, action: "both" }]);

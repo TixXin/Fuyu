@@ -5,7 +5,7 @@ export const NOTHING_ELSE = say(
   "Only works on the text on this computer and shows the result; it does not go online or change anything",
 );
 
-const AI_NOTE = say("用翻译设置里选的模型，可能在云端", "the model chosen in Translation settings, which may be in the cloud");
+const AI_NOTE = say("用「AI 服务」里选的模型，可能在云端", "the model chosen in AI services, which may be in the cloud");
 
 export function stepSentences(step, { carries, host, line, secrets }) {
   switch (step.type) {

@@ -151,6 +151,35 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
                     onDragEnd={noop}
                     onDragCancel={noop}
                   />
+                  <div className="todo-island__list" role="list">
+                  <TodoIslandRow
+                    todo={task("t-narrow", "14:00 提交季度报销单并抄送部门负责人", {
+                      deadline: "2026-11-05",
+                      carriedFrom: "2026-11-03",
+                    })}
+                    currentDate="2026-11-09"
+                    editable
+                    isActive
+                    canReorder={false}
+                    isDragging={false}
+                    isDragOver={false}
+                    isEditing={false}
+                    titleDraft=""
+                    alertState={{ kind: "timed", stage: "overdue", level: "weak", timeKey: "14:00", scheduledMs: 0, minutesDelta: 125 }}
+                    onTitleDraftChange={noop}
+                    onCommitEdit={noop}
+                    onCancelEdit={noop}
+                    onStartEdit={noop}
+                    onToggle={noop}
+                    onStart={noop}
+                    onDelete={noop}
+                    onTag={noop}
+                    onDragStart={noop}
+                    onDragMove={noop}
+                    onDragEnd={noop}
+                    onDragCancel={noop}
+                  />
+                  </div>
                   <span className="island__active-task" data-todo-alert="overdue">
                     <span className="island__todo-alert-dot" aria-hidden="true" />
                     14:00 提交工单
@@ -192,6 +221,21 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
     check(
       soonBadge?.textContent === "12m 后" && overBadge?.textContent === "超时 20m",
       "带时刻待办处于弱提醒阶段时在行尾展示紧凑的临期与超时徽章",
+    );
+
+    const narrow = host.querySelector<HTMLElement>(".timed-stage-probe [data-todo-id='t-narrow']");
+    const narrowTitle = narrow?.querySelector<HTMLElement>(".todo-island-row__title");
+    const narrowBadges = [...(narrow?.querySelectorAll<HTMLElement>(".todo-island-row__tail-badge") ?? [])];
+    const narrowBox = narrow?.getBoundingClientRect();
+    check(
+      narrow &&
+        narrowBox &&
+        narrowBox.width <= 340 &&
+        narrowBadges.length === 3 &&
+        narrow.scrollWidth <= narrow.clientWidth + 1 &&
+        (narrowTitle?.getBoundingClientRect().width ?? 0) >= 120 &&
+        narrowBadges.every((badge) => badge.getBoundingClientRect().right <= narrowBox.right + 1),
+      `窄岛上进行中的待办挂着超时、逾期与顺延三枚徽章时，标题仍留出可读宽度且整行不横向溢出（行宽 ${Math.round(narrowBox?.width ?? 0)}，标题宽 ${Math.round(narrowTitle?.getBoundingClientRect().width ?? 0)}，内容宽 ${narrow?.scrollWidth}）`,
     );
 
     await writePrefs({

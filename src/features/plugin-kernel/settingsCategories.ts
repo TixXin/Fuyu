@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Activity, Bell, Blocks, Bot, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListTodo, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
+import { Activity, Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListTodo, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
 import type { PlatformFeature } from "../../lib/platform.ts";
 import { defineSlot, type SettingsCategoryMeta } from "./slots.ts";
 
@@ -51,6 +51,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "timerAlerts", icon: Timer, aliases: ["timerBreaks"] },
   { id: "messages", icon: MessageCircle, group: "features", tabs: ["messagesIm", "messages"] },
   { id: "messagesIm", icon: MessageCircle, aliases: ["qq", "wechat", "mail", "messagesMail"] },
+  { id: "aiServices", icon: BrainCircuit, group: "agents" },
   { id: "agents", icon: Bot, group: "agents", tabs: ["agents", "agentConnect", "agentApprovals"], aliases: ["agentProviders"], feature: "agents" },
   { id: "agentConnect", icon: Plug, feature: "agents", available: supports("agentConnect") },
   { id: "agentApprovals", icon: ShieldCheck, feature: "agents" },

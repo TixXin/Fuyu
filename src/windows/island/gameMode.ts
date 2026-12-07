@@ -1,4 +1,4 @@
-import { findGameModeApp, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
+import { findGameModeApp, gameModeQuiet, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
 
 export type GameModeSettings = {
   gameDoNotDisturb: boolean;
@@ -18,7 +18,7 @@ export type GameModeEffects = {
 
 export function gameModeEffects(fullscreen: FullscreenState, settings: GameModeSettings, app: ForegroundAppState | null = null): GameModeEffects {
   const listed = app ? findGameModeApp(settings.gameModeApps ?? [], app.process) : null;
-  const quiet = (fullscreen.active && settings.gameDoNotDisturb) || (listed !== null && listed.action !== "tuck");
+  const quiet = gameModeQuiet(fullscreen.active, settings, app?.process);
   const tuck = (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
     || (listed !== null && listed.action !== "quiet" && app !== null && app.onIslandMonitor);
   return { quiet, tuck, passthrough: quiet || tuck };

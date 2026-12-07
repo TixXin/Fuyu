@@ -70,3 +70,29 @@
 .settings-stage :is(.shortcut-record-button, .number-control__field input) {
   font-weight: 600;
 }
+
+@keyframes settings-layout-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+.isf--enter > .isf-bar,
+.isf--enter > .isf-body,
+.settings-layout--enter > .settings-sidebar-card > .settings-sidebar,
+.settings-layout--enter > .settings-content > .settings-page__header,
+.settings-layout--enter > .settings-content > .settings-tabs,
+.settings-layout--enter > .settings-content > .editor-panel {
+  animation: settings-layout-enter var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isf--enter > .isf-bar,
+  .isf--enter > .isf-body,
+  .settings-layout--enter > .settings-sidebar-card > .settings-sidebar,
+  .settings-layout--enter > .settings-content > .settings-page__header,
+  .settings-layout--enter > .settings-content > .settings-tabs,
+  .settings-layout--enter > .settings-content > .editor-panel {
+    animation: none;
+  }
+}

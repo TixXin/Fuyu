@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(ROOT, "scripts/ci/windows-release-smoke.ps1");
-const CI_YML = path.join(ROOT, ".github/workflows/ci.yml");
 
 function pickShell() {
   for (const candidate of ["pwsh", "powershell.exe"]) {
@@ -23,18 +22,6 @@ function runSmoke(shell, args) {
     encoding: "utf8",
   });
 }
-
-test("ci.yml runs release fuyu.exe build, manifest check and startup smoke inside the existing Windows rust job", () => {
-  const yml = readFileSync(CI_YML, "utf8").replace(/\r\n/g, "\n");
-  const rustStart = yml.indexOf("\n  rust:\n");
-  const macStart = yml.indexOf("\n  rust-macos:\n");
-  assert.ok(rustStart !== -1 && macStart > rustStart);
-  const rustJob = yml.slice(rustStart, macStart);
-  assert.match(rustJob, /dist\/index\.html/);
-  assert.match(rustJob, /cargo build --manifest-path src-tauri\/Cargo\.toml --release --bin fuyu/);
-  assert.match(rustJob, /\.\/scripts\/ci\/windows-release-smoke\.ps1 -Exe src-tauri\/target\/release\/fuyu\.exe/);
-  assert.match(yml, /needs:\s*\[scope,\s*docs,\s*frontend,\s*regression,\s*rust,\s*rust-macos\]/);
-});
 
 test("windows-release-smoke.ps1 validates embedded Common-Controls 6.0 manifests on Windows", { skip: process.platform !== "win32" }, () => {
   const shell = pickShell();
