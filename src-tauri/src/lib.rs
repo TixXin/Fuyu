@@ -215,7 +215,9 @@ pub fn run() {
 
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                window.app_handle().exit(0);
+                if matches!(main_close_action(cfg!(target_os = "macos")), MainCloseAction::ExitApp) {
+                    window.app_handle().exit(0);
+                }
                 return;
             }
 
@@ -503,4 +505,29 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         agent_status::init();
         device_events::init(app);
     });
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MainCloseAction {
+    ExitApp,
+    Ignore,
+}
+
+fn main_close_action(is_macos: bool) -> MainCloseAction {
+    if is_macos {
+        MainCloseAction::Ignore
+    } else {
+        MainCloseAction::ExitApp
+    }
+}
+
+#[cfg(test)]
+mod main_close_tests {
+    use super::{main_close_action, MainCloseAction};
+
+    #[test]
+    fn main_close_exits_on_windows_and_ignores_on_macos() {
+        assert_eq!(main_close_action(false), MainCloseAction::ExitApp);
+        assert_eq!(main_close_action(true), MainCloseAction::Ignore);
+    }
 }
