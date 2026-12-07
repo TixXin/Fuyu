@@ -308,6 +308,7 @@ export type SettingsAgentText = {
     done: (editor: string) => string;
   };
   hooksDevBuild: string;
+  hooksEnvHome: string;
   dshBridge: string;
   remoteResult: (host: string, error: string | null) => string;
 };
@@ -648,6 +649,7 @@ export const zhCN: SettingsAgentText = {
   },
   dshBridge: "DeepSeek Harness 已有自定义 cordis.patch.yml，岛屿没有直接覆盖。把下面几行加到 DSH 家目录（或 profiles/<名字>）下的 cordis.patch.yml 末尾，重启 DSH 后在它的卡片上再点一次“修复”：",
   hooksDevBuild: "开发版读的是正式版的 Agent 状态。在这里装的是正式版的钩子：脚本放在正式版的数据目录，审批走正式版的端口，开发版关掉后照样能用。",
+  hooksEnvHome: "当前家目录由环境变量 FUYU_HOME 指定，已暂停自动安装和自动更新钩子，避免改掉平时用的浮屿的钩子。在这里手动点安装、修复、重装或移除会改写本机各家 Agent 的全局钩子配置，使其指向当前目录。",
   remoteResult: (host, error) => (error ? `SSH 远程 ${host}：失败，${error}` : `SSH 远程 ${host}：已完成`),
 };
 
@@ -987,5 +989,6 @@ export const en: SettingsAgentText = {
   },
   dshBridge: "DeepSeek Harness already has a custom cordis.patch.yml, so Fuyu kept it as is. Add these lines to the end of cordis.patch.yml in the DSH home (or under profiles/<name>), restart DSH, then click Repair on its card again:",
   hooksDevBuild: "The development build reads the installed Fuyu's agent status. Hooks set up here are the installed Fuyu's: the scripts go to its data folder and approvals go to its port, so they keep working after the development build closes.",
+  hooksEnvHome: "The home folder is set by the FUYU_HOME environment variable, so automatic hook setup and updates are paused to avoid changing your regular Fuyu's hooks. Clicking Install, Repair, Reinstall, or Remove here rewrites this machine's global agent hook configs to point to this folder.",
   remoteResult: (host, error) => (error ? `SSH remote ${host}: failed, ${error}` : `SSH remote ${host}: done`),
 };

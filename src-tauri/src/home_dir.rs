@@ -43,6 +43,10 @@ pub(crate) fn source() -> Source {
     HOME.get().map_or(Source::AppData, |(_, source)| *source)
 }
 
+pub(crate) fn allows_auto_hooks(source: Source) -> bool {
+    source != Source::Env
+}
+
 #[derive(Deserialize)]
 struct Pointer {
     home: String,
