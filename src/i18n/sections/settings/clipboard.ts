@@ -211,7 +211,7 @@ export const zhCN: SettingsClipboardText = {
     title: "AI 提示词",
     hintTitle: "剪贴板窗口里 Ctrl+I 的改写",
     hintTitleMac: "剪贴板窗口里 ⌘I 的改写",
-    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用快捷翻译设置的服务、Key 和模型：选中的那一条文字会发给这个服务，选本机模型（Ollama、LM Studio）就不出这台电脑；打码的条目不能用 AI。",
+    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用「AI 服务」里选的服务、Key 和模型：选中的那一条文字会发给这个服务，选本机模型（Ollama、LM Studio）就不出这台电脑；打码的条目不能用 AI。",
     empty: "还没有自定义提示词。",
     add: "添加提示词",
     adding: "新提示词",

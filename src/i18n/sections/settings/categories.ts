@@ -15,7 +15,7 @@ export type SettingsCategoriesText = {
   collapse: (group: string) => string;
   backTo: (page: string) => string;
   keywords: Record<
-    | "overview" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
+    | "overview" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
     | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput"
     | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
@@ -39,6 +39,7 @@ export type SettingsCategoriesText = {
   timerAlerts: string;
   shortcutsIsland: string;
   shortcutsReference: string;
+  aiServices: string;
   todosReminders: string;
   todosArchive: string;
   musicLyrics: string;
@@ -121,6 +122,7 @@ export const zhCN: SettingsCategoriesText = {
     screenshotRecord: "录屏 录制 GIF MP4 帧率 画质 声音 麦克风",
     shortcutsIsland: "岛上 按键 翻页 页面切换",
     shortcutsReference: "速查 Esc 拖动 审批",
+    aiServices: "AI 大模型 模型 服务商 密钥 API Key DeepSeek 火山方舟 通义千问 Kimi 硅基流动 OpenAI 自定义接口 Ollama LM Studio 本机模型 本地模型 看图 翻译服务 快问 划词",
     appearance: "位置 显示器 屏幕 尺寸 大小 缩放 面板高度 形态 刘海",
     islandLayout: "收起条 项目 排序 左侧 右侧 小面板 中心图案 宠物 眼睛 状态灯 会话环 用量环 样式 剩余待办",
     islandPanel: "展开 面板 页面 顺序 隐藏 图标 小组件 尺寸 布局 模板",
@@ -134,7 +136,7 @@ export const zhCN: SettingsCategoriesText = {
     todosArchive: "待办 笔记 归档 跨天 顺延 保存路径 文件夹 导出 Markdown 本周小结",
     calendar: "日程 会议 倒计时 提醒 CalDAV ICS 订阅 节假日 日历来源",
     music: "歌词 媒体 播放 波形 酷狗 网易云",
-    translation: "翻译服务 模型 密钥 API 语言",
+    translation: "翻译服务 语言",
     clipboard: "复制 粘贴 历史 图片",
     shelf: "文件 拖放 拖拽 清理",
     screenshot: "截屏 截图 快捷键 选区 放大镜 取色 全屏",
@@ -245,6 +247,7 @@ export const zhCN: SettingsCategoriesText = {
   timerAlerts: "计时与休息",
   shortcutsIsland: "岛上按键",
   shortcutsReference: "按键速查表",
+  aiServices: "AI 服务",
   todosReminders: "提醒",
   todosArchive: "归档与保存",
   musicLyrics: "歌词来源",
@@ -327,6 +330,7 @@ export const en: SettingsCategoriesText = {
     screenshotRecord: "screen recording record gif mp4 frame rate quality sound microphone",
     shortcutsIsland: "island keys page switch",
     shortcutsReference: "reference sheet esc drag approval",
+    aiServices: "ai llm model provider key api deepseek volcengine qwen dashscope kimi moonshot siliconflow openai custom endpoint ollama lm studio local model vision images translation service quick ask selection",
     appearance: "position display monitor screen size scale panel height form notch",
     islandLayout: "collapsed bar items order left right panel center pattern pet eyes status light session ring usage ring style todo count",
     islandPanel: "expanded panel pages order hide icon widgets size layout template",
@@ -340,7 +344,7 @@ export const en: SettingsCategoriesText = {
     todosArchive: "todos notes archive day change carry over save folder export markdown week summary",
     calendar: "events meeting countdown reminder caldav ics subscription holidays calendar sources",
     music: "lyrics media playback waveform kugou netease",
-    translation: "service model key api language",
+    translation: "translation service language",
     clipboard: "copy paste history images",
     shelf: "files drag drop cleanup",
     screenshot: "screen capture snip region magnifier colour picker fullscreen",
@@ -451,6 +455,7 @@ export const en: SettingsCategoriesText = {
   timerAlerts: "Timer and breaks",
   shortcutsIsland: "Island keys",
   shortcutsReference: "Key reference",
+  aiServices: "AI services",
   todosReminders: "Reminders",
   todosArchive: "Archive and saving",
   musicLyrics: "Lyrics sources",

@@ -84,6 +84,7 @@ export function AiServiceGroup({ settings, setSettings }: {
   return (
     <SettingsGroup title={t.settings.translation.serviceTitle} footer={footer}>
       <SettingsRow
+        since="off"
         title={t.translator.provider}
         control={
           <SettingsSelect
@@ -106,11 +107,11 @@ export function AiServiceGroup({ settings, setSettings }: {
         }}
       />
       {provider === "custom" && (
-        <SettingsRow title={t.translator.baseUrl} description={t.translator.baseUrlHint}>
+        <SettingsRow since="off" title={t.translator.baseUrl} description={t.translator.baseUrlHint}>
           <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => ({ ...current, customBaseUrl })); }} />
         </SettingsRow>
       )}
-      <SettingsRow title={t.translator.model}>
+      <SettingsRow since="off" title={t.translator.model}>
         <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => ({ ...current, models: { ...current.models, [provider]: model } })); }} />
       </SettingsRow>
       <SettingsRow
@@ -128,9 +129,10 @@ export function AiServiceGroup({ settings, setSettings }: {
           />
         }
       />
-      <SettingsToggleRow title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
+      <SettingsToggleRow since="off" title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
       {isBuiltin && (
         <SettingsSecretRow
+          since="off"
           title={t.translator.secret}
           description={secretNotice ? <span role="status">{secretNotice}</span> : hasStoredSecret ? t.common.saved : optionalLocalSecret ? t.translator.optionalLocalSecret : undefined}
           value={secretDraft}

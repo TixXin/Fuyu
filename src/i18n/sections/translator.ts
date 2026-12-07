@@ -3,6 +3,7 @@ export type TranslatorText = {
   title: string;
   subtitle: string;
   settings: string;
+  serviceSettings: string;
   closeLabel: string;
   credentialHint: string;
   credentialHintMac: string;
@@ -104,10 +105,11 @@ export const zhCN: TranslatorText = {
   title: "快捷翻译",
   subtitle: "中英互译",
   settings: "翻译设置",
+  serviceSettings: "AI 服务设置",
   closeLabel: "关闭翻译窗口",
   credentialHint: "密钥只保存在本机 Windows 凭据管理器，每个服务分开保存",
   credentialHintMac: "密钥只保存在本机的钥匙串里，每个服务分开保存",
-  provider: "翻译服务",
+  provider: "服务商",
   providers: {
     deepseek: "DeepSeek",
     volcengine: "火山方舟",
@@ -140,7 +142,7 @@ export const zhCN: TranslatorText = {
     medium: "中",
     high: "高",
   },
-  aiTitle: "快问与划词",
+  aiTitle: "用到 AI 的功能",
   quickAsk: "岛上快问",
   quickAskHint: (shortcut) => `按 ${shortcut} 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改`,
   textActions: "划词动作条",
@@ -176,7 +178,7 @@ export const zhCN: TranslatorText = {
   clearSource: "清空原文和译文",
   loading: "正在翻译…",
   emptyResult: "译文会显示在这里",
-  configureSecret: "配置翻译服务密钥",
+  configureSecret: "配置 AI 服务密钥",
   enterHint: "Enter 翻译 · Shift+Enter 换行",
   translate: "翻译",
   emptyClipboard: "剪贴板中没有可粘贴的文本。",
@@ -205,10 +207,11 @@ export const en: TranslatorText = {
   title: "Quick translation",
   subtitle: "Chinese / English",
   settings: "Translation settings",
+  serviceSettings: "AI services settings",
   closeLabel: "Close translation window",
   credentialHint: "Keys are stored only in Windows Credential Manager on this PC, one per service",
   credentialHintMac: "Keys are stored only in this Mac's keychain, one per service",
-  provider: "Service",
+  provider: "Provider",
   providers: {
     deepseek: "DeepSeek",
     volcengine: "Volcano Ark",
@@ -241,7 +244,7 @@ export const en: TranslatorText = {
     medium: "Medium",
     high: "High",
   },
-  aiTitle: "Quick ask and selection",
+  aiTitle: "Features that use AI",
   quickAsk: "Quick ask on the island",
   quickAskHint: (shortcut) => `Press ${shortcut} to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page`,
   textActions: "Selection actions",
@@ -277,7 +280,7 @@ export const en: TranslatorText = {
   clearSource: "Clear source and translation",
   loading: "Translating…",
   emptyResult: "Your translation will appear here",
-  configureSecret: "Set up a translation service",
+  configureSecret: "Set up an AI service",
   enterHint: "Enter to translate · Shift+Enter for a new line",
   translate: "Translate",
   emptyClipboard: "The clipboard has no text to paste.",

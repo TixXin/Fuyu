@@ -303,62 +303,14 @@
     },
     {
       "page": "translation",
-      "since": "0.3.15-beta.3",
+      "since": "next",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "本机模型"
+        "group": "使用",
+        "title": "翻译用的 AI 服务"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Local models"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "思考深度"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Reasoning effort"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "这个模型能看图"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "This model can see pictures"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "岛上快问"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Quick ask on the island"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "划词动作条"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Selection actions"
+        "group": "Using it",
+        "title": "AI service for translation"
       }
     },
     {
@@ -479,6 +431,18 @@
       "en": {
         "group": "Other apps' notifications",
         "title": "Show on the island"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort"
       }
     },
     {
