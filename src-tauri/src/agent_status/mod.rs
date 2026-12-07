@@ -92,7 +92,7 @@ pub(crate) mod per_agent_hooks;
 mod uninstall;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{fs, path::Path};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -105,6 +105,7 @@ pub(crate) use claude_compat::{claimed_elsewhere, compat_input, compat_reply, Re
 pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
 pub use uninstall::AgentHooksUninstallResult;
 pub(crate) use uninstall::cleanup_for_app_uninstall;
+pub(crate) use external::{clear_external_owner, clear_external_status, report_external_status};
 use uninstall::restore_hooks_after_reinstall;
 use snapshot::{
     agent_status_snapshot_from_persisted, current_unix_millis, default_agent_phase,
@@ -305,32 +306,6 @@ pub fn init() {
             }
             reply_marker::upgrade_installed();
         });
-    }
-}
-
-pub(crate) fn report_external_status(owner: &str, default_name: &str, params: &Value) -> Result<Value, (u16, String)> {
-    let report = external::parse_report(params).map_err(|message| (400, message))?;
-    let status = external::report(owner, default_name, report).map_err(|message| (429, message))?;
-    host::notify_changed();
-    serde_json::to_value(status).map_err(|error| (500, error.to_string()))
-}
-
-pub(crate) fn clear_external_status(owner: &str, params: &Value) -> Result<Value, (u16, String)> {
-    let source = match params.get("source") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(source)) => Some(source.as_str()),
-        Some(_) => return Err((400, "\"source\" must be a string.".into())),
-    };
-    let cleared = external::clear(owner, source);
-    if cleared > 0 {
-        host::notify_changed();
-    }
-    Ok(json!({ "cleared": cleared }))
-}
-
-pub(crate) fn clear_external_owner(owner: &str) {
-    if external::clear(owner, None) > 0 {
-        host::notify_changed();
     }
 }
 

@@ -177,6 +177,32 @@ pub(super) fn current() -> Vec<ExternalAgentStatus> {
         .collect()
 }
 
+pub(crate) fn report_external_status(owner: &str, default_name: &str, params: &Value) -> Result<Value, (u16, String)> {
+    let parsed = parse_report(params).map_err(|message| (400, message))?;
+    let status = report(owner, default_name, parsed).map_err(|message| (429, message))?;
+    super::host::notify_changed();
+    serde_json::to_value(status).map_err(|error| (500, error.to_string()))
+}
+
+pub(crate) fn clear_external_status(owner: &str, params: &Value) -> Result<Value, (u16, String)> {
+    let source = match params.get("source") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(source)) => Some(source.as_str()),
+        Some(_) => return Err((400, "\"source\" must be a string.".into())),
+    };
+    let cleared = clear(owner, source);
+    if cleared > 0 {
+        super::host::notify_changed();
+    }
+    Ok(serde_json::json!({ "cleared": cleared }))
+}
+
+pub(crate) fn clear_external_owner(owner: &str) {
+    if clear(owner, None) > 0 {
+        super::host::notify_changed();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
