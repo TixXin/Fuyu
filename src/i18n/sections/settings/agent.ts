@@ -136,6 +136,16 @@ export type SettingsAgentText = {
     weekly: string;
     weeklyHint: string;
     unit: string;
+    breakdownLabel: string;
+    tabs: { overview: string; project: string; model: string };
+    periodLabel: string;
+    periods: { day: string; week: string };
+    emptyDay: string;
+    emptyWeek: string;
+    noProject: string;
+    otherItems: (count: number) => string;
+    providerClaude: string;
+    providerCodex: string;
     relayTitle: string;
     relayHint: string;
     keyLabel: (name: string) => string;
@@ -481,6 +491,16 @@ export const zhCN: SettingsAgentText = {
     weekly: "每周预算",
     weeklyHint: "从周一零点算起，超过时提醒一次；0 为关",
     unit: "美元",
+    breakdownLabel: "花费拆分维度",
+    tabs: { overview: "总览", project: "按项目", model: "按模型" },
+    periodLabel: "花费统计周期",
+    periods: { day: "今日", week: "本周" },
+    emptyDay: "今日暂无花费记录",
+    emptyWeek: "本周暂无花费记录",
+    noProject: "无项目",
+    otherItems: (count) => `其余 ${count} 项`,
+    providerClaude: "Claude Code",
+    providerCodex: "Codex",
     relayTitle: "中转站余额",
     relayHint: "填了 Key 后，余额显示在 Agent 页顶部的额度里。Key 存在系统凭据管理器（钥匙串）里，不写进设置文件。",
     keyLabel: (name) => `${name} 的 API Key`,
@@ -833,6 +853,16 @@ export const en: SettingsAgentText = {
     weekly: "Weekly budget",
     weeklyHint: "Counted from Monday midnight; alert once when it goes over; 0 turns it off",
     unit: "USD",
+    breakdownLabel: "Spend breakdown",
+    tabs: { overview: "Overview", project: "By project", model: "By model" },
+    periodLabel: "Spend period",
+    periods: { day: "Today", week: "This week" },
+    emptyDay: "No spend recorded today",
+    emptyWeek: "No spend recorded this week",
+    noProject: "No project",
+    otherItems: (count) => `${count} more`,
+    providerClaude: "Claude Code",
+    providerCodex: "Codex",
     relayTitle: "Relay balance",
     relayHint: "Once a key is saved, the balance shows with the usage at the top of the agent page. Keys are kept in the system credential store (Keychain), never in the settings file.",
     keyLabel: (name) => `${name} API key`,

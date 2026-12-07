@@ -298,7 +298,26 @@ mockIPC((command, payload) => {
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
-    case "get_agent_cost": return { claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] }, dayStart: Date.now() - 3_600_000, weekStart: Date.now() - 3 * 86_400_000, readAt: Date.now(), pricesUpdatedAt: Date.UTC(2026, 10, 30) };
+    case "get_agent_cost": return {
+      claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] },
+      codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] },
+      breakdown: {
+        byProject: [
+          { key: "e:/projects/fuyu", label: "fuyu", path: "E:/Projects/fuyu", today: 9.8, week: 56.4 },
+          { key: "e:/projects/super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", label: "super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", path: "E:/Projects/super-long-enterprise-monorepo-workspace-name-for-ellipsis-check", today: 2.97, week: 25.88 },
+          { key: "e:/projects/legacy-archive", label: "legacy-archive", path: "E:/Projects/legacy-archive", today: 0, week: 12.0 },
+        ],
+        byModel: [
+          { key: "claude-opus-5-5", label: "claude-opus-5-5", today: 10.2, week: 74.1 },
+          { key: "claude-haiku-5-5", label: "claude-haiku-5-5", today: 2.15, week: 14.1 },
+          { key: "gpt-5.6-terra", label: "gpt-5.6-terra", today: 0.42, week: 6.08 },
+        ],
+      },
+      dayStart: Date.now() - 3_600_000,
+      weekStart: Date.now() - 3 * 86_400_000,
+      readAt: Date.now(),
+      pricesUpdatedAt: Date.UTC(2026, 10, 30),
+    };
     case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null, hasRefresh: false } : { saved: false, url: null, hasRefresh: false };
     case "set_relay_key": return Boolean(args.key);
     case "uninstall_agent_status_hooks": return { removedAt: 1700000000000, remotes: [] };
