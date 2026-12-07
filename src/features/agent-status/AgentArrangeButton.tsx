@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./AgentArrangeButton.css";
 import { AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS } from "./agentSettings";
 import type { AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
@@ -20,6 +21,8 @@ export function AgentArrangeButton({
   const text = t.agent.sessions.arrange;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  useIslandOverlayDismiss(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

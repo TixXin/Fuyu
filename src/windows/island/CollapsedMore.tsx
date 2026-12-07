@@ -23,7 +23,7 @@ const CHIP_FIT_WIDTH = 28;
 
 type Place = { top: number; left: number | null; center: number; root: Element };
 
-export function CollapsedMore({ rows, texts = NO_TEXTS, onOpenPage, reserve = false }: { rows: readonly CollapsedMoreRow[]; texts?: readonly CollapsedMoreText[]; onOpenPage: (page: IslandPage) => void; reserve?: boolean }) {
+export function CollapsedMore({ rows, texts = NO_TEXTS, onOpenPage, reserve = false, hidden = false }: { rows: readonly CollapsedMoreRow[]; texts?: readonly CollapsedMoreText[]; onOpenPage: (page: IslandPage) => void; reserve?: boolean; hidden?: boolean }) {
   const copy = useTranslation().island;
   const chipRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -36,15 +36,18 @@ export function CollapsedMore({ rows, texts = NO_TEXTS, onOpenPage, reserve = fa
   const cancel = () => window.clearTimeout(timerRef.current);
   const show = useCallback(() => {
     const chip = chipRef.current;
-    if (!chip) return;
+    if (!chip || hidden) return;
     const anchor = chip.getBoundingClientRect();
     const island = (chip.closest(".island") ?? chip).getBoundingClientRect();
     setPlace({ top: island.bottom + PANEL_OFFSET, left: null, center: anchor.left + anchor.width / 2, root: chip.closest(".stage") ?? document.body });
-  }, []);
+  }, [hidden]);
   const hide = useCallback(() => {
     window.clearTimeout(timerRef.current);
     setPlace(null);
   }, []);
+  useLayoutEffect(() => {
+    if (hidden) hide();
+  }, [hidden, hide]);
   const later = (run: () => void, delay: number) => {
     cancel();
     timerRef.current = window.setTimeout(run, delay);

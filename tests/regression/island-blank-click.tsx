@@ -12,6 +12,7 @@ import { normalizeSettings } from "../../src/lib/settings/settings";
 import { requestTranslationHandoffOpen, saveTranslationHandoff } from "../../src/lib/translation-handoff/storage";
 import { animationsDone, until } from "./pollUntil";
 import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewChecks";
+import { runCollapseOverlayChecks } from "./islandCollapseOverlayChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command, payload) => {
@@ -254,6 +255,7 @@ try {
     todoRoot.unmount();
   });
   await runBlankSubviewChecks({ root, features: FEATURES, check, pressAt, centerSpot, describe });
+  await runCollapseOverlayChecks({ root, features: FEATURES, todoProps: TODO_PROPS, check, pressAt, centerSpot });
   saveTranslationHandoff("", OUTPUT);
   requestTranslationHandoffOpen();
   await act(async () => {
