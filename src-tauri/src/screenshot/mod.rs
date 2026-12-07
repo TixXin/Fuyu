@@ -28,6 +28,8 @@ mod save_format;
 mod pin;
 pub(crate) mod pin_commands;
 mod pin_edit;
+#[cfg(target_os = "macos")]
+mod pin_focus;
 mod pin_store;
 pub(crate) mod qr;
 mod session;
