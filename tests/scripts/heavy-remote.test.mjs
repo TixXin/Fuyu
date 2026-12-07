@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { run } from "../../scripts/heavy/heavy.mjs";
-import { followJob, forwardedEnv, jobScript, psLiteral, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
+import { followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
 
 const saved = (json) => () => JSON.stringify(json);
 
@@ -22,6 +22,39 @@ test("remote mode follows the saved host unless switched off for this run", () =
   assert.equal(remoteConfig({}, saved({ host: "winrel", enabled: false })), null);
   assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "winrel" }, saved({ enabled: false }))?.host, "winrel", "naming a host for one run overrides a disabled config");
   assert.equal(remoteConfig({}, () => { throw new Error("missing"); }), null, "no config file means local");
+});
+
+test("tests stay on the remote when an agent switches it off, until the user lets them run here", () => {
+  if (process.platform === "win32") return;
+  const read = saved({ host: "winrel" });
+  assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, read, { tests: true })?.host, "winrel", "off alone keeps tests on the remote");
+  assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read, { tests: true }), null);
+  assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, saved({ host: "winrel", enabled: false }), { tests: true }), null, "a config the user turned off still means local");
+  assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read)?.host, "winrel", "letting tests run here does not bring builds back");
+  for (const command of ["node scripts/run-regression.mjs --jobs 3 settings", "node scripts/test-changed.mjs --plan abc", "node --test tests/unit/a.test.mjs", "pnpm exec tsc -p tests/tsconfig.json", "pnpm check"]) {
+    assert.equal(isTestCommand(command), true, command);
+  }
+  for (const command of ["node scripts/build-exe.mjs", "node scripts/land-check.mjs", "cargo test", "node scripts/test-changed.mjs --dry-run", "pnpm test:changed"]) {
+    assert.equal(isTestCommand(command), false, command);
+  }
+});
+
+test("an unreachable remote stops tests even when off is set, and points at the user", () => {
+  if (process.platform === "win32") return;
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-remote-tests-"));
+  const config = path.join(dir, "remote.json");
+  writeFileSync(config, JSON.stringify({ host: "winrel" }));
+  const env = { FUYU_HEAVY_DIR: dir, FUYU_HEAVY_SLOTS: "1", FUYU_HEAVY: "", FUYU_HEAVY_REMOTE: "off", FUYU_HEAVY_REMOTE_CONFIG: config };
+  const spawned = [];
+  const logs = [];
+  try {
+    const code = run(["--", "node", "scripts/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, log: (line) => logs.push(line), remote: () => null });
+    assert.equal(code, 75);
+    assert.deepEqual(spawned, [], "no browser opens on this machine");
+    assert.match(logs.join("\n"), /用户同意了才加 FUYU_HEAVY_LOCAL_TESTS=1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a host or root that could break out of the ssh or PowerShell command is refused", () => {

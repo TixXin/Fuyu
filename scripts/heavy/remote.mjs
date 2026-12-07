@@ -6,28 +6,38 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
+export const LOCAL_TESTS_ENV = "FUYU_HEAVY_LOCAL_TESTS";
 const DEFAULT_ROOT = "C:/fuyu-runner";
 const DEFAULT_WORKTREES = 3;
-const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG"]);
+const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, LOCAL_TESTS_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG"]);
 const HOST = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const PATIENCE_MS = 30 * 60_000;
+const SHELL_TESTS = /(^|[\s;&|(`])(node(\s+--?[\w-]+(=\S+)?)*\s+--test\b|pnpm(\s+-[-\w]+(\s+(?!-)\S+)?)*\s+(run\s+)?(test|check|lint)(?=$|[\s;&|)])|(\S*[\\/])?tsc(?=$|[\s;&|)]))/;
+const TEST_SCRIPTS = /(^|[\s"'])(\S*[\\/])?scripts[\\/](run-regression\.mjs\b|test-changed\.mjs\s+--plan\b)/;
 export const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"];
 
 export function configFile(env = process.env) {
   return env.FUYU_HEAVY_REMOTE_CONFIG || path.join(os.homedir(), ".config", "fuyu-heavy", "remote.json");
 }
 
-export function remoteConfig(env = process.env, read = (file) => readFileSync(file, "utf8")) {
+export function isTestCommand(text) {
+  const command = String(text ?? "");
+  return SHELL_TESTS.test(command) || TEST_SCRIPTS.test(command);
+}
+
+export function remoteConfig(env = process.env, read = (file) => readFileSync(file, "utf8"), { tests = false } = {}) {
   const set = env[REMOTE_ENV]?.trim();
-  if (set === "off" || set === "0" || process.platform === "win32") return null;
+  const off = set === "off" || set === "0";
+  if (process.platform === "win32" || (tests ? env[LOCAL_TESTS_ENV] === "1" : off)) return null;
   let saved = {};
   try {
     saved = JSON.parse(read(configFile(env))) ?? {};
   } catch {
     saved = {};
   }
-  if (saved.enabled === false && !set) return null;
-  const host = set || saved.host;
+  const named = off ? "" : set;
+  if (saved.enabled === false && !named) return null;
+  const host = named || saved.host;
   if (typeof host !== "string" || !HOST.test(host)) return null;
   const root = typeof saved.root === "string" && /^[A-Za-z]:[\\/][^'"`$]*$/.test(saved.root) ? saved.root.replace(/\\/g, "/").replace(/\/+$/, "") : DEFAULT_ROOT;
   const worktrees = Number.isInteger(saved.worktrees) && saved.worktrees > 0 && saved.worktrees <= 16 ? saved.worktrees : DEFAULT_WORKTREES;
@@ -169,7 +179,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
     return null;
   }
   const subdir = git(cwd, ["rev-parse", "--show-prefix"]).replace(/\/$/, "");
-  log(`[heavy:remote] 转到 ${config.host} 跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。FUYU_HEAVY_REMOTE=off 可改回本机。`);
+  log(`[heavy:remote] 转到 ${config.host} 跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。`);
   const started = Date.now();
   const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, env: forwardedEnv(env) };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
