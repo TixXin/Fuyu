@@ -14,6 +14,7 @@ import type { IslandSettings } from "../../../lib/settings/types";
 import { useCollapsedText } from "../../../lib/settings/collapsedText";
 import { isMacOS } from "../../../lib/platform";
 import { islandLyricsNote } from "./islandLyricsNote.ts";
+import { useSourceOffsets } from "./useSourceOffset";
 import "./LyricsSettingsSection.css";
 
 export function LyricsSettingsSection({
@@ -27,6 +28,8 @@ export function LyricsSettingsSection({
 }) {
   const text = useTranslation().settings.lyrics;
   const collapsed = useCollapsedText();
+  const [sourceOffsets, setSourceOffset] = useSourceOffsets();
+  const savedSourceOffsets = Object.entries(sourceOffsets);
   const [folder, setFolder] = useState(settings.lyricsFolder);
   useEffect(() => setFolder(settings.lyricsFolder), [settings.lyricsFolder]);
   const saveFolder = () => {
@@ -98,6 +101,12 @@ export function LyricsSettingsSection({
         <AppleMusicLyricsRows enabled={settings.lyricsAppleMusic} onChange={(lyricsAppleMusic) => onSettingsChange({ ...settings, lyricsAppleMusic })} />
       )}
       <InflinkRow />
+      <SettingsToggleRow
+        title={text.adaptiveLead}
+        description={text.adaptiveLeadHint}
+        checked={settings.lyricsAdaptiveLead}
+        onChange={(lyricsAdaptiveLead) => onSettingsChange({ ...settings, lyricsAdaptiveLead })}
+      />
       <SettingsSliderRow
         title={text.offset}
         description={text.offsetHint}
@@ -110,6 +119,26 @@ export function LyricsSettingsSection({
         resetLabel={text.offsetReset}
         onChange={(lyricsOffsetMs) => onSettingsChange({ ...settings, lyricsOffsetMs })}
       />
+      {savedSourceOffsets.length > 0 && (
+        <SettingsRow title={text.sourceOffsets} description={text.sourceOffsetsHint} searchable={false}>
+          <ul className="lyrics-source-offsets">
+            {savedSourceOffsets.map(([source, ms]) => (
+              <li key={source} className="lyrics-source-offsets__item">
+                <span className="lyrics-source-offsets__name">{source}</span>
+                <span className="lyrics-source-offsets__value">{text.offsetValue(ms)}</span>
+                <button
+                  type="button"
+                  className="lyrics-source-offsets__clear"
+                  aria-label={text.sourceOffsetClear(source)}
+                  onClick={() => setSourceOffset(source, 0)}
+                >
+                  {text.offsetReset}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </SettingsRow>
+      )}
     </SettingsGroup>
   );
 }

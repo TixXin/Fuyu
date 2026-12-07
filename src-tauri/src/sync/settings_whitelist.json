@@ -200,6 +200,7 @@
         "lyricsOnline": "sync",
         "lyricsChinese": "sync",
         "lyricsAppleMusic": "sync",
+        "lyricsAdaptiveLead": "sync",
         "lyricsOffsetMs": "sync",
         "lyricsOnIsland": "sync",
         "lyricsIslandPriority": "sync",
@@ -371,6 +372,7 @@
       }
     },
     "fuyu-lyrics-offsets": "sync",
+    "fuyu-lyrics-source-offsets": "local",
     "fuyu-tray-menu-layout": "sync",
     "fuyu-voice-input": {
       "fields": {

@@ -177,6 +177,7 @@ export type IslandSettings = CalendarSettingValues &
   lyricsOnline: boolean;
   lyricsChinese: boolean;
   lyricsAppleMusic: boolean;
+  lyricsAdaptiveLead: boolean;
   lyricsOffsetMs: number;
   lyricsOnIsland: boolean;
   lyricsIslandPriority: LyricsIslandPriority;

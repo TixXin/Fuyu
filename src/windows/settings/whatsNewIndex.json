@@ -410,6 +410,18 @@
       }
     },
     {
+      "page": "musicLyrics",
+      "since": "next",
+      "zh-CN": {
+        "group": "歌词",
+        "title": "按播放源补偿人声提前量"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player"
+      }
+    },
+    {
       "page": "translation",
       "since": "next",
       "zh-CN": {

@@ -3300,6 +3300,20 @@
       "page": "musicLyrics",
       "zh-CN": {
         "group": "歌词",
+        "title": "按播放源补偿人声提前量",
+        "description": "浏览器播放源默认提前 0.38 秒、原生播放器默认提前 0.28 秒，抵消系统上报播放进度的滞后。也可以在音乐页右上角切到「此源」按播放器记住自己的微调。"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player",
+        "description": "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player."
+      },
+      "since": "next"
+    },
+    {
+      "page": "musicLyrics",
+      "zh-CN": {
+        "group": "歌词",
         "title": "歌词提前或推后",
         "description": "歌词比歌声快就往右调，慢就往左调。"
       },

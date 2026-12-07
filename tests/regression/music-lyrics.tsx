@@ -263,6 +263,45 @@ try {
   await render(track("晴天", 6000));
   check(picks().length === 0 && !estimate(), "播放器报告进度时歌词不能点，也没有估算提示");
 
+  localStorage.removeItem("fuyu-lyrics-offsets");
+  localStorage.removeItem("fuyu-lyrics-source-offsets");
+  const withLead = { ...ONLINE, lyricsAdaptiveLead: true } as typeof ONLINE;
+  const withoutLead = { ...ONLINE, lyricsAdaptiveLead: false } as typeof ONLINE;
+  await render({ ...track("晴天", 700), sourceApp: "chrome.exe" }, withoutLead);
+  check(lines()[1] === "♪", "关闭人声提前量补偿时，700ms 仍在第一句（1000ms）之前");
+  await render({ ...track("晴天", 700), sourceApp: "chrome.exe" }, withLead);
+  check(lines()[1] === "故事的小黄花", "开启补偿时浏览器源默认提前 0.38s，700ms 已切入第一句");
+  await render({ ...track("晴天", 700), sourceApp: "Spotify.exe" }, withLead);
+  check(lines()[1] === "♪", "原生播放器默认提前 0.28s，700ms 仍在 1000ms 第一句之前");
+  await render({ ...track("晴天", 760), sourceApp: "Spotify.exe" }, withLead);
+  check(lines()[1] === "故事的小黄花", "原生播放器在 760ms 叠加 0.28s 提前量后切入第一句");
+
+  await render({ ...track("晴天", 2000), sourceApp: "chrome.exe" }, withoutLead);
+  const scopeBtn = () => document.querySelector<HTMLButtonElement>(".lyrics-offset__scope");
+  const stepBtns = () => [...document.querySelectorAll<HTMLButtonElement>(".lyrics-offset__step")];
+  const valBtn = () => document.querySelector<HTMLButtonElement>(".lyrics-offset__value");
+  check(Boolean(scopeBtn()) && scopeBtn()!.dataset.scope === "song", "识别到播放器来源时偏移控件提供单曲/此源切换");
+  await act(async () => scopeBtn()!.click());
+  check(scopeBtn()!.dataset.scope === "source", "点击作用域按钮切到按播放源记忆模式");
+  await act(async () => stepBtns()[1].click());
+  await act(async () => stepBtns()[1].click());
+  await act(async () => stepBtns()[1].click());
+  check(
+    valBtn()!.textContent === "+1.5s"
+      && lines()[1] === "♪"
+      && JSON.parse(localStorage.getItem("fuyu-lyrics-source-offsets") ?? "{}")["chrome.exe"] === 1500,
+    "按播放源调整的偏移持久化到 fuyu-lyrics-source-offsets 并立即生效",
+  );
+  await render({ ...track("Yesterday", 2000), sourceApp: "chrome.exe" }, { ...withoutLead, lyricsChinese: true } as typeof ONLINE);
+  check(lines()[1] === "♪", "同一浏览器换歌后仍沿用记住的播放源偏移");
+  await render({ ...track("Yesterday", 2000), sourceApp: "Spotify.exe" }, { ...withoutLead, lyricsChinese: true } as typeof ONLINE);
+  check(lines()[1] === "Oh I believe", "切到另一个播放器后不串用浏览器的偏移");
+  const prevNarrow = fixture.style.width;
+  fixture.style.width = "300px";
+  check(fixture.scrollWidth <= fixture.clientWidth + 0.5, "带播放源切换按钮的歌词偏移控件在 300px 窄宽下不溢出");
+  fixture.style.width = prevNarrow;
+  localStorage.removeItem("fuyu-lyrics-source-offsets");
+
   await renderCovers(track("七里香", 6000));
   const stage = (name: string) => document.querySelector<HTMLElement>(`[data-cover="${name}"]`)!;
   const probe = (name: string) => cssHex(getComputedStyle(stage(name).querySelector(".cover-probe")!).color);

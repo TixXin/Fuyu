@@ -30,6 +30,7 @@ export const BACKUP_KEYS = [
   "fuyu-agent-approval",
   "fuyu-agent-push",
   "fuyu-lyrics-offsets",
+  "fuyu-lyrics-source-offsets",
   "fuyu-tray-menu-layout",
   "fuyu-voice-input",
   "fuyu-todo-prefs",
