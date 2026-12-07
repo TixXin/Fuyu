@@ -8,6 +8,14 @@ export type MusicText = {
   alignToLine: (line: string) => string;
   estimate: { timed: string; unsure: string; inflink: string };
   lyricsChineseHint: { text: string; label: string };
+  lyricsStatus: {
+    notFound: string;
+    failed: string;
+    retrying: string;
+    searching: string;
+    retry: string;
+    retryLabel: string;
+  };
   lyricsOffset: { label: string; earlier: string; later: string; reset: (seconds: number) => string };
   unknownArtist: string;
   previous: string;
@@ -54,6 +62,14 @@ export const zhCN: MusicText = {
     inflink: "装 InfLink-rs 精确同步",
   },
   lyricsChineseHint: { text: "没找到歌词 · 试试中文歌词来源", label: "这首歌没找到歌词。打开设置，开启「也查酷狗、QQ 音乐和网易云」" },
+  lyricsStatus: {
+    notFound: "未找到歌词",
+    failed: "歌词查询失败",
+    retrying: "歌词查询失败，稍后自动重试",
+    searching: "正在查找歌词…",
+    retry: "重新查找",
+    retryLabel: "重新查找这首歌的歌词",
+  },
   lyricsOffset: {
     label: "这首歌的歌词快慢",
     earlier: "歌词提前 0.5 秒",
@@ -105,6 +121,14 @@ export const en: MusicText = {
     inflink: "Install InfLink-rs for exact sync",
   },
   lyricsChineseHint: { text: "No lyrics · try Chinese sources", label: "No lyrics found for this song. Open settings to also ask Kugou, QQ Music and NetEase" },
+  lyricsStatus: {
+    notFound: "No lyrics found",
+    failed: "Lyrics lookup failed",
+    retrying: "Lookup failed, retrying soon",
+    searching: "Searching lyrics…",
+    retry: "Retry",
+    retryLabel: "Search lyrics for this song again",
+  },
   lyricsOffset: {
     label: "Lyrics timing for this song",
     earlier: "Lyrics 0.5 s earlier",
