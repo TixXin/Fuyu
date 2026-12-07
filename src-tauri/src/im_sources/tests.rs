@@ -33,7 +33,7 @@ fn toast_item(id: u32, created_at: i64, aumid: &str, display_name: &str, texts: 
 }
 
 #[test]
-fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
+fn eight_sources_align_with_messages_plugin_and_bundle_specs() {
     let ids: Vec<&str> = SOURCES.iter().map(|spec| spec.id).collect();
     assert_eq!(
         ids,
@@ -45,6 +45,7 @@ fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
             messages_plugin::FEISHU,
             messages_plugin::DINGTALK,
             messages_plugin::WECOM,
+            messages_plugin::LINE,
         ]
     );
     for (idx, spec) in SOURCES.iter().enumerate() {
@@ -63,6 +64,11 @@ fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
     let tim = find_spec("tim").unwrap();
     assert!(tim.protocols.is_empty());
     assert_eq!(tim.macos_bundle_ids, &["com.tencent.tim"]);
+
+    let line = find_spec("line").unwrap();
+    assert_eq!(line.executables, &["LINE.exe"]);
+    assert_eq!(line.protocols, &["line"]);
+    assert_eq!(line.macos_bundle_ids, &["jp.naver.line.mac"]);
 }
 
 #[test]
@@ -103,6 +109,14 @@ fn multi_channel_aumids_and_display_names_match_expected_sources_only() {
         ("com.tencent.WeChatWork", "", Some("wecom")),
         ("Unknown.App", "企业微信", Some("wecom")),
         ("Unknown.App", "WeCom", Some("wecom")),
+        ("NAVER.WIN32_LINEwin8_8ptj331gd3tyt!LINE", "LINE", Some("line")),
+        ("jp.naver.line_fy7g53e4ee7ca!app", "", Some("line")),
+        ("LINE", "", Some("line")),
+        (r"C:\Users\demo\AppData\Local\LINE\bin\current\LINE.exe", "", Some("line")),
+        ("Unknown.App", "LINE", Some("line")),
+        ("Microsoft.Windows.Timeline", "Timeline", None),
+        ("com.example.online", "Online", None),
+        ("com.linear.app", "Linear", None),
         ("Tencent.WeChat", "微信", None),
         ("Weixin", "WeChat", None),
         ("QQ", "QQ", None),

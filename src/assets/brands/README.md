@@ -13,6 +13,7 @@
 | `feishu.svg` | [飞书](https://open.feishu.cn/) | [开放平台站点图标](https://lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg)，2026-11-17 取得 |
 | `dingtalk.png` | [钉钉](https://www.dingtalk.com/) | [官网站点图标](https://gw.alicdn.com/imgextra/i3/O1CN014ZbI6ZTEhdC0ttN2_!!6000000003783-2-tps-444-444.png)（444×444，缩到 180×180），2026-11-17 取得 |
 | `wecom.png` | [企业微信](https://work.weixin.qq.com/) | [官网站点图标](https://wwcdn.weixin.qq.com/node/wwnl/wwnl/style/images/independent/favicon/favicon_48h$c976bd14.png)（48×48），2026-11-17 取得 |
+| `line.svg` | [LINE](https://line.me/) | 按 LINE 品牌色（`#06C755`）与对话气泡形态绘制的矢量图标，2026-12-07 制作 |
 
 邮箱图标跟着邮箱地址的域名走（`src/features/messages/mail/mailProvider.ts`）：以下几家显示自己的图标，其他邮箱显示 `mail.png`。2026-11-09 取得：
 
@@ -48,4 +49,4 @@
 | `pi.svg` | [pi (`pi-coding-agent`)](https://pi.dev/)（MIT） | 按 pi 命令行标识绘制的深色底 `π` 矢量图标，2026-11-17 制作 |
 | `cursor.png` | [Cursor](https://cursor.com/) | [官网 Apple Touch 图标](https://cursor.com/apple-touch-icon.png)（180×180），2026-11-18 取得；去掉不透明黑底，只留立方体，深色面板上才分得开 |
 
-QQ、微信、TIM、企业微信、QQ 邮箱的品牌标识及相关权利归腾讯及对应权利人所有；Telegram 标识归 Telegram Messenger Inc. 所有，Discord 标识归 Discord Inc. 所有，WhatsApp 标识归 WhatsApp LLC / Meta 所有，飞书（Feishu / Lark）与 TRAE 标识归字节跳动所有，钉钉（DingTalk）、Qoder、Qwen 标识归阿里巴巴所有；网易邮箱标识归网易所有，Gmail、Antigravity 标识归 Google 所有，Outlook 标识归 Microsoft 所有；Claude 标识归 Anthropic 所有，OpenAI 标识归 OpenAI 所有，WorkBuddy、CodeBuddy 标识归腾讯所有，DeepSeek 标识归杭州深度求索所有，opencode 标识归 opencode 项目所有，ZCode 标识归北京智谱华章科技所有，MiMo 标识归小米所有，Kimi 标识归北京月之暗面科技所有，Grok 标识归 xAI 所有，GitHub Copilot 标识归 GitHub 所有，Factory / Droid 标识归 Factory 所有，pi 标识归 pi-coding-agent 项目所有，Cursor 标识归 Anysphere 所有。图标随应用打包，不在运行时请求远程图片。
+QQ、微信、TIM、企业微信、QQ 邮箱的品牌标识及相关权利归腾讯及对应权利人所有；Telegram 标识归 Telegram Messenger Inc. 所有，Discord 标识归 Discord Inc. 所有，WhatsApp 标识归 WhatsApp LLC / Meta 所有，LINE 标识归 LY Corporation 所有，飞书（Feishu / Lark）与 TRAE 标识归字节跳动所有，钉钉（DingTalk）、Qoder、Qwen 标识归阿里巴巴所有；网易邮箱标识归网易所有，Gmail、Antigravity 标识归 Google 所有，Outlook 标识归 Microsoft 所有；Claude 标识归 Anthropic 所有，OpenAI 标识归 OpenAI 所有，WorkBuddy、CodeBuddy 标识归腾讯所有，DeepSeek 标识归杭州深度求索所有，opencode 标识归 opencode 项目所有，ZCode 标识归北京智谱华章科技所有，MiMo 标识归小米所有，Kimi 标识归北京月之暗面科技所有，Grok 标识归 xAI 所有，GitHub Copilot 标识归 GitHub 所有，Factory / Droid 标识归 Factory 所有，pi 标识归 pi-coding-agent 项目所有，Cursor 标识归 Anysphere 所有。图标随应用打包，不在运行时请求远程图片。

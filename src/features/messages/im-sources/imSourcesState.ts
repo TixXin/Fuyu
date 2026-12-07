@@ -1,6 +1,6 @@
 import { nextQQPreview, type QQPreviewTiming } from "../qqNotificationTiming.ts";
 
-export const IM_SOURCE_IDS = ["telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom"] as const;
+export const IM_SOURCE_IDS = ["telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom", "line"] as const;
 
 export type ImSourceId = (typeof IM_SOURCE_IDS)[number];
 
@@ -67,6 +67,7 @@ export function createEmptyImSnapshots(): Record<ImSourceId, ImSourceSnapshot> {
     feishu: emptyImSnapshot("feishu"),
     dingtalk: emptyImSnapshot("dingtalk"),
     wecom: emptyImSnapshot("wecom"),
+    line: emptyImSnapshot("line"),
   };
 }
 
@@ -79,6 +80,7 @@ export function createInitialImRevisions(): Record<ImSourceId, number> {
     feishu: -1,
     dingtalk: -1,
     wecom: -1,
+    line: -1,
   };
 }
 

@@ -112,6 +112,7 @@ export type MessagesText = {
     feishu: string;
     dingtalk: string;
     wecom: string;
+    line: string;
     plugin: string;
   };
   im: ImSourceText;
@@ -175,6 +176,7 @@ export const zhCN: MessagesText = {
     feishu: "飞书",
     dingtalk: "钉钉",
     wecom: "企业微信",
+    line: "LINE",
     plugin: "插件",
   },
   im: {
@@ -341,6 +343,7 @@ export const en: MessagesText = {
     feishu: "Feishu",
     dingtalk: "DingTalk",
     wecom: "WeCom",
+    line: "LINE",
     plugin: "Plugin",
   },
   im: {

@@ -19,7 +19,7 @@ test("settings sort installed IM apps first while keeping canonical order within
 
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: false }),
-    ["whatsapp", "feishu", "telegram", "discord", "tim", "dingtalk", "wecom"],
+    ["whatsapp", "feishu", "telegram", "discord", "tim", "dingtalk", "wecom", "line"],
   );
 });
 
@@ -29,13 +29,13 @@ test("macOS hides TIM when neither installed nor enabled, and shows it if instal
 
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: true }),
-    ["telegram", "discord", "whatsapp", "feishu", "dingtalk", "wecom"],
+    ["telegram", "discord", "whatsapp", "feishu", "dingtalk", "wecom", "line"],
   );
 
   snapshots.tim.installed = true;
   assert.deepEqual(
     sortImSourcesForSettings(snapshots, { isMacOS: true }),
-    ["telegram", "tim", "discord", "whatsapp", "feishu", "dingtalk", "wecom"],
+    ["telegram", "tim", "discord", "whatsapp", "feishu", "dingtalk", "wecom", "line"],
   );
 
   snapshots.tim.installed = false;
@@ -117,5 +117,6 @@ test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages c
     }),
     true,
   );
-  assert.equal(IM_SOURCE_IDS.length, 7);
+  assert.equal(IM_SOURCE_IDS.length, 8);
+  assert.equal(IM_SOURCE_IDS.includes("line"), true);
 });

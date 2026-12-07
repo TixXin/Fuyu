@@ -63,6 +63,7 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     feishu: imSources.snapshots.feishu.enabled,
     dingtalk: imSources.snapshots.dingtalk.enabled,
     wecom: imSources.snapshots.wecom.enabled,
+    line: imSources.snapshots.line.enabled,
   }), [qq, wechat, mailOn, imSources.snapshots]);
   const anyImEnabled = IM_SOURCE_IDS.some((id) => enabledSources[id]);
   useSourceFallback(messageSource, enabledSources, setMessageSource);

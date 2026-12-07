@@ -30,6 +30,7 @@
 [data-source="feishu"] { --feed-brand: var(--feed-brand-feishu, #3370ff); }
 [data-source="dingtalk"] { --feed-brand: var(--feed-brand-dingtalk, #1677ff); }
 [data-source="wecom"] { --feed-brand: var(--feed-brand-wecom, #2b7cf6); }
+[data-source="line"] { --feed-brand: var(--feed-brand-line, #06c755); }
 
 @keyframes feed-fade-in {
   from { opacity: 0; }

@@ -4804,6 +4804,18 @@
     {
       "page": "messagesIm",
       "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      },
+      "since": "next"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
         "group": "其他应用的通知",
         "title": "在岛上显示",
         "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
