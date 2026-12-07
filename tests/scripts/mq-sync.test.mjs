@@ -109,8 +109,12 @@ function holdIndexLock(main, ms) {
   writeFileSync(lock, "");
   if (!ms) return () => rmSync(lock, { force: true });
   const holder = spawn(process.execPath, ["-e", `setTimeout(() => require("fs").rmSync(${JSON.stringify(lock)}, { force: true }), ${ms})`], { stdio: "ignore" });
-  const exited = new Promise((resolve) => holder.on("exit", resolve));
-  return () => exited;
+  const closed = new Promise((resolve) => holder.once("close", resolve));
+  return async ({ abort = false } = {}) => {
+    if (abort && holder.exitCode === null && holder.signalCode === null) holder.kill();
+    await closed;
+    rmSync(lock, { force: true });
+  };
 }
 
 async function withMoveTxt({ main, other, commit }) {
@@ -160,8 +164,13 @@ test("sync waits out another process's index.lock and merges around a staged ren
   const look = anotherSessionsEdits(main);
   const before = look();
   const released = holdIndexLock(main, 800);
-  await quietly(() => sync(main));
-  await released();
+  let synced = false;
+  try {
+    await quietly(() => sync(main));
+    synced = true;
+  } finally {
+    await released({ abort: !synced });
+  }
   assert.equal(git(["rev-list", "--count", "HEAD..origin/main"], main), "0", "local main has everything from origin");
   assert.equal(git(["log", "-1", "--format=%s", "HEAD^1"], main), "local work", "and keeps its own commit under a merge");
   assert.deepEqual(look(), before, "the other session's edit and staged rename are untouched");
