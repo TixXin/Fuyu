@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getWallpapers, listenWallpaperChanged, type Wallpapers } from "../../lib/settings/api";
-import { contrastFrost, sampleBox, wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
+import { contrastFrost, pruneWallpaperImages, sampleBox, wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
 import { frostImage, loadImage, regionLuminance, type Frosted } from "./wallpaperFrost";
 
 type Island = ScreenRect & { scale: number; originX: number; originY: number };
@@ -40,6 +40,8 @@ export function useWallpaperBackdrop({
   const [island, setIsland] = useState<Island | null>(null);
   const [images, setImages] = useState(() => new Map<string, HTMLImageElement | null>());
   const [frosted, setFrosted] = useState<Frosted | null>(null);
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
   const loading = useRef(new Set<string>());
 
   useEffect(() => {
@@ -58,17 +60,35 @@ export function useWallpaperBackdrop({
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || !wallpapers) return;
+    if (!enabled || !wallpapers) {
+      setImages((current) => (current.size === 0 ? current : new Map()));
+      return;
+    }
+    let alive = true;
+    const activeSources = new Set<string>();
     for (const monitor of wallpapers.monitors) {
-      const source = monitor.image;
-      if (!source || images.has(source) || loading.current.has(source)) continue;
+      if (monitor.image) activeSources.add(monitor.image);
+    }
+    setImages((current) => pruneWallpaperImages(current, activeSources));
+    for (const source of activeSources) {
+      if (imagesRef.current.has(source) || loading.current.has(source)) continue;
       loading.current.add(source);
       void loadImage(source).then((image) => {
         loading.current.delete(source);
-        setImages((current) => new Map(current).set(source, image));
+        if (!alive) return;
+        setImages((current) => {
+          const pruned = pruneWallpaperImages(current, activeSources);
+          if (!activeSources.has(source)) return pruned;
+          const next = new Map(pruned);
+          next.set(source, image);
+          return next;
+        });
       });
     }
-  }, [enabled, wallpapers, images]);
+    return () => {
+      alive = false;
+    };
+  }, [enabled, wallpapers]);
 
   useEffect(() => {
     const element = target.current;
