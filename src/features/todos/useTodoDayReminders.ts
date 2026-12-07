@@ -26,6 +26,7 @@ export function useTodoDayReminders(
     enabled: enabled && prefs.wrapUpReminderEnabled,
     time: prefs.wrapUpReminderTime,
     date,
+    dayStartHour: prefs.dayStartHour,
     todos,
     title: text.wrapUp,
   });
