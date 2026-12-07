@@ -127,3 +127,10 @@ test("clipboard resident caches enforce bounded eviction", () => {
   const preview = fs.readFileSync("src/windows/clipboard/ClipboardPreviewWindow.tsx", "utf8");
   assert.match(preview, /addBoundedSet\s*\(/);
 });
+
+test("settings resident market image cache evicts old entries and PluginMenu cancels animation frame", () => {
+  const market = fs.readFileSync("src/windows/settings/marketImages.ts", "utf8");
+  assert.match(market, /setBoundedMap\s*\(/);
+  const menu = fs.readFileSync("src/windows/settings/PluginMenu.tsx", "utf8");
+  assert.match(menu, /cancelAnimationFrame\s*\(/);
+});
