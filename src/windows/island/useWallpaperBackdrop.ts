@@ -161,10 +161,16 @@ export function useWallpaperBackdrop({
   useEffect(() => {
     if (!image || !source) return;
     let alive = true;
-    const timer = window.setTimeout(() => void frostImage(image, source, imageBlur, saturation / 100).then((next) => {
-      if (alive) setFrosted(next);
-      else URL.revokeObjectURL(next.url);
-    }), 0);
+    const timer = window.setTimeout(
+      () =>
+        void frostImage(image, source, imageBlur, saturation / 100)
+          .then((next) => {
+            if (alive) setFrosted(next);
+            else URL.revokeObjectURL(next.url);
+          })
+          .catch((error: unknown) => console.error("Failed to frost wallpaper", error)),
+      0,
+    );
     return () => {
       alive = false;
       window.clearTimeout(timer);
