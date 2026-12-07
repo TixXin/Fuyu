@@ -55,7 +55,7 @@ function openPipe(browser, browserLog) {
 export async function connect(browser, browserLog, startMs) {
   const pipe = openPipe(browser, browserLog);
   const timer = setTimeout(() => pipe.fail(`The browser did not start: no page within ${startMs / 1000}s.`), startMs);
-  let sessionId;
+  let defaultSessionId;
   try {
     let page;
     while (!page) {
@@ -63,25 +63,62 @@ export async function connect(browser, browserLog, startMs) {
       page = targetInfos.find((target) => target.type === "page");
       if (!page) await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    ({ sessionId } = await pipe.send("Target.attachToTarget", { targetId: page.targetId, flatten: true }));
+    ({ sessionId: defaultSessionId } = await pipe.send("Target.attachToTarget", { targetId: page.targetId, flatten: true }));
   } finally {
     clearTimeout(timer);
   }
+  let activeSessionId = defaultSessionId;
+  let activeContextId = null;
+  const pageSetups = [];
   const errors = [];
+  const send = (method, params = {}) => pipe.send(method, params, activeSessionId);
   pipe.listeners.add((message) => {
-    if (message.sessionId !== sessionId || message.method !== "Runtime.exceptionThrown") return;
+    if (message.sessionId !== activeSessionId || message.method !== "Runtime.exceptionThrown") return;
     errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
   });
-  const send = (method, params = {}) => pipe.send(method, params, sessionId);
   pipe.listeners.add((message) => {
-    if (message.sessionId !== sessionId || message.method !== "Runtime.bindingCalled" || message.params.name !== KEY_BINDING) return;
-    void pressKeys(send, message.params.payload);
+    if (message.sessionId !== activeSessionId || message.method !== "Runtime.bindingCalled" || message.params.name !== KEY_BINDING) return;
+    void pressKeys((method, params = {}) => pipe.send(method, params, message.sessionId), message.params.payload);
   });
-  await send("Runtime.enable");
-  await send("Runtime.addBinding", { name: KEY_BINDING });
-  await send("Page.enable");
-  await send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: process.env.REGRESSION_REDUCED_MOTION ?? "no-preference" }],
-  });
-  return { send, errors, close: pipe.close };
+  const configureTarget = async (targetSessionId) => {
+    await pipe.send("Runtime.enable", {}, targetSessionId);
+    await pipe.send("Runtime.addBinding", { name: KEY_BINDING }, targetSessionId);
+    await pipe.send("Page.enable", {}, targetSessionId);
+    await pipe.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: process.env.REGRESSION_REDUCED_MOTION ?? "no-preference" }],
+    }, targetSessionId);
+  };
+  await configureTarget(defaultSessionId);
+  const session = {
+    send,
+    errors,
+    onFreshPage(setup) {
+      pageSetups.push(setup);
+    },
+    async freshPage() {
+      if (activeContextId !== null) {
+        const previous = activeContextId;
+        activeContextId = null;
+        activeSessionId = defaultSessionId;
+        await pipe.send("Target.disposeBrowserContext", { browserContextId: previous });
+      }
+      const { browserContextId } = await pipe.send("Target.createBrowserContext", { disposeOnDetach: true });
+      const { targetId } = await pipe.send("Target.createTarget", { url: "about:blank", browserContextId });
+      const { sessionId } = await pipe.send("Target.attachToTarget", { targetId, flatten: true });
+      activeContextId = browserContextId;
+      activeSessionId = sessionId;
+      errors.length = 0;
+      await configureTarget(sessionId);
+      for (const setup of pageSetups) await setup(session);
+    },
+    close() {
+      if (activeContextId !== null) {
+        const previous = activeContextId;
+        activeContextId = null;
+        void pipe.send("Target.disposeBrowserContext", { browserContextId: previous }).catch(() => {});
+      }
+      pipe.close();
+    },
+  };
+  return session;
 }
