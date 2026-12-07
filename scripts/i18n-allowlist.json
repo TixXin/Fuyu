@@ -1,0 +1,8 @@
+{
+  "note": "Shrink-only allowlist of intentional cross-language examples (e.g., lunar leap-month syntax, Nutstore path example, translation demo). Never add new entries or raise numbers.",
+  "files": {
+    "src/i18n/sections/dailyWidgets.ts": 1,
+    "src/i18n/sections/errors.ts": 1,
+    "src/i18n/sections/settings/overview.ts": 1
+  }
+}
