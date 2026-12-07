@@ -1,6 +1,7 @@
 mod apps;
 mod battery;
 mod launch;
+pub(crate) mod memory_apps;
 mod stats;
 
 use std::{
@@ -113,6 +114,8 @@ macro_rules! tauri_commands {
             crate::system_widgets::launch_quick_app,
             crate::system_widgets::quick_app_info,
             crate::system_widgets::launch_quick_app_path,
+            crate::system_widgets::memory_apps::get_top_memory_apps,
+            crate::system_widgets::memory_apps::trim_memory_apps,
         ] $($rest)*)
     };
 }

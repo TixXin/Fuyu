@@ -5,6 +5,11 @@ import {
   isTranslationProvider,
   type TranslationProvider,
 } from "./providers.ts";
+import {
+  normalizeCustomProfiles,
+  normalizeDisabledProviders,
+  type CustomAiProfile,
+} from "./profiles.ts";
 
 export type Direction = "auto" | "zh-en" | "en-zh";
 export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
@@ -29,6 +34,9 @@ export type TranslationSettings = {
   imageModels: string[];
   reasoningEfforts: Record<string, ReasoningEffortParam>;
   overrides: AiServiceOverrides;
+  customProfiles: CustomAiProfile[];
+  activeCustomProfileId: string | null;
+  disabledProviders: TranslationProvider[];
 };
 export const STORAGE_KEY = "fuyu-translation-settings";
 const LEGACY_DEFAULT_SHORTCUTS = new Set(["Alt+Space", "Alt+C"]);
@@ -46,6 +54,9 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   imageModels: [],
   reasoningEfforts: {},
   overrides: {},
+  customProfiles: [],
+  activeCustomProfileId: null,
+  disabledProviders: [],
 };
 
 function normalizeModels(value: unknown): TranslationSettings["models"] {
@@ -196,6 +207,10 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
   const value = stored as Record<string, unknown>;
   const provider = isTranslationProvider(value.provider) ? value.provider : LEGACY_TRANSLATION_PROVIDER;
   const models = normalizeModels(value.models);
+  const customProfiles = normalizeCustomProfiles(value.customProfiles);
+  const rawActiveId = typeof value.activeCustomProfileId === "string" ? value.activeCustomProfileId.trim() : "";
+  const activeCustomProfileId =
+    rawActiveId && customProfiles.some((item) => item.id === rawActiveId && item.enabled) ? rawActiveId : null;
   return {
     shortcut: normalizeShortcut(value.shortcut, DEFAULT_SETTINGS.shortcut, LEGACY_DEFAULT_SHORTCUTS),
     direction: value.direction === "zh-en" || value.direction === "en-zh" ? value.direction : "auto",
@@ -208,6 +223,9 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     imageModels: normalizeImageModels(value.imageModels),
     reasoningEfforts: normalizeReasoningEfforts(value, provider, models),
     overrides: normalizeOverrides(value.overrides),
+    customProfiles,
+    activeCustomProfileId,
+    disabledProviders: normalizeDisabledProviders(value.disabledProviders, provider),
   };
 }
 

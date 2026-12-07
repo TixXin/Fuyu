@@ -1,0 +1,213 @@
+.sys-ring--button {
+  padding: 2px 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+
+.sys-ring--button:hover,
+.sys-ring--button:focus-visible {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  outline: none;
+}
+
+.sys-status--detailed .sys-status__layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+}
+
+.sys-status--detailed .sys-status__rings {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sys-mem-top {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.sys-mem-top__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sys-mem-top__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--widget-text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sys-mem-top__bar-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sys-mem-top__icon-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  color: var(--widget-text-2);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sys-mem-top__icon-btn:hover:not(:disabled) {
+  color: var(--widget-text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.12);
+}
+
+.sys-mem-top__icon-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.sys-mem-top__btn {
+  flex: none;
+  height: 19px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--widget-text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sys-mem-top__btn:hover:not(:disabled) {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+}
+
+.sys-mem-top__btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.sys-mem-top__btn--accent {
+  color: var(--sys-purple, var(--color-accent));
+  background: color-mix(in srgb, var(--sys-purple, var(--color-accent)) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sys-purple, var(--color-accent)) 35%, transparent);
+}
+
+.sys-mem-top__confirm {
+  display: grid;
+  gap: 4px;
+  padding: 5px 6px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: var(--radius-sm);
+}
+
+.sys-mem-top__confirm-text {
+  color: var(--widget-text-1);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.sys-mem-top__confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.sys-mem-top__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sys-mem-top__row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.sys-mem-top__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--widget-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sys-mem-top__name small {
+  margin-left: 3px;
+  color: var(--widget-text-3);
+  font-size: 9.5px;
+}
+
+.sys-mem-top__bytes {
+  flex: none;
+  color: var(--widget-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sys-mem-top__tag {
+  flex: none;
+  padding: 1px 5px;
+  color: var(--widget-text-3);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.sys-mem-top__notice,
+.sys-mem-top__error,
+.sys-mem-top__empty {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.sys-mem-top__notice {
+  color: var(--mint-text, var(--color-light-working));
+}
+
+.sys-mem-top__error {
+  color: var(--error-text, var(--color-danger));
+}
+
+.sys-mem-top__empty {
+  color: var(--widget-text-3);
+}

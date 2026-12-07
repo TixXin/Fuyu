@@ -51,6 +51,9 @@
             <svg aria-hidden="true" class="lucide lucide-grip-horizontal" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
           </button>
           <div class="desktop-widget-card__actions">
+            <button aria-label="切换「系统状态」大小" class="desktop-widget-card__btn" title="切换「系统状态」大小" type="button">
+              <svg aria-hidden="true" class="lucide lucide-maximize2 lucide-maximize-2" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
             <button aria-label="锁定位置" class="desktop-widget-card__btn" title="锁定位置" type="button">
               <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
@@ -86,7 +89,7 @@
                     CPU
                   </span>
                 </div>
-                <div class="sys-ring" data-kind="memory">
+                <button aria-label="查看高内存进程 Top 5" class="sys-ring sys-ring--button" data-action="open-memory-top" data-kind="memory" title="查看高内存进程 Top 5" type="button">
                   <div class="sys-ring__circle">
                     <svg aria-hidden="true" viewBox="0 0 42 42">
                       <circle class="sys-ring__track" cx="21" cy="21" r="17"></circle>
@@ -99,7 +102,7 @@
                   <span class="sys-ring__label">
                     内存
                   </span>
-                </div>
+                </button>
               </div>
             </div>
           </div>

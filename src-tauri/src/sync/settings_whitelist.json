@@ -1,7 +1,7 @@
 {
   "version": 1,
   "optionalGroups": {
-    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels", "fuyu-translation-settings/reasoningEfforts", "fuyu-translation-settings/overrides"],
+    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels", "fuyu-translation-settings/reasoningEfforts", "fuyu-translation-settings/overrides", "fuyu-translation-settings/customProfiles", "fuyu-translation-settings/activeCustomProfileId", "fuyu-translation-settings/disabledProviders"],
     "screenshotCapture": ["fuyu-screenshot-settings/printScreen", "fuyu-screenshot-settings/record"],
     "agentSoundOutput": ["fuyu-agent-sounds/volume", "fuyu-agent-sounds/pack"],
     "agentPushDelivery": ["fuyu-agent-push/enabled", "fuyu-agent-push/channel"],
@@ -307,7 +307,10 @@
         "autoTranslate": "sync",
         "imageModels": "optional",
         "reasoningEfforts": "optional",
-        "overrides": "optional"
+        "overrides": "optional",
+        "customProfiles": "optional",
+        "activeCustomProfileId": "optional",
+        "disabledProviders": "optional"
       }
     },
     "fuyu-music-sources": "local",

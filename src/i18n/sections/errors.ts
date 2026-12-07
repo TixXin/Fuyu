@@ -319,6 +319,9 @@ export type ErrorCode =
   | "systemLevels.audioOutput"
   | "systemLevels.volume"
   | "systemLevels.brightness"
+  | "systemWidgets.trimUnsupported"
+  | "systemWidgets.trimProtected"
+  | "systemWidgets.trimFailed"
   | "messenger.notInteractive"
   | "messenger.foreground"
   | "remoteHosts.save"
@@ -789,6 +792,9 @@ export const zhCN: ErrorsText = {
     "systemLevels.audioOutput": "没能切换音频输出设备。",
     "systemLevels.volume": "没能调整系统音量。",
     "systemLevels.brightness": "没能调整屏幕亮度。",
+    "systemWidgets.trimUnsupported": "macOS 的内存压缩由系统内核自动管理，仅 Windows 支持整理工作集内存。",
+    "systemWidgets.trimProtected": ({ name }) => `${name} 属于受保护进程（前台应用、全屏程序、系统核心或浮屿自身），已跳过释放。`,
+    "systemWidgets.trimFailed": "没能整理后台进程内存。",
     "messenger.notInteractive": ({ name }) => `${name}尚未恢复可交互的主窗口，请从系统托盘打开。`,
     "messenger.foreground": ({ name }) => `已找到${name}窗口，但未能切换到前台，请点击任务栏或托盘中的${name}。`,
     "remoteHosts.save": "没能保存远程电脑设置。",
@@ -1256,6 +1262,9 @@ export const en: ErrorsText = {
     "systemLevels.audioOutput": "Could not switch the audio output device.",
     "systemLevels.volume": "Could not change the system volume.",
     "systemLevels.brightness": "Could not change the screen brightness.",
+    "systemWidgets.trimUnsupported": "Memory trimming is only available on Windows; macOS manages memory compression automatically.",
+    "systemWidgets.trimProtected": ({ name }) => `${name} is protected (foreground, fullscreen, system core, or Fuyu itself) and was skipped.`,
+    "systemWidgets.trimFailed": "Could not trim background memory.",
     "messenger.notInteractive": ({ name }) => `${name} has not restored an interactive main window yet; open it from the system tray.`,
     "messenger.foreground": ({ name }) => `Found the ${name} window, but could not bring it to the front; click ${name} in the taskbar or tray.`,
     "remoteHosts.save": "Could not save the remote computers.",

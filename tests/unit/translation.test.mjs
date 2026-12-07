@@ -20,6 +20,9 @@ test("settings saved before providers existed keep DeepSeek and their shortcut a
     imageModels: [],
     reasoningEfforts: {},
     overrides: {},
+    customProfiles: [],
+    activeCustomProfileId: null,
+    disabledProviders: [],
   });
   assert.deepEqual(normalizeTranslationSettings(null), DEFAULT_SETTINGS);
   assert.equal(DEFAULT_SETTINGS.provider, "siliconflow");
