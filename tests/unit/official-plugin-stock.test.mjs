@@ -9,6 +9,7 @@ import { build, check } from "../../packages/plugin-cli/src/index.mjs";
 import { isSessionTime, looksLikeHoliday, nextOpenAt } from "../../plugins/v3/official/stock/src/market.ts";
 import { METHODS, displayCode, formatPercent, normalizeSettings } from "../../plugins/v3/official/stock/src/model.ts";
 import { parseEastmoney, parseSearch, parseTencent, tencentSymbol } from "../../plugins/v3/official/stock/src/sources.ts";
+import { tallyQuotes, widgetPlan } from "../../plugins/v3/official/stock/src/widgetLayout.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../plugins/v3/official/stock", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-stock-"));
@@ -181,7 +182,68 @@ test("offline keeps the last quotes and backs off; with every market closed noth
   assert.deepEqual(host.readJson("cache.json")?.quotes?.map((quote) => quote.id), ["1.600519"]);
 });
 
-test("the stock plugin passes the official market check with no warnings", async () => {
+test("panel widget plan adapts across s/m/w/l sizes, free resize and single-stock watchlists", () => {
+  assert.deepEqual(widgetPlan(104, 104, 6), {
+    mode: "compact",
+    sideRows: 0,
+    stripCards: 0,
+    listRows: 0,
+    showSpark: false,
+    showCode: false,
+  });
+  assert.deepEqual(widgetPlan(232, 104, 6), {
+    mode: "wide",
+    sideRows: 2,
+    stripCards: 0,
+    listRows: 0,
+    showSpark: false,
+    showCode: true,
+  });
+  assert.deepEqual(widgetPlan(232, 120, 1), {
+    mode: "wide",
+    sideRows: 0,
+    stripCards: 0,
+    listRows: 0,
+    showSpark: true,
+    showCode: true,
+  });
+  assert.deepEqual(widgetPlan(488, 104, 6), {
+    mode: "strip",
+    sideRows: 0,
+    stripCards: 3,
+    listRows: 0,
+    showSpark: true,
+    showCode: true,
+  });
+  const tall = widgetPlan(248, 240, 6);
+  assert.equal(tall.mode, "list");
+  assert.equal(tall.listRows, 6);
+  assert.equal(tall.showSpark, true);
+  assert.equal(tall.showCode, true);
+
+  assert.equal(widgetPlan(0, -10, 2).mode, "compact");
+  assert.deepEqual(
+    tallyQuotes(
+      [
+        { id: "1.600519", code: "600519", name: "贵州茅台", kind: "沪A" },
+        { id: "116.00700", code: "00700", name: "腾讯控股", kind: "港股" },
+        { id: "105.AAPL", code: "AAPL", name: "苹果", kind: "美股" },
+        { id: "0.000002", code: "000002", name: "万科A", kind: "深A" },
+      ],
+      {
+        "1.600519": { id: "1.600519", price: 1464.73, change: -10.11, percent: -0.69, time: null },
+        "116.00700": { id: "116.00700", price: 338.4, change: 1.0, percent: 0.3, time: null },
+        "105.AAPL": { id: "105.AAPL", price: 355.58, change: 0, percent: 0, time: null },
+      },
+    ),
+    { up: 1, down: 1 },
+  );
+});
+
+test("the stock plugin passes the official market check with no warnings and declares island.widget/v1", async () => {
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "widget-built") });
+  assert.equal(built.manifest.version, "1.4.0");
+  assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   const result = await check(PLUGIN_DIR, { official: true, market: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   assert.deepEqual(result.warnings, []);

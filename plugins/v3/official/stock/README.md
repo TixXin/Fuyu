@@ -7,6 +7,7 @@
 ## 装好后在哪里
 
 - **岛的展开页**：多出「自选股」一页，每行是名称、代码、现价、涨跌额和涨跌幅；顶上写着交易中还是已休市、几点更新的。
+- **首页组件**：支持在岛上的自定义面板（「Fuyu」页面）和「设置 → 岛屿布局 → 展开的面板」中添加自选股组件，提供 1×1、2×1、4×1、2×2 四种尺寸档位并自适应自由拉宽/拉高；点击组件可直达自选股页。
 - **收起条**：添加了自选股就显示，轮流显示每只的涨跌幅；点一下打开自选股页。不想要可以在设置里关掉，或在收起条上右键隐藏。
 - **设置 → 插件 → 自选股**：添加、排序、删除自选股和全部设置。
 
@@ -55,6 +56,7 @@ Your stock watchlist on the island: A-share, Hong Kong and US quotes take turns 
 ### Where it shows up
 
 - **Island page**: a "Stocks" page; each row shows the name, code, price, change and percentage change, with whether the market is trading and when it was last updated at the top.
+- **Home panel widget**: add Stocks as a widget on the custom panel ("Fuyu" page) or under Settings → Island layout → Expanded panel in 1×1, 2×1, 4×1 and 2×2 sizes (with adaptive free-resize layouts); click to open the Stocks page.
 - **Collapsed bar**: once you add stocks, they take turns showing their percentage change; click it to open the Stocks page. Turn it off in the settings, or hide it by right-clicking the bar.
 - **Settings → Plugins → Stocks**: add, reorder and remove stocks, and every other setting.
 
