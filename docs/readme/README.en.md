@@ -6,7 +6,7 @@
 
   <p><b>One island for your desktop</b></p>
 
-  <p>A desktop island for Windows and macOS: tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status on one small island at the top of your screen.</p>
+  <p>Install this one and you're set: the everyday tools (tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status) live on one small island at the top of your screen, and anything happening in the background comes to find you there. Windows and macOS, free and open source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Download for Windows (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-04.</sub></p>
+  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-06.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">Website</a>

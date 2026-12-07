@@ -1,0 +1,2250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperIsland 开合动效复刻</title>
+<style>
+  :root {
+    --bg: #111216;
+    --card: #191b22;
+    --card-2: #20232d;
+    --text: #eceef4;
+    --sub: #959aa8;
+    --muted: #6c7280;
+    --line: #2a2e3a;
+    --line-soft: rgba(255, 255, 255, 0.07);
+    --accent: #4fc08d;
+    --accent-soft: rgba(79, 192, 141, 0.16);
+    --amber: #f5b942;
+    --blue: #5aa9ff;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.55; }
+  body { -webkit-font-smoothing: antialiased; }
+
+  main { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  /* Header */
+  .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .subtitle { margin: 0; color: var(--sub); font-size: 13px; }
+  .subtitle code { font-family: var(--mono); font-size: 12px; color: #c7cedf; background: var(--card-2); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); }
+
+  .lang-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .lang-btn:hover { border-color: var(--accent); background: var(--card-2); }
+
+  /* Stage toolbar */
+  .stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .seg-group {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+  }
+  button.seg {
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--sub);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    white-space: nowrap;
+  }
+  button.seg:hover { color: var(--text); }
+  button.seg.on { background: var(--accent); color: #091811; font-weight: 600; }
+
+  .stage-hint { color: var(--sub); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+
+  /* Stage viewport (900x360 scaled responsively) */
+  .stage-outer {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.45);
+    background: #0d1018;
+  }
+  .stage-inner {
+    width: 900px;
+    height: 360px;
+    position: relative;
+    transform-origin: top left;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    background:
+      radial-gradient(ellipse 68% 72% at 22% 85%, rgba(72, 118, 255, 0.44), transparent 65%),
+      radial-gradient(ellipse 60% 65% at 80% 78%, rgba(168, 85, 247, 0.36), transparent 64%),
+      radial-gradient(ellipse 52% 55% at 50% 18%, rgba(45, 212, 191, 0.24), transparent 68%),
+      radial-gradient(ellipse 90% 90% at 50% 110%, rgba(244, 114, 182, 0.22), transparent 60%),
+      linear-gradient(155deg, #0b1020 0%, #16182c 48%, #10192b 100%);
+  }
+
+  /* Subtle desktop mesh lines */
+  .stage-inner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 65% 32%, rgba(255, 255, 255, 0.05), transparent 40%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 26%);
+    pointer-events: none;
+  }
+
+  /* Fake macOS menu bar */
+  .menubar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 32px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(16, 18, 28, 0.38);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 12.5px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .menubar.non-notch { height: 28px; }
+  .menubar-left, .menubar-right { display: flex; align-items: center; gap: 14px; }
+  .menubar-app { font-weight: 700; }
+  .menubar-item { color: rgba(255, 255, 255, 0.82); font-weight: 500; }
+  .menubar-right { gap: 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .menubar-ico { display: inline-flex; align-items: center; opacity: 0.88; }
+
+  /* Hardware notch camera indicator */
+  .camera-lens {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #2a3b64 0%, #0d1324 55%, #05060a 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    z-index: 6;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .camera-lens.hidden { opacity: 0; }
+
+  /* Island SVG & clipped content */
+  .island-svg {
+    position: absolute;
+    inset: 0;
+    width: 900px;
+    height: 360px;
+    pointer-events: none;
+    z-index: 3;
+    overflow: visible;
+  }
+  .island-clip {
+    position: absolute;
+    inset: 0;
+    width: 900px;
+    height: 360px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .island-layer {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform-origin: 50% 0%;
+    will-change: transform, opacity;
+  }
+
+  /* Compact content */
+  .compact-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #fff;
+  }
+  .compact-box.notch {
+    width: 200px;
+    height: 36px;
+    padding: 0 18px;
+  }
+  .compact-box.non-notch {
+    width: 220px;
+    height: 28px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .mini-cover {
+    width: 17px;
+    height: 17px;
+    border-radius: 4px;
+    flex: none;
+    background: linear-gradient(135deg, #ff6b9d 0%, #7c5cff 55%, #38bdf8 100%);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    position: relative;
+    overflow: hidden;
+  }
+  .mini-cover::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .compact-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.88);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+  .compact-box.notch .compact-title { display: none; }
+  .compact-notch-gap { width: 130px; flex: none; }
+  .compact-box.non-notch .compact-notch-gap { display: none; }
+
+  .eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 13px;
+    flex: none;
+  }
+  .eq span {
+    width: 2.5px;
+    border-radius: 2px;
+    background: #6ee7b7;
+    height: 4px;
+    animation: eqBar 0.9s ease-in-out infinite alternate;
+  }
+  .eq span:nth-child(1) { animation-delay: 0s; animation-duration: 0.68s; }
+  .eq span:nth-child(2) { animation-delay: 0.16s; animation-duration: 0.52s; }
+  .eq span:nth-child(3) { animation-delay: 0.08s; animation-duration: 0.76s; }
+  .eq span:nth-child(4) { animation-delay: 0.24s; animation-duration: 0.6s; }
+  .eq.paused span, .reduce-motion .eq span { animation: none; height: 5px; opacity: 0.55; }
+  @keyframes eqBar {
+    0% { height: 3px; }
+    100% { height: 13px; }
+  }
+
+  /* Expanded container (holds HUD & FullExpanded) */
+  .expanded-container {
+    width: 900px;
+    height: 360px;
+    left: 50%;
+    top: 0;
+    transform-origin: 50% 0%;
+  }
+
+  /* HUD (expanded) */
+  .hud-wrap {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 408px;
+    pointer-events: none;
+  }
+  .hud-inner {
+    height: 88px;
+    padding: 8px 26px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 9px;
+    transform-origin: 50% 0%;
+  }
+  .hud-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #fff;
+  }
+  .hud-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.1);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .hud-meta { display: flex; flex-direction: column; flex: 1; gap: 6px; min-width: 0; }
+  .hud-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; }
+  .hud-label { font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+  .hud-pct { font-family: var(--mono); font-size: 12px; color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
+  .hud-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+  .hud-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #60a5fa, #4fc08d);
+    transition: width 0.15s ease-in-out;
+  }
+
+  /* Full expanded */
+  .full-wrap {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 658px;
+    color: #fff;
+  }
+  .full-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+  }
+  .full-toolbar.shoulder { height: 37px; }
+  .full-toolbar.inline { height: 50px; padding-top: 8px; }
+  .tab-pills { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+  .tab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab-pill:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+  .tab-pill.on { background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 600; }
+
+  .toolbar-right { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+  .mini-icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mini-icon-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .mini-icon-btn.on { background: rgba(79, 192, 141, 0.25); color: #6ee7b7; }
+
+  .full-body {
+    position: relative;
+    height: 180px;
+    padding: 6px 32px 14px;
+  }
+  .full-tab-pane {
+    position: absolute;
+    inset: 6px 32px 14px;
+    will-change: opacity;
+  }
+
+  /* 3-column home grid */
+  .home-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 0.85fr;
+    gap: 12px;
+    height: 100%;
+  }
+  .island-card {
+    background: rgba(255, 255, 255, 0.065);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  /* Now Playing card */
+  .np-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .np-art {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    flex: none;
+    background: linear-gradient(135deg, #ff6b9d 0%, #7c5cff 52%, #38bdf8 100%);
+    box-shadow: 0 6px 14px rgba(124, 92, 255, 0.35);
+    display: grid;
+    place-items: center;
+  }
+  .np-info { min-width: 0; flex: 1; }
+  .np-song { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-artist { font-size: 11.5px; color: rgba(255, 255, 255, 0.58); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-bar { height: 3px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin: 4px 0; }
+  .np-bar > i { display: block; width: 42%; height: 100%; background: #fff; border-radius: 99px; }
+  .np-controls { display: flex; align-items: center; justify-content: center; gap: 14px; pointer-events: auto; }
+  .np-btn {
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.84);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    transition: background 0.12s, transform 0.12s;
+  }
+  .np-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .np-btn.play { width: 30px; height: 30px; background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .np-btn.play:hover { background: rgba(255, 255, 255, 0.24); }
+
+  /* Calendar card */
+  .cal-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .cal-date { font-size: 13px; font-weight: 700; color: #fff; }
+  .cal-day { font-size: 11px; color: #ff6b6b; font-weight: 600; }
+  .cal-list { display: flex; flex-direction: column; gap: 7px; }
+  .cal-item {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    background: rgba(255, 255, 255, 0.045);
+    padding: 6px 8px;
+    border-radius: 9px;
+  }
+  .cal-dot { width: 3px; height: 26px; border-radius: 3px; flex: none; margin-top: 1px; }
+  .cal-t { font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.92); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-time { font-size: 10.5px; color: rgba(255, 255, 255, 0.5); font-family: var(--mono); margin-top: 2px; }
+
+  /* Weather card */
+  .wx-top { display: flex; align-items: center; justify-content: space-between; }
+  .wx-temp { font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+  .wx-cond { font-size: 12px; color: rgba(255, 255, 255, 0.85); font-weight: 500; margin-top: 4px; }
+  .wx-loc { font-size: 11px; color: rgba(255, 255, 255, 0.52); display: flex; justify-content: space-between; margin-top: 2px; }
+
+  /* Shelf tab pane */
+  .shelf-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 12px;
+    height: 100%;
+  }
+  .shelf-drop {
+    border: 1.5px dashed rgba(255, 255, 255, 0.22);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.035);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 12px;
+    text-align: center;
+    padding: 12px;
+  }
+  .shelf-files { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .shelf-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.065);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 12px;
+  }
+  .shelf-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: var(--mono);
+    flex: none;
+  }
+  .shelf-fname { flex: 1; font-weight: 500; color: rgba(255, 255, 255, 0.9); }
+  .shelf-fsize { font-size: 11px; color: rgba(255, 255, 255, 0.45); font-family: var(--mono); }
+
+  /* Stage status badge */
+  .stage-status {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(12, 14, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.82);
+    pointer-events: none;
+  }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .status-dot.hud { background: var(--blue); }
+  .status-dot.full { background: var(--amber); }
+
+  /* Control Panel */
+  .panel {
+    margin-top: 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .panel-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  .panel-row + .panel-row {
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .ctrl-label { font-size: 12px; color: var(--sub); font-weight: 500; }
+
+  button.act-btn {
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--card-2);
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  button.act-btn:hover { border-color: var(--accent); background: #262a36; }
+  button.act-btn:active { transform: scale(0.97); }
+  button.act-btn.primary { background: var(--accent-soft); border-color: rgba(79, 192, 141, 0.45); color: #8af0bf; }
+  button.act-btn.running { border-color: var(--amber); color: var(--amber); }
+
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 5px 10px;
+  }
+  .slider-wrap input[type="range"] {
+    width: 112px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .slider-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    min-width: 72px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--sub);
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .toggle-chip input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+  .toggle-chip.on { border-color: rgba(79, 192, 141, 0.5); color: var(--text); background: var(--accent-soft); }
+
+  /* Live readouts */
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px;
+  }
+  .metric {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 7px 10px;
+  }
+  .metric-k { font-size: 11px; color: var(--muted); }
+  .metric-v {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Section heading */
+  h2 {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 28px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h2::before {
+    content: "";
+    width: 3px;
+    height: 15px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  /* Spring curve chart card */
+  .curve-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px 16px;
+  }
+  .curve-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .curve-desc { font-size: 12.5px; color: var(--sub); }
+  .curve-peak {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #8af0bf;
+    background: var(--accent-soft);
+    border: 1px solid rgba(79, 192, 141, 0.35);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .curve-canvas { width: 100%; height: 196px; display: block; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+
+  /* Parameter table */
+  .table-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    color: var(--sub);
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.025);
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--text);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr.cat-row td {
+    background: rgba(79, 192, 141, 0.06);
+    color: #8af0bf;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 7px 14px;
+    letter-spacing: 0.02em;
+  }
+  td.src {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--sub);
+    white-space: nowrap;
+  }
+  td code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #d6dcf0;
+  }
+
+  /* Takeaways footer */
+  .takeaways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .takeaway {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 15px;
+  }
+  .takeaway-num {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: var(--accent-soft);
+    color: #8af0bf;
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .takeaway h3 { margin: 0 0 5px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+  .takeaway p { margin: 0; font-size: 12.5px; color: var(--sub); line-height: 1.55; }
+
+  @media (max-width: 640px) {
+    main { padding: 16px 12px 48px; }
+    .header { flex-direction: column; }
+    .slider-wrap { width: 100%; justify-content: space-between; }
+    .slider-wrap input[type="range"] { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="header">
+    <div>
+      <h1 data-i18n="title">SuperIsland 开合动效复刻</h1>
+      <p class="subtitle" data-i18n-html="subtitle">
+        复刻自 <code>github.com/shobhit99/SuperIsland</code>（源码版本 <code>68cce87</code>，2026-09-13）的 SwiftUI 弹簧与外翻顶角路径
+      </p>
+    </div>
+    <button class="lang-btn" id="btn-lang" type="button" aria-label="Switch language">中 / EN</button>
+  </header>
+
+  <div class="stage-bar">
+    <div class="seg-group" id="notch-toggle">
+      <button class="seg on" data-notch="true" type="button" data-i18n="notchYes">有刘海</button>
+      <button class="seg" data-notch="false" type="button" data-i18n="notchNo">无刘海</button>
+    </div>
+    <div class="stage-hint" data-i18n="stageHint">悬停 0.3s 展开 · 点击打开 · 岛上拖拽或滚轮上下开合</div>
+  </div>
+
+  <section class="stage-outer" id="stage-outer">
+    <div class="stage-inner" id="stage-inner">
+      <div class="menubar" id="menubar">
+        <div class="menubar-left">
+          <span class="menubar-ico">
+            <svg width="13" height="15" viewBox="0 0 14 16" fill="currentColor"><path d="M11.6 8.5c0-1.9 1.5-2.8 1.6-2.9-.9-1.3-2.2-1.5-2.7-1.5-1.1-.1-2.2.7-2.8.7-.6 0-1.5-.7-2.4-.7-1.2 0-2.4.7-3 1.8-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.9 2.3 1.8.9 0 1.3-.6 2.4-.6 1.1 0 1.4.6 2.4.6 1 0 1.6-.9 2.2-1.8.7-1 1-2 1-2.1 0 0-1.9-.7-1.9-2.6zM9.8 2.9c.5-.6.9-1.5.8-2.4-.8 0-1.7.5-2.2 1.1-.5.6-.9 1.5-.8 2.3.8.1 1.7-.4 2.2-1z"/></svg>
+          </span>
+          <span class="menubar-app" data-i18n="menuFinder">访达</span>
+          <span class="menubar-item" data-i18n="menuFile">文件</span>
+          <span class="menubar-item" data-i18n="menuEdit">编辑</span>
+          <span class="menubar-item" data-i18n="menuView">显示</span>
+          <span class="menubar-item" data-i18n="menuGo">前往</span>
+          <span class="menubar-item" data-i18n="menuWin">窗口</span>
+        </div>
+        <div class="menubar-right">
+          <span class="menubar-ico">
+            <svg width="15" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0M4.2 7a6 6 0 0 1 7.6 0M6.8 9.7a2 2 0 0 1 2.4 0"/></svg>
+          </span>
+          <span class="menubar-ico">
+            <svg width="20" height="11" viewBox="0 0 22 12" fill="none"><rect x="1" y="1.5" width="17" height="9" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.85"/><rect x="3" y="3.5" width="12" height="5" rx="1" fill="currentColor"/><path d="M19.5 4.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/></svg>
+          </span>
+          <span data-i18n="menuClock">周日 09:41</span>
+        </div>
+      </div>
+
+      <div class="camera-lens" id="camera-lens"></div>
+
+      <!-- Exact outward-top-corner SVG surface -->
+      <svg class="island-svg" id="island-svg" viewBox="0 0 900 360" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="islandGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="rgba(0,0,0,0.98)"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,0.94)"/>
+          </linearGradient>
+        </defs>
+        <path id="island-path" fill="url(#islandGrad)"/>
+      </svg>
+
+      <!-- Clipped island content -->
+      <div class="island-clip" id="island-clip">
+        <!-- Compact layer -->
+        <div class="island-layer" id="layer-compact">
+          <div class="compact-box notch" id="compact-box">
+            <div class="mini-cover"></div>
+            <div class="compact-notch-gap"></div>
+            <div class="compact-title">Starlight Echoes</div>
+            <div class="eq" id="compact-eq"><span></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+
+        <!-- Expanded container (HUD + FullExpanded share 0.5<->1 container transition) -->
+        <div class="island-layer expanded-container" id="layer-expanded-container">
+          <!-- HUD layer -->
+          <div class="hud-wrap" id="layer-hud">
+            <div class="hud-inner" id="hud-inner">
+              <div class="hud-row">
+                <div class="hud-icon" id="hud-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                </div>
+                <div class="hud-meta">
+                  <div class="hud-head">
+                    <span class="hud-label" data-i18n="hudVolume">音量</span>
+                    <span class="hud-pct" id="hud-pct">68%</span>
+                  </div>
+                  <div class="hud-track"><div class="hud-fill" id="hud-fill" style="width: 68%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full expanded layer -->
+          <div class="full-wrap" id="layer-full">
+            <div class="full-toolbar shoulder" id="full-toolbar">
+              <div class="tab-pills">
+                <button class="tab-pill on" data-tab="home" type="button">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
+                  <span data-i18n="tabHome">主页</span>
+                </button>
+                <button class="tab-pill" data-tab="shelf" type="button">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7h18v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M3 13h5l2 2h4l2-2h5"/></svg>
+                  <span data-i18n="tabShelf">托盘</span>
+                </button>
+              </div>
+              <div class="toolbar-right">
+                <button class="mini-icon-btn" id="island-lock-btn" type="button" title="Lock">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="full-body">
+              <div class="full-tab-pane" id="pane-home">
+                <div class="home-grid">
+                  <!-- Now Playing -->
+                  <div class="island-card">
+                    <div class="np-top">
+                      <div class="np-art">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                      </div>
+                      <div class="np-info">
+                        <div class="np-song" id="np-song">Starlight Echoes</div>
+                        <div class="np-artist" id="np-artist">Neon Drift</div>
+                      </div>
+                    </div>
+                    <div class="np-bar"><i id="np-progress"></i></div>
+                    <div class="np-controls">
+                      <button class="np-btn" id="np-prev" type="button" aria-label="Previous">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+                      </button>
+                      <button class="np-btn play" id="np-play" type="button" aria-label="Play/Pause">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" id="np-play-ico"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                      </button>
+                      <button class="np-btn" id="np-next" type="button" aria-label="Next">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Calendar -->
+                  <div class="island-card">
+                    <div class="cal-head">
+                      <span class="cal-date" data-i18n="calDate">12月6日</span>
+                      <span class="cal-day" data-i18n="calDay">周日</span>
+                    </div>
+                    <div class="cal-list">
+                      <div class="cal-item">
+                        <span class="cal-dot" style="background:#5aa9ff"></span>
+                        <div style="min-width:0">
+                          <div class="cal-t" data-i18n="calEv1">动效弹簧评审</div>
+                          <div class="cal-time">10:30 – 11:15</div>
+                        </div>
+                      </div>
+                      <div class="cal-item">
+                        <span class="cal-dot" style="background:#4fc08d"></span>
+                        <div style="min-width:0">
+                          <div class="cal-t" data-i18n="calEv2">桌面回归验证</div>
+                          <div class="cal-time">14:00 – 15:00</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Weather -->
+                  <div class="island-card">
+                    <div class="wx-top">
+                      <div class="wx-temp">22°</div>
+                      <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                        <circle cx="20" cy="11" r="5.5" fill="#fbbf24"/>
+                        <path d="M10 24h12.5a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6-1.5A4.2 4.2 0 0 0 10 24z" fill="#e2e8f0"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="wx-cond" data-i18n="wxCond">多云转晴</div>
+                      <div class="wx-loc">
+                        <span data-i18n="wxCity">上海</span>
+                        <span>24° / 16°</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="full-tab-pane" id="pane-shelf" style="opacity:0;pointer-events:none">
+                <div class="shelf-grid">
+                  <div class="shelf-drop">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                    <div data-i18n-html="shelfDrop">拖入文件暂存至此<br>（.smooth 0.22s 交叉淡入）</div>
+                  </div>
+                  <div class="shelf-files">
+                    <div class="shelf-file">
+                      <span class="shelf-badge" style="background:rgba(90,169,255,0.2);color:#93c5fd">SVG</span>
+                      <span class="shelf-fname">pill-outward-path.svg</span>
+                      <span class="shelf-fsize">4.2 KB</span>
+                    </div>
+                    <div class="shelf-file">
+                      <span class="shelf-badge" style="background:rgba(79,192,141,0.2);color:#86efac">MD</span>
+                      <span class="shelf-fname">spring-notes.md</span>
+                      <span class="shelf-fsize">12.8 KB</span>
+                    </div>
+                    <div class="shelf-file">
+                      <span class="shelf-badge" style="background:rgba(245,185,66,0.2);color:#fcd34d">PDF</span>
+                      <span class="shelf-fname">motion-audit.pdf</span>
+                      <span class="shelf-fsize">1.6 MB</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-status" id="stage-status">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">收起 · 等待交互</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Control Panel -->
+  <section class="panel" aria-label="Controls">
+    <div class="panel-row">
+      <span class="ctrl-label" data-i18n="lblState">状态切换</span>
+      <div class="seg-group" id="state-buttons">
+        <button class="seg on" data-state="compact" type="button" data-i18n="stCompact">收起</button>
+        <button class="seg" data-state="expanded" type="button" data-i18n="stHud">HUD</button>
+        <button class="seg" data-state="fullExpanded" type="button" data-i18n="stFull">完全展开</button>
+      </div>
+      <button class="act-btn primary" id="btn-vol" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <span data-i18n="btnVolume">模拟音量键</span>
+      </button>
+      <button class="act-btn" id="btn-burst" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        <span data-i18n="btnBurst">连点测试</span>
+      </button>
+      <button class="act-btn" id="btn-reset" type="button" style="margin-left:auto" data-i18n="btnReset">重置默认</button>
+    </div>
+
+    <div class="panel-row">
+      <div class="slider-wrap">
+        <span class="ctrl-label" data-i18n="lblSpeed">动画速度</span>
+        <input id="sl-speed" type="range" min="0.5" max="2.0" step="0.05" value="1.0">
+        <span class="slider-val" id="val-speed">1.00× (0.50s)</span>
+      </div>
+      <div class="slider-wrap">
+        <span class="ctrl-label" data-i18n="lblBounce">回弹量</span>
+        <input id="sl-bounce" type="range" min="0" max="0.5" step="0.01" value="0.25">
+        <span class="slider-val" id="val-bounce">0.25</span>
+      </div>
+      <span class="ctrl-label" data-i18n="lblLevel">动画档位</span>
+      <div class="seg-group" id="level-buttons">
+        <button class="seg on" data-level="full" type="button" data-i18n="lvFull">完整</button>
+        <button class="seg" data-level="subtle" type="button" data-i18n="lvSubtle">轻微</button>
+        <button class="seg" data-level="reduced" type="button" data-i18n="lvReduced">减弱</button>
+      </div>
+    </div>
+
+    <div class="panel-row">
+      <label class="toggle-chip" id="chip-reduce">
+        <input type="checkbox" id="chk-reduce">
+        <span data-i18n="chkReduce">减少动态效果</span>
+      </label>
+      <label class="toggle-chip" id="chip-lock">
+        <input type="checkbox" id="chk-lock">
+        <span data-i18n="chkLock">锁定展开</span>
+      </label>
+      <label class="toggle-chip" id="chip-slow">
+        <input type="checkbox" id="chk-slow">
+        <span data-i18n="chkSlow">慢放 ×0.25</span>
+      </label>
+    </div>
+
+    <div class="readouts">
+      <div class="metric"><div class="metric-k" data-i18n="rdW">当前宽 W</div><div class="metric-v" id="rd-w">200.0 px</div></div>
+      <div class="metric"><div class="metric-k" data-i18n="rdH">当前高 H</div><div class="metric-v" id="rd-h">36.0 px</div></div>
+      <div class="metric"><div class="metric-k" data-i18n="rdR">底部圆角 R</div><div class="metric-v" id="rd-r">12.0 px</div></div>
+      <div class="metric"><div class="metric-k" data-i18n="rdK">刚度 k</div><div class="metric-v" id="rd-k">157.9</div></div>
+      <div class="metric"><div class="metric-k" data-i18n="rdC">阻尼 c</div><div class="metric-v" id="rd-c">15.08</div></div>
+      <div class="metric"><div class="metric-k" data-i18n="rdZeta">阻尼比 ζ</div><div class="metric-v" id="rd-zeta">0.60</div></div>
+    </div>
+  </section>
+
+  <!-- Spring Curve Chart -->
+  <h2 data-i18n="secCurve">弹簧响应曲线（0 → 1，0–1.0s）</h2>
+  <section class="curve-card">
+    <div class="curve-head">
+      <div class="curve-desc" id="curve-desc">interactiveSpring(duration: 0.50, extraBounce: 0.25) → bounce = 0.40</div>
+      <div class="curve-peak" id="curve-peak">超调峰值 +9.5%</div>
+    </div>
+    <canvas class="curve-canvas" id="curve-canvas"></canvas>
+  </section>
+
+  <!-- Parameter Table -->
+  <h2 data-i18n="secTable">参数与源码对照表</h2>
+  <section class="table-wrap">
+    <table id="param-table"></table>
+  </section>
+
+  <!-- Takeaways -->
+  <h2 data-i18n="secTakeaways">对浮屿的启发</h2>
+  <section class="takeaways" id="takeaways"></section>
+</main>
+
+<script>
+(() => {
+  const STAGE_W = 900;
+  const STAGE_H = 360;
+  const NOTCH_H = 32;
+  const NOTCH_BOOST = 5;
+  const TOP_INSET = NOTCH_H + NOTCH_BOOST; // 37
+  const MAX_SUBSTEP = 0.004;
+
+  const I18N = {
+    zh: {
+      pageTitle: "SuperIsland 开合动效复刻",
+      title: "SuperIsland 开合动效复刻",
+      subtitle: '复刻自 <code>github.com/shobhit99/SuperIsland</code>（源码版本 <code>68cce87</code>，2026-09-13）的 SwiftUI 弹簧与外翻顶角路径',
+      notchYes: "有刘海",
+      notchNo: "无刘海",
+      stageHint: "悬停 0.3s 展开 · 点击打开 · 岛上拖拽或滚轮上下开合",
+      menuFinder: "访达", menuFile: "文件", menuEdit: "编辑", menuView: "显示", menuGo: "前往", menuWin: "窗口",
+      menuClock: "周日 09:41",
+      hudVolume: "音量",
+      tabHome: "主页", tabShelf: "托盘",
+      calDate: "12月6日", calDay: "周日", calEv1: "动效弹簧评审", calEv2: "桌面回归验证",
+      wxCond: "多云转晴", wxCity: "上海",
+      shelfDrop: "拖入文件暂存至此<br>（.smooth 0.22s 交叉淡入）",
+      lblState: "状态切换", stCompact: "收起", stHud: "HUD", stFull: "完全展开",
+      btnVolume: "模拟音量键", btnBurst: "连点测试", btnBurstRun: "连点中…", btnReset: "重置默认",
+      lblSpeed: "动画速度", lblBounce: "回弹量", lblLevel: "动画档位",
+      lvFull: "完整", lvSubtle: "轻微", lvReduced: "减弱",
+      chkReduce: "减少动态效果", chkLock: "锁定展开", chkSlow: "慢放 ×0.25",
+      rdW: "当前宽 W", rdH: "当前高 H", rdR: "底部圆角 R", rdK: "刚度 k", rdC: "阻尼 c", rdZeta: "阻尼比 ζ",
+      secCurve: "弹簧响应曲线（0 → 1，0–1.0s）",
+      secTable: "参数与源码对照表",
+      secTakeaways: "对浮屿的启发",
+      stIdle: "等待交互",
+      stHovering: "悬停中 · 0.3s 后展开",
+      stSuppress: "打开稳态防抖 0.8s",
+      stAutoDismiss: "离开后 1.0s 自动收起",
+      stHudDismiss: "音量 HUD · 1.5s 后自动收起",
+      stLocked: "已锁定展开（自动收起暂停）",
+      stWinShrink: "收起动画完成 · 0.55s 后缩回窗口",
+      curveReduced: "减弱模式：easeOut(duration: 0.14s)，内容仅淡入淡出",
+      curveNoOvershoot: "无超调 (0%)",
+      curvePeak: (pct, t) => `超调峰值 +${pct}% @ ${t}s`,
+      tableHead: ["项", "参数 / 行为", "源码出处"],
+      tableRows: [
+        { cat: "1 · 状态尺寸与圆角（1pt = 1px）" },
+        ["compact 收起（有刘海）", "200 × 36，四角半径 12；贴顶居中", "Constants.swift:5,19 · AppState.swift:1283-1286"],
+        ["compact 收起（无刘海）", "内容 220 × 28，半径 <code>min(18, 28/2)=14</code>；外框宽再加 <code>2×14=248</code>", "Constants.swift:6,27 · AppState.swift:1052-1060,1311-1314"],
+        ["expanded HUD（有刘海）", "408 × (88 + 顶部让位 37)=408 × 125；顶肩圆角 18.5，底圆角 22", "Constants.swift:7,16,28 · AppState.swift:1305,1331-1332"],
+        ["expanded HUD（无刘海）", "外框 <code>408+2×22=452</code> × 88；四角圆角 22", "Constants.swift:7,28 · AppState.swift:1052-1065"],
+        ["fullExpanded（有刘海）", "658 × (180 + 37)=658 × 217；顶肩圆角 <code>min(40, max(12, 37/2))=18.5</code>，底圆角 40", "Constants.swift:8,29 · AppState.swift:1326-1333"],
+        ["fullExpanded（无刘海）", "外框 <code>658+2×40=738</code> × (180 + 50)=738 × 230；四角圆角 40", "Constants.swift:8,29 · AppState.swift:1052-1097"],
+        { cat: "2 · 弹簧与档位换算" },
+        ["统一开合弹簧", "<code>.interactiveSpring(duration: 0.5, extraBounce: 0.25, blendDuration: 0.125)</code> → 实际 <code>bounce = 0.15 + extraBounce = 0.40</code>", "Constants.swift:33-39 · AppState.swift:326-339"],
+        ["物理参数（m = 1）", "<code>k = (2π/d)²</code>，<code>ζ = 1 − bounce</code>，<code>c = 4π·ζ/d</code>；可打断（换目标保留速度）", "AppState.swift:331-338"],
+        ["速度 / 回弹 / 档位", "<code>d = 0.5 / max(0.5, speed)</code>；完整上限 0.50、轻微上限 0.08；减弱或减少动态改 <code>easeOut(0.14s)</code>", "AppState.swift:275-278,327-333,370-377"],
+        ["模块内容切换", "不改外形时用 <code>.smooth(duration: 0.22 / max(0.5, speed))</code>（<code>bounce=0</code> 临界阻尼）交叉淡入", "Constants.swift:41 · AppState.swift:341-345"],
+        { cat: "3 · 形状路径与内容过渡" },
+        ["外翻顶角 PillShape", "顶角二次贝塞尔向外翻贴合屏幕顶边；宽、高、四圆角同弹簧插值并 clamp 到 <code>min(w,h)/2</code>", "PillShape.swift:82-101,196-254"],
+        ["内容缩放与裁切", "compact <code>scale 0.85↔1</code>、展开态 <code>scale 0.5↔1</code>（锚点顶部中点）+ opacity；新旧重叠并由同路径裁切", "IslandContainerView.swift:55-60,112-150"],
+        ["HUD 有刘海微调", "内容额外 <code>scale(0.95)</code> + 下移 <code>4px</code>；减弱模式下内容只做 opacity", "IslandContainerView.swift:146-150,229-231 · AppState.swift:1238-1250"],
+        { cat: "4 · 表面填充与双层阴影" },
+        ["背景渐变", "从上到下 <code>rgba(0,0,0,0.98)</code> → <code>rgba(0,0,0,0.94)</code>", "IslandContainerView.swift:44-53"],
+        ["双层阴影", "compact 零阴影防拦截点击；展开态随弹簧插值到 <code>0.38/8px/y6</code> + <code>0.58/14px/y10</code>", "IslandContainerView.swift:61-70,152-179"],
+        { cat: "5 · 交互与窗口时序" },
+        ["悬停与点击", "悬停 compact <code>0.3s</code> 展开；点击 compact / HUD 打开主页；上下拖/滚轮开合", "Constants.swift:46 · AppState.swift:292,546-575 · IslandContainerView.swift:239-280"],
+        ["自动收起与防抖", "离开后 <code>1.0s</code> 收起（移回取消）；打开后 <code>0.8s</code> 内抑制安排收起；锁定展开不自动收", "AppState.swift:291,521,582-591,648-662 · IslandWindowController.swift:241-266"],
+        ["音量 HUD / 延后缩窗", "音量键打开 HUD，<code>1.5s</code> 自动收起（再按刷新计时）；窗口打开先放大，收起后延迟 <code>0.55s</code> 再缩回", "Constants.swift:45 · AppState.swift:600-624 · IslandWindowController.swift:206-284"]
+      ],
+      takeaways: [
+        ["开合一个弹簧到底", "外形宽高、四角半径、双层阴影和内容过渡共享同一个 interactiveSpring，不需要手调分段延迟，节奏天然统一。"],
+        ["顶部锚点缩放 + 淡入，不做位移", "新旧内容以顶边中点为锚点重叠缩放并被岛形裁切，比上下滑入更稳、边缘不露馅，也没有额外位移晃动。"],
+        ["可打断弹簧保留速度", "连续悬停、快速连点或中途撤回时只改目标值、不清空速度，曲线自然折返缓冲，手感和原生 macOS 一致。"],
+        ["顶角外翻让岛从屏幕边「流」下来", "二次贝塞尔外翻顶角把岛和屏幕上沿融为一体；配合收起后 0.55s 再缩窗口与 compact 零阴影，兼顾观感与穿透点击。"]
+      ]
+    },
+    en: {
+      pageTitle: "SuperIsland Motion Replica",
+      title: "SuperIsland Expand & Collapse Motion Replica",
+      subtitle: 'Reproduced from <code>github.com/shobhit99/SuperIsland</code> (commit <code>68cce87</code>, 2026-09-13) — SwiftUI spring physics & outward top-corner path',
+      notchYes: "With Notch",
+      notchNo: "No Notch",
+      stageHint: "Hover 0.3s to open · Click to expand · Drag or scroll vertically on island",
+      menuFinder: "Finder", menuFile: "File", menuEdit: "Edit", menuView: "View", menuGo: "Go", menuWin: "Window",
+      menuClock: "Sun 9:41",
+      hudVolume: "Volume",
+      tabHome: "Home", tabShelf: "Shelf",
+      calDate: "Dec 6", calDay: "Sun", calEv1: "Spring Motion Review", calEv2: "Desktop Regression",
+      wxCond: "Partly Cloudy", wxCity: "Shanghai",
+      shelfDrop: "Drop files here to stage<br>(.smooth 0.22s cross-fade)",
+      lblState: "State", stCompact: "Compact", stHud: "HUD", stFull: "Full Expanded",
+      btnVolume: "Simulate Volume", btnBurst: "Interrupt Test", btnBurstRun: "Testing…", btnReset: "Reset",
+      lblSpeed: "Speed", lblBounce: "Bounce", lblLevel: "Motion Level",
+      lvFull: "Full", lvSubtle: "Subtle", lvReduced: "Reduced",
+      chkReduce: "Reduce Motion", chkLock: "Lock Expanded", chkSlow: "Slow-mo ×0.25",
+      rdW: "Width W", rdH: "Height H", rdR: "Bottom R", rdK: "Stiffness k", rdC: "Damping c", rdZeta: "Ratio ζ",
+      secCurve: "Spring Step Response (0 → 1, 0–1.0s)",
+      secTable: "Parameters & Source Mapping",
+      secTakeaways: "Takeaways for Fuyu",
+      stIdle: "Idle",
+      stHovering: "Hovering · opens in 0.3s",
+      stSuppress: "Window settle guard 0.8s",
+      stAutoDismiss: "Auto-dismiss in 1.0s",
+      stHudDismiss: "Volume HUD · dismisses in 1.5s",
+      stLocked: "Locked expanded (auto-dismiss paused)",
+      stWinShrink: "Collapsed · window shrinks after 0.55s",
+      curveReduced: "Reduced mode: easeOut(duration: 0.14s), opacity-only content",
+      curveNoOvershoot: "No overshoot (0%)",
+      curvePeak: (pct, t) => `Peak +${pct}% @ ${t}s`,
+      tableHead: ["Item", "Parameters / Behavior", "Source"],
+      tableRows: [
+        { cat: "1 · State Dimensions & Radii (1pt = 1px)" },
+        ["compact (Notch)", "200 × 36, all radii 12; top-centered", "Constants.swift:5,19 · AppState.swift:1283-1286"],
+        ["compact (No Notch)", "Content 220 × 28, radius <code>min(18, 28/2)=14</code>; arch width <code>+2×14=248</code>", "Constants.swift:6,27 · AppState.swift:1052-1060,1311-1314"],
+        ["expanded HUD (Notch)", "408 × (88 + 37 inset)=408 × 125; shoulder radius 18.5, bottom 22", "Constants.swift:7,16,28 · AppState.swift:1305,1331-1332"],
+        ["expanded HUD (No Notch)", "Surface <code>408+2×22=452</code> × 88; all radii 22", "Constants.swift:7,28 · AppState.swift:1052-1065"],
+        ["fullExpanded (Notch)", "658 × (180 + 37)=658 × 217; shoulder <code>min(40, max(12, 37/2))=18.5</code>, bottom 40", "Constants.swift:8,29 · AppState.swift:1326-1333"],
+        ["fullExpanded (No Notch)", "Surface <code>658+2×40=738</code> × (180 + 50)=738 × 230; all radii 40", "Constants.swift:8,29 · AppState.swift:1052-1097"],
+        { cat: "2 · Spring Physics & Levels" },
+        ["Unified Expand Spring", "<code>.interactiveSpring(duration: 0.5, extraBounce: 0.25, blendDuration: 0.125)</code> → <code>bounce = 0.15 + extraBounce = 0.40</code>", "Constants.swift:33-39 · AppState.swift:326-339"],
+        ["Physical Model (m = 1)", "<code>k = (2π/d)²</code>, <code>ζ = 1 − bounce</code>, <code>c = 4π·ζ/d</code>; interruptible (velocity preserved)", "AppState.swift:331-338"],
+        ["Speed / Bounce / Level", "<code>d = 0.5 / max(0.5, speed)</code>; Full cap 0.50, Subtle cap 0.08; Reduced uses <code>easeOut(0.14s)</code>", "AppState.swift:275-278,327-333,370-377"],
+        ["Module Cross-fade", "Same-size tab switch uses <code>.smooth(duration: 0.22 / max(0.5, speed))</code> (<code>bounce=0</code>)", "Constants.swift:41 · AppState.swift:341-345"],
+        { cat: "3 · Outward Top-Corner Path & Content" },
+        ["PillShape Outward Top", "Quadratic Bézier flares into top screen edge; W, H & 4 radii interpolate & clamp to <code>min(w,h)/2</code>", "PillShape.swift:82-101,196-254"],
+        ["Content Scale & Clip", "compact <code>scale 0.85↔1</code>, expanded <code>scale 0.5↔1</code> (top-center anchor) + opacity; overlapped & clipped", "IslandContainerView.swift:55-60,112-150"],
+        ["HUD Notch Adjustment", "Extra <code>scale(0.95)</code> + <code>+4px</code> Y offset on notch Macs; opacity-only when reduced", "IslandContainerView.swift:146-150,229-231 · AppState.swift:1238-1250"],
+        { cat: "4 · Fill & Dual Shadow" },
+        ["Surface Fill", "Top-to-bottom linear gradient <code>rgba(0,0,0,0.98)</code> → <code>rgba(0,0,0,0.94)</code>", "IslandContainerView.swift:44-53"],
+        ["Dual Drop Shadow", "Zero shadow in compact (avoids click-capture); interpolates to <code>0.38/8px/y6</code> + <code>0.58/14px/y10</code>", "IslandContainerView.swift:61-70,152-179"],
+        { cat: "5 · Interaction & Window Timing" },
+        ["Hover & Click", "Hover compact <code>0.3s</code> to open; tap compact / HUD opens Home; vertical drag/scroll toggles", "Constants.swift:46 · AppState.swift:292,546-575 · IslandContainerView.swift:239-280"],
+        ["Auto-dismiss & Guard", "Leave dismisses in <code>1.0s</code> (re-enter cancels); <code>0.8s</code> post-open suppress guard; lock pauses dismiss", "AppState.swift:291,521,582-591,648-662 · IslandWindowController.swift:241-266"],
+        ["Volume HUD / Shrink", "Volume key shows HUD for <code>1.5s</code> (re-press refreshes); window expands first, shrinks <code>0.55s</code> after collapse", "Constants.swift:45 · AppState.swift:600-624 · IslandWindowController.swift:206-284"]
+      ],
+      takeaways: [
+        ["One Spring Rules Everything", "Shape dimensions, corner radii, shadows, and content transitions all share one interactiveSpring—naturally synchronized without staggered timers."],
+        ["Top-Anchored Scale + Fade, No Slide", "Overlapping incoming/outgoing views with top-center scale + opacity inside the clipped shape feels steadier and avoids sliding edge artifacts."],
+        ["Interruptible Velocity Preservation", "Switching targets mid-flight keeps current position and velocity, producing smooth elastic turnarounds on rapid clicks or hovers."],
+        ["Outward Top Corners Flow From Bezel", "Quadratic top flares visually weld the island to the screen edge; paired with 0.55s delayed window shrinking and zero compact shadow, hit-testing stays clean."]
+      ]
+    }
+  };
+
+  const TRACKS = [
+    { song: "Starlight Echoes", artist: "Neon Drift", pct: "42%" },
+    { song: "Midnight Harbor", artist: "Kuro & Synth", pct: "68%" },
+    { song: "Glass Horizon", artist: "Tidal Pulse", pct: "25%" }
+  ];
+
+  const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const cfg = {
+    lang: "zh",
+    hasNotch: true,
+    state: "compact", // compact | expanded | fullExpanded
+    tab: "home",      // home | shelf
+    speed: 1.0,
+    bounceAmount: 0.25,
+    level: prefersReduced ? "reduced" : "full", // full | subtle | reduced
+    reduceMotion: prefersReduced,
+    locked: false,
+    slowMo: false,
+    playing: true,
+    trackIdx: 0,
+    volume: 68
+  };
+
+  // Interaction state
+  let isHovering = false;
+  let suppressDismiss = false;
+  let hoverTimer = null;
+  let dismissTimer = null;
+  let suppressTimer = null;
+  let shrinkNoticeTimer = null;
+  let burstTimers = [];
+  let statusReason = "idle"; // idle | hovering | suppress | autoDismiss | hudDismiss | locked | winShrink
+  let playheadActive = false;
+  let playheadTime = 0;
+
+  // Compute target geometry for state + notch mode
+  function getMetrics(state, hasNotch) {
+    if (state === "compact") {
+      if (hasNotch) {
+        return { w: 200, h: 36, tl: 12, tr: 12, bl: 12, br: 12, hudScale: 1, hudY: 0 };
+      }
+      const r = Math.min(18, 28 / 2); // 14
+      return { w: 220 + r * 2, h: 28, tl: r, tr: r, bl: r, br: r, hudScale: 1, hudY: 0 };
+    }
+    if (state === "expanded") {
+      if (hasNotch) {
+        const b = 22;
+        const t = Math.min(b, Math.max(12, TOP_INSET / 2)); // 18.5
+        return { w: 408, h: 88 + TOP_INSET, tl: t, tr: t, bl: b, br: b, hudScale: 0.95, hudY: 4 };
+      }
+      return { w: 408 + 22 * 2, h: 88, tl: 22, tr: 22, bl: 22, br: 22, hudScale: 1, hudY: 0 };
+    }
+    // fullExpanded
+    if (hasNotch) {
+      const b = 40;
+      const t = Math.min(b, Math.max(12, TOP_INSET / 2)); // 18.5
+      return { w: 658, h: 180 + TOP_INSET, tl: t, tr: t, bl: b, br: b, hudScale: 1, hudY: 0 };
+    }
+    return { w: 658 + 40 * 2, h: 180 + 50, tl: 40, tr: 40, bl: 40, br: 40, hudScale: 1, hudY: 0 };
+  }
+
+  function isReduced() {
+    return cfg.reduceMotion || cfg.level === "reduced";
+  }
+
+  function getSpringParams() {
+    const duration = 0.5 / Math.max(0.5, cfg.speed);
+    const limit = cfg.level === "subtle" ? 0.08 : 0.5;
+    const extraBounce = Math.min(cfg.bounceAmount, limit);
+    const bounce = 0.15 + extraBounce;
+    const zeta = Math.max(0.05, 1 - bounce);
+    const k = Math.pow((2 * Math.PI) / duration, 2);
+    const c = (4 * Math.PI * zeta) / duration;
+    return { duration, extraBounce, bounce, zeta, k, c, reduced: isReduced() };
+  }
+
+  function getSmoothParams() {
+    const duration = 0.22 / Math.max(0.5, cfg.speed);
+    const k = Math.pow((2 * Math.PI) / duration, 2);
+    const c = (4 * Math.PI * 1.0) / duration;
+    return { duration, k, c, reduced: isReduced() };
+  }
+
+  // Animated scalar channel (supports interruptible spring & interruptible easeOut 0.14s)
+  function makeChannel(initial) {
+    return { val: initial, vel: 0, target: initial, from: initial, elapsed: 0, mode: "spring" };
+  }
+
+  function setChannelTarget(ch, target, instant = false) {
+    if (instant) {
+      ch.val = target;
+      ch.target = target;
+      ch.from = target;
+      ch.vel = 0;
+      ch.elapsed = 1;
+      return;
+    }
+    if (Math.abs(ch.target - target) < 1e-6) return;
+    ch.from = ch.val;
+    ch.target = target;
+    ch.elapsed = 0;
+  }
+
+  function stepChannel(ch, dt, params, reducedDur = 0.14) {
+    if (params.reduced) {
+      if (Math.abs(ch.val - ch.target) < 1e-4) {
+        ch.val = ch.target;
+        ch.vel = 0;
+        return;
+      }
+      ch.elapsed += dt;
+      const t = Math.min(1, ch.elapsed / reducedDur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      ch.val = ch.from + (ch.target - ch.from) * ease;
+      ch.vel = 0;
+      if (t >= 1) ch.val = ch.target;
+      return;
+    }
+    let rem = dt;
+    while (rem > 0) {
+      const h = Math.min(rem, MAX_SUBSTEP);
+      const a = -params.k * (ch.val - ch.target) - params.c * ch.vel;
+      ch.vel += a * h;
+      ch.val += ch.vel * h;
+      rem -= h;
+    }
+    if (Math.abs(ch.val - ch.target) < 1e-3 && Math.abs(ch.vel) < 1e-2) {
+      ch.val = ch.target;
+      ch.vel = 0;
+    }
+  }
+
+  const initM = getMetrics(cfg.state, cfg.hasNotch);
+  const anim = {
+    w: makeChannel(initM.w),
+    h: makeChannel(initM.h),
+    tl: makeChannel(initM.tl),
+    tr: makeChannel(initM.tr),
+    bl: makeChannel(initM.bl),
+    br: makeChannel(initM.br),
+    shadow: makeChannel(0),
+    compactVis: makeChannel(1),
+    expandedVis: makeChannel(0),
+    hudVis: makeChannel(0),
+    fullVis: makeChannel(0),
+    hudScale: makeChannel(initM.hudScale),
+    hudY: makeChannel(initM.hudY),
+    tabHomeVis: makeChannel(1),
+    tabShelfVis: makeChannel(0)
+  };
+
+  // Exact PillShape outwardTopCornerPath
+  function buildOutwardPath(minX, minY, w, h, tl, tr, bl, br) {
+    const cw = Math.max(2, w);
+    const ch = Math.max(2, h);
+    const maxR = Math.min(cw, ch) / 2;
+    let rTL = Math.max(0, Math.min(tl, maxR));
+    let rTR = Math.max(0, Math.min(tr, maxR));
+    let rBL = Math.max(0, Math.min(bl, maxR));
+    let rBR = Math.max(0, Math.min(br, maxR));
+    const sum = rTL + rBL + rBR + rTR;
+    if (sum > cw && sum > 0) {
+      const s = cw / sum;
+      rTL *= s; rTR *= s; rBL *= s; rBR *= s;
+    }
+    const maxX = minX + cw;
+    const maxY = minY + ch;
+    const leftWallX = minX + rTL;
+    const rightWallX = maxX - rTR;
+    const f = (n) => n.toFixed(2);
+    return (
+      `M ${f(minX)} ${f(minY)} ` +
+      `Q ${f(leftWallX)} ${f(minY)} ${f(leftWallX)} ${f(minY + rTL)} ` +
+      `L ${f(leftWallX)} ${f(maxY - rBL)} ` +
+      `Q ${f(leftWallX)} ${f(maxY)} ${f(leftWallX + rBL)} ${f(maxY)} ` +
+      `L ${f(rightWallX - rBR)} ${f(maxY)} ` +
+      `Q ${f(rightWallX)} ${f(maxY)} ${f(rightWallX)} ${f(maxY - rBR)} ` +
+      `L ${f(rightWallX)} ${f(minY + rTR)} ` +
+      `Q ${f(rightWallX)} ${f(minY)} ${f(maxX)} ${f(minY)} Z`
+    );
+  }
+
+  // DOM refs
+  const $ = (id) => document.getElementById(id);
+  const elStageOuter = $("stage-outer");
+  const elStageInner = $("stage-inner");
+  const elMenubar = $("menubar");
+  const elCamera = $("camera-lens");
+  const elSvg = $("island-svg");
+  const elPath = $("island-path");
+  const elClip = $("island-clip");
+  const elLayerCompact = $("layer-compact");
+  const elCompactBox = $("compact-box");
+  const elCompactEq = $("compact-eq");
+  const elLayerExpanded = $("layer-expanded-container");
+  const elLayerHud = $("layer-hud");
+  const elHudInner = $("hud-inner");
+  const elHudFill = $("hud-fill");
+  const elHudPct = $("hud-pct");
+  const elLayerFull = $("layer-full");
+  const elFullToolbar = $("full-toolbar");
+  const elPaneHome = $("pane-home");
+  const elPaneShelf = $("pane-shelf");
+  const elIslandLockBtn = $("island-lock-btn");
+  const elStatusDot = $("status-dot");
+  const elStatusText = $("status-text");
+  const elCurveCanvas = $("curve-canvas");
+  const elCurveDesc = $("curve-desc");
+  const elCurvePeak = $("curve-peak");
+
+  // Timers helpers
+  function clearHoverTimer() { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } }
+  function clearDismissTimer() { if (dismissTimer) { clearTimeout(dismissTimer); dismissTimer = null; } }
+  function clearSuppressTimer() { if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; } }
+  function clearShrinkNotice() { if (shrinkNoticeTimer) { clearTimeout(shrinkNoticeTimer); shrinkNoticeTimer = null; } }
+  function clearBurst() {
+    burstTimers.forEach(clearTimeout);
+    burstTimers = [];
+    const btn = $("btn-burst");
+    btn.classList.remove("running");
+    btn.querySelector("span").textContent = I18N[cfg.lang].btnBurst;
+  }
+
+  function updateStatusUI() {
+    const t = I18N[cfg.lang];
+    const stateName = cfg.state === "compact" ? t.stCompact : cfg.state === "expanded" ? t.stHud : t.stFull;
+    elStatusDot.className = "status-dot" + (cfg.state === "expanded" ? " hud" : cfg.state === "fullExpanded" ? " full" : "");
+    const reasonMap = {
+      idle: t.stIdle,
+      hovering: t.stHovering,
+      suppress: t.stSuppress,
+      autoDismiss: t.stAutoDismiss,
+      hudDismiss: t.stHudDismiss,
+      locked: t.stLocked,
+      winShrink: t.stWinShrink
+    };
+    elStatusText.textContent = `${stateName} · ${reasonMap[statusReason] || t.stIdle}`;
+  }
+
+  function syncTargets(prevState) {
+    const m = getMetrics(cfg.state, cfg.hasNotch);
+    setChannelTarget(anim.w, m.w);
+    setChannelTarget(anim.h, m.h);
+    setChannelTarget(anim.tl, m.tl);
+    setChannelTarget(anim.tr, m.tr);
+    setChannelTarget(anim.bl, m.bl);
+    setChannelTarget(anim.br, m.br);
+    setChannelTarget(anim.shadow, cfg.state === "compact" ? 0 : 1);
+    setChannelTarget(anim.compactVis, cfg.state === "compact" ? 1 : 0);
+    setChannelTarget(anim.expandedVis, cfg.state === "compact" ? 0 : 1);
+    setChannelTarget(anim.hudScale, m.hudScale);
+    setChannelTarget(anim.hudY, m.hudY);
+
+    if (cfg.state === "expanded") {
+      const fromCompact = prevState === "compact";
+      setChannelTarget(anim.hudVis, 1, fromCompact && anim.expandedVis.val < 0.05);
+      setChannelTarget(anim.fullVis, 0, fromCompact && anim.expandedVis.val < 0.05);
+    } else if (cfg.state === "fullExpanded") {
+      const fromCompact = prevState === "compact";
+      setChannelTarget(anim.fullVis, 1, fromCompact && anim.expandedVis.val < 0.05);
+      setChannelTarget(anim.hudVis, 0, fromCompact && anim.expandedVis.val < 0.05);
+    }
+
+    playheadActive = true;
+    playheadTime = 0;
+
+    // Update UI buttons
+    document.querySelectorAll("#state-buttons .seg").forEach((b) => {
+      b.classList.toggle("on", b.dataset.state === cfg.state);
+    });
+  }
+
+  function scheduleAutoDismiss(delayMs, reasonKey) {
+    clearDismissTimer();
+    if (cfg.state === "compact") return;
+    if (cfg.state === "fullExpanded" && cfg.locked) {
+      statusReason = "locked";
+      updateStatusUI();
+      return;
+    }
+    statusReason = reasonKey;
+    updateStatusUI();
+    dismissTimer = setTimeout(() => {
+      dismissTimer = null;
+      if (!isHovering || reasonKey === "hudDismiss") {
+        dismiss(false);
+      }
+    }, delayMs);
+  }
+
+  function setState(nextState, opts = {}) {
+    const prevState = cfg.state;
+    const isSame = prevState === nextState;
+    if (nextState === "fullExpanded" && opts.preferHome) {
+      setTab("home", true);
+    }
+    if (isSame && !opts.forceRefresh) return;
+
+    cfg.state = nextState;
+    clearHoverTimer();
+    clearDismissTimer();
+    clearShrinkNotice();
+
+    syncTargets(prevState);
+
+    if (nextState === "expanded" || nextState === "fullExpanded") {
+      if (opts.hudAutoDismissMs) {
+        clearSuppressTimer();
+        suppressDismiss = false;
+        scheduleAutoDismiss(opts.hudAutoDismissMs, "hudDismiss");
+      } else {
+        // 0.8s post-open dismiss suppression guard (IslandWindowController.swift:241-266)
+        clearSuppressTimer();
+        suppressDismiss = true;
+        statusReason = nextState === "fullExpanded" && cfg.locked ? "locked" : "suppress";
+        updateStatusUI();
+        suppressTimer = setTimeout(() => {
+          suppressTimer = null;
+          suppressDismiss = false;
+          if (cfg.state !== nextState) return;
+          if (cfg.state === "fullExpanded" && cfg.locked) {
+            statusReason = "locked";
+            updateStatusUI();
+            return;
+          }
+          if (!isHovering && !opts.manualHold) {
+            scheduleAutoDismiss(1000, "autoDismiss");
+          } else {
+            statusReason = "idle";
+            updateStatusUI();
+          }
+        }, 800);
+      }
+    } else {
+      clearSuppressTimer();
+      suppressDismiss = false;
+      statusReason = "winShrink";
+      updateStatusUI();
+      // 0.55s delayed window shrink indicator (IslandWindowController.swift:283)
+      shrinkNoticeTimer = setTimeout(() => {
+        shrinkNoticeTimer = null;
+        if (cfg.state === "compact") {
+          statusReason = "idle";
+          updateStatusUI();
+        }
+      }, 550);
+    }
+  }
+
+  function open(opts = {}) {
+    setState("fullExpanded", { preferHome: cfg.state === "compact", ...opts });
+  }
+
+  function dismiss(force = false) {
+    if (!force && cfg.state === "fullExpanded" && cfg.locked) {
+      statusReason = "locked";
+      updateStatusUI();
+      return;
+    }
+    setState("compact");
+  }
+
+  function setTab(nextTab, instant = false) {
+    cfg.tab = nextTab;
+    setChannelTarget(anim.tabHomeVis, nextTab === "home" ? 1 : 0, instant);
+    setChannelTarget(anim.tabShelfVis, nextTab === "shelf" ? 1 : 0, instant);
+    document.querySelectorAll(".tab-pill").forEach((b) => {
+      b.classList.toggle("on", b.dataset.tab === nextTab);
+    });
+  }
+
+  function applyNotchLayout() {
+    elMenubar.classList.toggle("non-notch", !cfg.hasNotch);
+    elCamera.classList.toggle("hidden", !cfg.hasNotch);
+    elCompactBox.className = "compact-box " + (cfg.hasNotch ? "notch" : "non-notch");
+    elFullToolbar.className = "full-toolbar " + (cfg.hasNotch ? "shoulder" : "inline");
+    elLayerHud.style.paddingTop = cfg.hasNotch ? `${TOP_INSET}px` : "0px";
+    document.querySelectorAll("#notch-toggle .seg").forEach((b) => {
+      b.classList.toggle("on", (b.dataset.notch === "true") === cfg.hasNotch);
+    });
+  }
+
+  // Hover & pointer geometry hit-testing in stage coordinates
+  function stagePoint(e) {
+    const r = elStageInner.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) * STAGE_W) / r.width,
+      y: ((e.clientY - r.top) * STAGE_H) / r.height
+    };
+  }
+
+  function isPointInIsland(x, y) {
+    const w = anim.w.val;
+    const h = anim.h.val;
+    const minX = STAGE_W / 2 - w / 2;
+    return x >= minX && x <= minX + w && y >= 0 && y <= h;
+  }
+
+  function handleHoverChange(hovering) {
+    if (hovering === isHovering) return;
+    isHovering = hovering;
+    elStageInner.style.cursor = hovering && cfg.state !== "fullExpanded" ? "pointer" : "default";
+
+    if (hovering) {
+      clearDismissTimer();
+      if (cfg.state === "compact") {
+        clearHoverTimer();
+        statusReason = "hovering";
+        updateStatusUI();
+        hoverTimer = setTimeout(() => {
+          hoverTimer = null;
+          if (isHovering && cfg.state === "compact") {
+            open();
+          }
+        }, 300);
+      } else if (cfg.state === "fullExpanded" && cfg.locked) {
+        statusReason = "locked";
+        updateStatusUI();
+      } else {
+        statusReason = "idle";
+        updateStatusUI();
+      }
+    } else {
+      clearHoverTimer();
+      if (cfg.state === "compact") {
+        statusReason = shrinkNoticeTimer ? "winShrink" : "idle";
+        updateStatusUI();
+        return;
+      }
+      if (suppressDismiss) return;
+      if (cfg.state === "expanded") {
+        scheduleAutoDismiss(1000, "autoDismiss");
+      } else if (cfg.state === "fullExpanded") {
+        scheduleAutoDismiss(1000, "autoDismiss");
+      }
+    }
+  }
+
+  // Drag / tap / wheel on island
+  let dragStart = null;
+  let dragConsumed = false;
+  let lastWheelTime = 0;
+
+  elStageInner.addEventListener("pointermove", (e) => {
+    const pt = stagePoint(e);
+    handleHoverChange(isPointInIsland(pt.x, pt.y));
+    if (dragStart && !dragConsumed) {
+      const dx = pt.x - dragStart.x;
+      const dy = pt.y - dragStart.y;
+      if (Math.abs(dy) > 20 && Math.abs(dy) >= Math.abs(dx)) {
+        dragConsumed = true;
+        clearBurst();
+        if (dy > 0) open();
+        else dismiss(false);
+      } else if (Math.abs(dx) > 30 && cfg.state === "fullExpanded") {
+        dragConsumed = true;
+        setTab(cfg.tab === "home" ? "shelf" : "home");
+      }
+    }
+  });
+
+  elStageInner.addEventListener("pointerleave", () => {
+    handleHoverChange(false);
+    dragStart = null;
+  });
+
+  elStageInner.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const pt = stagePoint(e);
+    if (isPointInIsland(pt.x, pt.y)) {
+      dragStart = pt;
+      dragConsumed = false;
+    }
+  });
+
+  elStageInner.addEventListener("pointerup", (e) => {
+    if (!dragStart) return;
+    const pt = stagePoint(e);
+    const wasTap = !dragConsumed && Math.hypot(pt.x - dragStart.x, pt.y - dragStart.y) < 10;
+    dragStart = null;
+    if (wasTap && isPointInIsland(pt.x, pt.y)) {
+      clearBurst();
+      if (cfg.state === "compact" || cfg.state === "expanded") {
+        open();
+      }
+    }
+  });
+
+  elStageInner.addEventListener("wheel", (e) => {
+    const pt = stagePoint(e);
+    if (!isPointInIsland(pt.x, pt.y)) return;
+    if (Math.abs(e.deltaY) < 10) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelTime < 300) return;
+    lastWheelTime = now;
+    clearBurst();
+    if (e.deltaY > 0) open();
+    else dismiss(false);
+  }, { passive: false });
+
+  // Inside-island interactive controls
+  document.querySelectorAll(".tab-pill").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setTab(btn.dataset.tab);
+    });
+  });
+
+  function syncLockUI() {
+    $("chk-lock").checked = cfg.locked;
+    $("chip-lock").classList.toggle("on", cfg.locked);
+    elIslandLockBtn.classList.toggle("on", cfg.locked);
+    if (cfg.locked && cfg.state === "fullExpanded") {
+      clearDismissTimer();
+      statusReason = "locked";
+      updateStatusUI();
+    } else if (!cfg.locked && cfg.state === "fullExpanded" && !isHovering && !suppressDismiss) {
+      scheduleAutoDismiss(1000, "autoDismiss");
+    }
+  }
+
+  elIslandLockBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    cfg.locked = !cfg.locked;
+    syncLockUI();
+  });
+
+  function renderTrack() {
+    const tr = TRACKS[cfg.trackIdx];
+    $("np-song").textContent = tr.song;
+    $("np-artist").textContent = tr.artist;
+    $("np-progress").style.width = tr.pct;
+    document.querySelector(".compact-title").textContent = tr.song;
+  }
+
+  $("np-play").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cfg.playing = !cfg.playing;
+    elCompactEq.classList.toggle("paused", !cfg.playing);
+    $("np-play-ico").innerHTML = cfg.playing
+      ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
+      : '<path d="M7 5l13 7-13 7z"/>';
+  });
+  $("np-prev").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cfg.trackIdx = (cfg.trackIdx + TRACKS.length - 1) % TRACKS.length;
+    renderTrack();
+  });
+  $("np-next").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cfg.trackIdx = (cfg.trackIdx + 1) % TRACKS.length;
+    renderTrack();
+  });
+
+  // Panel controls
+  document.querySelectorAll("#notch-toggle .seg").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.notch === "true";
+      if (next === cfg.hasNotch) return;
+      cfg.hasNotch = next;
+      applyNotchLayout();
+      syncTargets(cfg.state);
+    });
+  });
+
+  document.querySelectorAll("#state-buttons .seg").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      clearBurst();
+      const target = btn.dataset.state;
+      if (target === "compact") dismiss(true);
+      else if (target === "expanded") setState("expanded", { manualHold: true });
+      else open({ manualHold: true });
+    });
+  });
+
+  // Simulate Volume Key
+  let volStepDir = 1;
+  $("btn-vol").addEventListener("click", () => {
+    clearBurst();
+    cfg.volume += volStepDir * 12;
+    if (cfg.volume >= 96) { cfg.volume = 96; volStepDir = -1; }
+    else if (cfg.volume <= 12) { cfg.volume = 12; volStepDir = 1; }
+    elHudFill.style.width = `${cfg.volume}%`;
+    elHudPct.textContent = `${cfg.volume}%`;
+    setState("expanded", { hudAutoDismissMs: 1500, forceRefresh: true });
+  });
+
+  // Interruptibility burst test: open -> dismiss -> open
+  $("btn-burst").addEventListener("click", () => {
+    clearBurst();
+    const btn = $("btn-burst");
+    btn.classList.add("running");
+    btn.querySelector("span").textContent = I18N[cfg.lang].btnBurstRun;
+    const scale = cfg.slowMo ? 4 : 1;
+    open({ manualHold: true });
+    burstTimers.push(setTimeout(() => { dismiss(true); }, 140 * scale));
+    burstTimers.push(setTimeout(() => { open({ manualHold: true }); }, 290 * scale));
+    burstTimers.push(setTimeout(() => { clearBurst(); }, 460 * scale));
+  });
+
+  // Reset
+  $("btn-reset").addEventListener("click", () => {
+    clearBurst();
+    cfg.speed = 1.0;
+    cfg.bounceAmount = 0.25;
+    cfg.level = "full";
+    cfg.reduceMotion = false;
+    cfg.locked = false;
+    cfg.slowMo = false;
+    syncSettingsUI();
+    drawCurve();
+  });
+
+  function syncSettingsUI() {
+    const p = getSpringParams();
+    $("sl-speed").value = cfg.speed;
+    $("val-speed").textContent = `${cfg.speed.toFixed(2)}× (${p.duration.toFixed(2)}s)`;
+    $("sl-bounce").value = cfg.bounceAmount;
+    const clampedNote = cfg.level === "subtle" && cfg.bounceAmount > 0.08 ? ` → 0.08` : "";
+    $("val-bounce").textContent = `${cfg.bounceAmount.toFixed(2)}${clampedNote}`;
+
+    document.querySelectorAll("#level-buttons .seg").forEach((b) => {
+      b.classList.toggle("on", b.dataset.level === cfg.level);
+    });
+    $("chk-reduce").checked = cfg.reduceMotion;
+    $("chip-reduce").classList.toggle("on", cfg.reduceMotion);
+    $("chk-slow").checked = cfg.slowMo;
+    $("chip-slow").classList.toggle("on", cfg.slowMo);
+    document.body.classList.toggle("reduce-motion", isReduced());
+    syncLockUI();
+
+    if (p.reduced) {
+      $("rd-k").textContent = "—";
+      $("rd-c").textContent = "—";
+      $("rd-zeta").textContent = "easeOut 0.14s";
+    } else {
+      $("rd-k").textContent = p.k.toFixed(1);
+      $("rd-c").textContent = p.c.toFixed(2);
+      $("rd-zeta").textContent = p.zeta.toFixed(2);
+    }
+  }
+
+  $("sl-speed").addEventListener("input", (e) => {
+    cfg.speed = parseFloat(e.target.value);
+    syncSettingsUI();
+    drawCurve();
+  });
+
+  $("sl-bounce").addEventListener("input", (e) => {
+    cfg.bounceAmount = parseFloat(e.target.value);
+    syncSettingsUI();
+    drawCurve();
+  });
+
+  document.querySelectorAll("#level-buttons .seg").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cfg.level = btn.dataset.level;
+      if (cfg.level === "reduced") cfg.reduceMotion = true;
+      else cfg.reduceMotion = false;
+      syncSettingsUI();
+      drawCurve();
+    });
+  });
+
+  $("chk-reduce").addEventListener("change", (e) => {
+    cfg.reduceMotion = e.target.checked;
+    if (cfg.reduceMotion) cfg.level = "reduced";
+    else if (cfg.level === "reduced") cfg.level = "full";
+    syncSettingsUI();
+    drawCurve();
+  });
+
+  $("chk-lock").addEventListener("change", (e) => {
+    cfg.locked = e.target.checked;
+    syncLockUI();
+  });
+
+  $("chk-slow").addEventListener("change", (e) => {
+    cfg.slowMo = e.target.checked;
+    syncSettingsUI();
+  });
+
+  // Spring response curve canvas
+  function sampleCurve(params) {
+    const steps = 250;
+    const totalT = 1.0;
+    const dt = totalT / steps;
+    const pts = [];
+    let maxVal = 1.0;
+    let maxT = 0;
+
+    if (params.reduced) {
+      for (let i = 0; i <= steps; i++) {
+        const t = i * dt;
+        const u = Math.min(1, t / 0.14);
+        const y = 1 - Math.pow(1 - u, 3);
+        pts.push({ t, y });
+      }
+      return { pts, maxVal: 1.0, maxT: 0.14 };
+    }
+
+    let x = 0;
+    let v = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = i * dt;
+      pts.push({ t, y: x });
+      if (x > maxVal) { maxVal = x; maxT = t; }
+      const sub = 4;
+      const h = dt / sub;
+      for (let s = 0; s < sub; s++) {
+        const a = -params.k * (x - 1) - params.c * v;
+        v += a * h;
+        x += v * h;
+      }
+    }
+    return { pts, maxVal, maxT };
+  }
+
+  let cachedCurve = null;
+
+  function drawCurve(markerT = -1) {
+    const p = getSpringParams();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = elCurveCanvas.getBoundingClientRect();
+    const cssW = Math.max(280, rect.width || 880);
+    const cssH = rect.height || 196;
+    if (elCurveCanvas.width !== Math.round(cssW * dpr) || elCurveCanvas.height !== Math.round(cssH * dpr)) {
+      elCurveCanvas.width = Math.round(cssW * dpr);
+      elCurveCanvas.height = Math.round(cssH * dpr);
+    }
+
+    const ctx = elCurveCanvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const pad = { l: 42, r: 22, t: 20, b: 28 };
+    const pw = cssW - pad.l - pad.r;
+    const ph = cssH - pad.t - pad.b;
+
+    cachedCurve = sampleCurve(p);
+    const { pts, maxVal, maxT } = cachedCurve;
+    const yMax = Math.max(1.25, Math.ceil((maxVal + 0.08) * 10) / 10);
+    const toX = (t) => pad.l + t * pw;
+    const toY = (y) => pad.t + ph * (1 - y / yMax);
+
+    // Grid
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    ctx.font = '11px ui-monospace, "SF Mono", Menlo, monospace';
+    ctx.fillStyle = "#7a8193";
+
+    for (let t = 0; t <= 1.001; t += 0.2) {
+      const gx = toX(t);
+      ctx.beginPath();
+      ctx.moveTo(gx, pad.t);
+      ctx.lineTo(gx, pad.t + ph);
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillText(`${t.toFixed(1)}s`, gx, cssH - 8);
+    }
+
+    const yTicks = [0, 0.5, 1.0];
+    if (yMax >= 1.25) yTicks.push(1.25);
+    if (yMax >= 1.5) yTicks.push(1.5);
+    yTicks.forEach((yv) => {
+      const gy = toY(yv);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, gy);
+      ctx.lineTo(pad.l + pw, gy);
+      ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillText(yv.toFixed(yv === 1.25 ? 2 : 1), pad.l - 7, gy + 3.5);
+    });
+
+    // Target 1.0 dashed line
+    const y1 = toY(1.0);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y1);
+    ctx.lineTo(pad.l + pw, y1);
+    ctx.stroke();
+    ctx.restore();
+
+    // Overshoot highlight area
+    if (maxVal > 1.002) {
+      ctx.save();
+      ctx.beginPath();
+      let started = false;
+      pts.forEach((pt) => {
+        const px = toX(pt.t);
+        const py = toY(Math.max(1.0, pt.y));
+        if (!started) { ctx.moveTo(px, y1); started = true; }
+        ctx.lineTo(px, py);
+      });
+      ctx.lineTo(toX(1.0), y1);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(79, 192, 141, 0.18)";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Response curve
+    ctx.beginPath();
+    pts.forEach((pt, i) => {
+      const px = toX(pt.t);
+      const py = toY(pt.y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.strokeStyle = p.reduced ? "#5aa9ff" : "#4fc08d";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Peak dot
+    const tDict = I18N[cfg.lang];
+    if (p.reduced) {
+      elCurveDesc.textContent = tDict.curveReduced;
+      elCurvePeak.textContent = tDict.curveNoOvershoot;
+    } else {
+      elCurveDesc.textContent = `interactiveSpring(duration: ${p.duration.toFixed(2)}, extraBounce: ${p.extraBounce.toFixed(2)}) → bounce = ${p.bounce.toFixed(2)} · ζ = ${p.zeta.toFixed(2)}`;
+      const ovPct = ((maxVal - 1) * 100).toFixed(1);
+      if (maxVal > 1.002) {
+        elCurvePeak.textContent = tDict.curvePeak(ovPct, maxT.toFixed(2));
+        const pkX = toX(maxT);
+        const pkY = toY(maxVal);
+        ctx.beginPath();
+        ctx.arc(pkX, pkY, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#f5b942";
+        ctx.fill();
+        ctx.strokeStyle = "#111216";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        elCurvePeak.textContent = tDict.curveNoOvershoot;
+      }
+    }
+
+    // Live transition playhead
+    if (markerT >= 0 && markerT <= 1.0) {
+      const idx = Math.min(pts.length - 1, Math.round(markerT * (pts.length - 1)));
+      const pt = pts[idx];
+      ctx.beginPath();
+      ctx.arc(toX(pt.t), toY(pt.y), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+    }
+  }
+
+  // Render parameter table & takeaways
+  function renderStaticSections() {
+    const t = I18N[cfg.lang];
+    const table = $("param-table");
+    let html = `<thead><tr>${t.tableHead.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>`;
+    t.tableRows.forEach((r) => {
+      if (r.cat) {
+        html += `<tr class="cat-row"><td colspan="3">${r.cat}</td></tr>`;
+      } else {
+        html += `<tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td class="src">${r[2]}</td></tr>`;
+      }
+    });
+    html += "</tbody>";
+    table.innerHTML = html;
+
+    $("takeaways").innerHTML = t.takeaways.map((item, i) => `
+      <article class="takeaway">
+        <div class="takeaway-num">${i + 1}</div>
+        <h3>${item[0]}</h3>
+        <p>${item[1]}</p>
+      </article>
+    `).join("");
+  }
+
+  function applyLanguage() {
+    const t = I18N[cfg.lang];
+    document.documentElement.lang = cfg.lang === "zh" ? "zh-CN" : "en";
+    document.title = t.pageTitle;
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      if (t[key] !== undefined) el.textContent = t[key];
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+      const key = el.dataset.i18nHtml;
+      if (t[key] !== undefined) el.innerHTML = t[key];
+    });
+    $("btn-lang").textContent = cfg.lang === "zh" ? "中 / EN" : "EN / 中";
+    renderStaticSections();
+    updateStatusUI();
+    drawCurve();
+  }
+
+  $("btn-lang").addEventListener("click", () => {
+    cfg.lang = cfg.lang === "zh" ? "en" : "zh";
+    applyLanguage();
+  });
+
+  // Responsive scaling for stage < 900px
+  function updateStageScale() {
+    const availW = elStageOuter.clientWidth;
+    const scale = Math.min(1, availW / STAGE_W);
+    elStageInner.style.transform = `scale(${scale})`;
+    elStageOuter.style.height = `${Math.round(STAGE_H * scale)}px`;
+  }
+
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      updateStageScale();
+      drawCurve(playheadActive ? playheadTime : -1);
+    });
+    ro.observe(elStageOuter);
+  }
+  window.addEventListener("resize", () => {
+    updateStageScale();
+    drawCurve(playheadActive ? playheadTime : -1);
+  });
+
+  // Main animation loop (60/120Hz)
+  let lastTs = performance.now();
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+  function tick(ts) {
+    const rawDt = Math.min(0.05, Math.max(0.0001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    const dt = rawDt * (cfg.slowMo ? 0.25 : 1.0);
+
+    const sp = getSpringParams();
+    const sm = getSmoothParams();
+
+    stepChannel(anim.w, dt, sp);
+    stepChannel(anim.h, dt, sp);
+    stepChannel(anim.tl, dt, sp);
+    stepChannel(anim.tr, dt, sp);
+    stepChannel(anim.bl, dt, sp);
+    stepChannel(anim.br, dt, sp);
+    stepChannel(anim.shadow, dt, sp);
+    stepChannel(anim.compactVis, dt, sp);
+    stepChannel(anim.expandedVis, dt, sp);
+    stepChannel(anim.hudVis, dt, sp);
+    stepChannel(anim.fullVis, dt, sp);
+    stepChannel(anim.hudScale, dt, sp);
+    stepChannel(anim.hudY, dt, sp);
+    stepChannel(anim.tabHomeVis, dt, sm, 0.12);
+    stepChannel(anim.tabShelfVis, dt, sm, 0.12);
+
+    // Build exact PillShape outward-top-corner path
+    const w = anim.w.val;
+    const h = anim.h.val;
+    const minX = STAGE_W / 2 - w / 2;
+    const d = buildOutwardPath(minX, 0, w, h, anim.tl.val, anim.tr.val, anim.bl.val, anim.br.val);
+    elPath.setAttribute("d", d);
+    elClip.style.clipPath = `path("${d}")`;
+
+    // Interpolated dual shadows (compact = 0)
+    const sv = Math.max(0, anim.shadow.val);
+    if (sv < 0.002) {
+      elSvg.style.filter = "none";
+    } else {
+      const a1 = Math.min(1, 0.38 * sv).toFixed(3);
+      const r1 = (8 * sv).toFixed(2);
+      const y1 = (6 * sv).toFixed(2);
+      const a2 = Math.min(1, 0.58 * sv).toFixed(3);
+      const r2 = (14 * sv).toFixed(2);
+      const y2 = (10 * sv).toFixed(2);
+      elSvg.style.filter = `drop-shadow(0 ${y1}px ${r1}px rgba(0,0,0,${a1})) drop-shadow(0 ${y2}px ${r2}px rgba(0,0,0,${a2}))`;
+    }
+
+    // Compact content transition (0.85 <-> 1 + opacity)
+    const cv = anim.compactVis.val;
+    const cOp = clamp01(cv);
+    const cScale = sp.reduced ? 1 : 0.85 + 0.15 * cv;
+    elLayerCompact.style.opacity = cOp.toFixed(3);
+    elLayerCompact.style.transform = `translateX(-50%) scale(${cScale.toFixed(4)})`;
+    elLayerCompact.style.visibility = cOp < 0.004 ? "hidden" : "visible";
+
+    // Expanded container transition (0.5 <-> 1 + opacity)
+    const ev = anim.expandedVis.val;
+    const eOp = clamp01(ev);
+    const eScale = sp.reduced ? 1 : 0.5 + 0.5 * ev;
+    elLayerExpanded.style.opacity = eOp.toFixed(3);
+    elLayerExpanded.style.transform = `translateX(-50%) scale(${eScale.toFixed(4)})`;
+    elLayerExpanded.style.visibility = eOp < 0.004 ? "hidden" : "visible";
+
+    // HUD vs FullExpanded inside expanded container
+    const hv = clamp01(anim.hudVis.val);
+    elLayerHud.style.opacity = hv.toFixed(3);
+    elLayerHud.style.visibility = hv < 0.004 ? "hidden" : "visible";
+    elHudInner.style.transform = `translateY(${anim.hudY.val.toFixed(2)}px) scale(${anim.hudScale.val.toFixed(4)})`;
+
+    const fv = clamp01(anim.fullVis.val);
+    elLayerFull.style.opacity = fv.toFixed(3);
+    elLayerFull.style.visibility = fv < 0.004 ? "hidden" : "visible";
+    elLayerFull.style.pointerEvents = fv > 0.6 && eOp > 0.6 ? "auto" : "none";
+
+    // Home vs Shelf .smooth(0.22) cross-fade
+    const thOp = clamp01(anim.tabHomeVis.val);
+    const tsOp = clamp01(anim.tabShelfVis.val);
+    elPaneHome.style.opacity = thOp.toFixed(3);
+    elPaneHome.style.pointerEvents = thOp > 0.5 && fv > 0.6 ? "auto" : "none";
+    elPaneShelf.style.opacity = tsOp.toFixed(3);
+    elPaneShelf.style.pointerEvents = tsOp > 0.5 && fv > 0.6 ? "auto" : "none";
+
+    // Live readouts
+    $("rd-w").textContent = `${w.toFixed(1)} px`;
+    $("rd-h").textContent = `${h.toFixed(1)} px`;
+    $("rd-r").textContent = `${anim.bl.val.toFixed(1)} px`;
+
+    // Playhead on spring curve
+    if (playheadActive) {
+      playheadTime += dt;
+      if (playheadTime > 1.0) {
+        playheadActive = false;
+        drawCurve(-1);
+      } else {
+        drawCurve(playheadTime);
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  // Init
+  applyNotchLayout();
+  renderTrack();
+  syncSettingsUI();
+  applyLanguage();
+  updateStageScale();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@
 
   <p><b>Eine Insel, die das Chaos auf deinem Desktop einsammelt</b></p>
 
-  <p>Eine Dynamic Island für den Desktop unter Windows und macOS: Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten, alles in einer kleinen Insel oben am Bildschirm.</p>
+  <p>Diese eine App reicht: Die Werkzeuge für jeden Tag (Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten) stecken in einer kleinen Insel oben am Bildschirm, und wenn im Hintergrund etwas passiert, meldet sie sich bei dir. Für Windows und macOS, kostenlos und Open Source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Für Windows herunterladen (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-12-04; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
+  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-12-06; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Website</a>

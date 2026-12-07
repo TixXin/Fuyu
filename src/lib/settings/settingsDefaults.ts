@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   topFilletRadius: 8,
   islandCornerRadius: DEFAULT_ISLAND_CORNER_RADIUS,
   islandCornerShape: "squircle",
-  islandMotion: "pop",
+  islandMotion: "unified",
   islandHover: "bounce",
   islandBounce: "regular",
   widgetEntrance: "shuffle",

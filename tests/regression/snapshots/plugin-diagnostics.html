@@ -26,6 +26,79 @@
             </div>
           </section>
           <h3 class="plugin-page__heading">
+            浮屿自身
+            <span class="plugin-page__heading-meta">
+              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
+            </span>
+          </h3>
+          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
+            <div class="plugin-metrics">
+              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                <span>
+                  CPU（单核）
+                </span>
+                <b data-usage="cpu">
+                  0.0%
+                </b>
+              </div>
+              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                <span>
+                  内存
+                </span>
+                <b data-usage="memory">
+                  340.0 MB
+                </b>
+              </div>
+            </div>
+            <div class="app-usage__groups">
+              <div class="app-usage__row" data-usage-group="main">
+                <span class="app-usage__name">
+                  主进程
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  40.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="webview">
+                <span class="app-usage__name">
+                  网页渲染（WebView2）
+                </span>
+                <span class="app-usage__count">
+                  2 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  240.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="other">
+                <span class="app-usage__name">
+                  插件和其他
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  60.0 MB
+                </span>
+              </div>
+            </div>
+            <p class="plugin-diag__intro app-usage__reference">
+              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+            </p>
+          </div>
+          <h3 class="plugin-page__heading">
             插件进程
             <span class="plugin-page__heading-meta">
               你装的插件都跑在这个进程里
@@ -339,6 +412,79 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
+          <h3 class="plugin-page__heading">
+            浮屿自身
+            <span class="plugin-page__heading-meta">
+              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
+            </span>
+          </h3>
+          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
+            <div class="plugin-metrics">
+              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                <span>
+                  CPU（单核）
+                </span>
+                <b data-usage="cpu">
+                  0.0%
+                </b>
+              </div>
+              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                <span>
+                  内存
+                </span>
+                <b data-usage="memory">
+                  340.0 MB
+                </b>
+              </div>
+            </div>
+            <div class="app-usage__groups">
+              <div class="app-usage__row" data-usage-group="main">
+                <span class="app-usage__name">
+                  主进程
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  40.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="webview">
+                <span class="app-usage__name">
+                  网页渲染（WebView2）
+                </span>
+                <span class="app-usage__count">
+                  2 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  240.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="other">
+                <span class="app-usage__name">
+                  插件和其他
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  60.0 MB
+                </span>
+              </div>
+            </div>
+            <p class="plugin-diag__intro app-usage__reference">
+              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+            </p>
+          </div>
           <h3 class="plugin-page__heading">
             插件进程
             <span class="plugin-page__heading-meta">
@@ -654,6 +800,79 @@
       <div>
         <div class="plugin-page plugin-diag">
           <h3 class="plugin-page__heading">
+            浮屿自身
+            <span class="plugin-page__heading-meta">
+              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
+            </span>
+          </h3>
+          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
+            <div class="plugin-metrics">
+              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                <span>
+                  CPU（单核）
+                </span>
+                <b data-usage="cpu">
+                  0.0%
+                </b>
+              </div>
+              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                <span>
+                  内存
+                </span>
+                <b data-usage="memory">
+                  340.0 MB
+                </b>
+              </div>
+            </div>
+            <div class="app-usage__groups">
+              <div class="app-usage__row" data-usage-group="main">
+                <span class="app-usage__name">
+                  主进程
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  40.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="webview">
+                <span class="app-usage__name">
+                  网页渲染（WebView2）
+                </span>
+                <span class="app-usage__count">
+                  2 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  240.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="other">
+                <span class="app-usage__name">
+                  插件和其他
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  60.0 MB
+                </span>
+              </div>
+            </div>
+            <p class="plugin-diag__intro app-usage__reference">
+              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+            </p>
+          </div>
+          <h3 class="plugin-page__heading">
             插件进程
             <span class="plugin-page__heading-meta">
               你装的插件都跑在这个进程里
@@ -938,6 +1157,79 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
+          <h3 class="plugin-page__heading">
+            浮屿自身
+            <span class="plugin-page__heading-meta">
+              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
+            </span>
+          </h3>
+          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
+            <div class="plugin-metrics">
+              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                <span>
+                  CPU（单核）
+                </span>
+                <b data-usage="cpu">
+                  0.0%
+                </b>
+              </div>
+              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                <span>
+                  内存
+                </span>
+                <b data-usage="memory">
+                  340.0 MB
+                </b>
+              </div>
+            </div>
+            <div class="app-usage__groups">
+              <div class="app-usage__row" data-usage-group="main">
+                <span class="app-usage__name">
+                  主进程
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  40.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="webview">
+                <span class="app-usage__name">
+                  网页渲染（WebView2）
+                </span>
+                <span class="app-usage__count">
+                  2 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  240.0 MB
+                </span>
+              </div>
+              <div class="app-usage__row" data-usage-group="other">
+                <span class="app-usage__name">
+                  插件和其他
+                </span>
+                <span class="app-usage__count">
+                  1 个进程
+                </span>
+                <span class="app-usage__num">
+                  0.0%
+                </span>
+                <span class="app-usage__num">
+                  60.0 MB
+                </span>
+              </div>
+            </div>
+            <p class="plugin-diag__intro app-usage__reference">
+              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+            </p>
+          </div>
           <h3 class="plugin-page__heading">
             插件进程
             <span class="plugin-page__heading-meta">

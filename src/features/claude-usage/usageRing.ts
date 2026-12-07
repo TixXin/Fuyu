@@ -1,5 +1,5 @@
 import type { AgentUsage, UsageWindow } from "../../lib/agent-usage/types";
-import { liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
+import { liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines, walletAmount } from "../../lib/agent-usage/usage.ts";
 import { formatAge } from "../../components/list/formatAgo.ts";
 import type { HoverCardLine } from "../../components/IslandHoverCard";
 import type { MiniRingTrack } from "../../components/MiniRing";
@@ -159,7 +159,7 @@ export function hoverProviderLines(
     const depleted = item.available === false;
     for (const wallet of item.wallets) {
       lines.push({
-        text: text.dshWallet(wallet.currency, wallet.total, wallet.toppedUp, wallet.granted),
+        text: text.dshWallet(wallet.currency, walletAmount(wallet.total), walletAmount(wallet.toppedUp), walletAmount(wallet.granted)),
         color: depleted ? USAGE_COLORS.danger : undefined,
       });
     }

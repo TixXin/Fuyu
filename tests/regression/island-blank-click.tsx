@@ -11,9 +11,12 @@ import type { IslandFeatures } from "../../src/windows/island/features";
 import { normalizeSettings } from "../../src/lib/settings/settings";
 import { requestTranslationHandoffOpen, saveTranslationHandoff } from "../../src/lib/translation-handoff/storage";
 import { animationsDone, until } from "./pollUntil";
+import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
-mockIPC((command) => {
+mockIPC((command, payload) => {
+  const mocked = subviewIpcMock(command, payload);
+  if (mocked !== undefined) return mocked;
   if (command === "has_translation_secret") return true;
   if (command === "read_translation_clipboard") return "";
   if (command === "list_plugin_views") return { views: [], status: [] };
@@ -250,6 +253,7 @@ try {
   await act(async () => {
     todoRoot.unmount();
   });
+  await runBlankSubviewChecks({ root, features: FEATURES, check, pressAt, centerSpot, describe });
   saveTranslationHandoff("", OUTPUT);
   requestTranslationHandoffOpen();
   await act(async () => {

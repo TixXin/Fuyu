@@ -15,6 +15,7 @@ use super::sessions::{session_phase, AgentSessionSummary};
 use super::{write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 pub(super) const PROVIDER: &str = "zcode";
+pub(super) const APP: &str = "zcode";
 const LABEL: &str = "ZCode";
 const HOME: &str = ".zcode";
 const DB_ENV: &str = "ZCODE_SESSION_DB_PATH";

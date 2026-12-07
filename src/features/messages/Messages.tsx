@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type WheelEvent } from "react";
 import { useLocale, useTranslation } from "../../i18n";
+import { useIslandBack } from "../../lib/island-back/useIslandBack";
 import type { MessageLayout } from "./feed/messageLayout";
 import { ImNotificationPanel } from "./im-sources/ImNotificationPanel";
 import { IM_SOURCE_IDS, imSourceBadge, isImSource } from "./im-sources/imSourcesState";
@@ -55,6 +56,11 @@ export function MessagesPanel({
   const totalTabs = Number(enabledSources.qq) + Number(enabledSources.wechat) + Number(enabledSources.qqMail) + enabledImIds.length + extraSources.length;
   const crowded = totalTabs > 3;
   const [details, setDetails] = useState(false);
+  const closeDetails = () => {
+    qqMail.closeReader();
+    setDetails(false);
+  };
+  useIslandBack(Boolean(layout && details), closeDetails);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -88,7 +94,7 @@ export function MessagesPanel({
 
   const navigate = (next: MessageView) => onSourceChange(next);
   const back = layout ? (
-    <button className="icon-button message-feed-back" type="button" aria-label={t.messages.feed.back} onClick={() => { qqMail.closeReader(); setDetails(false); }}>
+    <button className="icon-button message-feed-back" type="button" aria-label={t.messages.feed.back} onClick={closeDetails}>
       <ArrowLeft size={15} strokeWidth={1.8} />
     </button>
   ) : null;

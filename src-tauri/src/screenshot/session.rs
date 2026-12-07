@@ -84,7 +84,12 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 }
 
 pub(crate) fn start(app: &AppHandle, mode: Mode) {
-    if session().is_some() || STARTING.swap(true, Ordering::SeqCst) {
+    if session().is_some() {
+        super::timing::finished("start-ignored session-open", super::timing::now());
+        return;
+    }
+    if STARTING.swap(true, Ordering::SeqCst) {
+        super::timing::finished("start-ignored starting", super::timing::now());
         return;
     }
     let app = app.clone();
@@ -128,13 +133,15 @@ fn open(app: &AppHandle, mode: Mode, pressed: Option<Instant>) -> Result<(), Str
         let monitors_ref = &monitors;
         scope.spawn(move || {
             super::timing::opened("grab-start");
+            let batch = super::capture::start(monitors_ref);
+            let batch = &batch;
             let grabs: Vec<Option<super::capture::Grab>> = thread::scope(|inner| {
                 let shots: Vec<_> = monitors_ref
                     .iter()
                     .enumerate()
                     .map(|(index, monitor)| {
                         inner.spawn(move || {
-                            let grab = super::capture::monitor(monitor);
+                            let grab = batch.monitor(index, monitor);
                             super::timing::opened(&format!("grabbed {} {}", label(index), if grab.is_some() { "ok" } else { "failed" }));
                             grab
                         })
@@ -275,6 +282,7 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
 }
 
 fn finish_targets(app: &AppHandle, id: u64, window_targets: Vec<Target>, native_windows: Vec<(u32, u64)>) {
+    let found = window_targets.len();
     {
         let mut guard = session();
         let Some(session) = guard.as_mut().filter(|session| session.id == id) else {
@@ -283,6 +291,7 @@ fn finish_targets(app: &AppHandle, id: u64, window_targets: Vec<Target>, native_
         session.targets = window_targets;
         session.native_windows = native_windows;
     }
+    super::timing::opened(&format!("targets {found}"));
     for (name, _) in app.webview_windows().into_iter().filter(|(name, _)| name.starts_with(WINDOW_PREFIX)) {
         let _ = app.emit_to(name.as_str(), targets::TARGETS_EVENT, id);
     }
@@ -417,12 +426,14 @@ pub(crate) fn targets_for(label: &str) -> Vec<LocalTarget> {
     let Some(session) = guard.as_ref() else {
         return Vec::new();
     };
-    session
+    let local = session
         .frames
         .iter()
         .find(|frame| frame.label == label)
         .map(|frame| targets::localize(&session.targets, frame.origin, (frame.width, frame.height), frame.scale))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    super::timing::opened(&format!("targets-read {label} {}", local.len()));
+    local
 }
 
 pub(super) fn add_targets(id: u64, more: Vec<Target>) -> Option<Vec<String>> {
@@ -473,6 +484,8 @@ fn focus_overlay(window: &WebviewWindow) {
         }
         let webview: &tauri::Webview = target.as_ref();
         let _ = webview.set_focus();
+        let key = crate::macos::island_panel::is_panel_key(&app, &label);
+        super::timing::opened(&format!("focused {label} {}", if key { "key" } else { "not-key" }));
     });
 }
 

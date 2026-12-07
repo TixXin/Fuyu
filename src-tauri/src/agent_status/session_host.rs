@@ -51,6 +51,7 @@ const KNOWN_HOSTS: &[(&str, &str, &str)] = &[
     ("antigravity-ide", "Antigravity IDE", "app"),
     ("workbuddy", "WorkBuddy", "app"),
     ("workbuddyai", "WorkBuddy", "app"),
+    ("zcode", "ZCode", "app"),
     ("opencode", "OpenCode", "app"),
     ("pideck", "PiDeck", "app"),
     ("picove", "PiCove", "app"),
