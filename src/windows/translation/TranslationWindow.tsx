@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
-import { type Direction } from "../../features/translation/storage";
+import { type Direction } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
-import { useTranslationSettings } from "../../features/translation/useTranslationSettings";
-import { useTranslatorEngines } from "../../features/translation/useTranslatorEngines";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
+import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEngines";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { openSettingsWindow } from "../settings/api";
@@ -20,6 +21,7 @@ export function TranslationWindow() {
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
+  useAiServiceSync(settings.customBaseUrl);
   useWindowAccent();
   const light = useWindowLight();
   const [input, setInput] = useState("");

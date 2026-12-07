@@ -11,17 +11,38 @@ export type ForegroundReads = {
 };
 
 export const NO_GAME_QUIET: TodoGameQuietSettings = { gameDoNotDisturb: false, gameModeApps: [] };
+export const FOREGROUND_READ_TIMEOUT_MS = 400;
+
+function readWithin<T>(read: () => Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    let settled = false;
+    const finish = (value: T | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    Promise.resolve()
+      .then(read)
+      .then(
+        (value) => finish(value),
+        () => finish(null),
+      );
+  });
+}
 
 export async function notifyUnlessGameQuiet(
   settings: TodoGameQuietSettings,
   read: ForegroundReads,
   notify: () => Promise<unknown>,
+  timeoutMs = FOREGROUND_READ_TIMEOUT_MS,
 ): Promise<boolean> {
   const watchesApps = settings.gameModeApps.some((app) => app.action !== "tuck");
   if (settings.gameDoNotDisturb || watchesApps) {
     const [fullscreen, app] = await Promise.all([
-      settings.gameDoNotDisturb ? read.fullscreen().catch(() => null) : null,
-      watchesApps ? read.app().catch(() => null) : null,
+      settings.gameDoNotDisturb ? readWithin(read.fullscreen, timeoutMs) : null,
+      watchesApps ? readWithin(read.app, timeoutMs) : null,
     ]);
     if (gameModeQuiet(fullscreen?.active === true, settings, app?.process)) return false;
   }

@@ -81,6 +81,22 @@ function mountAlertClock(initialNow, initialArgs) {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const exports = {};
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const add = (map, type, fn) => {
+    const list = map.get(type) ?? new Set();
+    list.add(fn);
+    map.set(type, list);
+  };
+  const remove = (map, type, fn) => {
+    map.get(type)?.delete(fn);
+  };
+  const emit = (map, type) => {
+    for (const fn of [...(map.get(type) ?? [])]) {
+      fn();
+      if (dirty) render();
+    }
+  };
   const win = {
     setTimeout(cb, delay) {
       const id = ++seq;
@@ -90,8 +106,23 @@ function mountAlertClock(initialNow, initialArgs) {
     clearTimeout(id) {
       timers.delete(id);
     },
+    addEventListener(type, fn) {
+      add(winListeners, type, fn);
+    },
+    removeEventListener(type, fn) {
+      remove(winListeners, type, fn);
+    },
   };
-  runInNewContext(code, { exports, require: (id) => modules[id], Date: FakeDate, window: win });
+  const doc = {
+    visibilityState: "visible",
+    addEventListener(type, fn) {
+      add(docListeners, type, fn);
+    },
+    removeEventListener(type, fn) {
+      remove(docListeners, type, fn);
+    },
+  };
+  runInNewContext(code, { exports, require: (id) => modules[id], Date: FakeDate, window: win, document: doc });
   const render = (nextArgs = args) => {
     args = nextArgs;
     do {
@@ -120,11 +151,18 @@ function mountAlertClock(initialNow, initialArgs) {
     for (const timer of timers.values()) timer.at += durationMs;
     now += durationMs;
   };
+  const dispatchFocus = () => emit(winListeners, "focus");
+  const dispatchVisibility = (state) => {
+    doc.visibilityState = state;
+    emit(docListeners, "visibilitychange");
+  };
   render();
   return {
     render,
     advanceTo,
     sleep,
+    dispatchFocus,
+    dispatchVisibility,
     get timerCount() {
       return timers.size;
     },
@@ -206,5 +244,30 @@ test("useTodoAlertNow catches up within a minute after the computer sleeps past 
   clock.sleep(5 * 60 * 60_000);
   clock.advanceTo(scheduledTodoTimeMs(date, 15, 1));
   assert.equal(stage(), "due");
+  assert.equal(clock.timerCount, 1);
+});
+
+test("useTodoAlertNow refreshes immediately on focus or visibilitychange after sleep without waiting 60 seconds", () => {
+  const date = "2026-12-06";
+  const prefs = normalizeTodoPrefs({ timedApproachingMinutes: 15, timedOverdueMinutes: 15 });
+  const call = { id: "c1", title: "15:00 回电话", completed: false };
+  const clock = mountAlertClock(scheduledTodoTimeMs(date, 9, 0), [[call], date, prefs, "boundary"]);
+  const stage = () =>
+    resolveTodoAlertState(call, { today: date, nowMs: clock.value.nowMs, prefs, includeTimed: clock.value.includeTimed })?.stage ?? null;
+
+  clock.advanceTo(scheduledTodoTimeMs(date, 10, 0));
+  assert.equal(stage(), null);
+
+  clock.sleep(5 * 60 * 60_000 + 10_000);
+  assert.equal(stage(), null);
+  clock.dispatchFocus();
+  assert.equal(stage(), "due");
+  assert.equal(clock.timerCount, 1);
+
+  clock.sleep(16 * 60_000);
+  clock.dispatchVisibility("hidden");
+  assert.equal(stage(), "due");
+  clock.dispatchVisibility("visible");
+  assert.equal(stage(), "overdue");
   assert.equal(clock.timerCount, 1);
 });

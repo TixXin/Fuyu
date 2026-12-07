@@ -8,7 +8,7 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { ClipboardShortcutRows } from "../../src/features/clipboard/ClipboardShortcutRows";
 import { DEFAULT_CLIPBOARD_HISTORY } from "../../src/features/clipboard/settings";
 import { TranslationShortcutRows } from "../../src/features/translation/TranslationShortcutRows";
-import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../src/features/translation/storage";
+import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../src/lib/ai-services/storage";
 import { shortcutLabel } from "../../src/lib/shortcut/shortcut";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

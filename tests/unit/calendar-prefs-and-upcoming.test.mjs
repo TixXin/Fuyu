@@ -14,6 +14,7 @@ import {
   dueMeetingBanner,
   formatMeetingBanner,
   meetingBannerId,
+  meetingBannerUntil,
   nextChangeAt,
   upcomingMeeting,
 } from "../../src/features/calendar/upcoming.ts";
@@ -204,6 +205,12 @@ test("dueMeetingBanner fires once per meeting id, respects privacy masking, and 
 
   reminded.add(due.id);
   assert.equal(dueMeetingBanner([sync], start - MIN, opts, reminded), null);
+
+  const longMeet = event("全天评审", start, start + 120 * MIN);
+  assert.equal(meetingBannerUntil(longMeet, start - 3 * MIN), start + 5 * MIN);
+  assert.equal(meetingBannerUntil(longMeet, start + 4 * MIN + 30_000), start + 5 * MIN + 30_000);
+  const shortMeet = event("快闪同步", start, start + 3 * MIN);
+  assert.equal(meetingBannerUntil(shortMeet, start - MIN), start + 3 * MIN);
 });
 
 test("ISO week numbers, Monday/Sunday month grids, 7-day agenda starts and timed todo toggle", () => {

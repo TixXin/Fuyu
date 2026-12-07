@@ -49,6 +49,7 @@ export type SettingsCalendarText = {
   agendaRangeHint: string;
   rangeTwoDays: string;
   rangeSevenDays: string;
+  rangeWeek: string;
   hideDeclined: string;
   hideDeclinedHint: string;
   ignoreFreeInCountdown: string;
@@ -163,6 +164,7 @@ export const zhCN: SettingsCalendarText = {
   agendaRangeHint: "打开日历页时默认展示的议程跨度，面板右上角也可以随时切换。",
   rangeTwoDays: "近两日",
   rangeSevenDays: "未来 7 天",
+  rangeWeek: "周视图",
   hideDeclined: "隐藏已拒绝的日程",
   hideDeclinedHint: "不显示你已在日历邀请中选择「拒绝」的会议。",
   ignoreFreeInCountdown: "空闲日程不参与倒计时",
@@ -299,6 +301,7 @@ export const en: SettingsCalendarText = {
   agendaRangeHint: "How many days open by default in the calendar panel; also switchable in the panel header.",
   rangeTwoDays: "2 days",
   rangeSevenDays: "7 days",
+  rangeWeek: "Week view",
   hideDeclined: "Hide declined events",
   hideDeclinedHint: "Hide invitations you have declined.",
   ignoreFreeInCountdown: "Skip free events in countdown",
