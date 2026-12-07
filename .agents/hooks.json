@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/gate/safety.mjs",
+            "command": "node ../scripts/gate/safety.mjs",
             "timeout": 30
           }
         ]
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/gate/gate.mjs",
+            "command": "node ../scripts/gate/gate.mjs",
             "timeout": 30
           }
         ]
@@ -34,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/heavy/gate.mjs",
+            "command": "node ../scripts/heavy/gate.mjs",
             "timeout": 30
           }
         ]

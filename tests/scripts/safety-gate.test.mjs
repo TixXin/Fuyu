@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -48,9 +48,12 @@ test(".agents/hooks.json registers safety, rules, and heavy gates under PreToolU
     .flatMap((entry) => entry.PreToolUse ?? [])
     .flatMap((group) => group.hooks ?? [])
     .map((hook) => hook.command);
-  assert.ok(commands.includes("node scripts/gate/safety.mjs"));
-  assert.ok(commands.includes("node scripts/gate/gate.mjs"));
-  assert.ok(commands.includes("node scripts/heavy/gate.mjs"));
+  const hookDir = path.dirname(HOOKS_JSON);
+  const scripts = commands.map((command) => path.resolve(hookDir, command.replace(/^node\s+/, "")));
+  for (const wanted of ["scripts/gate/safety.mjs", "scripts/gate/gate.mjs", "scripts/heavy/gate.mjs"]) {
+    assert.ok(scripts.includes(path.join(ROOT, wanted)), `${wanted} is registered relative to .agents/`);
+  }
+  for (const script of scripts) assert.ok(existsSync(script), `${script} exists when run from .agents/`);
 });
 
 test("blocks destructive git commands identically across POSIX and Windows PowerShell", () => {
