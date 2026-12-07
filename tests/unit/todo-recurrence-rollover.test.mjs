@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runTodoApiCall } from "../../src/features/todos/apiCommands.ts";
 import { normalizeTodo } from "../../src/features/todos/normalize.ts";
-import { parseRecurrenceRemaining, planNextOccurrence, readRecurrence, recurrencesLeftBehind, sameRecurrence } from "../../src/features/todos/recurrence.ts";
+import {
+  hasRecurrenceAnchor,
+  nextOccurrenceDate,
+  parseRecurrenceRemaining,
+  planNextOccurrence,
+  readRecurrence,
+  recurrencesLeftBehind,
+  sameRecurrence,
+} from "../../src/features/todos/recurrence.ts";
 import { normalizeScheduledTodo, toTodoItems } from "../../src/features/todos/schedule.ts";
 import { withTags } from "../../src/features/todos/tags.ts";
 
@@ -87,4 +95,43 @@ test("repeating todos decrement remaining on completion and rollover, ignore re-
 
   const cleared = withTags(day1, { recurrence: undefined });
   assert.equal(cleared.recurrence, undefined);
+});
+
+test("weekly schedule anchors pick single or multiple weekdays and distinguish cadences", () => {
+  assert.deepEqual(readRecurrence({ kind: "weekly", weekdays: [5, 1, 5, 0, 8] }), { kind: "weekly", weekdays: [1, 5] });
+  assert.deepEqual(readRecurrence({ kind: "weekly", weekdays: [] }), { kind: "weekly" });
+  assert.deepEqual(readRecurrence({ kind: "daily", weekdays: [1], monthDay: 10 }), { kind: "daily" });
+  assert.equal(hasRecurrenceAnchor({ kind: "weekly" }), false);
+  assert.equal(hasRecurrenceAnchor({ kind: "weekly", weekdays: [5] }), true);
+  assert.equal(sameRecurrence({ kind: "weekly", weekdays: [1, 5] }, { kind: "weekly", weekdays: [5, 1] }), true);
+  assert.equal(sameRecurrence({ kind: "weekly", weekdays: [1] }, { kind: "weekly", weekdays: [5] }), false);
+  assert.equal(sameRecurrence({ kind: "weekly", weekdays: [5] }, { kind: "weekly" }), false);
+
+  const multiWeek = { kind: "weekly", weekdays: [1, 5] };
+  assert.equal(nextOccurrenceDate("2026-12-02", multiWeek), "2026-12-04");
+  assert.equal(nextOccurrenceDate("2026-12-04", multiWeek), "2026-12-07");
+  assert.equal(nextOccurrenceDate("2026-12-05", { kind: "weekly", weekdays: [5] }), "2026-12-11");
+  assert.equal(nextOccurrenceDate("2026-12-04", { kind: "weekly", interval: 2, weekdays: [1, 5] }), "2026-12-14");
+
+  const timedFriday = withTags(todo({ title: "周报", recurrence: { kind: "weekly", weekdays: [5], remaining: 2 } }), { time: "16:00" });
+  const plan = planNextOccurrence(timedFriday, [], "2026-12-02");
+  assert.deepEqual(plan, {
+    title: "16:00 周报",
+    date: "2026-12-04",
+    tags: { priority: undefined, color: undefined, recurrence: { kind: "weekly", weekdays: [5], remaining: 1 } },
+  });
+});
+
+test("monthly schedule anchors clamp on short months without drifting in later months", () => {
+  assert.deepEqual(readRecurrence({ kind: "monthly", monthDay: 31 }), { kind: "monthly", monthDay: 31 });
+  assert.deepEqual(readRecurrence({ kind: "monthly", monthDay: 32 }), { kind: "monthly" });
+  assert.deepEqual(readRecurrence({ kind: "monthly", monthDay: 0 }), { kind: "monthly" });
+
+  const endOfMonth = { kind: "monthly", monthDay: 31 };
+  assert.equal(nextOccurrenceDate("2026-01-31", endOfMonth), "2026-02-28");
+  assert.equal(nextOccurrenceDate("2026-02-28", endOfMonth), "2026-03-31");
+  assert.equal(nextOccurrenceDate("2026-03-31", endOfMonth), "2026-04-30");
+  assert.equal(nextOccurrenceDate("2026-04-30", endOfMonth), "2026-05-31");
+  assert.equal(nextOccurrenceDate("2026-12-06", { kind: "monthly", monthDay: 15 }), "2026-12-15");
+  assert.equal(nextOccurrenceDate("2026-12-20", { kind: "monthly", monthDay: 15 }), "2027-01-15");
 });
