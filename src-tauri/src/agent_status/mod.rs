@@ -198,6 +198,10 @@ fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
             .map_err(|error| format!("Failed to create app data directory: {error}"))?;
     }
 
+    Ok(read_agent_status_in(&app_dir))
+}
+
+pub(super) fn read_agent_status_in(app_dir: &Path) -> AgentStatusSnapshot {
     let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
     let status_path_display = status_path.to_string_lossy().to_string();
     let mut snapshot = match fs::read_to_string(&status_path) {
@@ -207,9 +211,8 @@ fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
         },
         Err(_) => default_agent_status_snapshot(status_path_display),
     };
-    apply_agent_running_markers(&app_dir, &mut snapshot);
-
-    Ok(snapshot)
+    apply_agent_running_markers(app_dir, &mut snapshot);
+    snapshot
 }
 
 #[tauri::command]
@@ -217,6 +220,7 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     let builtin = harness::with_status_light().find(|(id, _)| *id == provider);
     if builtin.is_none() && !third_party::is_third_party_id(&provider) {
         return if external::clear_by_id(&provider) {
+            host::notify_changed();
             read_agent_status(app)
         } else {
             Err("Unsupported agent provider.".to_string())
@@ -266,6 +270,7 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     let content = serde_json::to_string_pretty(&persisted)
         .map_err(|error| format!("Failed to serialize agent status: {error}"))?;
     write_text_file(&status_path, &content)?;
+    host::notify_changed();
 
     Ok(agent_status_snapshot_from_persisted(
         persisted,
@@ -298,6 +303,7 @@ pub fn init() {
 pub(crate) fn report_external_status(owner: &str, default_name: &str, params: &Value) -> Result<Value, (u16, String)> {
     let report = external::parse_report(params).map_err(|message| (400, message))?;
     let status = external::report(owner, default_name, report).map_err(|message| (429, message))?;
+    host::notify_changed();
     serde_json::to_value(status).map_err(|error| (500, error.to_string()))
 }
 
@@ -307,11 +313,17 @@ pub(crate) fn clear_external_status(owner: &str, params: &Value) -> Result<Value
         Some(Value::String(source)) => Some(source.as_str()),
         Some(_) => return Err((400, "\"source\" must be a string.".into())),
     };
-    Ok(json!({ "cleared": external::clear(owner, source) }))
+    let cleared = external::clear(owner, source);
+    if cleared > 0 {
+        host::notify_changed();
+    }
+    Ok(json!({ "cleared": cleared }))
 }
 
 pub(crate) fn clear_external_owner(owner: &str) {
-    external::clear(owner, None);
+    if external::clear(owner, None) > 0 {
+        host::notify_changed();
+    }
 }
 
 #[tauri::command]
@@ -427,6 +439,7 @@ pub async fn list_agent_sessions(
     tauri::async_runtime::spawn_blocking(move || {
         windows_home_dir().map(|home_dir| {
             let sessions = host::local_and_remote(&home_dir, &app_dir, &agent_dir, window_ms);
+            host::observe_scan(&sessions, &agent_dir, window_ms);
             subagents::with_subagents(&home_dir, sessions, snapshot::current_unix_millis())
         })
     })

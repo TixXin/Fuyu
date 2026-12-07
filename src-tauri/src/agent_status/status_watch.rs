@@ -13,6 +13,10 @@ const SWITCHED_OFF_CHECK: Duration = Duration::from_secs(1);
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
+pub(super) fn is_running() -> bool {
+    STARTED.load(Ordering::Relaxed)
+}
+
 pub(super) fn ensure_started(app: &AppHandle) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
@@ -33,8 +37,12 @@ fn watch(app: AppHandle) {
             continue;
         }
         if let Ok(snapshot) = super::read_agent_status(app.clone()) {
+            let had_baseline = last.is_some();
             if let Some(next) = changed(last.as_ref(), &snapshot) {
                 let _ = app.emit(STATUS_CHANGED_EVENT, &snapshot);
+                if had_baseline {
+                    super::host::notify_changed();
+                }
                 last = Some(next);
             }
         }

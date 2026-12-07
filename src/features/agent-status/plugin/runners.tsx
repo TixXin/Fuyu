@@ -10,9 +10,7 @@ import { useTextRanks } from "../../plugin-kernel/useTextRanks";
 import type { AgentSessionSummary } from "../api";
 import { AGENT_POPUP_LIST_SAVING, getAgentAlertExpandedHeight } from "../islandLayout";
 import { sessionName } from "../session";
-import { listAgentStatuses } from "../status";
 import { useAgentHooksAutoSetup } from "../useAgentHooksAutoSetup";
-import { useAgentHostEvent } from "../useAgentHostEvent";
 import { useFullscreenAgentAlerts } from "../useFullscreenAgentAlerts";
 import { useAgentIndicator } from "../useAgentIndicator";
 import { useIslandAgentAlerts } from "../useIslandAgentAlerts";
@@ -80,18 +78,10 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   });
   const openAgents = useCallback(() => openIslandPage("agents"), [openIslandPage]);
   useFullscreenAgentAlerts(features.agents && settings.agentStatusEnabled && !demo.active, agentSessions, settings, openAgents);
-  useAgentHostEvent([agentStatus], () => ({
-    agents: listAgentStatuses(agentStatus).map(({ key, label, status }) => ({
-      id: key,
-      name: label,
-      phase: status.phase,
-      ...(status.title ? { title: status.title } : {}),
-    })),
-  }));
   const feed = useMemo(() => agentFeedOf(agentSessions, listedAgentSessions, unseenAgentSessions.keys, agentOthers), [agentSessions, listedAgentSessions, unseenAgentSessions.keys, agentOthers]);
   agentFeed.useProvide(feed);
   useIslandAction(OPEN_AGENTS_ACTION, features.agents ? () => openIslandPage("agents") : null);
-  useEffect(() => announceAgentsChanged(feed.sessions.length), [feed]);
+  useEffect(() => announceAgentsChanged(feed), [feed]);
   agentPage.useProvide(useMemo(
     () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, alerted: alertedSession, alertedStack, approvals }),
     [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, alertedSession, alertedStack, approvals],

@@ -1,5 +1,8 @@
 import { agentsV1 } from "@fuyu/plugin-services";
+import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
 import { createAgentSourceRegistry, normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
+
+export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed };
 
 export const name = "agents";
 export const inject = { commands: null };
@@ -55,12 +58,10 @@ export function apply(ctx) {
     ctx.rust.call(`agents.${method}`, params).catch((error) => {
       throw fromRust(error);
     });
+  const readSessions = async () => registry.mergeSessions(await call("sessions", null));
 
   const provider = ctx.services.provide(agentsV1, {
-    sessions: async () => {
-      const base = await call("sessions", null);
-      return registry.mergeSessions(base);
-    },
+    sessions: () => readSessions(),
     usage: async () => {
       const base = await call("usage", null);
       return registry.mergeUsage(base);
@@ -74,13 +75,45 @@ export function apply(ctx) {
     remoteHosts: () => call("remoteHosts", null),
   });
 
+  const feed = createAgentsFeed({
+    read: readSessions,
+    emit: (event) => provider.emit("changed", event),
+  });
+  ctx.effect(() => feed.stop, "agents.changed.feed");
+
+  let lastWatching = false;
+  let watchSeq = 0;
+  const syncWatch = (watching) => {
+    feed.setActive(watching);
+    if (watching === lastWatching) return;
+    lastWatching = watching;
+    const seq = ++watchSeq;
+    void ctx.rust.call("agents.watch", { watching }).catch(() => {
+      if (watchSeq === seq) {
+        lastWatching = null;
+      }
+    });
+  };
+  provider.onInterest?.((events) => {
+    syncWatch(events.includes("changed"));
+  });
+  ctx.effect(
+    () => async () => {
+      const shouldStop = lastWatching !== false;
+      lastWatching = false;
+      watchSeq += 1;
+      feed.stop();
+      if (shouldStop) {
+        await ctx.rust.call("agents.watch", { watching: false }).catch(() => null);
+      }
+    },
+    "agents.watch",
+  );
+  ctx.rust.on("agents.changed", () => feed.signal());
+
   ctx.commands.register(NEXT_WAITING_COMMAND, () => void provider.emit("nextWaiting", {}), { title: NEXT_WAITING_TITLE, keybinding: NEXT_WAITING_KEYBINDING });
 
-  const unsub = registry.subscribe(() => {
-    void registry
-      .mergeSessions({ sessions: [], others: [] })
-      .then((merged) => provider.emit("changed", { count: merged.sessions.length + merged.others.length }));
-  });
+  const unsub = registry.subscribe(() => feed.signal());
   ctx.effect(() => unsub, "agents.sources.watch");
   const stopAccessor = ctx.reflect.accessor("agentSources", {
     get() {

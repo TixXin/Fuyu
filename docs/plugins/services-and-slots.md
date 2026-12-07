@@ -11,7 +11,7 @@
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
 | `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
-| `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
+| `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；会话或状态变化时实时发 `changed`（`{ count, running?, waiting?, failed? }`），用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
 | `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用翻译设置里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`，插件宿主里恒为 `false`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
@@ -50,6 +50,8 @@
 **`system-context/v1`**（2026-12-03 起，E88.3.6；2026-12-04 转正，不用再写进 `fuyu.experimental`，写了的 `fuyu-plugin check` 提示 `not-experimental`，市场照收）：方法 `snapshot()` 返回 `{ app, idle, locked, power, network, displays }`；事件 `app`（前台应用切换：`{ name, id }`，`id` 是程序文件名，Mac 上是 `Safari.app` 这样的应用包名，Windows 上是 `chrome.exe` 这样的程序名；不给窗口标题）、`idle`（`{ idle, seconds }`，没有输入满 60 秒算空闲，开始、结束各发一次）、`lock`（`{ locked }`）、`sleep`（`{ asleep, since }`，现在只在醒来后发一次 `asleep: false`；`since` 是睡前最后一次看到电脑醒着的时刻，毫秒时间戳，误差在 2 秒内，不知道时是 `null`）、`power`（`{ onBattery, percent, saver }`，`saver` 现在总是 `null`）、`network`（`{ online, kind, metered }`，`kind` 是 `wifi`、`ethernet`、`cellular`、`other`）、`displays`（`{ count, primary }`）。读不到的字段是 `null`。只有在有人订阅时浮屿才开始监听对应的事。类型见 `packages/plugin-services/src/services/systemContext.d.mts`。
 
 `media/v1` 的 `changed`：载荷和 `nowPlaying()` 的返回值同一个形状（带 `playing`）。系统媒体会话换歌、暂停或继续、换了播放器时发；短时间里连续来的几次变化合并成一次（约 150 ms），曲目、播放状态、播放器和可用的控制都没变时不发，所以只跳了进度不会收到。要显示进度的插件用载荷里的 `positionMs` 和 `updatedAt` 自己往前推，跳转后再 `nowPlaying()` 一次。
+
+`agents/v1` 的 `changed`：载荷 `{ count, running?, waiting?, failed? }`，窗口与插件宿主两侧均实时推送（宿主侧仅在有插件订阅时开启按需监听）。AI 代理会话或状态灯开始运行、等待确认、完成、失败、退出或外部 `agentSources` 增删时触发，短时间内的连续变化合并成一次（约 150 ms），仅时间戳变化时不重复发送；需要各代理详情（如 `provider`、`title`、`phase`、`light`）时再调一次 `sessions()`。
 
 ---
 

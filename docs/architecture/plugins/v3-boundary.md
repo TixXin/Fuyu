@@ -56,6 +56,7 @@
 | 事件名 | `data` | 谁收 |
 |---|---|---|
 | `media.changed` | `{ kind: "track" \| "playback", at, sessionId }`，和窗口事件 `media-session-changed` 同一份 | 内置插件 `music`：合并、去重后读一次 `media.nowPlaying`，经 `media/v1` 的 `changed` 转给插件（E72） |
+| `agents.changed` | `{}` | 内置插件 `agents`：有人订阅 `agents/v1` 的 `changed` 时经 `agents.watch` 开启按需监听，合并、去重后读一次 `agents.sessions`，经 `agents/v1` 的 `changed` 转给插件（#1579） |
 
 ### 宿主发给 Rust 的请求
 

@@ -56,6 +56,7 @@ pub(super) fn register() {
 #[cfg(test)]
 mod tests {
     use crate::agent_approval::background::{APPROVALS, OPENCODE};
+    use crate::plugin_kernel::builtins::Background;
 
     #[test]
     fn the_agent_backgrounds_are_the_ones_listed_for_agents() {
@@ -63,5 +64,15 @@ mod tests {
         let agents = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("agents is a built-in plugin");
         let listed: Vec<&str> = agents.background.iter().flatten().map(String::as_str).collect();
         assert_eq!(listed, [APPROVALS, OPENCODE, super::REMOTE, super::HOTKEYS]);
+    }
+
+    #[test]
+    fn stopping_remote_sessions_does_not_stop_host_watching() {
+        let _guard = super::super::host::watch_test_lock();
+        super::super::host::set_watching_for_test(true);
+        super::Remote.stop();
+        let still_watching = super::super::host::is_watching_for_test();
+        super::super::host::set_watching_for_test(false);
+        assert!(still_watching);
     }
 }

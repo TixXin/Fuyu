@@ -233,6 +233,8 @@ export interface Host extends AppHost {
 }
 
 export function startHost(options: HostOptions): Promise<Host>;
+export const FIBER_UNLOADING_STATE: "unloading";
+export function isPluginUnloading(ctx: Context): boolean;
 export function pluginStatus(ctx: Context, logs?: LogEntry[]): PluginStatus[];
 export function diagnose(ctx: Context, statuses: PluginStatus[], options?: { appVersion?: string | null; ignoredConfig?: ((plugin: string) => string[]) | null }): PluginDiagnosis[];
 export function classifyFailure(error: unknown, text: string, ctx?: Context | null): DiagnosisProblem;

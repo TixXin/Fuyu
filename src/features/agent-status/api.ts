@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { emit, emitTo, listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { AgentEffortLabels } from "./effortLabels";
 
@@ -335,12 +335,6 @@ export function uninstallAgentHooks(provider: string) {
 
 export function listAgentEffortLabels() {
   return invoke<AgentEffortLabels>("list_agent_effort_labels");
-}
-
-const PLUGIN_HOST_EVENT = "plugin-host-event";
-
-export function emitAgentStatusHostEvent(payload: Record<string, unknown>) {
-  return emit(PLUGIN_HOST_EVENT, { name: "agentStatus.changed", payload });
 }
 
 export function openAgentLink(url: string) {

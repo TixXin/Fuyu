@@ -4,7 +4,7 @@ import { isNativeError } from "../../../i18n/nativeError";
 import { focusAgentWindow, getAgentRemoteHosts, getAgentUsage, getCodexUsage, type SessionProvider } from "../api";
 import { focusParams, fromRust, usageReport } from "../host/index.mjs";
 import { agentSources, registerAgentSource, subscribeAgentSources } from "../host/sources.mjs";
-import { agentFeed, onAgentsChanged } from "./agentFeed";
+import { agentFeed, watchWindowAgentsFeed } from "./agentFeed";
 import { OWNER } from "./owner.ts";
 
 function failed(error: unknown): never {
@@ -42,11 +42,12 @@ if (PROVIDED_IN.has(new URLSearchParams(window.location.search).get("window"))) 
       return { hosts: hosts.map((host) => ({ ...host, sessions: host.sessions ?? 0, approvalError: host.approvalError ?? null })) };
     },
   }, { owner: OWNER });
-  onAgentsChanged((count) => provider.emit("changed", { count }));
-  subscribeAgentSources(() => {
-    const feed = agentFeed.get();
-    provider.emit("changed", { count: (feed?.sessions.length ?? 0) + (feed?.others.length ?? 0) });
+  const watcher = watchWindowAgentsFeed({
+    emit: (event) => void provider.emit("changed", event),
   });
+  const syncActive = () => watcher.setActive(windowServices.has(agentsV1.name));
+  syncActive();
+  windowServices.watch(syncActive);
 }
 
 export { agentSources, registerAgentSource, subscribeAgentSources };
