@@ -3,7 +3,8 @@ import test from "node:test";
 import { createEngineRegistry } from "../../src/utils/aiEngines.mjs";
 import { fromRust, serviceCode, unwrapTranslatorError } from "../../src/utils/aiErrors.mjs";
 import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../src/lib/ai-services/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, withReasoningEffort } from "../../src/lib/ai-services/storage.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, parseImageModelKey, purposeEngineChoice, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, resolvePurposeEngine, withPurposeOverride, withReasoningEffort } from "../../src/lib/ai-services/storage.ts";
+import { buildPurposeProviderOptions, buildVisionModelOptions } from "../../src/lib/ai-services/purposeOptions.ts";
 import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../src/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {
@@ -18,6 +19,7 @@ test("settings saved before providers existed keep DeepSeek and their shortcut a
     autoTranslate: false,
     imageModels: [],
     reasoningEfforts: {},
+    overrides: {},
   });
   assert.deepEqual(normalizeTranslationSettings(null), DEFAULT_SETTINGS);
   assert.equal(DEFAULT_SETTINGS.provider, "siliconflow");
@@ -146,6 +148,86 @@ test("registered custom translation engines are accepted by settings normalizati
   off();
   assert.equal(notified, 2);
   assert.equal(registry.get("local-llm"), null);
+});
+
+test("purpose overrides normalize safely, preserve legacy data, and resolve translate / ask / vision independently", () => {
+  assert.deepEqual(normalizeTranslationSettings({ provider: "siliconflow" }).overrides, {});
+  const normalized = normalizeTranslationSettings({
+    provider: "siliconflow",
+    models: { siliconflow: "Qwen/Qwen3-8B", deepseek: "deepseek-chat", openai: "gpt-4o" },
+    imageModels: ["openai:gpt-4o", "custom:qwen2.5vl:7b"],
+    overrides: {
+      translate: { provider: " ecdict ", model: " v1 " },
+      ask: { provider: "deepseek", model: "" },
+      vision: { provider: "openai", model: "gpt-4o" },
+    },
+  });
+  assert.deepEqual(normalized.overrides, {
+    translate: { provider: "ecdict", model: "v1" },
+    ask: { provider: "deepseek", model: "" },
+    vision: { provider: "openai", model: "gpt-4o" },
+  });
+  assert.deepEqual(resolvePurposeEngine(normalized, "translate"), { provider: "ecdict", model: "v1" });
+  assert.deepEqual(resolvePurposeEngine(normalized, "ask"), { provider: "deepseek", model: "deepseek-chat" });
+  assert.deepEqual(resolvePurposeEngine(normalized, "vision"), { provider: "openai", model: "gpt-4o" });
+  assert.deepEqual(purposeEngineChoice(normalized, "vision"), { engine: "openai", model: "gpt-4o" });
+
+  const askOnly = withPurposeOverride(normalized, "vision", null);
+  assert.equal(askOnly.overrides.vision, undefined);
+  assert.deepEqual(resolvePurposeEngine(askOnly, "vision"), { provider: "siliconflow", model: "Qwen/Qwen3-8B" });
+  assert.deepEqual(purposeEngineChoice(askOnly, "vision"), { engine: "siliconflow", model: "Qwen/Qwen3-8B" });
+
+  const none = withPurposeOverride(askOnly, "ask", null);
+  assert.equal(purposeEngineChoice(none, "vision"), undefined);
+
+  const rejected = normalizeTranslationSettings({
+    overrides: {
+      ask: { provider: "ecdict", model: "" },
+      vision: { provider: "ecdict", model: "v1" },
+      translate: { provider: "", model: "x" },
+    },
+  });
+  assert.deepEqual(rejected.overrides, {});
+  assert.deepEqual(parseImageModelKey("custom:qwen2.5vl:7b"), { provider: "custom", model: "qwen2.5vl:7b" });
+  assert.equal(parseImageModelKey("broken"), null);
+});
+
+test("purpose option builders list only configured providers and vision-marked models", () => {
+  const engines = [
+    { engine: "deepseek", hasSecret: true },
+    { engine: "openai", hasSecret: true },
+    { engine: "siliconflow", hasSecret: false },
+    { engine: "custom", hasSecret: false },
+    { engine: "ecdict", hasSecret: true, label: { "zh-CN": "ECDICT", en: "ECDICT" } },
+  ];
+  const label = (id) => ({ deepseek: "DeepSeek", openai: "OpenAI", custom: "Custom", ecdict: "ECDICT" }[id] ?? id);
+
+  const translateOptions = buildPurposeProviderOptions({
+    engines,
+    customBaseUrl: "http://127.0.0.1:11434/v1",
+    allowPluginEngines: true,
+    providerLabel: label,
+  });
+  assert.deepEqual(translateOptions.map((item) => item.value), ["deepseek", "openai", "custom", "ecdict"]);
+
+  const askOptions = buildPurposeProviderOptions({
+    engines,
+    customBaseUrl: "https://api.example.com/v1",
+    allowPluginEngines: false,
+    providerLabel: label,
+  });
+  assert.deepEqual(askOptions.map((item) => item.value), ["deepseek", "openai"]);
+
+  const settings = normalizeTranslationSettings({
+    provider: "deepseek",
+    customBaseUrl: "http://localhost:11434/v1",
+    imageModels: ["openai:gpt-4o", "siliconflow:Qwen2.5-VL", "custom:qwen2.5vl:7b"],
+  });
+  const visionOptions = buildVisionModelOptions({ settings, engines, providerLabel: label });
+  assert.deepEqual(visionOptions, [
+    { value: "openai:gpt-4o", label: "OpenAI · gpt-4o" },
+    { value: "custom:qwen2.5vl:7b", label: "Custom · qwen2.5vl:7b" },
+  ]);
 });
 
 test("aiErrors maps Rust error codes to service codes and unwraps them back for UI display", () => {

@@ -3,6 +3,7 @@ import type { Translations } from "../../../i18n";
 import { useTranslation } from "../../../i18n";
 import { defineSlot, type IslandAlertMeta, type IslandCollapsedMeta, type IslandHeaderMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
 import { AgentArrangeButton } from "../AgentArrangeButton";
+import { AgentKeepAwakeButton } from "../keep-awake/AgentKeepAwakeButton";
 import { QuotaAlertPopup } from "../QuotaAlertPopup";
 import { QUOTA_ALERT_ICONS } from "../quotaAlertIcons";
 import { quotaAlertText } from "../quotaAlerts";
@@ -11,7 +12,7 @@ import { SessionLightStyleContext } from "../SessionLightMark";
 import type { AgentLightStyle } from "../../../lib/settings/types";
 import type { AgentSettingValues } from "../agentSettings";
 import { noticeOptionsOf, type AgentNoticeSettings } from "../notice/noticeOptions";
-import { agentArrange, agentPage, agentShell, quotaAlertState } from "./islandState";
+import { agentArrange, agentKeepAwake, agentPage, agentShell, quotaAlertState } from "./islandState";
 import { islandPage } from "./page.ts";
 import { OWNER } from "./owner.ts";
 
@@ -134,9 +135,15 @@ type HeaderContext = { page: string };
 
 const headerSlot = defineSlot<HeaderContext, IslandHeaderMeta<HeaderContext>>("island.header/v1");
 
+function KeepAwakeButton() {
+  const keepAwake = agentKeepAwake.use();
+  return keepAwake && <AgentKeepAwakeButton {...keepAwake} />;
+}
+
 function ArrangeButton() {
   const arrange = agentArrange.use();
   return arrange && <AgentArrangeButton view={arrange.view} sort={arrange.sort} group={arrange.group} onChange={arrange.onChange} />;
 }
 
+headerSlot.add({ id: "agent-keep-awake", order: -10, enabled: ({ page }) => page === "agents", component: KeepAwakeButton }, OWNER);
 headerSlot.add({ id: "agent-arrange", order: 0, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);

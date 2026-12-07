@@ -13,6 +13,7 @@ use objc2_app_kit::{
     NSWindow, NSWindowOrderingMode, NSWorkspace,
 };
 use objc2_foundation::{MainThreadMarker, NSEdgeInsets, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use tauri::WebviewWindow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GlassEdge {
@@ -431,7 +432,8 @@ fn ensure_mounted(window: &NSWindow, mtm: MainThreadMarker) -> Option<()> {
             previous.host.removeFromSuperview();
         }
         let zero = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
-        let host: Retained<IslandGlassHostView> = unsafe { msg_send![IslandGlassHostView::alloc(mtm), initWithFrame: zero] };
+        let host: Option<Retained<IslandGlassHostView>> = unsafe { msg_send![IslandGlassHostView::alloc(mtm), initWithFrame: zero] };
+        let host = host?;
         host.setHidden(true);
 
         let visual = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), zero);
@@ -466,16 +468,18 @@ fn ensure_mounted(window: &NSWindow, mtm: MainThreadMarker) -> Option<()> {
     })
 }
 
-pub fn sync_window_ptr(
-    ns_window_ptr: usize,
+pub fn sync_webview_window(
+    window: &WebviewWindow,
     spec: &NativeGlassSpec,
     mtm: MainThreadMarker,
 ) -> NativeGlassDecision {
-    if ns_window_ptr == 0 {
+    let Ok(raw) = window.ns_window() else {
         return NativeGlassDecision::CssFallback;
-    }
-    let window = unsafe { &*(ns_window_ptr as *const NSWindow) };
-    sync_window_glass(window, spec, mtm)
+    };
+    let Some(ns_window) = (unsafe { raw.cast::<NSWindow>().as_ref() }) else {
+        return NativeGlassDecision::CssFallback;
+    };
+    sync_window_glass(ns_window, spec, mtm)
 }
 
 pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThreadMarker) -> NativeGlassDecision {

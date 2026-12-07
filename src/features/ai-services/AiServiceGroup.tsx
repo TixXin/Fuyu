@@ -16,9 +16,10 @@ import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./AiServiceGroup.css";
 import { isMacOS } from "../../lib/platform";
 
-export function AiServiceGroup({ settings, setSettings }: {
+export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
   settings: TranslationSettings;
   setSettings: Dispatch<SetStateAction<TranslationSettings>>;
+  onSecretChange?: () => void;
 }) {
   const t = useTranslation();
   const errorText = useErrorText();
@@ -39,6 +40,7 @@ export function AiServiceGroup({ settings, setSettings }: {
       setHasSecret(true);
       setServiceError("");
       flashSecret(t.translator.secretSaved);
+      onSecretChange?.();
     } catch (failure) { setServiceError(errorText(failure)); }
     finally { setSavingSecret(false); }
   };
@@ -49,6 +51,7 @@ export function AiServiceGroup({ settings, setSettings }: {
       setHasSecret(false);
       setSecretDraft("");
       flashSecret(t.translator.secretDeleted);
+      onSecretChange?.();
     } catch (failure) { setServiceError(errorText(failure)); }
   };
 
@@ -61,6 +64,7 @@ export function AiServiceGroup({ settings, setSettings }: {
         await saveTranslationSecret(secretDraft, provider);
         setSecretDraft("");
         setHasSecret(true);
+        onSecretChange?.();
       }
       await translateText("Hello", "en-zh", {
         provider,

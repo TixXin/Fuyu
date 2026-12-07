@@ -1,21 +1,23 @@
 use std::{ffi::c_char, thread, time::Duration};
 
-use objc2_app_kit::NSEvent;
 use objc2_core_foundation::{CFDictionary, CGPoint};
 use objc2_core_graphics::{
-    CGDisplayBounds, CGError, CGEvent, CGEventFilterMask, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventSuppressionState,
-    CGEventTapLocation, CGKeyCode, CGMainDisplayID, CGPreflightPostEventAccess, CGRequestPostEventAccess, CGScrollEventUnit,
+    CGError, CGEvent, CGEventFilterMask, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventSuppressionState,
+    CGEventTapLocation, CGKeyCode, CGMouseButton, CGPreflightPostEventAccess, CGRequestPostEventAccess, CGScrollEventUnit,
     CGWarpMouseCursorPosition,
 };
 
 pub(crate) fn is_left_button_down() -> bool {
-    NSEvent::pressedMouseButtons() & 1 != 0
+    CGEventSource::button_state(CGEventSourceStateID::CombinedSessionState, CGMouseButton::Left)
 }
 
 pub(crate) fn cursor_point() -> (f64, f64) {
-    let point = NSEvent::mouseLocation();
-    let main_height = CGDisplayBounds(CGMainDisplayID()).size.height;
-    (point.x, main_height - point.y)
+    CGEvent::new(None)
+        .map(|event| {
+            let point = CGEvent::location(Some(&event));
+            (point.x, point.y)
+        })
+        .unwrap_or((0.0, 0.0))
 }
 
 const KEY_C: CGKeyCode = 8;
@@ -64,7 +66,11 @@ pub(crate) fn is_num_lock_on() -> bool {
 }
 
 pub(crate) fn turn_off_caps_lock() -> bool {
-    let service = unsafe { IOServiceGetMatchingService(0, IOServiceMatching(HID_SYSTEM.as_ptr().cast())) };
+    let matching = unsafe { IOServiceMatching(HID_SYSTEM.as_ptr().cast()) };
+    if matching.is_null() {
+        return false;
+    }
+    let service = unsafe { IOServiceGetMatchingService(0, matching) };
     if service == 0 {
         return false;
     }
@@ -187,5 +193,20 @@ fn post_unicode(source: Option<&CGEventSource>, units: &[u16]) {
 
 pub(crate) fn send_enter() {
     tap_key(KEY_RETURN, CGEventFlags::empty());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cursor_point, is_left_button_down};
+
+    #[test]
+    fn mouse_queries_work_off_main_thread() {
+        let handle = std::thread::spawn(|| {
+            let _ = is_left_button_down();
+            let (x, y) = cursor_point();
+            x.is_finite() && y.is_finite()
+        });
+        assert_eq!(handle.join().ok(), Some(true));
+    }
 }
 

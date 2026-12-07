@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CALENDAR_REFRESH_SPEC } from "../../src/features/calendar/storage.ts";
 import { normalizeSettings } from "../../src/lib/settings/settings.ts";
 import {
   resolveEffectivePowerMode,
@@ -172,4 +173,60 @@ test("shouldRefreshOnWake respects refreshOnWake false and non-accelerating tran
   assert.equal(shouldRefreshOnWake(normal, 10_000, 30_000, 0, 50_000), false);
   assert.equal(shouldRefreshOnWake(normal, 30_000, 10_000, 45_000, 50_000), false);
   assert.equal(shouldRefreshOnWake(normal, 30_000, 10_000, 39_000, 50_000), true);
+});
+
+test("calendar background refresh slows down when collapsed and catches up on wake unless already marked fresh", () => {
+  assert.equal(
+    resolveTaskInterval(CALENDAR_REFRESH_SPEC, { userMode: "normal", systemLowPower: false, active: false, hidden: false }),
+    60_000,
+  );
+  assert.equal(
+    resolveTaskInterval(CALENDAR_REFRESH_SPEC, { userMode: "smart", systemLowPower: false, active: true, hidden: false }),
+    60_000,
+  );
+  assert.equal(
+    resolveTaskInterval(CALENDAR_REFRESH_SPEC, { userMode: "smart", systemLowPower: false, active: false, hidden: false }),
+    180_000,
+  );
+  assert.equal(
+    resolveTaskInterval(CALENDAR_REFRESH_SPEC, { userMode: "saver", systemLowPower: false, active: true, hidden: false }),
+    120_000,
+  );
+  assert.equal(
+    resolveTaskInterval(CALENDAR_REFRESH_SPEC, { userMode: "saver", systemLowPower: false, active: false, hidden: false }),
+    300_000,
+  );
+
+  const fake = createFakeClock(100_000);
+  const scheduler = createRefreshScheduler(fake.clock);
+  let runs = 0;
+
+  scheduler.setUserPowerMode("smart");
+  scheduler.setIslandActivity(false);
+  const stop = scheduler.register(
+    CALENDAR_REFRESH_SPEC,
+    () => {
+      runs += 1;
+    },
+    { runImmediately: true },
+  );
+  assert.equal(runs, 1);
+  assert.deepEqual(fake.activeIntervals(), [180_000]);
+
+  fake.advance(90_000);
+  assert.equal(runs, 1);
+
+  scheduler.setIslandActivity(true);
+  assert.equal(runs, 2);
+  assert.deepEqual(fake.activeIntervals(), [60_000]);
+
+  scheduler.setIslandActivity(false);
+  fake.advance(80_000);
+  scheduler.markRan(CALENDAR_REFRESH_SPEC.id);
+  fake.advance(10_000);
+  scheduler.setIslandActivity(true);
+  assert.equal(runs, 2);
+
+  stop();
+  assert.deepEqual(fake.activeIntervals(), []);
 });

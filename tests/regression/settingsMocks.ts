@@ -42,6 +42,7 @@ export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
+const savedTranslationSecrets = new Set<string>(["deepseek"]);
 export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
@@ -129,6 +130,7 @@ mockIPC((command, payload) => {
       return { tools: [{ key: "@fuyu/weather/forecast", name: "fuyu_weather__forecast", plugin: "@fuyu/weather", pluginName: "天气", tool: "forecast", title: { "zh-CN": "天气预报", en: "Forecast" }, description: "Weather for a city.", readOnly: true, enabled: true }] };
     case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
+    case "collect_diagnostic_summary": return { markdown: "`FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0`\n\n## Environment\n- App: Fuyu v0.3.16-beta.10", fingerprint: "FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0", latestCrashAtMs: null, latestLogFile: null, logFiles: [] };
     case "get_webview_gpu_state": return { supported: true, configuredMode: "auto", activeMode: "auto", autoEnabled: false, autoReason: null, restartRequired: false, gpuUnstable: false };
     case "set_webview_gpu_mode": {
       const mode = args.mode === "warp" ? "warp" : "auto";
@@ -215,7 +217,9 @@ mockIPC((command, payload) => {
     case "request_im_notification_access": return "allowed";
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
-    case "has_translation_secret": return args.provider === "deepseek";
+    case "has_translation_secret": return savedTranslationSecrets.has(String(args.provider ?? "deepseek"));
+    case "save_translation_secret": savedTranslationSecrets.add(String(args.provider ?? "deepseek")); return null;
+    case "delete_translation_secret": savedTranslationSecrets.delete(String(args.provider ?? "deepseek")); return null;
     case "translate_text":
       translateCalls.push(args);
       if (args.reasoningEffort || args.model === "broken") throw "HTTP 400: unknown parameter";

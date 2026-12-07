@@ -1,6 +1,7 @@
 export const STATUSES = ["待做", "进行中", "待用户确认", "已完成", "不做"];
 export const OPEN_STATUSES = ["待做", "进行中", "待用户确认"];
 export const CLOSED_STATUSES = ["已完成", "不做"];
+export const PLACEHOLDER_TITLE = "（占位，待补全）";
 
 export const FIELDS = ["id", "title", "status", "owner", "host", "lane", "claimed", "scope", "depends", "parent", "needs", "issue", "done"];
 const LIST_FIELDS = ["scope", "depends"];
@@ -131,4 +132,29 @@ export function scopeOverlap(a, b) {
 
 export function filesInScope(files, scope) {
   return files.filter((file) => scope.some((entry) => entry === file || (entry.endsWith("/") && file.startsWith(entry))));
+}
+
+export function isPlaceholderTask(task) {
+  return Boolean(
+    task?.fields &&
+    task.fields.title === PLACEHOLDER_TITLE &&
+    task.fields.status === "待做" &&
+    !task.fields.owner &&
+    !task.fields.issue,
+  );
+}
+
+export function placeholderTask(id, parent) {
+  const fields = {
+    id,
+    title: PLACEHOLDER_TITLE,
+    status: "待做",
+    scope: [],
+    depends: [],
+    ...(parent ? { parent } : {}),
+  };
+  return {
+    fields,
+    body: `## 说明\n\n由 \`pnpm tasks id\` 占位，稍后用 \`pnpm tasks add ${id} --title ...\` 补全。`,
+  };
 }

@@ -1,0 +1,53 @@
+@keyframes quit-guard-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.quit-guard-toast {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: 14px;
+  z-index: 9999;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.quit-guard-toast__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--island-bg, var(--color-surface-card));
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+  color: var(--color-text-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  animation: quit-guard-fade-in var(--motion-fast) var(--motion-ease-out) backwards;
+}
+
+.quit-guard-toast__icon {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.quit-guard-toast__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quit-guard-toast__pill {
+    animation: none;
+  }
+}

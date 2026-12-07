@@ -130,7 +130,7 @@
 }
 
 .fuyu-gh-set__hint.is-warn {
-  color: var(--fuyu-plugin-warning, #d97706);
+  color: var(--fuyu-plugin-warning);
 }
 
 .fuyu-gh-set__icon.is-on {

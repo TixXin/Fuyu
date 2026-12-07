@@ -21,6 +21,7 @@ export const PAGES = [
   "agent-test-notice.html",
   "agent-sessions.html?test=1",
   "agent-sessions-interact.html",
+  "agent-keep-awake.html",
   "agent-list-motion.html",
   "calendar.html",
   "center-pattern.html?test=1",

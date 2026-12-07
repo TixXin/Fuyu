@@ -36,13 +36,23 @@ struct CursorPoint {
     y: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Pointer {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+    cursor_x: f64,
+    cursor_y: f64,
+}
+
 #[tauri::command]
 pub fn set_island_cursor_tracking(enabled: bool) {
     CURSOR_TRACKING.store(enabled, Ordering::Relaxed);
 }
 
 pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
-    thread::spawn(move || {
+    let _ = thread::Builder::new().name("island-passthrough".into()).spawn(move || {
         let mut ignoring_cursor = false;
         let mut hover = HoverReport::default();
         let mut was_held = false;
@@ -54,7 +64,8 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
         let mut linger = HoverLinger::default();
 
         loop {
-            if !window.is_visible().unwrap_or(true) {
+            let visible = hwnd.map_or_else(|| window.is_visible().unwrap_or(true), win32::window::is_visible);
+            if !visible {
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
@@ -62,7 +73,8 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 thread::sleep(passthrough_sleep_duration(false, false));
                 continue;
             }
-            let (mut state, raw_inside, is_near_island, raw_cursor, panel) = read_pointer_state(hwnd);
+            let pointer = read_pointer(hwnd);
+            let (mut state, raw_inside, is_near_island, raw_cursor, panel) = resolve_pointer_state(pointer);
             if dim_wake.poll(state.dimmed_passthrough(), is_near_island, raw_cursor) {
                 state = mutate_window_state(|current| {
                     current.is_dimmed = false;
@@ -70,7 +82,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 });
                 let _ = window.emit(ISLAND_DIM_WAKE_EVENT, ());
             }
-            let is_on_banner = hwnd.is_some_and(cursor_is_on_banner);
+            let is_on_banner = pointer.is_some_and(|p| on_banner(state, p));
             let external_drag = external_drag_guard.poll(
                 win32::input::is_any_button_down(),
                 raw_inside,
@@ -100,13 +112,13 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 let _ = window.emit(ISLAND_HOLD_CHANGED_EVENT, held);
             }
 
-            let near = hwnd.is_none_or(cursor_is_near_stage);
+            let near = pointer.is_none_or(|p| cursor_near_stage(p.left, p.top, p.width, p.height, p.cursor_x, p.cursor_y));
             tick = tick.wrapping_add(1);
             let tracking = CURSOR_TRACKING.load(Ordering::Relaxed);
             if !tracking || is_inside || state.is_tucked {
                 last_cursor = None;
             } else if tick.is_multiple_of(CURSOR_EVENT_EVERY_TICKS) {
-                let point = hwnd.and_then(|handle| gaze_cursor_in_window(handle, near));
+                let point = pointer.map(|p| gaze_cursor_for(p, near));
                 if point.is_some() && point != last_cursor {
                     last_cursor = point;
                     let _ = window.emit(ISLAND_CURSOR_MOVED_EVENT, point);
@@ -128,34 +140,26 @@ fn emit_hover(window: &WebviewWindow, (inside, on_banner): (Option<bool>, Option
     }
 }
 
-fn gaze_cursor_in_window(hwnd: HWND, near_stage: bool) -> Option<CursorPoint> {
-    let point = cursor_in_window(hwnd)?;
+fn stage_cursor(pointer: Pointer) -> CursorPoint {
+    let (x, y) = stage_point(pointer.left, pointer.top, pointer.width, pointer.cursor_x, pointer.cursor_y);
+    CursorPoint { x, y }
+}
+
+fn gaze_cursor_for(pointer: Pointer, near_stage: bool) -> CursorPoint {
+    let point = stage_cursor(pointer);
     let (x, y) = gaze_cursor_point((point.x, point.y), near_stage);
-    Some(CursorPoint { x, y })
+    CursorPoint { x, y }
 }
 
-fn cursor_in_window(hwnd: HWND) -> Option<CursorPoint> {
-    let window_rect = win32::window::window_rect(hwnd)?;
-    let cursor = win32::window::cursor_position()?;
-    let (x, y) = stage_point(
-        window_rect.left as f64,
-        window_rect.top as f64,
-        (window_rect.right - window_rect.left).max(1) as f64,
-        cursor.x as f64,
-        cursor.y as f64,
-    );
-    Some(CursorPoint { x, y })
-}
-
-fn cursor_is_on_banner(hwnd: HWND) -> bool {
+fn on_banner(state: IslandWindowState, pointer: Pointer) -> bool {
     let Some(rect) = banner_rect() else {
         return false;
     };
-    let state = read_window_state();
     if !matches!(state.mode, IslandMode::Collapsed) || state.is_tucked {
         return false;
     }
-    cursor_in_window(hwnd).is_some_and(|point| rect.contains(point.x, point.y))
+    let point = stage_cursor(pointer);
+    rect.contains(point.x, point.y)
 }
 
 pub(crate) fn island_on_screen(window: &WebviewWindow) -> Option<IslandOnScreen> {
@@ -167,44 +171,33 @@ pub(crate) fn island_on_screen(window: &WebviewWindow) -> Option<IslandOnScreen>
 
 type PointerState = (IslandWindowState, bool, bool, Option<(f64, f64)>, Option<IslandOnScreen>);
 
-fn read_pointer_state(hwnd: Option<HWND>) -> PointerState {
-    let state = read_window_state();
-    let Some(hwnd) = hwnd else {
-        return (state, !state.dimmed_passthrough(), false, None, None);
-    };
-    let Some(window_rect) = win32::window::window_rect(hwnd) else {
-        return (state, !state.dimmed_passthrough(), false, None, None);
-    };
-    let Some(cursor) = win32::window::cursor_position() else {
-        return (state, !state.dimmed_passthrough(), false, None, None);
-    };
-    let left = window_rect.left as f64;
-    let top = window_rect.top as f64;
-    let width = (window_rect.right - window_rect.left).max(1) as f64;
-    let height = (window_rect.bottom - window_rect.top).max(1) as f64;
-    let cx = cursor.x as f64;
-    let cy = cursor.y as f64;
-    let inside = super::taskbar::cursor_on_bar_or_panel((left, top, width, height), (cx, cy), state)
-        .unwrap_or_else(|| cursor_on_island(left, top, width, height, cx, cy, state));
-    let near = inside || cursor_near_island(left, top, width, height, cx, cy, state);
-    let panel = super::taskbar::panel_on_screen((left, top, width, height), state)
-        .unwrap_or_else(|| island_rect(left, top, width, height, state));
-    (state, inside, near, Some((cx, cy)), Some(panel))
+fn read_pointer(hwnd: Option<HWND>) -> Option<Pointer> {
+    let hwnd = hwnd?;
+    let window_rect = win32::window::window_rect(hwnd)?;
+    let cursor = win32::window::cursor_position()?;
+    Some(Pointer {
+        left: window_rect.left as f64,
+        top: window_rect.top as f64,
+        width: (window_rect.right - window_rect.left).max(1) as f64,
+        height: (window_rect.bottom - window_rect.top).max(1) as f64,
+        cursor_x: cursor.x as f64,
+        cursor_y: cursor.y as f64,
+    })
 }
 
-fn cursor_is_near_stage(hwnd: HWND) -> bool {
-    let Some(window_rect) = win32::window::window_rect(hwnd) else {
-        return true;
+fn resolve_pointer_state(pointer: Option<Pointer>) -> PointerState {
+    let state = read_window_state();
+    let Some(pointer) = pointer else {
+        return (state, !state.dimmed_passthrough(), false, None, None);
     };
-    let Some(cursor) = win32::window::cursor_position() else {
-        return true;
-    };
-    cursor_near_stage(
-        window_rect.left as f64,
-        window_rect.top as f64,
-        (window_rect.right - window_rect.left).max(1) as f64,
-        (window_rect.bottom - window_rect.top).max(1) as f64,
-        cursor.x as f64,
-        cursor.y as f64,
+    let inside = super::taskbar::cursor_on_bar_or_panel(
+        (pointer.left, pointer.top, pointer.width, pointer.height),
+        (pointer.cursor_x, pointer.cursor_y),
+        state,
     )
+    .unwrap_or_else(|| cursor_on_island(pointer.left, pointer.top, pointer.width, pointer.height, pointer.cursor_x, pointer.cursor_y, state));
+    let near = inside || cursor_near_island(pointer.left, pointer.top, pointer.width, pointer.height, pointer.cursor_x, pointer.cursor_y, state);
+    let panel = super::taskbar::panel_on_screen((pointer.left, pointer.top, pointer.width, pointer.height), state)
+        .unwrap_or_else(|| island_rect(pointer.left, pointer.top, pointer.width, pointer.height, state));
+    (state, inside, near, Some((pointer.cursor_x, pointer.cursor_y)), Some(panel))
 }

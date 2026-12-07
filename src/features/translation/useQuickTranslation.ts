@@ -4,7 +4,7 @@ import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { listenTranslationSelection } from "./api";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
-import { loadSettings } from "../../lib/ai-services/storage";
+import { loadSettings, resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 
@@ -49,12 +49,13 @@ export function useQuickTranslation(enabled: boolean) {
         return;
       }
       const settings = loadSettings();
-      const localCustom = settings.provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
+      const { provider, model } = resolvePurposeEngine(settings, "translate");
+      const localCustom = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
       const checkReady = localCustom
         ? Promise.resolve(true)
         : translator.engines().then((result) => {
             const list = Array.isArray(result?.engines) ? result.engines : [];
-            const match = list.find((item) => item.engine === settings.provider);
+            const match = list.find((item) => item.engine === provider);
             return match ? match.hasSecret === true : true;
           });
       void checkReady
@@ -68,8 +69,8 @@ export function useQuickTranslation(enabled: boolean) {
             text,
             direction: settings.direction,
             engine: {
-              engine: settings.provider,
-              model: settings.models[settings.provider]?.trim() || null,
+              engine: provider,
+              model,
             },
           });
           saveTranslationHandoff(text, result.text);

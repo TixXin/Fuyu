@@ -142,3 +142,18 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 - 页面上写的参考数取自上面「Windows 正式包复测」：收起闲置约 6%、430 MB 上下，设置窗口开着时多一个渲染进程（约 +5%、+120 MB）。
 
 待补：用设置里的读数在 winrel 上按上面的测法复测一次，把参考数换成同一个口径；Mac 正式包的闲置数。
+
+## Mac 正式包后台线程采样与跨平台轮询收口（D86，#730，2026-12-07）
+
+在 Apple Silicon Mac 上用 `sample <pid> 8`（1 ms 间隔，共 5514 样本，只读不干扰进程）采样运行中的 `0.3.16-beta.9` 正式包主进程（PID 13868），按线程剥离阻塞等待（`__psynch_cvwait`、`semaphore_timedwait_trap`、`__semwait_signal`、`mach_msg2_trap`、`__accept`、`kevent`）后，Rust 主进程剩余活跃热点分布如下：
+
+| 线程 / 来源 | 8 秒活跃样本 | 原因 | 改法 |
+|---|---|---|---|
+| `island-passthrough`（原未命名线程）+ 唤醒的 `com.apple.main-thread` | 28 活跃（含 14 次主线程信号量等待、9 次 `CFRunLoopWakeUp`）+ 主线程 43 活跃 | Mac 每轮 12–48 ms 同步往主线程发 5 次调用（`is_visible`、`outer_position`、`outer_size`、两次 `scale_factor`）；Windows 每轮也调 `window.is_visible()` 往返主线程，且单轮重复读 `window_rect` / `cursor_position` 最多 4 次 | 命名线程 `island-passthrough`；Mac 缓存主窗口逻辑矩形与可见性（窗口移动/缩放/显隐事件立即同步，2 s 兜底一次合并读，闲置主线程往返从 ~104 次/秒降到 ~0.5 次/秒）；Windows 改直调 `win32::window::is_visible(hwnd)` 且单轮只读一次矩形与光标 |
+| `system-levels` | 22 活跃 | Mac `OutputVolume::is_subscribed()` 固定返回 `false`，退回 100 ms CoreAudio 轮询并每 5 s 重开默认输出设备 | 接入 CoreAudio `AudioObjectAddPropertyListener`（监听默认输出切换与音量/静音变化），与 Windows 一样事件驱动 |
+| `device-peripherals` | 38 活跃（37 在 `poll`）+ 6 TCC 预检 | `macos/bluetooth.rs` 每次查电池和外设各自拉起一次 `/usr/sbin/system_profiler SPBluetoothDataType -json`，且单轮重复查两次 `CBManager.authorization` | `connected_devices` 与 `connected_batteries` 共用 10 s 缓存；已验过权限的路径不再重复调 TCC 授权检查 |
+| `agent-status-watch` | 11 活跃 | 每 200 ms 调 `create_dir_all`、对约 15 个内置代理逐个 `is_file`/`read_to_string` 探测不存在的标记文件，再构造整棵 `serde_json::Value` 对比 | 单次 `read_dir` 收集实际存在的标记文件（跳过所有不存在文件的 `stat`/`open`）、观察线程只读不建目录、直接比较结构体字段、全闲置收起时按 D158 `power_mode` 放慢到 500 ms / 1000 ms（有会话运行或等待保持 200 ms） |
+| `dock-badges` | 4 活跃 + 14 `mach_msg` | 每 200 ms `WAIT_SLICE` 空醒查 `dirty`，且每秒调 LaunchServices 解析所有已启消息应用路径 | 改为 `Waker` 唤醒 + 按剩余时间直睡到下一次 `TICK`（1 s），应用路径缓存 30 s |
+| `side-dock-hover` / `foreground-fullscreen`（代码审查同胞项） | — | 侧边翼每 36 ms 调 4–5 次主线程窗口查询；全屏检测线程未命名且每 800 ms 重复取 `hwnd` / 窗口几何 | 侧边翼在 `EdgeRuntime` 缓存窗口矩形与可见性；全屏检测命名 `foreground-fullscreen` 并复用缓存的 `hwnd` / 主窗口帧 |
+
+采样中另外的 `tokio-rt-worker` 活跃样本来自设置页开启时的 `get_app_usage`（`proc_pidinfo` + `responsibility_get_pid_responsible_for_pid`）及本机活跃代理会话的 `list_agent_sessions`（D153 已在全闲置时放慢到 3 s）。Windows 侧装入含本次提交的新版后收起闲置 CPU 前后对比留作实测清单在 winrel 补测。

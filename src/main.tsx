@@ -8,8 +8,9 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import { I18nProvider, loadLocale, preloadI18n, preloadScreenshotI18n } from "./i18n/runtime";
+import { QuitGuardToast } from "./components/quit-guard/QuitGuardToast";
 import { WindowCrashBoundary } from "./components/window-crash/WindowCrashBoundary";
-import { closeWindow, crashOutcome, handleCrash, installCrashReporting, openCrashLog, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
+import { closeWindow, copyDiagnosticSummary, crashOutcome, handleCrash, installCrashReporting, openCrashLog, openDiagnosticIssue, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
 import { summarizeError } from "./lib/crash-report/errorSummary";
 import { CRASH_RELOAD_WINDOW_MS, crashVariant, type CrashOutcome } from "./lib/crash-report/recovery";
 import { setPluginSettingsOpener } from "./features/plugin-kernel/settingsOpener";
@@ -153,7 +154,15 @@ function onWindowCrash(error: unknown, componentStack: string | null) {
   return crashOutcome("render", error, componentStack);
 }
 
-const crashActions = { reload: retryWindow, autoReload: reloadWindow, restart: restartFuyu, openLog: openCrashLog, close: closeWindow };
+const crashActions = {
+  reload: retryWindow,
+  autoReload: reloadWindow,
+  restart: restartFuyu,
+  openLog: openCrashLog,
+  close: closeWindow,
+  copySummary: copyDiagnosticSummary,
+  reportIssue: (locale: "zh-CN" | "en", message: string) => void openDiagnosticIssue(locale, message),
+};
 
 function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: string }) {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement, rootOptions).render(
@@ -168,6 +177,7 @@ function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: st
           actions={crashActions}
         >
           {content}
+          {isMacOS && windowKind !== null && <QuitGuardToast />}
         </WindowCrashBoundary>
       </I18nProvider>
     </React.StrictMode>,

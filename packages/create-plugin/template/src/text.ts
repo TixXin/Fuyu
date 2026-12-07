@@ -20,8 +20,6 @@ const zhCN: typeof en = {
 };
 
 export function textFor(locale: LocaleId | string | undefined) {
-  const current = locale ?? navigator.language;
+  const current = typeof locale === "string" && locale.trim() !== "" ? locale : "zh-CN";
   return current.toLowerCase().startsWith("en") ? en : zhCN;
 }
-
-export const text = textFor(navigator.language);

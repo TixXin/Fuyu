@@ -1,6 +1,6 @@
 # Windows 媒体控制与音频峰值轮询高 CPU / 线程膨胀调研与修复计划
 
-> 日期：2026-11-17。问题：`flyl1u/fly-island#75`（播放音乐时持续占用整机 ~25% CPU / 约 4 核、10 分钟线程数从 204 涨到 653）是否也是浮屿（`TixXin/fuyu`）的问题？同类开源项目和 Windows 官方文档是怎么处理 WASAPI 峰值表与 GSMTC 媒体会话的？我们的修复计划是什么？范围：上游 `flyl1u/fly-island`（#65、#75、提交 `98fcde91`）、本仓库当前 `HEAD` 源码逐行对照、Microsoft Learn（Core Audio `IMMNotificationClient` / `IAudioMeterInformation` / `CLSCTX`、`Windows.Media.Control`）、GitHub 同类开源桌面壳与音频工具（Seelen-UI、Zebar、Rainmeter、EarTrumpet、Yasb、FluentFlyout、Komorebi）。相关任务：[D98](/docs/tasks/0-archive/D/D98.md)（[#804](https://github.com/TixXin/Fuyu/issues/804)）、[D102](/docs/tasks/D/D102.md)（[#821](https://github.com/TixXin/Fuyu/issues/821)）、[D52](/docs/tasks/0-archive/D/D52.md)、[D86](/docs/tasks/D/D86.md)、[D97](/docs/tasks/0-archive/D/D97.md)（特别是 [D97.4](/docs/tasks/0-archive/D/D97.4.md)）
+> 日期：2026-11-17。问题：`flyl1u/fly-island#75`（播放音乐时持续占用整机 ~25% CPU / 约 4 核、10 分钟线程数从 204 涨到 653）是否也是浮屿（`TixXin/fuyu`）的问题？同类开源项目和 Windows 官方文档是怎么处理 WASAPI 峰值表与 GSMTC 媒体会话的？我们的修复计划是什么？范围：上游 `flyl1u/fly-island`（#65、#75、提交 `98fcde91`）、本仓库当前 `HEAD` 源码逐行对照、Microsoft Learn（Core Audio `IMMNotificationClient` / `IAudioMeterInformation` / `CLSCTX`、`Windows.Media.Control`）、GitHub 同类开源桌面壳与音频工具（Seelen-UI、Zebar、Rainmeter、EarTrumpet、Yasb、FluentFlyout、Komorebi）。相关任务：[D98](/docs/tasks/0-archive/D/D98.md)（[#804](https://github.com/TixXin/Fuyu/issues/804)）、[D102](/docs/tasks/D/D102.md)（[#821](https://github.com/TixXin/Fuyu/issues/821)）、[D52](/docs/tasks/0-archive/D/D52.md)、[D86](/docs/tasks/0-archive/D/D86.md)、[D97](/docs/tasks/0-archive/D/D97.md)（特别是 [D97.4](/docs/tasks/0-archive/D/D97.4.md)）
 
 ## 结论
 
@@ -10,7 +10,7 @@
      1. **500 ms 音频峰值轮询未缓存句柄**：`read_system_audio_peak()` 仍每 500 ms 重新调 `CoCreateInstance(MMDeviceEnumerator, CLSCTX_ALL)`，并对 `Multimedia` / `Console` / `Communications` 3 个角色逐一调 `GetDefaultAudioEndpoint` + `Activate::<IAudioMeterInformation>(CLSCTX_ALL)` [1][5][6]。在多虚拟声卡机器（如 `#75` 的 14 端点 + Nahimic + SteelSeries Sonar）上，反复跨进程协商 RPC、映射 `audiodg.exe` 共享内存页并穿过第三方 APO 驱动图的开销被成倍放大。
      2. **`TimelinePropertiesChanged` 无节流触发全量重读（比 `fly-island` v3.2.4 更重）**：`fly-island` 在 `98fcde91` 已给进度事件加了 1 秒节流并在有会话时跳过了峰值读取 [3]；而我们的 [events.rs](/src-tauri/src/media_control/events.rs#L223-L228) 把 `TimelinePropertiesChanged` 直接当成无节流、无去重的 `Signal::Playback` 推送给前端，触发全量 `get_media_state`。
      3. **`get_media_state` 内叠加了无缓存的 `RequestAsync()` + 全系统进程/窗口扫描（C107 新增回归）**：每次 `get_media_state` 不仅重新调 `MediaSessionManager::RequestAsync()`（新建跨进程 `NPSMSvc` 会话并唤醒 Windows 线程池）和 `TryGetMediaPropertiesAsync()`，还**在已有 SMTC 播放器正在播放时仍无条件执行 `discover_fallback_sessions()`**（[session.rs](/src-tauri/src/media_control/session.rs#L321)），每次遍历 2 个音频角色的进程会话、`CreateToolhelp32Snapshot` 扫全系统进程树、`EnumWindows` 扫全桌面窗口标题并逐个 `OpenProcess`。
-     4. **闲置期也在高频重建音频 COM 对象（与 D86 `#730` 高度吻合）**：即使不放音乐，`media-session-events` 每 1.2 秒调一次 `read_system_audio_peak()`、`device-events` 每 1 秒枚举一次全部活跃音频端点与属性库、`system-levels` 每 5 秒销毁重建一次音量回调订阅。这与 [D86](/docs/tasks/D/D86.md) 观察到的「收起闲置时 7 个同启动地址的匿名 Windows 线程池线程持续占 ~20% 单核 CPU」指向同一机制（占比待 Windows 真机采样核实）。
+     4. **闲置期也在高频重建音频 COM 对象（与 D86 `#730` 高度吻合）**：即使不放音乐，`media-session-events` 每 1.2 秒调一次 `read_system_audio_peak()`、`device-events` 每 1 秒枚举一次全部活跃音频端点与属性库、`system-levels` 每 5 秒销毁重建一次音量回调订阅。这与 [D86](/docs/tasks/0-archive/D/D86.md) 观察到的「收起闲置时 7 个同启动地址的匿名 Windows 线程池线程持续占 ~20% 单核 CPU」指向同一机制（占比待 Windows 真机采样核实）。
 2. **开源项目的通行做法高度一致**（查了 7 个项目，无一在轮询里调 `CoCreateInstance` / `Activate` / `RequestAsync`）：
    - **WASAPI 峰值与设备监听**（EarTrumpet [12]、Rainmeter [11]、Seelen-UI [8]、Zebar [9]、FluentFlyout [13]）：进程生命周期内只创建 1 个 `IMMDeviceEnumerator`（用 `CLSCTX_INPROC_SERVER` [5]），注册 `IMMNotificationClient` 监听 `OnDefaultDeviceChanged`；只在默认输出设备（仅 `eMultimedia` 角色）切换或报 `AUDCLNT_E_DEVICE_INVALIDATED` 时重新 `Activate` 一次 `IAudioMeterInformation`，平时轮询只调零跨进程开销的 `GetPeakValue()`（直接读已映射的共享内存浮点数 [6]）。且 `IMMNotificationClient` 回调里绝不加锁或调 COM，只向工作线程发信号，避免微软文档警告的重入死锁 [7]。
    - **GSMTC 会话管理与事件拆分**（Seelen-UI [8]、Zebar [9]、Yasb [10]、Rainmeter [11]）：`GlobalSystemMediaTransportControlsSessionManager::RequestAsync()` 全局只调一次并常驻缓存；把三类会话事件严格拆开——`TimelinePropertiesChanged` 只做本地同步 `GetTimelineProperties()`（微秒级，不跨进程查封面/标题、不扫音频会话），只有 `MediaPropertiesChanged` 才调 `TryGetMediaPropertiesAsync()`。
@@ -60,7 +60,7 @@
 | 切歌静音检测 `sound_onset` | 无 | 切歌时最多 2 秒内**每 15 ms（66 Hz）**调一次 `read_system_audio_peak()`（[events.rs](/src-tauri/src/media_control/events.rs#L250-L265)），2 秒内最多触发 **133 次** `CoCreateInstance` + **399 次** `Activate` | 🔴 **瞬时风暴** |
 | 闲置期后台音频轮询（不放音乐时） | 无 `check_fallback_changes` | 1. `events.rs` 每 **1.2 s** 超时调 `check_fallback_changes` -> `read_system_audio_peak()`（[events.rs](/src-tauri/src/media_control/events.rs#L147-L163)）；若桌面有游戏/视频等非 SMTC 声音，每 1.2 s 再跑全套进程树 + 窗口扫描；<br>2. `device_events` 每 **1.0 s** 调 `active_outputs()` 枚举所有活跃端点并开属性库 + 查 `devnode`（[device_events/mod.rs](/src-tauri/src/device_events/mod.rs#L23-L44)）；<br>3. `system_levels` 每 **5.0 s** 丢弃并重建音量回调订阅（[system_levels/mod.rs](/src-tauri/src/system_levels/mod.rs#L25-L93)） | 🔴 **常驻底噪（高度关联 D86 `#730`）** |
 
-> **关于 [D86](/docs/tasks/D/D86.md)（`#730`）的重要关联线索**：D86 记录 Windows 正式版收起闲置时 `fuyu.exe` 持续占 17–21% 单核 CPU，「平均分在 7 个没有名字、同一个启动地址（像 Windows 线程池）的线程上」。上表最后一行的 3 条常驻后台轮询（合计闲置期每分钟 **~122 次** `CoCreateInstance(MMDeviceEnumerator)` + 属性库/端点激活，加每 15 秒一次 WinRT `ble_battery` 异步查询）全部在后台持续驱动 Windows COM / RPC / WinRT 线程池（`ntdll!TppWorkerThread`）。修掉音频端点反复重建后，预计不仅解决播放音乐高占用，也会大幅削减 D86 的闲置线程池负载（具体降幅待 Windows 真机对比核实）。
+> **关于 [D86](/docs/tasks/0-archive/D/D86.md)（`#730`）的重要关联线索**：D86 记录 Windows 正式版收起闲置时 `fuyu.exe` 持续占 17–21% 单核 CPU，「平均分在 7 个没有名字、同一个启动地址（像 Windows 线程池）的线程上」。上表最后一行的 3 条常驻后台轮询（合计闲置期每分钟 **~122 次** `CoCreateInstance(MMDeviceEnumerator)` + 属性库/端点激活，加每 15 秒一次 WinRT `ble_battery` 异步查询）全部在后台持续驱动 Windows COM / RPC / WinRT 线程池（`ntdll!TppWorkerThread`）。修掉音频端点反复重建后，预计不仅解决播放音乐高占用，也会大幅削减 D86 的闲置线程池负载（具体降幅待 Windows 真机对比核实）。
 
 ---
 
@@ -115,7 +115,7 @@ flowchart LR
 
 ### 分阶段实施步骤与文件边界
 
-> **多会话协作冲突检查**：当前进行中的 [D97.4](/docs/tasks/0-archive/D/D97.4.md) 锁定了前端 `src/features/media/*`，未触碰任何 `src-tauri/` 文件；[D86](/docs/tasks/D/D86.md) 锁定了 `session_scan.rs` 与 `passthrough.rs`。因此 **阶段一、阶段二纯改 Rust 侧（`src-tauri/`），现在即可零冲突独立实施**；阶段三涉及前端 1 行条件收窄，等 D97.4 合入后再做。
+> **多会话协作冲突检查**：当前进行中的 [D97.4](/docs/tasks/0-archive/D/D97.4.md) 锁定了前端 `src/features/media/*`，未触碰任何 `src-tauri/` 文件；[D86](/docs/tasks/0-archive/D/D86.md) 锁定了 `session_scan.rs` 与 `passthrough.rs`。因此 **阶段一、阶段二纯改 Rust 侧（`src-tauri/`），现在即可零冲突独立实施**；阶段三涉及前端 1 行条件收窄，等 D97.4 合入后再做。
 >
 > **对外契约核查**：Tauri 命令名（`get_media_state`、`get_audio_level` 等）、返回字段结构、事件名（`media-session-changed`、`system-level-changed`、`device-alert`）和 `localStorage` key **全部保持不变**。
 
@@ -177,7 +177,7 @@ flowchart LR
      - 10 分钟内 `fuyu.exe` 线程数**零净增长**（稳态波动 ≤ ±3）；
    - 插拔耳机 / 切换系统默认输出设备（含蓝牙与虚拟声卡），1 秒内波形峰值、系统音量回调与设备连接提示正常切换到新设备，无死锁；
    - 在播放器内拖动进度条（seek）、切歌、暂停，岛上歌词与状态在 **1 秒内** 同步；
-   - 对照 [D86](/docs/tasks/D/D86.md) 口径，测量收起闲置 10 分钟时主进程匿名线程池 CPU 的下降幅度。
+   - 对照 [D86](/docs/tasks/0-archive/D/D86.md) 口径，测量收起闲置 10 分钟时主进程匿名线程池 CPU 的下降幅度。
 
 ---
 

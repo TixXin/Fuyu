@@ -99,6 +99,8 @@ export type AgentSettingValues = {
   agentNoticeShortcuts: boolean;
   agentHooksAutoInstall: boolean;
   agentHooksAutoUpdate: boolean;
+  agentKeepAwake: boolean;
+  agentKeepAwakeDisplay: boolean;
 };
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
@@ -148,6 +150,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeShortcuts: true,
   agentHooksAutoInstall: true,
   agentHooksAutoUpdate: true,
+  agentKeepAwake: false,
+  agentKeepAwakeDisplay: false,
 };
 
 export const LEGACY_AGENT_FALLBACKS = {
@@ -172,6 +176,8 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentHideClosed: settings?.agentHideClosed !== false,
     agentHooksAutoInstall: settings?.agentHooksAutoInstall !== false,
     agentHooksAutoUpdate: settings?.agentHooksAutoUpdate !== false,
+    agentKeepAwake: settings?.agentKeepAwake === true,
+    agentKeepAwakeDisplay: settings?.agentKeepAwakeDisplay === true,
     agentShowElapsed: settings?.agentShowElapsed === true,
     agentShowModel: settings?.agentShowModel !== false,
     agentShowActivity: settings?.agentShowActivity !== false,

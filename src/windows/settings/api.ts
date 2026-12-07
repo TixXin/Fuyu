@@ -80,6 +80,7 @@ export function saveTrayIconVisible(visible: boolean) {
 export type CrashLogsHome = {
   home: string;
   crashLog?: string | null;
+  latestCrashAtMs?: number | null;
 };
 
 export function readCrashLogsHome() {

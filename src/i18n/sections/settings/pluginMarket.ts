@@ -1,4 +1,5 @@
 export type PluginMarketSort = "recommended" | "newest" | "recent";
+export type PluginMarketScope = "curated" | "all";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 
@@ -14,6 +15,9 @@ export type SettingsPluginMarketText = {
   clearSearch: string;
   categoriesLabel: string;
   allCategories: string;
+  scopeLabel: string;
+  scope: Record<PluginMarketScope, string>;
+  scopeHint: Record<PluginMarketScope, string>;
   sortLabel: string;
   sort: Record<PluginMarketSort, string>;
   categories: Record<string, string>;
@@ -26,6 +30,9 @@ export type SettingsPluginMarketText = {
     showInstalled: string;
     hideInstalled: string;
     allInstalled: string;
+    moreInAll: (count: number) => string;
+    showAll: string;
+    emptyCuratedCategory: string;
   };
   updateAll: {
     all: string;
@@ -43,9 +50,12 @@ export type SettingsPluginMarketText = {
   noResult: { title: (query: string) => string; body: string; fromFile: string; buildOwn: string };
   card: {
     officialTitle: string;
+    officialPublisher: string;
     isNew: string;
     isNewTitle: string;
     fresh: string;
+    freshTag: string;
+    noDescription: string;
     revoked: string;
     network: string;
     noNetwork: string;
@@ -78,6 +88,8 @@ export type SettingsPluginMarketText = {
     info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string };
     requiresFuyu: (range: string) => string;
     official: string;
+    community: string;
+    curated: string;
     likes: (count: number) => string;
     links: { repository: string; homepage: string; bugs: string; funding: string };
     commands: string;
@@ -109,6 +121,16 @@ export type SettingsPluginMarketText = {
     fileTitle: string;
     fileBody: (fileName: string) => string;
     fileBodyUnknown: string;
+    fileMismatchTitle: string;
+    fileMismatchBody: (fileName: string) => string;
+    fileMismatchBodyUnknown: string;
+    fileVerifiedMarketTitle: string;
+    fileVerifiedMarketBody: (keyId: string) => string;
+    fileVerifiedAuthorTitle: string;
+    fileVerifiedAuthorBody: (keyId: string) => string;
+    fileOfficialBlockedTitle: string;
+    fileOfficialBlockedMissing: string;
+    fileOfficialBlockedMismatch: string;
     manualOff: string;
     manualOn: string;
     facts: { version: string; sha256: string; size: string; published: string };
@@ -203,6 +225,12 @@ export const zhCN: SettingsPluginMarketText = {
   clearSearch: "清除搜索",
   categoriesLabel: "分类",
   allCategories: "全部",
+  scopeLabel: "列表范围",
+  scope: { curated: "精选", all: "全部" },
+  scopeHint: {
+    curated: "默认只显示官方与已过观察期、当前系统可运行的插件。",
+    all: "显示市场目录中的全部插件，含新上架观察期与暂不兼容条目。",
+  },
   sortLabel: "排序",
   sort: { recommended: "推荐", newest: "最新上架", recent: "最近更新" },
   categories: {
@@ -225,6 +253,9 @@ export const zhCN: SettingsPluginMarketText = {
     showInstalled: "展开",
     hideInstalled: "收起",
     allInstalled: "市场上的插件你都装了。有新插件上架时会出现在这里。",
+    moreInAll: (count) => `还有 ${count} 个处于观察期或当前系统不可用的插件`,
+    showAll: "查看全部",
+    emptyCuratedCategory: "这个分类里还没有精选插件。",
   },
   updateAll: {
     all: "全部更新",
@@ -260,9 +291,12 @@ export const zhCN: SettingsPluginMarketText = {
   },
   card: {
     officialTitle: "浮屿团队发布",
+    officialPublisher: "浮屿团队",
     isNew: "新",
     isNewTitle: "上架不到 14 天",
     fresh: "刚上架",
+    freshTag: "观察期",
+    noDescription: "暂无简介",
     revoked: "已撤销",
     network: "联网",
     noNetwork: "不联网",
@@ -295,6 +329,8 @@ export const zhCN: SettingsPluginMarketText = {
     info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议" },
     requiresFuyu: (range) => `浮屿 ${range}`,
     official: "浮屿团队",
+    community: "社区插件",
+    curated: "精选",
     likes: (count) => `👍 ${count}`,
     links: { repository: "源码仓库", homepage: "主页", bugs: "反馈问题", funding: "赞助" },
     commands: "命令与快捷键",
@@ -341,9 +377,19 @@ export const zhCN: SettingsPluginMarketText = {
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
-    fileTitle: "这个插件没经过市场审核",
-    fileBody: (fileName) => `它来自本地文件 ${fileName}。只在你信任作者时安装：它和市场里的插件有一样的能力。`,
-    fileBodyUnknown: "它来自本地文件。只在你信任作者时安装：它和市场里的插件有一样的能力。",
+    fileTitle: "这个插件未签名，也没经过市场审核",
+    fileBody: (fileName) => `它来自本地文件 ${fileName}，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」：它和市场里的插件有一样的能力。`,
+    fileBodyUnknown: "它来自本地文件，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」：它和市场里的插件有一样的能力。",
+    fileMismatchTitle: "签名校验未通过",
+    fileMismatchBody: (fileName) => `${fileName} 的签名不匹配、内容可能被改过，或签名密钥不在本机可信列表里。如确认信任作者仍可安装，安装后会标为「未验证」。`,
+    fileMismatchBodyUnknown: "包内签名不匹配、内容可能被改过，或签名密钥不在本机可信列表里。如确认信任作者仍可安装，安装后会标为「未验证」。",
+    fileVerifiedMarketTitle: "已通过浮屿签名校验",
+    fileVerifiedMarketBody: (keyId) => `文件签名与浮屿钉扎公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
+    fileVerifiedAuthorTitle: "已通过作者签名校验",
+    fileVerifiedAuthorBody: (keyId) => `文件签名与已知作者公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
+    fileOfficialBlockedTitle: "官方插件签名校验未通过，已拒绝安装",
+    fileOfficialBlockedMissing: "这个包声明为浮屿官方插件（@fuyu/*），但缺少官方签名。为防止冒充与篡改，官方包必须通过浮屿钉扎公钥校验，无法继续安装。",
+    fileOfficialBlockedMismatch: "这个包声明为浮屿官方插件（@fuyu/*），但签名与浮屿钉扎公钥不匹配（可能被篡改或伪造），已拒绝安装。",
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
     manualOn: "「允许从文件安装插件」已经打开；在插件页右上角的 ⋯ 菜单里可以关掉。",
     facts: { version: "版本", sha256: "SHA-256", size: "大小", published: "发布于" },
@@ -438,6 +484,12 @@ export const en: SettingsPluginMarketText = {
   clearSearch: "Clear search",
   categoriesLabel: "Categories",
   allCategories: "All",
+  scopeLabel: "Catalog scope",
+  scope: { curated: "Curated", all: "All" },
+  scopeHint: {
+    curated: "Shows official and vetted plugins that can run on this computer.",
+    all: "Shows every plugin in the catalog, including newly listed and incompatible ones.",
+  },
   sortLabel: "Sort",
   sort: { recommended: "Recommended", newest: "Newest", recent: "Recently updated" },
   categories: {
@@ -460,6 +512,9 @@ export const en: SettingsPluginMarketText = {
     showInstalled: "Show",
     hideInstalled: "Hide",
     allInstalled: "You have every plugin in the market. New ones will show up here.",
+    moreInAll: (count) => `${count} more newly listed or incompatible plugin${count === 1 ? "" : "s"}`,
+    showAll: "Show all",
+    emptyCuratedCategory: "No curated plugins in this category yet.",
   },
   updateAll: {
     all: "Update all",
@@ -495,9 +550,12 @@ export const en: SettingsPluginMarketText = {
   },
   card: {
     officialTitle: "Published by the Fuyu team",
+    officialPublisher: "Fuyu team",
     isNew: "New",
     isNewTitle: "Listed in the last 14 days",
     fresh: "Just listed",
+    freshTag: "New release",
+    noDescription: "No description yet",
     revoked: "Revoked",
     network: "Network",
     noNetwork: "Offline",
@@ -530,6 +588,8 @@ export const en: SettingsPluginMarketText = {
     info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License" },
     requiresFuyu: (range) => `Fuyu ${range}`,
     official: "Fuyu team",
+    community: "Community",
+    curated: "Curated",
     likes: (count) => `👍 ${count}`,
     links: { repository: "Source", homepage: "Homepage", bugs: "Report an issue", funding: "Sponsor" },
     commands: "Commands & shortcuts",
@@ -576,9 +636,19 @@ export const en: SettingsPluginMarketText = {
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
-    fileTitle: "This plugin wasn't reviewed by the market",
-    fileBody: (fileName) => `It comes from the local file ${fileName}. Only install it if you trust the author: it gets the same abilities as market plugins.`,
-    fileBodyUnknown: "It comes from a local file. Only install it if you trust the author: it gets the same abilities as market plugins.",
+    fileTitle: "This plugin isn't signed or reviewed",
+    fileBody: (fileName) => `It comes from the local file ${fileName} with no signature. Only install it if you trust the author; it will be marked Unverified and gets the same abilities as market plugins.`,
+    fileBodyUnknown: "It comes from a local file with no signature. Only install it if you trust the author; it will be marked Unverified and gets the same abilities as market plugins.",
+    fileMismatchTitle: "Signature check failed",
+    fileMismatchBody: (fileName) => `The signature in ${fileName} does not match, the package may have been altered, or the signing key is not in your trusted list. If you still install it, it will be marked Unverified.`,
+    fileMismatchBodyUnknown: "The signature does not match, the package may have been altered, or the signing key is not in your trusted list. If you still install it, it will be marked Unverified.",
+    fileVerifiedMarketTitle: "Verified by Fuyu's signing key",
+    fileVerifiedMarketBody: (keyId) => `The package signature matches Fuyu's pinned key (${keyId}) and its contents are intact.`,
+    fileVerifiedAuthorTitle: "Verified by the author's signing key",
+    fileVerifiedAuthorBody: (keyId) => `The package signature matches a known author key (${keyId}) and its contents are intact.`,
+    fileOfficialBlockedTitle: "Official plugin signature check failed",
+    fileOfficialBlockedMissing: "This package claims to be an official Fuyu plugin (@fuyu/*), but its official signature is missing. Official packages require Fuyu's pinned signature and cannot be installed.",
+    fileOfficialBlockedMismatch: "This package claims to be an official Fuyu plugin (@fuyu/*), but its signature does not match Fuyu's pinned key (it may be tampered with or forged) and cannot be installed.",
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",
     manualOn: "“Allow installing from files” is on; you can turn it off in the ⋯ menu on the plugin page.",
     facts: { version: "Version", sha256: "SHA-256", size: "Size", published: "Released" },

@@ -1,4 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
+import type { LocaleId } from "../protocol.mjs";
+import type { PluginLocaleLike } from "./index.mjs";
 import type { SlotItem, SlotRegistry } from "./slots.mjs";
 
 export interface SlotItemError {
@@ -10,6 +12,7 @@ export interface SlotItemError {
 }
 
 export function useSlotItems(registry: SlotRegistry, name: string, group?: string): SlotItem[];
+export function usePluginLocale(source: { locale?: PluginLocaleLike | null } | PluginLocaleLike | null | undefined, fallback?: LocaleId | string): LocaleId;
 export function SlotItems<P extends object>(props: {
   registry: SlotRegistry;
   name: string;

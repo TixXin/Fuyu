@@ -1,4 +1,5 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "./tokens.mjs";
 export type LocaleId = "zh-CN" | "en";
 export type LocalizedText = string | Readonly<Record<string, string>>;
 export declare const DEFAULT_LOCALE: "zh-CN";
@@ -17,7 +18,6 @@ export declare const SERVICE_CALLS: readonly ["service.call", "service.on", "ser
 export type ServiceCallName = (typeof SERVICE_CALLS)[number];
 export declare const SERVICE_TIMEOUT_MS: 30000;
 export declare const WINDOW_ORIGINS: readonly string[];
-export declare const SLOT_THEME: readonly string[];
 export declare const SHARED_MODULES: {
   readonly react: "__shared/react.js";
   readonly "react/jsx-runtime": "__shared/react-jsx-runtime.js";

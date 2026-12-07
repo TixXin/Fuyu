@@ -63,7 +63,7 @@
 }
 
 .fuyu-image-host__note.is-warn {
-  color: var(--fuyu-plugin-warning, #d97706);
+  color: var(--fuyu-plugin-warning);
 }
 
 .fuyu-image-host__field {
@@ -111,7 +111,6 @@
   background: var(--fuyu-plugin-surface);
   color: var(--fuyu-plugin-text);
   font: inherit;
-  color-scheme: light dark;
 }
 
 .fuyu-image-host__input:focus {
