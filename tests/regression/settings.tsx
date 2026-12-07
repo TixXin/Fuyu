@@ -23,6 +23,7 @@ import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settin
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
+import { checkNativeOsdSettings } from "./settings-native-osd";
 import { checkCostBreakdown } from "./settings-cost-breakdown";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
@@ -161,7 +162,7 @@ if (!automated) {
     await act(async () => { appleSwitch()!.click(); });
     await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
     await openPage("timerAlerts"); check(texts(".settings-tabs__tab") === "计时与休息|系统提示" && texts(".settings-group__title") === "计时器|休息提醒" && texts(".settings-row__title") === "到点响一声|计时器页布局|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & alerts has two tabs starting with the timer's sound, layout and break reminders");
-    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在小岛上提示" && /^音量与亮度\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起条上\|低电量提醒(\|提醒阈值)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab");
+    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在小岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起条上\|低电量提醒(\|提醒阈值)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
     const lowBatterySwitch = () => settingRow("低电量提醒")?.querySelector<HTMLInputElement>("input[type=checkbox]");
     const lowBatterySlider = () => settingRow("提醒阈值")?.querySelector<HTMLInputElement>("input[type=range]");
     check(lowBatterySwitch()?.checked === true && lowBatterySlider()?.min === "5" && lowBatterySlider()?.max === "50" && lowBatterySlider()?.step === "5" && lowBatterySlider()?.value === "20", "Peripheral low-battery alert defaults to on with a 5-50% step-5 slider at 20%");

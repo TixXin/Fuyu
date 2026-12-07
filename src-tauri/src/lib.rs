@@ -373,6 +373,7 @@ pub fn run() {
             app.run(|_app, event| match event {
                 tauri::RunEvent::Exit => {
                     plugin_kernel::shutdown();
+                    system_levels::shutdown();
                     ssh_tunnel::shutdown();
                     agent_approval::shutdown();
                     clipboard_history::shutdown();

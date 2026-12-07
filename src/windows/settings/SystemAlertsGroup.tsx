@@ -1,5 +1,6 @@
-import { BatteryCharging, Camera, Volume2 } from "lucide-react";
+import { BatteryCharging, Camera } from "lucide-react";
 import { CapsLockSettings } from "../../features/caps-lock/CapsLockSettings";
+import { SystemLevelsSettings } from "../../features/system-levels/SystemLevelsSettings";
 import { SettingsIconTitle } from "../../components/settings/SettingsIconTitle";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
@@ -20,12 +21,7 @@ export function SystemAlertsGroup({ settings, onSettingsChange }: { settings: Is
 
   return (
     <SettingsGroup title={text.expand.alertsTitle}>
-      <SettingsToggleRow
-        title={<SettingsIconTitle icon={<Volume2 {...icon} />}>{text.levelPopup.title}</SettingsIconTitle>}
-        description={isMacOS ? text.levelPopup.popupHintMac : text.levelPopup.popupHint}
-        checked={isBuiltinEnabled(plugins, "system-levels", settings.levelPopup)}
-        onChange={(on) => toggle("system-levels", on)}
-      />
+      <SystemLevelsSettings settings={settings} />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<BatteryCharging {...icon} />}>{text.deviceAlerts.title}</SettingsIconTitle>}
         description={isMacOS ? text.deviceAlerts.alertsHintMac : text.deviceAlerts.alertsHint}

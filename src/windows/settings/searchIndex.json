@@ -4547,6 +4547,19 @@
       "page": "behaviorAlerts",
       "zh-CN": {
         "group": "在小岛上提示",
+        "title": "隐藏 Windows 原生音量与亮度弹窗",
+        "description": "按键盘音量或亮度键时隐藏系统自带弹层，避免与小岛同时出现双弹窗；关闭开关、退出浮屿或异常重启后自动恢复系统原生弹层。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Hide Windows native volume and brightness OSD",
+        "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
         "title": "耳机与充电",
         "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
       },

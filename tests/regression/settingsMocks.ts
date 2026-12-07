@@ -137,6 +137,7 @@ mockIPC((command, payload) => {
       return mockBuiltinPlugins();
     }
     case "get_reply_marker_state": return replyMarker();
+    case "set_hide_native_osd": return null;
     case "get_island_notch": return islandNotch.value;
     case "get_island_top_inset": return islandTopInset.value;
     case "get_island_expand_shortcut_problem": return null;

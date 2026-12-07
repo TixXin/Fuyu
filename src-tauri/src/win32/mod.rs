@@ -29,6 +29,7 @@ pub(crate) mod known_folder;
 pub(crate) mod message_window;
 pub(crate) mod monitor_ddc;
 pub(crate) mod named_mutex;
+pub(crate) mod native_osd;
 pub(crate) mod network_status;
 pub(crate) mod notification_state;
 pub(crate) mod ocr;

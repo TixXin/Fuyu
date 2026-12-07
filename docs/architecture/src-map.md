@@ -28,7 +28,7 @@ src/
 │   ├── todos/               # 待办、每日笔记、归档、Markdown 导出
 │   ├── calendar/            # 日历页、收起时的会前倒计时与加入按钮、设置里添加日历
 │   ├── media/               # 媒体控制、波形；lyrics/ 为同步歌词（解析 LRC、跟随进度、设置项）
-│   ├── system-levels/       # 音量、亮度变化时收起的小岛上显示的提示、设置项；Fuyu 面板的音量亮度组件（读当前值、拖动调音量与一键切换音频输出）
+│   ├── system-levels/       # 音量、亮度变化时收起的小岛上显示的提示、Windows 隐藏原生 OSD 开关与配置（SystemLevelsSettings.tsx / systemLevelsConfig.ts）；Fuyu 面板的音量亮度组件（读当前值、拖动调音量与一键切换音频输出）
 │   ├── system-widgets/      # Fuyu 面板的系统状态（CPU、内存）、电池、网速和快捷启动组件，几个组件共用一个 2 秒的轮询（statsStore.ts）
 │   ├── daily-widgets/       # Fuyu 面板的「日常」组件：今日、番茄钟、打卡、专注统计、习惯、喝水、便签、倒数日、世界时钟、日出日落、年进度，数据在 fuyu-daily-widgets
 │   ├── desktop-widgets/     # 桌面组件配置、布局纯计算（16px 吸附、边界钳位）、IPC 封装、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
