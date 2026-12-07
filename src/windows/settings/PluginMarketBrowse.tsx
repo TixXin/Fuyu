@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ExternalLink, Search, Upload } from "lucide-react";
 import type { MarketCatalogBundle, MarketCatalogPlugin } from "@fuyu/plugin-services";
-import type { PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
+import type { PluginMarketScope, PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
 import { useTranslation } from "../../i18n";
 import { usePinyin } from "../../lib/pinyin/usePinyin";
 import { visibleBundles } from "./pluginBundles";
@@ -14,16 +14,19 @@ import { PluginMarketUpdates } from "./PluginMarketUpdates";
 import { browseSections, categoryCounts, categoryNameMap, inCategory, sortPlugins } from "./pluginMarketModel";
 import { queryWantsPinyin, searchMarket } from "./marketSearch";
 
-export function PluginMarketBrowse({ plugins, bundles, newNames, query, category, sort, categoryName, handlers, onCategory, onInstallFile, onOpenBundle, onUpdated }: {
+export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, newNames, query, scope, category, sort, categoryName, handlers, onCategory, onShowAll, onInstallFile, onOpenBundle, onUpdated }: {
   plugins: readonly MarketCatalogPlugin[];
+  scopedPlugins: readonly MarketCatalogPlugin[];
   bundles: readonly MarketCatalogBundle[];
   newNames: ReadonlySet<string>;
   query: string;
+  scope: PluginMarketScope;
   category: string | null;
   sort: PluginMarketSort;
   categoryName: (id: string) => string;
   handlers: MarketCardHandlers;
   onCategory: (id: string | null) => void;
+  onShowAll: () => void;
   onInstallFile: () => void;
   onOpenBundle: (id: string) => void;
   onUpdated?: () => void;
@@ -38,6 +41,12 @@ export function PluginMarketBrowse({ plugins, bundles, newNames, query, category
       {list.map((plugin) => <PluginMarketCard key={plugin.name} plugin={plugin} categoryName={categoryName} isNew={newNames.has(plugin.name)} {...handlers} />)}
     </div>
   );
+  const moreInAllRow = (hiddenCount: number) => (hiddenCount > 0 ? (
+    <div className="market-scope-more" data-market-more-all={hiddenCount}>
+      <span>{text.sections.moreInAll(hiddenCount)}</span>
+      <button className="plugin-link" type="button" data-action="market-show-all" onClick={onShowAll}>{text.sections.showAll}</button>
+    </div>
+  ) : null);
 
   if (query.trim()) {
     const names = categoryNameMap(plugins, categoryName);
@@ -75,16 +84,24 @@ export function PluginMarketBrowse({ plugins, bundles, newNames, query, category
   }
 
   if (category) {
-    const list = sortPlugins(plugins.filter((plugin) => inCategory(plugin, category)), sort);
+    const list = sortPlugins(scopedPlugins.filter((plugin) => inCategory(plugin, category)), sort);
+    const hiddenCount = scope === "curated"
+      ? plugins.filter((plugin) => inCategory(plugin, category)).length - list.length
+      : 0;
     return (
       <section className="market-section" data-market-section={`category:${category}`}>
         <h3 className="plugin-page__heading">{categoryName(category)}<span className="plugin-page__heading-meta">{text.sections.count(list.length)}</span></h3>
-        {grid(list)}
+        {list.length > 0 ? grid(list) : <p className="plugin-foot">{text.sections.emptyCuratedCategory}</p>}
+        {moreInAllRow(hiddenCount)}
       </section>
     );
   }
 
-  const { updates, fresh, owned } = browseSections(plugins, sort);
+  const allSections = browseSections(plugins, sort);
+  const scopedSections = browseSections(scopedPlugins, sort);
+  const { updates, owned } = allSections;
+  const fresh = scopedSections.fresh;
+  const hiddenFresh = scope === "curated" ? Math.max(0, allSections.fresh.length - fresh.length) : 0;
   return (
     <>
       {updates.length > 0 ? <PluginMarketUpdates updates={updates} handlers={handlers} onUpdated={onUpdated} /> : null}
@@ -93,11 +110,14 @@ export function PluginMarketBrowse({ plugins, bundles, newNames, query, category
         <section className="market-section" data-market-section="fresh">
           {updates.length > 0 || owned.length > 0 || shownBundles.length > 0 ? <h3 className="plugin-page__heading">{text.sections.fresh}<span className="plugin-page__heading-meta">{text.sections.count(fresh.length)}</span></h3> : null}
           {grid(fresh)}
+          {moreInAllRow(hiddenFresh)}
         </section>
+      ) : hiddenFresh > 0 ? (
+        moreInAllRow(hiddenFresh)
       ) : (
         <p className="plugin-foot" data-market-allset>{text.sections.allInstalled}</p>
       )}
-      {owned.length > 0 ? <PluginMarketInstalled plugins={owned} open={ownedOpen ?? fresh.length === 0} onToggle={setOwnedOpen} categoryName={categoryName} handlers={handlers} /> : null}
+      {owned.length > 0 ? <PluginMarketInstalled plugins={owned} open={ownedOpen ?? (fresh.length === 0 && hiddenFresh === 0)} onToggle={setOwnedOpen} categoryName={categoryName} handlers={handlers} /> : null}
     </>
   );
 }

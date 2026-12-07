@@ -1,4 +1,5 @@
 export type PluginMarketSort = "recommended" | "newest" | "recent";
+export type PluginMarketScope = "curated" | "all";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 
@@ -14,6 +15,9 @@ export type SettingsPluginMarketText = {
   clearSearch: string;
   categoriesLabel: string;
   allCategories: string;
+  scopeLabel: string;
+  scope: Record<PluginMarketScope, string>;
+  scopeHint: Record<PluginMarketScope, string>;
   sortLabel: string;
   sort: Record<PluginMarketSort, string>;
   categories: Record<string, string>;
@@ -26,6 +30,9 @@ export type SettingsPluginMarketText = {
     showInstalled: string;
     hideInstalled: string;
     allInstalled: string;
+    moreInAll: (count: number) => string;
+    showAll: string;
+    emptyCuratedCategory: string;
   };
   updateAll: {
     all: string;
@@ -43,9 +50,12 @@ export type SettingsPluginMarketText = {
   noResult: { title: (query: string) => string; body: string; fromFile: string; buildOwn: string };
   card: {
     officialTitle: string;
+    officialPublisher: string;
     isNew: string;
     isNewTitle: string;
     fresh: string;
+    freshTag: string;
+    noDescription: string;
     revoked: string;
     network: string;
     noNetwork: string;
@@ -78,6 +88,8 @@ export type SettingsPluginMarketText = {
     info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string };
     requiresFuyu: (range: string) => string;
     official: string;
+    community: string;
+    curated: string;
     likes: (count: number) => string;
     links: { repository: string; homepage: string; bugs: string; funding: string };
     commands: string;
@@ -203,6 +215,12 @@ export const zhCN: SettingsPluginMarketText = {
   clearSearch: "清除搜索",
   categoriesLabel: "分类",
   allCategories: "全部",
+  scopeLabel: "列表范围",
+  scope: { curated: "精选", all: "全部" },
+  scopeHint: {
+    curated: "默认只显示官方与已过观察期、当前系统可运行的插件。",
+    all: "显示市场目录中的全部插件，含新上架观察期与暂不兼容条目。",
+  },
   sortLabel: "排序",
   sort: { recommended: "推荐", newest: "最新上架", recent: "最近更新" },
   categories: {
@@ -225,6 +243,9 @@ export const zhCN: SettingsPluginMarketText = {
     showInstalled: "展开",
     hideInstalled: "收起",
     allInstalled: "市场上的插件你都装了。有新插件上架时会出现在这里。",
+    moreInAll: (count) => `还有 ${count} 个处于观察期或当前系统不可用的插件`,
+    showAll: "查看全部",
+    emptyCuratedCategory: "这个分类里还没有精选插件。",
   },
   updateAll: {
     all: "全部更新",
@@ -260,9 +281,12 @@ export const zhCN: SettingsPluginMarketText = {
   },
   card: {
     officialTitle: "浮屿团队发布",
+    officialPublisher: "浮屿团队",
     isNew: "新",
     isNewTitle: "上架不到 14 天",
     fresh: "刚上架",
+    freshTag: "观察期",
+    noDescription: "暂无简介",
     revoked: "已撤销",
     network: "联网",
     noNetwork: "不联网",
@@ -295,6 +319,8 @@ export const zhCN: SettingsPluginMarketText = {
     info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议" },
     requiresFuyu: (range) => `浮屿 ${range}`,
     official: "浮屿团队",
+    community: "社区插件",
+    curated: "精选",
     likes: (count) => `👍 ${count}`,
     links: { repository: "源码仓库", homepage: "主页", bugs: "反馈问题", funding: "赞助" },
     commands: "命令与快捷键",
@@ -438,6 +464,12 @@ export const en: SettingsPluginMarketText = {
   clearSearch: "Clear search",
   categoriesLabel: "Categories",
   allCategories: "All",
+  scopeLabel: "Catalog scope",
+  scope: { curated: "Curated", all: "All" },
+  scopeHint: {
+    curated: "Shows official and vetted plugins that can run on this computer.",
+    all: "Shows every plugin in the catalog, including newly listed and incompatible ones.",
+  },
   sortLabel: "Sort",
   sort: { recommended: "Recommended", newest: "Newest", recent: "Recently updated" },
   categories: {
@@ -460,6 +492,9 @@ export const en: SettingsPluginMarketText = {
     showInstalled: "Show",
     hideInstalled: "Hide",
     allInstalled: "You have every plugin in the market. New ones will show up here.",
+    moreInAll: (count) => `${count} more newly listed or incompatible plugin${count === 1 ? "" : "s"}`,
+    showAll: "Show all",
+    emptyCuratedCategory: "No curated plugins in this category yet.",
   },
   updateAll: {
     all: "Update all",
@@ -495,9 +530,12 @@ export const en: SettingsPluginMarketText = {
   },
   card: {
     officialTitle: "Published by the Fuyu team",
+    officialPublisher: "Fuyu team",
     isNew: "New",
     isNewTitle: "Listed in the last 14 days",
     fresh: "Just listed",
+    freshTag: "New release",
+    noDescription: "No description yet",
     revoked: "Revoked",
     network: "Network",
     noNetwork: "Offline",
@@ -530,6 +568,8 @@ export const en: SettingsPluginMarketText = {
     info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License" },
     requiresFuyu: (range) => `Fuyu ${range}`,
     official: "Fuyu team",
+    community: "Community",
+    curated: "Curated",
     likes: (count) => `👍 ${count}`,
     links: { repository: "Source", homepage: "Homepage", bugs: "Report an issue", funding: "Sponsor" },
     commands: "Commands & shortcuts",
