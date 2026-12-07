@@ -219,13 +219,17 @@ pub(crate) fn plan_rollover(
     }
 
     let archived_todos = data.todos.clone();
-    let archived_daily_note = data.daily_note.clone();
-    let should_archive = is_date(&data.date) && (!data.todos.is_empty() || has_note_content(&data.daily_note, &req.note_template));
+    let archived_daily_note = calls::daily_note_index(&data.notes, &data.date)
+        .map(|index| data.notes[index].content.as_str())
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or(&data.daily_note)
+        .to_string();
+    let should_archive = is_date(&data.date) && (!data.todos.is_empty() || has_note_content(&archived_daily_note, &req.note_template));
     let (archived_date, merged_archives) = if should_archive {
         let entry = TodoArchive {
             date: data.date.clone(),
             todos: to_archive_snapshot_items(&data.todos, &data.date),
-            daily_note: data.daily_note.clone(),
+            daily_note: archived_daily_note.clone(),
             saved_at: Number::from(now_ms),
             saved_to_disk: false,
             file_path: None,

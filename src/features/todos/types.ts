@@ -83,6 +83,7 @@ export type TodoNote = {
   pinned?: boolean;
   createdAt: number;
   modifiedAt: number;
+  dailyDate?: string;
   updatedAt?: string;
   deviceId?: string;
 };

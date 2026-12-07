@@ -1907,3 +1907,165 @@ mod phase2_recurrence_tests {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+mod phase4_notes_tests {
+    use serde_json::json;
+    use std::fs;
+
+    use super::super::{
+        migration::FILE_NAME,
+        model::{validate, TodosFile, FILE_VERSION},
+        recurrence::RecurrenceConfig,
+        rollover::RolloverTodosRequest,
+        service::{apply_loaded, call_on_loaded, rollover_loaded, Loaded, OutsideChanges, TodosChange},
+        store::{load, save},
+    };
+    use super::temp_dir;
+
+    #[test]
+    fn note_set_and_apply_changes_keep_notes_and_daily_note_projection_atomically_in_sync() {
+        let dir = temp_dir("phase4-notes-projection");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-07",
+            "todos": [],
+            "scheduled": [],
+            "archives": [],
+            "dailyNote": "",
+            "activeTodoId": null,
+            "notes": [
+                { "id": "n-permanent", "content": "长期笔记", "pinned": true, "createdAt": 10, "modifiedAt": 10 }
+            ]
+        }))
+        .expect("file");
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+
+        let (_, saved) = call_on_loaded(
+            &mut loaded,
+            &dir,
+            "note.set",
+            &json!({ "note": "上午纪要" }),
+            &cfg,
+            1_765_100_000_000,
+            false,
+        )
+        .expect("note.set");
+        assert!(saved);
+        assert_eq!(loaded.file.data.daily_note, "上午纪要");
+        assert_eq!(loaded.file.data.notes.len(), 2);
+        assert_eq!(loaded.file.data.notes[0].id, "daily-2026-12-07");
+        assert_eq!(loaded.file.data.notes[0].daily_date.as_deref(), Some("2026-12-07"));
+        assert_eq!(loaded.file.data.notes[0].content, "上午纪要");
+
+        call_on_loaded(
+            &mut loaded,
+            &dir,
+            "note.set",
+            &json!({ "append": "![截图](</kept/daily.png>)" }),
+            &cfg,
+            1_765_100_001_000,
+            false,
+        )
+        .expect("note.set append");
+        assert_eq!(loaded.file.data.notes.len(), 2);
+        assert_eq!(loaded.file.data.daily_note, "上午纪要\n![截图](</kept/daily.png>)");
+        assert_eq!(loaded.file.data.notes[0].content, "上午纪要\n![截图](</kept/daily.png>)");
+
+        let edit_notes: TodosChange = serde_json::from_value(json!({
+            "baseRevision": loaded.file.revision,
+            "notes": [
+                {
+                    "id": "daily-2026-12-07",
+                    "content": "UI 编辑后的今日笔记",
+                    "createdAt": 1765100000000u64,
+                    "modifiedAt": 1765100002000u64,
+                    "dailyDate": "2026-12-07"
+                },
+                {
+                    "id": "n-permanent",
+                    "content": "长期笔记",
+                    "pinned": true,
+                    "createdAt": 10,
+                    "modifiedAt": 10
+                }
+            ]
+        }))
+        .expect("edit notes");
+        let (applied, _) = apply_loaded(&mut loaded, &dir, &edit_notes, &cfg, 1_765_100_002_000).expect("apply notes");
+        assert!(applied.updated_fields.contains(&"dailyNote"));
+        assert_eq!(applied.data.expect("data").daily_note, "UI 编辑后的今日笔记");
+
+        let delete_daily_note: TodosChange = serde_json::from_value(json!({
+            "baseRevision": loaded.file.revision,
+            "notes": [
+                {
+                    "id": "n-permanent",
+                    "content": "长期笔记",
+                    "pinned": true,
+                    "createdAt": 10,
+                    "modifiedAt": 10
+                }
+            ]
+        }))
+        .expect("delete daily");
+        let (deleted_applied, _) = apply_loaded(&mut loaded, &dir, &delete_daily_note, &cfg, 1_765_100_003_000).expect("apply delete");
+        assert!(deleted_applied.updated_fields.contains(&"dailyNote"));
+        assert_eq!(deleted_applied.data.expect("data").daily_note, "");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rollover_freezes_daily_bound_note_into_archive_and_keeps_permanent_note_while_validating_daily_date() {
+        let dir = temp_dir("phase4-rollover-notes");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 3,
+            "date": "2026-12-07",
+            "todos": [],
+            "scheduled": [],
+            "archives": [],
+            "dailyNote": "",
+            "activeTodoId": null,
+            "notes": [
+                {
+                    "id": "daily-2026-12-07",
+                    "content": "复盘总结\n![截图](</kept/review.png>)",
+                    "createdAt": 100,
+                    "modifiedAt": 200,
+                    "dailyDate": "2026-12-07"
+                }
+            ]
+        }))
+        .expect("file");
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+
+        let req = RolloverTodosRequest {
+            expected_date: "2026-12-07".into(),
+            target_date: "2026-12-08".into(),
+            carry_over_incomplete: true,
+            note_template: "## 新一天".into(),
+            archive_retention_days: 0,
+            holiday_aware: None,
+            left_behind_scheduled: Vec::new(),
+        };
+        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_152_000_000, false).expect("rollover");
+        assert!(res.rolled_over);
+        assert_eq!(res.archived_date.as_deref(), Some("2026-12-07"));
+        assert_eq!(res.data.archives.len(), 1);
+        assert_eq!(res.data.archives[0].daily_note, "复盘总结\n![截图](</kept/review.png>)");
+        assert_eq!(res.data.notes.len(), 1);
+        assert_eq!(res.data.notes[0].daily_date.as_deref(), Some("2026-12-07"));
+        assert_eq!(res.data.daily_note, "## 新一天");
+
+        let mut invalid = load(&dir.join(FILE_NAME)).expect("load").expect("present").data;
+        invalid.notes[0].daily_date = Some("2026-02-30".into());
+        assert!(validate(&invalid).is_err());
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}

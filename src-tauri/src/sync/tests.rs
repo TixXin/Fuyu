@@ -404,4 +404,41 @@ mod scheme_a_sync_tests {
         assert_eq!(legacy_sched[0].extra.get("seriesId"), Some(&json!("rec-1")));
         assert_eq!(legacy_sched[0].extra.get("timeOfDay"), Some(&json!("09:00")));
     }
+
+    #[test]
+    fn old_sync_peer_reads_daily_date_notes_and_daily_note_projection_without_loss() {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct LegacyNote {
+            id: String,
+            content: String,
+            #[serde(flatten)]
+            extra: Map<String, Value>,
+        }
+
+        let (folder, mut newer, mut older) = pair("phase4-daily-date-note-old-peer");
+        let s1 = newer.stamp();
+        let s2 = newer.stamp();
+        newer.todos.data["date"] = json!("2026-12-07");
+        older.todos.data["date"] = json!("2026-12-07");
+        newer.todos.data["dailyNote"] = json!("今日总结");
+        newer.todos.data["dailyNoteUpdatedAt"] = json!(s1.to_string());
+        newer.todos.data["notes"] = json!([{
+            "id": "daily-2026-12-07",
+            "content": "今日总结",
+            "dailyDate": "2026-12-07",
+            "createdAt": 100,
+            "modifiedAt": 200,
+            "updatedAt": s2.to_string(),
+            "deviceId": "deva"
+        }]);
+
+        settle(&folder, &mut newer, &mut older);
+        assert_eq!(older.todos.data["dailyNote"], json!("今日总结"));
+        let notes: Vec<LegacyNote> = serde_json::from_value(older.todos.data["notes"].clone()).expect("legacy notes");
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].id, "daily-2026-12-07");
+        assert_eq!(notes[0].content, "今日总结");
+        assert_eq!(notes[0].extra.get("dailyDate"), Some(&json!("2026-12-07")));
+    }
 }

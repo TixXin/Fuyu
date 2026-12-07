@@ -75,12 +75,13 @@ export function useTodos({
   const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo, notifyDueTodos } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
-  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
+  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage, syncDailyNote } = useTodoNotes({
     dailyNote,
     currentDate: currentTodoDate,
     archives,
     noteTemplate: prefs.noteTemplate,
     latestSourcesRef,
+    onDailyNoteProjected: setDailyNote,
   });
   latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, notes, archives };
   useTodoImageCleanup(latestSourcesRef.current);
@@ -195,14 +196,16 @@ export function useTodos({
   const updateDailyNote = useCallback((nextDailyNote: string) => {
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
-  }, []);
+    syncDailyNote(nextDailyNote);
+  }, [syncDailyNote]);
 
   const removeDailyNoteImage = useCallback((targetPath: string) => {
     const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
     latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
     setDailyNote(nextDailyNote);
+    syncDailyNote(nextDailyNote);
     discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
-  }, []);
+  }, [syncDailyNote]);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
   const [selectedArchiveDate, setSelectedArchiveDate] = useState<string | null>(null);
