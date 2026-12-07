@@ -32,6 +32,7 @@ jobs:
       frontend: ${{ steps.scope.outputs.frontend }}
       regression: ${{ steps.scope.outputs.regression }}
       rust: ${{ steps.scope.outputs.rust }}
+      rust_macos: ${{ steps.scope.outputs.rust_macos }}
     steps:
       - uses: actions/checkout@v4
 
@@ -176,7 +177,7 @@ jobs:
   # pnpm verify (with the Rust tests) passed on that Mac, so this job would repeat it and wait for a scarce macOS runner.
   rust-macos:
     needs: scope
-    if: needs.scope.outputs.rust == 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')
+    if: needs.scope.outputs.rust_macos == 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -212,6 +213,7 @@ jobs:
           RUN_FRONTEND: ${{ needs.scope.outputs.frontend }}
           RUN_REGRESSION: ${{ needs.scope.outputs.regression }}
           RUN_RUST: ${{ needs.scope.outputs.rust }}
+          RUN_RUST_MACOS: ${{ needs.scope.outputs.rust_macos }}
           DOCS: ${{ needs.docs.result }}
           FRONTEND: ${{ needs.frontend.result }}
           REGRESSION: ${{ needs.regression.result }}
@@ -219,7 +221,7 @@ jobs:
           RUST_MACOS: ${{ needs.rust-macos.result }}
           MAC_VERIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'mac-verified') }}
         run: |
-          echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS"
+          echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST run-rust-macos=$RUN_RUST_MACOS mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS"
           [ "$SCOPE" = success ] || exit 1
           need_ok() {
             local want="$1" actual="$2"
@@ -233,7 +235,7 @@ jobs:
           need_ok "$RUN_FRONTEND" "$FRONTEND" || exit 1
           need_ok "$RUN_REGRESSION" "$REGRESSION" || exit 1
           need_ok "$RUN_RUST" "$RUST" || exit 1
-          if [ "$RUN_RUST" = true ] && [ "$MAC_VERIFIED" != true ]; then
+          if [ "$RUN_RUST_MACOS" = true ] && [ "$MAC_VERIFIED" != true ]; then
             [ "$RUST_MACOS" = success ] || exit 1
           else
             [ "$RUST_MACOS" = skipped ] || [ "$RUST_MACOS" = success ] || exit 1

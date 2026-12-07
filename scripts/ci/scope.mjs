@@ -25,6 +25,21 @@ const RUST_PREFIXES = [
   "packages/vscode-extension/",
 ];
 
+const MACOS_RUST_EXACT_FILES = new Set([
+  "rust-toolchain.toml",
+]);
+
+const MACOS_RUST_PREFIXES = [
+  "src-tauri/src/macos/",
+  "src-tauri/crates/",
+  "src-tauri/capabilities/",
+  ".cargo/",
+];
+
+const MACOS_RUST_FILE_RE = /(?:^|\/)(?:Cargo\.(?:toml|lock)|build\.rs|tauri(?:\.[^/]+)?\.conf\.json)$|(?:_macos|_unsupported|\/unsupported)\.rs$/;
+
+const MACOS_CFG_RE = /target_os\s*=\s*"macos"|not\s*\(\s*windows\s*\)|target_family\s*=\s*"unix"|cfg(?:_attr)?\s*\([^)]*\bunix\b/;
+
 const FRONTEND_CHECKED_DOCS = new Set([
   "docs/plugins/services-and-slots.md",
   "docs/plugins/errors.md",
@@ -85,6 +100,35 @@ export function isRustInput(file) {
   return RUST_PREFIXES.some((prefix) => file.startsWith(prefix));
 }
 
+export function hasMacosCfg(source) {
+  return typeof source === "string" && MACOS_CFG_RE.test(source);
+}
+
+function defaultReadFile(root) {
+  return (file) => {
+    try {
+      return readFileSync(path.join(root, file), "utf8");
+    } catch {
+      return null;
+    }
+  };
+}
+
+export function isMacosRustInput(file, readFile = defaultReadFile(process.cwd())) {
+  if (isFullCiTrigger(file)) return true;
+  if (DOC_ONLY_EXCEPTIONS_IN_RUST.has(file)) return false;
+  if (MACOS_RUST_EXACT_FILES.has(file)) return true;
+  if (MACOS_RUST_PREFIXES.some((prefix) => file.startsWith(prefix))) return true;
+  if (MACOS_RUST_FILE_RE.test(file)) return true;
+  if (file.startsWith("src-tauri/src/win32/")) return false;
+  if (file.endsWith(".rs")) {
+    const content = readFile(file);
+    if (content === null) return true;
+    return hasMacosCfg(content);
+  }
+  return false;
+}
+
 export function isFrontendCheckedDoc(file) {
   if (FRONTEND_CHECKED_DOCS.has(file)) return true;
   return FRONTEND_CHECKED_DOC_PREFIXES.some((prefix) => file.startsWith(prefix));
@@ -106,7 +150,7 @@ export function isRegressionInput(file) {
 }
 
 export function fullCiScope() {
-  return { docs: false, frontend: true, regression: true, rust: true };
+  return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true };
 }
 
 export function classifyCiScope(files, options = {}) {
@@ -118,13 +162,16 @@ export function classifyCiScope(files, options = {}) {
   if (event === "merge_group" && normalized.length >= MAX_MERGE_GROUP_FILES) return fullCiScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
   if (normalized.every(isDocsOnlyFile)) {
-    return { docs: true, frontend: false, regression: false, rust: false };
+    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false };
   }
+  const readFile = options.readFile ?? defaultReadFile(options.root ?? process.cwd());
+  const rust = normalized.some(isRustInput);
   return {
     docs: false,
     frontend: true,
     regression: normalized.some(isRegressionInput),
-    rust: normalized.some(isRustInput),
+    rust,
+    rustMacos: rust && normalized.some((file) => isMacosRustInput(file, readFile)),
   };
 }
 
@@ -137,7 +184,7 @@ export function evaluateCheckGate(scope, results, options = {}) {
     ok(scope.frontend, results.frontend) &&
     ok(scope.regression, results.regression) &&
     ok(scope.rust, results.rust) &&
-    ok(scope.rust && !macVerified, results.rustMacos)
+    ok(scope.rustMacos && !macVerified, results.rustMacos)
   );
 }
 
@@ -147,12 +194,14 @@ export function formatGithubOutputs(scope) {
     `frontend=${scope.frontend}`,
     `regression=${scope.regression}`,
     `rust=${scope.rust}`,
+    `rust_macos=${scope.rustMacos}`,
   ].join("\n");
 }
 
 function parseArgs(argv) {
   let event = "pull_request";
   let filesPath = "";
+  let root = process.cwd();
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--event" && argv[i + 1]) {
       event = argv[i + 1];
@@ -160,13 +209,16 @@ function parseArgs(argv) {
     } else if (argv[i] === "--files" && argv[i + 1]) {
       filesPath = argv[i + 1];
       i += 1;
+    } else if (argv[i] === "--root" && argv[i + 1]) {
+      root = argv[i + 1];
+      i += 1;
     }
   }
-  return { event, filesPath };
+  return { event, filesPath, root };
 }
 
 function main(argv) {
-  const { event, filesPath } = parseArgs(argv);
+  const { event, filesPath, root } = parseArgs(argv);
   let lines = [];
   if (filesPath) {
     try {
@@ -175,7 +227,7 @@ function main(argv) {
       lines = [];
     }
   }
-  const scope = classifyCiScope(lines, { event });
+  const scope = classifyCiScope(lines, { event, root });
   process.stdout.write(`${formatGithubOutputs(scope)}\n`);
   return 0;
 }

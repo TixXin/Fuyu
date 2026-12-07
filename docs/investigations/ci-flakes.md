@@ -110,5 +110,5 @@
 ### 复盘结论与后续建议
 
 1. 本次清理后，最近 3 天 CI 中除 `win-agy-4` 负责的 `fuyu-dsh-plugin` `ENOTEMPTY` 外，所有可归因于测试或运行器竞态的抖动（12 次未修 + 6 次近期主干已修）均已完成根因修复。
-2. 机器不足的 14 次失败 100% 集中在 `macos-latest`，与 `F78`（按改动路径跳过非 Rust PR 的 `rust-macos`）形成直接互补，合入后预计可大幅削减 macOS runner 排队与超时。
+2. 机器不足的 14 次失败 100% 集中在 `macos-latest`。据此在 `F78`（按改动路径分流）与 `F82`（PR 上按需运行 `rust-macos`）中确立以下策略：**Mac runner 排队是当前合入的最大瓶颈，PR 阶段仅在改动可能影响 macOS 编译时（`src-tauri/src/macos/**`、含 `cfg(target_os = "macos")` / `not(windows)` / `unix` 的 `.rs`、`*_macos.rs`/`*_unsupported.rs`、`Cargo.toml`/`Cargo.lock`/`rust-toolchain.toml`/`build.rs`/`tauri.conf.json`/`capabilities/**`、`src-tauri/crates/**`）才触发 `rust-macos`，纯 Windows 与其余跨平台 Rust PR 跳过 `rust-macos`；`main` 分支 `push` 始终全量运行 `rust-macos` 兜底。**
 
