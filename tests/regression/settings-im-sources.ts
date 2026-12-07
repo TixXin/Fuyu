@@ -51,8 +51,9 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   await act(async () => { toggleOf(sourceRow("Telegram")).click(); });
   await pause(40);
   check(messagesConfig().telegram === true && toggleOf(sourceRow("Telegram")).checked && summary() === "已开 4 个来源"
-    && !sourceRow("Telegram").querySelector(".messages-settings__installed"),
-    "Turning Telegram on saves messages.config.telegram and counts it");
+    && !sourceRow("Telegram").querySelector(".messages-settings__installed")
+    && sourceRow("Telegram").querySelector(".integration-health-badge")?.getAttribute("data-status") === "ok",
+    "Turning Telegram on saves messages.config.telegram, counts it and shows its health badge");
   check(!document.querySelector(".editor-panel")!.textContent!.includes("看过后从岛上去掉"), "A source no longer has its own remove-once-seen switch");
   await act(async () => { sourceRow("Telegram").querySelector<HTMLButtonElement>(".source-row__more")!.click(); });
   check(sourceRow("Telegram").nextElementSibling?.classList.contains("settings-row--indent") && sourceRow("Telegram").nextElementSibling?.textContent?.includes("Use Windows notifications"),

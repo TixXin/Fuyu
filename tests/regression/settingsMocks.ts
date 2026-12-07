@@ -194,6 +194,11 @@ mockIPC((command, payload) => {
       return { settings: { enabled: true, captureImages: true, maxItems: 100, shortcut: "Ctrl+Shift+V", shortcutEnabled: true, openIn: "window", popupPosition: "cursor", autoPaste: true, terminalImagePath: true, retentionDays: 0, skipSensitive: true, winV: false, secrets: "mask", excludedApps: [], captureFiles: true, captureHtml: true, ocr: true, ...(args.settings as object | undefined) }, items: [] };
     case "get_agent_status": return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase: "idle", updatedAt: 0 }, updatedAt: 0, statusPath: "C:\\Users\\demo\\AppData\\Roaming\\com.tixxin.fuyu\\agent-status.json" };
     case "get_qq_mail_state": return mailboxes;
+    case "refresh_qq_mail": {
+      mailCalls.push({ command, args });
+      const email = String(args.email).trim().toLowerCase();
+      return mailboxes.find((box) => box.email === email) ?? mailbox(email);
+    }
     case "connect_qq_mail":
     case "disconnect_qq_mail":
     case "set_qq_mail_enabled": {
@@ -224,6 +229,20 @@ mockIPC((command, payload) => {
       });
     }
     case "set_im_source_auto_clear": {
+      const source = String(args.source) as ImSourceId;
+      const msgConfig = mockBuiltinPlugins().find((plugin) => plugin.id === "messages")?.config ?? {};
+      const enabled = msgConfig[source] === true;
+      return {
+        source,
+        revision: ++revision,
+        enabled,
+        installed: INSTALLED_MOCK_IM_SOURCES.has(source),
+        status: enabled ? "listening" : "disabled",
+        items: [],
+        error: null,
+      };
+    }
+    case "retry_im_source": {
       const source = String(args.source) as ImSourceId;
       const msgConfig = mockBuiltinPlugins().find((plugin) => plugin.id === "messages")?.config ?? {};
       const enabled = msgConfig[source] === true;

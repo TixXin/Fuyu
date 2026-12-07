@@ -5,6 +5,7 @@ import {
   firstPendingImSource,
   IM_SOURCE_IDS,
   imSourceBadge,
+  imSourceHealth,
   imUnreadTotal,
   nextImPreviewState,
   sortImSourcesForSettings,
@@ -119,4 +120,22 @@ test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages c
   );
   assert.equal(IM_SOURCE_IDS.length, 8);
   assert.equal(IM_SOURCE_IDS.includes("line"), true);
+});
+
+test("imSourceHealth prefers backend health and maps disabled, permission and error fallbacks", () => {
+  const reported = { status: "networkFailed", lastSuccessAt: 100, firstFailureAt: 200, consecutiveFailures: 3, errorCode: "im.pollFailed" };
+  assert.deepEqual(
+    imSourceHealth({ enabled: true, status: "error", error: "err", health: reported }),
+    reported,
+  );
+  assert.equal(imSourceHealth({ enabled: false, status: "disabled", error: null }), null);
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "listening", error: null }), {
+    status: "ok", consecutiveFailures: 0,
+  });
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "permissionDenied", error: null }), {
+    status: "authFailed", consecutiveFailures: 1, errorCode: "im.permissionDenied",
+  });
+  assert.deepEqual(imSourceHealth({ enabled: true, status: "error", error: "boom" }), {
+    status: "networkFailed", consecutiveFailures: 1, errorCode: "im.pollFailed",
+  });
 });
