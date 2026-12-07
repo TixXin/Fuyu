@@ -11,6 +11,7 @@ pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
 mod methods;
+pub(crate) mod node_import;
 mod node_status;
 pub(crate) mod package_open;
 pub(crate) mod plugin_windows;
@@ -687,6 +688,8 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::open_plugins_folder,
             crate::plugin_kernel::exit_plugin_safe_mode,
             crate::plugin_kernel::retry_plugin_host_node,
+            crate::plugin_kernel::node_import::get_plugin_host_node_archive,
+            crate::plugin_kernel::node_import::import_plugin_host_node,
             crate::plugin_kernel::builtins::get_builtin_plugins,
             crate::plugin_kernel::builtins::set_builtin_plugin_enabled,
             crate::plugin_kernel::restricted::set_plugin_trusted,

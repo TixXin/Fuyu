@@ -109,6 +109,31 @@ impl DownloadError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportError {
+    WrongVersion { expected: String, found: String },
+    WrongPlatform { expected: String, found: String },
+    HashMismatch { expected: String, actual: String },
+    Broken(String),
+    Disk { action: &'static str, path: PathBuf, error: String },
+    Unsupported { os: String, arch: String },
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WrongVersion { expected, found } => write!(formatter, "Node version {found} does not match expected {expected}"),
+            Self::WrongPlatform { expected, found } => write!(formatter, "Node build {found} does not match expected {expected}"),
+            Self::HashMismatch { expected, actual } => write!(formatter, "SHA-256 is {actual}, expected {expected}"),
+            Self::Broken(reason) => write!(formatter, "could not read Node archive: {reason}"),
+            Self::Disk { action, path, error } => write!(formatter, "could not {action} {}: {error}", path.display()),
+            Self::Unsupported { os, arch } => write!(formatter, "Node has no build for {os} on {arch}"),
+        }
+    }
+}
+
+impl std::error::Error for ImportError {}
+
 const MARKER: &str = ".fuyu-sha256";
 const STAGING: &str = ".download-";
 
@@ -154,10 +179,14 @@ pub fn prepare_node(data_dir: &Path, download: &NodeDownload, progress: &mut dyn
     if !fetched {
         return Err(DownloadError::Sources(attempts));
     }
+    install_verified_archive(data_dir, &runtime, staging, &archive, download)
+}
+
+fn install_verified_archive(data_dir: &Path, runtime: &Path, staging: Staging, archive: &Path, download: &NodeDownload) -> Result<PathBuf, DownloadError> {
     let unpacked = staging.path.join("unpacked");
     fs::create_dir_all(&unpacked).map_err(|error| disk("create", &unpacked, error))?;
     let entry = format!("{}/{}", download.archive.folder(), download.archive.exe);
-    let extracted = extract_one(&archive, download.archive.kind, &entry, &unpacked).map_err(|failure| match failure {
+    let extracted = extract_one(archive, download.archive.kind, &entry, &unpacked).map_err(|failure| match failure {
         UnpackFailure::Missing => DownloadError::Unpack(format!("{} has no {entry}", download.archive.file)),
         UnpackFailure::Disk(error) => disk("unpack into", &unpacked, error),
         UnpackFailure::Broken(reason) => DownloadError::Unpack(reason),
@@ -171,8 +200,115 @@ pub fn prepare_node(data_dir: &Path, download: &NodeDownload, progress: &mut dyn
     patiently(|| fs::rename(&extracted, &exe)).map_err(|error| disk("move into place", &exe, error))?;
     patiently(|| fs::write(&marker, &download.archive.sha256)).map_err(|error| disk("write", &marker, error))?;
     drop(staging);
-    remove_other_versions(&runtime, &target);
+    remove_other_versions(runtime, &target);
     installed_node(data_dir, download).ok_or_else(|| DownloadError::Unpack(format!("{} is missing after unpacking", exe.display())))
+}
+
+pub fn parse_archive_identity(file_name: &str) -> Option<(String, String)> {
+    let lower = file_name.trim().to_ascii_lowercase();
+    let stem = [".tar.xz", ".tar.gz", ".zip", ".7z", ".msi", ".pkg"]
+        .iter()
+        .find_map(|suffix| lower.strip_suffix(suffix))
+        .unwrap_or(&lower);
+    let rest = stem.strip_prefix("node-v")?;
+    let (version, platform) = rest.split_once('-')?;
+    if version.is_empty() || platform.is_empty() || !version.contains('.') || !version.bytes().all(|byte| byte.is_ascii_digit() || byte == b'.') {
+        return None;
+    }
+    Some((version.to_owned(), platform.to_owned()))
+}
+
+fn archive_magic_ok(header: &[u8], kind: ArchiveKind) -> bool {
+    match kind {
+        ArchiveKind::Zip => header.len() >= 4 && &header[..4] == b"PK\x03\x04",
+        ArchiveKind::TarXz => header.len() >= 6 && header[..6] == [0xFD, b'7', b'z', b'X', b'Z', 0x00],
+    }
+}
+
+fn hash_and_header(source: &Path, max_bytes: u64) -> Result<(String, [u8; 6], usize), ImportError> {
+    let metadata = fs::metadata(source).map_err(|error| ImportError::Broken(format!("could not read {}: {error}", source.display())))?;
+    if !metadata.is_file() {
+        return Err(ImportError::Broken(format!("{} is not a file", source.display())));
+    }
+    if metadata.len() == 0 {
+        return Err(ImportError::Broken("archive file is empty".into()));
+    }
+    if metadata.len() > max_bytes {
+        return Err(ImportError::Broken(format!("archive is larger than {max_bytes} bytes")));
+    }
+    let mut file = fs::File::open(source).map_err(|error| ImportError::Broken(format!("could not open {}: {error}", source.display())))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut header = [0u8; 6];
+    let mut header_len = 0usize;
+    let mut total = 0u64;
+    loop {
+        let read = file.read(&mut buffer).map_err(|error| ImportError::Broken(format!("could not read {}: {error}", source.display())))?;
+        if read == 0 {
+            break;
+        }
+        total += read as u64;
+        if total > max_bytes {
+            return Err(ImportError::Broken(format!("archive is larger than {max_bytes} bytes")));
+        }
+        let chunk = &buffer[..read];
+        if header_len < header.len() {
+            let take = (header.len() - header_len).min(chunk.len());
+            header[header_len..header_len + take].copy_from_slice(&chunk[..take]);
+            header_len += take;
+        }
+        hasher.update(chunk);
+    }
+    let digest: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok((digest, header, header_len))
+}
+
+fn zip_structure_ok(source: &Path) -> bool {
+    let Ok(file) = fs::File::open(source) else {
+        return false;
+    };
+    zip::ZipArchive::new(file).is_ok()
+}
+
+fn map_download_error(error: DownloadError) -> ImportError {
+    match error {
+        DownloadError::Disk { action, path, error } => ImportError::Disk { action, path, error },
+        DownloadError::Unpack(reason) => ImportError::Broken(reason),
+        DownloadError::Unsupported { os, arch } => ImportError::Unsupported { os, arch },
+        DownloadError::Sources(attempts) => ImportError::Broken(format!("unexpected download error ({} attempts)", attempts.len())),
+    }
+}
+
+pub fn import_node_archive(data_dir: &Path, source: &Path, download: &NodeDownload) -> Result<PathBuf, ImportError> {
+    if let Some(name) = source.file_name().and_then(|value| value.to_str()) {
+        if let Some((found_version, found_platform)) = parse_archive_identity(name) {
+            let expected_version = download.version.to_string();
+            if found_version != expected_version {
+                return Err(ImportError::WrongVersion { expected: expected_version, found: found_version });
+            }
+            if let Some((_, expected_platform)) = parse_archive_identity(&download.archive.file) {
+                if found_platform != expected_platform {
+                    return Err(ImportError::WrongPlatform { expected: expected_platform, found: found_platform });
+                }
+            }
+        }
+    }
+    let (actual, header, header_len) = hash_and_header(source, download.max_bytes)?;
+    let expected = download.archive.sha256.to_ascii_lowercase();
+    if !actual.eq_ignore_ascii_case(&expected) {
+        if !archive_magic_ok(&header[..header_len], download.archive.kind) {
+            return Err(ImportError::Broken(format!("{} is not a valid {} archive", source.display(), download.archive.file)));
+        }
+        if download.archive.kind == ArchiveKind::Zip && !zip_structure_ok(source) {
+            return Err(ImportError::Broken(format!("{} is not a readable zip archive", source.display())));
+        }
+        return Err(ImportError::HashMismatch { expected, actual });
+    }
+    let runtime = runtime_dir(data_dir);
+    fs::create_dir_all(&runtime).map_err(|error| map_download_error(disk("create", &runtime, error)))?;
+    remove_stale_staging(&runtime);
+    let staging = Staging::new(&runtime).map_err(map_download_error)?;
+    install_verified_archive(data_dir, &runtime, staging, source, download).map_err(map_download_error)
 }
 
 fn remove_if_present(path: &Path) -> std::io::Result<()> {
@@ -354,3 +490,7 @@ mod tests {
         assert_eq!(scrub("http://127.0.0.1:7890 refused", Some("http://127.0.0.1:7890")), "http://127.0.0.1:7890 refused");
     }
 }
+
+#[cfg(test)]
+#[path = "download_tests.rs"]
+mod download_tests;

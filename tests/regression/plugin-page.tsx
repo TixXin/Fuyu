@@ -15,6 +15,7 @@ import { checkRoster } from "./pluginPageRoster";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
+import { checkNodeImport } from "./pluginPageNodeImport";
 import type { PluginDetailRequest } from "../../src/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../src/windows/settings/PluginsSettingsPage");
@@ -67,6 +68,7 @@ const STAGES: Stage[] = [
   { key: "bar", title: "收起条占用 / Bar usage", view: open(ON_BAR), bar: BAR },
   { key: "bar-open", title: "岛展开着 / Island open", view: open(ON_BAR), bar: BAR_OPEN },
   { key: "narrow-bar", title: "窄窗口 / Narrow", view: open(ON_BAR), bar: BAR, narrow: true },
+  { key: "narrow-nodeFail", title: "窄窗口 / Narrow runtime failed", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "network", error: "Node 22.15 or newer was not found; all 3 download sources failed" }, narrow: true },
   ...devStages(open),
 ];
 
@@ -328,12 +330,7 @@ try {
 
   await checkMigration({ check, click, within, opened, takeMarketViewRequest, text: t.migration });
 
-  check(within("nodeDl", "[data-banner='runtime-downloading'] [role='progressbar']")?.getAttribute("aria-valuenow") === "40" && within("nodeDl", ".plugin-row--skeleton"), "Runtime downloading: a banner shows the progress above the loading list");
-  check(within("nodeFail", "[data-banner='runtime-failed']")?.textContent!.includes("all 3 download sources failed") && !within("nodeFail", ".plugin-row--skeleton"), "Runtime failed: the banner says why and the loading list is gone");
-  check(within("nodeDisk", "[data-banner='runtime-failed']")?.textContent!.includes("os error 5") && within("nodeDisk", "[data-banner='runtime-failed'] .plugin-banner__title")?.textContent !== within("nodeFail", "[data-banner='runtime-failed'] .plugin-banner__title")?.textContent, "Runtime blocked on disk: its own title, not the network one, and the system's words stay visible");
-  await click(within("nodeFail", "[data-action='runtime-retry']"));
-  await settle();
-  check(ipc.calls.includes("retry-node"), "Retry asks Fuyu to look for the runtime again");
+  await checkNodeImport({ check, click, settle, within });
 
   check(within("safe", "[data-banner='safe-mode']")?.textContent!.includes(t.banners.safeFailures(2)) && row("safe", "@fuyu/weather")?.dataset.dot !== "ok", "Safe mode: the banner says why and held plugins are not shown as running");
   await click(within("safe", "[data-action='leave-safe-mode']"));

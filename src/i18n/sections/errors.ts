@@ -169,6 +169,12 @@ export type ErrorCode =
   | "pluginsV3.builtinConfigSave"
   | "pluginsV3.invalidDismissTarget"
   | "pluginsV3.migrationSave"
+  | "pluginsV3.nodeImportBroken"
+  | "pluginsV3.nodeImportDisk"
+  | "pluginsV3.nodeImportHashMismatch"
+  | "pluginsV3.nodeImportUnsupported"
+  | "pluginsV3.nodeImportWrongPlatform"
+  | "pluginsV3.nodeImportWrongVersion"
   | "pluginsV3.openFolder"
   | "translation.urlQuery"
   | "translation.modelLong"
@@ -621,6 +627,12 @@ export const zhCN: ErrorsText = {
     "pluginsV3.builtinConfigSave": ({ id }) => `没能保存 ${id} 的设置。`,
     "pluginsV3.invalidDismissTarget": "未知的插件迁移提示目标。",
     "pluginsV3.migrationSave": "没能保存旧版插件迁移状态。",
+    "pluginsV3.nodeImportWrongVersion": ({ expected, found }) => `这个安装包的版本不对：选的是 Node v${found}，浮屿需要 v${expected}。`,
+    "pluginsV3.nodeImportWrongPlatform": ({ expected, found }) => `这个安装包不适合当前电脑：选的是 ${found}，这台电脑需要 ${expected}。`,
+    "pluginsV3.nodeImportHashMismatch": ({ expected }) => `文件内容和官方安装包对不上（SHA-256 校验未通过，期望 ${expected}），已拒绝导入。请重新下载官方压缩包。`,
+    "pluginsV3.nodeImportBroken": "这个文件已损坏，或不是完整的官方 Node.js 压缩包，请重新下载后再导入。",
+    "pluginsV3.nodeImportDisk": ({ path }) => `没能把插件运行环境写进 ${path}，可能是磁盘空间不足或被安全软件拦截。请稍后重试，或把浮屿的数据文件夹加入安全软件信任列表。`,
+    "pluginsV3.nodeImportUnsupported": ({ os, arch }) => `当前系统（${os}/${arch}）没有可用的官方 Node.js 离线安装包。`,
     "pluginsV3.openFolder": "无法打开插件文件夹。",
     "translation.urlQuery": "接口地址不能带查询参数。",
     "translation.modelLong": "模型名称过长。",
@@ -1070,6 +1082,12 @@ export const en: ErrorsText = {
     "pluginsV3.builtinConfigSave": ({ id }) => `Could not save the settings of ${id}.`,
     "pluginsV3.invalidDismissTarget": "Unknown plugin migration notice target.",
     "pluginsV3.migrationSave": "Could not save the legacy plugin migration state.",
+    "pluginsV3.nodeImportWrongVersion": ({ expected, found }) => `Wrong Node.js version: you picked v${found}, while Fuyu needs v${expected}.`,
+    "pluginsV3.nodeImportWrongPlatform": ({ expected, found }) => `This archive is for a different system (${found}); this computer needs ${expected}.`,
+    "pluginsV3.nodeImportHashMismatch": ({ expected }) => `This file does not match the official archive (SHA-256 mismatch; expected ${expected}) and was rejected. Download the official archive again.`,
+    "pluginsV3.nodeImportBroken": "This file is damaged or is not a complete official Node.js archive. Download it again and try importing.",
+    "pluginsV3.nodeImportDisk": ({ path }) => `Could not write the plugin runtime to ${path}. Check free disk space or add Fuyu's data folder to your security software's trusted list, then try again.`,
+    "pluginsV3.nodeImportUnsupported": ({ os, arch }) => `No official offline Node.js archive is available for ${os}/${arch}.`,
     "pluginsV3.openFolder": "Could not open the plugins folder.",
     "translation.urlQuery": "The service address cannot have query parameters.",
     "translation.modelLong": "The model name is too long.",
