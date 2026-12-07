@@ -21,6 +21,7 @@ import { checkCollapsedLanes } from "./settings-collapsed-lanes";
 import { checkClipboardStorage } from "./settings-clipboard-storage";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
+import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
 import { checkCostBreakdown } from "./settings-cost-breakdown";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
@@ -307,6 +308,7 @@ if (!automated) {
     await act(async () => { markerSwitch!.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     check(replyMarkerCalls.join() === "true" && markerSwitch!.checked, "Switching the reply status marker on writes it");
+    await checkAgentConfigDirs(check);
 
     await openPage("agentRemote"); await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
     check(/devbox.*nas/s.test(element(".editor-panel").textContent ?? "") && texts(".settings-group__title").includes("SSH 代理隧道"), "The SSH remote page lists both the remote hosts and the SSH proxy tunnel section");

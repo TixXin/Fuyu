@@ -10,6 +10,7 @@ mod context_window;
 mod codex;
 mod codex_hooks;
 mod codex_threads;
+pub(crate) mod config_dirs;
 mod editor_extension;
 mod editor_terminal;
 mod external;
@@ -786,6 +787,9 @@ macro_rules! tauri_commands {
             crate::agent_status::mcp_config::get_mcp_setup,
             crate::agent_status::mcp_config::install_mcp_client,
             crate::agent_status::mcp_config::uninstall_mcp_client,
+            crate::agent_status::config_dirs::get_agent_config_dirs,
+            crate::agent_status::config_dirs::set_agent_config_dir,
+            crate::agent_status::config_dirs::reset_agent_config_dirs,
         ] $($rest)*)
     };
 }

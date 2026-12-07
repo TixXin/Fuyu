@@ -35,19 +35,27 @@ pub(super) const HARNESS: Harness = Harness {
     remote: None,
 };
 
+fn home(home_dir: &Path) -> PathBuf {
+    super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(HOME))
+}
+
 pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
-    vec![home_dir.join(HOME).join("AGENTS.md")]
+    vec![home(home_dir).join("AGENTS.md")]
 }
 
 fn lives_here(home_dir: &Path) -> bool {
-    home_dir.join(HOME).is_dir()
+    home(home_dir).is_dir()
 }
 
 fn config_path(home_dir: &Path) -> PathBuf {
-    home_dir.join(HOME).join("cli").join("config.json")
+    home(home_dir).join("cli").join("config.json")
 }
 
 fn database_path(home_dir: &Path, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        let cli_db = custom.join("cli").join("db").join("db.sqlite");
+        return if cli_db.is_file() { cli_db } else { custom.join("db.sqlite") };
+    }
     env(DB_ENV)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

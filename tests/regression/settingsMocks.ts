@@ -5,6 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../src/features/messages/im-s
 import type { MailSnapshot } from "../../src/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../src/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
+import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
 import { updateRuntimeMock } from "./updateRuntimeMock";
 
@@ -356,6 +357,10 @@ mockIPC((command, payload) => {
     case "save_github_mirrors":
     case "probe_github_mirrors":
       return githubMirrorsMock(command, args);
+    case "get_agent_config_dirs":
+    case "set_agent_config_dir":
+    case "reset_agent_config_dirs":
+      return agentConfigDirsMock(command, args);
     default: return null;
   }
 }, { shouldMockEvents: true });

@@ -317,6 +317,25 @@ export type SettingsAgentText = {
     outdated: string;
     preview: string;
   };
+  configDirs: {
+    title: string;
+    hint: string;
+    overrideCount: (count: number) => string;
+    allDefault: string;
+    resetAll: string;
+    showMore: (count: number) => string;
+    showLess: string;
+    sourceOverride: string;
+    sourceEnv: (envVar: string) => string;
+    sourceDefault: string;
+    missingBadge: string;
+    placeholder: (defaultPath: string) => string;
+    browse: string;
+    browseTitle: (name: string) => string;
+    save: string;
+    reset: string;
+    saving: string;
+  };
   editorExtension: {
     title: string;
     hint: string;
@@ -679,6 +698,25 @@ export const zhCN: SettingsAgentText = {
     outdated: "说明是旧版本，或者还在旧的规则文件 rules/fuyu-reply-marker.md 里，或者有一家还没写上；关掉再打开，或在「钩子与代理」里点「全部重装」即可更新。",
     preview: "查看将写入的内容",
   },
+  configDirs: {
+    title: "自定义配置目录",
+    hint: "按家指定 AI 代理的配置目录，优先级高于环境变量与默认家目录；统一作用于会话扫描、钩子安装与卸载、回复标记及用量读取。留空即恢复默认检测，修改后立即生效。",
+    overrideCount: (count) => `已自定义 ${count} 家`,
+    allDefault: "全部使用默认或环境变量路径",
+    resetAll: "全部恢复默认",
+    showMore: (count) => `显示其余 ${count} 家`,
+    showLess: "收起未检测到的代理",
+    sourceOverride: "自定义",
+    sourceEnv: (envVar) => `环境变量 ${envVar}`,
+    sourceDefault: "默认",
+    missingBadge: "目录尚不存在",
+    placeholder: (defaultPath) => `默认：${defaultPath}`,
+    browse: "选择…",
+    browseTitle: (name) => `选择 ${name} 的配置目录`,
+    save: "保存",
+    reset: "恢复默认",
+    saving: "保存中…",
+  },
   editorExtension: {
     title: "编辑器扩展",
     hint: "会话跑在 VS Code（或 Cursor、Windsurf 等）的终端里时，岛屿只能把编辑器窗口调到前面。装上岛屿的扩展后，点会话还会打开终端面板并切到这个会话的终端。扩展只处理岛屿打开的链接，不向任何地方发送数据。",
@@ -1040,6 +1078,25 @@ export const en: SettingsAgentText = {
     noFiles: "None of these AI agents was found on this computer.",
     outdated: "The instruction is an older version, still in the old rules file rules/fuyu-reply-marker.md, or missing for one of the agents; switch off and on again, or click Reinstall all in Hooks and agents, to update it.",
     preview: "See what will be written",
+  },
+  configDirs: {
+    title: "Custom config folders",
+    hint: "Override the config folder for each AI agent. Overrides take priority over environment variables and default locations, applying across session scanning, hook setup, reply markers, and usage tracking. Leave blank to restore automatic detection; changes take effect immediately.",
+    overrideCount: (count) => `${count} custom ${count === 1 ? "folder" : "folders"}`,
+    allDefault: "All agents use default or environment paths",
+    resetAll: "Reset all",
+    showMore: (count) => `Show ${count} more`,
+    showLess: "Hide undetected agents",
+    sourceOverride: "Custom",
+    sourceEnv: (envVar) => `Env ${envVar}`,
+    sourceDefault: "Default",
+    missingBadge: "Folder not found",
+    placeholder: (defaultPath) => `Default: ${defaultPath}`,
+    browse: "Browse…",
+    browseTitle: (name) => `Choose config folder for ${name}`,
+    save: "Save",
+    reset: "Reset",
+    saving: "Saving…",
   },
   editorExtension: {
     title: "Editor extension",

@@ -302,6 +302,10 @@ export type ErrorCode =
   | "actionFile.badName"
   | "actionFile.badContent"
   | "actionFile.tooLarge"
+  | "agentConfigDirs.notAbsolute"
+  | "agentConfigDirs.notDirectory"
+  | "agentConfigDirs.save"
+  | "agentConfigDirs.unknownProvider"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -760,6 +764,10 @@ export const zhCN: ErrorsText = {
     "actionFile.badName": "动作文件名无效，要以 .fuyuaction 结尾。",
     "actionFile.badContent": "这不是有效的动作文件。",
     "actionFile.tooLarge": ({ path }) => `${path} 超过 64 KB，不像是动作文件。`,
+    "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
+    "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
+    "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
+    "agentConfigDirs.save": "没能保存自定义配置目录设置。",
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
     "notificationVerify.start": "无法启动通知验收记录。",
@@ -1215,6 +1223,10 @@ export const en: ErrorsText = {
     "actionFile.badName": "Not a valid action file name; it has to end in .fuyuaction.",
     "actionFile.badContent": "This is not a valid action file.",
     "actionFile.tooLarge": ({ path }) => `${path} is larger than 64 KB, so it is not an action file.`,
+    "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
+    "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
+    "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
+    "agentConfigDirs.save": "Could not save the custom Agent config folders.",
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",
     "notificationVerify.start": "Could not start recording notification verification.",

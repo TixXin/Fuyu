@@ -49,6 +49,9 @@ fn periods(now_ms: i64) -> Option<Periods> {
 }
 
 fn claude_roots(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(super::claude_code::PROVIDER) {
+        return vec![custom.join("projects")];
+    }
     let configured: Vec<PathBuf> = env::var("CLAUDE_CONFIG_DIR")
         .ok()
         .map(|value| value.split(',').map(str::trim).filter(|dir| !dir.is_empty()).map(PathBuf::from).filter(|dir| dir.is_absolute()).collect())

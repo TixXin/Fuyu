@@ -73,6 +73,9 @@ fn dedup_key(path: &Path) -> String {
 }
 
 pub(super) fn candidate_roots(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        return vec![custom];
+    }
     let mut roots = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |dir: PathBuf| {

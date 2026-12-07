@@ -572,7 +572,8 @@ pub(super) fn parse_cloud_models(text: &str, now: i64) -> Option<QuotaWindows> {
 }
 
 fn gemini_dir() -> Option<PathBuf> {
-    super::home_dir().map(|home| home.join(".gemini"))
+    crate::agent_status::config_dirs::override_for("antigravity")
+        .or_else(|| super::home_dir().map(|home| home.join(".gemini")))
 }
 
 fn read_bounded(path: &Path) -> Option<String> {

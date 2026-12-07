@@ -145,6 +145,9 @@ fn pointer_home(app_data: &Path, (dir, file, key): (&str, &str, &str)) -> Option
 }
 
 pub(super) fn dsh_roots(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    if let Some(custom) = crate::agent_status::config_dirs::override_for("dsh") {
+        return vec![custom];
+    }
     let app_data = app_data_dir(home);
     let mut roots = Vec::new();
     let candidates = HOME_VARS
