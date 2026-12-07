@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { rescheduleTaggedTodo } from "./anchorMove.ts";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
 import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
+import { sortScheduledTodos } from "./schedule.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
+import type { TodoTags } from "./tags.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import type { AddTodoOptions, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
@@ -55,7 +58,7 @@ export function useTodos({
     onTodoCompleted: (todo) => completedRef.current(todo),
   });
   focusDoneRef.current = list.addFocusMinutes;
-  const { todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos, insertItem } = list;
+  const { todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos, insertItem, tagTodo: tagListTodo } = list;
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
@@ -100,6 +103,16 @@ export function useTodos({
     if (projects.some((project) => project.name === name)) return name;
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
+  const tagTodo = useCallback((id: string, tags: TodoTags) => {
+    const target = latestSourcesRef.current.todos.find((todo) => todo.id === id);
+    const moved = target ? rescheduleTaggedTodo(target, tags, currentTodoDate) : null;
+    if (!moved) {
+      tagListTodo(id, tags);
+      return;
+    }
+    setTodos((current) => current.filter((todo) => todo.id !== id));
+    setScheduledTodos((current) => sortScheduledTodos([...current.filter((todo) => todo.id !== id), moved]));
+  }, [currentTodoDate, setScheduledTodos, setTodos, tagListTodo]);
   const onApiTodoCompleted = useCallback((todo: TodoItem) => completedRef.current(todo), []);
   useEffect(() => subscribeTodoCompletions(onApiTodoCompleted), [onApiTodoCompleted]);
   const apiHandlers = useTodoApiHandlers({
@@ -267,7 +280,7 @@ export function useTodos({
       onTagScheduledTodo: tagScheduledTodo,
       onToggleTodo: list.toggleTodo,
       onUpdateTodo: list.updateTodoTitle,
-      onTagTodo: list.tagTodo,
+      onTagTodo: tagTodo,
       onStartTodo: list.startTodo,
       onDeleteTodo: list.deleteTodo,
       onReorderTodo: list.reorderTodo,

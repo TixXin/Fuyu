@@ -895,3 +895,15 @@ fn hdr_monitor_and_area_capture_pick_fp16_only_for_hdr_screens_and_fall_back_saf
         "cross-monitor region replaces the HDR half while keeping the SDR half"
     );
 }
+
+#[test]
+fn a_leftover_selection_window_is_reused_only_where_windows_are_parked_and_unmoved() {
+    use super::session::reusable;
+
+    let at = (0, 0, 3840, 2160, 1.0_f64.to_bits());
+    let placed = vec![("screenshot-0".to_string(), at)];
+    assert!(reusable(true, &placed, "screenshot-0", at));
+    assert!(!reusable(true, &placed, "screenshot-0", (0, 0, 2560, 1440, 1.0_f64.to_bits())));
+    assert!(!reusable(true, &placed, "screenshot-1", at));
+    assert!(!reusable(false, &placed, "screenshot-0", at), "the Mac destroys its selection windows, so one that is still there is on its way out");
+}

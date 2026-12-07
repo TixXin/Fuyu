@@ -11,7 +11,9 @@ const RUST_INPUTS = ["src-tauri/", "plugins/"];
 
 const CHECKED_DOCS = ["docs/plugins/services-and-slots.md"];
 
-const DOCS_CHECKS = ["pnpm run check:tasks"];
+const DOCS_ASSETS = ["docs/assets/readme/contributors.svg"];
+
+const DOCS_CHECKS = ["pnpm run check:tasks", "node --test tests/scripts/readme-contributors.test.mjs"];
 
 const MAX_PASSES = 40;
 
@@ -38,14 +40,15 @@ export function versionOnlyChange(file, before, after) {
   return normalize(writeVersion(kind, before, version)) === normalize(after);
 }
 
+const isDocFile = (file) => (file.endsWith(".md") && !CHECKED_DOCS.includes(file)) || DOCS_ASSETS.includes(file);
+
 export function docsOnly(files) {
-  return files.length > 0 && files.every((file) => file.endsWith(".md") && !CHECKED_DOCS.includes(file));
+  return files.length > 0 && files.every(isDocFile);
 }
 
 export function releaseBumpOnly(files, versionOnly = () => false) {
-  const isDoc = (file) => file.endsWith(".md") && !CHECKED_DOCS.includes(file);
   const isVersion = (file) => Object.values(VERSION_FILES).includes(file) && versionOnly(file);
-  return files.some(isVersion) && files.every((file) => isDoc(file) || isVersion(file));
+  return files.some(isVersion) && files.every((file) => isDocFile(file) || isVersion(file));
 }
 
 export function checksFor(files, versionOnly = () => false) {

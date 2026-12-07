@@ -64,6 +64,7 @@ export type ScreenshotText = {
     windowShadowNote: string;
   };
   textCopied: (line: string) => string;
+  textCopiedWeakEnglish: string;
   noText: string;
   translateOff: string;
   shelfOff: string;
@@ -258,6 +259,7 @@ export const zhCN: ScreenshotText = {
     windowShadowNote: "开着窗口阴影时只加背景和边距",
   },
   textCopied: (line) => `已复制识别的文字：${line}`,
+  textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   noText: "截图里没有识别到文字",
   translateOff: "快捷翻译已关闭，打开后才能翻译截图",
   shelfOff: "文件中转已关闭",
@@ -506,6 +508,7 @@ export const en: ScreenshotText = {
     windowShadowNote: "With the window shadow on, only the background and padding are added",
   },
   textCopied: (line) => `Copied the text: ${line}`,
+  textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   noText: "No text found in the screenshot",
   translateOff: "Quick translation is off. Turn it on to translate screenshots.",
   shelfOff: "The file shelf is off",
