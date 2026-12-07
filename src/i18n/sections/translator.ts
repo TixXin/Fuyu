@@ -33,6 +33,7 @@ export type TranslatorText = {
   modelImagesHint: string;
   reasoningEffort: string;
   reasoningEffortHint: string;
+  reasoningEffortFailed: (error: string) => string;
   reasoningEfforts: {
     default: string;
     none: string;
@@ -134,7 +135,8 @@ export const zhCN: TranslatorText = {
   modelImages: "这个模型能看图",
   modelImagesHint: "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾",
   reasoningEffort: "思考深度",
-  reasoningEffortHint: "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应",
+  reasoningEffortHint: "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选",
+  reasoningEffortFailed: (error) => `${error} 这次请求带了「思考深度」，接口不认识它时会报错：调回「默认（不发送）」再试。`,
   reasoningEfforts: {
     default: "默认（不发送）",
     none: "关闭",
@@ -236,7 +238,8 @@ export const en: TranslatorText = {
   modelImages: "This model can see pictures",
   modelImagesHint: "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model",
   reasoningEffort: "Reasoning effort",
-  reasoningEffortHint: "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster",
+  reasoningEffortHint: "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model",
+  reasoningEffortFailed: (error) => `${error} This request carried Reasoning effort, which services that don't know it reject: set it back to Default (not sent) and try again.`,
   reasoningEfforts: {
     default: "Default (not sent)",
     none: "Off",

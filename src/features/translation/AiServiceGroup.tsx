@@ -11,7 +11,7 @@ import { useErrorText, useTranslation } from "../../i18n";
 import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
 import { LocalModelDetect } from "./LocalModelDetect";
 import { isLoopbackCustomBaseUrl } from "./providers";
-import { canSeeImages, REASONING_EFFORTS, reasoningEffortParam, withImageModel, type TranslationSettings } from "./storage";
+import { canSeeImages, REASONING_EFFORTS, reasoningEffortFor, reasoningEffortOf, withImageModel, withReasoningEffort, type TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./TranslationSettingsSection.css";
 import { isMacOS } from "../../lib/platform";
@@ -55,6 +55,7 @@ export function AiServiceGroup({ settings, setSettings }: {
   const testSecret = async () => {
     setTestingSecret(true);
     setServiceError("");
+    const reasoningEffort = reasoningEffortFor(settings, provider, settings.models[provider]);
     try {
       if (secretDraft.trim()) {
         await saveTranslationSecret(secretDraft, provider);
@@ -65,11 +66,11 @@ export function AiServiceGroup({ settings, setSettings }: {
         provider,
         baseUrl: provider === "custom" ? settings.customBaseUrl.trim() || null : null,
         model: settings.models[provider]?.trim() || null,
-        reasoningEffort: reasoningEffortParam(settings.reasoningEffort),
+        reasoningEffort,
       });
       flashSecret(t.translator.testOk);
     } catch (failure) {
-      setServiceError(errorText(failure));
+      setServiceError(reasoningEffort ? t.translator.reasoningEffortFailed(errorText(failure)) : errorText(failure));
     } finally {
       setTestingSecret(false);
     }
@@ -119,13 +120,13 @@ export function AiServiceGroup({ settings, setSettings }: {
         description={t.translator.reasoningEffortHint}
         control={
           <SettingsSelect
-            value={settings.reasoningEffort}
+            value={reasoningEffortOf(settings, provider, settings.models[provider])}
             options={REASONING_EFFORTS.map((effort) => ({
               value: effort,
               label: t.translator.reasoningEfforts[effort],
             }))}
             ariaLabel={t.translator.reasoningEffort}
-            onChange={(reasoningEffort) => setSettings((current) => ({ ...current, reasoningEffort }))}
+            onChange={(effort) => setSettings((current) => withReasoningEffort(current, provider, current.models[provider], effort))}
           />
         }
       />

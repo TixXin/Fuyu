@@ -40,6 +40,7 @@ export const revokedPermissions: string[] = [];
 export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
+export const translateCalls: Record<string, unknown>[] = [];
 export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
@@ -212,6 +213,10 @@ mockIPC((command, payload) => {
     case "open_im_notification_settings": return null;
     case "set_wechat_expose_ui": case "set_wechat_hide_taskbar_button": return { revision: ++revision, enabled: true, status: "listening", pending: false, lastAttentionAt: null, error: null };
     case "has_translation_secret": return args.provider === "deepseek";
+    case "translate_text":
+      translateCalls.push(args);
+      if (args.reasoningEffort || args.model === "broken") throw "HTTP 400: unknown parameter";
+      return "你好";
     case "detect_local_models": return [{ server: "ollama", baseUrl: "http://127.0.0.1:11434/v1", models: ["qwen3:8b", "llama3.2:3b"] }];
     case "has_apple_music_token": return false;
     case "set_translation_shortcut": return args.shortcut;

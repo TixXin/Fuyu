@@ -4624,12 +4624,12 @@
       "zh-CN": {
         "group": "默认服务",
         "title": "思考深度",
-        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应"
+        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选"
       },
       "en": {
         "group": "Default service",
         "title": "Reasoning effort",
-        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
+        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
       },
       "since": "0.3.16-beta.8"
     },
