@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { expandVars, heavyGate } from "../../scripts/heavy/gate.mjs";
 
-const env = { FUYU_HEAVY_REMOTE: "off" };
+const env = { FUYU_HEAVY_REMOTE: "off", FUYU_HEAVY_LOCAL_TESTS: "1" };
 
 test("light commands pass", () => {
   for (const command of ["git status", "pnpm check", "cargo fmt", "cargo metadata --format-version 1", "pnpm build:exe", "pnpm test:regression settings", "pnpm verify"]) {
@@ -49,7 +52,21 @@ test("with a remote runner configured, tests and type checks typed straight into
     assert.equal(heavyGate(command, {}, remote), null, command);
   }
   assert.equal(heavyGate("node --test a.test.mjs", {}, () => null), null, "without a remote runner local tests are the only tests");
-  assert.equal(heavyGate("pnpm check", { FUYU_HEAVY_REMOTE: "off" }), null, "a session told to stay local runs its checks here");
+  assert.equal(heavyGate("pnpm check", { FUYU_HEAVY_LOCAL_TESTS: "1" }), null, "a session the user let run tests here runs its checks here");
+  assert.match(heavyGate("node scripts/run-regression.mjs settings", {}, remote), /pnpm test:changed/, "regression pages typed without the queue go to the remote too");
+  assert.equal(heavyGate("node scripts/test-changed.mjs --dry-run", {}, remote), null, "test:changed picks here and sends the run on by itself");
+});
+
+test("switching the remote off does not bring tests back to this machine", () => {
+  if (process.platform === "win32") return;
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-gate-"));
+  const config = path.join(dir, "remote.json");
+  writeFileSync(config, JSON.stringify({ host: "winrel" }));
+  try {
+    assert.match(heavyGate("pnpm check", { FUYU_HEAVY_REMOTE: "off", FUYU_HEAVY_REMOTE_CONFIG: config }), /winrel/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("heredocs, commit messages, agent messages, quoted arguments, and comments mentioning heavy commands pass", () => {

@@ -1,13 +1,16 @@
+use std::{cell::RefCell, collections::HashMap};
+
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows::{
     core::BOOL,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        System::Threading::GetCurrentThreadId,
         UI::{
-            Shell::{DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass},
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::{
-                IsIconic, IsWindowVisible, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, SIZE_MAXIMIZED, SIZE_RESTORED,
-                SWP_HIDEWINDOW, SWP_SHOWWINDOW, WA_INACTIVE, WINDOWPOS, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+                GetWindowThreadProcessId, IsIconic, IsWindowVisible, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
+                SIZE_MAXIMIZED, SIZE_RESTORED, SWP_HIDEWINDOW, SWP_SHOWWINDOW, WA_INACTIVE, WINDOWPOS, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED,
                 WM_NCDESTROY, WM_POWERBROADCAST, WM_SIZE, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
             },
         },
@@ -15,6 +18,10 @@ use windows::{
 };
 
 const SUBCLASS_ID: usize = 0x4655_5956;
+
+thread_local! {
+    static WATCHES: RefCell<HashMap<isize, usize>> = RefCell::new(HashMap::new());
+}
 
 struct Watch {
     controller: ICoreWebView2Controller,
@@ -28,18 +35,19 @@ pub(crate) fn follow_window(
     healed: impl Fn(&'static str) + 'static,
 ) -> Result<(), String> {
     let hwnd = HWND(window as *mut core::ffi::c_void);
+    if unsafe { GetWindowThreadProcessId(hwnd, None) } != unsafe { GetCurrentThreadId() } {
+        return Err("The window visibility can only be watched from the window's own thread".to_string());
+    }
     if sync_initial {
         let visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
         unsafe { controller.SetIsVisible(visible) }.map_err(|error| format!("Could not set the WebView visibility: {error}"))?;
     }
-    let mut previous = 0usize;
-    let had_previous = unsafe { GetWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID, Some(&mut previous)) }.as_bool();
     let data = Box::into_raw(Box::new(Watch { controller, healed: Box::new(healed) })) as usize;
     if !unsafe { SetWindowSubclass(hwnd, Some(on_message), SUBCLASS_ID, data) }.as_bool() {
         drop(unsafe { Box::from_raw(data as *mut Watch) });
         return Err("Could not watch the window visibility".to_string());
     }
-    if had_previous && previous != 0 {
+    if let Some(previous) = WATCHES.with(|watches| watches.borrow_mut().insert(window, data)) {
         drop(unsafe { Box::from_raw(previous as *mut Watch) });
     }
     Ok(())
@@ -88,6 +96,7 @@ unsafe extern "system" fn on_message(
         }
         WM_NCDESTROY => {
             let _ = unsafe { RemoveWindowSubclass(hwnd, Some(on_message), id) };
+            WATCHES.with(|watches| watches.borrow_mut().remove(&(hwnd.0 as isize)));
             if data != 0 {
                 drop(unsafe { Box::from_raw(data as *mut Watch) });
             }

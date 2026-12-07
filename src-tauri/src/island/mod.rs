@@ -21,6 +21,7 @@ mod edge;
 mod expand_hotkey;
 pub(crate) mod expand_shortcut;
 mod geometry;
+mod hover_haptic;
 mod hover_linger;
 mod hover_report;
 pub(crate) mod layer;
@@ -79,7 +80,8 @@ use glass::apply_glass_material;
 use crate::win32;
 use state::{
     mutate_window_state, parse_hex_rgb, read_window_state, tuck_lip, window_state, CornerShape,
-    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
+    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, MAX_MOTION_SPEED, MIN_MOTION_SPEED,
+    TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
 };
 
 pub(crate) use geometry::apply_stage_geometry;
@@ -199,6 +201,9 @@ pub fn set_island_interaction(
     preview_height: Option<f64>,
     notch_ring_extra: Option<f64>,
     glass_hidden: Option<bool>,
+    motion_speed: Option<f64>,
+    hover_haptic: Option<bool>,
+    hover_haptic_strength: Option<String>,
 ) -> Result<String, String> {
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
@@ -289,6 +294,18 @@ pub fn set_island_interaction(
             state.tuck_style = tuck_style;
         }
         set_tuck_lip(state, tuck_lip_height, tuck_lip_width);
+        if let Some(speed) = motion_speed.filter(|value| value.is_finite()) {
+            state.motion_speed = speed.clamp(MIN_MOTION_SPEED, MAX_MOTION_SPEED);
+        }
+        if let Some(haptic) = hover_haptic {
+            state.hover_haptic = haptic;
+        }
+        if let Some(strength) = hover_haptic_strength
+            .as_deref()
+            .and_then(hover_haptic::HoverHapticStrength::from_value)
+        {
+            state.hover_haptic_strength = strength;
+        }
         *state
     });
     if previous_state.monitor_follow != state.monitor_follow {
@@ -620,6 +637,22 @@ fn apply_webview_external_drop<R: tauri::Runtime>(webview: &tauri::Webview<R>, a
 }
 
 #[tauri::command]
+pub fn preview_island_haptic(app: AppHandle, strength: String) -> Result<(), String> {
+    let parsed = hover_haptic::HoverHapticStrength::from_value(&strength)
+        .unwrap_or(hover_haptic::HoverHapticStrength::Light);
+    #[cfg(target_os = "macos")]
+    {
+        app.run_on_main_thread(move || hover_haptic::perform_strength(parsed))
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, parsed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn set_island_file_drop_accepted(webview: tauri::Webview, accepted: bool) {
     if webview.label() == WINDOW_LABEL {
         mutate_window_state(|state| {
@@ -662,6 +695,7 @@ macro_rules! tauri_commands {
             crate::island::focus::release_island_hover_focus,
             crate::island::focus::island_is_foreground,
             crate::island::passthrough::set_island_cursor_tracking,
+            crate::island::preview_island_haptic,
             crate::island::set_island_file_drop_accepted,
             crate::island::resize::start_island_resize,
             crate::island::banner_hit::set_island_banner_rect,

@@ -39,7 +39,7 @@ export class Clients extends Service {
   constructor(ctx, options) {
     super(ctx, "clients");
     const { root, mounts = [] } = typeof options === "string" ? { root: options } : options;
-    this.root = realpathSync(root);
+    this.root = real(root);
     this.mounts = mounts.map(({ prefix, dir }) => ({ prefix, dir: real(dir) }));
     this.entries = new Map();
     this.listeners = new Set();

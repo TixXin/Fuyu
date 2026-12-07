@@ -204,7 +204,7 @@ try {
   check(await until(() => $(".action-card")?.dataset.kind === "failed"), "出错时显示出错卡");
   check(text(".action-card__where") === "第 2 步（ai）" && text(".action-card__why") === "还没设置 AI", "出错卡写明第几步、什么类型、为什么");
   await click(button("去设置 AI"));
-  check(settings.includes("translation"), "没设置 AI 时给去设置的按钮");
+  check(settings.includes("aiServices"), "没设置 AI 时给去设置的按钮，打开「AI 服务」页");
 
   await emit({ runId: "hk-1", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "hk-1" }), state: "needs-confirm", input: "main", confirm: { risk: "high", reason: "command", sentences: [{ "zh-CN": "会在你的电脑上运行 git pull", en: "Runs git pull on this computer" }], commands: ["git pull origin main"] } } });
   check(await until(() => $(".action-prompt[data-kind='confirm']")?.dataset.reason === "command"), "快捷键触发的高风险动作在岛上确认");

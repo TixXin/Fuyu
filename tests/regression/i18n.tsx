@@ -5,6 +5,7 @@ import "../../src/styles/tokens.css";
 import { IslandApp } from "../../src/windows/island/IslandApp";
 import { TranslationWindow } from "../../src/windows/translation/TranslationWindow";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY, preloadI18n, TRANSLATIONS, useLocale } from "../../src/i18n";
 
 const query = new URLSearchParams(location.search);
@@ -19,6 +20,7 @@ const restore = () => {
   for (const [key, value] of original) localStorage.setItem(key, value);
 };
 window.addEventListener("beforeunload", restore);
+saveSettingsLayout("classic");
 
 const now = new Date();
 const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;

@@ -1,44 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services.ts";
-import { getForegroundFullscreen, listenForegroundFullscreen, notifyTodo } from "./api.ts";
-import { hasActiveTodoReminders, hasStagedPopupStage, runTodoReminderCycle } from "./reminderScheduler.ts";
+import { getForegroundApp, getForegroundFullscreen, notifyTodo } from "./api.ts";
+import { NO_GAME_QUIET, notifyUnlessGameQuiet, type ForegroundReads, type TodoGameQuietSettings } from "./gameQuiet.ts";
+import { hasActiveTodoReminders, runTodoReminderCycle } from "./reminderScheduler.ts";
 import { sharedTodoReminderSeen } from "./reminderSeenStore.ts";
 import type { TodoPrefs } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 
 const MAX_TIMEOUT_MS = 60_000;
-
-function useFullscreenQuiet(watching: boolean): boolean {
-  const [fullscreen, setFullscreen] = useState(false);
-  useEffect(() => {
-    if (!watching) {
-      setFullscreen(false);
-      return;
-    }
-    let active = true;
-    void getForegroundFullscreen()
-      .then((view) => {
-        if (active) setFullscreen(view.active);
-      })
-      .catch(() => undefined);
-    const stop = listenForegroundFullscreen((view) => {
-      if (active) setFullscreen(view.active);
-    });
-    return () => {
-      active = false;
-      void stop.then((unlisten) => unlisten()).catch(() => undefined);
-    };
-  }, [watching]);
-  return watching && fullscreen;
-}
+const FOREGROUND: ForegroundReads = { fullscreen: getForegroundFullscreen, app: getForegroundApp };
 
 export function useTodoDayReminders(
   prefs: TodoPrefs,
   date: string,
   todos: readonly TodoItem[],
   onCompleteTodo?: (todoId: string) => void,
-  gameDoNotDisturb = false,
+  { enabled = true, gameQuiet = NO_GAME_QUIET }: { enabled?: boolean; gameQuiet?: TodoGameQuietSettings } = {},
 ) {
   const text = useTranslation().todoIsland.reminders;
   const bootedAtRef = useRef<number | null>(null);
@@ -57,12 +35,11 @@ export function useTodoDayReminders(
   onCompleteRef.current = onCompleteTodo;
   const textRef = useRef(text);
   textRef.current = text;
+  const gameQuietRef = useRef(gameQuiet);
+  gameQuietRef.current = gameQuiet;
   const hasComplete = Boolean(onCompleteTodo);
 
-  const active = hasActiveTodoReminders(prefs);
-  const doNotDisturb = useFullscreenQuiet(hasStagedPopupStage(prefs) && gameDoNotDisturb);
-  const dndRef = useRef(doNotDisturb);
-  dndRef.current = doNotDisturb;
+  const active = enabled && hasActiveTodoReminders(prefs);
 
   useEffect(() => {
     if (!active) return;
@@ -88,9 +65,10 @@ export function useTodoDayReminders(
         text: textRef.current,
         wrapUpTitle: (openCount) => textRef.current.wrapUp(openCount),
         onCompleteTodo: complete,
-        doNotDisturb: dndRef.current,
         notifyDesktop: (tag, title, body) => {
-          void notifyTodo(tag, title, body).catch(() => undefined);
+          void notifyUnlessGameQuiet(gameQuietRef.current, FOREGROUND, () => notifyTodo(tag, title, body)).catch(
+            () => undefined,
+          );
         },
       });
       const delayMs = Math.max(250, Math.min(MAX_TIMEOUT_MS, nextWakeMs - nowMs + 50));

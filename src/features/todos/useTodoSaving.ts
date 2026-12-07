@@ -21,6 +21,7 @@ type TodoSavingOptions = {
   dailyNote: string;
   prefs: TodoPrefs;
   upsertArchive: UpsertArchive;
+  refreshArchive?: (date: string, todoList: TodoItem[], nextDailyNote: string) => void;
   onMissingSaveDirectory: () => void;
 };
 
@@ -30,6 +31,7 @@ export function useTodoSaving({
   dailyNote,
   prefs,
   upsertArchive,
+  refreshArchive,
   onMissingSaveDirectory,
 }: TodoSavingOptions) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -97,6 +99,7 @@ export function useTodoSaving({
     markdownOptions,
     noteTemplate: prefs.noteTemplate,
     saveTodosToDisk,
+    refreshTodayArchive: refreshArchive,
     setSaveState,
   });
 

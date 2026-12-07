@@ -19,7 +19,7 @@ export type FileShelfSnapshot = {
   items: FileShelfItem[];
 };
 
-export type FileShelfActionResult = {
+export type FileShelfTransformResult = {
   snapshot: FileShelfSnapshot;
   createdPath: string;
 };
@@ -28,6 +28,17 @@ export type FileShelfOptions = {
   maxItems: number;
   maxAgeDays: number;
   removeMissing: boolean;
+};
+
+export type FileShelfActionStatus = "ok" | "missing" | "unreachable";
+
+export type FileShelfActionResult = {
+  status: FileShelfActionStatus;
+};
+
+export type ShareAnchor = {
+  x: number;
+  y: number;
 };
 
 export function getFileShelf() {
@@ -71,14 +82,14 @@ export function revealFileShelfItem(id: string) {
 }
 
 export function convertFileShelfImage(id: string, format: ImageTargetFormat, quality?: number) {
-  return invoke<FileShelfActionResult>(
+  return invoke<FileShelfTransformResult>(
     "convert_file_shelf_image",
     quality === undefined ? { id, format } : { id, format, quality },
   );
 }
 
 export function packFileShelfZip(ids: string[]) {
-  return invoke<FileShelfActionResult>("pack_file_shelf_zip", { ids });
+  return invoke<FileShelfTransformResult>("pack_file_shelf_zip", { ids });
 }
 
 export function startFileShelfDrag(ids: string[], removeAfter: boolean) {
@@ -87,6 +98,14 @@ export function startFileShelfDrag(ids: string[], removeAfter: boolean) {
 
 export function dragFileShelfPaths(paths: string[]) {
   return invoke<boolean>("start_file_shelf_paths_drag", { paths });
+}
+
+export function quickLookFileShelfItem(id: string) {
+  return invoke<FileShelfActionResult>("quick_look_file_shelf_item", { id });
+}
+
+export function shareFileShelfItems(ids: string[], anchor?: ShareAnchor) {
+  return invoke<FileShelfActionResult>("share_file_shelf_items", { ids, anchor: anchor ?? null });
 }
 
 export function setIslandFileDropAccepted(accepted: boolean) {

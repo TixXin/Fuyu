@@ -3,7 +3,7 @@ use crate::user_error::UserError;
 
 pub(super) fn no_address(provider: &Provider) -> UserError {
     let name = provider.name;
-    UserError::new("translation.noAddress", format!("Fill in the address of {name} in the translation settings first.")).arg("service", name)
+    UserError::new("translation.noAddress", format!("Fill in the address of {name} in Settings > AI services first.")).arg("service", name)
 }
 
 pub(super) fn stored_or(provider: &Provider, given: Option<&str>, stored: impl FnOnce() -> Result<Option<String>, UserError>) -> Result<Option<String>, UserError> {

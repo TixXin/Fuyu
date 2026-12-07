@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Copy, FileArchive, Search, Trash2, X } from "lucide-react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { Copy, FileArchive, Search, Share2, Trash2, X } from "lucide-react";
 import { RowMenu } from "../../components/list/RowMenu";
 import { useTranslation } from "../../i18n";
+import type { ShareAnchor } from "./api";
 
 const CLEAR_CONFIRM_MS = 3_000;
 
@@ -20,6 +21,7 @@ export function FileShelfHeader({
   onClear,
   onCopySelected,
   onPackZipSelected,
+  onShareSelected,
   onRemoveSelected,
   onClearSelection,
 }: {
@@ -35,6 +37,7 @@ export function FileShelfHeader({
   onClear: () => void;
   onCopySelected: () => void;
   onPackZipSelected: () => void;
+  onShareSelected: (anchor?: ShareAnchor) => void;
   onRemoveSelected: () => void;
   onClearSelection: () => void;
 }) {
@@ -116,6 +119,17 @@ export function FileShelfHeader({
           <button type="button" aria-label={text.packZipSelected} disabled={busy || !canZipSelected} onClick={onPackZipSelected}>
             <FileArchive size={13} strokeWidth={2.2} aria-hidden="true" />
             {text.packZip}
+          </button>
+          <button
+            type="button"
+            aria-label={text.shareSelected}
+            onClick={(event: MouseEvent<HTMLButtonElement>) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              onShareSelected({ x: rect.left + rect.width / 2, y: rect.bottom });
+            }}
+          >
+            <Share2 size={13} strokeWidth={2.2} aria-hidden="true" />
+            {text.shareAction}
           </button>
           <button type="button" aria-label={text.removeSelected} onClick={onRemoveSelected}>
             <Trash2 size={13} strokeWidth={2.2} aria-hidden="true" />

@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
 import { windowServices } from "../plugin-kernel/services.ts";
+import { logicalTodoTimeMs } from "./todoAlertState.ts";
 import { parseClockTime } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
-import { TIMED_REMINDER_STARTUP_GRACE_MS, scheduledTodoTimeMs } from "./useTodoTimedReminders.ts";
+import { TIMED_REMINDER_STARTUP_GRACE_MS } from "./useTodoTimedReminders.ts";
 
 export const WRAP_UP_REMINDER_SOURCE = "todo-wrap-up";
 export const WRAP_UP_REMINDER_WINDOW_MS = 30 * 60_000;
@@ -15,21 +16,21 @@ const remindedWrapUps = new Set<string>();
 type WrapUpCheck = {
   date: string;
   time: string;
+  dayStartHour?: number;
   todos: readonly Pick<TodoItem, "completed">[];
   nowMs: number;
   armedAtMs: number;
   seen: { has(key: string): boolean; add(key: string): unknown };
-  dayStartHour?: number;
 };
 
 export function wrapUpReminderKey(date: string): string {
   return `${WRAP_UP_REMINDER_SOURCE}:${date}`;
 }
 
-export function dueWrapUpReminder({ date, time, todos, nowMs, armedAtMs, seen, dayStartHour = 0 }: WrapUpCheck): { id: string; openCount: number } | null {
+export function dueWrapUpReminder({ date, time, dayStartHour, todos, nowMs, armedAtMs, seen }: WrapUpCheck): { id: string; openCount: number } | null {
   const clock = parseClockTime(time);
   if (!clock) return null;
-  const targetMs = scheduledTodoTimeMs(date, clock.hours, clock.minutes, dayStartHour);
+  const targetMs = logicalTodoTimeMs(date, clock.hours, clock.minutes, dayStartHour);
   if (targetMs === null) return null;
   const id = wrapUpReminderKey(date);
   if (seen.has(id) || nowMs < targetMs) return null;
@@ -61,12 +62,14 @@ export function useTodoWrapUpReminder({
   enabled,
   time,
   date,
+  dayStartHour,
   todos,
   title,
 }: {
   enabled: boolean;
   time: string;
   date: string;
+  dayStartHour?: number;
   todos: readonly TodoItem[];
   title: (openCount: number) => string;
 }) {
@@ -77,7 +80,7 @@ export function useTodoWrapUpReminder({
     if (!enabled) return;
     const armedAtMs = Date.now();
     const check = () => {
-      dispatchWrapUpReminder({ date, time, todos: todosRef.current, nowMs: Date.now(), armedAtMs, title });
+      dispatchWrapUpReminder({ date, time, dayStartHour, todos: todosRef.current, nowMs: Date.now(), armedAtMs, title });
     };
     check();
     const unwatch = windowServices.watch(check);
@@ -88,5 +91,5 @@ export function useTodoWrapUpReminder({
       window.clearInterval(interval);
       window.removeEventListener("focus", check);
     };
-  }, [date, enabled, time, title]);
+  }, [date, dayStartHour, enabled, time, title]);
 }

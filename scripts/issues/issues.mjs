@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readAll } from "../tasks/taskRepo.mjs";
 import { LIST_FIELDS, REPO, VIEW_FIELDS, listLines, parseArgs, tasksByIssue, viewLines } from "./issueFormat.mjs";
+import { syncIssueLabels } from "./labelSync.mjs";
 import { pruneMaliciousComments } from "./spamGuard.mjs";
 
 function gh(args) {
@@ -9,7 +10,12 @@ function gh(args) {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv[0] === "labels") {
+    syncIssueLabels(argv.slice(1));
+    return;
+  }
+  const options = parseArgs(argv);
   const byIssue = tasksByIssue(readAll(process.cwd()));
   if (options.numbers.length) {
     const issues = options.numbers.map((number) => gh(["issue", "view", String(number), "--json", VIEW_FIELDS]));

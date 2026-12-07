@@ -13,6 +13,7 @@ export type BuiltinPluginName =
   | "screenshot"
   | "file-shelf"
   | "translation"
+  | "ai-services"
   | "voice-input"
   | "timer"
   | "agents"
@@ -132,6 +133,7 @@ export const zhCN: SettingsPluginHostText = {
     screenshot: "区域截图、屏幕贴图与录屏快捷键，提供 screenshot.actions/v1 服务",
     "file-shelf": "拖入小岛暂存文件、拖出与批量打开，提供 file-shelf/v1 服务",
     translation: "划词翻译、独立翻译窗与 AI 改写，提供 translator/v1 服务",
+    "ai-services": "模型配置、密钥管理与 AI、翻译窗口服务（窗口侧提供 ai/v1 和 translator/v1）",
     "voice-input": "按住快捷键语音转文字并写入待办或笔记",
     timer: "倒计时、番茄钟与休息提醒，提供 timers/v1 服务",
     agents: "AI 代理会话状态、工具审批与远程连接，提供 agents/v1 服务",
@@ -148,7 +150,7 @@ export const zhCN: SettingsPluginHostText = {
     "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
     "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
     search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
-    ask: "一个快捷键在岛上问 AI，用翻译设置里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
+    ask: "一个快捷键在岛上问 AI，用「AI 服务」里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
     "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
     actions: "运行你建的「动作」：不写代码的步骤文件，出现在剪贴板 Ctrl+K、划词动作条和快捷键里；提供 actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
@@ -162,6 +164,7 @@ export const zhCN: SettingsPluginHostText = {
     screenshot: "截图和录屏",
     "file-shelf": "文件中转",
     translation: "快捷翻译",
+    "ai-services": "AI 服务",
     "voice-input": "语音输入",
     timer: "计时器",
     agents: "AI 代理",
@@ -287,6 +290,7 @@ export const en: SettingsPluginHostText = {
     screenshot: "Region capture, pinned screenshots and screen recording shortcuts; provides screenshot.actions/v1",
     "file-shelf": "Drop files onto the island to hold, drag out or open; provides file-shelf/v1",
     translation: "Selection translation, popup window and AI rewrite; provides translator/v1",
+    "ai-services": "Model settings, API keys and window AI/translation services",
     "voice-input": "Hold shortcut to transcribe speech into to-dos or notes",
     timer: "Countdown, pomodoro and break reminders; provides timers/v1",
     agents: "AI agent session status, tool approvals and remote links; provides agents/v1",
@@ -303,7 +307,7 @@ export const en: SettingsPluginHostText = {
     "caps-lock": "Shows Caps Lock on or off on the island, with a badge while on",
     "device-use": "Camera and microphone indicator on the collapsed bar",
     search: "One shortcut opens a search box on the island for apps, files, plugin commands, clipboard and to-dos; provides search/v1",
-    ask: "One shortcut asks AI on the island with the model from Translation settings, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
+    ask: "One shortcut asks AI on the island with the model from AI services, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
     "text-actions": "Select text and press a shortcut for translate, explain, summarize, rewrite, save as to-do, search and actions from plugins on the island; off by default, provides text-actions/v1",
     actions: "Runs your actions: step files without code, in clipboard Ctrl+K, the selection bar and shortcuts; provides actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
@@ -317,6 +321,7 @@ export const en: SettingsPluginHostText = {
     screenshot: "Screenshots and recording",
     "file-shelf": "File shelf",
     translation: "Quick translation",
+    "ai-services": "AI services",
     "voice-input": "Voice input",
     timer: "Timer",
     agents: "AI agents",

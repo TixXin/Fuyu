@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatFileSize, getFileKind, shouldAcceptFileDrop } from "../../src/features/file-shelf/fileShelf.ts";
+import { formatFileSize, getFileKind, quickLookTargetOnSpace, shouldAcceptFileDrop } from "../../src/features/file-shelf/fileShelf.ts";
 
 test("shelf icons follow the file extension, case-insensitively", () => {
   assert.equal(getFileKind("Photos", true), "folder");
@@ -74,4 +74,28 @@ test("native file drop stays off when the shelf is disabled or collapsed with ex
   assert.equal(shouldAcceptFileDrop(true, false, "collapsed", "todo"), false);
   assert.equal(shouldAcceptFileDrop(true, false, "expanded", "todo"), false);
   assert.equal(shouldAcceptFileDrop(true, false, "expanded", "shelf"), true);
+});
+
+test("space triggers Quick Look only on macOS for a non-editing shelf selection", () => {
+  const base = {
+    supportsQuickLook: true,
+    key: " ",
+    code: "Space",
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    menuOpen: false,
+    editableTarget: false,
+    selectedIds: ["s1", "s2"],
+    anchorId: "s2",
+  };
+  assert.equal(quickLookTargetOnSpace(base), "s2");
+  assert.equal(quickLookTargetOnSpace({ ...base, anchorId: "missing" }), "s1");
+  assert.equal(quickLookTargetOnSpace({ ...base, selectedIds: [], anchorId: null }), null);
+  assert.equal(quickLookTargetOnSpace({ ...base, supportsQuickLook: false }), null);
+  assert.equal(quickLookTargetOnSpace({ ...base, editableTarget: true }), null);
+  assert.equal(quickLookTargetOnSpace({ ...base, menuOpen: true }), null);
+  assert.equal(quickLookTargetOnSpace({ ...base, metaKey: true }), null);
+  assert.equal(quickLookTargetOnSpace({ ...base, key: "Enter", code: "Enter" }), null);
 });

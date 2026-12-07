@@ -4,7 +4,8 @@ import "./islandPageSlot.mjs";
 import { FUYU_PAGE_ID } from "../../src/lib/settings/customPanels.ts";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../src/lib/settings/settings.ts";
 import { arrangeIslandPages, customPageName, moveIslandPage, placeIslandPage, readIslandPages, resetIslandPageOrder, setIslandPageHidden, setIslandPageIcon, setIslandPageName, setIslandPagePlacement } from "../../src/lib/settings/islandPages.ts";
-import { cycleShortcutPage, headerDotPages, isPageShown, pageForAltDigit, pageShortcutOrder, resolveIslandPage } from "../../src/windows/island/features.ts";
+import * as islandFeatures from "../../src/windows/island/features.ts";
+const { cycleShortcutPage, headerDotPages, isPageShown, pageForAltDigit, pageShortcutOrder, resolveIslandPage } = islandFeatures;
 import { resolveHomePage } from "../../src/windows/island/homePage.ts";
 import { pageSlot } from "../../src/windows/island/slots/pageSlot.ts";
 
@@ -134,4 +135,86 @@ test("islandExpandShortcut and rememberLastPage default to off and normalize saf
   assert.equal(normalizeSettings({}).rememberLastPage, false);
   assert.equal(normalizeSettings({ rememberLastPage: "yes" }).rememberLastPage, false);
   assert.equal(normalizeSettings({ rememberLastPage: true }).rememberLastPage, true);
+});
+
+test("headerDotPages stays an order-preserving subsequence of pageShortcutOrder when unseen pages anchor to disabled pages", () => {
+  const savedWithDisabledAnchor = {
+    ...every,
+    music: false,
+    clipboard: false,
+    shelf: false,
+    screenshots: false,
+    pageLayout: { order: ["timer", "music", "todo", "agents"], hidden: [] },
+  };
+  assert.deepEqual(pageShortcutOrder(savedWithDisabledAnchor), ["timer", "qq", "translation", "calendar", "todo", "agents"]);
+  assert.deepEqual(dots(savedWithDisabledAnchor), ["timer", "calendar", "todo"]);
+
+  const removeBattery = pageSlot.registry.add(pageSlot.name, { id: "battery", component: () => null }, "@fuyu/battery", { external: true });
+  try {
+    const withUnseenPlugin = {
+      ...every,
+      music: false,
+      calendar: false,
+      clipboard: false,
+      shelf: false,
+      screenshots: false,
+      timer: false,
+      pageLayout: { order: ["timer", "todo", "agents"], hidden: [] },
+    };
+    assert.deepEqual(pageShortcutOrder(withUnseenPlugin), ["battery", "qq", "translation", "todo", "agents"]);
+    assert.deepEqual(dots(withUnseenPlugin), ["battery", "todo"]);
+  } finally {
+    removeBattery();
+  }
+});
+
+test("headerPageOrder follows the visual left-to-right header layout with qq and translation pinned on the right", () => {
+  assert.equal(typeof islandFeatures.headerPageOrder, "function");
+  const removeFuyu = pageSlot.add({ id: FUYU_PAGE_ID, shortcutOrder: 0, headerDot: true, component: () => null });
+  const removeBattery = pageSlot.registry.add(pageSlot.name, { id: "battery", component: () => null }, "@fuyu/battery", { external: true });
+  const removeWeather = pageSlot.registry.add(pageSlot.name, { id: "weather", component: () => null }, "@fuyu/weather", { external: true });
+  const removeQuiet = pageSlot.registry.add(pageSlot.name, { id: "quiet", headerDot: false, component: () => null }, "@fuyu/quiet", { external: true });
+  try {
+    const features = {
+      ...every,
+      music: false,
+      clipboard: false,
+      screenshots: false,
+      timer: false,
+      pageLayout: {
+        order: [FUYU_PAGE_ID, "todo", "agents", "translation", "qq", "battery", "music", "shelf", "screenshots", "timer", "weather", "calendar"],
+        hidden: [],
+      },
+    };
+    assert.deepEqual(
+      islandFeatures.headerPageOrder(features),
+      [FUYU_PAGE_ID, "todo", "agents", "battery", "shelf", "weather", "calendar", "qq", "translation"],
+    );
+    assert.deepEqual(
+      islandFeatures.headerPageOrder(features, false),
+      [FUYU_PAGE_ID, "todo", "agents", "battery", "shelf", "weather", "calendar", "qq"],
+    );
+    const hiddenRightAndAgents = {
+      ...features,
+      pageLayout: { ...features.pageLayout, hidden: ["agents", "qq"] },
+    };
+    assert.deepEqual(
+      islandFeatures.headerPageOrder(hiddenRightAndAgents),
+      [FUYU_PAGE_ID, "todo", "battery", "shelf", "weather", "calendar", "translation"],
+    );
+    const sideDocked = {
+      ...features,
+      pageLayout: { ...features.pageLayout, placement: { qq: "left", translation: "right" } },
+      enabledSides: { left: true, right: true },
+    };
+    assert.deepEqual(
+      islandFeatures.headerPageOrder(sideDocked),
+      [FUYU_PAGE_ID, "todo", "agents", "battery", "shelf", "weather", "calendar"],
+    );
+  } finally {
+    removeQuiet();
+    removeWeather();
+    removeBattery();
+    removeFuyu();
+  }
 });

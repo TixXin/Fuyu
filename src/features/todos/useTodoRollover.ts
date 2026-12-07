@@ -12,6 +12,7 @@ import { clearLastSavedSignature, loadLastSavedSignature, saveLastSavedSignature
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 import { adoptTodoFileData, canRolloverTodoFile, flushTodoChanges, rolloverTodoFile } from "./todoStore.ts";
 import type { ScheduledTodo, TodoItem } from "./types.ts";
+import type { RefreshArchiveOptions } from "./useTodoArchives.ts";
 
 const ROLLOVER_FIELDS: readonly (keyof TodosData)[] = [
   "date",
@@ -35,6 +36,7 @@ type TodoRolloverOptions = {
   saveDirectory: string;
   saveTodosToDisk: (date: string, todoList: TodoItem[], nextDailyNote: string) => Promise<unknown>;
   upsertArchive: (date: string, todoList: TodoItem[], nextDailyNote: string, savedToDisk: boolean) => void;
+  refreshArchive?: (date: string, todoList: TodoItem[], nextDailyNote: string, options?: RefreshArchiveOptions) => void;
   onStartDay: (nextDate: string, carriedTodos: TodoItem[]) => void;
   onAtomicRollover: (promotedDue: ScheduledTodo[]) => void;
 };
@@ -52,6 +54,7 @@ export function useTodoRollover({
   saveDirectory,
   saveTodosToDisk,
   upsertArchive,
+  refreshArchive,
   onStartDay,
   onAtomicRollover,
 }: TodoRolloverOptions) {
@@ -123,14 +126,20 @@ export function useTodoRollover({
               })
           : [];
 
-        if ((todos.length > 0 || hasNoteContent(dailyNote, noteTemplate)) && signature !== lastSavedSignature) {
-          if (saveDirectory.trim()) {
-            try {
-              await saveTodosToDisk(currentTodoDate, todos, dailyNote);
-            } catch (error) {
-              console.error("Failed to auto-save todo markdown", error);
+        if (todos.length > 0 || hasNoteContent(dailyNote, noteTemplate)) {
+          if (signature !== lastSavedSignature) {
+            if (saveDirectory.trim()) {
+              try {
+                await saveTodosToDisk(currentTodoDate, todos, dailyNote);
+              } catch (error) {
+                console.error("Failed to auto-save todo markdown", error);
+                upsertArchive(currentTodoDate, todos, dailyNote, false);
+              }
+            } else {
               upsertArchive(currentTodoDate, todos, dailyNote, false);
             }
+          } else if (refreshArchive) {
+            refreshArchive(currentTodoDate, todos, dailyNote, { createIfMissing: true });
           } else {
             upsertArchive(currentTodoDate, todos, dailyNote, false);
           }
@@ -157,6 +166,7 @@ export function useTodoRollover({
       onAtomicRollover,
       onStartDay,
       recurrenceHolidayAware,
+      refreshArchive,
       saveDirectory,
       saveTodosToDisk,
       todos,

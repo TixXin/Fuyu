@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { Check, Clipboard, Copy, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { readTranslationClipboard } from "./api";
-import { type Direction } from "./storage";
+import { type Direction } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
 import { useTranslationRequest } from "./useTranslationRequest";
-import { useTranslationSettings } from "./useTranslationSettings";
-import { useTranslatorEngines } from "./useTranslatorEngines";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useTranslationEngineStatus } from "./useTranslationEngineStatus";
 import "./TranslationPanel.css";
 import { isMacOS } from "../../lib/platform";
 
@@ -30,7 +30,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     { value: "auto", label: text.dirAuto }, { value: "zh-en", label: text.dirZhEn }, { value: "en-zh", label: text.dirEnZh },
   ];
   const directionHint = settings.direction === "zh-en" ? text.toEnglish : settings.direction === "en-zh" ? text.toChinese : text.autoHint;
-  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslatorEngines(settings.provider, isOpen, 0, settings.customBaseUrl);
+  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslationEngineStatus(settings.provider, isOpen, settings.customBaseUrl);
   const model = settings.models[settings.provider] || defaultModel;
 
   useEffect(() => {
@@ -119,7 +119,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
           ))}
         </div>
         <span className="translation-panel__hint">{directionHint}</span>
-        <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.settings}>
+        <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.serviceSettings}>
           <span className="translation-panel__dot" aria-hidden="true" />
           <span className="translation-panel__provider-name">{model ? `${providerName} · ${model}` : providerName}</span>
         </button>

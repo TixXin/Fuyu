@@ -12,6 +12,7 @@ type TodoAutoSaveOptions = {
   markdownOptions?: TodoMarkdownOptions;
   noteTemplate?: string;
   saveTodosToDisk: (date: string, todoList: TodoItem[], nextDailyNote: string) => Promise<unknown>;
+  refreshTodayArchive?: (date: string, todoList: TodoItem[], nextDailyNote: string) => void;
   setSaveState: (state: SaveState) => void;
 };
 
@@ -23,6 +24,7 @@ export function useTodoAutoSave({
   markdownOptions,
   noteTemplate = "",
   saveTodosToDisk,
+  refreshTodayArchive,
   setSaveState,
 }: TodoAutoSaveOptions) {
   const autoSaveTimer = useRef<number | null>(null);
@@ -40,16 +42,23 @@ export function useTodoAutoSave({
       autoSaveTimer.current = null;
     }
 
-    if (!saveDirectory.trim()) return;
-
     const signature = getTodoSignature(currentTodoDate, todos, dailyNote, markdownOptions);
     const lastSavedSignature = loadLastSavedSignature();
 
+    if (signature === lastSavedSignature) {
+      refreshTodayArchive?.(currentTodoDate, todos, dailyNote);
+      return;
+    }
+
+    if (!saveDirectory.trim()) return;
     if (!todos.length && !hasNoteContent(dailyNote, noteTemplate) && !lastSavedSignature) return;
-    if (signature === lastSavedSignature) return;
 
     const timer = window.setTimeout(() => {
       autoSaveTimer.current = null;
+      if (getTodoSignature(currentTodoDate, todos, dailyNote, markdownOptions) === loadLastSavedSignature()) {
+        refreshTodayArchive?.(currentTodoDate, todos, dailyNote);
+        return;
+      }
       autoSaveRequestId.current += 1;
       const requestId = autoSaveRequestId.current;
 
@@ -70,7 +79,7 @@ export function useTodoAutoSave({
         autoSaveTimer.current = null;
       }
     };
-  }, [currentTodoDate, dailyNote, markdownOptions, noteTemplate, saveDirectory, saveTodosToDisk, setSaveState, todos]);
+  }, [currentTodoDate, dailyNote, markdownOptions, noteTemplate, refreshTodayArchive, saveDirectory, saveTodosToDisk, setSaveState, todos]);
 
   useEffect(
     () => () => {

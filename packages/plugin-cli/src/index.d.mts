@@ -385,6 +385,18 @@ export declare function uninstallPackage(
   id: string,
   options?: { configFile?: string; removeData?: boolean },
 ): { id: string; removed: boolean };
+export declare function writeInstalledToYml(
+  ymlFile: string,
+  entry: {
+    id: string;
+    source: "market" | "manual";
+    trusted?: boolean;
+    disabled?: boolean;
+    official?: boolean;
+    replaces?: readonly string[];
+  },
+): void;
+export declare function removeInstalledFromYml(ymlFile: string, id: string): boolean;
 export declare function applyRevocationsToDir(
   dir: string,
   revocations: RevocationState | null,

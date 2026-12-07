@@ -52,6 +52,18 @@ test("cargo build commands without a target dir default to src-tauri/target/agen
       assert.equal(spawnedEnv?.CARGO_TARGET_DIR, "src-tauri/target/agents");
       assert.equal(logs.some((line) => line.includes("src-tauri/target/agents")), true);
     }
+    const isolated = path.join(dir, "wt-2", "src-tauri", "target");
+    let isolatedEnv = null;
+    const isolatedCode = run(["--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml"], { ...baseEnv, FUYU_CARGO_TARGET_ROOT: isolated }, {
+      afterJob: () => {},
+      log: () => {},
+      spawn: (_cmd, _args, options) => {
+        isolatedEnv = options.env;
+        return { status: 0 };
+      },
+    });
+    assert.equal(isolatedCode, 0);
+    assert.equal(isolatedEnv?.CARGO_TARGET_DIR, path.join(isolated, "agents"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

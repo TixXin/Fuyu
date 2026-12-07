@@ -122,7 +122,6 @@ export function TodoReminderSettingsSection() {
             setPrefs((current) => ({
               ...current,
               deadlineReminderEnabled,
-              deadlineApproachingBanner: false,
               deadlineReminder: !deadlineReminderEnabled
                 ? "off"
                 : current.approachingAlertLevel === "strong"
@@ -195,7 +194,6 @@ export function TodoReminderSettingsSection() {
                 setPrefs((current) => ({
                   ...current,
                   approachingAlertLevel,
-                  deadlineApproachingBanner: false,
                   deadlineReminder: !current.deadlineReminderEnabled
                     ? "off"
                     : approachingAlertLevel === "strong"

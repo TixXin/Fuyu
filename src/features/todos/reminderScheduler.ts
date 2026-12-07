@@ -15,15 +15,11 @@ import { scheduledTodoTimeMs } from "./useTodoTimedReminders.ts";
 import { dispatchWrapUpReminder } from "./useTodoWrapUpReminder.ts";
 
 export function hasStagedPopupStage(prefs: TodoPrefs): boolean {
-  const hasStrongOrLegacyBanner =
+  const hasStrong =
     prefs.approachingAlertLevel === "strong" ||
     prefs.dueAlertLevel === "strong" ||
-    prefs.overdueAlertLevel === "strong" ||
-    (prefs.deadlineReminderEnabled &&
-      prefs.approachingAlertLevel !== "off" &&
-      prefs.deadlineReminder !== "sameDay" &&
-      Boolean(prefs.deadlineApproachingBanner));
-  return hasStrongOrLegacyBanner && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
+    prefs.overdueAlertLevel === "strong";
+  return hasStrong && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
 }
 
 export function hasActiveTodoReminders(prefs: TodoPrefs): boolean {

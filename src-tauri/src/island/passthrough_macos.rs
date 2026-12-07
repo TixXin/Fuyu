@@ -2,12 +2,14 @@ use serde::Serialize;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread,
+    time::Instant,
 };
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use super::{
     banner_hit::{banner_rect, ISLAND_BANNER_HOVER_CHANGED_EVENT},
     drag_passthrough::{external_drag_passthrough, ExternalDragGuard},
+    hover_haptic::{perform_strength, HoverHapticTracker},
     hover_linger::HoverLinger,
     hover_report::HoverReport,
     resize,
@@ -120,12 +122,14 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
         let mut dim_wake = DimWakeTracker::default();
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
+        let mut hover_haptic = HoverHapticTracker::default();
 
         loop {
             if !window.is_visible().unwrap_or(true) {
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
+                hover_haptic.reset();
                 emit_hover(&window, hover.hidden());
                 thread::sleep(passthrough_sleep_duration(false, false));
                 continue;
@@ -167,6 +171,11 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                 ignoring_cursor = should_ignore;
             }
             let sliding = sliding();
+            if !sliding {
+                if let Some(strength) = hover_haptic.poll(state, is_inside, Instant::now()) {
+                    let _ = window.run_on_main_thread(move || perform_strength(strength));
+                }
+            }
             emit_hover(&window, (hover.inside(is_inside, sliding), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();

@@ -1,6 +1,6 @@
 use super::availability::{volume_root, Presence};
 use super::store::*;
-use super::FileShelfItem;
+use super::{classify_action_paths, FileShelfItem, ResolvedPaths};
 
 fn item(id: &str, path: &str) -> FileShelfItem {
     FileShelfItem {
@@ -109,8 +109,33 @@ fn volume_roots_cover_drive_letters_and_shares() {
     assert_eq!(volume_root(r"C:\Users\Me\a.txt").as_deref(), Some(r"c:\"));
     assert_eq!(volume_root("d:/x/y").as_deref(), Some(r"d:\"));
     assert_eq!(volume_root(r"\\NAS\Files\docs\a.txt").as_deref(), Some(r"\\nas\files\"));
+    assert_eq!(volume_root("/Volumes/External/docs/a.pdf").as_deref(), Some("/Volumes/External"));
+    assert_eq!(volume_root("/Volumes/"), None);
+    assert_eq!(volume_root("/Users/me/a.txt"), None);
     assert_eq!(volume_root(r"\\nas"), None);
     assert_eq!(volume_root("relative.txt"), None);
+}
+
+#[test]
+fn action_path_classification_reports_missing_and_unreachable_cleanly() {
+    assert_eq!(classify_action_paths(&[], |_| Presence::Present), ResolvedPaths::Missing);
+    let paths = vec!["/Volumes/Disk/a.pdf".to_string(), "/tmp/gone.txt".to_string()];
+    assert_eq!(
+        classify_action_paths(&paths, |path| {
+            if path.starts_with("/Volumes/") { Presence::Unreachable } else { Presence::Missing }
+        }),
+        ResolvedPaths::Unreachable
+    );
+    assert_eq!(
+        classify_action_paths(&["/tmp/gone.txt".to_string()], |_| Presence::Missing),
+        ResolvedPaths::Missing
+    );
+    assert_eq!(
+        classify_action_paths(&paths, |path| {
+            if path.starts_with("/Volumes/") { Presence::Present } else { Presence::Missing }
+        }),
+        ResolvedPaths::Ready(vec!["/Volumes/Disk/a.pdf".to_string()])
+    );
 }
 
 #[test]

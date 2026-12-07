@@ -26,6 +26,13 @@ export type FileShelfText = {
   pinned: string;
   emptyHint: string;
   open: string;
+  quickLook: string;
+  quickLookHint: string;
+  share: string;
+  shareAction: string;
+  shareSelected: string;
+  noticeMissing: string;
+  noticeUnreachable: string;
   remove: string;
   copy: string;
   convertTo: (format: string) => string;
@@ -62,6 +69,13 @@ export const zhCN: FileShelfText = {
   pinned: "置顶",
   emptyHint: "换到别的窗口后再拖出去、复制或打开。只存路径，不复制文件。",
   open: "打开",
+  quickLook: "快速查看",
+  quickLookHint: "快速查看（空格）",
+  share: "分享…",
+  shareAction: "分享",
+  shareSelected: "分享所选文件",
+  noticeMissing: "文件已被移走或删除",
+  noticeUnreachable: "文件所在的磁盘或网络卷暂时无法访问",
   remove: "移除",
   copy: "复制",
   convertTo: (format) => `转为 ${format}`,
@@ -98,6 +112,13 @@ export const en: FileShelfText = {
   pinned: "Pinned",
   emptyHint: "Switch windows, then drag them out, copy or open them. Only the paths are kept; files are not copied.",
   open: "Open",
+  quickLook: "Quick Look",
+  quickLookHint: "Quick Look (Space)",
+  share: "Share…",
+  shareAction: "Share",
+  shareSelected: "Share selected files",
+  noticeMissing: "This file has been moved or deleted.",
+  noticeUnreachable: "The drive or network volume for this file is unavailable.",
   remove: "Remove",
   copy: "Copy",
   convertTo: (format) => `Convert to ${format}`,

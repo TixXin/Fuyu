@@ -7,12 +7,12 @@ import { OWNER } from "./owner.ts";
 
 const TranslationPanel = lazy(() => import("../TranslationPanel").then((m) => ({ default: m.TranslationPanel })));
 
-type TranslationPageProps = { mode: string; onOpenSettings: (section: "translation") => void };
+type TranslationPageProps = { mode: string; onOpenSettings: (section: "aiServices") => void };
 
 const pageSlot = defineSlot<TranslationPageProps, IslandPageMeta<Readonly<Record<string, unknown>>>>("island.page/v1");
 
 function TranslationPage({ mode, onOpenSettings }: TranslationPageProps) {
-  return <TranslationPanel isOpen={mode === "expanded"} onOpenSettings={() => onOpenSettings("translation")} />;
+  return <TranslationPanel isOpen={mode === "expanded"} onOpenSettings={() => onOpenSettings("aiServices")} />;
 }
 
 type HeaderContext = {
