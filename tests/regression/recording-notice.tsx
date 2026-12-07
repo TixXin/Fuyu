@@ -94,12 +94,16 @@ async function runChecks() {
     await send("recording-state", { ...IDLE, phase: "recording", elapsedMs: 0, sinceMs: Date.now() - 2_500 });
     check(text() === "录屏中 00:02", `Recording shows the time since it started (${text()})`);
     check(document.querySelector(".recording-notice__dot--live"), "…with a pulsing red dot");
+    check(button("停止并保存（Ctrl+Shift+6）")?.getAttribute("data-stop-guarded") === "true", "Stop button enters 350 ms anti-misclick cooldown when recording starts");
+    await click("停止并保存（Ctrl+Shift+6）");
+    check(!last("screen_recording_stop"), "Clicking stop within 350 ms of appearing is ignored");
     await click("暂停");
     check((last("screen_recording_pause")?.payload as { paused: boolean }).paused === true, "Pause asks the native side to pause");
     await send("recording-state", { ...IDLE, phase: "recording", paused: true, elapsedMs: 65_000, sinceMs: 0 });
     check(text() === "已暂停 01:05" && button("继续"), `Paused shows the time so far and a resume button (${text()})`);
     await wait(600);
     check(text() === "已暂停 01:05", "…and the time stands still while paused");
+    check(button("停止并保存（Ctrl+Shift+6）")?.getAttribute("data-stop-guarded") === null, "Stop button leaves cooldown after 350 ms");
 
     await click("停止并保存（Ctrl+Shift+6）");
     check(last("screen_recording_stop"), "Stop asks the native side to stop");

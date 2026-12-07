@@ -1,6 +1,7 @@
 import { Copy, FolderOpen, Inbox, Pause, Play, Scissors, Square, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
+import { isStopGuarded, RECORDING_STOP_GUARD_MS, shouldStartStopGuard } from "./recordingStopGuard.ts";
 import type { RecordingNoticeState } from "./useRecording";
 import "./ScreenshotNotice.css";
 import "./RecordingNotice.css";
@@ -17,12 +18,24 @@ export function RecordingNotice({ recording }: { recording: RecordingNoticeState
   );
 }
 
-function Action({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function Action({
+  label,
+  guarded = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  guarded?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
-      className="screenshot-notice__action"
+      className={guarded ? "screenshot-notice__action screenshot-notice__action--guarded" : "screenshot-notice__action"}
       type="button"
       aria-label={label}
+      aria-disabled={guarded ? "true" : undefined}
+      data-stop-guarded={guarded ? "true" : undefined}
       title={label}
       onClick={(event) => {
         event.stopPropagation();
@@ -34,9 +47,35 @@ function Action({ label, onClick, children }: { label: string; onClick: () => vo
   );
 }
 
+function useStopGuard(active: boolean) {
+  const prevActiveRef = useRef(false);
+  const shownAtRef = useRef<number | null>(active ? Date.now() : null);
+  const [guarded, setGuarded] = useState(active);
+
+  useEffect(() => {
+    const wasActive = prevActiveRef.current;
+    prevActiveRef.current = active;
+    if (!active) {
+      shownAtRef.current = null;
+      setGuarded(false);
+      return;
+    }
+    if (!shouldStartStopGuard(wasActive, active)) return;
+    shownAtRef.current = Date.now();
+    setGuarded(true);
+    const timer = window.setTimeout(() => setGuarded(false), RECORDING_STOP_GUARD_MS);
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
+  const isGuardedNow = () => isStopGuarded(shownAtRef.current, Date.now());
+  return { guarded, isGuardedNow };
+}
+
 export function RecordingNoticeActions({ recording }: { recording: RecordingNoticeState }) {
   const t = useTranslation().screenshot.recording;
   const { live, finished } = recording;
+  const stopVisible = Boolean(live && live.phase !== "countdown");
+  const stopGuard = useStopGuard(stopVisible);
   const icon = { size: 13, strokeWidth: 2, "aria-hidden": true } as const;
   if (live?.phase === "countdown") {
     return (
@@ -51,7 +90,16 @@ export function RecordingNoticeActions({ recording }: { recording: RecordingNoti
         <Action label={live.paused ? t.resume : t.pause} onClick={recording.togglePause}>
           {live.paused ? <Play {...icon} /> : <Pause {...icon} />}
         </Action>
-        <Action label={t.stop} onClick={recording.stop}><Square {...icon} /></Action>
+        <Action
+          label={t.stop}
+          guarded={stopGuard.guarded}
+          onClick={() => {
+            if (stopGuard.isGuardedNow()) return;
+            recording.stop();
+          }}
+        >
+          <Square {...icon} />
+        </Action>
       </span>
     );
   }
