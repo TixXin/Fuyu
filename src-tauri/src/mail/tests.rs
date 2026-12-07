@@ -937,7 +937,9 @@ fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
     assert!(ok_snap.health.last_success_at.is_some());
     assert_eq!(ok_snap.health.consecutive_failures, 0);
 
-    let limited = login_failure(imap::Error::No("421 Too many connections from alice@qq.com".into()));
+    let (c1, _) = client("* OK ready\r\na1 NO 421 Too many connections from alice@qq.com\r\n".into());
+    let (err1, _) = c1.login("alice@qq.com", "secret").err().unwrap();
+    let limited = login_failure(err1);
     assert!(!limited.authentication);
     assert_eq!(limited.error.code(), "mail.rateLimited");
 
@@ -950,7 +952,9 @@ fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
     let err_json = serde_json::to_string(&fail_snap.error).unwrap();
     assert!(!err_json.contains("alice@qq.com"), "{err_json}");
 
-    let auth_fail = login_failure(imap::Error::No("Authentication failed".into()));
+    let (c2, _) = client("* OK ready\r\na1 NO Authentication failed\r\n".into());
+    let (err2, _) = c2.login("alice@qq.com", "secret").err().unwrap();
+    let auth_fail = login_failure(err2);
     assert!(auth_fail.authentication);
     let fail_snap2 = state.fail(0, &auth_fail).unwrap();
     assert_eq!(fail_snap2.health.status, IntegrationHealthStatus::AuthFailed);
