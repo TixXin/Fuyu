@@ -1,6 +1,6 @@
 import { diffDays } from "./deadline.ts";
 import { parseLeadingTodoTime } from "./leadingTime.ts";
-import { isDateString } from "./schedule.ts";
+import { addDays, isDateString } from "./schedule.ts";
 import type { TodoPrefs, TodoReminderAlertLevel, TodoReminderStage } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 import { scheduledTodoTimeMs } from "./useTodoTimedReminders.ts";
@@ -17,8 +17,7 @@ export type StagedReminderPrefs = Pick<
   | "dueAlertLevel"
   | "overdueAlertLevel"
 > & {
-  deadlineReminder?: TodoPrefs["deadlineReminder"];
-  deadlineApproachingBanner?: boolean;
+  dayStartHour?: number;
 };
 
 export type TodoAlertState =
@@ -37,6 +36,15 @@ export type TodoAlertState =
       deadline: string;
       daysLeft: number;
     };
+
+function dayStartBoundary(dayStartHour: number | undefined): number {
+  return Number.isFinite(dayStartHour) ? Math.max(0, Math.min(23, Math.trunc(dayStartHour ?? 0))) : 0;
+}
+
+export function logicalTodoTimeMs(date: string, hours: number, minutes: number, dayStartHour?: number): number | null {
+  if (hours >= dayStartBoundary(dayStartHour) || !isDateString(date)) return scheduledTodoTimeMs(date, hours, minutes);
+  return scheduledTodoTimeMs(addDays(date, 1), hours, minutes);
+}
 
 export function stageRank(stage: TodoReminderStage): number {
   if (stage === "overdue") return 3;
@@ -59,7 +67,7 @@ export function evaluateTimedAlert(
   if (!prefs.timedReminderEnabled || todo.completed || !isDateString(today)) return null;
   const parsed = parseLeadingTodoTime(todo.title);
   if (!parsed) return null;
-  const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes);
+  const scheduledMs = logicalTodoTimeMs(today, parsed.hours, parsed.minutes, prefs.dayStartHour);
   if (scheduledMs === null) return null;
   const approachingStartMs = scheduledMs - prefs.timedApproachingMinutes * 60_000;
   const overdueStartMs = scheduledMs + prefs.timedOverdueMinutes * 60_000;
@@ -151,7 +159,7 @@ export function nextTodoAlertBoundaryMs(
     if (todo.completed) continue;
     const parsed = parseLeadingTodoTime(todo.title);
     if (!parsed) continue;
-    const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes);
+    const scheduledMs = logicalTodoTimeMs(today, parsed.hours, parsed.minutes, prefs.dayStartHour);
     if (scheduledMs === null) continue;
     const boundaries = [
       scheduledMs - prefs.timedApproachingMinutes * 60_000,
@@ -166,7 +174,7 @@ export function nextTodoAlertBoundaryMs(
 }
 
 export function nextLogicalDayBoundaryMs(nowMs: number, dayStartHour = 0): number {
-  const boundaryHour = Number.isFinite(dayStartHour) ? Math.max(0, Math.min(23, Math.trunc(dayStartHour))) : 0;
+  const boundaryHour = dayStartBoundary(dayStartHour);
   const now = new Date(nowMs);
   const todayBoundary = new Date(now.getFullYear(), now.getMonth(), now.getDate(), boundaryHour, 0, 0, 0);
   if (todayBoundary.getTime() > nowMs) return todayBoundary.getTime();

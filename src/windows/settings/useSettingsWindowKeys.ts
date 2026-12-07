@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isMacOS } from "../../lib/platform";
 
-const SEARCH_INPUT = ".settings-sidebar__search input";
+const SEARCH_INPUT = ".settings-sidebar__search input, input[data-settings-search]";
 const MODAL_DIALOG = "[role='dialog'][aria-modal='true']";
 
 export function useSettingsWindowKeys() {

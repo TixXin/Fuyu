@@ -38,15 +38,20 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   const saveProjects = useCallback((todoProjects: IslandSettings["todoProjects"]) => {
     setSettings((current) => ({ ...current, todoProjects }));
   }, [setSettings]);
+  const on = settings.todoEnabled;
+  const gameQuiet = useMemo(
+    () => ({ gameDoNotDisturb: settings.gameDoNotDisturb, gameModeApps: settings.gameModeApps }),
+    [settings.gameDoNotDisturb, settings.gameModeApps],
+  );
   const { todos, activeTodoId, apiHandlers, notebookProps, addTodoOn } = useTodos({
     carryOverIncompleteTodos: settings.carryOverIncompleteTodos,
-    gameDoNotDisturb: settings.gameDoNotDisturb,
+    remindersEnabled: on,
+    gameQuiet,
     projects: settings.todoProjects,
     onProjectsChange: saveProjects,
     onStartTodo: collapseIsland,
     onMissingSaveDirectory: openSavePathSettings,
   });
-  const on = settings.todoEnabled;
   const openTodos = useCallback(() => {
     if (notebookProps.pageMode !== "today") notebookProps.onShowToday();
     openEnabledPage("todo");

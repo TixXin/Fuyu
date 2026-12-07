@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/ecdict",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Look up English words in Quick translate even when you're offline, or find the English for a Chinese word.",
   "keywords": [

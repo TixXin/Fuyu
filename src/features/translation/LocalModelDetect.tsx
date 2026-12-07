@@ -33,6 +33,7 @@ export function LocalModelDetect({ onPick }: { onPick: (baseUrl: string, model: 
 
   return (
     <SettingsRow
+      since="off"
       title={t.translator.localModels}
       description={<span role={error ? "alert" : "status"} className={error ? "translation-settings__error" : undefined}>{status}</span>}
       control={

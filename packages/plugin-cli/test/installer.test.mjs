@@ -173,3 +173,21 @@ test("dev --clean drops only its own entry, through the same code the host uses"
   removeInstalledFromYml(yml, "hello");
   assert.equal(readFileSync(yml, "utf8"), viaCli);
 });
+
+test("writeInstalledToYml preserves trusted: true for manual plugins across enable/disable, while installing a .fuyu package resets trust", async () => {
+  const { writeInstalledToYml } = await import("../src/installer.mjs");
+  const dir = tempDir();
+  const yml = join(dir, "plugins.yml");
+  writeInstalledToYml(yml, { id: "@ann/hello", source: "manual", trusted: true });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n  trusted: true\n');
+
+  writeInstalledToYml(yml, { id: "@ann/hello", source: "manual", disabled: true });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n  trusted: true\n  disabled: true\n');
+
+  writeInstalledToYml(yml, { id: "@ann/hello", source: "manual", disabled: false });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n  trusted: true\n');
+
+  const { zip } = makeBuiltPackage({ name: "@ann/hello" });
+  installPackage(zip, { dir, source: "manual", allowManual: true });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n');
+});

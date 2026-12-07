@@ -19,6 +19,8 @@ export function LayoutEditor({
   hidden,
   whatsNew,
   titleAction,
+  layoutSwitch,
+  entering,
   motion,
   children,
   onCategoryChange,
@@ -27,6 +29,8 @@ export function LayoutEditor({
   hidden?: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
   titleAction?: ReactNode;
+  layoutSwitch?: ReactNode;
+  entering?: boolean;
   motion: SettingsSwitchMotion;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
@@ -43,7 +47,7 @@ export function LayoutEditor({
     return owner ? t.settings.categories.entries[owner] : t.settings.categories[page];
   };
   return (
-    <div className="settings-layout" ref={layout} data-tauri-drag-region>
+    <div className={`settings-layout${entering ? " settings-layout--enter" : ""}`} ref={layout} data-tauri-drag-region>
       {!isMacOS && <WindowControls style="windows" />}
       <DevBar onReplayWhatsNew={whatsNew?.onReplay} />
       <div className="settings-sidebar-card" data-tauri-drag-region>
@@ -74,7 +78,10 @@ export function LayoutEditor({
           ) : (
             <h1 className="settings-page__title" data-tauri-drag-region>{pageTitle(category)}</h1>
           )}
-          {titleAction}
+          <div className="settings-page__actions">
+            {titleAction}
+            {layoutSwitch}
+          </div>
         </div>
         <SettingsTabs category={category} unreadPages={whatsNew?.unreadPages} onCategoryChange={onCategoryChange} />
         <div className="editor-panel" key={category} ref={panel}>

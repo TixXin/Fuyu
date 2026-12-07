@@ -80,7 +80,9 @@ pub fn release_island_hover_focus(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub fn island_is_foreground(app: AppHandle) -> Result<bool, String> {
-    Ok(main_window(&app)?.is_focused().map_err(|error| error.to_string())? || crate::screenshot::keeps_island_open())
+    Ok(main_window(&app)?.is_focused().map_err(|error| error.to_string())?
+        || crate::screenshot::keeps_island_open()
+        || crate::file_shelf::keeps_island_open())
 }
 
 #[tauri::command]

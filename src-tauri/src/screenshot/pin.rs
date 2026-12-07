@@ -128,6 +128,8 @@ fn give_up_waiting(app: &AppHandle, id: u64) {
     for label in waiting {
         if let Some(window) = app.get_webview_window(&label).filter(|_| !HIDDEN.load(Ordering::SeqCst)) {
             let _ = window.show();
+            #[cfg(target_os = "macos")]
+            super::pin_focus::remember();
             let _ = window.set_focus();
         }
     }
@@ -385,6 +387,8 @@ pub(super) fn ready(app: &AppHandle, window: &WebviewWindow) {
     let session = pins().get_mut(window.label()).and_then(|pin| pin.session.take());
     if !HIDDEN.load(Ordering::SeqCst) {
         let _ = window.show();
+        #[cfg(target_os = "macos")]
+        super::pin_focus::remember();
         let _ = window.set_focus();
     }
     if let Some(id) = session {
@@ -472,6 +476,8 @@ pub(super) fn close(window: &WebviewWindow) {
     forget(window.label());
     let _ = window.destroy();
     pin_store::request_save(window.app_handle());
+    #[cfg(target_os = "macos")]
+    super::pin_focus::give_back(window.app_handle(), !pins().is_empty());
 }
 
 pub(super) fn close_all(app: &AppHandle) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addGameModeApp, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../src/lib/settings/gameModeApps.ts";
+import { notifyUnlessGameQuiet } from "../../src/features/todos/gameQuiet.ts";
 import { gameModeEffects } from "../../src/windows/island/gameMode.ts";
 
 const off = { gameDoNotDisturb: false, gameAutoTuck: false };
@@ -54,4 +55,38 @@ test("the list and the full-screen rules add up", () => {
   const settings = { gameDoNotDisturb: true, gameAutoTuck: false, gameModeApps: [{ process: "obs64.exe", name: "OBS", action: "tuck" }] };
   assert.deepEqual(gameModeEffects({ active: true, onIslandMonitor: true }, settings, front("obs64.exe")), { quiet: true, tuck: true, passthrough: true });
   assert.deepEqual(gameModeEffects({ active: true, onIslandMonitor: true }, settings, front("game.exe")), { quiet: true, tuck: false, passthrough: true });
+});
+
+test("a todo system notification reads the screen when it is about to show, so a game already in front keeps it quiet", async () => {
+  const reads = [];
+  const read = (fullscreen, process) => ({
+    fullscreen: async () => {
+      reads.push("fullscreen");
+      return { active: fullscreen };
+    },
+    app: async () => {
+      reads.push("app");
+      return process ? { process } : null;
+    },
+  });
+  const attempt = async (settings, fullscreen, process) => {
+    let shown = 0;
+    reads.length = 0;
+    const sent = await notifyUnlessGameQuiet(settings, read(fullscreen, process), async () => {
+      shown += 1;
+    });
+    return { sent, shown, reads: [...reads] };
+  };
+  const apps = [{ process: "eldenring.exe", name: "Elden Ring", action: "quiet" }, { process: "obs64.exe", name: "OBS", action: "tuck" }];
+
+  assert.deepEqual(await attempt({ gameDoNotDisturb: true, gameModeApps: [] }, true, null), { sent: false, shown: 0, reads: ["fullscreen"] });
+  assert.deepEqual(await attempt({ gameDoNotDisturb: true, gameModeApps: [] }, false, null), { sent: true, shown: 1, reads: ["fullscreen"] });
+  assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: apps }, false, "EldenRing"), { sent: false, shown: 0, reads: ["app"] });
+  assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: apps }, true, "obs64.exe"), { sent: true, shown: 1, reads: ["app"] });
+  assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: [] }, true, "EldenRing"), { sent: true, shown: 1, reads: [] });
+
+  const broken = { fullscreen: () => Promise.reject(new Error("no window")), app: () => Promise.reject(new Error("no window")) };
+  let shown = 0;
+  assert.equal(await notifyUnlessGameQuiet({ gameDoNotDisturb: true, gameModeApps: apps }, broken, async () => { shown += 1; }), true);
+  assert.equal(shown, 1);
 });

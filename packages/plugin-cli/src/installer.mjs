@@ -29,10 +29,24 @@ function packageDirFor(basePackagesDir, id) {
   return join(basePackagesDir, `@${parsed.scope.toLowerCase()}`, parsed.name);
 }
 
+function idLinePattern(id) {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^-\\s+id:\\s*(?:${escaped}|"${escaped}"|'${escaped}')\\s*$`);
+}
+
+function entryHasTrusted(lines, id) {
+  const pattern = idLinePattern(id);
+  let inside = false;
+  for (const line of lines) {
+    if (line.startsWith("- ")) inside = pattern.test(line.trim());
+    else if (inside && /^\s+trusted:\s*true\s*$/i.test(line)) return true;
+  }
+  return false;
+}
+
 export function stripEntryBlock(lines, id) {
   const result = [];
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`^-\\s+id:\\s*(?:${escaped}|"${escaped}"|'${escaped}')\\s*$`);
+  const pattern = idLinePattern(id);
   let skipping = false;
   for (const line of lines) {
     if (line.startsWith("- ")) skipping = pattern.test(line.trim());
@@ -41,18 +55,21 @@ export function stripEntryBlock(lines, id) {
   return result;
 }
 
-export function writeInstalledToYml(ymlFile, { id, source, disabled = false, official = false, replaces = [] }) {
+export function writeInstalledToYml(ymlFile, { id, source, trusted, disabled = false, official = false, replaces = [] }) {
   mkdirSync(dirname(ymlFile), { recursive: true });
   const raw = existsSync(ymlFile) ? readFileSync(ymlFile, "utf8").replace(/\r\n/g, "\n") : "";
   const trimmed = raw.trim();
-  const baseLines = !trimmed || trimmed === "[]"
+  const rawLines = !trimmed || trimmed === "[]" ? [] : raw.split("\n");
+  const keepTrusted = source === "manual" && (trusted === true || (trusted === undefined && entryHasTrusted(rawLines, id)));
+  const baseLines = rawLines.length === 0
     ? []
-    : stripEntryBlock(raw.split("\n"), id).filter((line, idx, arr) => !(idx === arr.length - 1 && line === ""));
+    : stripEntryBlock(rawLines, id).filter((line, idx, arr) => !(idx === arr.length - 1 && line === ""));
   const entry = [
     `- id: ${JSON.stringify(id)}`,
     `  source: ${source}`,
   ];
   if (source === "market" && official === true) entry.push(`  official: true`);
+  if (keepTrusted) entry.push(`  trusted: true`);
   if (disabled) entry.push(`  disabled: true`);
   if (Array.isArray(replaces) && replaces.length > 0) {
     entry.push(`  replaces:`);
@@ -162,6 +179,7 @@ export function commitStaged(dir, staged, { configFile = "plugins.yml" } = {}) {
     writeConfig: (item) => writeInstalledToYml(ymlFile, {
       id: item.id,
       source: item.source,
+      trusted: item.trusted === true,
       official: item.official === true,
       disabled: item.disabled,
       replaces: item.confirmation.replaces,

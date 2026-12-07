@@ -64,7 +64,7 @@
 | 16 | 第 2 版插件的秘密（`secrets.get/set/delete`） | 凭据管理器 / 钥匙串 `com.tixxin.fuyu.plugin.<id>`，索引 `plugin-secrets.json` | 插件进程经 JSON-RPC 读写自己的条目 | 不经 Tauri 命令 | 不回窗口（交给的是插件进程，第 2 版的设计） | 不改，第 6 阶段随第 2 版删 | — | 不变 |
 | 17 | 改名迁移、开发版复制凭据 | 凭据管理器 | `win32/credentials.rs` 的 `copy_generic_credentials`，`rename_migration`、`dev_lane/seed.rs` 调 | 无 | 不回 | 不改 | — | 不变 |
 | 18 | 岛屿实验台的令牌（`pnpm lab`） | 只在开发版，`local_api/lab.rs` 写给实验台页面读的文件 | Rust 生成，实验台的 Node 服务读 | 无 | 不回窗口 | 不改 | — | 不变 |
-| 19 | `localStorage` | WebView 存储 | 前端 | — | 没有密钥：翻译设置只有服务、语言、自定义地址；邮箱设置只有邮箱、主机、开关；推送设置见第 4 行 | 不改 | — | 不变 |
+| 19 | `localStorage` | WebView 存储 | 前端 | — | 没有密钥：翻译和 AI 服务的设置只有服务、模型、语言、自定义地址；邮箱设置只有邮箱、主机、开关；推送设置见第 4 行 | 不改 | — | 不变 |
 
 不在范围里：剪贴板历史和截图里的内容是用户的数据，可能含密码，由 `clipboard_history/secrets.rs`、`privacy.rs` 和 `features/screenshot/redact.ts` 管，不算岛屿保管的密钥。
 
