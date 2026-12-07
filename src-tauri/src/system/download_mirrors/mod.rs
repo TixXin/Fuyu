@@ -14,9 +14,7 @@ use tauri::{AppHandle, Manager, Url};
 
 use crate::user_error::UserError;
 
-pub use config::{
-    GithubMirrorSiteView, GithubMirrorsView, MirrorMode, MirrorProbeResult, SaveGithubMirrorsInput,
-};
+pub use config::{GithubMirrorsView, SaveGithubMirrorsInput};
 pub(crate) use config::{
     build_view, is_github, load_file, normalize_settings, resolve_sources, save_file,
     strip_mirror_prefix, GithubMirrorSettings, Source, FILE_NAME,
