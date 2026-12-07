@@ -1,0 +1,35 @@
+name: Issue spam guard
+
+# 陌生外部账号在 Issue / PR 下刷 ClickFix 钓鱼木马评论（如混淆 PowerShell `iex (irm ...)`）时，秒级自动删除。
+# 仓库成员自己的评论在 job 层直接跳过，不启动 runner。
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  guard:
+    if: >-
+      github.event.comment.author_association != 'OWNER' &&
+      github.event.comment.author_association != 'MEMBER' &&
+      github.event.comment.author_association != 'COLLABORATOR'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/issues
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Delete malicious ClickFix or RCE spam comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issues/spamGuard.mjs check-event
