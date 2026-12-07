@@ -7,8 +7,7 @@ import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
 import { useTranslationRequest } from "./useTranslationRequest";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
-import { useTranslatorEngines } from "./useTranslatorEngines";
-import { useAiServiceSync } from "./useAiServiceSync";
+import { useTranslationEngineStatus } from "./useTranslationEngineStatus";
 import "./TranslationPanel.css";
 import { isMacOS } from "../../lib/platform";
 
@@ -16,7 +15,6 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
-  useAiServiceSync(settings.customBaseUrl);
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [error, setError] = useState("");
@@ -32,7 +30,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     { value: "auto", label: text.dirAuto }, { value: "zh-en", label: text.dirZhEn }, { value: "en-zh", label: text.dirEnZh },
   ];
   const directionHint = settings.direction === "zh-en" ? text.toEnglish : settings.direction === "en-zh" ? text.toChinese : text.autoHint;
-  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslatorEngines(settings.provider, isOpen, 0, settings.customBaseUrl);
+  const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslationEngineStatus(settings.provider, isOpen, settings.customBaseUrl);
   const model = settings.models[settings.provider] || defaultModel;
 
   useEffect(() => {

@@ -13,7 +13,7 @@ import { LocalModelDetect } from "./LocalModelDetect";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
 import { canSeeImages, REASONING_EFFORTS, reasoningEffortFor, reasoningEffortOf, withImageModel, withReasoningEffort, type TranslationSettings } from "../../lib/ai-services/storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
-import "./TranslationSettingsSection.css";
+import "./AiServiceGroup.css";
 import { isMacOS } from "../../lib/platform";
 
 export function AiServiceGroup({ settings, setSettings }: {

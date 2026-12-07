@@ -1,10 +1,14 @@
+import { translatorV1 } from "@fuyu/plugin-services";
 import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
-import { hasTranslationSecret, listenTranslationSelection, translateText } from "./api";
+import { windowServices } from "../plugin-kernel/services";
+import { listenTranslationSelection } from "./api";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
-import { loadSettings, reasoningEffortFor } from "../../lib/ai-services/storage";
+import { loadSettings } from "../../lib/ai-services/storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
+import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 
+const translator = windowServices.get(translatorV1);
 const PEEK_MS = 8_000;
 
 function oneLine(text: string) {
@@ -46,25 +50,34 @@ export function useQuickTranslation(enabled: boolean) {
       }
       const settings = loadSettings();
       const localCustom = settings.provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
-      void (localCustom ? Promise.resolve(true) : hasTranslationSecret(settings.provider))
+      const checkReady = localCustom
+        ? Promise.resolve(true)
+        : translator.engines().then((result) => {
+            const list = Array.isArray(result?.engines) ? result.engines : [];
+            const match = list.find((item) => item.engine === settings.provider);
+            return match ? match.hasSecret === true : true;
+          });
+      void checkReady
         .then(async (saved) => {
           if (!saved) {
             saveTranslationHandoff(text, "");
             show(id, t.translator.configureSecret);
             return;
           }
-          const translated = await translateText(text, settings.direction, {
-            provider: settings.provider,
-            baseUrl: settings.provider === "custom" ? settings.customBaseUrl.trim() || null : null,
-            model: settings.models[settings.provider]?.trim() || null,
-            reasoningEffort: reasoningEffortFor(settings, settings.provider, settings.models[settings.provider]),
+          const result = await translator.translate({
+            text,
+            direction: settings.direction,
+            engine: {
+              engine: settings.provider,
+              model: settings.models[settings.provider]?.trim() || null,
+            },
           });
-          saveTranslationHandoff(text, translated);
-          show(id, oneLine(translated));
+          saveTranslationHandoff(text, result.text);
+          show(id, oneLine(result.text));
         })
         .catch((error) => {
           saveTranslationHandoff(text, "");
-          show(id, oneLine(errorText(error)));
+          show(id, oneLine(errorText(unwrapTranslatorError(error))));
         });
     }).then((nextUnlisten) => {
       if (didCancel) nextUnlisten();

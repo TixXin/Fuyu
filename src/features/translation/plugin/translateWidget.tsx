@@ -12,7 +12,6 @@ import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { copyTranslationResult } from "../api";
 import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
 import { unwrapTranslatorError } from "../../../utils/aiErrors.mjs";
-import "./services";
 import "./translateWidget.css";
 
 const translator = windowServices.get(translatorV1);

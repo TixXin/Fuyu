@@ -6,8 +6,8 @@ import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationCl
 import { type Direction } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
-import { useAiServiceSync } from "../../features/translation/useAiServiceSync";
-import { useTranslatorEngines } from "../../features/translation/useTranslatorEngines";
+import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
+import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEngines";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { openSettingsWindow } from "../settings/api";

@@ -22,7 +22,10 @@ export function AiServicesSettingsPage({ settings }: { settings: IslandSettings 
   const t = useTranslation();
   const text = t.settings.translation;
   const plugins = useBuiltinPlugins();
-  const on = isBuiltinEnabled(plugins, OWNER, settings.translationEnabled);
+  const aiOn = isBuiltinEnabled(plugins, OWNER, true);
+  const translationOn = isBuiltinEnabled(plugins, "translation", settings.translationEnabled);
+  const on = aiOn && translationOn;
+  const blockedBy = !aiOn ? OWNER : "translation";
   return (
     <>
       <section className="settings-group">
@@ -35,7 +38,7 @@ export function AiServicesSettingsPage({ settings }: { settings: IslandSettings 
             title={text.aiOffTitle}
             description={text.aiOffHint}
             checked={false}
-            onChange={(next) => void switchBuiltinPlugin(OWNER, next).catch(() => undefined)}
+            onChange={(next) => void switchBuiltinPlugin(blockedBy, next).catch(() => undefined)}
           />
         </SettingsGroup>
       )}

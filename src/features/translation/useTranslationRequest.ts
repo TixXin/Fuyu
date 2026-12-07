@@ -3,7 +3,6 @@ import { useCallback, type KeyboardEvent } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { copyTranslationResult } from "./api";
-import "./plugin/services";
 import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 
