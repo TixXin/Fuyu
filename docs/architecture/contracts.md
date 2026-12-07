@@ -112,6 +112,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `fuyu-collapsed-overflow`（字符串数组：此刻刘海两翼放不下、被自动收进「+N」的项目 id；岛写、设置窗口读，在「收起条上的项目」里标出来；没有放不下的就没有这个 key；不备份、不同步，C139.2） | `lib/settings/collapsedItems.ts` |
 | `fuyu-collapsed-text`（`{ version: 1, notch: { todos, lyrics, agent, meeting } }`，每项是 `"panel"` / `"row"` / `"flash"` / `"off"`：贴合刘海时待办、歌词、Agent 标题、会议这四类文字放哪；可选 `order`（这四类的先后，`"meeting"` / `"lyrics"` / `"agent"` / `"todos"` 的数组，缺的按老设置 `lyricsIslandPriority` 推出的默认顺序补在后面；没有时整张按老设置推，C139.4）和 `hidden`（不上收起条的几类）；缺的项、认不出的值按默认（待办、歌词 `"panel"`，Agent、会议 `"flash"`，2026-11-23 起；以前四类都是 `"panel"`），版本不是 1 时整个按默认；全是默认时删掉这个 key；设置窗口写，主窗口通过 `storage` 事件跟随；备份、同步（`collapsedItems` 组），C139.3） | `lib/settings/collapsedText.ts` |
 | `fuyu-search-usage`（统一搜索用过的结果，C191.5，2026-11-30 起：`{ version: 1, items: { "<来源 id>\u0000<结果 id>": { count, at } } }`，`count` 是用过几次（正整数），`at` 是最后一次的毫秒时间戳；最多 300 项，超了留最近用过的；空框时按 `at` 列「最近用过」，有字时用得多、一天内用过的排得靠前；读到 `version` 不是 1 或项格式不对就丢掉那部分；只有岛写，不备份、不同步） | `features/search/storage.ts` |
+| `fuyu-search-pins`（统一搜索「快捷固定栏」，C236，2026-12-07 起：`{ version: 1, items: [{ source, id, title, subtitle?, icon?, pinnedAt }] }`，最多 9 项，按展示顺序排列，对应 `Alt+1~9` / `⌘1~9` 直达；支持拖拽重排与右键菜单管理；同 `(source, id)` 去重，读到 `version` 不是 1 或损坏项时丢弃那部分，展示时优先用目录里的最新标题/副标题/图标回填；只有岛写，不备份、不同步） | `features/search/storage.ts`、`pins.ts` |
 
 ## 事件
 

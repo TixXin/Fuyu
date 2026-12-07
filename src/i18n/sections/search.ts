@@ -5,6 +5,15 @@ export type SearchText = {
   clear: string;
   results: string;
   recent: string;
+  pinned: string;
+  pinnedHint: (shortcutRange: string) => string;
+  pin: string;
+  unpin: string;
+  pinFull: string;
+  runAction: string;
+  moveLeft: string;
+  moveRight: string;
+  menuLabel: string;
   idle: string;
   noResults: (text: string) => string;
   searching: string;
@@ -38,6 +47,15 @@ export const zhCN: SearchText = {
   clear: "清空",
   results: "搜索结果",
   recent: "最近用过",
+  pinned: "快捷固定",
+  pinnedHint: (shortcutRange) => `${shortcutRange} 直达 · 拖拽重排`,
+  pin: "固定到快捷栏",
+  unpin: "取消固定",
+  pinFull: "最多固定 9 项，请先取消一项",
+  runAction: "执行",
+  moveLeft: "左移",
+  moveRight: "右移",
+  menuLabel: "搜索项操作",
   idle: "输入几个字开始搜，拼音首字母也行",
   noResults: (text) => `没有找到「${text}」`,
   searching: "还在找…",
@@ -71,6 +89,15 @@ export const en: SearchText = {
   clear: "Clear",
   results: "Results",
   recent: "Recently used",
+  pinned: "Pinned",
+  pinnedHint: (shortcutRange) => `${shortcutRange} to run · Drag to reorder`,
+  pin: "Pin to quick bar",
+  unpin: "Unpin",
+  pinFull: "You can pin up to 9 items; unpin one first",
+  runAction: "Run",
+  moveLeft: "Move left",
+  moveRight: "Move right",
+  menuLabel: "Search item actions",
   idle: "Type a few letters; pinyin initials work too",
   noResults: (text) => `Nothing found for “${text}”`,
   searching: "Still looking…",
