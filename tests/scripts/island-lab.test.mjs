@@ -3,13 +3,21 @@ import path from "node:path";
 import test from "node:test";
 import { configDirs, forwardTarget, threadCount } from "../../scripts/island-lab/server.mjs";
 import { residueOf, sweep, switchable, threadsLine } from "../../scripts/island-lab/builtins.mjs";
-import { agentStatus, permissionRequest, pluginNotification, qqMessage, questionRequest, trackNotification, wechatMessage } from "../../scripts/island-lab/actions.mjs";
+import { agentStatus, deviceUse, mediaTrack, permissionRequest, pluginNotification, qqMessage, questionRequest, trackNotification, wechatMessage } from "../../scripts/island-lab/actions.mjs";
 
 test("the lab forwards only its own routes to the island", () => {
   assert.deepEqual(forwardTarget("island/emit", "POST"), { kind: "local", path: "/v1/dev/island/emit" });
   assert.deepEqual(forwardTarget("island/notch", "DELETE"), { kind: "local", path: "/v1/dev/island/notch" });
   assert.deepEqual(forwardTarget("island/edge", "PUT"), { kind: "local", path: "/v1/dev/island/edge" });
   assert.equal(forwardTarget("island/edge", "DELETE"), null);
+  assert.deepEqual(forwardTarget("island/media", "PUT"), { kind: "local", path: "/v1/dev/island/media" });
+  assert.deepEqual(forwardTarget("island/media", "DELETE"), { kind: "local", path: "/v1/dev/island/media" });
+  assert.equal(forwardTarget("island/media", "POST"), null);
+  assert.equal(forwardTarget("island/media", "GET"), null);
+  assert.deepEqual(forwardTarget("island/device-use", "PUT"), { kind: "local", path: "/v1/dev/island/device-use" });
+  assert.deepEqual(forwardTarget("island/device-use", "DELETE"), { kind: "local", path: "/v1/dev/island/device-use" });
+  assert.equal(forwardTarget("island/device-use", "POST"), null);
+  assert.equal(forwardTarget("island/device-use", "GET"), null);
   assert.deepEqual(forwardTarget("agent-status/lab", "PUT"), { kind: "local", path: "/v1/agent-status/lab" });
   assert.deepEqual(forwardTarget("approval/question", "POST"), { kind: "approval", path: "/claude/ask-user-question" });
   assert.equal(forwardTarget("island/emit", "GET"), null);
@@ -54,6 +62,29 @@ test("agent and approval bodies match what the island expects", () => {
   assert.equal(typeof permission.session_id, "string");
   assert.equal(permission.tool_name, "Bash");
   assert.equal(questionRequest(1).tool_name, "AskUserQuestion");
+});
+
+test("media and device-use presets match what the dev island endpoints accept", () => {
+  const chinese = mediaTrack("chinese");
+  assert.equal(chinese.playing, true);
+  assert.ok(chinese.lrc.includes("[00:01.00]"));
+  assert.equal(chinese.translation, null);
+  assert.ok(chinese.thumbnail.startsWith("data:image/svg+xml"));
+
+  const bilingual = mediaTrack("bilingual");
+  assert.ok(bilingual.lrc.includes("<00:01.00>"));
+  assert.ok(bilingual.translation.includes("[00:01.00]"));
+
+  const paused = mediaTrack("paused");
+  assert.equal(paused.playing, false);
+  assert.equal(paused.audioPeak, 0);
+
+  const plain = mediaTrack("plain");
+  assert.equal(plain.lrc, null);
+  assert.equal(plain.translation, null);
+
+  assert.deepEqual(deviceUse(["FaceTime"], ["Discord"]), { camera: ["FaceTime"], microphone: ["Discord"] });
+  assert.deepEqual(deviceUse(), { camera: [], microphone: [] });
 });
 
 test("the lab reads the built-in plugins and switches one, nothing else under /builtins", () => {
