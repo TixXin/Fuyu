@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Sun } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { isInProgress } from "../activeTodos";
@@ -35,6 +35,8 @@ export function TodoIslandTasks({
   onTagTodo,
   onStartTodo,
   onDeleteTodo,
+  confirmDeleteId = null,
+  onCancelConfirmDelete,
   onReorderTodo,
   onAddSubtask,
   onToggleSubtask,
@@ -60,6 +62,8 @@ export function TodoIslandTasks({
   onTagTodo: (id: string, tags: TodoTags) => void;
   onStartTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
+  confirmDeleteId?: string | null;
+  onCancelConfirmDelete?: () => void;
   onReorderTodo: (sourceId: string, targetId: string) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
@@ -99,6 +103,15 @@ export function TodoIslandTasks({
   const open = !editable || prefs.doneDisplay === "inline" ? sorted : sorted.filter((todo) => !todo.completed);
   const done = editable && prefs.doneDisplay === "fold" ? sorted.filter((todo) => todo.completed) : [];
   const allHiddenDone = editable && prefs.doneDisplay === "hide" && todos.length > 0 && open.length === 0;
+  const confirmVisible =
+    !confirmDeleteId ||
+    open.some((todo) => todo.id === confirmDeleteId) ||
+    (!doneFolded && done.some((todo) => todo.id === confirmDeleteId));
+
+  useEffect(() => {
+    if (!confirmVisible) onCancelConfirmDelete?.();
+  }, [confirmVisible, onCancelConfirmDelete]);
+
   const row = (todo: TodoItem, inGroup = false) => {
     const alertState = editable
       ? resolveTodoAlertState(todo, { today: currentDate, nowMs, prefs, includeTimed })
@@ -120,6 +133,7 @@ export function TodoIslandTasks({
         isDragOver={editing.dragOverTodoId === todo.id}
         isEditing={editing.editingTodoId === todo.id}
         isExpanded={expandedIds.has(todo.id)}
+        isConfirmingDelete={editable && confirmDeleteId === todo.id}
         titleDraft={editing.todoTitleDraft}
         onTitleDraftChange={editing.setTodoTitleDraft}
         onCommitEdit={editing.commitTodoTitleEdit}

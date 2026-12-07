@@ -351,6 +351,18 @@
     },
     {
       "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Reasoning effort"
+      }
+    },
+    {
+      "page": "translation",
       "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "翻译服务",

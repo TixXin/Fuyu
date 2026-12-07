@@ -1,6 +1,6 @@
 use super::ask::{conversation, readiness_with, Readiness};
 use super::provider::{completions_url, find_provider};
-use super::request::{instruction_and_text, request, resolve_secret, Target, Translated, Wait};
+use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use super::{
     address, engines_with, parse_optional_shortcut, EngineSecret, TranslatorEngines, WantedBinding,
     DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
@@ -50,7 +50,7 @@ fn engine(status: &str, kind: &str, body: &str) -> (Url, mpsc::Receiver<String>)
 }
 
 fn custom_target(endpoint: Url, secret: Option<&str>) -> Target {
-    Target { provider: find_provider(Some("custom")).unwrap(), endpoint, model: "test-model".into(), secret: secret.map(str::to_owned) }
+    Target { provider: find_provider(Some("custom")).unwrap(), endpoint, model: "test-model".into(), secret: secret.map(str::to_owned), reasoning_effort: None }
 }
 
 fn ask(endpoint: Url, pieces: Option<&(dyn Fn(String) -> bool + Send + Sync)>) -> Result<Translated, UserError> {
@@ -341,4 +341,31 @@ fn the_shortcuts_and_window_are_the_background_listed_for_translation() {
     let translation = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("translation is a built-in plugin");
     let names = [super::background::SHORTCUTS.to_owned(), super::background::WINDOW.to_owned()];
     assert_eq!(translation.background.as_deref(), Some(&names[..]));
+}
+
+#[test]
+fn reasoning_effort_is_omitted_by_default_and_sent_only_for_valid_levels() {
+    assert_eq!(normalize_reasoning_effort(None), None);
+    assert_eq!(normalize_reasoning_effort(Some("")), None);
+    assert_eq!(normalize_reasoning_effort(Some("default")), None);
+    assert_eq!(normalize_reasoning_effort(Some("xhigh")), None);
+    assert_eq!(normalize_reasoning_effort(Some(" none ")).as_deref(), Some("none"));
+    for level in ["none", "low", "medium", "high"] {
+        assert_eq!(normalize_reasoning_effort(Some(level)).as_deref(), Some(level));
+    }
+
+    let (endpoint, seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}"#);
+    assert_eq!(ask(endpoint, None).unwrap().text, "ok");
+    let wire = seen.recv().unwrap();
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert!(sent.get("reasoning_effort").is_none(), "{sent}");
+
+    let (endpoint, seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"fast"},"finish_reason":"stop"}]}"#);
+    let mut target = custom_target(endpoint, None);
+    target.reasoning_effort = normalize_reasoning_effort(Some("none"));
+    let reply = tauri::async_runtime::block_on(request(&target, instruction_and_text("Translate.", "hello"), Wait::Whole, None)).unwrap();
+    assert_eq!(reply.text, "fast");
+    let wire = seen.recv().unwrap();
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(sent["reasoning_effort"], "none");
 }

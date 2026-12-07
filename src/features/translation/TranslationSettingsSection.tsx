@@ -12,7 +12,7 @@ import { deleteTranslationSecret, saveTranslationSecret, translateText } from ".
 import { LocalModelDetect } from "./LocalModelDetect";
 import { AiPluginRow } from "./AiPluginRow";
 import { isLoopbackCustomBaseUrl } from "./providers";
-import { canSeeImages, withImageModel, type TranslationSettings } from "./storage";
+import { canSeeImages, REASONING_EFFORTS, reasoningEffortParam, withImageModel, type TranslationSettings } from "./storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./TranslationSettingsSection.css";
 import { isMacOS } from "../../lib/platform";
@@ -68,6 +68,7 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
         provider,
         baseUrl: provider === "custom" ? settings.customBaseUrl.trim() || null : null,
         model: settings.models[provider]?.trim() || null,
+        reasoningEffort: reasoningEffortParam(settings.reasoningEffort),
       });
       flashSecret(t.translator.testOk);
     } catch (failure) {
@@ -121,6 +122,21 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
         <SettingsRow title={t.translator.model}>
           <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => ({ ...current, models: { ...current.models, [provider]: model } })); }} />
         </SettingsRow>
+        <SettingsRow
+          title={t.translator.reasoningEffort}
+          description={t.translator.reasoningEffortHint}
+          control={
+            <SettingsSelect
+              value={settings.reasoningEffort}
+              options={REASONING_EFFORTS.map((effort) => ({
+                value: effort,
+                label: t.translator.reasoningEfforts[effort],
+              }))}
+              ariaLabel={t.translator.reasoningEffort}
+              onChange={(reasoningEffort) => setSettings((current) => ({ ...current, reasoningEffort }))}
+            />
+          }
+        />
         <SettingsToggleRow title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
         {isBuiltin && (
           <SettingsSecretRow
