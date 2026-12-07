@@ -59,6 +59,7 @@ description: >
 ## 停下或做不完
 
 - 停下（等人、换会话、上下文快满）：能独立成立的改动先提交，再 `pnpm tasks note <编号> "<做到哪、下一步、哪些没提交的文件是自己的>"`。接手的会话读不到你的对话，只读得到任务文件。
+- 修好的部分已合入、剩下的要等用户或另一台机器：不把任务和 issue 留着等。剩余另开 issue 和任务，原任务照第 7 步 `tasks done`，原 issue 回复后关闭（README「GitHub issue」第 6 步，用户定）；留着的 issue 没人再看，剩余工作也就丢了。
 - 做不完、不打算继续：`pnpm tasks release <编号> --as <会话名> --reason "<原因>"`，放回待做并留下交接。
 - 决定不做：`pnpm tasks drop <编号> --reason "<原因>"`，在 issue 下回复原因后 `gh issue close <N> --repo TixXin/fuyu --reason "not planned"`。
 
