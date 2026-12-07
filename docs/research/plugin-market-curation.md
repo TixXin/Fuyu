@@ -1,6 +1,6 @@
 # 插件市场精选分层与版式统一调研
 
-> 日期：2026-12-07。问题：针对群反馈 `FB-73`（#1685）指出的「插件数量多（5000+）但实用性低、UI 不统一、整洁专业程度不如 ZTools」，盘点浮屿当前插件目录来源、排序与质量信号，对比 ZTools 与 uTools 的精选、分类与版式规范，给出浮屿插件市场的落地方案。范围：核查浮屿仓内市场索引/列表源码（`packages/plugin-market/`、`src/features/updater/host/`、`src/windows/settings/`）、群反馈附图 3 张，以及联网检索 `ztools.cn`、`ZToolsTeam/ZTools-extensions`、`u.tools`、`u-tools.cn` 公开文档与介绍。相关任务：[E105](/docs/tasks/E/E105.md)（#1685）。
+> 日期：2026-12-07。问题：针对群反馈 `FB-73`（#1685）指出的「插件数量多（5000+）但实用性低、UI 不统一、整洁专业程度不如 ZTools」，盘点浮屿当前插件目录来源、排序与质量信号，对比 ZTools 与 uTools 的精选、分类与版式规范，给出浮屿插件市场的落地方案。范围：核查浮屿仓内市场索引/列表源码（`packages/plugin-market/`、`src/features/updater/host/`、`src/windows/settings/`）、群反馈附图 3 张，以及联网检索 `ztools.cn`、`ZToolsTeam/ZTools-extensions`、`u.tools`、`u-tools.cn` 公开文档与介绍。相关任务：[E105](/docs/tasks/0-archive/E/E105.md)（#1685）。
 
 ## 结论
 
