@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { CITY_IDS, type CityId } from "./cities.ts";
 import { editorKeys, stopPointer, useOwnWheel } from "./inputGuards.ts";
 import { clickOnly } from "../../components/island-widget/clickOnly";
@@ -17,6 +18,7 @@ export function CityPicker({ value, onPick, onClose, systemOption = false }: Cit
   const list = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  useIslandOverlayDismiss(true, () => close.current());
   useOwnWheel(list);
   useEffect(() => {
     const box = list.current;

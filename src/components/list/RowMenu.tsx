@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./RowMenu.css";
 
 export type RowMenuItem = {
@@ -57,6 +58,8 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
     setOpen(next);
     onOpenChange?.(next);
   };
+
+  useIslandOverlayDismiss(open, () => setMenuOpen(false));
 
   useLayoutEffect(() => {
     if (!open || !buttonRef.current) return;
