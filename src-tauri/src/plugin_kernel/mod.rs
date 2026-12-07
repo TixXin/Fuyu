@@ -325,6 +325,8 @@ fn track(event: &Event) {
         }
         Event::State(HostState::Ready { generation, .. }) => {
             let generation = *generation;
+            crate::startup_trace::mark("plugin_host.ready", Some(format!("gen={generation}")));
+            crate::startup_trace::flush();
             let _ = std::thread::Builder::new().name("plugin-host-bisect".into()).spawn(move || resend_bisect(generation));
             let _ = std::thread::Builder::new().name("plugin-host-proxy".into()).spawn(move || resend_proxy(generation));
             let _ = std::thread::Builder::new().name("plugin-host-locale".into()).spawn(move || resend_locale(generation));

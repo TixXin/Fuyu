@@ -474,6 +474,8 @@ pub(crate) fn show_island_without_focus(app: &AppHandle) -> Result<(), String> {
     apply_stage_geometry(&window, state, false)?;
     crate::webview_memory::showing(&window);
     focus::show_island_at_startup(&window)?;
+    crate::startup_trace::mark("island.window_shown", None);
+    crate::startup_trace::flush();
     if previous.is_tucked || previous.is_dimmed {
         let _ = window.emit(ISLAND_REVEAL_REQUESTED_EVENT, ());
     }
