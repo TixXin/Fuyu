@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CARD_OFFSET, cardLeft } from "./hoverCardPlacement";
+import { HIDE_TOOLTIP_EVENT } from "../lib/island-overlay/dismissOverlays";
 import "./IslandHoverCard.css";
 
 const DELAY_MS = 400;
-export const HIDE_TOOLTIP_EVENT = "fuyu-hide-tooltip";
+export { HIDE_TOOLTIP_EVENT };
 const TARGETS = "[title], [data-tooltip], button, [role='button'], [role='switch']";
 
 type Tip = { element: HTMLElement; text: string; pointerX: number | null };

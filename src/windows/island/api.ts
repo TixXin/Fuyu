@@ -374,6 +374,10 @@ export function openIslandMenu(rows: { id: string; name: string; shown: boolean;
   return invoke("island_menu_open", { rows, bounds });
 }
 
+export function closeIslandMenu() {
+  return invoke<void>("island_menu_close");
+}
+
 export function setTrayMenuCommands(commands: { id: string; name: string }[]) {
   return invoke("tray_menu_set_commands", { commands });
 }

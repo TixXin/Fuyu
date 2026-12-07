@@ -206,6 +206,7 @@ macro_rules! tauri_commands {
             crate::tray_menu::tray_menu_resize,
             crate::tray_menu::commands::tray_menu_set_commands,
             crate::tray_menu::island_menu::island_menu_open,
+            crate::tray_menu::island_menu::island_menu_close,
             crate::tray_menu::island_menu::island_menu_rows,
             crate::tray_menu::island_menu::island_menu_action,
         ] $($rest)*)

@@ -338,6 +338,7 @@ fn hide_window(window: &WebviewWindow) {
 pub(crate) fn hide(app: &AppHandle) {
     GENERATION.fetch_add(1, Ordering::SeqCst);
     lock_trace().take();
+    super::island_menu::forget();
     *ANCHOR.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let Some(window) = card_window(app) else { return };
     if window.is_visible().unwrap_or(false) {

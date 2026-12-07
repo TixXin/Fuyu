@@ -294,6 +294,14 @@ pub fn set_island_interaction(
     if previous_state.monitor_follow != state.monitor_follow {
         watch::wake();
     }
+    if crate::tray_menu::island_menu::should_hide_on_island_transition(
+        matches!(previous_state.mode, IslandMode::Expanded),
+        matches!(state.mode, IslandMode::Expanded),
+        previous_state.is_tucked,
+        state.is_tucked,
+    ) {
+        crate::tray_menu::island_menu::hide_if_open(&app);
+    }
     if should_apply_stage_geometry(&previous_state, &state, stage_geometry_synced()) {
         apply_stage_geometry(
             &window,
@@ -527,6 +535,7 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
 
 pub(crate) fn hide_island(app: &AppHandle) {
     USER_HIDDEN_ISLAND.store(true, Ordering::SeqCst);
+    crate::tray_menu::island_menu::hide_if_open(app);
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
     mutate_window_state(|state| {
         state.is_dimmed = false;

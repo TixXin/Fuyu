@@ -2,6 +2,7 @@ import { act, StrictMode, useState, type CSSProperties, type ReactNode } from "r
 import { createRoot } from "react-dom/client";
 import { SelectControl } from "../../src/components/controls/SelectControl";
 import { AgentArrangeButton } from "../../src/features/agent-status/AgentArrangeButton";
+import { ClipboardHistoryPanel } from "../../src/features/clipboard/ClipboardHistoryPanel";
 import { MailPanel, useMail } from "../../src/features/messages/mail/MailPanel";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";
@@ -24,9 +25,10 @@ type CollapseOverlayContext = {
   check: (condition: unknown, label: string) => void;
   pressAt: (x: number, y: number) => Promise<Element>;
   centerSpot: (element: Element) => { x: number; y: number };
+  getIslandMenuCloseCalls: () => number;
 };
 
-export async function runCollapseOverlayChecks({ root, features, todoProps, check, pressAt, centerSpot }: CollapseOverlayContext) {
+export async function runCollapseOverlayChecks({ root, features, todoProps, check, pressAt, centerSpot, getIslandMenuCloseCalls }: CollapseOverlayContext) {
   const reactRoot = createRoot(root);
   const find = <T extends Element = HTMLElement>(selector: string) => root.querySelector<T>(selector);
   const press = (element: Element) => {
@@ -112,8 +114,62 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
 
     await act(async () => { find<HTMLButtonElement>(".select-control__trigger")!.click(); });
     check(await until(() => Boolean(find(".select-control__menu[role='listbox']"))), "收起联动检查：SelectControl 下拉列表已打开");
+    const panelRect = find("#island-panel")!.getBoundingClientRect();
+    await pressAt(Math.round(panelRect.right - 24), Math.round(panelRect.bottom - 24));
+    check(!find(".select-control__menu[role='listbox']"), "收起联动检查：SelectControl 打开时点岛内空白只关闭下拉");
+    check(find("#island-panel")?.getAttribute("aria-hidden") === "false", "收起联动检查：SelectControl 点空白关闭下拉后展开岛不收起");
+
+    await act(async () => { find<HTMLButtonElement>(".select-control__trigger")!.click(); });
+    check(await until(() => Boolean(find(".select-control__menu[role='listbox']"))), "收起联动检查：再次打开 SelectControl 下拉列表");
+    const closesBefore = getIslandMenuCloseCalls();
     await collapseByHoverLeave();
     check(!find(".select-control__menu[role='listbox']"), "收起联动检查：岛收起时 SelectControl 下拉列表同步关闭");
+    check(getIslandMenuCloseCalls() > closesBefore, "收起联动检查：岛收起时同步通知关闭独立岛菜单窗口");
+
+    await mount(
+      <ClipboardHistoryPanel
+        snapshot={{
+          items: [{ id: "c1", kind: "text", hash: "h1", createdAt: 1000, copiedAt: 1000, preview: "Hello Fuyu", text: "Hello Fuyu" }],
+          settings: {
+            enabled: true,
+            captureImages: true,
+            maxItems: 50,
+            shortcut: "Alt+V",
+            shortcutEnabled: true,
+            openIn: "island",
+            popupPosition: "cursor",
+            autoPaste: false,
+            terminalImagePath: false,
+            retentionDays: 7,
+            skipSensitive: true,
+            winV: false,
+            secrets: "mask",
+            excludedApps: [],
+            captureFiles: true,
+            captureHtml: true,
+            ocr: false,
+            forgetCleared: true,
+            secretExpiryMinutes: 15,
+            maxTextKb: 512,
+            recordRemote: false,
+          },
+        }}
+        onCopyItem={() => true}
+        onToggleFavorite={noop}
+        onUpdateNote={() => true}
+        onDeleteItem={noop}
+        onClear={noop}
+      />,
+    );
+    check(await until(() => Boolean(find("[role='listitem'] button[aria-haspopup='menu']"))), "收起联动检查：剪贴板页已渲染");
+    await act(async () => { find<HTMLButtonElement>("[role='listitem'] button[aria-haspopup='menu']")!.click(); });
+    check(await until(() => Boolean(document.querySelector(".row-menu[role='menu']"))), "收起联动检查：剪贴板行菜单已打开");
+    const transformItem = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")].find((item) => /转换后复制|Copy transformed/.test(item.textContent ?? ""));
+    check(Boolean(transformItem), "收起联动检查：剪贴板行菜单含文本转换项");
+    await press(transformItem!);
+    check(await until(() => Boolean(find(".clipboard-panel[role='dialog']"))), "收起联动检查：剪贴板工具弹层已打开");
+    await collapseByHoverLeave();
+    check(!find(".clipboard-panel[role='dialog']"), "收起联动检查：岛自动收起时剪贴板工具弹层同步关闭");
 
     await mount(<MailReaderFixture />);
     check(await until(() => Boolean(find("button[data-mail-id='m1']"))), "收起联动检查：邮件列表已渲染");
