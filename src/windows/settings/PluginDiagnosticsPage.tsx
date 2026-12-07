@@ -4,6 +4,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
 import type { BuiltinPlugin } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
+import { AppUsageCard } from "./AppUsageCard";
 import type { SettingsCategory } from "./categories";
 import { PluginBisectCard } from "./PluginBisectCard";
 import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
@@ -115,6 +116,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
     <div className="plugin-page plugin-diag">
       {hostOff ? null : <RuntimeBanner node={node} onRetry={retry} />}
       {live ? <SafeBanner view={view} onFindCulprit={() => document.querySelector("[data-bisect-phase]")?.scrollIntoView({ block: "center" })} /> : null}
+      <AppUsageCard />
       <h3 className="plugin-page__heading">{text.process}<span className="plugin-page__heading-meta">{text.processNote}</span></h3>
       <ProcessCard view={view} hostOff={hostOff} now={now} />
       <h3 className="plugin-page__heading">{text.bisectTitle}</h3>

@@ -49,6 +49,14 @@ mockIPC((command, payload) => {
     return ipc.builtins;
   }
   if (command === "get_plugin_host_memory") return { pid: 4242, bytes: 25.2 * MB, measure: "private-working-set" };
+  if (command === "get_app_usage") {
+    return [
+      { pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * MB },
+      { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * MB },
+      { pid: 102, kind: "webview", cpuMs: 200, memoryBytes: 90 * MB },
+      { pid: 103, kind: "other", cpuMs: 300, memoryBytes: 60 * MB },
+    ];
+  }
   if (command === "exit_plugin_safe_mode") return (ipc.calls.push("leave-safe"), true);
   if (command === "get_plugin_host_connection") return { enabled: true, port: 1, token: "t", generation: 1, safeMode: null, node: ipc.node };
   if (command === "retry_plugin_host_node") return (ipc.calls.push("retry-node"), true);
