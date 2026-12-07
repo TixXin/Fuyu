@@ -167,6 +167,7 @@
 
 .island__collapsed,
 .island__expanded {
+  box-sizing: border-box;
   position: absolute;
   top: 0;
   left: calc((round(nearest, (100cqw - var(--layer-width) * var(--layer-zoom)) / 2, var(--island-device-pixel, 1px)) - var(--island-shell-left) + 2 * var(--island-pixel-nudge, 0.001px)) / var(--layer-zoom));

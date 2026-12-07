@@ -161,12 +161,9 @@
   font-weight: 500;
 }
 
-.todo-island-row__actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin: -4px 0;
+.todo-island-row__actions { flex: none; display: inline-flex; align-items: center; gap: 2px; margin: -4px 0; }
+.todo-island-row:not(:hover):not(:focus-within) .todo-island-row__actions:not(:has(.todo-island-row__stop, .todo-island-row__action--expanded, .todo-island-row__action--confirm)) {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); pointer-events: none;
 }
 
 .todo-island-row__action {

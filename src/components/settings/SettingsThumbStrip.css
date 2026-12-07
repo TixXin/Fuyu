@@ -7,8 +7,8 @@
 .settings-thumbs__strip {
   display: flex;
   gap: var(--space-md);
-  margin: 0 -16px;
-  padding: 2px 16px 4px;
+  margin: 0;
+  padding: 2px 0 4px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
