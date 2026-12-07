@@ -1,0 +1,466 @@
+<body>
+  <div id="root">
+    <main class="settings-stage stage--font-system">
+      <div class="isf" data-tauri-drag-region="true">
+        <div class="window-buttons">
+          <button aria-label="最小化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="最大化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="关闭" class="window-buttons__button window-buttons__button--close" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <header class="isf-bar" data-tauri-drag-region="true">
+          <nav aria-label="设置" class="isf-bar__tabs">
+            <button class="isf-bar__tab" data-top-tab="island" type="button">
+              岛
+            </button>
+            <button aria-current="page" class="isf-bar__tab isf-bar__tab--active" data-top-tab="features" type="button">
+              功能
+            </button>
+            <button class="isf-bar__tab" data-top-tab="agents" type="button">
+              AI Agent
+            </button>
+            <button class="isf-bar__tab" data-top-tab="notify" type="button">
+              通知
+            </button>
+            <button class="isf-bar__tab" data-top-tab="general" type="button">
+              通用
+            </button>
+            <button class="isf-bar__tab" data-top-tab="plugins" type="button">
+              插件
+            </button>
+            <button class="isf-bar__tab" data-top-tab="about" type="button">
+              关于
+            </button>
+          </nav>
+          <div class="isf-bar__tools">
+            <div class="isf-search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-controls="_id1_-list" aria-expanded="false" aria-label="搜索设置" data-settings-search="true" placeholder="搜索设置" role="combobox" value="">
+            </div>
+            <div class="layout-switch">
+              <button aria-expanded="false" aria-haspopup="menu" class="layout-switch__button" type="button">
+                <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  布局
+                </span>
+                <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+        <div class="isf-body">
+          <div class="editor-panel isf-cards">
+            <header class="isf-cards__head">
+              <div>
+                <h1 class="settings-page__title">
+                  功能
+                </h1>
+                <p>
+                  开关和常用项直接在卡片上改，点「设置」看全部。
+                </p>
+              </div>
+              <span class="isf-cards__count">
+                已开 8 / 10
+              </span>
+            </header>
+            <div class="isf-cards__grid">
+              <article class="isf-card" data-feature-page="todos">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id2_">
+                      待办
+                    </label>
+                    <span class="isf-card__hint">
+                      岛上记今天要做的事，做完打勾
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id2_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <div class="isf-card__rows">
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id3_">
+                          多任务流动
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input checked="" id="_id3_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id4_">
+                          自动将未完成任务写入下一天
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input id="_id4_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="calendar">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id5_">
+                      日历
+                    </label>
+                    <span class="isf-card__hint">
+                      看日程，会议开始前在岛上提醒
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id5_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="music">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id6_">
+                      音乐
+                    </label>
+                    <span class="isf-card__hint">
+                      显示正在播放的歌和歌词，切歌暂停
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id6_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <div class="isf-card__rows">
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id7_">
+                          在收起的岛上显示当前歌词
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input checked="" id="_id7_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id8_">
+                          在线查找歌词
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input checked="" id="_id8_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="clipboard">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id9_">
+                      剪贴板
+                    </label>
+                    <span class="isf-card__hint">
+                      记住复制过的文字和图片，随时再贴
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id9_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card isf-card--off" data-feature-page="screenshot">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-crop" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id10_">
+                      截图
+                    </label>
+                    <span class="isf-card__hint">
+                      框选截图，标注、贴到屏幕上或识别文字
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input id="_id10_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="translation">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id11_">
+                      翻译
+                    </label>
+                    <span class="isf-card__hint">
+                      选中文字按快捷键，马上翻译
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id11_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <div class="isf-card__rows">
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <span class="settings-row__title">
+                          翻译打开在
+                        </span>
+                      </div>
+                      <div class="settings-row__control">
+                        <div aria-label="翻译打开在" class="settings-choice" role="group">
+                          <button aria-pressed="false" class="settings-choice__option" type="button">
+                            独立窗口
+                          </button>
+                          <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                            岛内页面
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card isf-card--off" data-feature-page="voiceInput">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-mic" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id12_">
+                      语音输入
+                    </label>
+                    <span class="isf-card__hint">
+                      按快捷键说话，本机转成文字，存成待办或笔记
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input id="_id12_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="shelf">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id13_">
+                      文件中转
+                    </label>
+                    <span class="isf-card__hint">
+                      把文件拖到岛上先放着，用时再拖走
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id13_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <div class="isf-card__rows">
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id14_">
+                          拖入文件时自动展开
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input checked="" id="_id14_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-row isf-quick" data-search="off">
+                    <div class="settings-row__main">
+                      <div class="settings-row__text">
+                        <label class="settings-row__title" for="_id15_">
+                          自动移除已失效的文件
+                        </label>
+                      </div>
+                      <div class="settings-row__control">
+                        <span class="settings-switch">
+                          <input checked="" id="_id15_" role="switch" type="checkbox">
+                          <span aria-hidden="true" class="settings-switch__track"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="agents">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id16_">
+                      Agent
+                    </label>
+                    <span class="isf-card__hint">
+                      Claude Code、Codex 在干什么、在等你，岛上一眼看到
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id16_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="timerAlerts">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name" for="_id17_">
+                      计时与提醒
+                    </label>
+                    <span class="isf-card__hint">
+                      倒计时与番茄钟、久坐休息提醒，以及音量和设备状态提示
+                    </span>
+                  </span>
+                  <span class="settings-switch">
+                    <input checked="" id="_id17_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    设置
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+              <article class="isf-card" data-feature-page="messagesIm">
+                <header class="isf-card__head">
+                  <span aria-hidden="true" class="isf-card__icon">
+                    <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="isf-card__text">
+                    <label class="isf-card__name">
+                      消息
+                    </label>
+                    <span class="isf-card__hint">
+                      QQ、微信和邮箱的新消息在岛上提醒
+                    </span>
+                  </span>
+                </header>
+                <footer class="isf-card__foot">
+                  <button class="isf-card__open" type="button">
+                    选择消息来源
+                    <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </footer>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>

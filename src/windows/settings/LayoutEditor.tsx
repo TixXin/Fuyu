@@ -19,6 +19,7 @@ export function LayoutEditor({
   hidden,
   whatsNew,
   titleAction,
+  layoutSwitch,
   motion,
   children,
   onCategoryChange,
@@ -27,6 +28,7 @@ export function LayoutEditor({
   hidden?: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
   titleAction?: ReactNode;
+  layoutSwitch?: ReactNode;
   motion: SettingsSwitchMotion;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
@@ -74,7 +76,10 @@ export function LayoutEditor({
           ) : (
             <h1 className="settings-page__title" data-tauri-drag-region>{pageTitle(category)}</h1>
           )}
-          {titleAction}
+          <div className="settings-page__actions">
+            {titleAction}
+            {layoutSwitch}
+          </div>
         </div>
         <SettingsTabs category={category} unreadPages={whatsNew?.unreadPages} onCategoryChange={onCategoryChange} />
         <div className="editor-panel" key={category} ref={panel}>

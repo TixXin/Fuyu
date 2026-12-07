@@ -7,12 +7,17 @@ import { useSettingsWindowKeys } from "./useSettingsWindowKeys";
 import { useFileDropGuard } from "./useFileDropGuard";
 import { useFeatureSwitches } from "./useFeatureSwitches";
 import { LayoutEditor } from "./LayoutEditor";
+import { ISLAND_HOME } from "./island-first/groups";
+import { IslandFirstLayout } from "./island-first/IslandFirstLayout";
+import { LayoutSwitch } from "./island-first/LayoutSwitch";
+import { useSettingsLayout } from "./island-first/useSettingsLayout";
 import "./slots/categories";
 import "./slots/runners";
 import { SETTINGS_FOCUS_STORAGE_KEY, aboutTabPage, rememberAboutPage, takeFocusRequest } from "./storage";
 import { listenSettingsWindowReopened, showSettingsWindow } from "./api";
 import { DEFAULT_SETTINGS, withLayoutFrom, withThemeFrom } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
+import type { IslandSettings } from "../../lib/settings/types";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { ResetAppearanceButton } from "./sections/ResetAppearanceButton";
 import { useSettingPresets } from "../../lib/settings/useSettingPresets";
@@ -46,11 +51,13 @@ export function SettingsWindow() {
   useWindowAccent(settings);
   const systemDark = useSystemDark();
   const presets = useSettingPresets(settings, setSettings);
-  const [chosenCategory, setCategory] = useState<SettingsCategory>(DEFAULT_SETTINGS_CATEGORY);
+  const [layout, setLayout] = useSettingsLayout();
+  const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (layout === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
   const unsupported = useUnsupportedFeatures();
   useSlotEntries(categorySlot);
   useFileDropGuard();
-  const category = isCategoryAvailable(chosenCategory, unsupported, isMacOS) ? chosenCategory : DEFAULT_SETTINGS_CATEGORY;
+  const available = useCallback((page: SettingsCategory) => isCategoryAvailable(page, unsupported, isMacOS), [unsupported]);
+  const category = available(chosenCategory) ? chosenCategory : DEFAULT_SETTINGS_CATEGORY;
   const features = useFeatureSwitches(settings, setSettings);
   const offFeature = features.hiddenPages.has(category) ? featureOf(category) : undefined;
   const page = offFeature ? null : category;
@@ -146,54 +153,81 @@ export function SettingsWindow() {
     void window.setTheme(light ? "light" : "dark").catch(failed);
   }, [light]);
 
+  const titleAction =
+    category === "theme" || category === "themeStyle"
+      ? <ResetAppearanceButton onReset={resetAppearance} />
+      : category === "appearance"
+      ? <ResetAppearanceButton layout onReset={() => setSettings((current) => withLayoutFrom(current, DEFAULT_SETTINGS))} />
+      : category === "pluginsV3"
+      ? <PluginPageActions onOpenPage={setCategory} />
+      : category === "pluginMarket"
+      ? <PluginMarketHeaderActions />
+      : null;
+  const content = (
+    <>
+      {offFeature && (
+        <FeatureOffPage
+          feature={offFeature}
+          onEnable={() => features.switches[offFeature].set(true)}
+          onOpenOverview={() => changeCategory("overview")}
+        />
+      )}
+      <SlotView
+        slot={categorySlot}
+        props={{
+          settings,
+          locale,
+          unsupported,
+          features: features.switches,
+          presets,
+          onLocaleChange: setLocale,
+          onSettingsChange: setSettings,
+          onOpenPage: changeCategory,
+          onShowPage: setCategory,
+          onOpenShortcuts: openShortcuts,
+        }}
+        select={(items) => items.filter((item) => item.id === page)}
+      />
+    </>
+  );
+  const layoutSwitch = <LayoutSwitch layout={layout} onChange={setLayout} />;
+  const changeSettings = (patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch }));
+
   return (
     <JellyfishStyleContext.Provider value={settings.jellyfishStyle}>
       <SettingsWhatsNewContext.Provider value={whatsNew.context}>
         <main className={`settings-stage stage--font-${settings.fontFamily}${isMacOS ? " settings-stage--mac" : ""}${light ? " island-light settings-stage--light" : ""}`}>
           <IconButtonTooltip scope="body" />
           <SlotView slot={settingsRunners} props={{ settings }} />
-          <LayoutEditor
-            category={category}
-            hidden={features.hiddenPages}
-            whatsNew={whatsNew.view}
-            motion={switchMotion}
-            onCategoryChange={changeCategory}
-          titleAction={
-            category === "theme" || category === "themeStyle"
-              ? <ResetAppearanceButton onReset={resetAppearance} />
-              : category === "appearance"
-              ? <ResetAppearanceButton layout onReset={() => setSettings((current) => withLayoutFrom(current, DEFAULT_SETTINGS))} />
-              : category === "pluginsV3"
-              ? <PluginPageActions onOpenPage={setCategory} />
-              : category === "pluginMarket"
-              ? <PluginMarketHeaderActions />
-              : null
-          }
-        >
-          {offFeature && (
-            <FeatureOffPage
-              feature={offFeature}
-              onEnable={() => features.switches[offFeature].set(true)}
-              onOpenOverview={() => changeCategory("overview")}
-            />
+          {layout === "island" ? (
+            <IslandFirstLayout
+              category={category}
+              hidden={features.hiddenPages}
+              whatsNew={whatsNew.view}
+              titleAction={titleAction}
+              motion={switchMotion}
+              settings={settings}
+              switches={features.switches}
+              available={available}
+              layoutSwitch={layoutSwitch}
+              onCategoryChange={changeCategory}
+              onSettingsChange={changeSettings}
+            >
+              {content}
+            </IslandFirstLayout>
+          ) : (
+            <LayoutEditor
+              category={category}
+              hidden={features.hiddenPages}
+              whatsNew={whatsNew.view}
+              motion={switchMotion}
+              titleAction={titleAction}
+              layoutSwitch={layoutSwitch}
+              onCategoryChange={changeCategory}
+            >
+              {content}
+            </LayoutEditor>
           )}
-          <SlotView
-            slot={categorySlot}
-            props={{
-              settings,
-              locale,
-              unsupported,
-              features: features.switches,
-              presets,
-              onLocaleChange: setLocale,
-              onSettingsChange: setSettings,
-              onOpenPage: changeCategory,
-              onShowPage: setCategory,
-              onOpenShortcuts: openShortcuts,
-            }}
-            select={(items) => items.filter((item) => item.id === page)}
-          />
-        </LayoutEditor>
         </main>
       </SettingsWhatsNewContext.Provider>
     </JellyfishStyleContext.Provider>
