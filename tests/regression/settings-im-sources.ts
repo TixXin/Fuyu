@@ -74,6 +74,12 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   await pause(40);
   await act(async () => { fold().querySelector("summary")!.click(); });
   await pause(20);
+  const mailRows = [...document.querySelectorAll<HTMLElement>(".mail-settings__account")];
+  check(
+    mailRows[0]?.querySelector(".integration-health-badge")?.getAttribute("data-status") === "ok"
+    && mailRows[1]?.querySelector(".integration-health-badge")?.getAttribute("data-status") === "authFailed",
+    "Mailboxes display unified health badges for healthy and auth-failed accounts",
+  );
 }
 
 export async function checkMessageNotice(check: Check, openPage: OpenPage) {
