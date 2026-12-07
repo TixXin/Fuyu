@@ -43,6 +43,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Mark the issue in progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node scripts/issues/issues.mjs labels --quiet "$ISSUE" || echo "没能更新进度标签，继续"
+
       - name: Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -92,6 +98,13 @@ jobs:
           } > "$RUNNER_TEMP/body.md"
           gh pr create --draft --base main --head "$BRANCH" --title "${TITLE#\[群反馈\] }" --body-file "$RUNNER_TEMP/body.md"
 
+      - name: Mark waiting to merge
+        if: steps.pr.outputs.opened == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue edit "$ISSUE" --add-label "进度/待合入" --remove-label "进度/进行中,进度/待做,进度/待分诊"
+
       # 没开出 PR（修不了、没改动、或者上面哪一步出错）：说明贴到 issue 评论，换成 claude-stuck 标签
       - name: Report when there is no PR
         if: always() && steps.pr.outputs.opened != 'true'
@@ -113,4 +126,4 @@ jobs:
             fi
           } > "$RUNNER_TEMP/notes.md"
           gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/notes.md"
-          gh issue edit "$ISSUE" --add-label claude-stuck --remove-label claude-fix
+          gh issue edit "$ISSUE" --add-label "claude-stuck,进度/卡住" --remove-label "claude-fix,进度/进行中,进度/待做,进度/待分诊,模式/云端代理"

@@ -125,6 +125,8 @@
   "file.read",
   "file.undo",
   "file.write",
+  "fileShelf.quickLookFailed",
+  "fileShelf.shareFailed",
   "home.copy",
   "home.envSet",
   "home.inUse",

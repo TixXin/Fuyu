@@ -1,4 +1,5 @@
 import { useTranslation } from "../../i18n";
+import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import type { TodoPrefs } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 import { useTodoStagedReminders } from "./useTodoStagedReminders";
@@ -9,19 +10,20 @@ export function useTodoDayReminders(
   date: string,
   todos: readonly TodoItem[],
   onCompleteTodo?: (todoId: string) => void,
-  gameDoNotDisturb = false,
+  { enabled = true, gameQuiet }: { enabled?: boolean; gameQuiet?: TodoGameQuietSettings } = {},
 ) {
   const text = useTranslation().todoIsland.reminders;
   useTodoStagedReminders({
+    enabled,
     prefs,
     date,
     todos,
     text,
-    gameDoNotDisturb,
+    gameQuiet,
     onCompleteTodo,
   });
   useTodoWrapUpReminder({
-    enabled: prefs.wrapUpReminderEnabled,
+    enabled: enabled && prefs.wrapUpReminderEnabled,
     time: prefs.wrapUpReminderTime,
     date,
     todos,

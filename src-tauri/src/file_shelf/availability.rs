@@ -33,6 +33,10 @@ impl CachedVolume {
 }
 
 pub(super) fn volume_root(path: &str) -> Option<String> {
+    if let Some(rest) = path.strip_prefix("/Volumes/") {
+        let volume = rest.split('/').find(|part| !part.is_empty())?;
+        return Some(format!("/Volumes/{volume}"));
+    }
     let path = path.replace('/', "\\").to_lowercase();
     if let Some(rest) = path.strip_prefix(r"\\") {
         let mut parts = rest.split('\\').filter(|part| !part.is_empty());

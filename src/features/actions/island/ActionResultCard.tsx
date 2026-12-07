@@ -4,7 +4,7 @@ import { useTranslation, type Translations } from "../../../i18n";
 import type { ActionCard, CardButton } from "./runModel.ts";
 import { useCardButtons, type ButtonNote } from "./useCardButtons.ts";
 
-export type SettingsTarget = "translation" | "pluginsV3";
+export type SettingsTarget = "aiServices" | "pluginsV3";
 
 const BUTTON_ICONS = { copy: Copy, paste: ClipboardPaste, todo: ListPlus } as const;
 
@@ -20,7 +20,7 @@ export function failureText(card: Extract<ActionCard, { kind: "failed" }>, t: Tr
   const known = t.error.codes[card.code];
   if (!known) return { where, why: card.message, detail: null, fix: null };
   const detail = card.code === "http-status" || card.code === "exit" ? card.message : null;
-  return { where, why: known, detail, fix: card.code === "ai-not-set" ? "translation" : null };
+  return { where, why: known, detail, fix: card.code === "ai-not-set" ? "aiServices" : null };
 }
 
 export function noteLabel(button: CardButton, note: ButtonNote, t: Translations["actions"]): string {
@@ -53,7 +53,7 @@ export function ActionResultCard({ card, onClose, onSettings }: ActionResultCard
         {failure.detail && <p className="action-card__detail">{failure.detail}</p>}
         {failure.fix && (
           <button type="button" className="action-prompt__button action-prompt__button--primary" onClick={() => onSettings(failure.fix as SettingsTarget)}>
-            {failure.fix === "translation" ? t.error.aiSettings : t.error.plugins}
+            {failure.fix === "aiServices" ? t.error.aiSettings : t.error.plugins}
           </button>
         )}
       </section>

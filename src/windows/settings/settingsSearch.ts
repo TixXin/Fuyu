@@ -1,4 +1,5 @@
 import type { LocaleCode } from "../../i18n";
+import { en as enExpand } from "../../i18n/sections/settings/expand.ts";
 import { en as enPosition } from "../../i18n/sections/settings/position.ts";
 import type { SettingsCategory } from "./categories";
 
@@ -93,8 +94,15 @@ export function visibleSearchEntries(
   entries: readonly SettingsSearchEntry[],
   { mac, topInset }: { mac: boolean; topInset: boolean },
 ): readonly SettingsSearchEntry[] {
-  if (!mac && topInset) return entries;
-  return entries.filter((entry) => !(entry.page === "appearance" && entry.en.title === enPosition.topBar));
+  return entries.filter((entry) => {
+    if (!mac && entry.page === "behavior" && (entry.en.title === enExpand.hoverHaptic || entry.en.title === enExpand.hoverHapticStrength)) {
+      return false;
+    }
+    if ((mac || !topInset) && entry.page === "appearance" && entry.en.title === enPosition.topBar) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function isTitleHit(hit: SettingsRowHit | undefined, query: string) {

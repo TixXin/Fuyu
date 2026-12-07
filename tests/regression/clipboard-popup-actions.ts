@@ -96,7 +96,7 @@ export async function checkSecondRound(check: Check, calls: string[]) {
 
   await key("dark", { key: "Home" });
   await key("dark", { key: "i", ctrlKey: true });
-  check($("dark", ".clipboard-panel__result pre")?.textContent?.includes("快捷翻译") && !calls.some((call) => call.startsWith("ipc:rewrite_text")), "Ctrl+I：AI 改写，按 Enter 之前什么都不发");
+  check($("dark", ".clipboard-panel__result pre")?.textContent?.includes("AI 服务") && !calls.some((call) => call.startsWith("ipc:rewrite_text")), "Ctrl+I：AI 改写，按 Enter 之前什么都不发");
   await keyOn(panelInput("dark"), { key: "Enter" });
   check($("dark", ".clipboard-panel__result pre")?.textContent === "AI:", "AI 的回答边生成边显示");
   await settle();

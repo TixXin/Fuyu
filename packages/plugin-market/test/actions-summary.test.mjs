@@ -56,8 +56,8 @@ test("a command line quotes the arguments that need it", () => {
 
 test("the sentences say what happens to your text, in both languages", () => {
   const doc = marketAction();
-  assert.deepEqual(zh(doc), ["会把你的文字交给 AI（用翻译设置里选的模型，可能在云端）", "会加一条待办"]);
-  assert.deepEqual(en(doc), ["Gives your text to AI (the model chosen in Translation settings, which may be in the cloud)", "Adds a to-do"]);
+  assert.deepEqual(zh(doc), ["会把你的文字交给 AI（用「AI 服务」里选的模型，可能在云端）", "会加一条待办"]);
+  assert.deepEqual(en(doc), ["Gives your text to AI (the model chosen in AI services, which may be in the cloud)", "Adds a to-do"]);
 });
 
 test("sending your text, or only connecting, reads differently", () => {

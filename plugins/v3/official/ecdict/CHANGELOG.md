@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.0.2
+
+浮屿把服务商和密钥的设置搬到了「设置 → AI 服务」，说明和提示跟着改。
+
+- 查不到词、输入整句时的提示，改成去「设置 → AI 服务」的服务商里换用大模型或在线翻译服务；旧版浮屿仍在「设置 → 翻译」，提示里一起写上。
+- 说明里「在哪里选」改成同样的位置。
+- 查词功能和词库没有变化。
+
+Fuyu moved the provider and key settings to Settings → AI services, so the help text follows.
+
+- The hints for a word that isn't found or a whole sentence now point to Provider in Settings → AI services to switch to an LLM or online service; older versions of Fuyu still have it in Settings → Translation, and the hints say so.
+- The README points to the same place.
+- Lookups and the word list are unchanged.
+
 ## 1.0.1
 
 改名「离线词典」，说明改成一句话讲用处。

@@ -62,6 +62,10 @@ export function screenshotOverlayReady(session: number) {
   return invoke<void>("screenshot_overlay_ready", { session });
 }
 
+export function screenshotOverlayPointerLeft() {
+  return invoke<void>("screenshot_overlay_pointer_left");
+}
+
 export type ScreenshotAction = "copy" | "save" | "pin" | "text" | "translate" | "long" | "record";
 
 export type QuickAction = Extract<ScreenshotAction, "copy" | "text" | "translate" | "long" | "record">;

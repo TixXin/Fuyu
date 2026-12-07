@@ -98,7 +98,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
           ))}
         </div>
         <span className="translation-panel__hint">{directionHint}</span>
-        <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.settings}>
+        <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.serviceSettings}>
           <span className="translation-panel__dot" aria-hidden="true" />
           <span className="translation-panel__provider-name">{model ? `${providerName} · ${model}` : providerName}</span>
         </button>

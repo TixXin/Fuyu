@@ -10,6 +10,7 @@ import { defineSlot } from "../../src/features/plugin-kernel/slots";
 import { islandContributions, useIslandContributions } from "../../src/features/plugin-kernel/useIslandContributions";
 import { IslandApp } from "../../src/windows/island/IslandApp";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 
 const query = new URLSearchParams(location.search);
@@ -24,6 +25,7 @@ window.addEventListener("beforeunload", () => {
 });
 for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
+saveSettingsLayout("classic");
 localStorage.setItem("fuyu-save-directory", "");
 localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 localStorage.setItem("fuyu-timers", JSON.stringify([{ id: "lab-countdown", kind: "countdown", durationMs: 3_600_000, elapsedMs: 0, runningSince: Date.now(), alerted: false }]));

@@ -8,7 +8,7 @@ import {
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 
-const MAX_TIMEOUT_MS = 2_147_483_647;
+const MAX_CHECK_DELAY_MS = 60_000;
 
 export function useTodoAlertNow(
   todos: readonly Pick<TodoItem, "title" | "completed">[],
@@ -51,6 +51,16 @@ export function useTodoAlertNow(
 
   useEffect(() => {
     let timerId: number | null = null;
+    let wakeAt = 0;
+    const arm = (current: number) => {
+      const delayMs = Math.max(50, Math.min(MAX_CHECK_DELAY_MS, wakeAt - current + 50));
+      timerId = window.setTimeout(check, delayMs);
+    };
+    const check = () => {
+      const current = Date.now();
+      if (current >= wakeAt) schedule();
+      else arm(current);
+    };
     const schedule = () => {
       const current = Date.now();
       setTick(current);
@@ -58,7 +68,7 @@ export function useTodoAlertNow(
       const hour = latest.prefs.dayStartHour ?? 0;
       const dayBoundary = nextLogicalDayBoundaryMs(current, hour);
       const liveIncludeTimed = latest.currentDate === getLogicalTodoDate(new Date(current), hour);
-      let wakeAt = dayBoundary;
+      wakeAt = dayBoundary;
       if (liveIncludeTimed && timedSignature !== "") {
         if (latest.granularity === "minute") {
           const nextMinute = current - (current % 60_000) + 60_000;
@@ -75,8 +85,7 @@ export function useTodoAlertNow(
           }
         }
       }
-      const delayMs = Math.max(50, Math.min(MAX_TIMEOUT_MS, wakeAt - current + 50));
-      timerId = window.setTimeout(schedule, delayMs);
+      arm(current);
     };
     schedule();
     return () => {
