@@ -19,7 +19,7 @@ pub(crate) struct ClipboardText {
     favorite: bool,
 }
 
-pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> {
+fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
     let snapshot = service().map_err(|error| (503, error))?.snapshot().map_err(|error| (500, error))?;
     if !snapshot.settings.local_api_read {
         return Err((403, "Reading the clipboard history is off in Fuyu settings (Clipboard, Local API).".into()));
@@ -27,6 +27,33 @@ pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> 
     if !snapshot.settings.enabled {
         return Err((409, "Clipboard history is switched off.".into()));
     }
+    Ok(snapshot)
+}
+
+const MAX_SUMMARY_CHARS: usize = 200;
+
+pub(crate) fn local_api_entry_summary(id: &str) -> Result<String, (u16, String)> {
+    let snapshot = readable_snapshot()?;
+    let item = snapshot.items.iter().find(|item| item.id == id).ok_or_else(|| (404, "That clipboard entry is gone.".to_string()))?;
+    Ok(item.preview.chars().take(MAX_SUMMARY_CHARS).collect())
+}
+
+pub(crate) fn local_api_change(id: &str, action: &str) -> Result<(), (u16, String)> {
+    let snapshot = readable_snapshot()?;
+    let item = snapshot.items.iter().find(|item| item.id == id).ok_or_else(|| (404, "That clipboard entry is gone.".to_string()))?;
+    let service = service().map_err(|error| (503, error))?;
+    let done = match action {
+        "copy" => service.copy_item(id),
+        "pin" | "unpin" if item.favorite == (action == "pin") => return Ok(()),
+        "pin" | "unpin" => service.toggle_favorite(id),
+        "delete" => service.delete_items(&[id.to_string()]),
+        other => return Err((400, format!("Unknown action \"{other}\". Use copy, pin, unpin or delete."))),
+    };
+    done.map(|_| ()).map_err(|error| (500, error))
+}
+
+pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> {
+    let snapshot = readable_snapshot()?;
     let limit = params.get("limit").and_then(Value::as_u64).and_then(|limit| usize::try_from(limit).ok()).filter(|&limit| limit > 0).unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
     Ok(json!({ "items": text_items(&snapshot.items, limit, true) }))
 }

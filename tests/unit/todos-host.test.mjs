@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { todosV1 } from "@fuyu/plugin-services";
+import { screenshotActionsV1, todosV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { fromAnswer, fromRust, paramsOf } from "../../src/features/todos/host/index.mjs";
 
@@ -39,10 +39,10 @@ function fakeRust(methods) {
   return { rpc, asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params) };
 }
 
-async function open(methods) {
+async function open(methods, pluginsYml = "[]\n") {
   const dir = mkdtempSync(join(tmpdir(), "todos-host-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  writeFileSync(join(dir, "plugins.yml"), pluginsYml);
   const rust = fakeRust(methods);
   const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc });
   cleanup.push(() => host.stop());
@@ -57,10 +57,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, ms = 5000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (check()) return true;
+    if (await check()) return true;
     await sleep(10);
   }
-  return check();
+  return Boolean(await check());
 }
 
 const TODO = { id: "t-1", title: "写报告", completed: false, createdAt: 10 };
@@ -118,4 +118,42 @@ test("the window's answers turn into the same results and codes as the host's", 
   assert.equal(fromRust({ code: "inactive", message: "off" }).code, "peer-gone");
   assert.equal(fromRust({ code: "timeout", message: "late" }).code, "timeout");
   assert.equal(fromRust("plain").data.reason, "failed");
+});
+
+test("todos still provides todos/v1 when screenshot is disabled, and attaches screenshot actions once screenshot is enabled", async () => {
+  const { host, todos } = await open(
+    {
+      "todos.list": () => ({ date: "2026-11-16", todos: [TODO], scheduled: [], activeTodoId: null }),
+    },
+    "- id: screenshot\n  disabled: true\n",
+  );
+  assert.equal(host.status().find((plugin) => plugin.id === "todos").state, "running");
+  assert.ok(host.services().some((service) => service.name === "todos/v1"));
+  let consumerRan = false;
+  await host.ctx.plugin({
+    name: "todo-consumer",
+    inject: ["todos/v1"],
+    apply() {
+      consumerRan = true;
+    },
+  });
+  assert.ok(await until(() => consumerRan));
+  assert.deepEqual((await todos.list({})).todos, [TODO]);
+
+  const screenshotEntry = [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "screenshot");
+  screenshotEntry.update({ disabled: false });
+  assert.ok(await until(() => host.services().some((service) => service.name === "screenshot.actions/v1")));
+  let actions;
+  await host.ctx.plugin({ name: "actions-asker", apply: (ctx) => void (actions = ctx.services.get(screenshotActionsV1)) });
+  assert.ok(
+    await until(async () => {
+      const ids = ((await actions.list({})).actions ?? []).map((item) => item.id);
+      return ids.includes("todos.note") && ids.includes("todos.todo");
+    }),
+  );
+
+  screenshotEntry.update({ disabled: true });
+  assert.ok(await until(() => !host.services().some((service) => service.name === "screenshot.actions/v1")));
+  assert.equal(host.status().find((plugin) => plugin.id === "todos").state, "running");
+  assert.deepEqual((await todos.list({})).todos, [TODO]);
 });

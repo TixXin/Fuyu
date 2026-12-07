@@ -148,3 +148,36 @@ test("the JSON Schema lists the required fields under the configured key", () =>
   assert.equal(pathPattern.test("dist/host.js"), true);
   for (const bad of ["../x.js", "/x.js", "a/./b.js", "a\\b.js"]) assert.equal(pathPattern.test(bad), false, bad);
 });
+
+test("a plugin provides services only under its own scope, unless it replaces a built-in one", () => {
+  const ok = validateManifest(withApp((app) => {
+    app.provides = ["someone.weather/v1", "someone.weather.alerts/v2", "lyrics/v1"];
+    app.replaces = ["lyrics/v1"];
+  }));
+  assert.deepEqual(codes(ok), []);
+  fails(withApp((app) => {
+    app.provides = ["weather/v1"];
+  }), "fuyu.provides[0]:service-scope");
+  fails(withApp((app) => {
+    app.provides = ["someoneelse.weather/v1"];
+  }), "fuyu.provides[0]:service-scope");
+  const unscoped = withApp((app, pkg) => {
+    pkg.name = "fuyu-weather";
+    app.provides = ["fuyu-weather.now/v1"];
+  });
+  assert.ok(codes(validateManifest(unscoped)).includes("fuyu.provides[0]:service-scope"));
+  assert.match(validateManifest(withApp((app) => (app.provides = ["weather/v1"]))).errors.find((issue) => issue.code === "service-scope").message, /someone\.<name>\/v1/);
+});
+
+test("a command may ask to be listed in the island's right-click menu and the tray card", () => {
+  const ok = validateManifest(withApp((app) => {
+    app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, menus: ["island", "tray"] }];
+  }));
+  assert.deepEqual(codes(ok), []);
+  fails(withApp((app) => {
+    app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, menus: ["taskbar"] }];
+  }), "fuyu.commands[0].menus[0]:type");
+  fails(withApp((app) => {
+    app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, menus: "island" }];
+  }), "fuyu.commands[0].menus:type");
+});

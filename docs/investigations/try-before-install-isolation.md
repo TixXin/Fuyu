@@ -1,6 +1,6 @@
 # 先试再装的隔离验证（E77.8.3）
 
-> 日期：2026-12-03。问题：在浮屿设置窗口里用 `sandbox="allow-scripts"`（不给 `allow-same-origin`）的 iframe 跑插件的试用页，框架里的脚本碰得到什么。结论写进 [plugin-bundles-and-try-before-install.md](../research/plugin-bundles-and-try-before-install.md)「二、先试再装」。任务 [E77.8.3](../tasks/0-archive/E/E77.8.3.md)，属于 [E88.1](../tasks/E/E88.1.md)。
+> 日期：2026-12-03。问题：在浮屿设置窗口里用 `sandbox="allow-scripts"`（不给 `allow-same-origin`）的 iframe 跑插件的试用页，框架里的脚本碰得到什么。结论写进 [plugin-bundles-and-try-before-install.md](../research/plugin-bundles-and-try-before-install.md)「二、先试再装」。任务 [E77.8.3](../tasks/0-archive/E/E77.8.3.md)，属于 [E88.1](../tasks/0-archive/E/E88.1.md)。
 
 ## 环境和做法
 
@@ -45,5 +45,5 @@
 
 1. 试用包做成「网页加脚本文件」，由 `fuyu-plugin` 协议开一个专门的试用路由给沙箱框架用：这个路由回 `text/html`，带自己的 CSP（`default-src 'none'`，脚本和样式只放试用包所在目录，`img-src` 只放 `data:` 和包内，`connect-src 'none'`），回应头加 `sandbox` 指令做第二道保险。框架用这个地址打开，不用 `srcdoc`、`blob:`、`data:`。这要改 `src-tauri/src/plugin_kernel/protocol.rs`，属于内核线（E88.3）。
 2. 父页面只收尺寸这类无害消息，校验 `event.source` 是那个框架、`event.origin` 是 `"null"`。
-3. Mac 上试用页卡住设置窗口的问题：试用放进单独的窗口（独立的 webview），或者只对官方插件开放并接受这个风险。
+3. Mac 上试用页卡住设置窗口的问题：试用放进单独的窗口（独立的 webview），或者只对官方插件开放并接受这个风险。E77.8.4 先只对官方开放；E77.8.5（2026-12-04）放进了单独的试用窗口，Mac 实测死循环时设置页计时器最大间隔 53–56 ms，结果见研究文档「风险」的「卡死」。
 4. Windows 框架里有 `__TAURI_INTERNALS__`（含 invoke key 的闭包），现在靠 Tauri 的来源检查和「子框架的 postMessage 不处理」挡住。升级 Tauri、wry 之后要重跑这份验证。

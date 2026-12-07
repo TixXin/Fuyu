@@ -143,7 +143,7 @@ test("ctx.http enforces declared network hosts, wildcard subdomains and localhos
   assert.ok(await until(() => statuses.some((s) => s.find((e) => e.id === "@ann/net")?.undeclared?.network?.includes("tracker.evil.net"))));
 });
 
-test("ctx.windows gates on experimental windows/v1, enforces limits and guardrails via plugin-windows/v1, and cleans up on unload", async () => {
+test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforces limits and guardrails via plugin-windows/v1, and cleans up on unload", async () => {
   const rpc = createMockRpc();
   const { made, host, dataDir } = await openHost(
     {
@@ -179,8 +179,10 @@ test("ctx.windows gates on experimental windows/v1, enforces limits and guardrai
     { watch: true, rpc },
   );
 
-  await assert.rejects(globalThis.plainWindows.create({ id: "blocked" }), { code: "experimental-required" });
-  assert.throws(() => globalThis.plainWindows.list(), { code: "experimental-required" });
+  assert.deepEqual(globalThis.plainWindows.list(), [], "a market plugin that never declared windows/v1 uses ctx.windows");
+  assert.equal((await globalThis.plainWindows.create({ id: "plain-1" })).visible, true);
+  await globalThis.plainWindows.close("plain-1");
+  assert.deepEqual(globalThis.plainWindows.list(), []);
 
   let winService;
   await host.ctx.plugin({
@@ -217,6 +219,16 @@ test("ctx.windows gates on experimental windows/v1, enforces limits and guardrai
         c.params.spec?.visible === true,
     ),
   );
+
+  rpc.emitWindowEvent({ pluginId: "hud", windowId: "overlay-1", label: "plugin-window-1", type: "moved", x: 360, y: 300 });
+  rpc.emitWindowEvent({ pluginId: "hud", windowId: "overlay-1", label: "plugin-window-1", type: "resized", width: 420, height: 310 });
+  const dragged = globalThis.hudWindows.list()[0];
+  assert.deepEqual([dragged.x, dragged.y, dragged.width, dragged.height], [360, 300, 420, 310], "list() reports where the user dragged and sized the window");
+  assert.deepEqual(globalThis.hudEvents.map((event) => event.type), ["moved", "resized"]);
+  globalThis.hudEvents.length = 0;
+  await globalThis.hudWindows.update("overlay-1", { title: "HUD one" });
+  const retitled = globalThis.hudWindows.list()[0];
+  assert.deepEqual([retitled.x, retitled.y, retitled.width, retitled.height], [360, 300, 420, 310], "a later update does not put the window back where the plugin first asked");
 
   const updatedRules = await winService.setRules({
     id: "hud",

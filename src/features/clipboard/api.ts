@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { ClipboardPreviewCommand, ClipboardPreviewDragPhase, ClipboardPreviewEditEnd, ClipboardPreviewEdge, ClipboardPreviewReport, ClipboardPreviewSize, ClipboardPreviewSizeRequest } from "./previewCommands";
 
 export type ClipboardHistorySettings = {
@@ -36,6 +36,7 @@ export type ClipboardHistorySettings = {
   previewSize?: ClipboardPreviewSize;
   previewWidth?: number;
   previewHeight?: number;
+  storage?: ClipboardHistoryStorage;
 } & ClipboardPrivacySettings & { prewarmWindow?: boolean };
 
 export type ClipboardPrivacySettings = {
@@ -44,6 +45,10 @@ export type ClipboardPrivacySettings = {
   maxTextKb: number;
   recordRemote: boolean;
 };
+
+export type ClipboardHistoryStorage = "sqlite" | "json";
+
+export type ClipboardStorageNotice = { brokenFile: string; restored: number; at: number };
 
 export type ClipboardAiPrompt = { id: string; title: string; prompt: string };
 
@@ -95,6 +100,7 @@ export type ClipboardHistoryItem = {
   pinOrder?: number;
   truncated?: boolean;
   editedAt?: number;
+  missing?: boolean;
 };
 
 export type ClipboardHistorySnapshot = {
@@ -102,6 +108,7 @@ export type ClipboardHistorySnapshot = {
   items: ClipboardHistoryItem[];
   snippets?: ClipboardSnippet[];
   capture?: ClipboardCaptureStatus;
+  storageNotice?: ClipboardStorageNotice;
 };
 
 export type ClipboardSnippet = { id: string; title: string; text: string };
@@ -111,16 +118,15 @@ export const CLIPBOARD_HISTORY_SHORTCUT_EVENT = "clipboard-history-shortcut";
 export const CLIPBOARD_SHORTCUT_STATUS_EVENT = "clipboard-history-shortcut-status";
 export const CLIPBOARD_ITEM_COPIED_EVENT = "clipboard-item-copied";
 
-export type ClipboardCopiedNotice = { item: ClipboardHistoryItem; seconds: number; origin?: "history" | "capture"; pasted?: boolean; pasteBlocked?: "accessibility" };
-
-export const CLIPBOARD_LINKS_CHANGED_EVENT = "clipboard-links-changed";
-export type ClipboardLinkMatching = "any" | "web";
-export type ClipboardLinkSettings = { notice: boolean; matching: ClipboardLinkMatching; blockedSites: string[]; onlySites: string[] };
-export type ClipboardLink = { id: string; url: string; title: string; addedAt: number };
-export type ClipboardLinks = { version: number; settings: ClipboardLinkSettings; links: ClipboardLink[] };
+export type ClipboardCopiedNotice = { item: ClipboardHistoryItem; seconds: number; origin?: "history" | "capture"; pasted?: boolean; pasteBlocked?: "accessibility" | "elevated" };
 
 export function getClipboardHistory() {
   return invoke<ClipboardHistorySnapshot>("get_clipboard_history");
+}
+
+export async function turnOffClipboardAutoPaste() {
+  const { settings } = await getClipboardHistory();
+  return setClipboardHistorySettings({ ...settings, autoPaste: false });
 }
 
 export function getClipboardShortcutError() {
@@ -131,7 +137,7 @@ export function setClipboardHistorySettings(settings: ClipboardHistorySettings) 
   return invoke<ClipboardHistorySnapshot>("set_clipboard_history_settings", { settings });
 }
 
-export type ClipboardCopyAs = "original" | "file" | "path" | "plain" | "text" | "textFile";
+export type ClipboardCopyAs = "original" | "file" | "path" | "plain" | "text" | "textFile" | "typed";
 
 export function copyClipboardItem(id: string, copyAs: ClipboardCopyAs = "original") {
   return copyAs === "original"
@@ -203,8 +209,11 @@ export function pasteClipboardSnippet(id: string) {
   return invoke<void>("paste_clipboard_snippet", { id });
 }
 
-export function pasteClipboardSequence(ids: string[]) {
-  return invoke<void>("paste_clipboard_sequence", { ids });
+export type ClipboardSequenceStep = { kind: "entry"; id: string } | { kind: "text"; text: string };
+
+export function pasteClipboardSequence(steps: readonly ClipboardSequenceStep[]) {
+  const ids = steps.flatMap((step) => (step.kind === "entry" ? [step.id] : []));
+  return invoke<void>("paste_clipboard_sequence", { ids, steps });
 }
 
 export function exportClipboardHistory() {
@@ -287,48 +296,16 @@ export function clearClipboardHistory() {
   return invoke<ClipboardHistorySnapshot>("clear_clipboard_history");
 }
 
+export function dismissClipboardStorageNotice() {
+  return invoke<ClipboardHistorySnapshot>("dismiss_clipboard_storage_notice");
+}
+
 export function listenClipboardHistoryChanged(handler: () => void) {
   return listen(CLIPBOARD_HISTORY_CHANGED_EVENT, handler);
 }
 
 export function listenClipboardItemCopied(handler: (notice: ClipboardCopiedNotice) => void) {
   return listen<ClipboardCopiedNotice>(CLIPBOARD_ITEM_COPIED_EVENT, ({ payload }) => handler(payload));
-}
-
-export function getClipboardLinks() {
-  return invoke<ClipboardLinks>("get_clipboard_links");
-}
-
-export function addClipboardLink(url: string, title?: string) {
-  return invoke<ClipboardLinks>("add_clipboard_link", { url, title: title ?? null });
-}
-
-export function removeClipboardLink(id: string) {
-  return invoke<ClipboardLinks>("remove_clipboard_link", { id });
-}
-
-export function moveClipboardLink(id: string, to: number) {
-  return invoke<ClipboardLinks>("move_clipboard_link", { id, to });
-}
-
-export function setClipboardLinkSettings(settings: ClipboardLinkSettings) {
-  return invoke<ClipboardLinks>("set_clipboard_link_settings", { settings });
-}
-
-export function exportClipboardLinks() {
-  return invoke<string>("export_clipboard_links");
-}
-
-export function importClipboardLinks(content: string) {
-  return invoke<number>("import_clipboard_links", { content });
-}
-
-export function openClipboardLink(url: string) {
-  return openUrl(url);
-}
-
-export function listenClipboardLinksChanged(handler: (links: ClipboardLinks) => void) {
-  return listen<ClipboardLinks>(CLIPBOARD_LINKS_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
 export function listenClipboardHistoryShortcut(handler: () => void) {

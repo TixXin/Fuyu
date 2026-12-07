@@ -7,11 +7,15 @@ import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { TRY_PACKAGE_CSP, bundleShots, findBrowser, findSample, preview, servePreview, tryPackage } from "../../packages/plugin-cli/src/index.mjs";
 import { withBrowser } from "../../packages/plugin-cli/src/shots/browser.mjs";
+import { appStyles } from "../../packages/plugin-cli/src/preview.mjs";
 import { tryPage } from "../../packages/plugin-cli/src/shots/try.mjs";
 
 const HELLO = fileURLToPath(new URL("../../packages/plugin-cli/test/fixtures/hello", import.meta.url));
 const PAGE = "island.page/v1";
 const BAR = "island.collapsed/v1";
+const ALERT = "island.alert/v1";
+const NOTICE = "island.notice/v1";
+const SETTINGS = "settings.section/v1";
 
 const ISLAND = `import { useEffect, useState } from "react";
 
@@ -48,6 +52,29 @@ export default function apply(ctx: any) {
   }
   ctx.slots.add("${PAGE}", { id: "probe", title: { "zh-CN": "试", en: "Try" }, component: Page });
   ctx.slots.add("${BAR}", { id: "probe-bar", component: Bar });
+  ctx.slots.add("${ALERT}", { id: "probe-alert", component: () => <span data-alert-lead>!</span>, trailing: () => <span data-alert-trail>low</span>, popup: () => <span data-alert-popup>Battery low</span> });
+  ctx.slots.add("${NOTICE}", { id: "probe-notice", component: () => <span data-notice>Tea is ready</span>, actions: () => <button data-notice-action>OK</button> });
+}
+`;
+
+const SETTINGS_TSX = `import { useEffect, useState } from "react";
+
+export default function apply(ctx: any) {
+  function Section() {
+    const [count, setCount] = useState<number | null>(null);
+    useEffect(() => {
+      const off = ctx.host.on("count", setCount);
+      ctx.host.call("count").then(setCount);
+      return () => void off();
+    }, []);
+    return (
+      <section className="probe-section">
+        <span data-settings-count>{count}</span>
+        <button data-settings-add onClick={() => ctx.host.call("add")}>more</button>
+      </section>
+    );
+  }
+  ctx.slots.add("${SETTINGS}", { id: "probe", category: "pluginsV3", component: Section });
 }
 `;
 
@@ -77,10 +104,16 @@ const scratch = mkdtempSync(join(tmpdir(), "plugin-cli-try-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let next = 0;
 
-function plugin({ island = ISLAND, sample = SAMPLE } = {}) {
+function plugin({ island = ISLAND, sample = SAMPLE, settings = null } = {}) {
   const dir = join(scratch, `${++next}`, "probe");
   cpSync(HELLO, dir, { recursive: true });
   writeFileSync(join(dir, "src", "island.tsx"), island);
+  if (settings) {
+    writeFileSync(join(dir, "src", "settings.tsx"), settings);
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    pkg.fuyu.client.settings = "dist/settings.js";
+    writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  }
   if (sample) {
     mkdirSync(join(dir, "shots"));
     writeFileSync(join(dir, "shots", "sample.ts"), sample);
@@ -111,7 +144,8 @@ test("preview puts the island in a sandboxed frame fed from data inside the page
   assert.equal(result.island, true);
   assert.deepEqual(result.warnings, []);
   const html = readFileSync(result.file, "utf8");
-  assert.match(html, /<iframe class="fp-island__frame" title="Island preview" sandbox="allow-scripts" data-start="\{&quot;theme&quot;:&quot;light&quot;,&quot;locale&quot;:&quot;en&quot;\}"><\/iframe>/);
+  assert.match(html, /<iframe class="fp-island__frame" title="Plugin preview" sandbox="allow-scripts" data-start="\{&quot;theme&quot;:&quot;light&quot;,&quot;locale&quot;:&quot;en&quot;,&quot;size&quot;:&quot;wide&quot;\}"><\/iframe>/);
+  assert.match(html, /data-try="size=narrow"/);
   const data = /<script type="application\/json" id="fp-try">([^<]*)<\/script>/.exec(html)[1];
   assert.match(JSON.parse(data), /^<!doctype html>.*<!--fuyu-try-params-->.*data-fuyu-plugin="@someone\/fuyu-hello"/s);
   assert.equal(html.split("<script>").length - 1, 1);
@@ -163,6 +197,29 @@ test("in a browser the page and the bar share the sample: clicks answer, events 
   });
 });
 
+test("preview runs the settings sections, alerts and notices beside the island on one sample, narrow and in the app's light tokens", async (t) => {
+  if (!browser()) return t.skip("no Chrome, Edge or Chromium on this machine");
+  const dir = plugin({ settings: SETTINGS_TSX });
+  const bundled = await bundleShots({ dir, client: join(dir, "src", "island.tsx"), settings: join(dir, "src", "settings.tsx"), sample: findSample(dir), mode: "preview" });
+  const file = join(dir, "board.html");
+  writeFileSync(file, tryPage({ ...bundled, plugin: "@someone/probe", appCss: await appStyles() }));
+  await withBrowser(async (page) => {
+    await page.open(`${pathToFileURL(file).href}#theme=light&locale=en&size=narrow`);
+    const state = JSON.parse(await page.until("window.__fuyuShots ? JSON.stringify(window.__fuyuShots) : null", "the board"));
+    assert.deepEqual(state.slots, [BAR, ALERT, NOTICE, PAGE, SETTINGS]);
+    const count = (selector) => page.evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
+    for (const selector of ["[data-alert-popup]", "[data-alert-lead]", "[data-alert-trail]", "[data-notice]", "[data-notice-action]"]) assert.equal(await count(selector), 1, selector);
+    const section = '.settings-stage.settings-stage--light.island-light .plugin-dialog .plugin-detail__sections > .plugin-slot[data-slot="settings.section/v1"] .probe-section';
+    await page.until(`document.querySelector(${JSON.stringify(`${section} [data-settings-count]`)})?.textContent === "3" || null`, "the settings section's first answer");
+    assert.equal(await page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(section)})).getPropertyValue("--fuyu-plugin-accent").trim()`), "#0a7fd1");
+    assert.equal(await page.evaluate("document.querySelector('.fuyu-shot--page').getBoundingClientRect().width"), 480);
+    assert.equal(await page.evaluate("document.querySelector('.plugin-dialog').getBoundingClientRect().width"), 532);
+    await page.evaluate("document.querySelector('[data-settings-add]').click()");
+    await page.until("document.querySelector('[data-count]')?.textContent === '4' || null", "the island page after a click in settings");
+    assert.equal(await page.evaluate("document.querySelector('[data-settings-count]').textContent"), "4");
+  });
+});
+
 test("servePreview serves the page on 127.0.0.1 and tells it to reload when the sample changes", async () => {
   const dir = plugin();
   const rebuilt = [];
@@ -186,8 +243,13 @@ test("servePreview serves the page on 127.0.0.1 and tells it to reload when the 
 });
 
 test("the try package is a page with no inline code that runs under its strict CSP, offline, from the address's theme and locale", async (t) => {
-  const dir = plugin({ island: ISLAND.replace("<span data-bar>", '<span data-bar style={{ fontWeight: 600 }}>') });
+  const island = `import { Button, TextInput } from "fuyu-plugin/ui";\n${ISLAND}`
+    .replace("<span data-bar>", '<span data-bar style={{ fontWeight: 600 }}>')
+    .replace('<button data-add onClick={() => ctx.host.call("add")}>add</button>', '<Button className="probe-add" variant="primary" onClick={() => ctx.host.call("add")}>add</Button><TextInput label="Name" value="" />');
+  const dir = plugin({ island });
   const built = await tryPackage(dir, { outDir: join(dir, "out") });
+  assert.doesNotMatch(readFileSync(join(dir, "out", "try.js"), "utf8"), /__shared\/ui|__FUYU_SHARED__/);
+  assert.match(readFileSync(join(dir, "out", "try.css"), "utf8"), /\.fuyu-ui-button/);
   assert.deepEqual(built.files, ["index.html", "try.js", "try.css"]);
   const html = readFileSync(join(dir, "out", "index.html"), "utf8");
   assert.doesNotMatch(html, /<script>|<style|\son[a-z]+=/i);
@@ -211,7 +273,9 @@ test("the try package is a page with no inline code that runs under its strict C
       assert.equal(state.state, "ready");
       assert.equal(await page.evaluate("document.documentElement.dataset.theme + ' ' + navigator.language"), "light en");
       await page.until("document.querySelector('[data-count]')?.textContent === '3' || null", "the first answer");
-      await page.evaluate("document.querySelector('[data-add]').click()");
+      assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.probe-add')).display"), "inline-flex");
+      assert.equal(await page.evaluate("document.querySelector('.fuyu-ui-field label')?.htmlFor === document.querySelector('.fuyu-ui-input')?.id"), true);
+      await page.evaluate("document.querySelector('.probe-add').click()");
       await page.until("document.querySelector('[data-bar]')?.textContent === '4 cups' || null", "the bar after a click");
       assert.equal(await page.evaluate("getComputedStyle(document.querySelector('[data-bar]')).fontWeight"), "600");
       assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.fuyu-shot--page')).borderRadius"), "32px");

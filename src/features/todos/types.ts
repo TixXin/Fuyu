@@ -10,6 +10,10 @@ export type TodoRecurrenceKind = "daily" | "workdays" | "weekly" | "monthly" | "
 export type TodoRecurrence = {
   kind: TodoRecurrenceKind;
   interval?: number;
+  remaining?: number;
+  weekdays?: number[];
+  month?: number;
+  monthDay?: number;
 };
 
 export type TodoPageMode = "today" | "daily" | "archive" | "review" | "upcoming";
@@ -50,6 +54,7 @@ export type ScheduledTodo = {
   color?: TodoColor;
   recurrence?: TodoRecurrence;
   deadline?: string;
+  note?: string;
   updatedAt?: string;
   deviceId?: string;
 };
@@ -64,12 +69,31 @@ export type TodoArchive = {
   updatedAt?: string;
 };
 
+export type TodoNote = {
+  id: string;
+  title?: string;
+  content: string;
+  pinned?: boolean;
+  createdAt: number;
+  modifiedAt: number;
+  updatedAt?: string;
+  deviceId?: string;
+};
+
 export type SaveState = "idle" | "saving" | "saved" | "needs-path" | "error";
 export type SavePathState = "idle" | "saved";
+
+export type AddTodoOptions = {
+  title?: string;
+  note?: string;
+  date?: string | null;
+  createdAt?: number;
+};
 
 export type TodoPageProps = {
   todos: TodoItem[];
   dailyNote: string;
+  notes?: TodoNote[];
   draft: string;
   activeTodoId: string | null;
   currentDate: string;
@@ -83,7 +107,7 @@ export type TodoPageProps = {
   scheduledTodos: ScheduledTodo[];
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
-  onAddTodo: (project?: string) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
   defaultProject?: string;
   canCreateProject: boolean;
@@ -106,5 +130,12 @@ export type TodoPageProps = {
   onShowDaily: () => void;
   onShowToday: () => void;
   onDailyNoteChange: (value: string) => void;
+  onRemoveDailyNoteImage?: (path: string) => void;
+  onCreateNote?: (content?: string) => TodoNote;
+  onUpdateNote?: (id: string, content: string) => void;
+  onUpdateNoteTitle?: (id: string, title: string) => void;
+  onTogglePinNote?: (id: string) => void;
+  onDeleteNote?: (id: string) => void;
+  onRemoveNoteImage?: (id: string, path: string) => void;
   onSelectArchive: (date: string) => void;
 };

@@ -144,11 +144,6 @@
 }
 
 .fuyu-weather__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px;
   border-radius: var(--fuyu-plugin-radius);
   background: var(--fuyu-plugin-surface);
 }
@@ -406,46 +401,11 @@
 .fuyu-weather-ico.is-snow { color: light-dark(#0891b2, #a5f3fc); }
 .fuyu-weather-ico.is-storm { color: var(--fuyu-plugin-warning); }
 
-.fuyu-weather__button {
-  max-width: 100%;
-  padding: 5px 12px;
-  border: none;
-  border-radius: var(--fuyu-plugin-radius);
-  font: inherit;
-  color: var(--fuyu-plugin-on-accent);
-  background: var(--fuyu-plugin-accent);
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fuyu-weather__button:disabled {
-  color: var(--fuyu-plugin-text-muted);
-  background: var(--fuyu-plugin-surface-hover);
-  cursor: default;
-}
-
 .fuyu-weather__empty-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  margin-top: 2px;
-}
-
-.fuyu-weather__secondary {
-  padding: 5px 12px;
-  border: 1px solid var(--fuyu-plugin-border);
-  border-radius: var(--fuyu-plugin-radius);
-  background: transparent;
-  color: var(--fuyu-plugin-text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.fuyu-weather__secondary:hover {
-  background: var(--fuyu-plugin-surface-hover);
 }
 
 .fuyu-weather__note {

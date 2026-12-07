@@ -1,6 +1,8 @@
+import { en as enDiagnosis, zhCN as zhDiagnosis, type SettingsPluginDiagnosisText } from "./pluginDiagnosis.ts";
+
 export type PluginPageRowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime" | "dormant";
 
-export type PluginPageDetailTab = "overview" | "settings" | "commands" | "activity";
+export type PluginPageDetailTab = "overview" | "settings" | "commands" | "activity" | "diagnosis";
 
 export type PluginPagePlace = "page" | "bar" | "alerts" | "translate" | "settings";
 
@@ -33,7 +35,7 @@ export type SettingsPluginPageText = {
   loading: string;
   footnote: { before: string; link: string; after: string };
   empty: { title: string; body: string; popular: string; install: string };
-  badges: { unreviewed: string; setup: string };
+  badges: { unreviewed: string; setup: string; restricted: string };
   setup: {
     note: (hint: string | null) => string;
     go: string;
@@ -75,7 +77,10 @@ export type SettingsPluginPageText = {
     paused: (errors: number, seconds: number) => string;
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
+    waitingDown: (name: string) => string;
     waitingNobody: string;
+    requires: (plugins: string) => string;
+    requiresItem: (id: string, range: string, found: string | null, off: boolean) => string;
     unreachable: (windows: string) => string;
     revoked: string;
     revokedFix: (version: string) => string;
@@ -98,10 +103,24 @@ export type SettingsPluginPageText = {
     review: string;
     reviewUpdate: string;
     turnOn: (name: string) => string;
+    diagnostics: string;
     uninstall: string;
     remove: string;
     settings: string;
     enabled: (name: string) => string;
+  };
+  devTools: {
+    log: string;
+    reload: string;
+    reloadTitle: string;
+    unseen: (count: number) => string;
+    title: (name: string) => string;
+    sub: string;
+    empty: string;
+    clear: string;
+    close: string;
+    refresh: string;
+    failed: string;
   };
   banners: {
     viewDiagnostics: string;
@@ -181,6 +200,7 @@ export type SettingsPluginPageText = {
   };
   detail: {
     tabs: Record<PluginPageDetailTab, string>;
+    diagnosis: SettingsPluginDiagnosisText;
     close: string;
     facts: { version: string; marketVersion: string; source: string; publisher: string; state: string; id: string };
     where: string;
@@ -227,6 +247,16 @@ export type SettingsPluginPageText = {
       dropped: (count: number) => string;
       note: string;
       freshSince: (version: string) => string;
+      blocked: string;
+    };
+    trust: {
+      restrictedNote: string;
+      trustedNote: string;
+      trust: string;
+      untrust: string;
+      confirmNote: string;
+      confirm: string;
+      cancel: string;
     };
     viewInMarket: string;
     uninstall: string;
@@ -262,6 +292,34 @@ export type SettingsPluginPageText = {
     showLess: string;
     footnote: string;
     marketSource: (name: string, time: string) => string;
+    self: {
+      title: string;
+      note: string;
+      cpu: string;
+      cpuTitle: (cores: number, wholeMachine: string) => string;
+      memory: string;
+      memoryTitle: string;
+      memoryTitleMac: string;
+      measuring: string;
+      unavailable: string;
+      groups: Record<"main" | "webview" | "other", string>;
+      webviewMac: string;
+      processes: (count: number) => string;
+      reference: string;
+      referenceMac: string;
+    };
+  };
+  hub: {
+    listLabel: string;
+    search: string;
+    noSettingsGroup: string;
+    back: string;
+    off: string;
+    safe: string;
+    openDetail: string;
+    empty: string;
+    hostOff: string;
+    openPlugins: string;
   };
 };
 
@@ -299,7 +357,7 @@ export const zhCN: SettingsPluginPageText = {
     popular: "大家都在装",
     install: "安装",
   },
-  badges: { unreviewed: "未经审核", setup: "待设置" },
+  badges: { unreviewed: "未经审核", setup: "待设置", restricted: "受限运行" },
   setup: {
     note: (hint) => (hint ? `还差一步：${hint}` : "还差一步：设置好才能用"),
     go: "去设置",
@@ -366,8 +424,11 @@ export const zhCN: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，先停到下次启动浮屿`,
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
-    waitingStarting: (name) => `在等「${name}」准备好`,
+    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到运行诊断里看看「${name}」怎么了`,
+    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在运行诊断里`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
+    requires: (plugins) => `缺 ${plugins}`,
+    requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
     unreachable: (windows) => `界面文件（${windows}）不在浮屿能读的文件夹里，这部分界面不会显示`,
     revoked: "市场撤销了这个版本，它不能再打开，建议卸载",
     revokedFix: (version) => `市场撤销了当前版本，已有修复版 v${version}，看看再更新`,
@@ -390,10 +451,24 @@ export const zhCN: SettingsPluginPageText = {
     review: "查看",
     reviewUpdate: "看看再更新",
     turnOn: (name) => `打开「${name}」`,
+    diagnostics: "看运行诊断",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
     enabled: (name) => `启用「${name}」`,
+  },
+  devTools: {
+    log: "日志",
+    reload: "重新加载",
+    reloadTitle: "不用重新构建，让浮屿把这个开发中的插件再加载一次",
+    unseen: (count) => `有 ${count} 条没看过的错误`,
+    title: (name) => `「${name}」的开发日志`,
+    sub: "插件进程和各窗口里打的日志、报错和状态，最近 200 条",
+    empty: "还没有日志。插件打 console.log 或报错后会出现在这里。",
+    clear: "清空",
+    close: "关闭",
+    refresh: "刷新",
+    failed: "读不到开发日志",
   },
   banners: {
     viewDiagnostics: "查看运行诊断",
@@ -472,7 +547,8 @@ export const zhCN: SettingsPluginPageText = {
     dismiss: "知道了，不再提示",
   },
   detail: {
-    tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况" },
+    tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况", diagnosis: "诊断" },
+    diagnosis: zhDiagnosis,
     close: "关闭",
     facts: { version: "版本", marketVersion: "市场上", source: "来源", publisher: "发布者", state: "状态", id: "标识" },
     where: "出现在",
@@ -519,6 +595,16 @@ export const zhCN: SettingsPluginPageText = {
       dropped: (count) => `另有 ${count} 条没有记下`,
       note: "这是插件运行时被看到做过的事，只记不拦，不代表它只会做这些。",
       freshSince: (version) => `标「新」的是 ${version} 时没有出现过的。`,
+      blocked: "它在受限的插件进程里运行，这里列出的文件和程序都被拦下了，没有真的读写或运行。",
+    },
+    trust: {
+      restrictedNote: "这个插件是手动安装的，没有经过市场审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
+      trustedNote: "你信任了这个插件：它和浮屿同权运行，能读写你的文件、运行程序。它没有经过市场审核。",
+      trust: "信任它",
+      untrust: "取消信任，放回受限运行",
+      confirmNote: "信任以后它和浮屿同权：能读写你的文件、运行程序、用你保存的密钥。它没有经过浮屿市场的审核，只在你确认来源可靠时信任。",
+      confirm: "确认信任",
+      cancel: "取消",
     },
     viewInMarket: "在市场查看",
     uninstall: "卸载",
@@ -554,6 +640,34 @@ export const zhCN: SettingsPluginPageText = {
     showLess: "收起",
     footnote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。",
     marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
+    self: {
+      title: "浮屿自身",
+      note: "主进程、网页渲染和插件进程加在一起，每 2 秒刷新",
+      cpu: "CPU（单核）",
+      cpuTitle: (cores, wholeMachine) => `按一个核算。任务管理器按全部 ${cores} 个核算，相当于 ${wholeMachine}。`,
+      memory: "内存",
+      memoryTitle: "每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。",
+      memoryTitleMac: "每个进程的 phys_footprint 加起来，和活动监视器「内存」一栏同一个口径。",
+      measuring: "正在测",
+      unavailable: "读不到浮屿的进程信息。",
+      groups: { main: "主进程", webview: "网页渲染（WebView2）", other: "插件和其他" },
+      webviewMac: "网页渲染（WebKit）",
+      processes: (count) => `${count} 个进程`,
+      reference: "参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+      referenceMac: "参考：Mac 上还没有实测的闲置数；Windows 正式包收起闲置时约 CPU 6%（单核）、内存 430 MB 上下。现在设置窗口开着，多一个网页渲染进程。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+    },
+  },
+  hub: {
+    listLabel: "已安装的插件",
+    search: "搜索插件",
+    noSettingsGroup: "没有设置项",
+    back: "返回插件列表",
+    off: "插件已停用，启用后设置才会生效。",
+    safe: "安全模式下你装的插件这次没有启动。插件自己的设置页是插件的代码，要等它启动才能打开；退出安全模式（上方横幅）后就能改。",
+    openDetail: "在插件页打开详情",
+    empty: "还没有装插件，装了之后它们的设置都会集中在这里。",
+    hostOff: "插件进程没在运行，暂时看不到插件的设置。",
+    openPlugins: "去插件页",
   },
 };
 
@@ -591,7 +705,7 @@ export const en: SettingsPluginPageText = {
     popular: "Popular",
     install: "Install",
   },
-  badges: { unreviewed: "Unreviewed", setup: "Needs setup" },
+  badges: { unreviewed: "Unreviewed", setup: "Needs setup", restricted: "Restricted" },
   setup: {
     note: (hint) => (hint ? `One more step: ${hint}` : "One more step: it needs setting up before it works"),
     go: "Set up",
@@ -658,8 +772,11 @@ export const en: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${errors} errors within ${seconds} s; paused until Fuyu restarts`,
     waitingOff: (name) => `Needs ${name}, which is turned off`,
-    waitingStarting: (name) => `Waiting for ${name} to be ready`,
+    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in diagnostics`,
+    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; diagnostics shows why`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
+    requires: (plugins) => `Needs ${plugins}`,
+    requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
     unreachable: (windows) => `Its window files (${windows}) are outside the folders Fuyu can read, so those parts won't show`,
     revoked: "The market revoked this version; it can't be turned on again, and uninstalling is recommended",
     revokedFix: (version) => `This version was revoked, and fix v${version} is available — review before updating`,
@@ -682,10 +799,24 @@ export const en: SettingsPluginPageText = {
     review: "Review",
     reviewUpdate: "Review update",
     turnOn: (name) => `Turn on ${name}`,
+    diagnostics: "Diagnostics",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",
     enabled: (name) => `Enable ${name}`,
+  },
+  devTools: {
+    log: "Log",
+    reload: "Reload",
+    reloadTitle: "Load this development plugin again without rebuilding it",
+    unseen: (count) => (count === 1 ? "1 error you haven't seen" : `${count} errors you haven't seen`),
+    title: (name) => `Development log of ${name}`,
+    sub: "Logs, errors and states from the plugin process and its windows, the latest 200",
+    empty: "No log yet. Lines show up here once the plugin calls console.log or hits an error.",
+    clear: "Clear",
+    close: "Close",
+    refresh: "Refresh",
+    failed: "Couldn't read the development log",
   },
   banners: {
     viewDiagnostics: "View diagnostics",
@@ -764,7 +895,8 @@ export const en: SettingsPluginPageText = {
     dismiss: "Got it, don't show again",
   },
   detail: {
-    tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity" },
+    tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity", diagnosis: "Diagnosis" },
+    diagnosis: enDiagnosis,
     close: "Close",
     facts: { version: "Version", marketVersion: "In the market", source: "Source", publisher: "Publisher", state: "State", id: "ID" },
     where: "Shows up in",
@@ -811,6 +943,16 @@ export const en: SettingsPluginPageText = {
       dropped: (count) => `${count} more not recorded`,
       note: "What the plugin was seen doing while it ran. It is recorded, not blocked, and it is not a promise of everything the plugin may do.",
       freshSince: (version) => `"New" marks what was not seen in ${version}.`,
+      blocked: "It runs in the restricted plugin process, so the files and programs listed here were blocked, not actually used.",
+    },
+    trust: {
+      restrictedNote: "This plugin was installed by hand and not reviewed by the market, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
+      trustedNote: "You trust this plugin: it runs with the same rights as Fuyu and can read and write your files and run programs. It was not reviewed by the market.",
+      trust: "Trust it",
+      untrust: "Stop trusting it, run it restricted",
+      confirmNote: "Once trusted it has the same rights as Fuyu: it can read and write your files, run programs and use your saved secrets. The Fuyu market has not reviewed it; trust it only if you trust where it came from.",
+      confirm: "Trust it",
+      cancel: "Cancel",
     },
     viewInMarket: "View in market",
     uninstall: "Uninstall",
@@ -846,5 +988,33 @@ export const en: SettingsPluginPageText = {
     showLess: "Show less",
     footnote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
     marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
+    self: {
+      title: "Fuyu itself",
+      note: "Main process, web rendering and plugins together, refreshed every 2 seconds",
+      cpu: "CPU (one core)",
+      cpuTitle: (cores, wholeMachine) => `Counted against one core. Task Manager counts all ${cores} cores, which makes this ${wholeMachine}.`,
+      memory: "Memory",
+      memoryTitle: "Each process's private working set added up; the same measure as Task Manager's Memory column.",
+      memoryTitleMac: "Each process's phys_footprint added up; the same measure as Activity Monitor's Memory column.",
+      measuring: "Measuring",
+      unavailable: "Couldn't read Fuyu's processes.",
+      groups: { main: "Main process", webview: "Web rendering (WebView2)", other: "Plugins and others" },
+      webviewMac: "Web rendering (WebKit)",
+      processes: (count) => (count === 1 ? "1 process" : `${count} processes`),
+      reference: "For comparison: the Windows release, collapsed and idle with Settings closed, uses about 6% CPU (one core) and around 430 MB for the whole process tree (measured December 2026, plugin host included). Settings being open adds a web rendering process, usually 5% CPU and 100-odd MB more. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+      referenceMac: "For comparison: there are no idle numbers for the Mac yet; the Windows release, collapsed and idle, uses about 6% CPU (one core) and around 430 MB. Settings being open adds a web rendering process. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+    },
+  },
+  hub: {
+    listLabel: "Installed plugins",
+    search: "Search plugins",
+    noSettingsGroup: "No settings",
+    back: "Back to plugins",
+    off: "This plugin is off. Its settings take effect once you turn it on.",
+    safe: "Your plugins didn't start this time because of safe mode. A plugin's own settings page is the plugin's code, so it opens only once the plugin runs; leave safe mode (banner above) to change them.",
+    openDetail: "Open in Plugins",
+    empty: "No plugins installed yet. Once you install some, their settings all show up here.",
+    hostOff: "The plugin process isn't running, so plugin settings can't be shown right now.",
+    openPlugins: "Go to Plugins",
   },
 };

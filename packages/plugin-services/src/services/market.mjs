@@ -17,6 +17,7 @@ export const marketV1 = defineService("market/v1", {
     actionDetails: { timeoutMs: 60_000 },
     installAction: { timeoutMs: 60_000 },
     uninstallAction: true,
+    tryPackage: { timeoutMs: 120_000 },
   },
-  events: { changed: true },
+  events: { changed: true, installProgress: true },
 });

@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Bookmark, Globe, GripVertical, Trash2 } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import { openClipboardLink, type ClipboardLink } from "./api";
+import { openClipboardLink, type ClipboardLink } from "./links/api";
 import { linkLabel, parseLink } from "./contentKind";
 import { moveIndex } from "./linkRules";
 import { useLinkPreview } from "./useLinkPreview";

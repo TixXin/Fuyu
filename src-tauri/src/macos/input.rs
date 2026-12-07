@@ -96,6 +96,15 @@ pub(crate) fn send_wheel(delta: i32) -> bool {
     true
 }
 
+pub(crate) fn send_hwheel(delta: i32) -> bool {
+    let lines = delta * LINES_PER_NOTCH / WHEEL_NOTCH;
+    let Some(event) = CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 2, 0, lines, 0) else {
+        return false;
+    };
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    true
+}
+
 pub(crate) fn can_post_keys() -> bool {
     CGPreflightPostEventAccess()
 }
@@ -138,6 +147,42 @@ pub(crate) fn send_copy_shortcut() {
 
 pub(crate) fn send_paste_shortcut() {
     tap_key(KEY_V, command_flags());
+}
+
+const TYPED_CHUNK_UNITS: usize = 20;
+
+pub(crate) fn send_text(text: &str) {
+    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState);
+    for (index, line) in text.replace("\r\n", "\n").split('\n').enumerate() {
+        if index > 0 {
+            tap_key(KEY_RETURN, CGEventFlags::empty());
+        }
+        let mut chunk: Vec<u16> = Vec::new();
+        for character in line.chars().filter(|character| *character != '\r') {
+            let mut buffer = [0u16; 2];
+            let units = character.encode_utf16(&mut buffer);
+            if chunk.len() + units.len() > TYPED_CHUNK_UNITS {
+                post_unicode(source.as_deref(), &chunk);
+                chunk.clear();
+            }
+            chunk.extend_from_slice(units);
+        }
+        if !chunk.is_empty() {
+            post_unicode(source.as_deref(), &chunk);
+        }
+    }
+}
+
+fn post_unicode(source: Option<&CGEventSource>, units: &[u16]) {
+    for down in [true, false] {
+        let Some(event) = CGEvent::new_keyboard_event(source, 0, down) else {
+            return;
+        };
+        CGEvent::set_flags(Some(&event), CGEventFlags::empty());
+        unsafe { CGEvent::keyboard_set_unicode_string(Some(&event), units.len() as _, units.as_ptr()) };
+        CGEvent::post(CGEventTapLocation::SessionEventTap, Some(&event));
+    }
+    thread::sleep(Duration::from_millis(4));
 }
 
 pub(crate) fn send_enter() {

@@ -55,7 +55,12 @@ case "$mode" in
   notification)
     mkdir -p "$saved_dir" 2>/dev/null
     saved="$saved_dir/$saved_name-$(date +%Y%m%d%H%M%S)-$$"
-    cat > "$saved.tmp" 2>/dev/null && mv -f "$saved.tmp" "$saved.json"
+    cat > "$saved.tmp" 2>/dev/null && mv -f "$saved.tmp" "$saved.json" || exit 0
+    case "$ORCA_AGENT_SESSION_ID" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+    [ "${#ORCA_AGENT_SESSION_ID}" -le 128 ] || exit 0
+    chats="$dir/agent-orca-chats"
+    mkdir -p "$chats" 2>/dev/null
+    cp -f "$saved.json" "$chats/$ORCA_AGENT_SESSION_ID.tmp" 2>/dev/null && mv -f "$chats/$ORCA_AGENT_SESSION_ID.tmp" "$chats/$ORCA_AGENT_SESSION_ID.json"
     ;;
   session)
     [ -n "$ORCA_TERMINAL_HANDLE" ] || exit 0

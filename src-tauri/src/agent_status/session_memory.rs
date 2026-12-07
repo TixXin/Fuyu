@@ -20,6 +20,8 @@ pub(super) struct SeenSession {
     pub(super) started: Option<u64>,
     pub(super) host_exe: Option<String>,
     pub(super) orca_handle: Option<String>,
+    #[serde(default)]
+    pub(super) orca_chat: Option<String>,
     pub(super) seen_at: i64,
 }
 

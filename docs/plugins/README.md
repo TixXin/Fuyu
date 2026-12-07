@@ -1,6 +1,6 @@
 # 浮屿插件
 
-> 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 已经上架了 12 个官方插件。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
+> 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 已经上架了 16 个官方插件。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
 
 ## 插件是什么样的
 
@@ -28,9 +28,13 @@ npm create fuyu-plugin@latest
 | [从零做一个插件](first-plugin.md) | 教程：建项目，写宿主部分和岛上的一页，改清单，自查；也讲怎么让 AI 代写 |
 | [清单和安装包](package.md) | `package.json` 的字段、`.fuyu` 包里有什么、有哪些限制、三种装法 |
 | [命令行](cli.md) | `fuyu-plugin`：源码怎么放、开发联调（`dev`）、构建、打包、检查、图标、截图、市场预览、比较版本、签名 |
+| [报错编号](errors.md) | `check` 等命令报的每个编号（`[engines]`、`listing:readme` 等）是什么意思、怎么改，编号的规则 |
+| [调试插件](debugging.md) | 改了自动重新加载、终端里看日志和状态、`logs`、用 Chrome 或 VS Code 打断点、界面在浏览器里调、常见问题 |
+| [测试插件](testing.md) | `fuyu-plugin test` 和 `fuyu-plugin/testing`：在内存里的真宿主上跑插件，假网络、假时钟、假服务，常用断言 |
 | [截图和封面](screenshots.md) | `fuyu-plugin shots`：示例数据怎么写，岛上页面和收起条怎么截，封面怎么合成 |
 | [服务、接缝与插槽参考](services-and-slots.md) | 公开服务、扩展接缝与界面插槽的完整参考 |
 | [发布](publish.md) | 签名、提交文件、市场怎么构建和上架、手动分发 |
+| [自动检查和代码规则](ci.md) | 模板自带的 GitHub Actions 工作流（检查、打包、试跑上架），`fuyu-plugin/eslint` 的规则和审核共用一份名单 |
 | [市场规则](market-rules.md) | 上架即同意：代码、名字、开源、作者签名、换人换密钥、所有权转移、下架和撤销、报告安全问题 |
 | [审核看什么](review.md) | 绿、黄、红三档各自的条件，维护者批准，冷静期，提交前自查 |
 | [上架一个动作](actions.md) | 不写代码的动作（`.fuyu-action.json`）怎么提交到市场、分档、冷静期、更新和撤销 |

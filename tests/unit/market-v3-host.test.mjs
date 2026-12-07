@@ -27,7 +27,7 @@ function makeFuyuZip({
   official = false,
   network = ["api.clock.example"],
   nodeApis = ["node:crypto"],
-  provides = ["clock/v1"],
+  provides = [`${name.slice(1).split("/")[0]}.clock/v1`],
   slots = ["island.page/v1"],
 } = {}) {
   const pkg = {

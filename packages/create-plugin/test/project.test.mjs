@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { build, check } from "@fuyu/plugin-cli";
 import { HOST_SHARED_MODULES, SLOT_THEME } from "@fuyu/plugin-base/protocol";
-import { EXPERIMENTAL } from "@fuyu/create-plugin";
-import { ESLINT, TSC, generate, run, tempDir } from "./helpers.mjs";
+import { compareVersions, satisfies } from "@fuyu/plugin-manifest";
+import { EXPERIMENTAL, scaffold } from "@fuyu/create-plugin";
+import { ESLINT, OPTIONS, REPO_ROOT, TSC, generate, run, tempDir } from "./helpers.mjs";
 
 test("a generated project type-checks, passes its own lint rules, builds and passes fuyu-plugin check", async () => {
   const { options } = generate();
@@ -35,6 +36,16 @@ test("a generated project type-checks, passes its own lint rules, builds and pas
   assert.equal(market.ok, true);
 });
 
+test("npm test in a generated project runs its example tests against the built host part", () => {
+  const { options } = generate({ name: "tested" });
+  const pkg = JSON.parse(readFileSync(join(options.dir, "package.json"), "utf8"));
+  assert.equal(pkg.scripts.test, "fuyu-plugin test");
+  const result = run(options.dir, "@fuyu/plugin-cli/bin/fuyu-plugin.mjs", ["test"]);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.stdout, /✔ the start button on the island starts a 25 minute countdown/);
+  assert.match(result.stdout, /✔ while a timer runs the windows get it every second/);
+});
+
 test("the styles only use the slot's theme variables", () => {
   const { options } = generate({ name: "styles" });
   const css = readFileSync(join(options.dir, "src", "styles.css"), "utf8");
@@ -45,15 +56,15 @@ test("the styles only use the slot's theme variables", () => {
 });
 
 const VIOLATIONS = [
-  ["setTimeout(() => {}, 10);", "no-restricted-globals"],
-  ["setInterval(() => {}, 10);", "no-restricted-globals"],
-  ["window.setTimeout(() => {}, 10);", "no-restricted-properties"],
-  ["globalThis.setInterval(() => {}, 10);", "no-restricted-properties"],
-  ['document.addEventListener("keydown", () => {});', "no-restricted-properties"],
-  ['const style = document.createElement("style");', "no-restricted-syntax"],
-  ["document.head.append(style);", "no-restricted-properties"],
-  ["document.adoptedStyleSheets = [new CSSStyleSheet()];", "no-restricted-properties"],
-  ["document.adoptedStyleSheets[0]?.insertRule('.x { color: red }');", "no-restricted-properties"],
+  ["setTimeout(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["setInterval(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["window.setTimeout(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ["globalThis.setInterval(() => {}, 10);", "fuyu/no-unmanaged-timer"],
+  ['document.addEventListener("keydown", () => {});', "fuyu/no-unmanaged-listener"],
+  ['const style = document.createElement("style");', "fuyu/no-injected-style"],
+  ["document.head.append(style);", "fuyu/no-injected-style"],
+  ["document.adoptedStyleSheets = [new CSSStyleSheet()];", "fuyu/no-injected-style"],
+  ["document.adoptedStyleSheets[0]?.insertRule('.x { color: red }');", "fuyu/no-injected-style"],
 ];
 
 test("the lint rules stop raw timers, raw listeners and injected styles, and point to the managed versions", () => {
@@ -79,4 +90,17 @@ test("ctx.setTimeout and other members named like the globals stay allowed", () 
   );
   const lint = run(options.dir, ESLINT, ["src/fine.ts"]);
   assert.equal(lint.status, 0, lint.output);
+});
+
+test("a new project's engines range takes the Fuyu on main and the newest stable release", () => {
+  const { options } = scaffold({ ...OPTIONS, dir: join(tempDir("engines"), "project") });
+  const range = JSON.parse(readFileSync(join(options.dir, "package.json"), "utf8")).engines.fuyu;
+  const current = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+  const stable = readdirSync(join(REPO_ROOT, "docs", "releases"))
+    .map((name) => /^v(\d+\.\d+\.\d+)\.md$/.exec(name)?.[1])
+    .filter(Boolean)
+    .sort(compareVersions)
+    .at(-1);
+  assert.ok(stable, "docs/releases lists a stable release");
+  for (const version of [current, stable]) assert.ok(satisfies(version, range, { includePrerelease: true }), `engines.fuyu ${range} leaves out Fuyu ${version}`);
 });

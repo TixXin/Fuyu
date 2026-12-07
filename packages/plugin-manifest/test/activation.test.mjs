@@ -23,8 +23,8 @@ test("activationOf gives the conditions only when the plugin waits for one", () 
 
 test("the manifest accepts conditions that point at what the plugin declares", () => {
   const result = validateManifest(withApp((app) => {
-    app.provides = ["weather/v1"];
-    app.activation = ["service:weather/v1", "command:weather.refresh", "window:island", "schedule:30m"];
+    app.provides = ["someone.weather/v1"];
+    app.activation = ["service:someone.weather/v1", "command:weather.refresh", "window:island", "schedule:30m"];
   }));
   assert.deepEqual(issues(result, "errors"), []);
   assert.deepEqual(issues(result, "warnings"), []);

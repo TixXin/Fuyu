@@ -10,6 +10,7 @@ import { InstalledPluginSuggestions } from "./InstalledPluginSuggestions";
 import { InstalledPluginsEmpty } from "./InstalledPluginsEmpty";
 import { PluginBarUsage } from "./PluginBarUsage";
 import { PluginDetailModal } from "./PluginDetailModal";
+import { PluginDevLogModal } from "./PluginDevLogModal";
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
 import { restartPlugin } from "./pluginMarketActions";
 import { PluginPageBanners } from "./PluginPageBanners";
@@ -86,15 +87,17 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
     if (initialDetail) setDetail((current) => (current?.request === initialDetail ? current : { ...initialDetail, uninstall: false, request: initialDetail, nonce: (current?.nonce ?? 0) + 1 }));
   }, [initialDetail]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [devLogFor, setDevLogFor] = useState<string | null>(null);
   const errorText = useErrorText();
   const file = usePluginFilePicker(() => onOpenPage?.("pluginMarket"));
 
   const runtime = node?.state === "downloading" || node?.state === "checking" ? "downloading" : node?.state === "failed" ? "failed" : "ready";
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const sectionOwners = usePluginSectionOwners();
-  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins }, locale, sectionOwners);
+  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins }, locale, sectionOwners);
   const stale = !live;
   const selected = detail ? entries.find((entry) => entry.id === detail.id) ?? null : null;
+  const devLogEntry = devLogFor && view.devTools ? entries.find((entry) => entry.id === devLogFor) ?? null : null;
 
   const openMarket = (request?: { detail?: string; query?: string }) => {
     if (request) requestMarketView(request);
@@ -115,8 +118,15 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         const provider = entry.status.note?.kind === "waiting" ? entry.status.note.provider : null;
         return void (provider ? setBuiltinPluginEnabled(provider, true).catch(fail) : undefined);
       }
+      case "diagnostics":
+        setDetail(null);
+        return onOpenPage?.("pluginDiagnostics");
       case "update":
         return entry.market ? install.offer(entry.market) : undefined;
+      case "devLog":
+        return setDevLogFor(entry.id);
+      case "devReload":
+        return void view.devTools?.reload(entry.id).catch(fail);
       case "review":
       case "whatsNew":
         setDetail(null);
@@ -189,11 +199,22 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           startUninstall={detail.uninstall}
           stale={stale}
           readAccess={live ? view.access : undefined}
+          diagnosis={{
+            read: live ? view.diagnose : undefined,
+            plugins: entries,
+            market: catalog.snapshot,
+            onOpenPlugin: (id) => setDetail({ id, tab: "diagnosis", uninstall: false }),
+            onOpenMarket: (name) => {
+              setDetail(null);
+              openMarket({ detail: name });
+            },
+          }}
           onClose={() => setDetail(null)}
           onAction={(action) => act(selected, action)}
           onOpenShortcuts={onOpenPage ? () => onOpenPage("shortcuts") : undefined}
         />
       ) : null}
+      {devLogEntry && view.devTools ? <PluginDevLogModal entry={devLogEntry} tools={view.devTools} onReload={() => act(devLogEntry, "devReload")} onClose={() => setDevLogFor(null)} /> : null}
       {install.modal}
     </div>
   );

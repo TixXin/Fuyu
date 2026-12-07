@@ -1,6 +1,6 @@
-import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "./protocol.mjs";
+import { EXPERIMENTAL_SERVICES, SERVICE_NAME, SERVICE_TIMEOUT_MS } from "./protocol.mjs";
 
-export { SERVICE_NAME };
+export { EXPERIMENTAL_SERVICES, SERVICE_NAME };
 export const MEMBER_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 export const RESERVED_MEMBERS = Object.freeze(["on", "then", "catch", "finally", "constructor", "toJSON", "toString", "valueOf"]);
 export const DEFAULT_TIMEOUT_MS = SERVICE_TIMEOUT_MS;
@@ -59,6 +59,13 @@ export const pluginConfigV1 = defineService("plugin-config/v1", {
 
 export const secretsV1 = defineService("secrets/v1", {
   methods: { list: true, get: true, set: true, remove: true },
+});
+
+export const SIGN_IN_TIMEOUT_SECONDS = 300;
+export const REFRESH_BEFORE_SECONDS = 120;
+
+export const accountsV1 = defineService("accounts/v1", {
+  methods: { signIn: { timeoutMs: (SIGN_IN_TIMEOUT_SECONDS + 30) * 1000 }, status: true, request: { timeoutMs: 60_000 }, signOut: true },
 });
 
 export const pluginWindowsV1 = defineService("plugin-windows/v1", {

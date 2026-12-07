@@ -44,6 +44,13 @@ export type ErrorCode =
   | "recording.busy"
   | "recording.idle"
   | "recording.failed"
+  | "screenshot.off"
+  | "screenshot.closed"
+  | "screenshot.nothingSelected"
+  | "screenshot.pinClosed"
+  | "screenshot.saveFolder"
+  | "screenshot.failed"
+  | "screenshot.historyGone"
   | "bark.scheme"
   | "bark.key"
   | "lyrics.appleToken"
@@ -153,6 +160,7 @@ export type ErrorCode =
   | "pluginsV3.builtinUnknown"
   | "pluginsV3.builtinEssential"
   | "pluginsV3.builtinSave"
+  | "pluginsV3.trust"
   | "pluginsV3.builtinConfigKey"
   | "pluginsV3.builtinConfigValue"
   | "pluginsV3.builtinConfigSave"
@@ -485,6 +493,13 @@ export const zhCN: ErrorsText = {
     "recording.busy": "已经在录屏了。",
     "recording.idle": "现在没有在录屏。",
     "recording.failed": "录屏失败。",
+    "screenshot.off": "截图在设置里关着。",
+    "screenshot.closed": "截图已经结束了。",
+    "screenshot.nothingSelected": "还没有选区域。",
+    "screenshot.pinClosed": "这张贴图已经关了。",
+    "screenshot.saveFolder": ({ folder, example }) => `保存位置要写完整路径，例如 ${example}，现在是 ${folder}。`,
+    "screenshot.failed": "截图没能完成。",
+    "screenshot.historyGone": "这张截图已经不在截图历史里了。",
     "bark.scheme": "Bark 服务器地址要以 https:// 或 http:// 开头。",
     "bark.key": "这不像 Bark 的设备 Key：在 Bark 里复制推送地址或其中那串字母数字。",
     "lyrics.appleToken": "这不像 Apple Music 的 media-user-token：复制 Cookie 里 media-user-token 的值，不要带空格。",
@@ -594,6 +609,7 @@ export const zhCN: ErrorsText = {
     "pluginsV3.builtinUnknown": ({ id }) => `没有叫 ${id} 的内置插件。`,
     "pluginsV3.builtinEssential": ({ id }) => `${id} 是浮屿必需的，不能关掉。`,
     "pluginsV3.builtinSave": ({ id }) => `没能保存 ${id} 的开关。`,
+    "pluginsV3.trust": ({ id }) => `没能改 ${id} 的信任设置。`,
     "pluginsV3.builtinConfigKey": ({ id, key }) => `${key} 不能用作 ${id} 的设置名。`,
     "pluginsV3.builtinConfigValue": ({ id, key }) => `${id} 的设置 ${key} 只能是开关、数字或文字。`,
     "pluginsV3.builtinConfigSave": ({ id }) => `没能保存 ${id} 的设置。`,
@@ -923,6 +939,13 @@ export const en: ErrorsText = {
     "recording.busy": "A recording is already running.",
     "recording.idle": "Nothing is being recorded.",
     "recording.failed": "The recording failed.",
+    "screenshot.off": "Screenshots are turned off in Settings.",
+    "screenshot.closed": "No screenshot is open.",
+    "screenshot.nothingSelected": "Nothing is selected.",
+    "screenshot.pinClosed": "This pin is closed.",
+    "screenshot.saveFolder": ({ folder, example }) => `The save folder must be a full path such as ${example}, not ${folder}.`,
+    "screenshot.failed": "The screenshot could not be finished.",
+    "screenshot.historyGone": "This screenshot is no longer in the history.",
     "bark.scheme": "The Bark server address must start with https:// or http://.",
     "bark.key": "That does not look like a Bark device key: copy the push URL in Bark, or the letters and digits in it.",
     "lyrics.appleToken": "That does not look like an Apple Music media-user-token: copy the value of the media-user-token cookie, without spaces.",
@@ -1032,6 +1055,7 @@ export const en: ErrorsText = {
     "pluginsV3.builtinUnknown": ({ id }) => `There is no built-in plugin ${id}.`,
     "pluginsV3.builtinEssential": ({ id }) => `${id} is essential to Fuyu and cannot be switched off.`,
     "pluginsV3.builtinSave": ({ id }) => `Could not save the switch for ${id}.`,
+    "pluginsV3.trust": ({ id }) => `Could not change whether ${id} is trusted.`,
     "pluginsV3.builtinConfigKey": ({ id, key }) => `${key} cannot be a setting of ${id}.`,
     "pluginsV3.builtinConfigValue": ({ id, key }) => `The setting ${key} of ${id} must be on or off, a number or text.`,
     "pluginsV3.builtinConfigSave": ({ id }) => `Could not save the settings of ${id}.`,

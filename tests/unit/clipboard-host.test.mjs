@@ -9,8 +9,9 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { RUST_METHODS, clipboardV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
-import { MAX_LIMIT, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../src/features/clipboard/host/index.mjs";
-import { clearClipboardActionsForTest, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../src/features/clipboard/host/actions.mjs";
+import { MAX_LIMIT, capturedOf, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../src/features/clipboard/host/index.mjs";
+import { clearClipboardActionsForTest, createClipboardActionRegistry, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../src/features/clipboard/host/actions.mjs";
+import { MAX_WIRE_FILES, wireItemOf } from "../../src/features/clipboard/host/actionService.mjs";
 import { filterActions, withPluginClipboardActions } from "../../src/features/clipboard/popupActions.ts";
 
 const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
@@ -39,7 +40,11 @@ function fakeRust(methods) {
     }
   });
   const rpc = connect({ input: toHost, write: (text) => fromHost.write(text) });
-  return { rpc, asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params) };
+  return {
+    rpc,
+    asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params),
+    send: (name, data) => write({ method: "event", params: { name, data } }),
+  };
 }
 
 async function open(methods) {
@@ -190,4 +195,39 @@ test("clipboard/v1 supports copyText and pasteText, and plugins can register cli
   assert.equal(windowPasted, "hi-kebab");
   off();
   assert.equal(getClipboardActionsForItem(textEntry).length, 0);
+});
+
+test("a new copy reaches clipboard/v1 listeners as what was copied, never the content", async () => {
+  const { host, rust } = await open({});
+  const heard = [];
+  await host.ctx.plugin({ name: "listener", apply: (ctx) => void ctx.services.get(clipboardV1).on("captured", (event) => heard.push(event)) });
+  rust.send("clipboard.captured", { id: "c-9", kind: "image", copiedAt: 5, bytes: 2048, files: 0, masked: false, source: "Preview", text: "leak" });
+  rust.send("clipboard.captured", { id: 3, kind: "text" });
+  assert.ok(await until(() => heard.length === 1));
+  await sleep(20);
+  assert.deepEqual(heard, [{ id: "c-9", kind: "image", copiedAt: 5, bytes: 2048, files: 0, masked: false, source: "Preview" }]);
+  assert.deepEqual(capturedOf({ id: "a", kind: "files", files: 2, bytes: -1 }), { id: "a", kind: "files", copiedAt: 0, bytes: 0, files: 2, masked: false });
+  assert.equal(capturedOf({ id: "a", kind: "html" }), null);
+  assert.equal(capturedOf(null), null);
+});
+
+test("clipboard actions match text by default and images or files only when they ask for them", () => {
+  const registry = createClipboardActionRegistry();
+  const image = { id: "i", kind: "image", preview: "img", path: "/tmp/a.png", hash: "h", createdAt: 1, copiedAt: 1 };
+  const files = { id: "f", kind: "files", preview: "a.txt", files: ["/tmp/a.txt"], hash: "h", createdAt: 1, copiedAt: 1 };
+  const text = { id: "t", kind: "text", text: "hi", preview: "hi", hash: "h", createdAt: 1, copiedAt: 1 };
+  registry.register({ id: "plain", label: { zh: "Plain", en: "Plain" }, run: () => {} });
+  registry.register({ id: "ocr", label: { zh: "OCR", en: "OCR" }, kinds: ["image"], run: () => {} });
+  registry.register({ id: "zip", label: { zh: "Zip", en: "Zip" }, kinds: ["files", "image"], match: (item) => item.kind === "files", run: () => {} });
+  const ids = (item) => registry.forItem(item).map((spec) => spec.id);
+  assert.deepEqual(ids(text), ["plain"]);
+  assert.deepEqual(ids(image), ["ocr"]);
+  assert.deepEqual(ids(files), ["zip"]);
+  assert.throws(() => registry.register({ id: "bad", label: { zh: "Bad", en: "Bad" }, kinds: ["html"], run: () => {} }), { code: "bad-params" });
+  assert.throws(() => registry.register({ id: "empty", label: { zh: "Empty", en: "Empty" }, kinds: [], run: () => {} }), { code: "bad-params" });
+  const many = Array.from({ length: MAX_WIRE_FILES + 5 }, (_, index) => `/tmp/${index}.txt`);
+  const wired = wireItemOf({ item: { id: "f", kind: "files", preview: "x", files: [...many, 3, ""] } }, "forItem");
+  assert.equal(wired.files.length, MAX_WIRE_FILES);
+  assert.equal(wireItemOf({ item: { id: "i", kind: "image", path: "/tmp/a.png" } }, "forItem").path, "/tmp/a.png");
+  assert.equal("path" in wireItemOf({ item: { id: "i", kind: "image", path: "" } }, "forItem"), false);
 });

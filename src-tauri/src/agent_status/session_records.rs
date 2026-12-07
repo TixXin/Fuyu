@@ -15,6 +15,7 @@ pub(super) struct SessionRecord {
     pub(super) pid: Option<u32>,
     pub(super) pid_started: Option<u64>,
     pub(super) orca_handle: Option<String>,
+    pub(super) orca_chat: Option<String>,
     pub(super) wt_session: Option<String>,
     pub(super) term_program: Option<String>,
     pub(super) started_at: Option<i64>,
@@ -57,5 +58,9 @@ impl SessionRecord {
 
     pub(super) fn orca_handle(&self) -> Option<String> {
         self.orca_handle.clone().filter(|handle| super::orca::is_terminal_handle(handle))
+    }
+
+    pub(super) fn orca_chat(&self) -> Option<String> {
+        self.orca_chat.clone().filter(|chat| super::orca::is_chat_id(chat))
     }
 }

@@ -23,6 +23,20 @@ function compose(picture: HTMLImageElement, info: PinInfo, items: Parameters<typ
   return image;
 }
 
+export function picturePixels(picture: HTMLImageElement | null, info: PinInfo | null) {
+  if (!picture || !info) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = info.width;
+  canvas.height = info.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(picture, 0, 0, info.width, info.height);
+  const image = context.getImageData(0, 0, info.width, info.height);
+  canvas.width = 0;
+  canvas.height = 0;
+  return image;
+}
+
 export function usePinEditing(info: PinInfo | null, frame: RefObject<HTMLDivElement | null>, picture: RefObject<HTMLImageElement | null>, report: (error: unknown) => void) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const annotations = useAnnotations(edit?.id, edit?.scale ?? 1);

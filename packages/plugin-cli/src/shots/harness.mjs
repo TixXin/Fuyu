@@ -2,9 +2,11 @@ import { BAR_SLOT, PAGE_SIZE, PAGE_SLOT } from "./core.mjs";
 
 export { BAR_SLOT, PAGE_SIZE, PAGE_SLOT };
 
-export function preludeJs({ live = false } = {}) {
+export function preludeJs({ live = false, board = false, island = true, settings = false } = {}) {
   return `
 import sample from "fuyu-shots:sample";
+
+export const mode = ${JSON.stringify({ live, board, island, settings })};
 
 const given = globalThis.__fuyuTry && typeof globalThis.__fuyuTry === "object" ? globalThis.__fuyuTry : {};
 const params = new URLSearchParams(location.hash.slice(1));
@@ -16,6 +18,7 @@ export const shot = {
   id: read("id"),
   locale: read("locale") === "en" ? "en" : "zh-CN",
   theme: read("theme") === "light" ? "light" : "dark",
+  size: read("size") === "narrow" ? "narrow" : "wide",
   width: number("width"),
   height: number("height"),
 };
@@ -48,30 +51,13 @@ import { sample, shot } from "fuyu-shots:prelude";
 import { createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import plugin from "fuyu-shots:client";
-import { Bar, Boundary, PAGE_SLOT, Page, applyOf, createWorld, localized } from "fuyu-shots:core";
+import { Bar, Boundary, PAGE_SLOT, Page, applyOf, createWorld, localized, settle } from "fuyu-shots:core";
 
 const data = sample && typeof sample === "object" ? sample : {};
 const world = createWorld(data);
 const report = (value) => {
   window.__fuyuShots = { ...value, unanswered: [...world.unanswered].sort(), unansweredServices: [...world.unansweredServices].sort() };
 };
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-async function settle(root) {
-  const started = performance.now();
-  let last = root.innerHTML;
-  let since = started;
-  for (;;) {
-    await sleep(50);
-    const now = performance.now();
-    const html = root.innerHTML;
-    if (html !== last) {
-      last = html;
-      since = now;
-    } else if (now - since >= 300) return true;
-    if (now - started > 8000) return false;
-  }
-}
 
 async function main() {
   const apply = applyOf(plugin);
@@ -154,6 +140,12 @@ button, input, textarea, select { font: inherit; }
 .fuyu-shot__content { flex: 1; min-height: 0; contain: layout style; }
 .fuyu-shot--bar { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 23.5px; white-space: nowrap; }
 .fuyu-shot__fit { display: inline-flex; flex: none; align-items: center; width: max-content; }
+.fuyu-shot--strip { height: auto; min-height: 38px; padding-block: 6px; }
+.fuyu-shot--wings { gap: 0; }
+.fuyu-shot__notch { flex: none; width: 112px; }
+.fuyu-shot-pair { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.fuyu-shot-settings.settings-stage { height: auto; padding: 24px; border-radius: 14px; }
+.fuyu-shot-settings .plugin-dialog { max-width: 100%; max-height: none; animation: none; }
 .plugin-slot {
   display: contents;
   color-scheme: dark;

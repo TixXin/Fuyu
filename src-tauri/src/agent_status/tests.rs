@@ -292,6 +292,12 @@ fn session_tails_give_the_permission_mode_and_running_subagents() {
     assert_eq!(parse_codex_tail(&context("never", "danger-full-access")).permission_mode, Some("bypass"));
     assert_eq!(parse_codex_tail(&context("never", "workspace-write")).permission_mode, Some("auto"));
     assert_eq!(parse_codex_tail(&context("on-request", "workspace-write")).permission_mode, Some("default"));
+    let reviewed = |reviewer: &str, sandbox: &str| {
+        line(json!({ "type": "turn_context", "payload": { "approval_policy": "on-request", "approvals_reviewer": reviewer, "sandbox_policy": { "type": sandbox } } }))
+    };
+    assert_eq!(parse_codex_tail(&reviewed("auto_review", "workspace-write")).permission_mode, Some("auto"));
+    assert_eq!(parse_codex_tail(&reviewed("auto_review", "danger-full-access")).permission_mode, Some("bypass"));
+    assert_eq!(parse_codex_tail(&reviewed("user", "workspace-write")).permission_mode, Some("default"));
 }
 
 #[test]
@@ -1136,17 +1142,20 @@ fn a_session_with_a_broken_parent_chain_finds_its_host_in_its_environment() {
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "iTerm.app")]), open).as_deref(), Some("C:/apps/iterm.exe"));
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "mintty")]), open).as_deref(), Some("C:/apps/mintty.exe"));
     assert_eq!(host_from_env(env(&[("WT_SESSION", "1b2c")]), open).as_deref(), Some("C:/apps/windowsterminal.exe"));
+    assert_eq!(host_from_env(env(&[("ORCA_AGENT_SESSION_ID", "e11360bf")]), open).as_deref(), Some("C:/apps/orca.exe"));
+    assert_eq!(host_from_env(env(&[("ORCA_TERMINAL_HANDLE", "term_ab-12"), ("TERM_PROGRAM", "vscode")]), open).as_deref(), Some("C:/apps/orca.exe"));
     assert_eq!(host_from_env(env(&[("TERM_PROGRAM", "")]), open), None);
     assert_eq!(host_from_env(env(&[]), |_| None), None);
     assert_eq!(app_display_name("antigravity ide", None), "Antigravity IDE");
     assert_eq!(app_display_name("claude", None), "Claude");
     assert_eq!(app_display_name("ghostty", None), "Ghostty");
+    assert_eq!(app_display_name("zcode", None), "ZCode");
 }
 
 #[test]
 fn picks_the_project_window_across_macos_titles_and_added_editors() {
     use super::window_focus::{
-        best_window, should_query_ax_windows, window_of_process_chain, SessionHints, WindowCandidate,
+        best_window, preferred_window, should_query_ax_windows, window_of_process_chain, SessionHints, WindowCandidate,
     };
 
     let candidate = |title: &str, app: &str| WindowCandidate {
@@ -1159,8 +1168,10 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
         candidate("Fuyu — main.rs", "zed"),
         candidate("shop – lib.rs", "rustrover"),
         candidate("Fuyu", "trae cn"),
+        candidate("ZCode", "zcode"),
+        candidate("Fuyu - ZCode", "zcode"),
     ];
-    let owners = [42, 42, 70, 80, 90];
+    let owners = [42, 42, 70, 80, 90, 95, 96];
     let hints = |folder| SessionHints {
         folder: Some(folder),
         ..SessionHints::default()
@@ -1169,6 +1180,15 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
     assert_eq!(window_of_process_chain(&windows, &owners, &[100, 42], &hints("blog")), Some(0));
     assert_eq!(best_window(&windows[2..], &hints("fuyu")), Some(0));
     assert_eq!(best_window(&windows[4..], &hints("fuyu")), Some(0));
+    assert_eq!(best_window(&windows[5..], &hints("fuyu")), Some(1));
+    assert_eq!(
+        preferred_window(&windows[..6], &SessionHints::default(), &["zcode".to_string()]),
+        Some(5)
+    );
+    assert_eq!(
+        preferred_window(&windows, &hints("fuyu"), &["zcode".to_string()]),
+        Some(6)
+    );
 
     let prefer = vec!["antigravity ide".to_string()];
     assert!(should_query_ax_windows("cursor", 42, true, false, &[100, 42], &prefer));
@@ -1176,6 +1196,7 @@ fn picks_the_project_window_across_macos_titles_and_added_editors() {
     assert!(should_query_ax_windows("antigravity ide", 66, false, true, &[], &prefer));
     assert!(!should_query_ax_windows("cursor", 42, false, true, &[], &prefer));
     assert!(should_query_ax_windows("zed", 70, false, false, &[], &[]));
+    assert!(should_query_ax_windows("zcode", 95, false, false, &[], &[]));
     assert!(!should_query_ax_windows("safari", 88, false, false, &[], &[]));
     assert!(!should_query_ax_windows("finder", 42, true, false, &[42], &[]));
 }
@@ -1311,7 +1332,7 @@ fn session_folders_and_remembered_processes() {
         (Some("3".to_string()), vec!["fuyu-lanes".to_string(), "Projects".to_string()])
     );
     assert_eq!(folder_names("E:/"), (None, vec![]));
-    let seen = SeenSession { pid: 6528, started: Some(42), host_exe: None, orca_handle: None, seen_at: 0 };
+    let seen = SeenSession { pid: 6528, started: Some(42), host_exe: None, orca_handle: None, orca_chat: None, seen_at: 0 };
     assert!(still_running(&seen, Some(42)));
     assert!(!still_running(&seen, Some(43)));
     assert!(!still_running(&seen, None));
@@ -1322,7 +1343,7 @@ fn seen_sessions_are_kept_two_days_and_capped() {
     use super::session_memory::{prune, SeenSession};
     use std::collections::HashMap;
 
-    let seen = |at| SeenSession { pid: 1, started: None, host_exe: None, orca_handle: None, seen_at: at };
+    let seen = |at| SeenSession { pid: 1, started: None, host_exe: None, orca_handle: None, orca_chat: None, seen_at: at };
     let day = 24 * 60 * 60 * 1000;
     let mut sessions = HashMap::from([("old".to_string(), seen(0)), ("new".to_string(), seen(3 * day))]);
     prune(&mut sessions, 3 * day);
@@ -1847,6 +1868,53 @@ fn hooks_from_before_the_rename_count_as_outdated_and_are_replaced() {
     let text = serde_json::Value::Object(hooks.clone()).to_string();
     assert!(!text.contains("focusd-agent-") && text.contains("fuyu-agent-"), "{text}");
     assert!(hooks["Stop"].as_array().unwrap().contains(&users));
+}
+
+#[test]
+fn codex_trust_records_inside_the_block_survive_check_and_repair() {
+    use super::codex_hooks::{build_codex_hook_block, install_codex_status_hooks, uninstall_codex_status_hooks};
+    use super::hooks_state::{codex_hooks_state, HookInstallState};
+
+    let dir = std::env::temp_dir().join(format!("fuyu-codex-trust-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    let running = dir.join("fuyu-agent-running.sh");
+    let status = dir.join("fuyu-agent-status.sh");
+    let end = "# END Fuyu Agent Status Hooks";
+    let key = |event: &str| format!("[hooks.state.\"{}:{event}\"]", config_path.display());
+    let trust = format!(
+        "[hooks.state]\n\n{}\ntrusted_hash = \"sha256:5c1d62\"\n\n{}\ntrusted_hash = \"sha256:36bf66\"\n\n",
+        key("permission_request:0:0"),
+        key("stop:0:0"),
+    );
+    let block = build_codex_hook_block(&running, &status, false);
+    let trusted = format!("model = \"gpt-5\"\n\n{}", block.replace(end, &format!("{trust}{end}")));
+    assert!(trusted.find("trusted_hash") < trusted.find(end));
+    assert_eq!(codex_hooks_state(Some(&trusted), &running, &status, Some(false)), HookInstallState::Current);
+    assert_eq!(
+        codex_hooks_state(Some(&trusted.replace('\n', "\r\n")), &running, &status, Some(false)),
+        HookInstallState::Current
+    );
+    let edited = trusted.replace("timeout = 5\n", "timeout = 6\n");
+    assert_eq!(codex_hooks_state(Some(&edited), &running, &status, Some(false)), HookInstallState::Outdated);
+
+    fs::write(&config_path, &edited).unwrap();
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    let repaired = fs::read_to_string(&config_path).unwrap();
+    assert_eq!(repaired, trusted);
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), trusted);
+
+    let outside = format!("{trust}model = \"gpt-5\"\n");
+    fs::write(&config_path, format!("{outside}\n{block}")).unwrap();
+    install_codex_status_hooks(&config_path, &running, &status, false).unwrap();
+    let installed = fs::read_to_string(&config_path).unwrap();
+    assert_eq!(installed.matches("trusted_hash").count(), 2, "{installed}");
+
+    fs::write(&config_path, &trusted).unwrap();
+    uninstall_codex_status_hooks(&config_path).unwrap();
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), "model = \"gpt-5\"\n");
+    fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

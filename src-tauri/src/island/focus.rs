@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 use windows::Win32::Foundation::HWND;
 
-use super::focus_slots::FocusSlots;
+use super::focus_slots::{hands_foreground_back, FocusSlots};
 use super::main_window;
 use crate::win32;
 
@@ -15,11 +15,18 @@ fn hwnd_target(window: HWND) -> isize {
     }
 }
 
-fn restore_foreground(island: HWND, target: isize) {
-    let previous = HWND(target as *mut _);
-    if win32::window::foreground_window() == island && win32::window::is_visible(previous) {
-        win32::window::bring_to_foreground(previous);
+fn hand_foreground_back(island: HWND, previous: HWND) {
+    let island_in_front = win32::window::foreground_window() == island;
+    if !hands_foreground_back(island_in_front, win32::window::is_visible(previous), win32::window::is_minimized(previous)) {
+        return;
     }
+    if !win32::window::bring_to_foreground(previous) {
+        win32::window::stop_flashing(previous);
+    }
+}
+
+fn restore_foreground(island: HWND, target: isize) {
+    hand_foreground_back(island, HWND(target as *mut _));
 }
 
 fn take_focus(app: &AppHandle, note: impl FnOnce(isize)) -> Result<bool, String> {
@@ -73,12 +80,8 @@ pub(crate) fn show_island_at_startup(window: &WebviewWindow) -> Result<(), Strin
     let island = window.hwnd().map_err(|error| error.to_string())?;
     let previous = win32::window::foreground_window();
     window.show().map_err(|error| error.to_string())?;
-    if previous != island
-        && !previous.is_invalid()
-        && win32::window::foreground_window() == island
-        && win32::window::is_visible(previous)
-    {
-        win32::window::bring_to_foreground(previous);
+    if previous != island && !previous.is_invalid() {
+        hand_foreground_back(island, previous);
     }
     crate::tray::refresh_now(window.app_handle());
     Ok(())

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Ellipsis } from "lucide-react";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./AgentProviderMenu.css";
 
 export type AgentProviderMenuItem = { key: string; label: string; disabled?: boolean; onSelect: () => void };
@@ -8,6 +9,8 @@ export function AgentProviderMenu({ label, items, hint }: { label: string; items
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useIslandOverlayDismiss(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

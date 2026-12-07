@@ -1,33 +1,19 @@
 import { resolve } from "node:path";
-import { SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
+import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { build, readManifest } from "./build.mjs";
+import { checkCompat, stableNames } from "./compat.mjs";
 import { BuildError } from "./errors.mjs";
+import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
-const KNOWN_INJECT = Object.freeze([
-  "activities",
-  "clients",
-  "commands",
-  "config",
-  "http",
-  "island",
-  "locale",
-  "mcp",
-  "settings",
-  "windows",
-  "translator.engines",
-  "lyrics.sources",
-  "calendar.sources",
-  "agents.sources",
-  "clipboard.actions",
-  "screenshot.actions",
-  "messages.sources",
-  "search.sources",
-]);
-const KNOWN_INJECT_SET = new Set(KNOWN_INJECT);
+const KNOWN_INJECT_SET = new Set(INJECTABLE);
+const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
+const STABLE_NAMES = new Set([...stableNames(), ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
 const DECLARED_DEPENDENCY = /^(?:dependencies|optionalDependencies|peerDependencies|devDependencies): /;
 
 function isExperimental(finding) {
@@ -61,11 +47,11 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
       if (typeof slot !== "string" || slot.trim() === "") return;
       if (Object.hasOwn(SLOTS, slot)) {
         if (SLOTS[slot].experimental === true) {
-          if (allowExperimental && (experimental.has(slot) || experimental.has("windows/v1"))) return;
+          if (allowExperimental && experimental.has(slot)) return;
           issues.push({
             path: `${appKey}.slots[${index}]`,
             code: "experimental",
-            message: `"${slot}" is an experimental slot and requires ${appKey}.experimental to include "${slot}" or "windows/v1"`,
+            message: `"${slot}" is an experimental slot and requires ${appKey}.experimental to include "${slot}"`,
           });
         }
         return;
@@ -97,12 +83,12 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
       if (!Array.isArray(list)) continue;
       list.forEach((name, index) => {
         if (typeof name !== "string" || name.trim() === "") return;
-        if (name === "windows") {
-          if (allowExperimental && (experimental.has("windows") || experimental.has("windows/v1"))) return;
+        if (EXPERIMENTAL_SERVICES.includes(name)) {
+          if (allowExperimental && experimental.has(name)) return;
           issues.push({
             path: `${appKey}.inject.${kind}[${index}]`,
             code: "experimental",
-            message: `"windows" is experimental and requires ${appKey}.experimental to include "windows/v1"`,
+            message: `"${name}" is an experimental service and requires ${appKey}.experimental to include "${name}"`,
           });
           return;
         }
@@ -111,12 +97,61 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
         issues.push({
           path: `${appKey}.inject.${kind}[${index}]`,
           code: "service-name",
-          message: `"${name}" is not a valid service name (expected <name>/v<version> such as "timers/v1", or one of ${KNOWN_INJECT.join(", ")})`,
+          message: `"${name}" is not a valid service name (expected <name>/v<version> such as "timers/v1", or one of ${INJECTABLE.join(", ")})`,
         });
       });
     }
   }
   return issues;
+}
+
+function checkModules(modules, pkg, appKey, allowExperimental) {
+  const app = pkg?.[appKey];
+  const experimental = new Set(Array.isArray(app?.experimental) ? app.experimental : []);
+  return modules
+    .filter((specifier) => Object.hasOwn(EXPERIMENTAL_MODULES, specifier))
+    .filter((specifier) => !(allowExperimental && experimental.has(EXPERIMENTAL_MODULES[specifier])))
+    .map((specifier) => ({
+      path: `${appKey}.experimental`,
+      code: "experimental",
+      message: `window code imports "${specifier}", which is experimental and requires ${appKey}.experimental to include "${EXPERIMENTAL_MODULES[specifier]}"`,
+    }));
+}
+
+function checkStableExperimental(pkg, appKey) {
+  const list = pkg?.[appKey]?.experimental;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((name, index) =>
+    STABLE_NAMES.has(name)
+      ? [{ path: `${appKey}.experimental[${index}]`, code: "not-experimental", message: `"${name}" is not experimental: remove it from ${appKey}.experimental, since the market refuses a version that lists anything there` }]
+      : [],
+  );
+}
+
+function checkAccounts(pkg, appKey) {
+  const app = pkg?.[appKey];
+  const inject = app?.inject && typeof app.inject === "object" ? [app.inject.required, app.inject.optional].flatMap((list) => (Array.isArray(list) ? list : [])) : [];
+  if (!inject.includes("accounts/v1") || (Array.isArray(app.network) && app.network.length > 0)) return [];
+  return [
+    {
+      path: `${appKey}.network`,
+      code: "accounts-network",
+      message: `accounts/v1 only signs in and sends requests to hosts in ${appKey}.network: list the provider's sign-in and token hosts and the API hosts there`,
+    },
+  ];
+}
+
+function checkEngines(pkg, appKey) {
+  const range = pkg?.engines?.[appKey];
+  if (!APP_LATEST_VERSION || typeof range !== "string" || !isValidRange(range)) return [];
+  if (satisfies(APP_LATEST_VERSION, range, { includePrerelease: true })) return [];
+  return [
+    {
+      path: `engines.${appKey}`,
+      code: "engines",
+      message: `"${range}" leaves out Fuyu ${APP_LATEST_VERSION}, the newest Fuyu this fuyu-plugin knows, so people on it cannot install this version: write "${APP_ENGINE}" (what create-fuyu-plugin writes) or the oldest Fuyu that has every interface you use; if a newer Fuyu is out, update fuyu-plugin first`,
+    },
+  ];
 }
 
 export async function check(dir, options = {}) {
@@ -129,17 +164,21 @@ export async function check(dir, options = {}) {
   try {
     let built = null;
     let manifest = null;
+    let sharedModules = [];
     try {
       const result = await build(root, { ...options, outDir: scratch.dir("package") });
       warnings.push(...result.warnings);
       built = result.outDir;
       manifest = result.manifest;
+      sharedModules = result.sharedModules;
     } catch (error) {
       if (!(error instanceof BuildError)) throw error;
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental));
+    const compat = checkCompat(source, { appKey, modules: sharedModules });
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });
@@ -157,7 +196,7 @@ export async function check(dir, options = {}) {
       if (finding.tier === "red") errors.push(fromFinding(finding));
       else if (finding.tier === "yellow") warnings.push(fromFinding(finding));
     }
-    return { ok: errors.length === 0, errors, warnings, findings, manifest };
+    return { ok: errors.length === 0, errors: errors.map(explainIssue), warnings: warnings.map(explainIssue), findings, manifest };
   } finally {
     scratch.dispose();
   }

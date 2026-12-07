@@ -10,7 +10,8 @@ const TOKENS = "src/styles/tokens.css";
 const SOURCES = [
   ["src/windows/settings/SettingsWindow.css", /^\.settings-stage(?:--light)?$/],
   ["src/windows/settings/PluginPage.css", /\.plugin-(?:btn|icon|badge|verified|callout)/],
-  ["src/windows/settings/PluginDetailModal.css", /\.plugin-(?:dialog|tabs)/],
+  ["src/windows/settings/PluginDetailModal.css", /\.plugin-(?:dialog|tabs|detail__(?:settings|sections))/],
+  ["src/features/plugin-kernel/PluginSlot.css", /\.plugin-slot/],
   ["src/windows/settings/PluginMarket.css", /\.market-(?:card|cover|detail|shots?|markdown|dialog|badge|mono)/],
   ["src/components/markdown/Markdown.css", /\.markdown/],
 ];

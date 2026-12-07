@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::store::PersistedClipboardHistory;
+use super::store::{open::Sink, PersistedClipboardHistory};
 
 pub(super) const PERSIST_DEBOUNCE: Duration = Duration::from_millis(200);
 
@@ -33,7 +33,7 @@ struct Queue {
 }
 
 struct Shared {
-    path: PathBuf,
+    sink: Mutex<Sink>,
     debounce: Duration,
     queue: Mutex<Queue>,
     wake: Condvar,
@@ -58,7 +58,7 @@ impl HistoryWriter {
     pub(super) fn new(path: PathBuf, debounce: Duration) -> Self {
         Self {
             shared: Arc::new(Shared {
-                path,
+                sink: Mutex::new(Sink::json(path)),
                 debounce,
                 queue: Mutex::new(Queue::default()),
                 wake: Condvar::new(),
@@ -73,7 +73,7 @@ impl HistoryWriter {
         if queue.closed {
             drop(queue);
             drop(worker);
-            return write_history(&self.shared.path, &history);
+            return self.write_now(&history);
         }
         if worker.is_none() {
             let shared = Arc::clone(&self.shared);
@@ -85,7 +85,7 @@ impl HistoryWriter {
                 Err(_) => {
                     drop(queue);
                     drop(worker);
-                    return write_history(&self.shared.path, &history);
+                    return self.write_now(&history);
                 }
             }
         }
@@ -97,6 +97,19 @@ impl HistoryWriter {
         queue.pending = Some(history);
         self.shared.wake.notify_all();
         Ok(())
+    }
+
+    fn write_now(&self, history: &PersistedClipboardHistory) -> Result<(), String> {
+        self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner).write(history)
+    }
+
+    pub(super) fn use_sink(&self, sink: Sink) {
+        *self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner) = sink;
+    }
+
+    pub(super) fn checkpoint(&self) -> Result<(), String> {
+        self.flush()?;
+        self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner).checkpoint()
     }
 
     pub(super) fn flush(&self) -> Result<(), String> {
@@ -173,7 +186,7 @@ fn run_worker(shared: Arc<Shared>) {
         queue.dirty_since = None;
         queue.due_at = None;
         drop(queue);
-        let result = write_history(&shared.path, &history);
+        let result = shared.sink.lock().unwrap_or_else(PoisonError::into_inner).write(&history);
         queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.written_seq = seq;
         match result {
@@ -221,6 +234,7 @@ mod tests {
             snippets: Vec::new(),
             snippet_tombstones: Vec::new(),
             favorite_tombstones: Vec::new(),
+            storage_notice: None,
         }
     }
 

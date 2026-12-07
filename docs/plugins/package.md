@@ -18,7 +18,7 @@
   "repository": "github:someone/fuyu-weather",
   "bugs": "https://github.com/someone/fuyu-weather/issues",
   "keywords": ["weather", "forecast"],
-  "engines": { "fuyu": ">=0.4.0" },
+  "engines": { "fuyu": ">=0.3.11" },
   "fuyu": {
     "manifest": 1,
     "displayName": { "zh-CN": "天气", "en": "Weather" },
@@ -32,10 +32,10 @@
     "host": "dist/host.js",
     "client": { "island": "dist/island.js", "settings": "dist/settings.js" },
     "inject": { "required": ["messages/v1", "timers/v1"], "optional": ["calendar/v1"] },
-    "provides": ["@someone/weather/v1"],
+    "provides": ["someone.weather/v1"],
     "slots": ["island.page/v1", "settings.section/v1"],
     "commands": [
-      { "id": "weather.refresh", "title": { "zh-CN": "刷新天气", "en": "Refresh weather" }, "keybinding": "Ctrl+Alt+W" }
+      { "id": "weather.refresh", "title": { "zh-CN": "刷新天气", "en": "Refresh weather" }, "keybinding": "Ctrl+Alt+W", "menus": ["island"] }
     ],
     "network": ["api.open-meteo.com"],
     "config": "dist/config.schema.json"
@@ -54,7 +54,7 @@
 | `type` | 是 | 固定 `"module"`：入口都是 ES 模块，默认导出插件 |
 | `license` | 是 | SPDX 标识；`UNLICENSED` 不收 |
 | `repository` | 是 | 源码仓库。认 `owner/repo`、`github:owner/repo`、`https://github.com/owner/repo`、`git+https://…`、`{ "url": "…" }` 这些写法。上架市场的要在 GitHub 上 |
-| `engines.fuyu` | 是 | 兼容的浮屿版本范围，npm 的写法（`>=0.4.0`、`^0.4.0`、`0.4.x`……）。不满足的浮屿不装它；旧版浮屿会拿到它能用的最新版本 |
+| `engines.fuyu` | 是 | 兼容的浮屿版本范围，npm 的写法（`>=0.3.11`、`>=0.3.14 <0.5.0`……），测试版也算（`>=0.3.11` 包括 `0.3.16-beta.2`）。不满足的浮屿不装它；旧版浮屿会拿到它能用的最新版本。脚手架写 `>=0.3.11`：第 3 版插件平台从这一版起对所有人默认打开，模板用到的接口那时都有。下限写成用到的接口最早出现的那一版（[各接口从哪版浮屿开始有](services-and-slots.md#各接口从哪版浮屿开始有)），比它低时 `fuyu-plugin check` 报 `engines-too-low` 并写出该改成的范围；范围连 `check` 知道的最新浮屿都不包括时报 `engines`（例如下限写成了还没发布的版本），这样的版本上架后用最新浮屿的人装不上，老项目的 `>=0.4.0` 用 `npx fuyu-plugin@latest upgrade` 改。开发中的插件（`dev`）不满足时浮屿照常加载，只在诊断和开发日志里给告警 `dev-engine-mismatch` |
 | `description`、`author`、`homepage`、`bugs`、`funding`、`keywords` | 否 | 市场详情页：作者、主页、报告问题、赞助作者的链接。`keywords` 是搜索用的别名，字符串数组，最多 32 个：市场和插件页的搜索框除了名字和说明也搜它，写用户会搜而名字和说明里没有的词（中英文都写，例如「任务管理器」「task manager」）；详情页不显示成标签以外的东西 |
 | `files` | 否 | 除构建产物外还有哪些文件进包，不写时带 `assets/`；README、CHANGELOG、LICENSE、NOTICE 和清单引用的图标、截图总会带上（见[命令行](cli.md#哪些文件进包)） |
 
@@ -75,13 +75,13 @@
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
 | `inject` | 否 | 用到哪些服务：`required` 缺了插件就不启动，`optional` 有就用。市场据此显示这个插件会用到浮屿的什么（剪贴板、待办、媒体……） |
 | `requires` | 否 | 依赖的其他插件和版本范围，`{ "@作用域/名字": "^1.0.0" }`，安装时一起装上 |
-| `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
+| `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。自己提供的服务名要以包名的作用域开头：`@someone/fuyu-weather` 只能提供 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务，写错 `check` 报 `service-scope`；替换内置服务写进 `replaces`，那里的名字不查作用域。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
 | `slots` | 否 | 往哪些插槽放界面 |
-| `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。**浮屿现在还不按它延后启动**，写了照样和浮屿一起启动；按需启动做好后这里补怎么选（E88.3） |
-| `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突 |
+| `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
+| `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，可以写 `"island"`、`"tray"` 或两个都写：`island` 列在岛折叠条的右键菜单里，排在「整理」上面；`tray` 列在托盘卡片里（入口型、状态型在开关下面单独一组「插件命令」，精简型排在最上面，卡片打不开时弹的系统菜单也列在最上面），最多 8 条，长名字收成省略号。点了就执行。设置里隐藏了托盘图标时卡片打不开，命令只剩岛的右键菜单和快捷键。写别的报错，旧版浮屿忽略这个字段 |
 | `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
-| `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收 |
+| `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。2026-12-04 起没有实验接口了：`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
 | `nodeApis` | 自动 | 宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……），构建时扫出来写入。市场和插件页的详情据此在「它会做什么」里写「会读写文件」「会运行程序」这类话（只是照清单列出，浮屿不按它限制插件）。作者不能自己填：源码的清单里写了会给告警，构建时被覆盖 |
 | `builtWith` | 自动 | 构建时写入的 SDK 版本 |
 
@@ -89,6 +89,23 @@
 - `fuyu` 下面和嵌套对象里不认识的字段给告警，不报错：以后加字段只会是新增的可选字段。
 
 **`network` 不是沙箱。** 宿主部分能直接用 Node 的网络接口，Node 的权限开关管的是整个进程、分不到单个插件，所以浮屿技术上拦不住插件连没写的域名。它的作用是让「把数据发到一个陌生的服务器」必须先在审核里露面。
+
+### 什么时候启动（`activation`）
+
+不写 `activation` 的插件，宿主部分和浮屿一起启动。装的插件一多，浮屿启动就慢、闲着也占内存，所以能等的就写条件，等到真用上再启动：
+
+| 插件是 | 写 |
+|---|---|
+| 有界面的（岛上页面、设置分节、独立窗口） | `window:island`、`window:settings`：还没启动的插件，界面部分不会交给窗口。岛一起来就连上，所以 `window:island` 等于「岛能用了再启动」 |
+| 只给别的插件提供服务的 | `service:<服务名>`（如 `service:someone.weather/v1`，要在 `provides` 或 `replaces` 里）：别人调它或在 `inject` 里要它时启动，第一次调用等它启动完，最多 30 秒 |
+| 只靠命令、快捷键触发的 | `command:<命令 id>` |
+| 要定时拉数据、但不急的 | `schedule:5m`：浮屿启动后过这么久再启动，之后自己用 `ctx.setInterval` |
+| 一启动就得在的（盯系统事件、常驻提醒） | 不写，或写 `startup` |
+
+- 能写几个就写几个，满足任何一个就启动。
+- 还没启动的插件，别的插件只订阅它服务的事件不会把它叫醒；插件自己的界面调宿主部分会。浮屿重启后又回到没启动。插件页上显示「还没用到，没有加载」。
+- `apply` 只做登记（`provide`、`on`、`commands.register`、`clients.handle`），重活放到第一次用到的时候或定时器里。市场的试运行会给 `apply` 计时：和浮屿一起启动的超过 30 ms 黄档、超过 100 ms 不收；按需启动的超过 500 ms 黄档，不判红（见[审核看什么](review.md#试运行)）。
+- 老版本的浮屿不认这个字段，只给告警，插件照样和浮屿一起启动。
 
 ### 声明要和代码对得上
 
@@ -105,7 +122,6 @@
 | 发布者、作者的签名公钥 | 市场的提交文件：要由市场核实，不能由包自己说了算 |
 | 作者签名、哪个版本被审过、下载地址和哈希 | 市场索引，由市场 CI 生成 |
 | 权限 | 没有：插件和浮屿同权 |
-| 什么时候启动 | 不用声明 |
 | 按系统带的可执行程序 | 暂不支持 |
 
 ## `.fuyu` 安装包
@@ -126,7 +142,7 @@ fuyu-signature.json   签名，可选，见下文
 ```
 
 - **不带 `node_modules`。** 依赖在构建时打进 `dist/`，浮屿不在用户电脑上跑 `npm install`。
-- **界面部分不打进 React。** 所有插件共用浮屿提供的一份：`fuyu-plugin build` 把对 `react`、`react/jsx-runtime` 的引用改写成浮屿提供的转接模块。名单和改写方式见[命令行](cli.md#build)。样式由打包器打进 JS。
+- **界面部分不打进 React。** 所有插件共用浮屿提供的一份：`fuyu-plugin build` 把对 `react`、`react/jsx-runtime`、`fuyu-plugin/ui` 的引用改写成浮屿提供的转接模块。名单和改写方式见[命令行](cli.md#build)。样式由打包器打进 JS。
 - **同样的文件永远打出逐字节相同的包**：文件按路径排序，时间戳固定，文本文件统一成 `\n` 换行。所以同一份源码在不同电脑上打出的包摘要相同。
 
 ### 包里不能有的
@@ -137,7 +153,7 @@ fuyu-signature.json   签名，可选，见下文
 |---|---|
 | `node_modules` | 任何一级目录叫这个名字都不行 |
 | Node 原生扩展 | `.node` 文件 |
-| 可执行程序和编译过的代码 | 按扩展名认 `.exe .dll .sys .scr .com .msi .so .dylib .bin .elf .app .appimage .deb .rpm .pkg .dmg .wasm .jar`；按文件头认 Windows、Linux、macOS 的可执行文件（PE、ELF、Mach-O）、WebAssembly、Java 的 class 和 jar |
+| 可执行程序和编译过的代码 | 按扩展名认 `.exe .dll .sys .scr .com .msi .so .dylib .bin .elf .app .appimage .deb .rpm .pkg .dmg .wasm .jar .class`；按文件头认 Windows、Linux、macOS 的可执行文件（PE、ELF、Mach-O）、WebAssembly、Java 的 class 和 jar |
 | 符号链接、设备文件这类非普通文件 | |
 | 不规矩的路径 | 绝对路径、盘符、`\`、`.`、`..`、空段、控制字符 |
 | 重名的文件 | 只差大小写或 Unicode 写法的两个路径算重名，免得在不区分大小写的系统上互相覆盖 |
@@ -167,5 +183,23 @@ fuyu-signature.json   签名，可选，见下文
 - 安装确认写明「这个插件没有经过浮屿市场的审核」，样式和从市场安装的不一样，并显示包的 SHA-256；它和市场里的插件一样，安装确认里不列能力清单（见[发布](publish.md#用户那边会看到什么)）。
 - 插件页上一直带「未经审核」的标记，不会自动更新。
 - 撤销名单对它同样生效（按名字和版本）。
+- 它在一个受限的插件进程里运行，见下面。
 
 适合内部工具、还没上架或不想上架的插件。
+
+### 手动安装的插件受限运行
+
+从市场装的、从文件夹加载的插件和浮屿同权。手动装的 `.fuyu` 没人审过，浮屿把它放进另一个插件进程，用 Node 的权限开关真的拦住：
+
+| | 受限进程里 |
+|---|---|
+| 文件 | 只能读自己的包和数据目录（`ctx.dataDir`），只能写数据目录 |
+| 运行程序、worker、原生扩展、WASI | 被拦下，插件页的访问记录里写明「被拦下了」 |
+| 联网 | 照常（Node 分不到域名），照样记进访问记录 |
+| 调浮屿和别的插件的服务、界面调宿主部分、命令和快捷键 | 照常，经主插件进程转过去 |
+| `provides`、`replaces` | 不生效：受限的插件还不能给别人提供服务、替换内置功能 |
+| `ctx.secrets`、`ctx.windows`、`ctx.island`、`ctx.settings`、`ctx.activities`、`ctx.mcp` | 不给，调用时报错误码 `restricted` |
+
+- 写插件时按受限进程里也能跑来写：数据放 `ctx.dataDir`，用到上面不给的接口时先判断、给一句说明，别让整个插件起不来。
+- 插件页上它带「受限运行」标记。用户在插件详情里点「信任它」、再确认一次，它就回到主插件进程，和浮屿同权；「取消信任」再放回来。信任没有审核兜底，只信自己认识的作者。
+- 开发时用 `npm run dev` 从文件夹加载，跑在主插件进程里，看不到这些限制。想看受限时的样子，用 `fuyu-plugin pack` 打出 `.fuyu` 手动装一次。

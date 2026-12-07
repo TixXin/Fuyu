@@ -13,12 +13,17 @@ const PACKAGES: &str = "packages";
 const PRIVATE_DIR: &str = "data";
 const DEV_DIR: &str = "dev";
 const DEV_ID_SEGMENTS: [usize; 2] = [1, 2];
-const RESERVED_DIRS: [&str; 5] = ["data", "packages", "__shared", "dev", "builtin"];
+const RESERVED_DIRS: [&str; 6] = ["data", "packages", "__shared", "dev", "builtin", "try"];
+const TRY_DIR: &str = "try";
+const TRY_CACHE: [&str; 3] = [PRIVATE_DIR, "updater", TRY_DIR];
+const TRY_FILES: [&str; 3] = ["index.html", "try.js", "try.css"];
+const TRY_ORIGINS: [&str; 2] = ["fuyu-plugin://localhost", "http://fuyu-plugin.localhost"];
 const PRIVATE_FILES: [&str; 3] = ["plugins.yml", "safe-mode.json", "bisect.json"];
 
-const SHIMS: [(&str, &str); 2] = [
+const SHIMS: [(&str, &str); 3] = [
     ("__shared/react.js", include_str!("../../../packages/plugin-base/src/client/shims/react.js")),
     ("__shared/react-jsx-runtime.js", include_str!("../../../packages/plugin-base/src/client/shims/react-jsx-runtime.js")),
+    ("__shared/ui.js", include_str!("../../../packages/plugin-base/src/client/shims/ui.js")),
 ];
 
 fn mime(path: &str) -> &'static str {
@@ -243,6 +248,10 @@ fn locate_mounted(data_root: &Path, mount: &Mount, inner: &str) -> Option<PathBu
 }
 
 fn respond_with(status: StatusCode, content_type: &'static str, body: Vec<u8>, head: bool) -> Response<Vec<u8>> {
+    respond_csp(status, content_type, body, head, HeaderValue::from_static(CSP))
+}
+
+fn respond_csp(status: StatusCode, content_type: &'static str, body: Vec<u8>, head: bool, csp: HeaderValue) -> Response<Vec<u8>> {
     let length = body.len();
     let mut response = Response::new(if head { Vec::new() } else { body });
     *response.status_mut() = status;
@@ -250,7 +259,7 @@ fn respond_with(status: StatusCode, content_type: &'static str, body: Vec<u8>, h
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+    headers.insert(header::CONTENT_SECURITY_POLICY, csp);
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     if let Ok(value) = HeaderValue::from_str(&length.to_string()) {
         headers.insert(header::CONTENT_LENGTH, value);
@@ -260,6 +269,35 @@ fn respond_with(status: StatusCode, content_type: &'static str, body: Vec<u8>, h
 
 fn missing(head: bool) -> Response<Vec<u8>> {
     respond_with(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", b"not found".to_vec(), head)
+}
+
+fn try_file(relative: &str) -> Option<(&str, &str)> {
+    let mut parts = relative.split('/');
+    if parts.next()? != TRY_DIR {
+        return None;
+    }
+    let (id, name) = (parts.next()?, parts.next()?);
+    let hex = id.len() == 64 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    (parts.next().is_none() && hex && TRY_FILES.contains(&name)).then_some((id, name))
+}
+
+fn locate_try(root: &Path, id: &str, name: &str) -> Option<PathBuf> {
+    let base = std::fs::canonicalize(TRY_CACHE.iter().fold(root.to_path_buf(), |path, part| path.join(part))).ok()?;
+    let file = std::fs::canonicalize(base.join(id).join(name)).ok()?;
+    (file == base.join(id).join(name) && file.is_file()).then_some(file)
+}
+
+pub(crate) fn try_csp(id: &str) -> String {
+    let own = TRY_ORIGINS.iter().map(|origin| format!("{origin}/{TRY_DIR}/{id}/")).collect::<Vec<_>>().join(" ");
+    format!("default-src 'none'; script-src 'self' {own}; style-src 'self' {own}; img-src 'self' data:; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
+}
+
+fn serve_try(root: &Path, id: &str, name: &str, head: bool) -> Response<Vec<u8>> {
+    let content_type = if name == TRY_FILES[0] { "text/html; charset=utf-8" } else { mime(name) };
+    match (locate_try(root, id, name).map(std::fs::read), HeaderValue::from_str(&try_csp(id))) {
+        (Some(Ok(bytes)), Ok(csp)) => respond_csp(StatusCode::OK, content_type, bytes, head, csp),
+        _ => missing(head),
+    }
 }
 
 pub(crate) fn respond(root: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
@@ -273,6 +311,9 @@ fn serve(root: Option<&Path>, allowed: &Allowed, request: &Request<Vec<u8>>) -> 
     }
     let Some(root) = root else { return missing(head) };
     let Some(relative) = relative_path(request.uri().path()) else { return missing(head) };
+    if let Some((id, name)) = try_file(&relative) {
+        return serve_try(root, id, name, head);
+    }
     if let Some((_, text)) = SHIMS.iter().find(|(path, _)| *path == relative) {
         return respond_with(StatusCode::OK, mime(&relative), text.as_bytes().to_vec(), head);
     }

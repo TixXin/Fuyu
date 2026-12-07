@@ -36,6 +36,9 @@ mod startup_task {
 
     pub(crate) fn startup_enabled() -> Result<bool, UserError> {
         let state = task()?.State().map_err(read_failed)?;
+        if let Some(error) = refusal(true, state) {
+            return Err(error);
+        }
         Ok(state == StartupTaskState::Enabled || state == StartupTaskState::EnabledByPolicy)
     }
 
@@ -52,10 +55,7 @@ mod startup_task {
 
     fn refusal(enabled: bool, state: StartupTaskState) -> Option<UserError> {
         match state {
-            StartupTaskState::DisabledByUser if enabled => Some(UserError::new(
-                "startup.disabledByUser",
-                "Launch at startup was turned off in Task Manager. Turn Fuyu back on under Startup apps there.",
-            )),
+            StartupTaskState::DisabledByUser if enabled => Some(crate::system::startup::disabled_in_task_manager_error()),
             StartupTaskState::DisabledByPolicy if enabled => {
                 Some(UserError::new("startup.disabledByPolicy", "Launch at startup is turned off by your organization's policy."))
             }

@@ -27,6 +27,13 @@ export type SettingsPluginMarketText = {
     hideInstalled: string;
     allInstalled: string;
   };
+  updateAll: {
+    all: string;
+    some: (count: number) => string;
+    running: (done: number, total: number) => string;
+    skipped: string;
+    failed: (count: number) => string;
+  };
   trustLine: string;
   settingsSearch: { heading: string; installed: string; open: (name: string) => string };
   loading: string;
@@ -79,6 +86,7 @@ export type SettingsPluginMarketText = {
     viewer: { label: string; prev: string; next: string; close: string; position: (index: number, total: number) => string };
     platforms: Record<string, string>;
     close: string;
+    try: { open: string; openTitle: string; title: string; loading: string; opened: string; none: string; close: string; note: string; theme: { dark: string; light: string }; frameTitle: (name: string) => string };
   };
   capabilities: {
     heading: string;
@@ -103,7 +111,16 @@ export type SettingsPluginMarketText = {
     fileBodyUnknown: string;
     manualOff: string;
     manualOn: string;
-    facts: { version: string; sha256: string };
+    facts: { version: string; sha256: string; size: string; published: string };
+    versionChange: (from: string, to: string) => string;
+    notes: { title: string; loading: string; none: string };
+    progress: {
+      label: string;
+      download: (received: string, total: string | null) => string;
+      dependency: (name: string, step: number, steps: number) => string;
+      install: string;
+      start: string;
+    };
     securityNote: string;
     cancel: string;
     notNow: string;
@@ -209,6 +226,13 @@ export const zhCN: SettingsPluginMarketText = {
     hideInstalled: "收起",
     allInstalled: "市场上的插件你都装了。有新插件上架时会出现在这里。",
   },
+  updateAll: {
+    all: "全部更新",
+    some: (count) => `一键更新 ${count} 个`,
+    running: (done, total) => `正在更新 ${done}/${total}`,
+    skipped: "换了签名密钥的插件不在一键更新里，要点「查看并更新」单独确认。",
+    failed: (count) => `${count} 个没更新成功：`,
+  },
   trustLine: "市场里的插件都经过签名校验；名字旁带对勾的是浮屿团队发布的官方插件。",
   settingsSearch: { heading: "插件市场里有", installed: "已安装", open: (name) => `在插件市场查看「${name}」` },
   loading: "正在读取市场目录…",
@@ -279,6 +303,18 @@ export const zhCN: SettingsPluginMarketText = {
     viewer: { label: "截图", prev: "上一张", next: "下一张", close: "关闭", position: (index, total) => `${index} / ${total}` },
     platforms: { win32: "Windows", darwin: "macOS", linux: "Linux" },
     close: "关闭",
+    try: {
+      open: "试用",
+      openTitle: "不安装，在单独的试用窗口里用示例数据点开它的岛上页面",
+      title: "试用 · 示例数据",
+      loading: "正在下载试用包…",
+      opened: "已在单独的试用窗口里打开。试用页卡住时只卡那个窗口，关掉它就行。",
+      none: "这个版本没有试用包。",
+      close: "关闭试用",
+      note: "这是插件的岛上页面在示例数据上运行，和装上后的样子可能有出入。试用页不联网，碰不到你的数据和浮屿的设置；点了示例没接住的操作会提示一句。",
+      theme: { dark: "深色", light: "浅色" },
+      frameTitle: (name) => `试用 ${name}`,
+    },
   },
   capabilities: {
     heading: "它会做什么",
@@ -310,7 +346,16 @@ export const zhCN: SettingsPluginMarketText = {
     fileBodyUnknown: "它来自本地文件。只在你信任作者时安装：它和市场里的插件有一样的能力。",
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
     manualOn: "「允许从文件安装插件」已经打开；在插件页右上角的 ⋯ 菜单里可以关掉。",
-    facts: { version: "版本", sha256: "SHA-256" },
+    facts: { version: "版本", sha256: "SHA-256", size: "大小", published: "发布于" },
+    versionChange: (from, to) => `v${from} → v${to}`,
+    notes: { title: "这次更新了什么", loading: "正在读取更新说明…", none: "作者没有写这一版的更新说明。" },
+    progress: {
+      label: "安装进度",
+      download: (received, total) => (total ? `正在下载 ${received} / ${total}` : `正在下载 ${received}`),
+      dependency: (name, step, steps) => `先装它需要的「${name}」（${step}/${steps}）`,
+      install: "正在校验并安装…",
+      start: "装好了，正在启动…",
+    },
     securityNote: "插件能做浮屿能做的事，比如读写文件、联网、运行程序，浮屿不会替你拦。只装你信任的插件。",
     cancel: "取消",
     notNow: "暂不更新",
@@ -416,6 +461,13 @@ export const en: SettingsPluginMarketText = {
     hideInstalled: "Hide",
     allInstalled: "You have every plugin in the market. New ones will show up here.",
   },
+  updateAll: {
+    all: "Update all",
+    some: (count) => (count === 1 ? "Update 1 plugin" : `Update ${count} plugins`),
+    running: (done, total) => `Updating ${done}/${total}`,
+    skipped: "Plugins signed with a new key are left out; use Review & update on each to confirm it.",
+    failed: (count) => `${count} didn't update:`,
+  },
   trustLine: "Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.",
   settingsSearch: { heading: "In the plugin market", installed: "Installed", open: (name) => `See ${name} in the plugin market` },
   loading: "Loading the market…",
@@ -486,6 +538,18 @@ export const en: SettingsPluginMarketText = {
     viewer: { label: "Screenshot", prev: "Previous", next: "Next", close: "Close", position: (index, total) => `${index} / ${total}` },
     platforms: { win32: "Windows", darwin: "macOS", linux: "Linux" },
     close: "Close",
+    try: {
+      open: "Try",
+      openTitle: "Open its island page on sample data in a separate try window, without installing it",
+      title: "Try · sample data",
+      loading: "Downloading the try package…",
+      opened: "Opened in a separate try window. If the try page hangs, only that window does; just close it.",
+      none: "This version has no try package.",
+      close: "Close the try",
+      note: "This is the plugin's island page running on sample data; once installed it may look a little different. The try page has no network access and cannot reach your data or Fuyu's settings; a click the sample does not answer shows a note.",
+      theme: { dark: "Dark", light: "Light" },
+      frameTitle: (name) => `Try ${name}`,
+    },
   },
   capabilities: {
     heading: "What it does",
@@ -517,7 +581,16 @@ export const en: SettingsPluginMarketText = {
     fileBodyUnknown: "It comes from a local file. Only install it if you trust the author: it gets the same abilities as market plugins.",
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",
     manualOn: "“Allow installing from files” is on; you can turn it off in the ⋯ menu on the plugin page.",
-    facts: { version: "Version", sha256: "SHA-256" },
+    facts: { version: "Version", sha256: "SHA-256", size: "Size", published: "Released" },
+    versionChange: (from, to) => `v${from} → v${to}`,
+    notes: { title: "What's new", loading: "Loading the release notes…", none: "The author didn't write notes for this version." },
+    progress: {
+      label: "Install progress",
+      download: (received, total) => (total ? `Downloading ${received} of ${total}` : `Downloading ${received}`),
+      dependency: (name, step, steps) => `Installing “${name}” it needs first (${step}/${steps})`,
+      install: "Checking and installing…",
+      start: "Installed, starting…",
+    },
     securityNote: "A plugin can do anything Fuyu can, such as reading and writing files, using the network or running programs, and Fuyu won't stop it. Only install plugins you trust.",
     cancel: "Cancel",
     notNow: "Not now",

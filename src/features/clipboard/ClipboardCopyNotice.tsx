@@ -1,6 +1,7 @@
-import { BookmarkCheck, BookmarkPlus, Settings, X } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ClipboardCopy, Settings, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { openSystemPermission } from "../../lib/system-permissions/api";
+import { turnOffClipboardAutoPaste } from "./api";
 import { ClipboardEntryIcon } from "./ClipboardEntryIcon";
 import { copyNoticeLabel, copyNoticeThumbnail } from "./copyNotice.ts";
 import type { ClipboardCopyCardState } from "./useClipboardCopyCard";
@@ -9,11 +10,13 @@ import "./ClipboardCopyNotice.css";
 export function ClipboardCopyNotice({ card }: { card: ClipboardCopyCardState }) {
   const t = useTranslation().clipboard;
   if (!card.current) return null;
-  const { item, offered, pasted, needsAccess } = card.current;
+  const { item, offered, pasted, needsAccess, elevated } = card.current;
   const label = copyNoticeLabel(item);
   const thumbnail = copyNoticeThumbnail(item);
   const text = needsAccess
     ? t.notice.notPasted
+    : elevated
+    ? t.notice.notPastedElevated
     : card.bookmarkFailed
     ? t.links.failed
     : label.kind === "image"
@@ -49,11 +52,20 @@ export function ClipboardCopyNoticeActions({ card }: { card: ClipboardCopyCardSt
     void openSystemPermission("accessibility").catch((error: unknown) => console.error("Failed to open Accessibility settings", error));
     card.dismiss();
   };
+  const copyOnly = () => {
+    void turnOffClipboardAutoPaste().catch((error: unknown) => console.error("Failed to turn off auto paste", error));
+    card.dismiss();
+  };
   return (
     <span className="clipboard-copy-notice__actions" onPointerEnter={card.hold} onPointerLeave={card.release}>
       {card.current.needsAccess && (
         <button className="clipboard-copy-notice__action" type="button" aria-label={t.notice.openAccessibility} title={t.notice.openAccessibility} onClick={stop(openAccess)}>
           <Settings size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
+      {card.current.needsAccess && (
+        <button className="clipboard-copy-notice__action" type="button" aria-label={t.notice.copyOnly} title={t.notice.copyOnly} onClick={stop(copyOnly)}>
+          <ClipboardCopy size={13} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
       {card.current.link && (

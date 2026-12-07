@@ -46,7 +46,7 @@ export function useWeather(ctx: Context) {
         (reason: unknown) => {
           if (!alive) return;
           if (left > 0) {
-            // eslint-disable-next-line no-restricted-globals
+            // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
             retry = setTimeout(() => load(left - 1), 2000);
           } else {
             setError(errorText(reason));

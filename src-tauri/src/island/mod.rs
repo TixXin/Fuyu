@@ -22,6 +22,7 @@ mod expand_hotkey;
 pub(crate) mod expand_shortcut;
 mod geometry;
 mod hover_linger;
+mod hover_report;
 pub(crate) mod layer;
 #[cfg_attr(target_os = "macos", path = "layer_hotkey_macos.rs")]
 mod layer_hotkey;
@@ -311,6 +312,9 @@ pub fn set_island_interaction(
     if state.game_passthrough && !previous_state.game_passthrough {
         focus::hand_focus_to_game(&window);
     }
+    if (state.glass_enabled, state.glass_native) != (previous_state.glass_enabled, previous_state.glass_native) {
+        crate::screenshot::discard_parked_overlays(&app);
+    }
     apply_glass_material(&window, state, glass_frame)
 }
 
@@ -547,6 +551,11 @@ pub fn get_island_top_attachment() -> bool {
 }
 
 #[tauri::command]
+pub async fn get_island_top_inset(app: AppHandle) -> bool {
+    top_edge::any_monitor_has_top_inset(&app)
+}
+
+#[tauri::command]
 pub fn get_island_edge() -> Option<state::Edge> {
     edge::attached()
 }
@@ -602,6 +611,7 @@ macro_rules! tauri_commands {
             crate::island::start_island_drag,
             crate::island::reset_island_position,
             crate::island::get_island_top_attachment,
+            crate::island::get_island_top_inset,
             crate::island::get_island_edge,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,

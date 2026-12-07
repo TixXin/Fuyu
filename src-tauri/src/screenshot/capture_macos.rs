@@ -2,7 +2,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Mutex, PoisonError,
+        mpsc, Arc, Mutex, PoisonError,
     },
     time::Duration,
 };
@@ -17,6 +17,7 @@ use crate::macos::{
 
 const PRIVACY_PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 const PANEL_WAIT: Duration = Duration::from_secs(2);
+pub(super) const PARKS_OVERLAYS: bool = false;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 static OVERLAYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
@@ -54,22 +55,60 @@ pub(super) fn planned(monitor: &Monitor) -> Grab {
     Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: Vec::new() }
 }
 
-pub(super) fn monitor(monitor: &Monitor) -> Option<Grab> {
-    let origin = screen::monitor_origin(monitor);
-    let size = screen::monitor_size(monitor);
-    let rect = (f64::from(origin.x), f64::from(origin.y), f64::from(size.width), f64::from(size.height));
+pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending>>>);
+
+pub(super) fn start(monitors: &[Monitor]) -> Batch {
     let overlays = OVERLAYS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let shot = screen_capture::capture(rect, monitor.scale_factor(), Leave::Windows(overlays))?;
-    let scale = f64::from(shot.width) / f64::from(size.width.max(1));
-    Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
+    let areas = monitors
+        .iter()
+        .map(|monitor| {
+            let origin = screen::monitor_origin(monitor);
+            let size = screen::monitor_size(monitor);
+            let planned = planned(monitor);
+            let pixels = format!("{}x{}", planned.width, planned.height);
+            let mark: screen_capture::Mark = Arc::new(move |stage: &str| super::timing::opened(&format!("{stage} {pixels}")));
+            screen_capture::Area {
+                rect: (f64::from(origin.x), f64::from(origin.y), f64::from(size.width), f64::from(size.height)),
+                scale: monitor.scale_factor(),
+                leave: Leave::Windows(overlays.clone()),
+                mark: Some(mark),
+            }
+        })
+        .collect();
+    Batch(screen_capture::capture_all(areas).into_iter().map(|pending| Mutex::new(Some(pending))).collect())
 }
 
-pub(super) fn area((x, y, width, height): (i32, i32, u32, u32), scale: f64) -> Option<(u32, u32, Vec<u8>)> {
-    let rect = (f64::from(x), f64::from(y), f64::from(width), f64::from(height));
-    screen_capture::capture(rect, scale, Leave::OwnWindows).map(|shot| (shot.width, shot.height, shot.rgba))
+impl Batch {
+    pub(super) fn monitor(&self, index: usize, monitor: &Monitor) -> Option<Grab> {
+        let pending = self.0.get(index)?.lock().unwrap_or_else(PoisonError::into_inner).take()?;
+        let shot = pending.wait()?;
+        let origin = screen::monitor_origin(monitor);
+        let size = screen::monitor_size(monitor);
+        let scale = f64::from(shot.width) / f64::from(size.width.max(1));
+        Some(Grab { origin: (origin.x, origin.y), width: shot.width, height: shot.height, scale, rgba: shot.rgba })
+    }
 }
 
-pub(super) fn window_image(window_id: u64, scale: f64) -> Option<(u32, u32, Vec<u8>)> {
+pub(super) struct AreaCapture {
+    rect: (f64, f64, f64, f64),
+    scale: f64,
+}
+
+impl AreaCapture {
+    pub(super) fn open((x, y, width, height): (i32, i32, u32, u32), scale: f64) -> Self {
+        Self { rect: (f64::from(x), f64::from(y), f64::from(width), f64::from(height)), scale }
+    }
+
+    pub(super) fn grab(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+        screen_capture::capture(self.rect, self.scale, Leave::OwnWindows).map(|shot| (shot.width, shot.height, shot.rgba))
+    }
+}
+
+pub(super) fn window_image(
+    window_id: u64,
+    scale: f64,
+    _reference: Option<(u32, u32, &[u8])>,
+) -> Option<(u32, u32, Vec<u8>)> {
     let id = u32::try_from(window_id).ok()?;
     screen_capture::capture_window(id, scale, true).map(|shot| (shot.width, shot.height, shot.rgba))
 }
@@ -107,6 +146,12 @@ pub(super) fn close_overlay(app: &AppHandle, window: WebviewWindow) {
     });
     if let Err(error) = queued {
         eprintln!("could not close a screenshot window: {error}");
+    }
+}
+
+pub(super) fn finish_overlays(app: &AppHandle, windows: Vec<WebviewWindow>) {
+    for window in windows {
+        close_overlay(app, window);
     }
 }
 

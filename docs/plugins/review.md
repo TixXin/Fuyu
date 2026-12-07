@@ -50,6 +50,19 @@
 | 实验接口 | 清单的 `fuyu.experimental` 不为空 |
 | 清单 | 读不到 `package.json`，或者它不是 JSON 对象 |
 
+### 试运行
+
+> 市场 CI 接上试运行要等 [TixXin/fuyu-plugins#59](https://github.com/TixXin/fuyu-plugins/pull/59) 合入；在那之前报告里没有这一节，下面的条件都不生效。
+
+上面几项只读源码。试运行把构建好的插件真的装进一个没有界面的宿主里跑一次：Node 的权限开关打开，只能读插件自己的文件夹，写只能写到临时目录，联网、运行程序、开 worker 都被拦下，但每一次都记下来；浮屿的服务换成假的应答。等 `apply` 跑完再看几秒，记下它连了哪些地址、碰了自己文件夹以外的哪些文件、想运行哪些程序、`apply` 用了多久。写了 [`fuyu.activation`](package.md#什么时候启动activation) 按需启动的插件，先唤醒再计时。
+
+| 档 | 什么时候 |
+|---|---|
+| 黄 | 比上一个上架的版本新出现的地址、自己文件夹以外的文件、程序（第一次上架时全部列出），没写进 `fuyu.network` 的地址另外标出；插件没跑起来；和浮屿一起启动的插件 `apply` 超过 30 ms；按需启动的超过 500 ms |
+| 红 | 和浮屿一起启动的插件 `apply` 超过 100 ms：会拖慢浮屿启动，市场不收。把重活挪到第一次用到的时候，或者写 `fuyu.activation` 按需启动 |
+
+黄档照常交给维护者看，不挡上架；按需启动的插件再慢也不判红，只是第一次用到它时要等这么久。
+
 ### 不分档、直接让检查失败的
 
 市场 CI 在分档之外还查这些，不过就不上架：
@@ -104,6 +117,8 @@ fuyu-plugin review <上一个上架的提交> HEAD
 - 红档时退出码是 1，绿档和黄档是 0。其余选项见[命令行](cli.md#review)。
 
 只想看这一个版本有没有会被拦的东西，跑 `fuyu-plugin check --market`：它试构建一次，把红档的项当错误、对作者有用的黄档项当告警报出来（见[命令行](cli.md#check)）。
+
+敏感调用在写代码时就能看到：新项目的 `npm run lint` 带 `fuyu-plugin/eslint` 的 `review-sensitive` 规则，名单和这里的分析器是同一份（见[自动检查和代码规则](ci.md#review-sensitive)）。
 
 不装命令行也能在浮屿仓库（[`TixXin/fuyu`](https://github.com/TixXin/fuyu)）的根目录直接跑分析器，比较两个源码文件夹，只要 Node 22.15 或更新：`node packages/plugin-review/src/cli.mjs <旧文件夹 | -> <新文件夹>`。
 

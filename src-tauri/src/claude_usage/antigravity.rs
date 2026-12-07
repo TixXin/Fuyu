@@ -388,7 +388,7 @@ async fn call_ls_method(client: &reqwest::Client, port: u16, csrf: &str, method:
 async fn query_language_server(client: &reqwest::Client, port: u16, csrf: &str) -> Result<Option<QuotaWindows>, ()> {
     let mut summary_windows: Option<QuotaWindows> = None;
     match call_ls_method(client, port, csrf, "RetrieveUserQuotaSummary").await {
-        Ok(Some(text)) => summary_windows = parse_quota_summary(&text),
+        Ok(Some(text)) => summary_windows = parse_quota_summary(&text, now_ms()),
         Ok(None) => return Ok(None),
         Err(()) => {}
     }
@@ -399,7 +399,7 @@ async fn query_language_server(client: &reqwest::Client, port: u16, csrf: &str) 
             windows.plan = plan;
             return Ok(Some(windows));
         }
-        if let Some(mut windows) = parse_user_status(&status_text) {
+        if let Some(mut windows) = parse_user_status(&status_text, now_ms()) {
             windows.plan = plan;
             return Ok(Some(windows));
         }
@@ -408,7 +408,7 @@ async fn query_language_server(client: &reqwest::Client, port: u16, csrf: &str) 
     }
 
     if let Ok(Some(config_text)) = call_ls_method(client, port, csrf, "GetCommandModelConfigs").await {
-        if let Some(windows) = parse_command_model_configs(&config_text) {
+        if let Some(windows) = parse_command_model_configs(&config_text, now_ms()) {
             return Ok(Some(windows));
         }
     }
@@ -430,7 +430,33 @@ fn window(name: &str, remaining: f64, reset_time: Option<&str>) -> Option<UsageW
     })
 }
 
-pub(super) fn parse_quota_summary(text: &str) -> Option<QuotaWindows> {
+fn live_remaining(quota: &Value, now: i64) -> Option<(f64, Option<&str>)> {
+    if quota["disabled"].as_bool() == Some(true) {
+        return None;
+    }
+    let reset = quota["resetTime"].as_str();
+    let reset_ms = reset.and_then(parse_timestamp_ms).filter(|at| *at > 0);
+    if reset_ms.is_some_and(|at| at <= now) {
+        return None;
+    }
+    let raw = &quota["remainingFraction"];
+    let remaining = match raw.as_f64().or_else(|| raw.as_str()?.trim().parse().ok()) {
+        Some(value) => value,
+        None if raw.is_null() && reset_ms.is_some() => 0.0,
+        None => return None,
+    };
+    remaining.is_finite().then_some((remaining, reset))
+}
+
+fn keep_tightest(slot: &mut Option<UsageWindow>, candidate: Option<UsageWindow>) {
+    if let Some(candidate) = candidate {
+        if slot.as_ref().is_none_or(|known| candidate.used > known.used) {
+            *slot = Some(candidate);
+        }
+    }
+}
+
+pub(super) fn parse_quota_summary(text: &str, now: i64) -> Option<QuotaWindows> {
     let root = serde_json::from_str::<Value>(text).ok()?;
     let groups = root["response"]["groups"]
         .as_array()
@@ -442,21 +468,21 @@ pub(super) fn parse_quota_summary(text: &str) -> Option<QuotaWindows> {
     let mut fallback_7d: Option<UsageWindow> = None;
     for group in groups {
         for bucket in group["buckets"].as_array().into_iter().flatten() {
-            let Some(remaining) = bucket["remainingFraction"].as_f64() else {
+            let Some((remaining, reset)) = live_remaining(bucket, now) else {
                 continue;
             };
-            let reset = bucket["resetTime"].as_str();
-            match bucket["bucketId"].as_str() {
-                Some("gemini-5h") => out.five_hour = window("", remaining, reset),
-                Some("gemini-weekly") => out.seven_day = window("", remaining, reset),
-                Some("3p-5h") => third_party_5h = window(THIRD_PARTY_5H, remaining, reset),
-                Some("3p-weekly") => third_party_7d = window(THIRD_PARTY_7D, remaining, reset),
+            let (slot, name) = match bucket["bucketId"].as_str() {
+                Some("gemini-5h") => (&mut out.five_hour, ""),
+                Some("gemini-weekly") => (&mut out.seven_day, ""),
+                Some("3p-5h") => (&mut third_party_5h, THIRD_PARTY_5H),
+                Some("3p-weekly") => (&mut third_party_7d, THIRD_PARTY_7D),
                 _ => match bucket["window"].as_str() {
-                    Some("5h") if fallback_5h.is_none() => fallback_5h = window("", remaining, reset),
-                    Some("weekly") if fallback_7d.is_none() => fallback_7d = window("", remaining, reset),
-                    _ => {}
+                    Some("5h") => (&mut fallback_5h, ""),
+                    Some("weekly") => (&mut fallback_7d, ""),
+                    _ => continue,
                 },
-            }
+            };
+            keep_tightest(slot, window(name, remaining, reset));
         }
     }
     out.models.extend(third_party_5h);
@@ -481,14 +507,13 @@ pub(super) fn parse_user_plan(text: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn pool_model_configs<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>) -> Option<QuotaWindows> {
+fn pool_model_configs<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>, now: i64) -> Option<QuotaWindows> {
     let mut gemini: Option<(f64, Option<&str>)> = None;
     let mut third_party: Option<(f64, Option<&str>)> = None;
     for (label, quota) in configs {
-        let Some(remaining) = quota["remainingFraction"].as_f64().filter(|v| v.is_finite()) else {
+        let Some((remaining, reset)) = live_remaining(quota, now) else {
             continue;
         };
-        let reset = quota["resetTime"].as_str();
         let is_gemini = label.to_ascii_lowercase().contains("gemini");
         let slot = if is_gemini { &mut gemini } else { &mut third_party };
         if slot.is_none_or(|(best, _)| remaining < best) {
@@ -510,27 +535,27 @@ fn pool_model_configs<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>) -
     (out.five_hour.is_some() || !out.models.is_empty()).then_some(out)
 }
 
-pub(super) fn parse_user_status(text: &str) -> Option<QuotaWindows> {
+pub(super) fn parse_user_status(text: &str, now: i64) -> Option<QuotaWindows> {
     let root = serde_json::from_str::<Value>(text).ok()?;
     let list = root["userStatus"]["cascadeModelConfigData"]["clientModelConfigs"].as_array()?;
     let items = list.iter().filter_map(|item| {
         let label = item["label"].as_str()?.trim();
         (!label.is_empty()).then_some((label, &item["quotaInfo"]))
     });
-    pool_model_configs(items)
+    pool_model_configs(items, now)
 }
 
-pub(super) fn parse_command_model_configs(text: &str) -> Option<QuotaWindows> {
+pub(super) fn parse_command_model_configs(text: &str, now: i64) -> Option<QuotaWindows> {
     let root = serde_json::from_str::<Value>(text).ok()?;
     let list = root["clientModelConfigs"].as_array()?;
     let items = list.iter().filter_map(|item| {
         let label = item["label"].as_str()?.trim();
         (!label.is_empty()).then_some((label, &item["quotaInfo"]))
     });
-    pool_model_configs(items)
+    pool_model_configs(items, now)
 }
 
-pub(super) fn parse_cloud_models(text: &str) -> Option<QuotaWindows> {
+pub(super) fn parse_cloud_models(text: &str, now: i64) -> Option<QuotaWindows> {
     let root = serde_json::from_str::<Value>(text).ok()?;
     let models = root["models"].as_object()?;
     let items = models.values().filter_map(|model| {
@@ -543,7 +568,7 @@ pub(super) fn parse_cloud_models(text: &str) -> Option<QuotaWindows> {
             .trim();
         (!label.is_empty()).then_some((label, &model["quotaInfo"]))
     });
-    pool_model_configs(items)
+    pool_model_configs(items, now)
 }
 
 fn gemini_dir() -> Option<PathBuf> {
@@ -682,7 +707,7 @@ async fn fetch_cloud_code(token: &str) -> Result<QuotaWindows, UsageError> {
     for base in CLOUD_BASES {
         let mut combined: Option<QuotaWindows> = None;
         match cloud_post(&client, base, "/v1internal:retrieveUserQuotaSummary", token).await {
-            Ok(body) => combined = parse_quota_summary(&body),
+            Ok(body) => combined = parse_quota_summary(&body, now_ms()),
             Err(err) if matches!(err.kind, UsageErrorKind::LoginRequired | UsageErrorKind::RateLimited) => {
                 return Err(err);
             }
@@ -691,7 +716,7 @@ async fn fetch_cloud_code(token: &str) -> Result<QuotaWindows, UsageError> {
         if combined.as_ref().is_none_or(|windows| windows.five_hour.is_none()) {
             match cloud_post(&client, base, "/v1internal:fetchAvailableModels", token).await {
                 Ok(body) => {
-                    if let Some(models) = parse_cloud_models(&body) {
+                    if let Some(models) = parse_cloud_models(&body, now_ms()) {
                         match &mut combined {
                             Some(existing) => {
                                 if existing.five_hour.is_none() {

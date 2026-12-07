@@ -54,7 +54,9 @@ const PATH_CAPTURE_PAUSE: Duration = Duration::from_millis(800);
 impl ClipboardHistoryService {
     pub(super) fn ensure_loaded(&self) -> bool {
         *self.loaded.get_or_init(|| {
-            let persisted = super::store::load_history(&self.history_path);
+            let opened = super::store::open::open_history(&self.history_path, current_unix_millis());
+            self.writer.use_sink(opened.sink);
+            let persisted = opened.history;
             let stored_enabled = persisted.settings.enabled;
             let referenced = super::store::referenced_image_names(&persisted.items);
             if !referenced.is_empty() {
@@ -69,6 +71,7 @@ impl ClipboardHistoryService {
                 state.snippets = persisted.snippets;
                 state.snippet_tombstones = persisted.snippet_tombstones;
                 state.favorite_tombstones = persisted.favorite_tombstones;
+                state.storage_notice = persisted.storage_notice;
             }
             stored_enabled
         })
@@ -127,10 +130,17 @@ impl ClipboardHistoryService {
             }
             (ClipboardHistoryItemKind::Files, copy_as) => {
                 let files = item.files.clone().unwrap_or_default();
-                if copy_as == CopyAs::Plain || copy_as == CopyAs::Path {
+                let by_path = copy_as == CopyAs::Plain || copy_as == CopyAs::Path;
+                if !by_path && !files.is_empty() && files.iter().all(|path| !Path::new(path).exists()) {
+                    return Err("The file for this entry is no longer there.".to_string());
+                }
+                if by_path {
                     super::suspend_clipboard_capture(PATH_CAPTURE_PAUSE);
                     let quoted: Vec<String> = files.iter().map(|path| quoted_path(Path::new(path))).collect();
                     write_clipboard_text(&quoted.join(" "))?;
+                } else if let Some(rgba) = cfg!(windows).then(|| super::file_image::pixels(&files)).flatten() {
+                    write_clipboard_image(rgba.width() as usize, rgba.height() as usize, &rgba)?;
+                    write_clipboard_file(Path::new(&files[0]))?;
                 } else {
                     write_clipboard_files(&files)?;
                 }
@@ -292,7 +302,7 @@ impl ClipboardHistoryService {
             return;
         }
 
-        let kinds = CaptureKinds { images: settings.capture_images, files: settings.capture_files, html: settings.capture_html };
+        let kinds = CaptureKinds { images: settings.capture_images, files: settings.capture_files, html: settings.capture_html, text_limit: settings.privacy.max_text_bytes() };
         let capture = match read_clipboard_capture(kinds) {
             Ok(Some(capture)) => capture,
             Ok(None) => return,
@@ -384,6 +394,7 @@ impl ClipboardHistoryService {
             from_sync: false,
             updated_at: None,
             device_id: None,
+            missing: false,
         };
         let item = match capture {
             ClipboardCapture::Text { hash, text, preview, html } => {
@@ -416,10 +427,12 @@ impl ClipboardHistoryService {
             .then(|| item.image.as_ref().map(|image| (item.id.clone(), image.original_path.clone())))
             .flatten();
         let id = item.id.clone();
+        let captured = super::host::captured_event(&item);
         state.items.insert(0, item);
         self.enforce_limit_locked(&mut state);
         self.persist_locked(&state)?;
         drop(state);
+        super::host::announce_captured(captured);
 
         self.emit_changed();
         super::copy_notice::notify_captured(&id);
@@ -556,12 +569,28 @@ impl ClipboardHistoryService {
             snippets: state.snippets.clone(),
             snippet_tombstones: state.snippet_tombstones.clone(),
             favorite_tombstones: state.favorite_tombstones.clone(),
+            storage_notice: state.storage_notice.clone(),
         };
         self.writer.schedule(history)
     }
 
     pub(super) fn flush_persisted(&self) -> Result<(), String> {
         self.writer.flush()
+    }
+
+    pub(super) fn checkpoint_persisted(&self) -> Result<(), String> {
+        self.writer.checkpoint()
+    }
+
+    pub(super) fn dismiss_storage_notice(&self) -> Result<ClipboardHistorySnapshot, String> {
+        let mut state = self.state.lock().map_err(|error| error.to_string())?;
+        if state.storage_notice.take().is_some() {
+            self.persist_locked(&state)?;
+        }
+        let snapshot = Self::snapshot_locked(&state);
+        drop(state);
+        self.emit_changed();
+        Ok(snapshot)
     }
 
     pub(super) fn remove_item_files(&self, item: &ClipboardHistoryItem) {
@@ -577,6 +606,7 @@ impl ClipboardHistoryService {
             items: state.items.iter().map(super::store::item_with_protocol_thumbnail).collect(),
             snippets: state.snippets.clone(),
             capture: super::capture_pause::status(current_unix_millis()),
+            storage_notice: state.storage_notice.clone(),
         }
     }
 

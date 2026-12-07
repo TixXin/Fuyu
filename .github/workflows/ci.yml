@@ -66,6 +66,9 @@ jobs:
       - name: Task files
         run: node scripts/tasks/tasks.mjs check
 
+      - name: Contributor avatars SVG
+        run: node --test tests/scripts/readme-contributors.test.mjs
+
   frontend:
     needs: scope
     if: needs.scope.outputs.docs != 'true'

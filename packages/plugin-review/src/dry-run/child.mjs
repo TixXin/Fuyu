@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { APP_HOST_EXTENSIONS, startHost } from "@fuyu/plugin-base/host";
-import * as catalog from "@fuyu/plugin-services";
+import { APP_SERVICES } from "../app/services.mjs";
 
 const [dir, id, seconds, out] = process.argv.slice(2);
 
@@ -15,14 +15,33 @@ async function kernelServices() {
   return names;
 }
 
+function empty() {
+  const value = new Proxy(function () {}, {
+    get(_target, key) {
+      if (key === Symbol.iterator) return function* () {};
+      if (key === Symbol.asyncIterator) return async function* () {};
+      if (key === Symbol.toPrimitive) return () => "";
+      if (key === "then") return undefined;
+      if (key === "length" || key === "size") return 0;
+      if (key === "toJSON") return () => null;
+      return empty();
+    },
+    apply: () => empty(),
+    construct: () => empty(),
+    has: () => false,
+    ownKeys: () => ["prototype"],
+  });
+  return value;
+}
+
 const taken = await kernelServices();
 const stubs = {
   name: "dry-run-stubs",
   create: ({ services }) => ({
     install(ctx) {
-      for (const definition of Object.values(catalog).filter((value) => catalog.isServiceDefinition(value))) {
+      for (const definition of APP_SERVICES) {
         if (taken.has(definition.name) || services.builtins.has(definition.name) || services.providers.has(definition.name)) continue;
-        services.provideBuiltin(ctx, definition, Object.fromEntries(Object.keys(definition.methods).map((method) => [method, () => null])));
+        services.provideBuiltin(ctx, definition, Object.fromEntries(Object.keys(definition.methods).map((method) => [method, () => empty()])));
       }
     },
   }),
@@ -35,6 +54,13 @@ const finish = (result) => {
 
 try {
   const host = await startHost({ dir, extensions: [...APP_HOST_EXTENSIONS, stubs], accessSaveMs: 3_600_000 });
+  await host.settle();
+  for (const name of host.status().find((plugin) => plugin.id === id)?.waitingFor ?? []) {
+    if (host.ctx.reflect._getImpl(name, true)) continue;
+    const accessor = name.replace(/[.-]([a-z])/g, (_, letter) => letter.toUpperCase());
+    if (accessor !== name) host.ctx.reflect.accessor(accessor, { get: () => empty() });
+    host.ctx.provide(name, empty());
+  }
   await host.settle();
   const lazy = host.status().find((plugin) => plugin.id === id)?.state === "dormant";
   if (lazy) await host.activation.activate(id, "dry-run");

@@ -13,9 +13,12 @@ export type TrayMenuState = {
   version: string;
   updateAvailable: string | null;
   platform: "windows" | "macos";
+  commands: TrayCommand[];
 };
 
-export type IslandMenuRow = { id: string; name: string; shown: boolean };
+export type TrayCommand = { id: string; name: string };
+
+export type IslandMenuRow = { id: string; name: string; shown: boolean; command?: boolean };
 
 export type TrayMenuPage = "todo" | "notes" | "calendar" | "file-shelf" | "agent";
 
@@ -32,7 +35,8 @@ export type TrayMenuAction =
   | "update"
   | "restart"
   | "quit"
-  | "close";
+  | "close"
+  | "command";
 
 export function getTrayMenuState() {
   return invoke<TrayMenuState>("tray_menu_state");
@@ -54,7 +58,11 @@ export function getIslandMenuRows() {
   return invoke<IslandMenuRow[] | null>("island_menu_rows");
 }
 
-export function islandMenuAction(action: "toggle" | "arrange" | "resize", id?: string) {
+export function hasIslandNotch() {
+  return invoke<unknown>("get_island_notch").then((notch) => notch !== null, () => false);
+}
+
+export function islandMenuAction(action: "toggle" | "arrange" | "resize" | "command", id?: string) {
   return invoke("island_menu_action", { action, id: id ?? null });
 }
 

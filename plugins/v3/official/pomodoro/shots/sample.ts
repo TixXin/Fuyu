@@ -29,6 +29,9 @@ const state: PomodoroSnapshot = {
   ],
   settings: { ...DEFAULT_SETTINGS, dailyGoal: 8, showInBar: true },
   timersHidden: true,
+  plannedMs: FOCUS_MS,
+  awayPaused: null,
+  awayWatch: true,
 };
 
 export default {

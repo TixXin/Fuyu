@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { defaultNotchRingSettings } from "../../src/lib/settings/notchRingSettings";
 import type { IslandSettings } from "../../src/lib/settings/types";
 import { NotchSettings } from "../../src/windows/settings/sections/notch/NotchSettings";
+import { animationsDone, steady } from "./pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC(() => undefined, { shouldMockEvents: true });
@@ -133,6 +134,7 @@ try {
   await click(option("预览和修改哪一边", "展开时"));
   await act(async () => { one<HTMLDetailsElement>(".settings-advanced").open = false; });
   await until(() => preview().querySelector(".notch-rim__svg")?.getAttribute("height") === "236", "展开动画停稳后外框量到最终大小");
+  await until(steady(() => document.getElementById("root")!.innerHTML, () => animationsDone(document)), "细调收起、预览停稳后页面不再变化");
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
 } catch (error) {
   results.textContent = `${messages.join("\n")}\nFAIL ${String(error)}`;

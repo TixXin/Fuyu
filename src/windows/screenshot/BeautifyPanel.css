@@ -1,0 +1,109 @@
+.screenshot-beautify {
+  display: flex;
+  align-self: stretch;
+  gap: 10px;
+  padding: 6px;
+  font: 12px/1.5 var(--font-ui, system-ui, sans-serif);
+  color: rgba(245, 245, 247, 0.92);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+
+.screenshot-beautify__preview {
+  position: relative;
+  flex: none;
+  align-self: center;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.screenshot-beautify__thumb {
+  position: absolute;
+  display: block;
+}
+
+.screenshot-beautify__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.screenshot-beautify__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.screenshot-beautify__row input[type="range"] {
+  width: 120px;
+  accent-color: var(--color-accent, #74d6ff);
+}
+
+.screenshot-beautify__row input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--color-accent, #74d6ff);
+}
+
+.screenshot-beautify__name {
+  min-width: 32px;
+  color: rgba(245, 245, 247, 0.6);
+}
+
+.screenshot-beautify__value {
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.screenshot-beautify__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.screenshot-beautify__swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+}
+
+.screenshot-beautify__swatch--active {
+  border-color: var(--color-accent, #74d6ff);
+}
+
+.screenshot-beautify__swatch:focus-visible,
+.screenshot-beautify__ratio:focus-visible {
+  outline: 2px solid var(--color-focus-ring, #74d6ff);
+  outline-offset: 1px;
+}
+
+.screenshot-beautify__ratios {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.screenshot-beautify__ratio {
+  padding: 1px 6px;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.screenshot-beautify__ratio--active {
+  color: var(--color-accent, #74d6ff);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.screenshot-beautify__note {
+  color: rgba(245, 245, 247, 0.6);
+}

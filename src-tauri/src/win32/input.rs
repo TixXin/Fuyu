@@ -1,9 +1,9 @@
-use std::mem::size_of;
+use std::{mem::size_of, thread, time::Duration};
 
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
-        keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-        KEYEVENTF_KEYUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
+        keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
         VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
     },
     WindowsAndMessaging::SetCursorPos,
@@ -60,6 +60,28 @@ pub(crate) fn send_paste_shortcut() {
     send_key_up(VK_CONTROL);
 }
 
+const TYPED_BATCH: usize = 64;
+
+pub(crate) fn send_text(text: &str) {
+    let mut inputs = Vec::new();
+    for unit in text.replace("\r\n", "\n").encode_utf16() {
+        if unit == u16::from(b'\r') {
+            continue;
+        }
+        let (key, scan, flags) = if unit == u16::from(b'\n') { (VK_RETURN, 0, KEYBD_EVENT_FLAGS(0)) } else { (VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE) };
+        inputs.push(keyboard_input(key, scan, flags));
+        inputs.push(keyboard_input(key, scan, flags | KEYEVENTF_KEYUP));
+    }
+    for batch in inputs.chunks(TYPED_BATCH) {
+        unsafe { SendInput(batch, size_of::<INPUT>() as i32) };
+        thread::sleep(Duration::from_millis(4));
+    }
+}
+
+fn keyboard_input(key: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
 pub(crate) fn send_enter() {
     send_key_down(VK_RETURN);
     send_key_up(VK_RETURN);
@@ -92,10 +114,18 @@ pub(crate) fn move_cursor(x: i32, y: i32) -> bool {
 }
 
 pub(crate) fn send_wheel(delta: i32) -> bool {
+    send_mouse_wheel(delta, MOUSEEVENTF_WHEEL)
+}
+
+pub(crate) fn send_hwheel(delta: i32) -> bool {
+    send_mouse_wheel(-delta, MOUSEEVENTF_HWHEEL)
+}
+
+fn send_mouse_wheel(delta: i32, flags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS) -> bool {
     let input = INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
-            mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: delta as u32, dwFlags: MOUSEEVENTF_WHEEL, time: 0, dwExtraInfo: 0 },
+            mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: delta as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 },
         },
     };
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 }

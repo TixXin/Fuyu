@@ -6,6 +6,8 @@ import { windowServices } from "../../features/plugin-kernel/services";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import type { AccessReader } from "./PluginAccessRecord";
 import { normalizeAccess } from "./pluginAccess";
+import { devToolsOver, type DevPluginTools } from "./pluginDevLog.ts";
+import { normalizeDiagnosis, type DiagnosisReader } from "./pluginDiagnosis.ts";
 import { publishPluginStatuses } from "./pluginSetupStore";
 
 export type PluginKind = "essential" | "builtin" | "third-party";
@@ -21,6 +23,8 @@ export interface PluginUsage {
   errors: number;
 }
 
+export type RequiredPlugin = { id: string; range: string; found: string | null; off: boolean };
+
 export interface PluginStatus {
   id: string;
   name: string;
@@ -35,8 +39,11 @@ export interface PluginStatus {
   replacedServices?: { service: string; by: string }[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" };
+  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" } | { by: "requires"; missing: RequiredPlugin[] };
   lastError?: { at: number; text: string };
+  devLog?: { unseenErrors: number; lastErrorAt: number | null };
+  tier?: "restricted";
+  activatedBy?: string;
   usage?: PluginUsage;
   setup?: { hint?: string | { "zh-CN"?: string; en?: string } | null };
 }
@@ -79,6 +86,8 @@ export interface PluginHostView {
   safeMode: HostSafeMode | null;
   bisect?: (off: readonly string[]) => Promise<{ off: string[]; unknown: string[] }>;
   access?: AccessReader;
+  diagnose?: DiagnosisReader;
+  devTools?: DevPluginTools;
 }
 
 async function target() {
@@ -156,7 +165,9 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
         }
       : undefined;
     const readAccess: AccessReader | undefined = attached ? async (plugin) => normalizeAccess(plugin, await connection.call!("access", { plugin })) : undefined;
-    setView((current) => ({ ...current, bisect: runBisect, access: readAccess }));
+    const diagnose: DiagnosisReader | undefined = attached ? async (plugin) => normalizeDiagnosis(await connection.call!("diag", { plugin })) : undefined;
+    const devTools = attached ? devToolsOver((method, params) => connection.call!(method, params)) : undefined;
+    setView((current) => ({ ...current, bisect: runBisect, access: readAccess, diagnose, devTools }));
     return () => {
       detach?.();
       connection.close();

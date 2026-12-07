@@ -125,7 +125,7 @@ export class PluginActivities {
     if (typeof listener !== "function") throw new TypeError("ctx.activities.onPress needs a listener function");
     const plugin = pluginId(caller);
     this.clearOnStop(caller, plugin);
-    const run = this.usage ? this.usage.wrap(plugin, listener) : listener;
+    const run = this.usage ? this.usage.wrap(plugin, listener, "ctx.activities.onPress()") : listener;
     return caller.effect(() => {
       const hook = { caller, run };
       const hooks = this.listeners.get(plugin) ?? new Set();

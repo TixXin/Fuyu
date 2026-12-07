@@ -8,7 +8,8 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useErrorText, useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
-import { exportClipboardLinks, importClipboardLinks, revealExportedFile, type ClipboardLinkMatching } from "./api";
+import { revealExportedFile } from "./api";
+import { exportClipboardLinks, importClipboardLinks, type ClipboardLinkMatching } from "./links/api";
 import { ClipboardSiteListRow } from "./ClipboardSiteListRow";
 import { useClipboardLinks } from "./useClipboardLinks";
 

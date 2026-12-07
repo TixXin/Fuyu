@@ -60,8 +60,8 @@ export declare class LoggerService {
     bufferSize: number;
     buffer: Message[];
     ctx: Context;
-    _snMessage: number;
-    _snExporter: number;
+    private _snMessage;
+    private _snExporter;
     exporters: Map<number, Exporter>;
     constructor(ctx: Context);
     exporter(exporter: Exporter): import("./fiber.ts").Disposable<Promise<void>>;

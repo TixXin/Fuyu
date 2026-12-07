@@ -9,7 +9,6 @@ pub(super) const DEFAULT_CARD_SECONDS: u32 = 3;
 const MAX_CARD_SECONDS: u32 = 30;
 const MAX_TEXT_CHARS: usize = 20_000;
 const MAX_LINK_CHARS: usize = 2_048;
-#[cfg(target_os = "macos")]
 const BLOCKED_CARD_SECONDS: u32 = 8;
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -52,6 +51,12 @@ fn plan_paste_notice(outcome: PasteOutcome, configured_seconds: u32) -> Option<N
             seconds: seconds.max(BLOCKED_CARD_SECONDS),
             pasted: false,
             paste_blocked: Some("accessibility"),
+        }),
+        #[cfg(windows)]
+        PasteOutcome::Elevated => Some(NoticePlan {
+            seconds: seconds.max(BLOCKED_CARD_SECONDS),
+            pasted: false,
+            paste_blocked: Some("elevated"),
         }),
     }
 }

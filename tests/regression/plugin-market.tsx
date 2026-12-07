@@ -72,6 +72,9 @@ const modal = (selector: string) => waitFor(() => document.querySelector<HTMLEle
 const cards = (stage: ParentNode, section: string) => [...stage.querySelectorAll(`[data-market-section='${section}'] [data-market-plugin]`)].map((item) => item.getAttribute("data-market-plugin"));
 
 market.details["@fuyu/rss"] = RSS_DETAILS;
+const TRY_ID = "ab".repeat(32);
+market.tries["@fuyu/rss"] = { id: TRY_ID, version: "1.5.0" };
+market.details["@someone/clock"] = { ...RSS_DETAILS, name: "@someone/clock", official: false };
 market.media[REMOTE_ICON] = ICON_SVG;
 
 try {
@@ -79,6 +82,7 @@ try {
   const { stage } = browse;
   check(!/v3|第 3 版/i.test(stage.textContent!), "The market page never mentions the plugin platform's version");
   check(stage.querySelector("[data-market-update='@fuyu/github-notify']") && stage.querySelector("[data-market-update='@lin-dev/pomo-stats']") && !card(stage, "@fuyu/github-notify"), "Plugins with an update are listed once, in the updates section");
+  check(card(stage, "@ryo/clip-sync")?.querySelector("[data-publisher-avatar='ryo'] img")?.getAttribute("src") === "https://avatars.githubusercontent.com/ryo?s=32" && !card(stage, "@fuyu/rss")?.querySelector("[data-publisher-avatar]"), "Third-party cards show the publisher's GitHub avatar next to the name; official ones keep the check mark only");
   check(cards(stage, "fresh").length === 9 && !stage.querySelector("[data-market-section^='group:']"), "Plugins that are not installed come first as one flat list, not grouped by category");
   const ownedToggle = stage.querySelector<HTMLElement>("[data-market-section='installed'] [data-action='market-toggle-installed']")!;
   check(ownedToggle.getAttribute("aria-expanded") === "false" && ownedToggle.textContent!.includes(text.sections.installed(1)) && !card(stage, "@fuyu/weather"), "Installed plugins are folded into one line that says how many there are, not shown as cards again");
@@ -88,7 +92,7 @@ try {
   const grid = getComputedStyle(stage.querySelector(".market-grid")!).gridTemplateColumns.split(" ").length;
   check(grid === 2, `Cards sit two to a row (got ${grid})`);
   check(card(stage, "@fuyu/rss")?.querySelector("[data-official]")?.getAttribute("title") === text.card.officialTitle && !card(stage, "@fuyu/rss")?.querySelector(".plugin-badge"), "Official plugins carry a check mark that says the Fuyu team published them, not an Official badge");
-  check(!card(stage, "@ryo/clip-sync")?.querySelector("[data-official]") && card(stage, "@ryo/clip-sync")?.querySelector(".market-card__sub")?.textContent!.startsWith("ryo"), "Third-party plugins have no check mark and name their publisher");
+  check(!card(stage, "@ryo/clip-sync")?.querySelector("[data-official]") && card(stage, "@ryo/clip-sync")?.querySelector(".market-card__sub > span:last-child")?.textContent!.startsWith("ryo"), "Third-party plugins have no check mark and name their publisher");
   check(!stage.querySelector("[data-new]"), "Before the market has been open a month no plugin is marked new");
   check(card(stage, "@fuyu/rss")?.querySelector<HTMLImageElement>(".plugin-icon__img")?.getAttribute("src") === ICON_SVG, "A plugin with an icon shows its own icon");
   await waitFor(() => card(stage, "@fuyu/page-summary")?.querySelector<HTMLImageElement>(".plugin-icon__img")?.getAttribute("src") === ICON_SVG, "an icon at a market address to come from the local copy, not the network");
@@ -216,6 +220,14 @@ try {
   check(detail.stage.querySelector<HTMLElement>("[data-market-viewer]")?.dataset.marketViewer === "2" && detail.stage.querySelector("[data-market-viewer] [data-viewer-step='next']")?.hasAttribute("disabled"), "Arrow keys step through the screenshots and stop at the last");
   await press(detail.stage.querySelector("[data-market-viewer]")!, "Escape");
   check(!detail.stage.querySelector("[data-market-viewer]") && detail.stage.querySelector("[data-market-detail-modal='@fuyu/rss']"), "Escape closes the large view and leaves the detail open");
+  check(!market.calls.includes("try:@fuyu/rss") && !rss.querySelector(".market-try"), "Opening the detail downloads no try package");
+  await click(rss.querySelector("[data-market-try-open]"));
+  await waitFor(() => rss.querySelector(".market-try[data-market-try='open']"), "the try window opened");
+  check(market.calls.includes("try:@fuyu/rss") && !rss.querySelector("iframe"), "「试用」 downloads the try package only on a click and puts no frame in the settings window");
+  const tryWindow = ipc.calls.find((call) => call.startsWith("try-window:") && call !== "try-window:close") ?? "";
+  check(tryWindow.startsWith(`try-window:${TRY_ID}:dark:`) && tryWindow.length > `try-window:${TRY_ID}:dark:`.length, "It opens the cached package by its hash in the separate try window, dark by default, titled with the plugin");
+  await click(rss.querySelector(".market-try .plugin-icon-btn"));
+  check(!rss.querySelector(".market-try") && rss.querySelector("[data-market-try-open]")?.getAttribute("aria-pressed") === "false" && ipc.calls.includes("try-window:close"), "Closing the try removes the status and closes the try window");
 
   const narrowDetail = await view("detail-narrow", zh ? "插件详情（窄窗口）" : "Plugin detail (narrow window)", { initialDetail: "@fuyu/rss" }, true);
   await waitFor(() => narrowDetail.stage.querySelector("[data-market-detail-modal] .market-markdown"), "the narrow readme");
@@ -231,15 +243,41 @@ try {
   await click(card(narrowConfirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
   await modal("[data-stage='confirm-narrow'] [data-install-modal='@ryo/clip-sync']");
 
+  market.details["@fuyu/github-notify"] = { ...RSS_DETAILS, name: "@fuyu/github-notify", installedVersion: "2.0.1", latestVersion: "2.1.0", changelog: "# Changelog\n\n## 2.1.0\n\n- CI 失败的提醒不再重复弹出。\n\n## 2.0.1\n\n- 已经装过的旧说明。\n" };
   const update = await view("update", zh ? "更新确认" : "Update");
   await click(update.stage.querySelector("[data-market-update='@fuyu/github-notify'] [data-action='market-update']"));
   const upd = await modal("[data-install-modal='@fuyu/github-notify']");
   check(upd.dataset.installKind === "update" && upd.textContent!.includes(text.confirm.securityNote) && upd.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmUpdate, "An update asks plainly and says what plugins can do");
+  check(upd.querySelector("[data-install-facts] b")?.textContent === text.confirm.versionChange("2.0.1", "2.1.0") && upd.querySelector("[data-install-facts]")?.textContent!.includes("84 KB") && upd.querySelector("[data-install-facts]")?.textContent!.includes("2026-11-17"), "The update shows which version it goes from and to, how big it is and when it was released");
+  const notes = await waitFor(() => upd.querySelector<HTMLElement>("[data-update-notes='ready']"), "the release notes");
+  check(notes.textContent!.includes("CI 失败的提醒不再重复弹出") && !notes.textContent!.includes("已经装过的旧说明") && !notes.textContent!.includes("Changelog"), "It shows only the changelog entries newer than the installed version");
+  check(!upd.querySelector("[data-publisher-avatar]"), "An official plugin's dialog shows no publisher avatar");
+  let release = () => undefined as void;
+  market.installHold = new Promise<void>((resolve) => { release = resolve; });
+  market.installProgress = [{ plugin: "@fuyu/github-notify", version: "2.1.0", step: 1, steps: 1, phase: "download", received: 21_504, total: 86_016 }];
+  await click(upd.querySelector("[data-action='confirm-install']"));
+  const bar = await waitFor(() => upd.querySelector<HTMLElement>("[data-install-progress='download']"), "the download progress");
+  check(bar.textContent!.includes("25%") && bar.textContent!.includes("21 KB") && bar.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow") === "25", "While updating, the dialog shows how much of the package has downloaded");
+  market.installProgress = [];
+  market.installHold = null;
+  release();
+  await waitFor(() => !document.querySelector("[data-install-modal='@fuyu/github-notify']"), "the update dialog to close");
 
   const trust = await view("trust", zh ? "更新确认（换了签名密钥）" : "Update (signing key changed)");
   await click(trust.stage.querySelector("[data-market-update='@lin-dev/pomo-stats'] [data-action='market-update']"));
   const key = await modal("[data-install-modal='@lin-dev/pomo-stats']");
   check(key.querySelector("[data-callout='key']") && key.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmKey, "An update signed with a new key says so before anything else");
+
+  const reloads: string[] = [];
+  const all = await view("update-all", zh ? "一键更新" : "Update all", { onReload: () => reloads.push("reload") });
+  const allButton = all.stage.querySelector<HTMLElement>("[data-market-section='updates'] .plugin-page__heading [data-action='market-update-all']");
+  check(allButton?.textContent === text.updateAll.some(1) && all.stage.querySelector("[data-update-all-skipped]")?.textContent === text.updateAll.skipped, "Update all sits on the updates heading, counts only the plugins it can update and says the re-keyed one is left out");
+  const before = market.calls.length;
+  const dialogs = document.querySelectorAll("[data-install-modal]").length;
+  await click(allButton);
+  await waitFor(() => reloads.length > 0, "the market to reload after updating");
+  const updateCalls = market.calls.slice(before).filter((call) => call.startsWith("install:"));
+  check(updateCalls.join(",") === "install:@fuyu/github-notify@2.1.0" && document.querySelectorAll("[data-install-modal]").length === dialogs && !all.stage.querySelector("[data-callout='update-all-failed']"), "Update all installs each plain update at its offered version without a dialog, skips the re-keyed one and reloads the market");
 
   market.inspected = TOOLBOX_PACKAGE;
   await view("file", zh ? "从 .fuyu 文件安装" : "Install from a .fuyu file", { openedPackage: { seq: 1, fileName: "my-toolbox.fuyu", base64: "AAAA" }, onConsumePackage: () => undefined });
@@ -292,8 +330,14 @@ try {
   await click(live.stage.querySelector("[data-action='market-toggle-installed']"));
   await click(card(live.stage, "@fuyu/weather"));
   const weather = await modal("[data-market-detail-modal='@fuyu/weather']");
+  await waitFor(() => weather.querySelector(".market-markdown"), "the weather readme");
+  check(!weather.querySelector("[data-market-try-open]"), "A version without a try package shows no 「试用」");
   await press(weather, "Escape");
   check(!document.querySelector("[data-market-detail-modal='@fuyu/weather']"), "Escape closes the detail");
+  await click(card(live.stage, "@someone/clock"));
+  const clock = await modal("[data-market-detail-modal='@someone/clock']");
+  check(Boolean(await waitFor(() => clock.querySelector("[data-market-try-open]"), "the third-party 「试用」")), "A third-party plugin with a try package shows 「试用」 too");
+  await press(clock, "Escape");
 
   await type(live.stage.querySelector<HTMLInputElement>(".market-toolbar input")!, "stocks");
   await click(card(live.stage, "@someone/stocks")?.querySelector("[data-action='market-install']"));

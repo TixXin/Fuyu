@@ -10,6 +10,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { screenshotActionsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
 import { createScreenshotActionRegistry } from "../../src/features/screenshot/host/actions.mjs";
+import { executeCardAction, shouldReadActionText } from "../../src/features/screenshot/cardActionRun.ts";
 import { imageLine, todoTitle } from "../../src/features/todos/host/screenshotActions.mjs";
 import { noteImagePaths } from "../../src/features/todos/noteImages.ts";
 
@@ -81,18 +82,31 @@ test("screenshot.actions/v1 lists what host plugins registered, runs them and sa
 
   const { actions } = await service.list({});
   assert.deepEqual(
-    actions.map((item) => [item.id, item.keeps, item.icon]),
+    actions.map((item) => [item.id, item.keeps, item.icon, item.readsText === true]),
     [
-      ["todos.note", true, "notebook"],
-      ["todos.todo", true, "list-todo"],
+      ["todos.note", true, "notebook", false],
+      ["todos.todo", true, "list-todo", true],
     ],
   );
+  const listed = JSON.parse(JSON.stringify(actions));
+  assert.deepEqual(listed.map((item) => shouldReadActionText(item, {})), [false, true]);
 
   const source = { app: "Safari", title: "Fuyu docs", url: null };
   assert.deepEqual(await service.run({ id: "todos.note", context: { path: "/kept/a.png", saved: true, locale: "zh-CN" } }), { message: "已放进今日笔记", dismiss: true });
   assert.deepEqual(rust.asked("todos.setNote"), [{ append: "![截图](</kept/a.png>)" }]);
   assert.deepEqual(await service.run({ id: "todos.todo", context: { path: "/kept/b.png", saved: true, source, locale: "en" } }), { message: "Todo added", dismiss: true });
   assert.deepEqual(rust.asked("todos.add"), [{ title: "Screenshot: Fuyu docs", note: "![Screenshot](</kept/b.png>)" }]);
+  assert.deepEqual(
+    await service.run({
+      id: "todos.todo",
+      context: { path: "/kept/c.png", saved: true, text: "王经理 10:02\n周五前提交季度预算表\n附上华东区明细", source, locale: "zh-CN" },
+    }),
+    { message: "已建成待办", dismiss: true },
+  );
+  assert.deepEqual(rust.asked("todos.add")[1], {
+    title: "王经理 10:02 · 周五前提交季度预算表",
+    note: "王经理 10:02 · 周五前提交季度预算表 · 附上华东区明细 ![截图](</kept/c.png>)",
+  });
 
   let changed;
   const off = service.on("changed", (event) => {
@@ -122,4 +136,66 @@ test("note pictures are the markdown picture lines that point at png files, each
   assert.deepEqual(noteImagePaths(note), ["/kept/a.png", "/kept/b.PNG"]);
   assert.deepEqual(noteImagePaths(""), []);
   assert.deepEqual(noteImagePaths(null), []);
+});
+
+test("executeCardAction only runs local OCR for actions registered with readsText, whatever their id", async () => {
+  const calls = [];
+  const deps = {
+    keepScreenshot: async (path) => {
+      calls.push(`keep:${path}`);
+      return `/kept${path}`;
+    },
+    readKeptScreenshotText: async (path) => {
+      calls.push(`ocr:${path}`);
+      return "识别到的群待办";
+    },
+    runWindow: async (id, ctx) => {
+      calls.push(`window:${id}:${ctx.text ?? ""}`);
+      return { message: "ok", dismiss: true };
+    },
+    runHost: async (id, ctx) => {
+      calls.push(`host:${id}:${ctx.text ?? ""}`);
+      return { message: "done", dismiss: true };
+    },
+  };
+
+  assert.equal(shouldReadActionText({ id: "todos.note" }, {}), false);
+  assert.equal(shouldReadActionText({ id: "plugin.uploader" }, {}), false);
+  assert.equal(shouldReadActionText({ id: "todos.todo" }, {}), false);
+  assert.equal(shouldReadActionText({ id: "todos.todo", readsText: true }, {}), true);
+  assert.equal(shouldReadActionText({ id: "todos.todo", readsText: true }, { text: "已有文字" }), false);
+  assert.equal(shouldReadActionText({ id: "plugin.reader", readsText: true }, {}), true);
+
+  await executeCardAction(
+    { id: "todos.note", label: { "zh-CN": "记", en: "Note" }, icon: "notebook", order: 30, disabled: false, keeps: true, where: "host" },
+    { path: "/shot1.png" },
+    deps,
+  );
+  await executeCardAction(
+    { id: "plugin.keep", label: { "zh-CN": "存", en: "Keep" }, icon: "inbox", order: 40, disabled: false, keeps: true, where: "window" },
+    { path: "/shot2.png" },
+    deps,
+  );
+  await executeCardAction(
+    { id: "todos.todo", label: { "zh-CN": "办", en: "Todo" }, icon: "list-todo", order: 31, disabled: false, keeps: true, readsText: true, where: "host" },
+    { path: "/shot3.png" },
+    deps,
+  );
+  await executeCardAction(
+    { id: "todos.todo", label: { "zh-CN": "办", en: "Todo" }, icon: "list-todo", order: 31, disabled: false, keeps: true, readsText: true, where: "host" },
+    { path: "/shot4.png", text: "现成索引文字" },
+    deps,
+  );
+
+  assert.deepEqual(calls, [
+    "keep:/shot1.png",
+    "host:todos.note:",
+    "keep:/shot2.png",
+    "window:plugin.keep:",
+    "keep:/shot3.png",
+    "ocr:/kept/shot3.png",
+    "host:todos.todo:识别到的群待办",
+    "keep:/shot4.png",
+    "host:todos.todo:现成索引文字",
+  ]);
 });

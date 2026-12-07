@@ -16,6 +16,7 @@
 .market-bundle__state--available { color: var(--info-text, var(--color-accent)); }
 .market-bundle__state--installed { color: var(--mint-text, #7ee2b8); }
 .market-bundle__state--failed { color: var(--error-text, #ff9aa9); }
+.market-bundle__member-progress { grid-column: 1 / -1; min-width: 0; }
 .market-bundle__member-error { grid-column: 1 / -1; margin: 0; color: var(--error-text, #ff9aa9); font-size: 12px; overflow-wrap: anywhere; }
 
 .settings-stage--light .market-card.market-bundle { border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); }

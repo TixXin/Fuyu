@@ -54,10 +54,12 @@ export type ServiceClient<S> = {
 /** What `provide` returns: send the service's events, or stop providing it. */
 export interface ServiceProvider<S> {
   emit<K extends keyof EventsOf<S> & string>(event: K, data: EventsOf<S>[K]): boolean;
+  /** Called now and whenever anyone (a host plugin or a window) starts or stops listening, with the event names someone listens to. Returns a function that stops it. */
+  onInterest(listener: (events: (keyof EventsOf<S> & string)[]) => void): () => void;
   dispose(): Promise<void>;
 }
 
-export type ServiceErrorCode = "bad-params" | "not-ready" | "no-method" | "no-event" | "peer-gone" | "timeout" | "bad-result" | "failed";
+export type ServiceErrorCode = "bad-params" | "not-ready" | "no-method" | "no-event" | "peer-gone" | "timeout" | "bad-result" | "failed" | "experimental-required";
 
 export interface ServiceErrorShape {
   code: ServiceErrorCode | (string & {});
@@ -80,7 +82,7 @@ export interface ServicesApi {
   list(): ServiceEntry[];
 }
 
-export { SERVICE_NAME } from "./protocol.mjs";
+export { EXPERIMENTAL_SERVICES, SERVICE_NAME } from "./protocol.mjs";
 export declare const MEMBER_NAME: RegExp;
 export declare const RESERVED_MEMBERS: readonly ["on", "then", "catch", "finally", "constructor", "toJSON", "toString", "valueOf"];
 export declare const DEFAULT_TIMEOUT_MS: 30000;
@@ -133,6 +135,8 @@ export type CommandItem = {
   keybinding: string | null;
   active: boolean;
   conflicts: string[];
+  /** Menus that list this command, as its manifest declares (`fuyu.commands[].menus`): `island` is the island's right-click menu, `tray` the tray card. */
+  menus?: ("island" | "tray")[];
 };
 
 export type CommandsMethods = {
@@ -202,6 +206,69 @@ export type SecretsMethods = {
 };
 
 export declare const secretsV1: ServiceDefinition<SecretsMethods, {}, {}>;
+
+/**
+ * `accounts/v1`: OAuth 2.0 sign-in for a plugin's host part. List the provider's hosts and the API hosts in
+ * `fuyu.network`. It has not been tried against a real provider's accounts yet; please report what breaks.
+ */
+/** Where an OAuth 2.0 provider signs users in. Both hosts must be listed in `fuyu.network`. */
+export interface OAuthProvider {
+  authorizeUrl: string;
+  /** The provider's token endpoint, where the code is exchanged and the sign-in renewed. */
+  exchangeUrl: string;
+  clientId: string;
+  scopes?: string[];
+  /** Extra query parameters for the authorization page, such as `{ prompt: "consent" }`. */
+  extraParams?: Record<string, string>;
+}
+
+export interface AccountStatus {
+  /** The name the plugin gave this sign-in; `"default"` when it gave none. */
+  account: string;
+  signedIn: boolean;
+  /** Milliseconds since the epoch when the current sign-in needs renewing, or null when unknown. */
+  expiresAt: number | null;
+  scopes: string[];
+}
+
+export interface AccountRequest {
+  account?: string;
+  /** An https address on a host listed in `fuyu.network`. */
+  url: string;
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Any `Authorization` header here is replaced by the account's. */
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface AccountResponse {
+  status: number;
+  contentType: string | null;
+  body: string;
+}
+
+export type AccountsMethods = {
+  /**
+   * Opens the system browser on the provider's sign-in page (authorization code flow with PKCE and
+   * `state`) and waits up to five minutes for the answer on a one-shot loopback port. What the
+   * provider hands back stays in the app's credential store; it never reaches the plugin.
+   */
+  signIn(params: { provider: OAuthProvider; account?: string }): AccountStatus;
+  status(params?: { account?: string }): AccountStatus;
+  /**
+   * Sends a request as the signed-in account: the app adds the authorization, renewing the sign-in
+   * first when it runs out within two minutes. Fails with the code `expired` when it cannot renew
+   * (ask the user to sign in again) and `signed-out` when there is no sign-in. There are no events:
+   * another plugin must not learn who signed in where.
+   */
+  request(params: AccountRequest): AccountResponse;
+  /** Forgets the account's sign-in. */
+  signOut(params?: { account?: string }): AccountStatus;
+};
+
+export declare const SIGN_IN_TIMEOUT_SECONDS: number;
+export declare const REFRESH_BEFORE_SECONDS: number;
+export declare const accountsV1: ServiceDefinition<AccountsMethods, {}, {}>;
 
 export type PluginWindowRules = {
   disallowAlwaysOnTop: boolean;

@@ -11,6 +11,8 @@ import { getUpdateState, subscribeToUpdate } from "../../features/updater/update
 import { useTranslation } from "../../i18n";
 import { openOnboardingWindow, openWhatsNewOnboardingWindow } from "../onboarding/api";
 import { AboutPluginSystem } from "./AboutPluginSystem";
+import { FeatureTipsRow } from "./FeatureTipsRow";
+import { AppUsageRow } from "./AppUsageRow";
 import type { SettingsCategory } from "./categories";
 import { QuitIslandRow } from "./QuitIslandRow";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -22,7 +24,7 @@ type AboutSectionProps = { onSettingsChange: (settings: IslandSettings) => void 
 
 type AboutTabPage = "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp";
 
-function HelpSection() {
+function HelpSection({ onOpenPage }: { onOpenPage: (page: SettingsCategory) => void }) {
   const text = useTranslation().settings.project;
   return (
     <SettingsGroup title={text.helpTitle}>
@@ -36,7 +38,9 @@ function HelpSection() {
           </>
         }
       />
+      <FeatureTipsRow />
       <UpdateDiagnosticsRow />
+      <AppUsageRow onOpenDiagnostics={() => onOpenPage("pluginDiagnostics")} />
     </SettingsGroup>
   );
 }
@@ -102,7 +106,7 @@ export function AboutSettingsPage({ tab, onOpenPage, ...props }: AboutSectionPro
       <SlotView slot={sections} group={tab} props={props} />
       {tab === "about" && <SystemSection onSettingsChange={props.onSettingsChange} />}
       {tab === "aboutPlugins" && <AboutPluginSystem onOpenPage={onOpenPage} />}
-      {tab === "aboutHelp" && <HelpSection />}
+      {tab === "aboutHelp" && <HelpSection onOpenPage={onOpenPage} />}
       <Colophon />
     </div>
   );

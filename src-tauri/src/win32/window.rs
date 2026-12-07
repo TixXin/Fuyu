@@ -2,14 +2,17 @@ use windows::{
     core::BOOL,
     Win32::{
         Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
-        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        Graphics::{
+            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+            Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        },
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::IsWindowEnabled,
             Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, BringWindowToTop, EnumWindows, FlashWindowEx, IsGUIThread,
-                FLASHWINFO, FLASHW_ALL, FLASHW_TIMERNOFG, GetClassNameW, GetCursorPos,
+                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
                 GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SendMessageTimeoutW,
                 SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
@@ -77,17 +80,33 @@ pub(crate) fn process_id(window: HWND) -> u32 {
     process_id
 }
 
-fn covers_its_monitor(window: HWND) -> bool {
-    let Some(rect) = window_rect(window) else {
-        return false;
+pub(crate) fn is_cloaked(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let read = unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
     };
+    read.is_ok() && cloaked != 0
+}
+
+pub(crate) fn monitor_rects(window: HWND) -> Option<(RECT, RECT)> {
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool()
-        && rect.left <= info.rcMonitor.left
-        && rect.top <= info.rcMonitor.top
-        && rect.right >= info.rcMonitor.right
-        && rect.bottom >= info.rcMonitor.bottom
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcMonitor, info.rcWork))
+}
+
+pub(crate) fn covers_its_monitor(window: HWND) -> bool {
+    let (Some(rect), Some((monitor, _))) = (window_rect(window), monitor_rects(window)) else {
+        return false;
+    };
+    rect.left <= monitor.left
+        && rect.top <= monitor.top
+        && rect.right >= monitor.right
+        && rect.bottom >= monitor.bottom
 }
 
 fn is_overlay_or_desktop(window: HWND) -> bool {
@@ -105,6 +124,7 @@ pub(crate) fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
             || has_owner(window)
             || process_id(window) == skip_process
             || is_overlay_or_desktop(window)
+            || is_cloaked(window)
         {
             return;
         }
@@ -275,6 +295,17 @@ pub(crate) fn force_foreground(window: HWND) -> bool {
         }
     }
     foreground_window() == window
+}
+
+pub(crate) fn stop_flashing(window: HWND) {
+    let info = FLASHWINFO {
+        cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+        hwnd: window,
+        dwFlags: FLASHW_STOP,
+        uCount: 0,
+        dwTimeout: 0,
+    };
+    let _ = unsafe { FlashWindowEx(&info) };
 }
 
 pub(crate) fn flash(window: HWND) {

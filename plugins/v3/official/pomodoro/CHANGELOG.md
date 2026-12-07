@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 1.3.0
+
+锁屏或睡眠时暂停专注。
+
+- 设置「计时」里新增「锁屏或睡眠时暂停专注」，默认开：专注中锁屏、电脑睡眠时这一轮停在暂停，睡着的时间不算，在睡眠里本该到点的一轮也不会算完成。回来时岛上提示，点「继续专注」接着走；页面上写明是锁屏还是睡眠时暂停的。休息照常计时。
+- 只在专注的那一轮里订阅锁屏和睡眠事件。需要浮屿 0.3.16 或更新；更早的浮屿上这一项灰掉并说明，番茄钟其余功能照旧。
+
+Pause focus while the screen is locked or the computer sleeps.
+
+- New in the Timer settings, on by default: if you lock the screen or the computer sleeps during a focus round, the round pauses and the time away does not count, and a round that would have run out while asleep is not counted as finished. When you come back the island offers "Resume", and the page says whether it paused for the lock screen or for sleep. Breaks keep counting.
+- It listens for lock and sleep only during a focus round. Needs Fuyu 0.3.16 or later; on earlier versions the setting is greyed out with a note and everything else works as before.
+
 ## 1.2.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

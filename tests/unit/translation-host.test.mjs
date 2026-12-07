@@ -67,11 +67,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const ownerOf = (ctx) => {
-  let fiber = ctx?.fiber;
-  while (fiber && !fiber.entry) fiber = fiber.parent?.fiber;
-  return fiber?.entry?.options?.id ?? null;
-};
+const ownerOf = (ctx) => ctx?.[Symbol.for("cordis.entry")]?.options?.id ?? null;
 const strayHooks = (host, prefix) => {
   const running = new Set(host.status().filter((plugin) => plugin.state === "running").map((plugin) => plugin.id));
   return Object.entries(host.ctx.events._hooks)

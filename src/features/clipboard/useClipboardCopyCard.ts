@@ -5,7 +5,7 @@ import { useClipboardLinks } from "./useClipboardLinks";
 
 const LINK_SECONDS = 6;
 
-type Card = { item: ClipboardHistoryItem; key: number; link: URL | null; offered: boolean; pasted: boolean; needsAccess: boolean };
+type Card = { item: ClipboardHistoryItem; key: number; link: URL | null; offered: boolean; pasted: boolean; needsAccess: boolean; elevated: boolean };
 
 export function useClipboardCopyCard(enabled: boolean) {
   const links = useClipboardLinks();
@@ -35,7 +35,7 @@ export function useClipboardCopyCard(enabled: boolean) {
       if (origin === "capture" ? !offered : seconds <= 0) return;
       shownFor.current = (offered ? Math.max(seconds, LINK_SECONDS) : seconds) * 1000;
       setSaved(null);
-      setCurrent({ item, key: Date.now(), link: offered ?? itemLink(item), offered: offered !== null, pasted: pasted === true, needsAccess: pasteBlocked === "accessibility" });
+      setCurrent({ item, key: Date.now(), link: offered ?? itemLink(item), offered: offered !== null, pasted: pasted === true, needsAccess: pasteBlocked === "accessibility", elevated: pasteBlocked === "elevated" });
       release();
     }).then((unlisten) => {
       if (cancelled) unlisten();

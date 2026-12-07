@@ -26,12 +26,12 @@
 - **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
-- **只在用户说要推时提 PR**（用户定）：用户未明确要求「推一下 / 提 PR / 合进去」前不跑 `pnpm mq:land`，汇报里提一句未推提交数（`pnpm mq:pending`）。开工前、land 前各 `pnpm mq:sync` 一次。用户说要推时，先 `pnpm mq:verify`，全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
+- **会话完成后自动提 PR**（用户定）：独立会话完成任务并提交后，不等用户再催，主动 `pnpm mq:sync`，先 `pnpm mq:verify`（仅文档免验），全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成（被主 agent 派来的子会话不自己 land，交由主 agent 统一推；用户明确说先不推的除外）。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。
 
 ## 验证
 
-- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 攒到推 PR 时一起跑，除非用户点名。
+- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 留到会话完成推 PR 前一起跑，除非用户点名。
 - **例外：提交前跑 `pnpm test:changed`**（用户定）：按覆盖率表 / import 关系只跑碰到的回归页、单元测试与 Rust 模块；挂了当场修，断言随新行为改的写进提交说明。
 - **推 PR 前在固定提交上验**：`pnpm mq:verify` 在 `../Fuyu-verify` 并行跑 `pnpm verify`、回归页、`build:exe` 与 try CI（无网时 `--no-ci`）；挂了在主工作区修好提交后再验（可 `--only <项>`、`--pages <词…>` 重跑挂项），全过后 `pnpm mq:land --yes --upto <验过的提交>`（仅文档免验，用户同意不验加 `--unverified`）。纯搬迁重构提交同样要验。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。
@@ -70,7 +70,7 @@
 
 - `localStorage` key（`fuyu-*`，清单见 [docs/architecture/contracts.md](docs/architecture/contracts.md)）及数据格式
 - Tauri 命令名、参数名与事件名
-- 窗口 label（`main`、`translation`、`clipboard`、`clipboard-preview`、`settings`、`onboarding`、`tray-menu`、`drag-grid` 及 `screenshot-<n>`、`pin-<n>`、`plugin-window-<n>` 前缀）与 `?window=` 值
+- 窗口 label（`main`、`translation`、`clipboard`、`clipboard-preview`、`settings`、`onboarding`、`tray-menu`、`drag-grid`、`taskbar-lyrics`、`side-left`、`side-right` 及 `screenshot-<n>`、`pin-<n>`、`plugin-window-<n>`、`plugin-try-<n>` 前缀）与 `?window=` 值
 - 应用标识 `com.tixxin.fuyu`、开机自启注册表值 `Fuyu`、凭据管理器条目、数据目录文件名（如 `agent-status.json`）
 - 更新端点与 `latest.json` 格式
 - 旧名（FocuSD / fly-island）兼容代码（清单与删除时间见 `contracts.md`「改名兼容（D17）」，到期前不删；新代码和文档只用新名）
@@ -98,7 +98,7 @@
 
 ## 项目概览
 
-浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。八个固定窗口加截图、贴图、插件独立窗口由 `?window=` 分发，详见 `docs/architecture/overview.md`。
+浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。九个固定窗口加左右侧边翼、截图、贴图、插件独立窗口和插件试用窗口由 `?window=` 分发，详见 `docs/architecture/overview.md`。
 
 ## 目录总览
 
@@ -111,18 +111,19 @@ packages/       # plugin-base（禁 import src/）与插件开发工具，不进
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
 scripts/        # 发布、合并队列（mq/）、门禁（gate/）、各项检查与开发脚本
 video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
+website/        # 官网改版的独立 Vite 项目（不在 workspace），不进发布产物
 .githooks/      # pre-push、pre-commit（main 提交必写文件名）、commit-msg（拒 Claude 署名行）
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的脚本放在模块旁（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），改动按 Rust 验证。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），还有 `src/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 
 - 中文文档用 UTF-8；根 `README.md` 为简体中文，外语版在 `docs/readme/README.<语言>.md`（改 README 先改中英，相对路径按 `docs/readme/` 写）。
 - 文档按 [docs/README.md](docs/README.md) 归位：设计放 `docs/design/`，功能放 `docs/features/`，架构放 `overview.md` / `data-storage.md` / `contracts.md`；功能平台状态变更须在**同一提交**更新 [docs/architecture/platforms.md](docs/architecture/platforms.md)。
 - **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<主题>.md`（规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
-- **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show|progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
+- **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show`，看整体进度用 `pnpm progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
 - **会话间消息**（ListAgents / SendMessage）：仅用于告知与协商接口，长命令放后台以便及时读消息，等其他会话用 `notify_when_idle`。
 
 ## Skill 编写规范

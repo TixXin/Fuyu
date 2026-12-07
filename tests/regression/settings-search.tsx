@@ -12,7 +12,7 @@ import searchIndex from "../../src/windows/settings/searchIndex.json";
 import whatsNewIndex from "../../src/windows/settings/whatsNewIndex.json";
 import type { SettingsRowText, SettingsSearchEntry } from "../../src/windows/settings/settingsSearch";
 import { entryOf, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
-import "./settingsMocks";
+import { islandTopInset } from "./settingsMocks";
 
 const query = new URLSearchParams(location.search);
 const collect = query.get("collect");
@@ -30,7 +30,7 @@ localStorage.setItem("fuyu-save-directory", "");
 localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 if (query.get("state") === "on") {
   const allOn = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => [key, typeof value === "boolean" ? true : value]));
-  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom" }));
+  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom" }));
   localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-voice-input", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-agent-approval", JSON.stringify({ onIsland: true, whenInFront: true }));
@@ -156,6 +156,25 @@ try {
     check(document.querySelector(".settings-sidebar__empty") && !document.querySelector("[data-market-hits]"), "With the plugin host not connected there is no market group, only the empty message");
     await type("hide sessions");
     check(hits("agentSessions").includes("隐藏已退出的会话"), "English words find a setting in the Chinese interface, shown in Chinese");
+    await type("顶部栏");
+    check(!hits("appearance").includes("顶部栏"), "Without a top work-area inset, Windows search hides the Top bar row");
+    await type("");
+    islandTopInset.value = true;
+    try {
+      await type("顶部栏");
+      for (let spent = 0; !hits("appearance").includes("顶部栏") && spent < 1000; spent += 20) await wait(20);
+      check(hits("appearance").includes("顶部栏"), "With a top work-area inset, Windows search finds the Top bar row");
+      await pressEnter();
+      let topBarFound: Element | null = null;
+      for (let spent = 0; !topBarFound && spent < 2500; spent += 50) {
+        await wait(50);
+        topBarFound = document.querySelector(".editor-panel .settings-row--found");
+      }
+      check(text(topBarFound?.querySelector(".settings-row__title")) === "顶部栏", "…and opening Top bar jumps to Appearance and marks the row");
+      await type("");
+    } finally {
+      islandTopInset.value = false;
+    }
     await type("水母画风");
     check(hits("islandLayout").includes("水母画风"), "A row behind another item's style tab is found too");
     await pressEnter();

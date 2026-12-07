@@ -1,16 +1,15 @@
-import { useState } from "react";
-import { ChevronDown, ChevronRight, Plus, Sun } from "lucide-react";
-import { RowMenu } from "../../../components/list/RowMenu";
+import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Sun } from "lucide-react";
 import { useTranslation } from "../../../i18n";
-import { TodoDatePicker } from "../TodoDatePicker";
 import { isInProgress } from "../activeTodos";
 import { composerTarget } from "../newTodoDefaults.ts";
 import { groupByProject, projectsOf } from "../project";
 import type { TodoTags } from "../tags";
 import { sortTodos } from "../todoPrefs.ts";
-import type { TodoItem } from "../types";
+import type { AddTodoOptions, TodoItem } from "../types";
 import { useTodoNotebookEditing } from "../useTodoNotebookEditing";
 import { useTodoPrefs } from "../useTodoPrefs";
+import { TodoIslandComposer } from "./TodoIslandComposer";
 import { INBOX, TodoProjectFilter, TodoProjectHeading } from "./TodoProjectFilter";
 import { TodoIslandRow } from "./TodoIslandRow";
 
@@ -34,6 +33,8 @@ export function TodoIslandTasks({
   onTagTodo,
   onStartTodo,
   onDeleteTodo,
+  confirmDeleteId = null,
+  onCancelConfirmDelete,
   onReorderTodo,
   onAddSubtask,
   onToggleSubtask,
@@ -50,7 +51,7 @@ export function TodoIslandTasks({
   scrollStartRows: number;
   onDraftChange: (value: string) => void;
   onDraftDateChange: (date: string | null) => void;
-  onAddTodo: (project?: string) => void;
+  onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
   defaultProject?: string;
   onCreateProject?: (name: string) => string | undefined;
@@ -59,6 +60,8 @@ export function TodoIslandTasks({
   onTagTodo: (id: string, tags: TodoTags) => void;
   onStartTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
+  confirmDeleteId?: string | null;
+  onCancelConfirmDelete?: () => void;
   onReorderTodo: (sourceId: string, targetId: string) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
@@ -70,7 +73,6 @@ export function TodoIslandTasks({
   const [prefs] = useTodoPrefs();
   const canReorder = editable && enableTodoReorder && prefs.sortBy !== "createdDesc";
   const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo);
-  const later = draftDate !== null && draftDate > currentDate;
   const [doneFolded, setDoneFolded] = useState(false);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const toggleExpand = (id: string) => {
@@ -96,6 +98,15 @@ export function TodoIslandTasks({
   const open = !editable || prefs.doneDisplay === "inline" ? sorted : sorted.filter((todo) => !todo.completed);
   const done = editable && prefs.doneDisplay === "fold" ? sorted.filter((todo) => todo.completed) : [];
   const allHiddenDone = editable && prefs.doneDisplay === "hide" && todos.length > 0 && open.length === 0;
+  const confirmVisible =
+    !confirmDeleteId ||
+    open.some((todo) => todo.id === confirmDeleteId) ||
+    (!doneFolded && done.some((todo) => todo.id === confirmDeleteId));
+
+  useEffect(() => {
+    if (!confirmVisible) onCancelConfirmDelete?.();
+  }, [confirmVisible, onCancelConfirmDelete]);
+
   const row = (todo: TodoItem, inGroup = false) => (
     <TodoIslandRow
       key={todo.id}
@@ -111,6 +122,7 @@ export function TodoIslandTasks({
       isDragOver={editing.dragOverTodoId === todo.id}
       isEditing={editing.editingTodoId === todo.id}
       isExpanded={expandedIds.has(todo.id)}
+      isConfirmingDelete={editable && confirmDeleteId === todo.id}
       titleDraft={editing.todoTitleDraft}
       onTitleDraftChange={editing.setTodoTitleDraft}
       onCommitEdit={editing.commitTodoTitleEdit}
@@ -135,31 +147,17 @@ export function TodoIslandTasks({
   return (
     <>
       {editable && (
-        <form
-          className="island-list-search todo-island__composer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (target === INBOX) onAddTodo();
-            else onAddTodo(target);
-          }}
-        >
-          <Plus size={15} strokeWidth={2.1} aria-hidden="true" />
-          <input
-            value={draft}
-            placeholder={later ? text.addPlaceholderFor(draftDate) : text.addPlaceholder}
-            aria-label={t.notebook.addTaskHint}
-            title={text.projectHint}
-            onChange={(event) => onDraftChange(event.currentTarget.value)}
-          />
-          <RowMenu
-            label={text.addToProject(target || text.noProject)}
-            buttonClassName="todo-date-picker__button todo-island__project-pick"
-            items={[INBOX, ...projects].map((project) => ({ key: `p:${project}`, label: project || text.noProject, onSelect: () => setPickedTarget(project) }))}
-          >
-            {target || text.noProject}
-          </RowMenu>
-          <TodoDatePicker value={draftDate} today={currentDate} disabled={false} onChange={onDraftDateChange} labels={{ today: text.today, tomorrow: text.tomorrow }} />
-        </form>
+        <TodoIslandComposer
+          draft={draft}
+          draftDate={draftDate}
+          currentDate={currentDate}
+          target={target}
+          projects={projects}
+          onDraftChange={onDraftChange}
+          onDraftDateChange={onDraftDateChange}
+          onPickTarget={setPickedTarget}
+          onAddTodo={onAddTodo}
+        />
       )}
       {(editable || projects.length > 0) && (
         <TodoProjectFilter projects={projects} value={filter} onChange={pickFilter} inbox={editable} onCreate={editable ? onCreateProject : undefined} />

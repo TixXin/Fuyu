@@ -1,6 +1,5 @@
-import { Context } from 'cordis';
 import { Dict } from 'cosmokit';
-import { Entry } from './entry.ts';
+import type { Entry } from './entry.ts';
 declare module './entry.ts' {
     interface EntryOptions {
         isolate?: Dict<true | string> | null;
@@ -9,21 +8,17 @@ declare module './entry.ts' {
         realm: LocalRealm;
     }
 }
-export declare abstract class Realm {
-    protected store: Dict<symbol>;
-    abstract get suffix(): string;
-    access(key: string, create?: boolean): symbol;
-    delete(key: string): void;
-    get size(): number;
-}
-export declare class LocalRealm extends Realm {
+export declare class LocalRealm {
     private entry;
+    private store;
     constructor(entry: Entry);
-    get suffix(): string;
+    access(key: string): symbol;
 }
-export declare class GlobalRealm extends Realm {
-    label: string;
-    constructor(label: string);
-    get suffix(): string;
-}
-export default function isolate(ctx: Context): void;
+/** The symbol of a service in a global realm, shared by every entry with the same label. */
+export declare function accessGlobal(key: string, label: string): symbol;
+/**
+ * Apply the isolation of an entry to its context. `next` reloads the entry
+ * in the new isolation, after which the impls that go with the entry are
+ * transferred and the affected fibers are notified.
+ */
+export declare function patchIsolate(entry: Entry, next: () => Promise<void>): Promise<void>;

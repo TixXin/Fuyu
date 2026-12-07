@@ -96,7 +96,7 @@ pub fn list() -> Value {
         {
             "name": "read_clipboard",
             "title": "Read Fuyu's clipboard history",
-            "description": "Recent text entries of Fuyu's clipboard history, newest first; masked secrets stay masked. Read only. Needs \"Allow the local API to read history\" in Fuyu > Settings > Clipboard.",
+            "description": "Recent text entries of Fuyu's clipboard history, newest first, each with an id for change_clipboard; masked secrets stay masked. Read only. Needs \"Allow the local API to read history\" in Fuyu > Settings > Clipboard.",
             "annotations": { "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
@@ -110,6 +110,7 @@ pub fn list() -> Value {
     if let Some(list) = tools.as_array_mut() {
         list.push(crate::activity_tool::schema());
         list.push(crate::ask_tool::schema());
+        list.push(crate::clipboard_tool::schema());
     }
     tools
 }
@@ -205,7 +206,7 @@ fn clipboard_answer(args: &Map<String, Value>, data: &Value) -> String {
         .flatten()
         .filter(|item| query.is_empty() || item.get("text").and_then(Value::as_str).is_some_and(|text| text.to_lowercase().contains(&query)))
         .take(limit)
-        .map(|item| json!({ "text": item.get("text"), "copiedAt": item.get("copiedAt"), "favorite": item.get("favorite"), "truncated": item.get("truncated") }))
+        .map(|item| json!({ "id": item.get("id"), "text": item.get("text"), "copiedAt": item.get("copiedAt"), "favorite": item.get("favorite"), "truncated": item.get("truncated") }))
         .collect();
     if items.is_empty() {
         return "No matching text in Fuyu's clipboard history.".to_string();
@@ -219,6 +220,9 @@ pub fn call(client: &Client, name: &str, args: &Map<String, Value>, caller: &Cal
     }
     if name == crate::ask_tool::NAME {
         return crate::ask_tool::call(client, args, caller);
+    }
+    if name == crate::clipboard_tool::NAME {
+        return crate::clipboard_tool::call(client, args, caller);
     }
     if crate::plugin_tools::is_plugin_tool(name) {
         return crate::plugin_tools::call(client, name, args);

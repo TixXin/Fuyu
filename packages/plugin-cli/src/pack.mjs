@@ -7,7 +7,7 @@ import { BuildError } from "./errors.mjs";
 export const DEFAULT_PACK_DIR = "build";
 
 export async function pack(dir, options = {}) {
-  const result = await build(dir, options);
+  const result = await build(dir, { ...options, sourceMap: false });
   const packed = packDirectory(result.outDir);
   let zip = packed.zip;
   let signedBy = null;

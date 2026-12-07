@@ -21,6 +21,7 @@ export declare const SLOT_THEME: readonly string[];
 export declare const SHARED_MODULES: {
   readonly react: "__shared/react.js";
   readonly "react/jsx-runtime": "__shared/react-jsx-runtime.js";
+  readonly "fuyu-plugin/ui": "__shared/ui.js";
 };
 export declare const HOST_SHARED_MODULES: readonly ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 export interface SlotDefinition {
@@ -51,3 +52,29 @@ export type SlotName =
   | "settings.runner/v1"
   | "plugin-window.view/v1";
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
+export type InterfaceKind = "service" | "slot" | "ctx" | "seam" | "module";
+export interface InterfaceInfo {
+  readonly kind: InterfaceKind;
+  /** The first app version where a plugin can use it without listing it in `experimental` (for an experimental one: where it first shipped). */
+  readonly since: string;
+  readonly experimental?: true;
+  /** Another name plugins listed in `experimental` for it while it was experimental. */
+  readonly experimentalAs?: string;
+  /** For a shared module: the specifier window code imports. */
+  readonly module?: string;
+  /** Since which app version it is deprecated, and what to use instead. */
+  readonly deprecated?: { readonly since: string; readonly use?: string; readonly note?: string };
+}
+/** Every service, slot, `ctx` member, extension point and shared module the app offers plugins, by name. */
+export declare const INTERFACES: Readonly<Record<string, InterfaceInfo>>;
+export declare const EXPERIMENTAL_SERVICES: readonly string[];
+/** Shared modules that are experimental, with the name a plugin lists in `fuyu.experimental` to import them. */
+export declare const EXPERIMENTAL_MODULES: Readonly<Record<string, string>>;
+/** What a plugin may name in `inject` besides a versioned service: members the plugin host adds to `ctx`. */
+export declare const CTX_MEMBERS: readonly string[];
+/** Extension points the app's built-in plugins provide (`ctx.inject(["search.sources"], ...)`). */
+export declare const EXTENSION_POINTS: readonly string[];
+/** `CTX_MEMBERS` and `EXTENSION_POINTS` together: every name `inject` accepts that is not a service name. */
+export declare const INJECTABLE: readonly string[];
+export declare const PEER_ORIGIN: string;
+export declare const PEER_WINDOW: string;

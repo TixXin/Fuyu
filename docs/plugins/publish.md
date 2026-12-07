@@ -15,6 +15,7 @@
 - 本地先跑一遍：
   - `fuyu-plugin check --market`：会被市场拦的东西提前报出来（`publish` 会先替你跑）；
   - `fuyu-plugin review <上一个上架版本的提交> <这次的提交>`：看到的就是 PR 上的报告（见[审核看什么](review.md)）。
+- 新项目自带的 GitHub Actions 工作流在每次推送时跑这些检查，推 `v<版本号>` 标签时打包并试跑 `publish --dry-run`，见[自动检查和代码规则](ci.md)。
 
 ## 一条命令上架
 

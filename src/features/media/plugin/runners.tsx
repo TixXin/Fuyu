@@ -72,6 +72,28 @@ function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, 
   if (playing) list.push({ kind: "hint", key: "media.playing" });
   const playback = features.music ? playbackContribution(mediaState) : null;
   if (playback) list.push(playback);
+  if (features.music && (playing || (mediaState.available && Boolean(mediaState.title?.trim())))) {
+    const trackTitle = mediaState.title?.trim() || t.island.music;
+    const artistLine = [mediaState.artist, mediaState.album].map((part) => part?.trim()).filter(Boolean).join(" · ");
+    const lyricText = playing ? lyricLine?.text?.trim() : "";
+    list.push({
+      kind: "hoverCard",
+      id: "music:now-playing",
+      category: "music",
+      priority: playing ? 65 : 35,
+      page: "music",
+      title: trackTitle,
+      subtitle: lyricText || artistLine || t.island.music,
+      cover: mediaState.thumbnail ?? null,
+      chips: "music",
+      actionId: "media.play-pause",
+      actionLabel: playing ? t.island.hoverPreviewCard.pause : t.island.hoverPreviewCard.play,
+      actionIcon: playing ? "pause" : "play",
+      secondaryActionId: "media.next",
+      secondaryActionLabel: t.island.hoverPreviewCard.nextTrack,
+      secondaryActionIcon: "next",
+    });
+  }
   if (coverOn) list.push({ kind: "style", vars: coverAccentVariables(coverColor, background, accent), className: "cover-color" });
   if (glassCover && playing && coverColor) list.push({ kind: "style", tint: coverColor });
   useIslandContributions(OWNER, "media.island", list);

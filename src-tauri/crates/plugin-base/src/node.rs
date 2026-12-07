@@ -76,6 +76,8 @@ impl NodeSearch {
             list.extend(self.program_files.as_ref().map(|dir| dir.join("nodejs").join(exe)));
             list.extend(self.local_app_data.as_ref().map(|dir| dir.join("Programs").join("nodejs").join(exe)));
             list.extend(self.nvm_symlink.as_ref().map(|dir| dir.join(exe)));
+            list.push(Path::new(NVM_WINDOWS_DEFAULT).join(exe));
+            list.extend(self.program_files.as_ref().map(|dir| dir.join("Volta").join(exe)));
             list.extend(self.local_app_data.as_ref().map(|dir| dir.join("Volta").join("bin").join(exe)));
             list.extend(self.app_data.as_ref().map(|dir| dir.join("fnm").join("aliases").join("default").join(exe)));
         } else {
@@ -93,6 +95,8 @@ impl NodeSearch {
         list
     }
 }
+
+const NVM_WINDOWS_DEFAULT: &str = "C:\\nvm4w\\nodejs";
 
 fn newest_nvm(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir)
@@ -232,6 +236,14 @@ mod tests {
         assert_eq!(list[0], Path::new("C:/Program Files").join("nodejs").join("node.exe"));
         assert!(list.contains(&Path::new("C:/nvm4w/nodejs").join("node.exe")));
         assert!(list.iter().all(|path| path.ends_with("node.exe")));
+    }
+
+    #[test]
+    fn windows_finds_volta_and_nvm_installed_after_the_island_started() {
+        let search = NodeSearch { program_files: Some(PathBuf::from("C:/Program Files")), ..NodeSearch::default() };
+        let list = search.candidates(true);
+        assert!(list.contains(&Path::new("C:/Program Files").join("Volta").join("node.exe")), "Volta 1.1+ puts its shim here: {list:?}");
+        assert!(list.contains(&Path::new("C:\\nvm4w\\nodejs").join("node.exe")), "nvm-windows' default link, before NVM_SYMLINK reaches the island: {list:?}");
     }
 
     #[test]

@@ -12,15 +12,18 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { checkAboutPlugins } from "./settings-about-plugins";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
+import { checkGameModeApps } from "./settings-game-apps";
 import { checkLocalApiNotify } from "./settings-local-api";
 import { checkMcpSetup } from "./settings-mcp";
 import { checkNotchPreview } from "./settings-notch-preview";
 import { checkCollapsedLanes } from "./settings-collapsed-lanes";
+import { checkClipboardStorage } from "./settings-clipboard-storage";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
+import { checkTopBarPlacement } from "./settings-top-bar";
 import { commandsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../src/features/plugin-kernel/services";
 import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "./settingsMocks";
@@ -152,6 +155,7 @@ if (!automated) {
     await act(async () => { rememberPageSwitch()!.click(); }); check(rememberPageSwitch()?.checked === true && (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { rememberLastPage?: boolean }).rememberLastPage === true, "Turning remember last panel page on saves it"); await act(async () => { rememberPageSwitch()!.click(); });
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click(); });
     check(element(".settings-tabs__tab--active").dataset.tab === "shortcutsIsland" && texts(".settings-group__title").includes("页面切换") && texts(".shortcut-record-button .shortcut-keys__cap").startsWith("Alt|1–9"), "Its link opens Shortcuts > On the island: page keys on top as key caps");
+    await openPage("behavior"); await checkGameModeApps(check);
     await openPage("musicLyrics");
     const onlineSwitch = settingRow("在线查找歌词")?.querySelector<HTMLInputElement>("input");
     if (onlineSwitch && !onlineSwitch.checked) await act(async () => { onlineSwitch.click(); });
@@ -195,6 +199,7 @@ if (!automated) {
     const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean };
     check(!document.querySelector(".appearance-reset"), "Reset appearance is not offered outside the theme page");
     await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
+    await checkTopBarPlacement(check, openPage);
     const layoutReset = () => [...document.querySelectorAll<HTMLButtonElement>(".appearance-reset")].find((button) => button.textContent === "恢复默认外观");
     const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; showTitle?: boolean };
     const before = stored(); await act(async () => { layoutReset()!.click(); }); await click(".appearance-reset--danger");
@@ -210,6 +215,7 @@ if (!automated) {
     await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
     await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
     await checkCollapsedLanes(check);
+    await openPage("clipboardHistory"); await checkClipboardStorage(check);
 
     await openPage("theme");
     await checkThemeMarket(check, () => openPage("overview"));
@@ -345,6 +351,13 @@ if (!automated) {
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now(), tab: "help" }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "aboutHelp" && texts(".settings-group__title").includes("帮助") && localStorage.getItem("fuyu-about-tab") === "help", "A jump to updates with a tab opens that tab and remembers it");
+    const tipsSwitch = () => settingRow("在岛上显示小贴士")?.querySelector<HTMLInputElement>("input");
+    const tipsOff = () => (JSON.parse(localStorage.getItem("fuyu-first-hints") ?? "{}") as { off?: boolean }).off === true;
+    check(tipsSwitch()?.checked === true && !tipsOff(), "Help has the island tips switch, on by default");
+    await act(async () => { tipsSwitch()!.click(); });
+    check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
+    await act(async () => { tipsSwitch()!.click(); });
+    check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
     localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "updates", requestedAt: Date.now() }));
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings-focus", newValue: "{}" })); });
     check(aboutTab() === "about", "A jump to updates without a tab lands on the overview");

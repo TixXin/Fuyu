@@ -1,6 +1,8 @@
 import type { AgentSettingValues } from "./agentSettings";
 import type { CalendarSettingValues } from "./calendarSettings";
+import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
+import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
@@ -15,12 +17,14 @@ export type JellyfishStyle = "vector" | "flat" | "sticker" | "mono" | "neon" | "
 export type AppearanceMode = "classic" | "liquidGlass";
 export type IslandFont = "system" | "pixel" | "rounded" | "serif" | "mono" | "custom";
 export type IslandCornerShape = "squircle" | "round";
+export type CollapsedEdgeResize = "alt" | "hold" | "hover" | "off";
 export type ThemeMode = "dark" | "light" | "system";
 export type AccentMode = "default" | "windows" | "pick";
 export type IslandMonitor = "primary" | "cursor" | "foreground";
 export type MenuBarPlacement = "notch" | "below";
 export type IslandForm = "auto" | "top" | "pill" | "notch";
 export type ExpandTrigger = "click" | "hover" | "preview";
+export type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource };
 export type MinimizeAction = "tray" | "tuck";
 export type TuckedHoverAction = "reveal" | "expand";
 export type TuckStyle = "edge" | "line" | "hidden";
@@ -31,7 +35,7 @@ export type TuckHintStyle = "none" | "dot" | "glow";
 export type TuckHintColor = "contrast" | "island" | "custom";
 
 export type MessageNotice = "line" | "banner" | "panel";
-export type IslandMotion = "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
+export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
@@ -42,10 +46,11 @@ export type ShelfDoubleClick = "open" | "reveal";
 
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
+  HoverPreviewSettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {
-  topEdgeLayoutVersion: 1;
+  topEdgeLayoutVersion: 1 | 2;
   appearanceMode: AppearanceMode;
   fontFamily: IslandFont;
   fontScale: number;
@@ -89,6 +94,8 @@ export type IslandSettings = CalendarSettingValues &
   panelWidth: number;
   pageSizes: Record<string, PanelPageSize>;
   collapsedWidthExtra: number;
+  collapsedEdgeResize: CollapsedEdgeResize;
+  collapsedResizeBadge: boolean;
   dragGrid: boolean;
   taskTextColor: string;
   pulseColor: string;
@@ -191,6 +198,7 @@ export type IslandSettings = CalendarSettingValues &
   jellyfishNightDoze: boolean;
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
+  gameModeApps: GameModeApp[];
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;
   pageArrowKeys: boolean;
@@ -213,7 +221,9 @@ export type IslandPreset = {
 
 export type PanelPageSize = { width: number; height: number };
 
-export type LegacyIslandSettings = Partial<IslandSettings> & {
+export type LegacyIslandSettings = Omit<Partial<IslandSettings>, "topEdgeLayoutVersion" | "menuBarPlacement"> & {
+  topEdgeLayoutVersion?: number;
+  menuBarPlacement?: MenuBarPlacement | "over";
   agentShowClaudeCode?: boolean;
   agentShowCodex?: boolean;
   margin?: number;

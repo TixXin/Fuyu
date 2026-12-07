@@ -1,7 +1,7 @@
 import type { MarketCapabilitySet, MarketCatalogPlugin, MarketLocalizedText, MarketRevocation, MarketVersionCandidate } from "@fuyu/plugin-services";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
 import { BUILTIN_PROVIDES, stateOf } from "./pluginServiceStatus.ts";
-import type { PluginStatus } from "./usePluginHostStatus";
+import type { PluginStatus, RequiredPlugin } from "./usePluginHostStatus";
 
 export type RowDot = "ok" | "off" | "bad" | "wait";
 
@@ -10,13 +10,16 @@ export type RowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unkno
 export type RowNote =
   | { kind: "failed"; text: string }
   | { kind: "paused"; errors: number; seconds: number }
-  | { kind: "waiting"; service: string; provider: BuiltinPluginName | null; providerOff: boolean }
+  | { kind: "waiting"; service: string; provider: BuiltinPluginName | null; providerState: ProviderState }
+  | { kind: "requires"; missing: RequiredPlugin[] }
   | { kind: "unreachable"; windows: string[] }
   | { kind: "revoked"; reasons: MarketLocalizedText[]; fixVersion?: string }
   | { kind: "warned"; reasons: MarketLocalizedText[]; update: string | null }
   | { kind: "held"; version: string; added: MarketCapabilitySet }
   | { kind: "trust"; version: string }
   | { kind: "update"; version: string; fresh: boolean };
+
+export type ProviderState = "off" | "down" | "starting";
 
 export interface RowStatus {
   dot: RowDot;
@@ -29,9 +32,12 @@ export interface RowContext {
   live: boolean;
   runtime: "ready" | "downloading" | "failed";
   builtins?: readonly { id: string; enabled: boolean }[] | null;
+  hosted?: readonly PluginStatus[] | null;
 }
 
-const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "unreachable", "revoked", "warned", "trust", "held"]);
+const DOWN_STATES = new Set(["failed", "auto-disabled", "safe-mode", "bisect", "stopped", "unloading"]);
+
+const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "requires", "unreachable", "revoked", "warned", "trust", "held"]);
 
 export function marketActionCandidate(plugin: MarketCatalogPlugin): { candidate: MarketVersionCandidate; isUpdate: boolean } | null {
   if (!plugin.installedVersion) {
@@ -50,8 +56,11 @@ function waitingNote(plugin: PluginStatus, context: RowContext): RowNote | null 
   const service = plugin.waitingFor?.[0];
   if (!service) return null;
   const provider = (Object.entries(BUILTIN_PROVIDES).find(([, services]) => services?.includes(service))?.[0] ?? null) as BuiltinPluginName | null;
-  const providerOff = provider !== null && context.builtins?.find((item) => item.id === provider)?.enabled === false;
-  return { kind: "waiting", service, provider, providerOff };
+  const hosted = provider ? context.hosted?.find((item) => item.id === provider) : undefined;
+  const state = hosted ? stateOf(hosted) : null;
+  const providerState: ProviderState =
+    provider !== null && (state === "disabled" || context.builtins?.find((item) => item.id === provider)?.enabled === false) ? "off" : state && DOWN_STATES.has(state) ? "down" : "starting";
+  return { kind: "waiting", service, provider, providerState };
 }
 
 function updateCandidate(market: MarketCatalogPlugin): MarketVersionCandidate | null {
@@ -89,7 +98,7 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
     case "bisect":
       return { dot: "off", label: "bisect", note: null };
     case "waiting":
-      return { dot: "wait", label: "waiting", note: waitingNote(plugin, context) };
+      return { dot: "wait", label: "waiting", note: plugin.blocked?.by === "requires" ? { kind: "requires", missing: plugin.blocked.missing } : waitingNote(plugin, context) };
     case "loading":
       return { dot: "wait", label: "starting", note: null };
     case "dormant":

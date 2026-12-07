@@ -41,6 +41,7 @@ type IslandHeaderProps = {
   agentStatusLabel: string;
   onPageChange: (page: IslandPage) => void;
   onCollapse: () => void;
+  onPointerBlankClick?: () => void;
   onOpenSettings: (section?: "updates") => void;
   onOpenTranslator: (() => void) | null;
   onResetPosition: () => void;
@@ -64,6 +65,7 @@ export function IslandHeader({
   agentStatusLabel,
   onPageChange,
   onCollapse,
+  onPointerBlankClick,
   onOpenSettings,
   onOpenTranslator,
   onResetPosition,
@@ -262,7 +264,8 @@ export function IslandHeader({
       onClick={(event) => {
         if (didDragRef.current) return;
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
-        onCollapse();
+        if (event.detail > 0) (onPointerBlankClick ?? onCollapse)();
+        else onCollapse();
       }}
     >
       <span ref={pillRef} className="island__page-pill" aria-hidden="true" />
@@ -324,7 +327,11 @@ export function IslandHeader({
         data-tooltip=""
         onClick={(event) => {
           event.stopPropagation();
-          if (event.detail > 0 && didDragRef.current) return;
+          if (event.detail > 0) {
+            if (didDragRef.current) return;
+            (onPointerBlankClick ?? onCollapse)();
+            return;
+          }
           onCollapse();
         }}
       />

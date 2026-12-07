@@ -11,7 +11,7 @@
 
 每次最长 2 分钟，到了自动结束并识别；不到 0.3 秒的录音不识别，显示「没听清」。没下载模型时按快捷键，岛上提示去设置下载，带「打开设置」按钮；没有麦克风权限时提示并带「打开隐私设置」按钮。
 
-快捷键在设置 → 快捷键里也能改，和其他快捷键一起做冲突检查。功能关着时不注册快捷键。
+快捷键在设置 → 快捷键里也能改，和其他快捷键一起做冲突检查。功能关着时不注册快捷键。Windows 上开发版和正式版同时开时，快捷键跟随「开发版优先 / 正式版优先」切换，和计时器、翻译一样由 `coexist` 的 `refresh_owners` 通知重新登记（E88.1）。
 
 ## 隐私
 
@@ -45,7 +45,7 @@
 | 识别 | `voice_input/engine.rs` 调 `src-tauri/crates/sherpa-runtime`：运行时加载 sherpa-onnx 的 C API，只包了离线识别用到的函数和配置结构体（布局按 2.0.1 的 `c-api.h`，有测试核对大小和偏移），CPU，最多 4 个线程，采样率由 sherpa-onnx 自己转成 16 kHz |
 | 下载、校验、解压 | `voice_input/packs.rs`（每个平台的下载地址、大小、SHA-256、要留的文件）、`voice_input/download.rs`、`voice_input/model.rs` |
 | 全局快捷键 | Windows：`voice_input/hotkey.rs`（隐藏消息窗口 + `RegisterHotKey`）；Mac：`voice_input/hotkey_macos.rs`（共用 `macos/hotkeys.rs` 的管理器） |
-| 前端 | `src/features/voice-input/`：`api.ts`、设置（`settings.ts`、`storage.ts`、`VoiceInputSettingsSection.tsx`、`VoiceShortcutRow.tsx`、`VoiceInputShortcutGroup.tsx`）、岛上（`useVoiceInput.ts`、`VoiceInputNotice.tsx`）；岛的接线在 `src/windows/island/useIslandVoiceInput.tsx`，收起条上的提示按 `islandNotice.tsx` 的优先级排在录屏之后；设置页是 `src/windows/settings/VoiceInputSettingsPage.tsx` |
+| 前端 | `src/features/voice-input/`：`api.ts`、设置（`settings.ts`、`storage.ts`、`VoiceInputSettingsSection.tsx`、`VoiceShortcutRow.tsx`、`VoiceInputShortcutGroup.tsx`）、岛上（`useVoiceInput.ts`、`VoiceInputNotice.tsx`）、模型下载（`useVoiceModel.ts`）、岛的接线 `useIslandVoiceInput.tsx`（收起条上的提示按 `islandNotice.tsx` 的优先级排在录屏之后）、设置页 `VoiceInputSettingsPage.tsx`；`plugin/` 是内置插件的入口（开关、设置、岛上部件） |
 
 Mac 上 `Info.plist` 有 `NSMicrophoneUsageDescription`（中英文在 `src-tauri/macos/*.lproj/InfoPlist.strings`），`Entitlements.plist` 有 `com.apple.security.device.audio-input`，还有 `com.apple.security.cs.disable-library-validation`：发布版开了 hardened runtime，不关库校验就加载不了下载来的识别组件（原因、风险和约束见 [macos-port-plan.md](../architecture/macos-port-plan.md) 2026-11-15 那行）。第一次录音时系统弹框问麦克风权限。
 
@@ -58,5 +58,4 @@ Mac 上 `Info.plist` 有 `NSMicrophoneUsageDescription`（中英文在 `src-taur
 ## 已知限制
 
 - 不是边说边出字：结束录音后整段识别（实测见任务文件）。
-- 开发版和正式版同时开时，语音输入的快捷键谁先注册归谁，不跟随「开发版优先」切换（没有接 `coexist` 的刷新通知）。
 - Windows 上的录音、麦克风隐私开关、含中文的用户目录路径还没在真机上验过，清单见任务文件。

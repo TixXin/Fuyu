@@ -578,7 +578,7 @@
       "zh-CN": {
         "group": "背景折射与色彩",
         "title": "玻璃背后",
-        "description": "实时磨砂岛正后方的窗口与桌面，只在岛露出来时采集，全屏游戏和贴边隐藏时停下；采不到时退回只透壁纸，再不行用纯色玻璃。",
+        "description": "实时磨砂岛正后方的窗口与桌面，只在岛露出来时采集，全屏游戏和贴边隐藏时停下；采不到时退回只透壁纸，再不行用纯色玻璃。为了不采到自己，岛不进桌面复制：OBS「显示器采集」的 DXGI 方式等录屏、直播、远程软件看不到岛，需要时切到「只透壁纸」。",
         "options": [
           "无",
           "只透壁纸",
@@ -588,7 +588,7 @@
       "en": {
         "group": "Refraction and colours",
         "title": "Behind the glass",
-        "description": "Blurs live windows and the desktop behind the island. Capture runs only while the island is visible and stops for full-screen games and when tucked away; if it cannot capture, it falls back to wallpaper only, then to solid glass.",
+        "description": "Blurs live windows and the desktop behind the island. Capture runs only while the island is visible and stops for full-screen games and when tucked away; if it cannot capture, it falls back to wallpaper only, then to solid glass. So it does not capture itself, the island is left out of desktop duplication: recording, streaming and remote tools that use it, such as OBS Display Capture in DXGI mode, cannot see the island; switch to Wallpaper only when you need them to.",
         "options": [
           "None",
           "Wallpaper only",
@@ -818,6 +818,25 @@
       "page": "appearance",
       "zh-CN": {
         "group": "位置",
+        "title": "顶部栏",
+        "options": [
+          "压在顶部栏上",
+          "放在顶部栏下面"
+        ]
+      },
+      "en": {
+        "group": "Position",
+        "title": "Top bar",
+        "options": [
+          "Over the top bar",
+          "Below the top bar"
+        ]
+      }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "位置",
         "title": "顶部距离"
       },
       "en": {
@@ -875,13 +894,53 @@
       "zh-CN": {
         "group": "折叠岛屿",
         "title": "折叠岛屿宽度",
-        "description": "在随内容变化的宽度上加宽或收窄。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
+        "description": "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
       },
       "en": {
         "group": "Collapsed island",
         "title": "Collapsed island width",
-        "description": "Widens or narrows the width that follows the content. Or point at the collapsed island's side until a line shows, then drag it."
+        "description": "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it."
       }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "边缘拖动调宽",
+        "description": "折叠岛屿左右边缘的提示线什么时候出现。按住 Alt：按住 Alt 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键折叠岛屿选「调整大小」来调。",
+        "options": [
+          "按住 Alt",
+          "长按",
+          "悬停",
+          "关闭"
+        ]
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Drag edges to resize",
+        "description": "When the line on the collapsed island's left and right edges shows up. Hold Alt: only while you hold Alt and point at an edge. Long press: press and hold still on an edge, then drag. Hover: as soon as you point at an edge. Off: never, and the edges can't be dragged. You can still set the width with the slider above, or right-click the collapsed island and choose Resize.",
+        "options": [
+          "Hold Alt",
+          "Long press",
+          "Hover",
+          "Off"
+        ]
+      },
+      "since": "0.3.16-beta.2"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "拖动时显示宽度",
+        "description": "拖折叠岛屿的边缘时，在下方显示「折叠宽度 +N」和档位名。"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Show width while dragging",
+        "description": "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges."
+      },
+      "since": "0.3.16-beta.2"
     },
     {
       "page": "appearance",
@@ -1086,12 +1145,12 @@
       "zh-CN": {
         "group": "",
         "title": "GLM",
-        "description": "每分钟最多一次直连 open.bigmodel.cn（z.ai 的 Key 查 api.z.ai）查询 GLM Coding Plan 的 5 小时、每周和 MCP 月度额度。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给智谱，不回到界面。"
+        "description": "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。"
       },
       "en": {
         "group": "",
         "title": "GLM",
-        "description": "Asks open.bigmodel.cn directly (api.z.ai for a z.ai key), at most once a minute, for the GLM Coding Plan's 5-hour, weekly and monthly MCP limits. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to Zhipu only and never back to the window."
+        "description": "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window."
       }
     },
     {
@@ -1786,6 +1845,34 @@
         "title": "Tuck away during games",
         "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
       }
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用",
+        "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps",
+        "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加",
+        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name",
+        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
+      },
+      "since": "next"
     },
     {
       "page": "behaviorTuck",
@@ -3248,6 +3335,20 @@
       "page": "translation",
       "zh-CN": {
         "group": "翻译服务",
+        "title": "思考深度",
+        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Reasoning effort",
+        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
+      },
+      "since": "next"
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "翻译服务",
         "title": "这个模型能看图",
         "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
       },
@@ -3762,6 +3863,28 @@
       }
     },
     {
+      "page": "clipboardHistory",
+      "zh-CN": {
+        "group": "导入导出",
+        "title": "历史存储方式",
+        "description": "默认存成一个 JSON 文件。数据库是新加的存储方式，还在测试：记录多时读写更快；选它会把历史迁进 clipboard-history.db，原来的 JSON 留作备份一周。遇到问题随时切回 JSON 文件，历史整份写回，旧版本也能读。",
+        "options": [
+          "JSON 文件",
+          "数据库（新）"
+        ]
+      },
+      "en": {
+        "group": "Import and export",
+        "title": "History storage",
+        "description": "A JSON file by default. The database is new and still being tested: it stays fast with many entries; picking it moves the history into clipboard-history.db and keeps the JSON as a backup for a week. Switch back to the JSON file at any time: the whole history is written back, and older versions can read it.",
+        "options": [
+          "JSON file",
+          "Database (new)"
+        ]
+      },
+      "since": "0.3.16-beta.6"
+    },
+    {
       "page": "shelf",
       "zh-CN": {
         "group": "文件中转",
@@ -3903,6 +4026,20 @@
       "page": "screenshot",
       "zh-CN": {
         "group": "截完之后",
+        "title": "选好区域后",
+        "description": "普通截图（截图快捷键、托盘、岛上的剪刀）选好区域后做什么。选复制或保存时不出标注工具栏，要标注就改回「出工具栏」；其他截图快捷键不受影响。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "After choosing a region",
+        "description": "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected."
+      },
+      "since": "0.3.16-beta.6"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
         "title": "保存位置",
         "description": "Ctrl+S 和贴图的「保存」放到这里，文件名带时间。要写完整路径，例如 D:\\截图；留空就是「图片 › 浮屿截图」。"
       },
@@ -3911,6 +4048,34 @@
         "title": "Save to",
         "description": "Where Ctrl+S and a pin's Save put files, named by the time. Use a full path such as D:\\Screenshots; empty means Pictures › Fuyu Screenshots."
       }
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "文件名",
+        "description": "保存时的文件名，可以用 {date} 日期、{time} 时间、{app} 截图时前台的应用、{title} 窗口标题；留空就是 Fuyu_{date}_{time}。贴图保存时没有应用和标题。重名时自动加 _2、_3。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "File name",
+        "description": "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3."
+      },
+      "since": "0.3.16-beta.6"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "保存格式",
+        "description": "保存到文件时用的格式。复制、贴图和截图历史始终是 PNG。"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "Save as",
+        "description": "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG."
+      },
+      "since": "0.3.16-beta.5"
     },
     {
       "page": "screenshot",
@@ -3990,6 +4155,20 @@
         "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
       },
       "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "screenshot",
+      "zh-CN": {
+        "group": "识别文字",
+        "title": "识别语言",
+        "description": "识别文字用的是 Windows 自带的文字识别，能认哪些语言看 Windows 装了哪些。"
+      },
+      "en": {
+        "group": "Reading text",
+        "title": "Recognition languages",
+        "description": "Text is read by Windows' own text recognition, in the languages Windows has installed."
+      },
+      "since": "next"
     },
     {
       "page": "screenshot",
@@ -5509,6 +5688,20 @@
       "page": "aboutHelp",
       "zh-CN": {
         "group": "帮助",
+        "title": "在岛上显示小贴士",
+        "description": "偶尔在收起的岛上提一句你可能还不知道的用法：一天最多一条，每条最多出两三次，点 ✓ 的不再出现。岛上的小贴士也能直接点铃铛关掉。"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Show tips on the island",
+        "description": "Now and then the collapsed island mentions something you may not know about: at most one a day, each only two or three times, and never again once you tick it. You can also turn them off from the bell on a tip."
+      },
+      "since": "next"
+    },
+    {
+      "page": "aboutHelp",
+      "zh-CN": {
+        "group": "帮助",
         "title": "诊断信息",
         "description": "预览并复制应用版本、系统和更新状态，便于反馈问题。"
       },
@@ -5517,6 +5710,20 @@
         "title": "Diagnostics",
         "description": "Preview and copy the app version, system and update status for a bug report."
       }
+    },
+    {
+      "page": "aboutHelp",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "浮屿占用",
+        "description": "浮屿连同网页渲染和插件进程一共占的 CPU 和内存。现在：CPU 正在测（单核）· 内存 190.0 MB"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Fuyu's usage",
+        "description": "CPU and memory Fuyu uses, with its web rendering and plugin processes.Now: CPU Measuring (one core) · memory 190.0 MB"
+      },
+      "since": "next"
     },
     {
       "page": "behavior",

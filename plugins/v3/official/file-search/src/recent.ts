@@ -8,12 +8,14 @@ const isIgnored = (lower: string) => IGNORED.has(lower) || (lower.startsWith("th
 const COMMON_SUBDIRS = ["Desktop", "Downloads", "Documents"] as const;
 const MAX_PER_DIR = 40;
 
+// eslint-disable-next-line fuyu/review-sensitive -- recent files are read from Desktop, Downloads and Documents
 export function commonFolders(home: string = homedir()): string[] {
   return COMMON_SUBDIRS.map((name) => join(home, name)).filter((dir) => existsSync(dir));
 }
 
 export function scanRecentFiles(
   platform: string = process.platform,
+  // eslint-disable-next-line fuyu/review-sensitive -- recent files are read from Desktop, Downloads and Documents
   home: string = homedir(),
   limit = 8,
 ): FileHit[] {

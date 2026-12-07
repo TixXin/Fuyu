@@ -30,10 +30,12 @@ mod messages_plugin;
 #[cfg(windows)]
 mod messenger_activation;
 mod notification_diagnostics;
+mod ocr_language;
 mod onboarding_window;
 mod pets;
 mod phone_push;
 mod plugin_kernel;
+mod plugin_try_window;
 mod mail;
 #[cfg_attr(target_os = "macos", path = "qq_notifications/macos.rs")]
 mod qq_notifications;
@@ -296,6 +298,7 @@ pub fn run() {
                 eprintln!("failed to initialize notification diagnostics: {error}");
             }
             system::fullscreen::start(app.handle());
+            system::startup::repair_in_background();
             system::agent_notifications::init(app.handle());
             media_control::init(app.handle());
             system_levels::init(app.handle());
@@ -323,6 +326,7 @@ pub fn run() {
             agent_approval;
             claude_usage;
             device_use;
+            ocr_language;
             device_events;
             bluetooth_access;
             media_control;
@@ -335,6 +339,7 @@ pub fn run() {
             voice_input;
             timer;
             settings_window;
+            plugin_try_window;
             settings_file;
             side_dock;
             sync;

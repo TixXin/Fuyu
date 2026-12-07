@@ -1,4 +1,54 @@
+use std::ffi::c_int;
+
+use libc::{rusage_info_t, rusage_info_v2, RUSAGE_INFO_V2};
+
+#[repr(C)]
+struct Timebase {
+    numer: u32,
+    denom: u32,
+}
+
+extern "C" {
+    fn mach_timebase_info(info: *mut Timebase) -> c_int;
+}
+
 pub(crate) fn start_time(process_id: u32) -> Option<u64> {
     let info = super::proc_info::bsd_info(process_id)?;
     Some(info.pbi_start_tvsec.saturating_mul(1_000_000).saturating_add(info.pbi_start_tvusec))
+}
+
+fn ticks_to_ms(ticks: u64) -> Option<u64> {
+    let mut timebase = Timebase { numer: 0, denom: 0 };
+    if unsafe { mach_timebase_info(&mut timebase) } != 0 || timebase.denom == 0 {
+        return None;
+    }
+    let nanos = u128::from(ticks) * u128::from(timebase.numer) / u128::from(timebase.denom);
+    u64::try_from(nanos / 1_000_000).ok()
+}
+
+pub(crate) fn cpu_time_ms(process_id: u32) -> Option<u64> {
+    let pid = c_int::try_from(process_id).ok().filter(|pid| *pid > 0)?;
+    let mut info: rusage_info_v2 = unsafe { std::mem::zeroed() };
+    let result = unsafe { libc::proc_pid_rusage(pid, RUSAGE_INFO_V2, (&mut info as *mut rusage_info_v2).cast::<rusage_info_t>()) };
+    if result != 0 {
+        return None;
+    }
+    ticks_to_ms(info.ri_user_time.saturating_add(info.ri_system_time))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cpu_time_grows_while_the_process_works() {
+        let before = cpu_time_ms(std::process::id()).unwrap_or(0);
+        let started = std::time::Instant::now();
+        let mut sum = 0u64;
+        while started.elapsed().as_millis() < 120 {
+            sum = std::hint::black_box(sum.wrapping_add(1));
+        }
+        assert!(cpu_time_ms(std::process::id()).is_some_and(|after| after > before));
+        assert_eq!(cpu_time_ms(u32::MAX), None);
+    }
 }

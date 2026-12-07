@@ -12,6 +12,7 @@ import { createBundleInstaller } from "./marketBundles.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
 import { createMarketInstaller } from "./marketInstall.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
+import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
 import { refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader } from "./marketSources.mjs";
@@ -46,12 +47,14 @@ export function createMarketService(options = {}) {
   const forgetSecrets = typeof options.forgetSecrets === "function" ? options.forgetSecrets : null;
   const listeners = new Set();
 
+  const notifyProgress = typeof options.onInstallProgress === "function" ? options.onInstallProgress : () => undefined;
   const notifyChanged = () => {
     for (const fn of [...listeners]) fn({});
   };
   const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()) });
   const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
+  const tryPackages = createMarketTry({ dataDir, downloader, context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, appVersion, platform, now: nowFn(), revocations: readState(dataDir).revocations }) });
   const marketActions = createMarketActions({
     dataDir, downloader, appVersion, platform, actions: options.actions ?? null, notify: () => notifyChanged(),
     context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, now: nowFn(), revocations: readState(dataDir).revocations }),
@@ -92,7 +95,8 @@ export function createMarketService(options = {}) {
 
     const depPlan = planRequiredDependencies({ doc, rootName: pluginEntry.name, rootEntry: versionEntry, installedById, appVersion, platform, now, revocations: state.revocations, strict: true });
     const steps = [...depPlan.map((dep) => verifyMarketStep(dep.plugin, dep.entry)), verifyMarketStep(pluginEntry, versionEntry)];
-    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors);
+    const onProgress = (progress) => notifyProgress({ name: pluginEntry.name, ...progress });
+    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors, null, { onProgress, starting: announce });
     const nextRevokedDisabled = { ...state.revokedDisabled };
     for (const step of steps) delete nextRevokedDisabled[step.pluginEntry.name];
     writeState(dataDir, { ...state, trustedAuthors, revokedDisabled: nextRevokedDisabled });
@@ -127,6 +131,7 @@ export function createMarketService(options = {}) {
     details: (params) => getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn() }),
 
     media: (params) => media.get(params),
+    tryPackage: (params) => tryPackages.get(params),
 
     autoUpdate: async () => {
       const state = readState(dataDir);
@@ -355,7 +360,7 @@ export function createMarketService(options = {}) {
 }
 
 export const SETTINGS_WINDOW = "settings";
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction"]);
+export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction", "tryPackage"]);
 
 export function assertSettingsWindow(method, caller) {
   if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
@@ -374,8 +379,9 @@ export function provideMarketService(ctx, options = {}) {
   };
   const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
-  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, actions, ...options });
-  const provider = ctx.services.provide(marketV1, {
+  let provider = null;
+  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });
+  provider = ctx.services.provide(marketV1, {
     catalog: () => service.catalog(),
     details: (params) => service.details(params),
     media: (params) => service.media(params),

@@ -8,7 +8,7 @@ import {
   MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX,
 } from "./settingsLimits.ts";
 import { hasThemeSets, THEME_COLOR_KEYS, THEME_COLORS, THEME_MODES, themeSetsFromSingleColors } from "../theme/themeMode.ts";
-import { oneOf } from "./settingsLimits.ts";
+import { COLLAPSED_EDGE_RESIZES, oneOf } from "./settingsLimits.ts";
 import { ISLAND_MOTIONS } from "../theme/islandMotion.ts";
 import { ISLAND_HOVERS } from "../theme/islandHover.ts";
 import { ISLAND_BOUNCES } from "../theme/islandBounce.ts";
@@ -19,7 +19,23 @@ import { normalizeNotchRingSettings } from "./notchRingSettings.ts";
 import { storedIslandForm } from "./islandFormMigration.ts";
 import { isMacOS } from "../platform.ts";
 import { normalizePageSizes } from "./pageSizes.ts";
-import type { IslandSettings, LegacyIslandSettings } from "./types";
+import type { IslandSettings, LegacyIslandSettings, MenuBarPlacement } from "./types";
+
+export function storedTopEdgeLayoutVersion(mac: boolean): 1 | 2 {
+  return mac ? 1 : 2;
+}
+
+export function storedMenuBarPlacement(
+  settings: { menuBarPlacement?: unknown; topEdgeLayoutVersion?: unknown } | null | undefined,
+  mac: boolean,
+): MenuBarPlacement {
+  if (settings?.menuBarPlacement === "below") return "below";
+  if (settings?.menuBarPlacement === "over") return "notch";
+  if (settings?.menuBarPlacement === "notch") {
+    return mac || (typeof settings.topEdgeLayoutVersion === "number" && settings.topEdgeLayoutVersion >= 2) ? "notch" : "below";
+  }
+  return mac ? "notch" : "below";
+}
 
 export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | undefined) {
   const taskTextColor = getColorSetting(
@@ -36,7 +52,8 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     : settings?.expandedScale ?? settings?.sizeScale ?? DEFAULT_SETTINGS.expandedScale;
   const marginY = settings?.marginY ?? settings?.margin ?? DEFAULT_SETTINGS.marginY;
   const hasPreviousDefaultMargin =
-    settings?.topEdgeLayoutVersion !== 1 && (marginY === 31 || marginY === 12);
+    (typeof settings?.topEdgeLayoutVersion !== "number" || settings.topEdgeLayoutVersion < 1) &&
+    (marginY === 31 || marginY === 12);
 
   const customFontId = typeof settings?.customFontId === "string" && CUSTOM_FONT_ID_PATTERN.test(settings.customFontId)
     ? settings.customFontId
@@ -48,7 +65,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     : DEFAULT_SETTINGS.fontScale;
 
   return {
-    topEdgeLayoutVersion: 1,
+    topEdgeLayoutVersion: storedTopEdgeLayoutVersion(isMacOS),
     fontFamily,
     fontScale,
     customFontId,
@@ -69,7 +86,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     collapsedScale: clamp(Number(collapsedScale), 0.75, 1.4),
     expandedScale: clamp(Number(expandedScale), 0.75, 1.4),
     islandMonitor: settings?.islandMonitor === "cursor" || settings?.islandMonitor === "foreground" ? settings.islandMonitor : "primary",
-    menuBarPlacement: settings?.menuBarPlacement === "below" ? "below" : "notch",
+    menuBarPlacement: storedMenuBarPlacement(settings, isMacOS),
     islandForm: storedIslandForm(settings, isMacOS),
     ...normalizeGlassSettings(settings),
     ...normalizeNotchRimSettings(settings),
@@ -101,6 +118,8 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     collapsedWidthExtra: typeof settings?.collapsedWidthExtra === "number" && Number.isFinite(settings.collapsedWidthExtra)
       ? clamp(Math.round(settings.collapsedWidthExtra), MIN_COLLAPSED_WIDTH_EXTRA, MAX_COLLAPSED_WIDTH_EXTRA)
       : DEFAULT_SETTINGS.collapsedWidthExtra,
+    collapsedEdgeResize: oneOf(COLLAPSED_EDGE_RESIZES, settings?.collapsedEdgeResize, DEFAULT_SETTINGS.collapsedEdgeResize),
+    collapsedResizeBadge: typeof settings?.collapsedResizeBadge === "boolean" ? settings.collapsedResizeBadge : DEFAULT_SETTINGS.collapsedResizeBadge,
     dragGrid: typeof settings?.dragGrid === "boolean" ? settings.dragGrid : DEFAULT_SETTINGS.dragGrid,
     taskTextColor,
     pulseColor: getColorSetting(

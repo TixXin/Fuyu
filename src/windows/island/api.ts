@@ -238,6 +238,18 @@ export function listenForegroundFullscreen(handler: (state: ForegroundFullscreen
   return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
+export const FOREGROUND_APP_CHANGED_EVENT = "foreground-app-changed";
+
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
+
+export function getForegroundApp() {
+  return invoke<ForegroundApp | null>("get_foreground_app");
+}
+
+export function listenForegroundApp(handler: (app: ForegroundApp | null) => void): Promise<UnlistenFn> {
+  return listen<ForegroundApp | null>(FOREGROUND_APP_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
+
 export function startIslandTaskbarDrag() {
   return invoke<void>("start_island_taskbar_drag");
 }
@@ -344,10 +356,18 @@ export function listenTrayMenuOpenPage(handler: (page: string) => void) {
   return listen<string>(TRAY_MENU_OPEN_PAGE_EVENT, ({ payload }) => handler(payload));
 }
 
-export type IslandMenuAction = { action: "toggle" | "arrange" | "resize"; id: string | null };
+export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "command"; id: string | null };
 
-export function openIslandMenu(rows: { id: string; name: string; shown: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
+export function openIslandMenu(rows: { id: string; name: string; shown: boolean; command?: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
   return invoke("island_menu_open", { rows, bounds });
+}
+
+export function setTrayMenuCommands(commands: { id: string; name: string }[]) {
+  return invoke("tray_menu_set_commands", { commands });
+}
+
+export function listenTrayMenuCommand(handler: (id: string) => void) {
+  return listen<string>("tray-menu-command", ({ payload }) => handler(payload));
 }
 
 export function listenIslandMenuAction(handler: (payload: IslandMenuAction) => void) {

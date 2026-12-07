@@ -28,6 +28,10 @@ export type ClipboardActionsText = {
   aiOwnHint: string;
   pasteAs: (format: string) => string;
   pasteTextFile: string;
+  typeOut: string;
+  typeOutHint: string;
+  split: string;
+  splitHint: string;
   pastePath: string;
   pasteFile: string;
   pasteOcr: string;
@@ -107,6 +111,10 @@ export const zhCN: ClipboardActionsText = {
   aiOwnHint: "在 设置 → 剪贴板 → AI 提示词 里添加自己的",
   pasteAs: (format) => `粘贴为 ${format}`,
   pasteTextFile: "粘贴为 .txt 文件",
+  typeOut: "模拟键入",
+  typeOutHint: "一个字一个字打进去，给不认粘贴的程序和远程桌面用；最多 2000 字",
+  split: "拆分进队列",
+  splitHint: "按行、逗号、分隔符或正则拆开",
   pastePath: "粘贴图片路径",
   pasteFile: "粘贴为文件",
   pasteOcr: "粘贴识别出的文字",
@@ -214,6 +222,10 @@ export const en: ClipboardActionsText = {
   aiOwnHint: "Add your own in Settings → Clipboard → AI prompts",
   pasteAs: (format) => `Paste as ${format}`,
   pasteTextFile: "Paste as a .txt file",
+  typeOut: "Type it out",
+  typeOutHint: "Types it key by key, for apps and remote desktops that ignore paste; up to 2000 characters",
+  split: "Split into the queue",
+  splitHint: "By line, comma, separator or regex",
   pastePath: "Paste the image's path",
   pasteFile: "Paste as a file",
   pasteOcr: "Paste the text in the image",

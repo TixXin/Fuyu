@@ -1,7 +1,7 @@
 export interface ExprTrace {
     label: string;
     locate: (expr: string, offset: number) => SourceLocation | undefined;
-    getOuterStack: () => string[];
+    getStack: () => string[];
 }
 export declare function evaluate(ctx: object, expr: string, trace?: ExprTrace): any;
 export declare function interpolate(ctx: object, value: any, getTrace?: (path: PropertyKey[]) => ExprTrace, path?: PropertyKey[]): any;

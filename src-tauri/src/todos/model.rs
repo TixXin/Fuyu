@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Number;
+use serde_json::{Map, Number, Value};
+use std::collections::HashMap;
 
 use crate::sync::{clock, Hlc, Tombstone};
 
 pub(crate) const FILE_VERSION: u32 = 2;
 pub(crate) const MAX_SUBTASKS: usize = 50;
 pub(crate) const MAX_NOTE_CHARS: usize = 1000;
+
+pub(crate) type Unknown = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,12 +18,24 @@ pub struct TodoSubtask {
     pub completed: bool,
 }
 
+fn non_empty_weekdays<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    Ok(Option::<Vec<u8>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TodoRecurrence {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<u32>,
+    #[serde(default, deserialize_with = "non_empty_weekdays", skip_serializing_if = "Vec::is_empty")]
+    pub weekdays: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_day: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +71,8 @@ pub struct TodoItem {
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 pub(crate) fn latest_started(todos: &[TodoItem]) -> Option<String> {
@@ -87,10 +104,14 @@ pub struct ScheduledTodo {
     pub recurrence: Option<TodoRecurrence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +126,31 @@ pub struct TodoArchive {
     pub file_path: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
+    #[serde(flatten)]
+    pub extra: Unknown,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoNote {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
+    pub created_at: Number,
+    pub modified_at: Number,
+    #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Hlc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,10 +162,14 @@ pub struct TodosData {
     pub archives: Vec<TodoArchive>,
     pub daily_note: String,
     pub active_todo_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<TodoNote>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub daily_note_updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tombstones: Vec<Tombstone>,
+    #[serde(flatten)]
+    pub extra: Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +192,75 @@ pub struct TodosFile {
     pub data: TodosData,
 }
 
+pub(crate) trait KeepsUnknown {
+    fn key(&self) -> &str;
+    fn unknown(&self) -> &Unknown;
+    fn unknown_mut(&mut self) -> &mut Unknown;
+    fn keep_nested(&mut self, _previous: &Self) {}
+}
+
+impl KeepsUnknown for TodoItem {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
+impl KeepsUnknown for ScheduledTodo {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
+impl KeepsUnknown for TodoArchive {
+    fn key(&self) -> &str {
+        &self.date
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+    fn keep_nested(&mut self, previous: &Self) {
+        keep_unknown(&previous.todos, &mut self.todos);
+    }
+}
+
+impl KeepsUnknown for TodoNote {
+    fn key(&self) -> &str {
+        &self.id
+    }
+    fn unknown(&self) -> &Unknown {
+        &self.extra
+    }
+    fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.extra
+    }
+}
+
+pub(crate) fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
+    let before: HashMap<&str, &T> = old.iter().map(|item| (item.key(), item)).collect();
+    for item in new {
+        let Some(previous) = before.get(item.key()).copied() else { continue };
+        for (key, value) in previous.unknown() {
+            item.unknown_mut().entry(key.clone()).or_insert_with(|| value.clone());
+        }
+        item.keep_nested(previous);
+    }
+}
+
 pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
     for todo in &data.todos {
         check_todo(todo)?;
@@ -156,6 +275,11 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
                 return Err(format!("Scheduled todo {} has the deadline \"{deadline}\".", todo.id));
             }
         }
+        if let Some(note) = &todo.note {
+            if note.chars().count() > MAX_NOTE_CHARS {
+                return Err(format!("Scheduled todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
+            }
+        }
     }
     for archive in &data.archives {
         if archive.date.is_empty() {
@@ -163,6 +287,11 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
         }
         for todo in &archive.todos {
             check_todo(todo)?;
+        }
+    }
+    for note in &data.notes {
+        if note.id.trim().is_empty() {
+            return Err("A note has no id.".into());
         }
     }
     if data.active_todo_id.as_deref() == Some("") {

@@ -3,6 +3,8 @@ import * as jsxRuntime from "react/jsx-runtime";
 import type { ClientEntry, ClientLoader, HostConnection as Connection, PluginMessage, ServiceEventMessage } from "@fuyu/plugin-base/client";
 import type { ServiceEntry } from "@fuyu/plugin-base/services";
 import { installShared } from "@fuyu/plugin-base/client/react";
+import * as ui from "@fuyu/plugin-base/client/ui";
+import "@fuyu/plugin-base/client/ui.css";
 import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { FALLBACK_LOCALE, getLoadedI18n, loadLocale } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
@@ -41,8 +43,8 @@ function openFromHost(data: unknown) {
 async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
-  const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, HostCallError } = await import("@fuyu/plugin-base/client");
-  installShared({ react: React, jsxRuntime });
+  const { connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
+  installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
   const localeStore = createLocaleStore(loadLocale());
   let connection: Connection | null = null;
@@ -83,7 +85,7 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
       close: () => pluginConnection?.close(),
     };
   };
-  const loader = createLoader({ registry, base: PLUGIN_BASE, bridge, connectPlugin, openSettings: openPluginSettings, reportSetup, island: islandControlFor(window, callHost), locale: localeStore });
+  const loader = createLoader({ registry, base: PLUGIN_BASE, bridge, connectPlugin, openSettings: openPluginSettings, reportSetup, island: islandControlFor(window, callHost), locale: localeStore, sendDevLog: (plugin, records) => callHost(DEV_LOG_METHOD, { plugin, records }) });
   if (window === "island") attachIslandHost(callHost);
   const services = createServiceProxy((method, params, options) => connection?.call(method, params, options) ?? Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected")));
   windowServices.attach(services);

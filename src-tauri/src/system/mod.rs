@@ -1,7 +1,9 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
+pub(crate) mod app_usage;
 mod command_flags;
 pub(crate) mod download_mirrors;
+pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
 pub(crate) mod msix;
 #[cfg_attr(target_os = "macos", path = "network_cost_macos.rs")]
@@ -11,6 +13,7 @@ pub(crate) mod proxy;
 pub(crate) mod settings_backup;
 #[cfg_attr(target_os = "macos", path = "startup_macos.rs")]
 pub(crate) mod startup;
+pub(crate) mod startup_command;
 pub(crate) mod todo_export;
 pub(crate) mod update_backup;
 pub(crate) mod update_channel;
@@ -86,6 +89,9 @@ macro_rules! tauri_commands {
             crate::system::todo_export::get_default_todo_save_directory,
             crate::system::todo_export::get_legacy_todo_save_directory,
             crate::system::fullscreen::get_foreground_fullscreen,
+            crate::system::foreground_app::get_foreground_app,
+            crate::system::foreground_app::get_recent_foreground_apps,
+            crate::system::app_usage::get_app_usage,
             crate::system::accent_color::get_windows_accent_color,
             crate::system::startup::get_launch_at_startup,
             crate::system::startup::set_launch_at_startup,
@@ -95,6 +101,7 @@ macro_rules! tauri_commands {
             crate::system::update_channel::updater_download,
             crate::system::network_cost::updater_metered,
             crate::system::permissions::get_system_permissions,
+            crate::system::permissions::get_pasteboard_access,
             crate::system::permissions::open_system_permission,
             crate::system::permissions::request_system_permission,
             crate::system::proxy::get_network_proxy,

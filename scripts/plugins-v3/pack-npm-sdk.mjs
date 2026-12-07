@@ -1,13 +1,17 @@
 #!/usr/bin/env node
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { APP_ENGINE, APP_LATEST_VERSION } from "../../packages/plugin-manifest/src/app/engines.mjs";
+import { CREATE_FUYU_PLUGIN_README, FUYU_PLUGIN_README, MIT_LICENSE } from "./npm-sdk-texts.mjs";
 import { copyPluginDocs } from "./sdk-docs.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HOST_SOURCES = join(ROOT, "packages", "plugin-base", "src", "host");
+const UI_KIT = join(ROOT, "packages", "plugin-base", "src", "client");
+const APP_ENGINES = join(ROOT, "packages", "plugin-manifest", "src", "app", "engines.mjs");
 export const DEFAULT_OUT_DIR = join(ROOT, "node_modules", ".cache", "npm-sdk");
 export const DEFAULT_VERSION = "2.0.0";
 
@@ -26,12 +30,15 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-base/services": "packages/plugin-base/src/services.mjs",
   "@fuyu/plugin-base/protocol": "packages/plugin-base/src/protocol.mjs",
   "@fuyu/plugin-base/host": "packages/plugin-base/src/host/index.mjs",
+  "@fuyu/plugin-base/diagnosis": "packages/plugin-base/src/diagnosis.mjs",
   "@fuyu/plugin-services": "packages/plugin-services/src/index.mjs",
   "@fuyu/plugin-cli": "packages/plugin-cli/src/index.mjs",
   "@fuyu/plugin-manifest": "packages/plugin-manifest/src/index.mjs",
   "@fuyu/plugin-manifest/names": "packages/plugin-manifest/src/names.mjs",
+  "@fuyu/plugin-manifest/app": "packages/plugin-manifest/src/app/engines.mjs",
   "@fuyu/plugin-market": "packages/plugin-market/src/index.mjs",
   "@fuyu/plugin-review": "packages/plugin-review/src/index.mjs",
+  "@fuyu/plugin-review/rules": "packages/plugin-review/src/rules.mjs",
 };
 
 const TYPE_PACKAGE_TARGETS = {
@@ -41,30 +48,8 @@ const TYPE_PACKAGE_TARGETS = {
   "@fuyu/plugin-market": "internal/plugin-market/index.mjs",
   "@fuyu/plugin-review": "internal/plugin-review/index.mjs",
   "@fuyu/plugin-base/services": "internal/plugin-base/services.mjs",
+  "@fuyu/plugin-base/diagnosis": "internal/plugin-base/diagnosis.mjs",
 };
-
-const MIT_LICENSE = `MIT License
-
-Copyright (c) 2026 TixXin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-`;
 
 const COSMOKIT_TYPES = `export type Dict<T = any, K extends keyof any = string> = { [P in K]: T };
 export type Awaitable<T> = T | PromiseLike<T>;
@@ -85,46 +70,6 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
     readonly types?: { readonly input: Input; readonly output: Output } | undefined;
   };
 }
-`;
-
-const FUYU_PLUGIN_README = `# fuyu-plugin
-
-SDK, CLI (\`build\`, \`check\`, \`pack\`, \`dev\`, \`review\`, \`keygen\`, \`sign\`) and test host for [Fuyu](https://github.com/TixXin/fuyu) plugins.
-
-## Quick start
-
-\`\`\`sh
-npm create fuyu-plugin@latest my-plugin -- --owner <github-user> --name my-plugin
-cd my-plugin
-npm install
-npx fuyu-plugin check
-npx fuyu-plugin pack
-\`\`\`
-
-## Imports
-
-- \`fuyu-plugin\`: \`Context\`, \`Service\`, \`defineService\`, \`isServiceDefinition\`, and programmatic CLI APIs (\`build\`, \`check\`, \`pack\`, \`dev\`, \`reviewSources\`, \`signCommitAt\`)
-- \`fuyu-plugin/services\`: built-in service definitions and types (\`timersV1\`, \`todosV1\`, \`commandsV1\`, \`pluginConfigV1\`, \`marketV1\`, ...)
-- \`fuyu-plugin/protocol\`: slot definitions, theme variables and protocol constants
-- \`fuyu-plugin/host\`: \`startHost\` for integration testing plugins in Node.js
-
-Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>, also in this package under \`docs/\` (in Chinese), matching this version.
-
-The \`icon\` command draws with icon shapes from [Lucide](https://lucide.dev), which are included under the ISC license (see \`LICENSE-lucide\`).
-`;
-
-const CREATE_FUYU_PLUGIN_README = `# create-fuyu-plugin
-
-Scaffolds a TypeScript + React plugin project for [Fuyu](https://github.com/TixXin/fuyu).
-
-\`\`\`sh
-npm create fuyu-plugin@latest my-plugin -- --owner <github-user> --name my-plugin
-cd my-plugin
-npm install
-npm run typecheck && npm run lint && npm run check
-\`\`\`
-
-Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>
 `;
 
 function loadEsbuild() {
@@ -176,6 +121,18 @@ function rewriteHostUrlsPlugin() {
         let contents = readFileSync(args.path, "utf8");
         for (const [pattern, replacement] of HOST_URL_REWRITES) contents = contents.replace(pattern, replacement);
         return { contents, loader: "js" };
+      });
+    },
+  };
+}
+
+function appEnginesPlugin() {
+  return {
+    name: "fuyu-app-engines",
+    setup(build) {
+      build.onLoad({ filter: /engines\.mjs$/ }, (args) => {
+        if (resolve(args.path) !== APP_ENGINES) return undefined;
+        return { contents: `export const APP_ENGINE = ${JSON.stringify(APP_ENGINE)};\nexport const APP_LATEST_VERSION = ${JSON.stringify(APP_LATEST_VERSION)};\n`, loader: "js" };
       });
     },
   };
@@ -241,8 +198,11 @@ function buildTypes(typesDir) {
 
   writeText(join(typesDir, "index.d.mts"), 'export * from "./internal/plugin-base/index.mjs";\nexport * from "./internal/plugin-cli/index.mjs";\n');
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
+  writeText(join(typesDir, "eslint.d.mts"), 'export { default } from "./internal/plugin-cli/eslint/index.mjs";\nexport * from "./internal/plugin-cli/eslint/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
+  copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
+  writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
 
   for (const file of walkDts(typesDir)) {
     const text = readFileSync(file, "utf8");
@@ -266,8 +226,12 @@ function fuyuPluginManifest(version) {
     exports: {
       ".": { types: "./types/index.d.mts", default: "./dist/index.mjs" },
       "./services": { types: "./types/services.d.mts", default: "./dist/services.mjs" },
+      "./eslint": { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" },
       "./protocol": { types: "./types/protocol.d.mts", default: "./dist/protocol.mjs" },
+      "./ui": { types: "./types/ui.d.mts", default: "./dist/ui.mjs" },
+      "./ui.css": "./dist/ui.css",
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
+      "./testing": { types: "./types/testing.d.mts", default: "./dist/testing.mjs" },
       "./package.json": "./package.json",
     },
     files: ["bin", "dist", "types", "docs", "README.md", "LICENSE", "LICENSE-lucide"],
@@ -319,10 +283,12 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       { out: "index", in: "virtual:fuyu-plugin-index" },
       { out: "protocol", in: "./src/protocol.mjs" },
       { out: "host", in: "./src/host/index.mjs" },
+      { out: "testing", in: "./src/testing/index.mjs" },
       { out: "host-main", in: "./src/host/main.mjs" },
       { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
       { out: "client-only", in: "./src/host/client-only.mjs" },
       { out: "hmr", in: "@cordisjs/hmr" },
+      { out: "eslint", in: join(ROOT, "packages", "plugin-cli", "src", "eslint", "index.mjs") },
     ],
     outdir: join(fuyuDir, "dist"),
     bundle: true,
@@ -334,7 +300,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     chunkNames: "chunk-[hash]",
     banner: { js: BANNER },
     external: ["esbuild", "ws", "bufferutil", "utf-8-validate"],
-    plugins: [workspacePlugin(), rewriteHostUrlsPlugin()],
+    plugins: [workspacePlugin(), appEnginesPlugin(), rewriteHostUrlsPlugin()],
     legalComments: "none",
     logLevel: "warning",
   });
@@ -352,6 +318,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     logLevel: "warning",
   });
 
+  for (const name of ["ui.mjs", "ui.css"]) copyFileSync(join(UI_KIT, name), join(fuyuDir, "dist", name));
   verifyRuntimeUrls(join(fuyuDir, "dist"));
   buildTypes(join(fuyuDir, "types"));
 
@@ -375,7 +342,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     format: "esm",
     platform: "node",
     target: "node22.15",
-    plugins: [workspacePlugin()],
+    plugins: [workspacePlugin(), appEnginesPlugin()],
     legalComments: "none",
     logLevel: "warning",
   });

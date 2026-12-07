@@ -11,7 +11,7 @@ import { ActHeading } from "./ActHeading";
 import { IslandFormsPicker } from "./IslandFormsPicker";
 import "./ShapeAct.css";
 
-const QUICK_MOTIONS: readonly ("pop" | "lively" | "snappy" | "soft" | "none")[] = ["pop", "lively", "snappy", "soft", "none"];
+const QUICK_MOTIONS: readonly ("unified" | "pop" | "lively" | "snappy" | "soft" | "none")[] = ["unified", "pop", "lively", "snappy", "soft", "none"];
 
 export function ShapeAct({
   settings,

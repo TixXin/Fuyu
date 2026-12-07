@@ -6,7 +6,7 @@
 
   <p><b>一座島，收納桌面上的零碎</b></p>
 
-  <p>Windows 和 macOS 上的桌面動態島：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態，全都在螢幕頂端的一座小島上。</p>
+  <p>裝這一個就夠了：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態這些常用的小工具，都在螢幕頂端的這座島裡，背景有事它會來找你。Windows 和 macOS 都有，免費開源。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="下載 Windows 版（x64）" width="156" height="38"></a>
@@ -45,7 +45,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>本文譯自 2026-11-25 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
+  <p><sub>本文譯自 2026-12-06 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
 
   <p>
     <a href="https://fuyu.ing/zh/">官網</a>
@@ -60,7 +60,7 @@
   <p>
     <a href="../assets/promo-001-one-island.mp4"><img src="../assets/readme/tour-zh.gif" alt="浮嶼示範：桌面上散落的視窗收進螢幕頂端的島，依序展開待辦、音樂與歌詞、新訊息、剪貼簿、翻譯和 AI Agent 審核，最後自己收回去" width="800" height="450"></a>
     <br>
-    <sub>43 秒看一輪。畫面裡的島就是真正的前端，不是螢幕錄影（<a href="../../video/README.md">怎麼做的</a>）· <a href="../assets/promo-001-one-island.mp4">觀看有聲音的完整影片</a> · <a href="../assets/promo-004-one-day.mp4">《浮嶼的一天》（41 秒，有旁白）</a></sub>
+    <sub>43 秒看一輪。畫面裡的島就是真正的前端，不是螢幕錄影（<a href="../../video/README.md">怎麼做的</a>）· <a href="../assets/promo-001-one-island.mp4">觀看有聲音的完整影片</a> · <a href="../assets/promo-004-one-day.mp4">《浮嶼的一天》（41 秒，有旁白）</a> · <a href="../assets/promo-005-at-work.mp4">《用浮嶼開發浮嶼》（2 分鐘，有旁白）</a></sub>
   </p>
 </div>
 
@@ -110,7 +110,7 @@
 
 <details>
 <summary><b>06 · AI Agent</b></summary>
-<p>支援 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 17 家主流 AI 代理：在島上檢視執行狀態、工作階段清單與額度用量，需要確認時直接在島上核准，點一下切到對應終端機或編輯器，支援 SSH 遠端主機監控；離開電腦時透過 Telegram、Discord、飛書機器人或 iPhone Bark 推播到手機。</p>
+<p>支援 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 19 家主流 AI 代理：在島上檢視執行狀態、工作階段清單與額度用量，需要確認時直接在島上核准，點一下切到對應終端機或編輯器，支援 SSH 遠端主機監控；離開電腦時透過 Telegram、Discord、飛書機器人或 iPhone Bark 推播到手機。</p>
 <p><a href="https://fuyu.ing/zh/#agent"><img src="../assets/readme/agents-zh.webp" alt="島上跳出 Claude Code 的審核請求：要執行的指令，以及拒絕和允許兩個按鈕" width="800" height="450"></a></p>
 </details>
 
@@ -139,11 +139,11 @@
 <p>從外掛市集安裝外掛來擴充島嶼（原始碼建置、逐版審核與冷靜期），在佈景主題市集挑選外觀，並可透過共享資料夾或 WebDAV 端對端加密同步多台裝置的資料。</p>
 </details>
 
-島嶼的外觀、大小、收起方式、快速鍵和每項功能都可以在設定視窗裡調整，並支援應用程式內自動更新。資料全都儲存在本機。
+島嶼的外觀、大小、收起方式、快速鍵和每項功能都可以在設定視窗裡調整，並支援應用程式內自動更新。資料預設儲存在本機。
 
 ## 資源佔用
 
-收起、閒置、沒有播放音樂時（預設設定，未安裝外掛）：
+收起、閒置、沒有播放音樂時（預設設定，未安裝第三方外掛）：
 
 | | 實測 |
 |---|---|
@@ -157,9 +157,10 @@
 
 1. **下載安裝**：從 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下載安裝檔並安裝。
    - **Windows**：下載 `_x64-setup.exe`。安裝檔沒有程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
+   - **Windows 可攜版**：不想安裝就下載 `_x64-portable.zip`，解壓縮到可寫入的位置（其他磁碟、隨身碟）後雙擊 `fuyu.exe`，資料存在旁邊的 `data` 資料夾。可攜版不會自動更新，說明請見[家目錄](../features/data-home.md)「便携模式」。
    - **macOS**：在 [Releases 清單](https://github.com/TixXin/fuyu/releases)裡找最新一個附有 `_aarch64.dmg` 的版本下載（最新正式版裡沒有的話，就在它上方的測試版裡），把 Fuyu 拖進「應用程式」。第一次開啟時要到「系統設定 → 隱私權與安全性」裡點「強制打開」，逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
 2. **展開小島**：把滑鼠移到螢幕頂端的島上就會展開，點齒輪或系統匣圖示（Mac 上是選單列圖示）開啟設定。在 Mac 上，新手導覽會帶你開啟需要用到的系統權限。
-3. **設定一次**：信箱、翻譯和 AI Agent 需要先在設定裡設定一次，詳見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[QQ 通知](../features/qq-notifications.md)、[微信提醒](../features/wechat-reminders.md)、[手機推播](../features/cc-connect.md)。
+3. **功能文件**：信箱、翻譯、AI Agent、同步等功能的設定請見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[剪貼簿](../features/clipboard.md)、[音樂與歌詞](../features/music-and-lyrics.md)、[截圖與錄影](../features/screenshot.md)、[跨裝置同步](../features/sync.md)、[系統提示](../features/system-alerts.md)、[語音輸入](../features/voice-input.md)、[手機推播](../features/cc-connect.md)。
 
 > [!NOTE]
 > 支援 Windows 10 / 11 和 macOS 15 以上（Apple 晶片）。Mac 版有幾處和 Windows 不同：QQ、微信只顯示未讀數，讀不到訊息內容；媒體控制和亮度用到了系統私有 API。每項功能在兩個平台上的支援情況請見 [platforms.md](../architecture/platforms.md)。
@@ -175,6 +176,8 @@ npm create fuyu-plugin@latest
 - **安裝現成的**：在島嶼的「設定 → 外掛市集」裡安裝，也可以先到[官網的外掛市集](https://fuyu.ing/zh/plugins/)看看有哪些。
 - **自己寫**：用上面的指令產生一個專案，在專案裡執行 `npm run dev` 就會把它裝進正在執行的島嶼，修改後自動重新建置；完整說明請見[外掛文件](../plugins/README.md)和[命令列](../plugins/cli.md)。
 - **分享給別人**：把提交號碼交給[外掛市集](https://github.com/TixXin/fuyu-plugins)，市集會從原始碼建置，每個版本審核後上架；或者打包成 `.fuyu` 檔案自己傳給別人。步驟請見[發佈](../plugins/publish.md)。
+
+這套外掛平台的底座另外開源了，叫做 [tauri-cordis](https://github.com/TixXin/tauri-cordis)（MIT）：宿主程序的看管、帶版本的服務、介面插槽、打包和市集的工具都在裡面，其他 Tauri 應用程式可以用它做出同樣的外掛體系。它的核心是 [Cordis](https://github.com/cordiverse/cordis)。
 
 ## 從原始碼建置
 
@@ -209,7 +212,7 @@ pnpm tauri build    # 打包安裝程式
 - **修改程式碼、文件或翻譯**：直接提 PR。怎麼提、提之前要跑哪些檢查，請見 [CONTRIBUTING.md](../../CONTRIBUTING.md)；程式碼怎麼組織，請見 [AGENTS.md](../../AGENTS.md)。
 - **寫外掛**：不用改動島嶼本體，做好後上架到[外掛市集](https://github.com/TixXin/fuyu-plugins)。
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="浮嶼的貢獻者"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="浮嶼的貢獻者"></a>
 
 ## Star 趨勢
 
@@ -223,6 +226,10 @@ pnpm tauri build    # 打包安裝程式
     </picture>
   </a>
 </p>
+
+## 友情連結
+
+- [LINUX DO](https://linux.do)
 
 ## 授權條款
 

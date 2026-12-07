@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { remindersV1 } from "@fuyu/plugin-services";
 import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
+import { retagScheduledTodo } from "./anchorMove.ts";
 import { DUE_REMINDER_SOURCE, dueReminderId, pickDueReminders } from "./dueReminders.ts";
-import { sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
+import { normalizeTodoNote, sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
 import { createTodoId, loadScheduledTodos, saveScheduledTodos } from "./storage.ts";
-import { readTags, withTags, type TodoTags } from "./tags.ts";
+import { readTags, type TodoTags } from "./tags.ts";
 import { getLogicalTodoDate, type TodoDueReminderScope } from "./todoPrefs.ts";
 import type { ScheduledTodo, TodoItem } from "./types.ts";
 import { useTodoFileField } from "./useTodoFileField";
@@ -45,25 +46,36 @@ export function useScheduledTodos(
     }
   }, [currentTodoDate, dayStartHour, dueReminderScope, dueTitle, dueTitleAny, scheduledTodos, setTodos]);
 
-  const scheduleTodo = useCallback((title: string, date: string, project?: string, tags?: TodoTags): ScheduledTodo => {
-    const todo: ScheduledTodo = {
-      id: createTodoId(),
-      title,
-      date,
-      createdAt: Date.now(),
-      ...(project ? { project } : {}),
-      ...(tags ? readTags(tags) : {}),
-    };
-    setScheduledTodos((current) => sortScheduledTodos([...current, todo]));
-    return todo;
-  }, []);
+  const scheduleTodo = useCallback(
+    (
+      title: string,
+      date: string,
+      project?: string,
+      tags?: TodoTags,
+      extra?: { note?: string; createdAt?: number },
+    ): ScheduledTodo => {
+      const createdAt = typeof extra?.createdAt === "number" && Number.isFinite(extra.createdAt) ? extra.createdAt : Date.now();
+      const todo: ScheduledTodo = {
+        id: createTodoId(),
+        title,
+        date,
+        createdAt,
+        ...(project ? { project } : {}),
+        ...(tags ? readTags(tags) : {}),
+        ...normalizeTodoNote(extra?.note),
+      };
+      setScheduledTodos((current) => sortScheduledTodos([...current, todo]));
+      return todo;
+    },
+    [],
+  );
 
   const deleteScheduledTodo = useCallback((id: string) => {
     setScheduledTodos((current) => current.filter((todo) => todo.id !== id));
   }, []);
 
   const tagScheduledTodo = useCallback((id: string, tags: TodoTags) => {
-    setScheduledTodos((current) => current.map((todo) => (todo.id === id ? withTags(todo, tags) : todo)));
+    setScheduledTodos((current) => sortScheduledTodos(current.map((todo) => (todo.id === id ? retagScheduledTodo(todo, tags) : todo))));
   }, []);
 
   return { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo };

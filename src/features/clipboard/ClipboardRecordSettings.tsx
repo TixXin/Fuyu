@@ -12,6 +12,7 @@ import { isMacOS } from "../../lib/platform";
 import type { ClipboardHistorySettings, ClipboardSecretHandling } from "./api";
 import { CLIPBOARD_MAX_ITEMS, CLIPBOARD_MIN_ITEMS, CLIPBOARD_RETENTION_DAYS, parseExcludedApps } from "./settings";
 import { CLIPBOARD_SECRET_EXPIRY_MINUTES, CLIPBOARD_TEXT_LIMITS_KB } from "./privacySettings";
+import { ClipboardReadAccessRow } from "./ClipboardReadAccessRow";
 
 export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
   clipboardSettings: ClipboardHistorySettings;
@@ -36,6 +37,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
       </SettingsGroup>
 
       <SettingsGroup title={text.privacyTitle}>
+        <ClipboardReadAccessRow />
         <SettingsToggleRow title={text.skipSensitive} description={isMacOS ? text.skipSensitiveHintMac : text.skipSensitiveHint} checked={clipboardSettings.skipSensitive} onChange={(skipSensitive) => onChange({ skipSensitive })} />
         {isMacOS && (
           <SettingsToggleRow title={privacy.recordRemote} description={privacy.recordRemoteHint} checked={clipboardSettings.recordRemote} onChange={(recordRemote) => onChange({ recordRemote })} />

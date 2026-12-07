@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use tauri::AppHandle;
 
 use super::plugin_view::{text_items, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
-use super::{actions, popup, service, switched_on};
+use super::{actions, popup, service, switched_on, ClipboardHistoryItem, ClipboardHistoryItemKind};
 
 type Paste = Box<dyn Fn(&str, bool) -> Result<(), String> + Send + Sync>;
 
@@ -25,6 +25,47 @@ pub(crate) struct ClipboardDone {
 }
 
 const DONE: ClipboardDone = ClipboardDone { ok: true };
+
+const CAPTURED_HOST_EVENT: &str = "clipboard.captured";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ClipboardCaptured {
+    id: String,
+    kind: ClipboardHistoryItemKind,
+    copied_at: i64,
+    bytes: u64,
+    files: usize,
+    masked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
+}
+
+pub(super) fn captured_event(item: &ClipboardHistoryItem) -> Option<ClipboardCaptured> {
+    if item.private || item.from_sync {
+        return None;
+    }
+    let bytes = match item.kind {
+        ClipboardHistoryItemKind::Text => item.text.as_ref().map_or(0, |text| text.len() as u64),
+        ClipboardHistoryItemKind::Image => item.image.as_ref().map_or(0, |image| image.byte_size),
+        ClipboardHistoryItemKind::Files => 0,
+    };
+    Some(ClipboardCaptured {
+        id: item.id.clone(),
+        kind: item.kind.clone(),
+        copied_at: item.copied_at,
+        bytes,
+        files: item.files.as_ref().map_or(0, Vec::len),
+        masked: item.masked,
+        source: item.source.as_ref().map(|source| source.name.clone()),
+    })
+}
+
+pub(super) fn announce_captured(event: Option<ClipboardCaptured>) {
+    if let Some(data) = event.and_then(|event| serde_json::to_value(event).ok()) {
+        crate::plugin_kernel::emit_to_host(CAPTURED_HOST_EVENT, data);
+    }
+}
 
 pub(super) fn init(app: &AppHandle) {
     let app = app.clone();
@@ -98,7 +139,8 @@ pub fn get_clipboard_texts(limit: Option<u32>) -> Result<ClipboardTexts, String>
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_text_of, limit_of, paste_text_of, DEFAULT_LIMIT, MAX_LIMIT};
+    use super::{captured_event, copy_text_of, limit_of, paste_text_of, DEFAULT_LIMIT, MAX_LIMIT};
+    use crate::clipboard_history::ClipboardHistoryItem;
     use plugin_base::ServeError;
 
     fn code<T>(result: Result<T, ServeError>) -> Option<String> {
@@ -144,5 +186,21 @@ mod tests {
         for method in ["clipboard.history", "clipboard.copyText", "clipboard.pasteText"] {
             assert!(names.contains(&method), "{method} is not registered");
         }
+    }
+
+    #[test]
+    fn the_captured_event_says_what_was_copied_but_never_the_content() {
+        let entry = |extra: serde_json::Value| -> ClipboardHistoryItem {
+            let mut value = serde_json::json!({ "id": "a", "kind": "text", "hash": "h", "createdAt": 1, "copiedAt": 7, "preview": "p", "text": "secret-ish", "image": null, "source": { "path": "/a/Notes.app", "name": "Notes" } });
+            if let (Some(target), Some(more)) = (value.as_object_mut(), extra.as_object()) {
+                target.extend(more.clone());
+            }
+            serde_json::from_value(value).expect("item")
+        };
+        let event = serde_json::to_value(captured_event(&entry(serde_json::json!({})))).expect("json");
+        assert_eq!(event, serde_json::json!({ "id": "a", "kind": "text", "copiedAt": 7, "bytes": 10, "files": 0, "masked": false, "source": "Notes" }));
+        assert!(!event.to_string().contains("secret"));
+        assert!(captured_event(&entry(serde_json::json!({ "private": true }))).is_none());
+        assert!(captured_event(&entry(serde_json::json!({ "fromSync": true }))).is_none());
     }
 }

@@ -3,19 +3,27 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import "../../src/windows/island/IslandApp";
+import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
+import type { TodoPageProps } from "../../src/features/todos/types";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import { IslandPages } from "../../src/windows/island/IslandPages";
+import { useIslandKeyboard } from "../../src/windows/island/useIslandKeyboard";
 import type { IslandFeatures } from "../../src/windows/island/features";
 import { normalizeSettings } from "../../src/lib/settings/settings";
 import { requestTranslationHandoffOpen, saveTranslationHandoff } from "../../src/lib/translation-handoff/storage";
 import { animationsDone, until } from "./pollUntil";
+import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewChecks";
+import { runCollapseOverlayChecks } from "./islandCollapseOverlayChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
-mockIPC((command) => {
+mockIPC((command, payload) => {
+  const mocked = subviewIpcMock(command, payload);
+  if (mocked !== undefined) return mocked;
   if (command === "has_translation_secret") return true;
   if (command === "read_translation_clipboard") return "";
   if (command === "list_plugin_views") return { views: [], status: [] };
   if (command === "get_qq_mail_state") return [];
+  if (command === "get_default_todo_save_directory" || command === "get_legacy_todo_save_directory") return "";
   return undefined;
 }, { shouldMockEvents: true });
 
@@ -27,6 +35,61 @@ const FEATURES: IslandFeatures = { todo: true, music: false, clipboard: false, s
 const SETTINGS = normalizeSettings({});
 const noop = () => {};
 let collapses = 0;
+const deletedTodoIds: string[] = [];
+
+const TODO_PROPS: TodoPageProps = {
+  todos: [
+    { id: "t1", title: "整理待办旗帜菜单", completed: false, createdAt: 0 },
+    { id: "t2", title: "买咖啡豆", completed: true, createdAt: 1 },
+  ],
+  dailyNote: "",
+  draft: "",
+  activeTodoId: null,
+  currentDate: "2026-11-09",
+  pageMode: "today",
+  archives: [],
+  selectedArchive: null,
+  saveState: "idle",
+  enableTodoReorder: false,
+  scrollStartRows: 5,
+  draftDate: null,
+  scheduledTodos: [],
+  onDraftChange: noop,
+  onDraftDateChange: noop,
+  onAddTodo: () => false,
+  projects: [],
+  canCreateProject: false,
+  onCreateProject: () => undefined,
+  onShowUpcoming: noop,
+  onDeleteScheduledTodo: noop,
+  onTagScheduledTodo: noop,
+  onToggleTodo: noop,
+  onUpdateTodo: noop,
+  onTagTodo: noop,
+  onStartTodo: noop,
+  onDeleteTodo: (id) => { deletedTodoIds.push(id); },
+  onReorderTodo: noop,
+  onSaveToday: noop,
+  onShowArchive: noop,
+  onShowDaily: noop,
+  onShowToday: noop,
+  onDailyNoteChange: noop,
+  onSelectArchive: noop,
+};
+
+function TodoIsland() {
+  useIslandKeyboard(() => { collapses += 1; }, noop, "expanded", FEATURES, "todo", noop, "Alt", "Ctrl+Tab", "Ctrl+Shift+Tab");
+  return <div className="stage stage--expanded">
+    <IslandShell
+      mode="expanded" page="todo" isTucked={false} isDetached={true} showTitle={false}
+      showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={FEATURES}
+      onOpenPage={noop} onPageChange={noop} onWindowDragStart={noop} onCollapse={() => { collapses += 1; }}
+      onResetPosition={noop} minimizesToTray onMinimize={noop} onOpenSettings={noop} onOpenTranslator={noop} onTuck={noop} onReveal={noop}
+      pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
+      <TodoIslandPage {...TODO_PROPS} />
+    </IslandShell>
+  </div>;
+}
 
 function Island() {
   return <div className="stage stage--expanded">
@@ -67,10 +130,112 @@ async function pressAt(x: number, y: number) {
   return target;
 }
 
+function centerSpot(element: Element) {
+  const box = element.getBoundingClientRect();
+  return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+}
+
 function footSpot(foot: Element) {
   const button = foot.querySelector("button")!.getBoundingClientRect();
   const box = foot.getBoundingClientRect();
   return { x: Math.round(box.left + Math.min(12, (button.left - box.left) / 2)), y: Math.round(box.top + box.height / 2) };
+}
+
+async function runTodoOverlayChecks() {
+  check(await until(() => find(".todo-tag-button") && find("#island-panel[aria-hidden='false']") && animationsDone(root), 4000), "展开的岛上是待办页");
+  const openTagMenu = async () => {
+    const flagSpot = centerSpot(find(".todo-tag-button")!);
+    await pressAt(flagSpot.x, flagSpot.y);
+    check(await until(() => document.querySelector(".row-menu[role='menu']")), "点待办旗帜打开下拉菜单");
+  };
+  const panelBox = find("#island-panel")!.getBoundingClientRect();
+  const panelBlank = { x: Math.round(panelBox.left + 28), y: Math.round(panelBox.bottom - 24) };
+  const headerBox = find(".island__header")!.getBoundingClientRect();
+  const collapseBox = find(".island__collapse-target")!.getBoundingClientRect();
+  const collapseSpot = { x: Math.round(collapseBox.left + 16), y: Math.round(headerBox.top + headerBox.height / 2) };
+  const dotsBox = find(".editor-dots")!.getBoundingClientRect();
+  const headerGap = { x: Math.round(dotsBox.right - 6), y: Math.round(headerBox.top + headerBox.height / 2) };
+
+  await openTagMenu();
+  const blankTarget = await pressAt(panelBlank.x, panelBlank.y);
+  check(!document.querySelector(".row-menu[role='menu']"), "点面板空白处关闭待办旗帜下拉菜单");
+  check(collapses === 0, `旗帜下拉打开时点面板空白处不收起岛（${describe(blankTarget)}）`);
+
+  const blankAgain = await pressAt(panelBlank.x, panelBlank.y);
+  check(collapses === 1, `下拉关闭后再点面板空白处正常收起岛（${describe(blankAgain)}）`);
+  collapses = 0;
+
+  await openTagMenu();
+  const collapseTarget = await pressAt(collapseSpot.x, collapseSpot.y);
+  check(collapseTarget === find(".island__collapse-target"), `点到的是页头空白收起区（${describe(collapseTarget)}）`);
+  check(!document.querySelector(".row-menu[role='menu']"), "点页头空白收起区关闭待办旗帜下拉菜单");
+  check(collapses === 0, "旗帜下拉打开时点页头空白收起区不收起岛");
+
+  await pressAt(collapseSpot.x, collapseSpot.y);
+  check(collapses === 1, "下拉关闭后再点页头空白收起区正常收起岛");
+  collapses = 0;
+
+  await openTagMenu();
+  const menuItems = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")];
+  const dateItemSpot = centerSpot(menuItems[0]);
+  await pressAt(dateItemSpot.x, dateItemSpot.y);
+  check(await until(() => document.querySelector(".todo-date-calendar[role='dialog']") && !document.querySelector(".row-menu[role='menu']")), "从旗帜菜单打开截止日期弹窗");
+
+  await pressAt(panelBlank.x, panelBlank.y);
+  check(!document.querySelector(".todo-date-calendar[role='dialog']"), "点面板空白处关闭截止日期弹窗");
+  check(collapses === 0, "截止日期弹窗打开时点面板空白处不收起岛");
+
+  await openTagMenu();
+  const timeItem = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")].find((item) => /定在几点|Set a time/.test(item.textContent ?? ""))!;
+  timeItem.scrollIntoView({ block: "nearest" });
+  const timeItemSpot = centerSpot(timeItem);
+  await pressAt(timeItemSpot.x, timeItemSpot.y);
+  check(await until(() => document.querySelector(".todo-date-calendar[role='dialog']")), "从旗帜菜单打开时间弹窗");
+
+  const headerTarget = await pressAt(headerGap.x, headerGap.y);
+  check(!document.querySelector(".todo-date-calendar[role='dialog']"), "点页头空白处关闭时间弹窗");
+  check(collapses === 0, `时间弹窗打开时点页头空白处不收起岛（${describe(headerTarget)}）`);
+
+  await pressAt(headerGap.x, headerGap.y);
+  check(collapses === 1, "时间弹窗关闭后再点页头空白处正常收起岛");
+  collapses = 0;
+
+  await openTagMenu();
+  await act(async () => {
+    find<HTMLButtonElement>(".island__collapse-target")!.click();
+  });
+  check(collapses === 1, "键盘触发页头收起按钮仍直接收起岛");
+  await act(async () => {
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+  collapses = 0;
+
+  const firstDelete = () => find<HTMLButtonElement>("[data-todo-id='t1'] .todo-island-row__action--delete")!;
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  check(firstDelete().getAttribute("data-confirm-control") === "true" && deletedTodoIds.length === 0, "点击待办删除按钮进入原位确认态");
+
+  await pressAt(panelBlank.x, panelBlank.y);
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0 && deletedTodoIds.length === 0, "待办确认删除态下点面板空白只退出确认态不收起岛");
+
+  await pressAt(panelBlank.x, panelBlank.y);
+  check(collapses === 1, "退出待办确认态后再点面板空白正常收起岛");
+  collapses = 0;
+
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressAt(collapseSpot.x, collapseSpot.y);
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下点页头空白收起区只退出确认态不收起岛");
+
+  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await act(async () => {
+    firstDelete().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下按 Esc 只退出确认态不收起岛");
+
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  check(collapses === 1, "退出待办确认态后再按 Esc 正常收起岛");
+  collapses = 0;
 }
 
 async function runChecks() {
@@ -111,6 +276,18 @@ async function runChecks() {
 }
 
 try {
+  const todoRoot = createRoot(root);
+  await act(async () => {
+    todoRoot.render(<StrictMode><TodoIsland /></StrictMode>);
+  });
+  await runTodoOverlayChecks();
+  await act(async () => {
+    todoRoot.unmount();
+  });
+  await runBlankSubviewChecks({ root, features: FEATURES, check, pressAt, centerSpot, describe });
+  await runCollapseOverlayChecks({ root, features: FEATURES, todoProps: TODO_PROPS, check, pressAt, centerSpot });
+  saveTranslationHandoff("", OUTPUT);
+  requestTranslationHandoffOpen();
   await act(async () => {
     createRoot(root).render(<StrictMode><Island /></StrictMode>);
   });

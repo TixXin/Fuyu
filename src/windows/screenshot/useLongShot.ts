@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { endLongShot, listenLongProgress, listenLongStarted, pauseLongShot, type LongEnding, type LongProgress } from "../../features/screenshot/api";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { endLongShot, listenLongProgress, listenLongStarted, pauseLongShot, turnLongShot, type LongEnding, type LongProgress } from "../../features/screenshot/api";
+import { saveTargetOf } from "../../features/screenshot/settings";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { getErrorMessage } from "../../utils/error";
 
@@ -44,7 +44,7 @@ export function useLongShot(sessionId: number | undefined, folderName: string) {
   const paused = progress === null || (progress.state !== "scrolling" && progress.state !== "fast");
 
   const end = useCallback((action: LongEnding) => {
-    const save = action === "save" ? { folder: saveFolderOf(loadScreenshotSettings()), folderName } : undefined;
+    const save = action === "save" ? saveTargetOf(loadScreenshotSettings(), folderName) : undefined;
     endLongShot(action, save).catch((error: unknown) => console.error("Failed to end the long screenshot", getErrorMessage(error)));
   }, [folderName]);
 
@@ -52,11 +52,19 @@ export function useLongShot(sessionId: number | undefined, folderName: string) {
     pauseLongShot().catch((error: unknown) => console.error("Failed to pause the long screenshot", getErrorMessage(error)));
   }, []);
 
+  const horizontal = progress?.horizontal === true;
+  const canTurn = progress === null || (progress.state === "ready" && progress.frames <= 1);
+  const turn = useCallback(() => {
+    if (!canTurn) return;
+    turnLongShot().catch((error: unknown) => console.error("Failed to turn the long screenshot", getErrorMessage(error)));
+  }, [canTurn]);
+
   useEffect(() => {
     if (!mine) return;
     const onKey = (event: KeyboardEvent) => {
       const ctrl = event.ctrlKey || event.metaKey;
       if (event.key === " ") togglePause();
+      else if (event.key.toLowerCase() === "h" && !ctrl && !event.altKey) turn();
       else if (event.key === "Enter" || (ctrl && event.key.toLowerCase() === "c")) end("copy");
       else if (ctrl && event.key.toLowerCase() === "s") end("save");
       else if (event.key === "Escape") end("cancel");
@@ -66,9 +74,9 @@ export function useLongShot(sessionId: number | undefined, folderName: string) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [mine, end, togglePause]);
+  }, [mine, end, togglePause, turn]);
 
-  return { active, mine, progress, preview, paused, end, togglePause };
+  return { active, mine, progress, preview, paused, end, togglePause, horizontal, canTurn, turn };
 }
 
 export type LongShot = ReturnType<typeof useLongShot>;

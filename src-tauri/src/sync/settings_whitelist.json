@@ -1,7 +1,7 @@
 {
   "version": 1,
   "optionalGroups": {
-    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels"],
+    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels", "fuyu-translation-settings/reasoningEffort"],
     "screenshotCapture": ["fuyu-screenshot-settings/printScreen", "fuyu-screenshot-settings/record"],
     "agentSoundOutput": ["fuyu-agent-sounds/volume", "fuyu-agent-sounds/pack"],
     "agentPushDelivery": ["fuyu-agent-push/enabled", "fuyu-agent-push/channel"],
@@ -40,6 +40,8 @@
         "collapsedOverflowMore": "sync",
         "notchWingMax": "local",
         "collapsedWidthExtra": "local",
+        "collapsedEdgeResize": "sync",
+        "collapsedResizeBadge": "sync",
         "dragGrid": "sync",
         "agentHostDisplay": "sync",
         "agentSessionView": "sync",
@@ -127,6 +129,11 @@
         "messagePanelSeconds": "sync",
         "expandTrigger": "sync",
         "previewAutoExpandMs": "sync",
+        "previewSources": "sync",
+        "previewEmptyAction": "sync",
+        "previewLayout": "sync",
+        "previewRotate": "sync",
+        "previewChipContext": "sync",
         "clickCollapseOnLeave": "sync",
         "hoverExpandDelayMs": "sync",
         "hoverCollapseDelayMs": "sync",
@@ -265,6 +272,7 @@
         "mailEnabled": "firstMergeOnly",
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",
+        "gameModeApps": "local",
         "hoverTakesKeyboard": "local",
         "idleDim": "sync",
         "idleDimOpacity": "sync",
@@ -284,7 +292,8 @@
         "models": "optional",
         "pasteClipboardOnOpen": "sync",
         "autoTranslate": "sync",
-        "imageModels": "optional"
+        "imageModels": "optional",
+        "reasoningEffort": "optional"
       }
     },
     "fuyu-music-sources": "local",
@@ -307,6 +316,9 @@
         "printScreen": "optional",
         "delaySeconds": "sync",
         "saveFolder": "local",
+        "saveFormat": "sync",
+        "fileName": "sync",
+        "afterSelect": "sync",
         "cardSeconds": "sync",
         "historyDays": "sync",
         "historyText": "sync",

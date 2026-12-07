@@ -30,6 +30,11 @@
       "types": "./src/client/react.d.mts",
       "default": "./src/client/react.mjs"
     },
+    "./client/ui": {
+      "types": "./src/client/ui.d.mts",
+      "default": "./src/client/ui.mjs"
+    },
+    "./client/ui.css": "./src/client/ui.css",
     "./protocol": {
       "types": "./src/protocol.d.mts",
       "default": "./src/protocol.mjs"
@@ -37,6 +42,14 @@
     "./services": {
       "types": "./src/services.d.mts",
       "default": "./src/services.mjs"
+    },
+    "./testing": {
+      "types": "./src/testing/index.d.mts",
+      "default": "./src/testing/index.mjs"
+    },
+    "./diagnosis": {
+      "types": "./src/diagnosis.d.mts",
+      "default": "./src/diagnosis.mjs"
     },
     "./package.json": "./package.json"
   },

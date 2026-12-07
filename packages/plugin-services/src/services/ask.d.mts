@@ -13,4 +13,5 @@ export type AskEvents = {
   open: { text: string };
 };
 
+/** @since 0.3.15-beta.3 */
 export const askV1: ServiceDefinition<AskMethods, AskEvents, {}>;

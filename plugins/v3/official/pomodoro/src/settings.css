@@ -84,6 +84,11 @@
   accent-color: var(--fuyu-plugin-accent);
 }
 
+.fuyu-pomodoro-set__check:has(input:disabled) {
+  color: var(--fuyu-plugin-text-muted);
+  cursor: default;
+}
+
 .fuyu-pomodoro-set__button {
   padding: 3px 10px;
   border: 1px solid var(--fuyu-plugin-border);

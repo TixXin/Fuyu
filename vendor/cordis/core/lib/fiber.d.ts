@@ -1,7 +1,6 @@
 import { Awaitable, Dict } from 'cosmokit';
 import { Context } from './context.ts';
 import { Component } from './registry.ts';
-import { DisposableList } from './utils.ts';
 import { Impl } from './reflect.ts';
 import { StandardSchemaV1 } from '@standard-schema/spec';
 declare module './context.ts' {
@@ -47,11 +46,20 @@ export declare namespace CordisError {
         readonly INACTIVE_EFFECT: "cannot create effect on inactive context";
     };
 }
+export declare namespace Fiber {
+    interface Options {
+        getStack?: (this: void) => string[];
+        config?: (this: Fiber, config: any, resolve: (config: any) => any) => any;
+        commit?: (this: Fiber, config: any) => void;
+        dispose?: (this: Fiber) => void;
+    }
+}
 export declare class Fiber {
     parent: Context;
     config: any;
     inject: Dict<any>;
     runtime: Component.Runtime | null;
+    private readonly options;
     uid: number | null;
     readonly ctx: Context;
     state: FiberState;
@@ -59,8 +67,8 @@ export declare class Fiber {
     committed: Readonly<Dict<Impl>> | undefined;
     readonly provisions: Set<Impl>;
     inertia: Promise<void> | undefined;
-    readonly _hooks: Dict<DisposableList<Function>>;
-    readonly _disposables: DisposableList<Disposable<any>>;
+    private readonly _hooks;
+    private readonly _disposables;
     protected context: Context;
     private _error;
     private _revision;
@@ -68,7 +76,13 @@ export declare class Fiber {
     private _store;
     private _release;
     private _remove;
-    constructor(parent: Context, config: any, inject: Dict<any>, runtime: Component.Runtime | null, getOuterStack: () => string[]);
+    constructor(parent: Context, config: any, inject: Dict<any>, runtime: Component.Runtime | null, options?: Fiber.Options);
+    /**
+     * Stop disposing `dispose` with this fiber, so that the caller becomes
+     * responsible for calling it.
+     * @returns whether `dispose` was registered on this fiber
+     */
+    leak(dispose: Disposable): boolean;
     get name(): string;
     assertActive(): void;
     private _resolve;
@@ -78,9 +92,9 @@ export declare class Fiber {
     getEffects(): EffectMeta[];
     private _getState;
     private _updateState;
-    _checkImpl(name: string): boolean | undefined;
-    _replace(runtime: Component.Runtime, inject: Dict<any>): void;
-    _refresh(): void;
+    private _checkImpl;
+    private _replace;
+    private _refresh;
     private _setEpoch;
     private _reload;
     private _unload;

@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{
-    decision::{permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
+    decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
     queue::{ApprovalRequest, CloseReason, Outcome, Queue},
 };
@@ -218,7 +218,10 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
         Kind::Permission => input.is_question(),
         Kind::Question => !input.is_question(),
     };
-    let hand_back = !shared.enabled.load(Ordering::Relaxed) || question_elsewhere || shared.queue().is_shutting_down();
+    let hand_back = !shared.enabled.load(Ordering::Relaxed)
+        || question_elsewhere
+        || shared.queue().is_shutting_down()
+        || (agent == Agent::Codex && kind == Kind::Permission && codex_reviews_its_own_approvals(&input, &request.body));
     if hand_back {
         return Ok(Some("{}".to_string()));
     }

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  autoAfterSelect,
   DEFAULT_SCREENSHOT_SETTINGS,
   normalizeScreenshotSettings,
   saveFolderOf,
+  saveTargetOf,
   shortcutConfig,
 } from "../../src/features/screenshot/settings.ts";
 
@@ -48,9 +50,25 @@ test("a cleared shortcut stays off, odd values are replaced, and the folder is t
 });
 
 test("the native side gets every action in order, and an empty folder means the default", () => {
-  assert.deepEqual(shortcutConfig(DEFAULT_SCREENSHOT_SETTINGS).map(({ action }) => action), ["region", "copy", "text", "translate", "long", "record", "fullscreen", "delayed", "pins"]);
+  assert.deepEqual(shortcutConfig(DEFAULT_SCREENSHOT_SETTINGS).map(({ action }) => action), ["region", "copy", "text", "translate", "long", "record", "fullscreen", "last", "delayed", "pins"]);
   assert.equal(saveFolderOf(DEFAULT_SCREENSHOT_SETTINGS), undefined);
   assert.equal(saveFolderOf({ ...DEFAULT_SCREENSHOT_SETTINGS, saveFolder: "D:\\Shots" }), "D:\\Shots");
+});
+
+test("saved screenshots are PNG unless JPEG or WebP was picked, and the format goes with every save", () => {
+  assert.equal(normalizeScreenshotSettings({}).saveFormat, "png", "settings saved before the option load as PNG");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "jpeg" }).saveFormat, "jpeg");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "webp" }).saveFormat, "webp");
+  assert.equal(normalizeScreenshotSettings({ saveFormat: "gif" }).saveFormat, "png");
+  assert.deepEqual(saveTargetOf({ ...DEFAULT_SCREENSHOT_SETTINGS, saveFolder: "D:\\Shots", saveFormat: "webp" }, "Fuyu"), { folder: "D:\\Shots", folderName: "Fuyu", format: "webp", fileName: undefined });
+});
+
+test("a file name template is kept trimmed, too long a one is dropped, and an empty one leaves the old name to the native side", () => {
+  assert.equal(normalizeScreenshotSettings({}).fileName, "");
+  assert.equal(normalizeScreenshotSettings({ fileName: "  {app}_{date}  " }).fileName, "{app}_{date}");
+  assert.equal(normalizeScreenshotSettings({ fileName: "x".repeat(121) }).fileName, "");
+  assert.equal(normalizeScreenshotSettings({ fileName: 42 }).fileName, "");
+  assert.equal(saveTargetOf({ ...DEFAULT_SCREENSHOT_SETTINGS, fileName: "{title}" }, "Fuyu").fileName, "{title}");
 });
 
 test("recording settings default to MP4 at 30 fps with system sound, and bad values fall back", () => {
@@ -63,4 +81,14 @@ test("recording settings default to MP4 at 30 fps with system sound, and bad val
     normalizeScreenshotSettings({ record: { fps: 24, quality: "ultra", systemAudio: "yes", microphone: "yes", format: "webm", ownWindows: "yes" } }).record,
     { fps: 30, quality: "standard", systemAudio: true, microphone: false, format: "mp4", ownWindows: false },
   );
+});
+
+test("a plain screenshot shows the toolbar unless copy, save or both was picked, and only the plain one acts on its own", () => {
+  assert.equal(normalizeScreenshotSettings({}).afterSelect, "toolbar", "settings saved before the option keep the toolbar");
+  assert.equal(normalizeScreenshotSettings({ afterSelect: "both" }).afterSelect, "both");
+  assert.equal(normalizeScreenshotSettings({ afterSelect: "print" }).afterSelect, "toolbar");
+  const save = { ...DEFAULT_SCREENSHOT_SETTINGS, afterSelect: "save" };
+  assert.equal(autoAfterSelect("region", DEFAULT_SCREENSHOT_SETTINGS), null);
+  assert.equal(autoAfterSelect("region", save), "save");
+  for (const mode of ["copy", "text", "translate", "long", "record", "fullscreen", undefined]) assert.equal(autoAfterSelect(mode, save), null, `${mode} keeps its own behaviour`);
 });

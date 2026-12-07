@@ -13,10 +13,10 @@ export type PopupAction = {
   keywords?: readonly string[];
   icon: ActionIcon;
   run?: () => void;
-  next?: "transforms" | "note" | "ai" | "pinKey";
+  next?: "transforms" | "note" | "ai" | "pinKey" | "split";
 };
 
-export type ActionIcon = "paste" | "plain" | "enter" | "edit" | "wand" | "file" | "image" | "qr" | "star" | "tag" | "snippet" | "trash" | "pause" | "play" | "skip" | "ai" | "key" | "eraser";
+export type ActionIcon = "paste" | "plain" | "enter" | "edit" | "wand" | "file" | "image" | "qr" | "star" | "tag" | "snippet" | "trash" | "pause" | "play" | "skip" | "ai" | "key" | "eraser" | "split";
 
 export type PopupActionHandlers = {
   paste: (id: string, options?: { plain?: boolean; enter?: boolean; copyAs?: ClipboardCopyAs }) => void;
@@ -51,6 +51,8 @@ export function popupActions(item: ClipboardHistoryItem | undefined, capture: Cl
         }
       }
       add({ id: "textFile", group: "paste", label: text.pasteTextFile, icon: "file", run: () => handlers.paste(item.id, { copyAs: "textFile" }) });
+      if (!item.masked) add({ id: "typed", group: "paste", label: text.typeOut, note: text.typeOutHint, icon: "key", run: () => handlers.paste(item.id, { copyAs: "typed" }) });
+      if (!item.masked) add({ id: "split", group: "paste", label: text.split, note: text.splitHint, keywords: ["queue", "split", "队列", "拆"], icon: "split", next: "split" });
     }
     if (item.kind === "image") {
       add({ id: "file", group: "paste", label: text.pasteFile, icon: "file", run: () => handlers.paste(item.id, { copyAs: "file" }) });
@@ -113,10 +115,10 @@ export function withPluginClipboardActions(
   return result;
 }
 
-export function mergedText(items: readonly ClipboardHistoryItem[], separator: "newline" | "space" | "comma"): string {
+export function mergedText(items: readonly (ClipboardHistoryItem | string)[], separator: "newline" | "space" | "comma"): string {
   const join = separator === "newline" ? "\n" : separator === "space" ? " " : ", ";
   return items
-    .map((item) => item.text ?? (item.files ? item.files.join(join) : item.ocrText ?? ""))
+    .map((item) => (typeof item === "string" ? item : item.text ?? (item.files ? item.files.join(join) : item.ocrText ?? "")))
     .filter((part) => part.trim() !== "")
     .join(join);
 }

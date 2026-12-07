@@ -1,41 +1,45 @@
 # 架构总览
 
-本文描述 浮屿 / Fuyu 的运行时架构、目标代码结构、从现有文件到目标位置的迁移映射，以及对外契约清单。编码规则见 [AGENTS.md](../../AGENTS.md)、[src/AGENTS.md](../../src/AGENTS.md) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，迁移步骤见 [refactor-plan.md](history/refactor-plan.md)，插件系统（第 3 版，万物皆插件）的方案见 [v3-everything-plugin.md](plugins/v3-everything-plugin.md)，协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)。
+本文描述 浮屿 / Fuyu 的运行时架构、平台层、前端依赖方向和仓库目录。目录地图见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)，对外契约见 [contracts.md](contracts.md)，结构重构时旧文件到新位置的对照见 [migration-map.md](history/migration-map.md)。编码规则见 [AGENTS.md](../../AGENTS.md)、[src/AGENTS.md](../../src/AGENTS.md) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，迁移步骤见 [refactor-plan.md](history/refactor-plan.md)，插件系统（第 3 版，万物皆插件）的方案见 [v3-everything-plugin.md](plugins/v3-everything-plugin.md)，协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)。
 
 ## 运行时架构
 
 ```text
-┌──────────── WebView2 / WKWebView（同一前端包，按 ?window= 分发）────────────┐
-│  main：悬浮岛    side-left / side-right：屏幕左右侧边翼（?window=side&edge=left|right）│
-│  translation：快捷翻译    settings：设置                                        │
+┌──────────── WebView2 / WKWebView（同一前端包，按 ?window= 分发）────────────────┐
+│  main：悬浮岛    translation：快捷翻译    settings：设置                        │
+│  side-left / side-right：屏幕左右侧边翼（?window=side&edge=left|right，C182）   │
 │  clipboard：剪贴板    clipboard-preview：剪贴板的空格预览（不抢焦点）           │
 │  onboarding：新手引导（新装第一次启动时打开）    tray-menu：托盘 / 菜单栏卡片   │
 │  screenshot-<n>：截图选区（每个显示器一个）    pin-<n>：贴到屏幕上的截图        │
 │  drag-grid：拖岛时的中线辅助线（透明、鼠标穿透，拖岛时创建、松手销毁）          │
-│  plugin-window-<n>：第 3 版插件的独立窗口（实验能力 windows/v1）                │
+│  plugin-window-<n>：第 3 版插件的独立窗口（windows/v1）                         │
+│  plugin-try-<n>：插件市场「试用」的试用窗口（卡住只卡它自己，E77.8.5）          │
 │  taskbar-lyrics：Win11 任务栏上的歌词条（数据由 main 推来，C154.3）             │
-└────────────┬───────────────────────────────────────────────────────────────┘
+└────────────┬────────────────────────────────────────────────────────────────────┘
              │ invoke（命令，请求/响应）        ▲ emit / emit_to（事件，后端主动推送）
              ▼                                │
 ┌──────────────────────────────── Rust（Tauri 2）──────────────────────────────────────┐
-│  lib.rs 组装：插件 / setup / 托盘 / collect_commands!（汇总各模块的 tauri_commands!） │
-│  plugin_kernel：第 3 版插件宿主的看护（找 Node、拉起宿主、内置插件开关、后台起停）    │
-│  领域模块：island · side_dock · todos · calendar · timer（计时器快捷键）· media_control · lyrics │
+│  lib.rs 组装：插件 / setup / 托盘 / collect_commands!（汇总各模块 tauri_commands!）  │
+│  plugin_kernel：第 3 版插件宿主的看护（找 Node、拉起宿主、内置插件开关、后台起停）   │
+│  领域模块：island · side_dock · todos · calendar · timer（计时器快捷键）             │
+│           media_control · lyrics · theme_market（主题市场）· custom_fonts            │
 │           clipboard_history · file_shelf · screenshot · recording（录屏）            │
-│           voice_input（本机语音识别）· sync（跨设备同步）· wallpaper（壁纸，玻璃采样）│
-│           agent_status · agent_approval · phone_push · claude_usage（用量环）       │
-│           pets（只读的 Codex Pets 宠物包）                                          │
+│           voice_input（本机语音识别）· sync（跨设备同步）· wallpaper（壁纸给玻璃用） │
+│           agent_status · agent_approval · phone_push · claude_usage（用量环）        │
+│           pets（只读的 Codex Pets 宠物包）                                           │
 │           ssh_tunnel（内置插件：每台主机一条常驻 ssh -R，把本机代理借给服务器）      │
 │           cc_connect（内置插件：找 cc-connect、读它的会话列表，经它把推送发到手机）  │
 │           local_api（127.0.0.1 HTTP，内置插件 local-api）                            │
 │           mail · qq_notifications · wechat_reminders · im_sources（其他聊天软件）    │
-│           toast_notifications（系统通知的共享轮询）· translation · settings_window  │
+│           toast_notifications（系统通知的共享轮询）· translation · settings_window   │
 │           app_notices（内置插件：勾选应用的 Windows 通知弹到岛上）                   │
 │           tray_menu · onboarding_window · device_use · system_levels · device_events │
 │           system · rename_migration · taskbar_host（把窗口挂到 Win11 任务栏上）      │
 │           taskbar_lyrics（任务栏歌词条窗口的创建、显示和隐藏）                       │
 │           system_widgets（面板组件的 CPU、内存、网速、电池和快捷启动）               │
-│  后台服务：IMAP IDLE 收信、剪贴板监听、通知监听、微信窗口闪烁检测、鼠标穿透循环        │
+│           caps_lock（大写锁定提示）· bluetooth_access（Mac 上的蓝牙权限）            │
+│           coexist（开发版和正式版谁让谁）· plugin_try_window（插件市场的试用窗口）   │
+│  后台服务：IMAP IDLE 收信、剪贴板监听、通知监听、微信窗口闪烁检测、鼠标穿透循环      │
 └────────────┬─────────────────────────────────────────────────────────────────────────┘
              ▼
    Windows：Win32 / WinRT（SMTC 媒体、音频端点、通知监听、注册表、窗口）、凭据管理器
@@ -58,7 +62,7 @@
 
 ## 目标结构
 
-前端和 Rust 的目录树，以及各目录的职责，分别见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)；顶层分层和写法规则见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。本文只记录迁移映射。
+前端和 Rust 的目录树，以及各目录的职责，分别见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)；顶层分层和写法规则见 [src/AGENTS.md](../../src/AGENTS.md#目标结构) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md#目标结构)。结构重构时旧文件到新位置的对照在 [history/migration-map.md](history/migration-map.md)。
 
 ### 前端依赖方向
 

@@ -3,8 +3,10 @@ import type { ManifestIssue, ValidateManifestOptions } from "@fuyu/plugin-manife
 import type { LocaleId, LocalizedText, ServiceCallName } from "../protocol.mjs";
 import type { ServiceEntry } from "../services.mjs";
 import type { AppHost, AppPluginStatus } from "../app/host.mjs";
+import type { DiagnosisProblem, PluginDiagnosis } from "../diagnosis.mjs";
 
 export * from "../app/host.mjs";
+export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "../diagnosis.mjs";
 
 export interface LogEntry {
   at: number;
@@ -40,6 +42,7 @@ export interface PluginStatus extends AppPluginStatus {
   reason?: string;
   blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
   lastError?: { at: number; text: string };
+  devLog?: { unseenErrors: number; lastErrorAt: number | null };
   usage?: PluginUsage;
   source?: PluginSource;
   displayName?: Record<string, string>;
@@ -138,6 +141,13 @@ export interface HostExtension {
   create(context: { dir: string; dataRoot: string; services: ServiceHub; usage: unknown }): HostExtensionInstance;
 }
 
+export interface HostClock {
+  setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): unknown;
+  clearTimeout(handle: any): void;
+  setInterval(callback: (...args: any[]) => void, ms?: number, ...args: any[]): unknown;
+  clearInterval(handle: any): void;
+}
+
 export interface HostOptions {
   dir: string;
   config?: string;
@@ -155,7 +165,10 @@ export interface HostOptions {
   onLog?: (entry: LogEntry) => void;
   rpc?: HostRpc | null;
   fetchImpl?: (input: any, init?: any) => Promise<any>;
+  clock?: HostClock;
   accessSaveMs?: number;
+  tier?: "all" | "main" | "restricted";
+  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string): void } | null;
 }
 
 export type AccessKind = "services" | "network" | "files" | "programs";
@@ -194,10 +207,13 @@ export interface Host extends AppHost {
   ctx: Context;
   logs: LogEntry[];
   status(): PluginStatus[];
+  diagnose(): PluginDiagnosis[];
+  diagnose(plugin: string): PluginDiagnosis | null;
   watchStatus(onChange: (status: PluginStatus[]) => void, tickMs?: number): () => void;
   info(): HostInfo;
   builtins(): { id: string; kind: Exclude<PluginKind, "third-party"> }[];
   fault(plugin: string, error: unknown): boolean;
+  reloadDev(plugin: string): number;
   bisect(off: string[]): BisectAnswer;
   clients(window?: string): ClientEntry[];
   timers(): Record<string, number>;
@@ -208,7 +224,9 @@ export interface Host extends AppHost {
   locale: HostLocale;
   services(): ServiceEntry[];
   watchServices(onChange: (services: ServiceEntry[]) => void): () => void;
-  access(plugin: string): PluginAccess;
+  access(plugin: string): PluginAccess | Promise<PluginAccess>;
+  tier: "all" | "main" | "restricted";
+  restrictedIds(): string[];
   saveAccess(): void;
   settle(): Promise<unknown>;
   stop(): Promise<void>;
@@ -216,6 +234,9 @@ export interface Host extends AppHost {
 
 export function startHost(options: HostOptions): Promise<Host>;
 export function pluginStatus(ctx: Context, logs?: LogEntry[]): PluginStatus[];
+export function diagnose(ctx: Context, statuses: PluginStatus[], options?: { appVersion?: string | null; ignoredConfig?: ((plugin: string) => string[]) | null }): PluginDiagnosis[];
+export function classifyFailure(error: unknown, text: string, ctx?: Context | null): DiagnosisProblem;
+export declare const HOST_PROVIDER: "host";
 export const FAULT_LIMIT: FaultLimit;
 export const KINDS: readonly PluginKind[];
 export const SAFE_MODES: Record<SafeMode, readonly PluginKind[]>;

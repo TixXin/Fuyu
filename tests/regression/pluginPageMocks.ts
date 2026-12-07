@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketPluginDetails, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
+import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
 import { LOCALE_STORAGE_KEY } from "../../src/i18n";
 import type { HostNodeStatus } from "../../src/features/plugin-kernel/api";
 import type { HostInfo, PluginStatus } from "../../src/windows/settings/usePluginHostStatus";
@@ -49,6 +49,14 @@ mockIPC((command, payload) => {
     return ipc.builtins;
   }
   if (command === "get_plugin_host_memory") return { pid: 4242, bytes: 25.2 * MB, measure: "private-working-set" };
+  if (command === "get_app_usage") {
+    return [
+      { pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * MB },
+      { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * MB },
+      { pid: 102, kind: "webview", cpuMs: 200, memoryBytes: 90 * MB },
+      { pid: 103, kind: "other", cpuMs: 300, memoryBytes: 60 * MB },
+    ];
+  }
   if (command === "exit_plugin_safe_mode") return (ipc.calls.push("leave-safe"), true);
   if (command === "get_plugin_host_connection") return { enabled: true, port: 1, token: "t", generation: 1, safeMode: null, node: ipc.node };
   if (command === "retry_plugin_host_node") return (ipc.calls.push("retry-node"), true);
@@ -65,6 +73,8 @@ mockIPC((command, payload) => {
     ipc.pendingMarketInstall = null;
     return taken;
   }
+  if (command === "open_plugin_try_window") return (ipc.calls.push(`try-window:${String(args.id)}:${String(args.theme)}:${String(args.title)}`), "plugin-try-1");
+  if (command === "close_plugin_try_window") return (ipc.calls.push("try-window:close"), null);
   if (command === "plugin:opener|open_url") return (ipc.calls.push(`open:${String(args.url)}`), null);
   if (command === "plugin:event|emit_to") return (ipc.calls.push(`emit:${String(args.event)}:${JSON.stringify(args.payload)}`), null);
   return null;
@@ -100,11 +110,14 @@ export const market = {
   revocationCases: false,
   details: {} as Record<string, MarketPluginDetails>,
   media: {} as Record<string, string>,
+  tries: {} as Record<string, { id: string; version: string }>,
   inspected: null as MarketInspectedPackage | null,
   autoUpdated: null as MarketAutoUpdated | null,
   reach: false,
   manualInstalled: {} as Record<string, string>,
   bundleResults: [] as MarketBundleInstallResult[],
+  installProgress: [] as Omit<MarketInstallProgress, "name">[],
+  installHold: null as Promise<void> | null,
 };
 export const REACH: Record<string, InstalledPluginReach> = {
   "@fuyu/weather": { slots: ["island.page/v1", "island.collapsed/v1", "settings.section/v1"], services: ["messages/v1"], config: true },
@@ -157,14 +170,21 @@ const marketProvider = windowServices.provide(marketV1, {
     keywords: [], categories: ["utilities"], platforms: ["win32", "darwin"], preview: false, likes: 42,
     installedVersion: market.installed[name] ?? null, latestVersion: "1.2.0",
     readme: "### Hourly forecast\nLive temperature on the island.", changelog: "### 1.2.0\nFaster refresh.",
-    screenshots: [], commands: [{ id: "refresh", title: loc("刷新天气", "Refresh weather"), keybinding: "Alt+W" }],
+    screenshots: [], try: false, commands: [{ id: "refresh", title: loc("刷新天气", "Refresh weather"), keybinding: "Alt+W" }],
     slots: ["island.page/v1"], provides: [], replaces: [], network: ["api.open-meteo.com"], nodeApis: ["node:fs"], requires: {},
     versions: [{ version: "1.2.0", publishedAt: "2026-11-18T00:00:00Z", size: 2048, reviewed: true, urgent: false, enginesFuyu: ">=0.9.0" }],
   }),
   media: ({ url }) => ({ url, data: market.media[url] ?? null }),
+  tryPackage: ({ name }) => (market.calls.push(`try:${name}`), market.tries[name] ?? null),
   inspectPackage: () => (market.calls.push("inspect"), market.inspected ?? { id: "@me/gadget", version: "0.1.0", sha256: "b".repeat(64), source: "manual" as const, confirmation: { ...candidate("0.1.0", false).confirmation, unreviewed: true, displayName: loc("小工具", "Gadget") } }),
-  installMarket: ({ name, version }) => {
+  installMarket: async ({ name, version }) => {
     market.calls.push(`install:${name}@${version ?? ""}`);
+    const sendProgress = () => { for (const event of market.installProgress) marketProvider.emit("installProgress", { ...event, name }); };
+    sendProgress();
+    if (market.installHold) {
+      const timer = setInterval(sendProgress, 30);
+      await market.installHold.finally(() => clearInterval(timer));
+    }
     market.installed[name] = version ?? "1.0.0";
     emitMarket();
     return { id: name, version: version ?? "1.0.0", source: "market" as const, sha256: "a".repeat(64), confirmation: candidate("1.0.0", true).confirmation };

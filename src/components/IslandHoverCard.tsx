@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CARD_OFFSET, cardLeft } from "./hoverCardPlacement";
+import { CARD_OFFSET, cardLeft, cardTop } from "./hoverCardPlacement";
+import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
 export type HoverCardLine = { text: string; color?: string; muted?: boolean };
@@ -16,7 +17,7 @@ type IslandHoverCardProps = {
   cardClassName?: string;
 };
 
-type Place = { top: number; center: number; root: Element };
+type Place = { top: number; bottom: number; limit: number; center: number; root: Element };
 
 export function IslandHoverCard({
   lines,
@@ -37,7 +38,7 @@ export function IslandHoverCard({
   const [place, setPlace] = useState<Place | null>(null);
   const placeRef = useRef<Place | null>(null);
   placeRef.current = place;
-  const [left, setLeft] = useState<number | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const pointerRef = useRef<number | null>(null);
 
   const cancelMove = () => {
@@ -53,17 +54,21 @@ export function IslandHoverCard({
     const width = cardWidthRef.current;
     if (!currentPlace || width === null) return;
     const next = cardLeft(currentPlace.center, width, window.innerWidth, pointerX);
-    setLeft((prev) => (prev === next ? prev : next));
+    setPos((prev) => (!prev || prev.left === next ? prev : { left: next, top: prev.top }));
   };
 
   const show = () => {
     const anchor = anchorRef.current;
     if (!anchor) return;
+    if (anchor.closest(".island--preview") || anchor.closest(".island--preview-chip-context .island__collapsed")) return;
     cancelMove();
     cardWidthRef.current = null;
-    const rect = (anchor.closest(alignTo) ?? anchor).getBoundingClientRect();
-    setLeft(null);
-    setPlace({ top: rect.bottom + CARD_OFFSET, center: rect.left + rect.width / 2, root: anchor.closest(portalTo) ?? document.body });
+    const aligned = anchor.closest(alignTo) ?? anchor;
+    const rect = aligned.getBoundingClientRect();
+    const island = anchor.closest(".island");
+    const limit = island && island !== aligned ? Math.min(window.innerHeight, island.getBoundingClientRect().bottom) : window.innerHeight;
+    setPos(null);
+    setPlace({ top: rect.top, bottom: rect.bottom, limit, center: rect.left + rect.width / 2, root: anchor.closest(portalTo) ?? document.body });
   };
   const hide = () => {
     window.clearTimeout(timerRef.current);
@@ -107,18 +112,30 @@ export function IslandHoverCard({
     cardWidthRef.current = null;
     setPlace(null);
   }, [suppressed]);
-  useEffect(() => () => {
-    window.clearTimeout(timerRef.current);
-    cancelMove();
+  useEffect(() => {
+    const onHide = () => {
+      window.clearTimeout(timerRef.current);
+      cancelMove();
+      cardWidthRef.current = null;
+      pointerRef.current = null;
+      setPlace(null);
+    };
+    window.addEventListener(HIDE_TOOLTIP_EVENT, onHide);
+    return () => {
+      window.removeEventListener(HIDE_TOOLTIP_EVENT, onHide);
+      window.clearTimeout(timerRef.current);
+      cancelMove();
+    };
   }, []);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
     if (!place || !card) return;
-    const width = card.getBoundingClientRect().width;
-    cardWidthRef.current = width;
-    const next = cardLeft(place.center, width, window.innerWidth, pointerRef.current);
-    setLeft((prev) => (prev === next ? prev : next));
+    const size = card.getBoundingClientRect();
+    cardWidthRef.current = size.width;
+    const left = cardLeft(place.center, size.width, window.innerWidth, pointerRef.current);
+    const top = cardTop(place.top, place.bottom, size.height, place.limit);
+    setPos((prev) => (prev?.left === left && prev.top === top ? prev : { left, top }));
   }, [place, lines]);
 
   const open = place !== null && !suppressed && lines.length > 0;
@@ -139,7 +156,7 @@ export function IslandHoverCard({
           ref={cardRef}
           className={cardClassName ? `island-hover-card ${cardClassName}` : "island-hover-card"}
           role="tooltip"
-          style={{ top: place.top, left: left ?? place.center, visibility: left === null ? "hidden" : undefined }}
+          style={{ top: pos?.top ?? place.bottom + CARD_OFFSET, left: pos?.left ?? place.center, visibility: pos === null ? "hidden" : undefined }}
         >
           {lines.map((line, index) => (
             <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}`}>

@@ -101,31 +101,11 @@ if (-not (Select-String -Path $exclude -SimpleMatch -Pattern "src-tauri/target" 
 }
 if ($p.step -eq "prepare") { exit 0 }
 
-$slot = $null
-$noted = $false
-while (-not $slot) {
-  foreach ($n in 1..$p.worktrees) {
-    $lock = Join-Path $locks "wt-$n"
-    try {
-      New-Item -ItemType Directory -Path $lock -ErrorAction Stop | Out-Null
-      Set-Content -Path (Join-Path $lock "pid") -Value $PID
-      $slot = $n
-      break
-    } catch {
-      $owner = Get-Content -Path (Join-Path $lock "pid") -ErrorAction SilentlyContinue
-      if ($owner -and -not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) {
-        Remove-Item -Recurse -Force -Path $lock -ErrorAction SilentlyContinue
-      }
-    }
-  }
-  if (-not $slot) {
-    if (-not $noted) { Write-Host "[heavy:remote] all $($p.worktrees) remote checkouts are busy; waiting"; $noted = $true }
-    Start-Sleep -Seconds 3
-  }
-}
-
 $code = 1
+$taken = $null
 try {
+  $taken = Enter-Checkout $locks $p.worktrees
+  $slot = $taken.n
   $wt = Join-Path (Join-Path $root "wt") $slot
   Remove-Item -Force -Path (Join-Path $main ".git\worktrees\$slot\index.lock") -ErrorAction SilentlyContinue
   if (-not (Test-Path (Join-Path $wt ".git"))) {
@@ -164,7 +144,7 @@ try {
   Write-Host "[heavy:remote] $($_.Exception.Message)"
   $code = 1
 } finally {
-  Remove-Item -Recurse -Force -Path (Join-Path $locks "wt-$slot") -ErrorAction SilentlyContinue
+  if ($taken) { Exit-Checkout $locks $taken }
   $old = & git -C $main for-each-ref --sort=-committerdate --format="%(refname)" refs/fuyu-jobs/ | Select-Object -Skip 40
   foreach ($ref in $old) { & git -C $main update-ref -d $ref }
   Get-ChildItem -Path $out -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Force -ErrorAction SilentlyContinue

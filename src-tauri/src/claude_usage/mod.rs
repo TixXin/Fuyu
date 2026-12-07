@@ -323,9 +323,9 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
 }
 
 #[tauri::command]
-pub async fn set_plan_key(provider: String, key: String) -> Result<bool, crate::user_error::UserError> {
+pub async fn set_plan_key(provider: String, key: String, platform: Option<String>) -> Result<bool, crate::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || plan::save_key(provider, &key))
+    tauri::async_runtime::spawn_blocking(move || plan::save_key(provider, &key, platform.as_deref()))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
@@ -334,6 +334,14 @@ pub async fn set_plan_key(provider: String, key: String) -> Result<bool, crate::
 pub async fn has_plan_key(provider: String) -> Result<bool, crate::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
     tauri::async_runtime::spawn_blocking(move || plan::has_key(provider))
+        .await
+        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
+#[tauri::command]
+pub async fn get_plan_key(provider: String) -> Result<plan::PlanKeyState, crate::user_error::UserError> {
+    let provider = plan::PlanProvider::parse(&provider)?;
+    tauri::async_runtime::spawn_blocking(move || plan::key_state(provider))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
@@ -372,6 +380,7 @@ macro_rules! tauri_commands {
             crate::claude_usage::get_hover_usage,
             crate::claude_usage::set_plan_key,
             crate::claude_usage::has_plan_key,
+            crate::claude_usage::get_plan_key,
             crate::claude_usage::has_plan_config_key,
             crate::claude_usage::set_relay_key,
             crate::claude_usage::get_relay_key,

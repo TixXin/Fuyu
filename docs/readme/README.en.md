@@ -6,7 +6,7 @@
 
   <p><b>One island for your desktop</b></p>
 
-  <p>A desktop island for Windows and macOS: tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status on one small island at the top of your screen.</p>
+  <p>Install this one and you're set: the everyday tools (tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status) live on one small island at the top of your screen, and anything happening in the background comes to find you there. Windows and macOS, free and open source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Download for Windows (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-11-25.</sub></p>
+  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-06.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">Website</a>
@@ -111,7 +111,7 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 
 <details>
 <summary><b>06 · AI agents</b></summary>
-<p>Supports 17 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
+<p>Supports 19 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
 </details>
 
@@ -213,7 +213,7 @@ Fuyu is a shared effort, and there is room for you:
 - **Change code, docs or translations**: open a pull request. [CONTRIBUTING.md](../../CONTRIBUTING.md) covers how, and which checks to run first; [AGENTS.md](../../AGENTS.md) explains how the code is laid out (in Chinese).
 - **Write a plugin**: no need to touch the island itself; publish it to the [plugin market](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Fuyu's contributors"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu's contributors"></a>
 
 ## Star trend
 
@@ -227,6 +227,10 @@ Every star keeps Fuyu moving.
     </picture>
   </a>
 </p>
+
+## Friendly links
+
+- [LINUX DO](https://linux.do)
 
 ## License
 

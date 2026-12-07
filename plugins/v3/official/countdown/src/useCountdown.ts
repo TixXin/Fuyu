@@ -42,6 +42,7 @@ export function useToday(): number {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
+      // eslint-disable-next-line fuyu/no-unmanaged-timer -- window part has no ctx timers; the effect cleanup clears it
       timer = setTimeout(() => {
         setNow(Date.now());
         schedule();

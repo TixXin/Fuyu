@@ -23,6 +23,13 @@ test("a plugin that failed to start shows the first line of its last error and n
   assert.ok(status.attention);
 });
 
+test("a development plugin whose package.json is rejected says which fields are wrong", () => {
+  const reason = "its package.json does not pass the check: license is required (an SPDX id such as MIT); engines.fuyu is required";
+  const status = pluginRowStatus(plugin({ state: "failed", source: "dev", reason, blocked: { by: "manifest", errors: [{ path: "license", code: "required", message: "license is required" }] } }), market(), live);
+  assert.equal(status.label, "failed");
+  assert.deepEqual(status.note, { kind: "failed", text: reason });
+});
+
 test("a plugin that waits to be needed is fine and asks nothing, it just says it is not loaded yet", () => {
   const status = pluginRowStatus(plugin({ state: "dormant", blocked: { by: "activation", conditions: ["service:pomo/v1"] } }), market(), live);
   assert.deepEqual(status, { dot: "ok", label: "dormant", note: null, attention: false });
@@ -36,11 +43,24 @@ test("a plugin paused after repeated errors says how many and over how long", ()
 
 test("a plugin waiting for a switched-off built-in feature names that feature", () => {
   const status = pluginRowStatus(plugin({ state: "waiting", waitingFor: ["todos/v1"] }), undefined, live);
-  assert.deepEqual(status.note, { kind: "waiting", service: "todos/v1", provider: "todos", providerOff: true });
+  assert.deepEqual(status.note, { kind: "waiting", service: "todos/v1", provider: "todos", providerState: "off" });
   assert.equal(status.dot, "wait");
   assert.ok(status.attention);
   const unknown = pluginRowStatus(plugin({ state: "waiting", waitingFor: ["weather/v1"] }), undefined, live);
-  assert.deepEqual(unknown.note, { kind: "waiting", service: "weather/v1", provider: null, providerOff: false });
+  assert.deepEqual(unknown.note, { kind: "waiting", service: "weather/v1", provider: null, providerState: "starting" });
+});
+
+test("a plugin waiting for a built-in feature that stopped says it stopped, not that it is getting ready (issue #1423)", () => {
+  const waiting = plugin({ state: "waiting", waitingFor: ["todos/v1"] });
+  const on = { ...live, builtins: [{ id: "todos", enabled: true }] };
+  const provider = (state) => ({ id: "todos", name: "todos", state, kind: "builtin", source: "builtin" });
+  for (const state of ["failed", "auto-disabled", "safe-mode", "stopped"]) {
+    assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider(state)] }).note.providerState, "down", state);
+  }
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider("disabled")] }).note.providerState, "off", "the host has it switched off even when the switch list did not load");
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, builtins: null, hosted: [provider("disabled")] }).note.providerState, "off");
+  assert.equal(pluginRowStatus(waiting, undefined, { ...on, hosted: [provider("loading")] }).note.providerState, "starting");
+  assert.equal(pluginRowStatus(waiting, undefined, on).note.providerState, "starting");
 });
 
 test("a switched-off plugin is grey and not something to fix, unless the market revoked it", () => {
@@ -114,4 +134,12 @@ test("a running plugin whose window files Fuyu cannot read names those windows a
   assert.deepEqual([status.dot, status.label, status.note], ["bad", null, { kind: "unreachable", windows: ["island", "settings"] }]);
   assert.ok(status.attention);
   assert.equal(pluginRowStatus(plugin({ state: "disabled", unreachableClients: ["island"] }), undefined, live).note, null);
+});
+
+test("a plugin held for a missing required plugin says which one and which versions", () => {
+  const missing = [{ id: "@ann/give", range: "^1.2.0", found: "1.0.0", off: false }];
+  const status = pluginRowStatus(plugin({ state: "waiting", reason: "needs @ann/give ^1.2.0 (1.0.0 is installed)", blocked: { by: "requires", missing } }), market(), live);
+  assert.equal(status.label, "waiting");
+  assert.deepEqual(status.note, { kind: "requires", missing });
+  assert.ok(status.attention);
 });

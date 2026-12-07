@@ -36,6 +36,7 @@ pub(super) struct ChatReader<L: FnMut() -> Listing> {
     due: Option<Instant>,
     reads: u32,
     muted_changed: bool,
+    official_changed: bool,
     rebase: Option<Instant>,
     in_wechat: bool,
     allowed: bool,
@@ -49,6 +50,7 @@ impl<L: FnMut() -> Listing> ChatReader<L> {
             due: None,
             reads: 0,
             muted_changed: false,
+            official_changed: false,
             rebase: None,
             in_wechat: false,
             allowed,
@@ -82,6 +84,7 @@ impl<L: FnMut() -> Listing> ChatReader<L> {
             self.due = Some(now + wait);
             self.reads = 0;
             self.muted_changed = false;
+            self.official_changed = false;
         }
     }
 
@@ -113,16 +116,13 @@ impl<L: FnMut() -> Listing> ChatReader<L> {
                     .cloned()
                     .collect();
                 self.muted_changed |= chats::muted_changed(&before, &rows);
+                self.official_changed |= chats::official_changed(&before, &rows);
                 self.seen = Some(rows);
                 if !fresh.is_empty() {
                     self.due = None;
                     return Some(Flash::Messages(fresh));
                 }
-                if self.muted_changed {
-                    PlainReason::Muted
-                } else {
-                    PlainReason::Unchanged
-                }
+                PlainReason::Unchanged
             }
             (Listing::Rows(rows), None) => {
                 self.seen = Some(rows);
@@ -141,11 +141,7 @@ impl<L: FnMut() -> Listing> ChatReader<L> {
                     self.due = None;
                     return Some(Flash::Plain(Some(PlainReason::Unreadable)));
                 }
-                if self.muted_changed {
-                    PlainReason::Muted
-                } else {
-                    PlainReason::Unreadable
-                }
+                PlainReason::Unreadable
             }
         };
         self.reads += 1;
@@ -154,7 +150,13 @@ impl<L: FnMut() -> Listing> ChatReader<L> {
             return None;
         }
         self.due = None;
-        Some(Flash::Plain(Some(reason)))
+        if self.muted_changed {
+            Some(Flash::Plain(Some(PlainReason::Muted)))
+        } else if self.official_changed {
+            None
+        } else {
+            Some(Flash::Plain(Some(reason)))
+        }
     }
 }
 
@@ -171,6 +173,7 @@ mod tests {
             unread: Some(unread),
             muted,
             mentioned: false,
+            official: false,
         }
     }
 

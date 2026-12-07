@@ -39,6 +39,9 @@
                 <form class="island-list-search todo-island__composer">
                   <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                   <input aria-label="Add a task, press Enter to save" placeholder="添加待办，回车保存" title="开头写 #项目名 加空格，就归到这个项目，例如「#论文 写引言」；没有的项目会新建" value="">
+                  <button aria-label="上传或粘贴图片（自动识别文字）" class="todo-date-picker__button todo-island__image-pick" title="上传或粘贴图片（自动识别文字）" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-image-plus" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                   <button aria-expanded="false" aria-haspopup="menu" aria-label="新待办加到「临时」" class="todo-date-picker__button todo-island__project-pick" title="新待办加到「临时」" type="button">
                     临时
                   </button>
@@ -50,6 +53,7 @@
                       </span>
                     </button>
                   </span>
+                  <input accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden="" multiple="" tabindex="-1" type="file">
                 </form>
                 <div aria-label="按项目筛选" class="todo-project-filter" role="group">
                   <button aria-pressed="true" class="todo-project-filter__chip" type="button">
@@ -125,6 +129,9 @@
                 <form class="island-list-search todo-island__composer">
                   <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                   <input aria-label="Add a task, press Enter to save" placeholder="添加待办，回车保存" title="开头写 #项目名 加空格，就归到这个项目，例如「#论文 写引言」；没有的项目会新建" value="">
+                  <button aria-label="上传或粘贴图片（自动识别文字）" class="todo-date-picker__button todo-island__image-pick" title="上传或粘贴图片（自动识别文字）" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-image-plus" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                   <button aria-expanded="false" aria-haspopup="menu" aria-label="新待办加到「临时」" class="todo-date-picker__button todo-island__project-pick" title="新待办加到「临时」" type="button">
                     临时
                   </button>
@@ -136,6 +143,7 @@
                       </span>
                     </button>
                   </span>
+                  <input accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden="" multiple="" tabindex="-1" type="file">
                 </form>
                 <div aria-label="按项目筛选" class="todo-project-filter" role="group">
                   <button aria-pressed="true" class="todo-project-filter__chip" type="button">

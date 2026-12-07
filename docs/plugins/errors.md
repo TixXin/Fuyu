@@ -1,0 +1,346 @@
+# 报错编号
+
+`fuyu-plugin` 报的每一条错误和告警末尾都有一个方括号里的编号，例如：
+
+```text
+error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu-plugin knows, … [engines]
+  fix: Lower engines.fuyu so the newest Fuyu fits: …
+  docs: https://tixxin.github.io/Fuyu/errors#engines
+```
+
+同一个编号第一次出现时下面跟两行：`fix:` 是英文的标准修法，`docs:` 指向本页那个编号的一节。`check --json` 里每条也带 `code`、`fix`、`docs` 三个字段。下面按编号来源分节，每节说什么时候报、怎么改。改不明白就把整条输出连同编号交给 AI，`AGENTS.md` 里的受管区块会让它来查这一页（见[命令行](cli.md#agentsmd-里的受管区块)）。
+
+## 编号的规则
+
+- 编号是小写英文单词，用 `-` 连接。发布过的编号不改名、不换含义、不复用；不再报的编号留在本页注明从哪一版起不报。
+- 由某一类检查统一发出的，加前缀和冒号：`review:` 是审核分析器（冒号后是审核项），`listing:` 是上架信息，`icon:`、`shots:`、`preview:`、`publish:` 是对应的命令。没有前缀的来自清单校验、构建和 `check` 自己的检查。
+- 本页每个编号一节，小节标题就是编号；链接是 `errors#<编号>`，编号里的冒号去掉，例如 `review:network` 是 `errors#reviewnetwork`。
+- 别处给出的编号（比如插件没在运行时浮屿给的诊断原因）也用这套写法，不和本页已有的重名；要写长一点的说明，放在本页末尾单独一节，小节标题同样是编号。
+
+## 清单（package.json）
+
+### `required`
+
+缺了必填的字段：`name`、`version`、`license`、`repository`、`engines.fuyu`、`fuyu`、`fuyu.displayName`、`fuyu.description`、`fuyu.icon`、`fuyu.categories`，或某个字段要求的子项（命令的 `id`、本地化文字里的 `zh-CN` 或 `en`）。照报出的路径补上，每个字段的写法见[清单和安装包](package.md)。
+
+### `type`
+
+字段的值类型不对：该是文字的写成了别的，该是列表的写成了文字，或 `package.json` 根本不是一个 JSON 对象。照报错里说的类型改。
+
+### `unknown`
+
+不认识的字段，浮屿会忽略它（告警）。多半是拼错了，对照[清单和安装包](package.md)改名，或者删掉。
+
+### `localized`
+
+要中英两种文字的地方写成了一段字符串。写成 `{ "zh-CN": "…", "en": "…" }`。
+
+### `empty`
+
+`fuyu.activation` 是空列表。至少写一个条件，或者整个删掉，让插件随浮屿启动。
+
+### `duplicate`
+
+同一项写了两次：列表里重复的条目（告警），重复的命令 `id`，重复的启动条件，或两个入口构建到同一个产物。删掉重复的，或给它换个名字。
+
+### `too-many`
+
+`fuyu.screenshots` 超过 6 张。留最能说明问题的 6 张。
+
+### `path`
+
+路径不合规：要相对插件文件夹、用 `/`、不带 `..`、不以 `/` 或盘符开头，并且是报错里说的扩展名（图标 `.png` / `.svg`，截图 `.png` / `.jpg` / `.webp`，入口 `.js` / `.mjs`，配置表单 `.json`）。`files` 里的路径同样要在插件文件夹里面。
+
+### `semver`
+
+`version`（或构建写的 `builtWith`）不是语义化版本。写成 `1.2.0` 这样的三段，前面不带 `v`。
+
+### `range`
+
+`engines.fuyu` 或 `fuyu.requires` 里的版本范围写不对。写成 `>=0.3.11` 这样的 semver 范围。
+
+### `engine`
+
+安装或加载时报：这个版本的插件要的浮屿版本（`engines.fuyu`）不包括正在用的浮屿。用户升级浮屿，或装一个 `engines.fuyu` 包括当前浮屿的插件版本；作者见下面的 [`engines`](#engines)。
+
+### `name`
+
+包名不合规。写成 `@作用域/名字`，只用小写字母、数字、`-`、`.`、`_`；`fuyu.requires` 里的插件名也是这个格式。
+
+### `name-unscoped`
+
+包名没有作用域。写成 `@<仓库所有者>/<名字>`，作用域就是 GitHub 用户名或组织名的小写。
+
+### `name-reserved`
+
+`@fuyu/` 留给官方插件。换成自己的作用域，也就是仓库所有者。
+
+### `name-owner`
+
+作用域和 `repository` 的所有者对不上。把作用域改成仓库所有者，或把 `repository` 改成自己的仓库，见[发布](publish.md)。
+
+### `repository`
+
+`repository` 认不出是哪个仓库。写成 `"github:<所有者>/<名字>"`。
+
+### `license`
+
+写了 `UNLICENSED`。插件必须开源，写一个 SPDX 许可证，例如 `MIT`。
+
+### `module`
+
+`type` 不是 `"module"`。在 `package.json` 里写 `"type": "module"`。
+
+### `manifest`
+
+`fuyu.manifest` 不是 `1`。写 `"manifest": 1`。
+
+### `experimental`
+
+用了实验接口（插槽、服务或界面模块），但没写进 `fuyu.experimental`；或者加了 `--market`，而 `fuyu.experimental` 不为空。开发时把用到的名字写进 `fuyu.experimental` 就能试；市场不收用实验接口的插件，上架前换成稳定的接口。哪些是实验接口见[服务、接缝与插槽](services-and-slots.md)。
+
+### `service-scope`
+
+`fuyu.provides` 里的服务不在插件自己的作用域下。`@someone/fuyu-weather` 提供的服务要叫 `someone.weather/v1` 这样；要替换浮屿内置的服务，写进 `fuyu.replaces`，名字不变。
+
+### `activation`
+
+`fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），选法见[清单和安装包](package.md)。
+
+### `activation-service`
+
+`service:` 条件里的服务不是这个插件提供的，没人会来要它。把服务写进 `fuyu.provides`（或 `fuyu.replaces`），或者删掉这个条件。
+
+### `activation-command`
+
+`command:` 条件里的命令不在 `fuyu.commands` 里。补上命令，或者删掉条件。
+
+### `activation-window`
+
+`window:` 条件里的窗口插件没有对应的 `fuyu.client` 入口（告警）：那个窗口一连上浮屿插件就启动。给那个窗口写个入口，或者删掉条件。
+
+### `activation-startup`
+
+`startup` 已经让插件随浮屿启动，其余条件不起作用（告警）。留 `startup`，或者留其余条件。
+
+### `node-modules`
+
+打包时文件里有 `node_modules`。依赖由构建打进 `dist/`，`files` 里别列 `node_modules`。
+
+### `native`
+
+打包时有 Node 原生扩展（`.node`）。包里不能带原生扩展：换成纯 JavaScript 的库，或用浮屿的服务。
+
+### `executable`
+
+打包时有可执行程序或编译过的代码（`.exe`、`.dll`、`.so`、`.dylib`、`.wasm`、`.jar` 等）。从 `files` 里拿掉，包里不能带这类文件。
+
+## 构建
+
+### `missing`
+
+找不到文件：插件文件夹里没有 `package.json`，或 `files` 里列的路径不存在。把文件补上，或改对路径。
+
+### `json`
+
+`package.json` 不是合法的 JSON。按报错里的位置找缺的逗号、引号或括号。
+
+### `build`
+
+构建在这里停下了。看它下面列出的那几条，逐条改。
+
+### `esbuild`
+
+打包器 esbuild 处理不了的代码：语法错误、找不到导入的模块、写法不支持等。按显示的文件和行号改；找不到模块的，先 `npm install`，再查名字拼写。
+
+### `output`
+
+`fuyu.host` 或 `fuyu.client` 里的入口没指向 `dist/`。写成 `"dist/host.js"` 这样，构建从 `src/` 里同名的源码生成它，见[命令行](cli.md#源码怎么放)。
+
+### `source`
+
+入口找不到源码，或一个产物对应了不止一份源码，或 `fuyu.config` 指的表单文件不存在。`dist/x.js` 的源码是 `src/x.ts`、`.tsx`、`.mts`、`.js`、`.jsx`、`.mjs` 里的一个，只留一份。
+
+### `symlink`
+
+`files` 里有符号链接。包里只放普通文件，换成文件本身。
+
+### `special`
+
+`files` 里列的既不是普通文件也不是文件夹（设备文件、管道等）。只列普通文件和文件夹。
+
+### `skipped`
+
+`files` 里列的文件夹带着 `.git` 或 `node_modules`，构建跳过了它们（告警）。不用处理；插件确实要用的东西挪出这两个文件夹。
+
+### `pattern`
+
+`files` 里写了通配符。`files` 只认文件名和文件夹名，逐个写出来。
+
+### `node-apis`
+
+源码的 `package.json` 里写了 `fuyu.nodeApis`（告警）。这个字段由构建按代码实际用到的 Node 模块写进产物，删掉源码里的。
+
+### `undeclared-domain`
+
+代码里访问的域名不在 `fuyu.network` 里（告警）。把域名加进 `fuyu.network`，或者去掉这个请求；请求放在宿主部分用 `fetch` 发，见[服务、接缝与插槽](services-and-slots.md)。
+
+### `undeclared-slot`
+
+代码往一个插槽里加了东西，插槽却不在 `fuyu.slots` 里（告警）。把插槽名加进 `fuyu.slots`。
+
+### `undeclared-window`
+
+代码往一个窗口里加了东西，窗口却不在 `fuyu.client` 里（告警）。给那个窗口写入口，或者去掉这段代码。
+
+## check 自己的检查
+
+### `engines`
+
+`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿都不包括，这样的版本上架后用最新浮屿的人装不上。改成脚手架写的范围（现在是 `>=0.3.11`），或用到的接口都已具备的最早那一版；如果新的浮屿已经发了，先升级 `fuyu-plugin`。
+
+### `engines-too-low`
+
+插件用到的接口比 `engines.fuyu` 的下限新：必需注入的服务或 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的共享模块（如 `fuyu-plugin/ui`），有一项是在下限之后的浮屿才有的，下限那一版装上以后插件会一直「等待」或加载失败。把下限改成报错里写的版本（各接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)）；注入的服务和 `ctx` 成员也可以挪进 `fuyu.inject.optional`，代码里用前判断它在不在，这样老版本上插件照常运行，只是没有这项功能。下限低于 0.3.11 的不算：0.3.11 之前的浮屿装不了第 3 版插件。
+
+### `deprecated`
+
+插件用到的接口已经弃用（告警）。报错里写了从哪版起弃用、换成什么；趁它还在，照着换掉。
+
+### `unknown-slot`
+
+`fuyu.slots` 里的插槽不存在。从[服务、接缝与插槽](services-and-slots.md)的插槽表里挑，注意拼写和末尾的 `/v1`。编出来的插槽名会让插件加载失败。
+
+### `service-name`
+
+`fuyu.inject`、`fuyu.provides` 或 `fuyu.replaces` 里的名字不像服务名。服务写成 `<名字>/v<版本>`，例如 `timers/v1`；`ctx` 成员（`clients`、`http`、`island` 等）按报错里列出的名字写。
+
+### `not-experimental`
+
+`fuyu.experimental` 里的接口已经转正（告警）。从 `fuyu.experimental` 删掉它：列表不为空，市场就不收。
+
+### `accounts-network`
+
+用了 `accounts/v1` 却没写 `fuyu.network`（告警）。`accounts/v1` 只登录、只发请求到 `fuyu.network` 里的域名，把服务商的登录、换令牌和 API 的域名都写进去。
+
+## 上架信息（`listing:`）
+
+只给告警，市场不会因此拒收；`check --strict` 把它们当错误。各条的判定方法见[命令行](cli.md#check)。
+
+### `listing:screenshots`
+
+一张截图都没有。用 `fuyu-plugin shots` 截图，写进 `fuyu.screenshots`，配中英文说明。没有自己界面的插件截它起作用的地方。
+
+### `listing:description-length`
+
+`fuyu.description` 在市场卡片上两行放不下。缩短到大约 58 个汉字宽（一个拉丁字母算半个）。
+
+### `listing:description-how`
+
+说明里写了怎么做的或怎么配置。只写对用户有什么用，其余写进 README。
+
+### `listing:description-mismatch`
+
+顶层 `description` 和 `fuyu.description.en` 不一样。改成同一句话。
+
+### `listing:readme`
+
+没有 `README.md`。写一份，第一个一级标题是插件的名字。
+
+### `listing:name-readme`
+
+README 的第一个一级标题里没有插件的名字。把 `fuyu.displayName` 写进标题。
+
+### `listing:name-page`
+
+岛上页面的 `title` 和 `fuyu.displayName` 不一样。用同一个名字。
+
+## 审核分析器（`review:`）
+
+`check` 对源码和产物跑一遍市场审核用的分析器。红档算错误，黄档里对作者有用的算告警，细节见[审核看什么](review.md)。
+
+### `review:manifest`
+
+读不到 `package.json`，或 `fuyu.experimental` 不为空（只在 `--market` 时报）。修好清单，上架前去掉实验接口。
+
+### `review:network`
+
+代码访问的域名没在 `fuyu.network` 里声明，或网址是运行时拼出来的。声明每一个访问的域名，网址里的域名写完整，别拼接。
+
+### `review:dependencies`
+
+依赖相关：有依赖却没有锁文件、依赖带安装脚本、锁文件读不懂。用 npm 官方源生成 `package-lock.json` 或 `pnpm-lock.yaml` 并提交；带安装脚本的依赖市场构建时不运行它，确认没有它也能用。
+
+### `review:sensitive`
+
+敏感调用：运行程序、`eval`、`new Function`、非字面量的 `import()` / `require()`、主目录或系统目录里的路径、绝对路径、别的插件的数据目录。确认只做插件需要的事；维护者审核时会逐条看。
+
+### `review:obfuscation`
+
+混淆的迹象：`_0x…` 变量名、`fromCharCode` 拼字符串、密集转义、超长行、大块十六进制或 base64。提交可读的源码，不提交压缩或打包过的代码。
+
+### `review:files`
+
+仓库里有原生扩展、可执行程序或编译过的代码（错误），或新的脚本、二进制文件、符号链接（告警）。删掉不该有的，留下的在 README 里说明来源。
+
+## 其他命令
+
+### `icon:grey`
+
+`fuyu-plugin icon` 的颜色接近灰色，在深色和浅色背景上都不显眼。换一个饱和一点的颜色。
+
+### `icon:dark`
+
+颜色太深，深色的岛上看不清。换浅一点的。
+
+### `icon:light`
+
+颜色太浅，浅色的岛上看不清。换深一点的。
+
+### `icon:same-colour`
+
+和某个官方插件的颜色一样。换一个颜色。
+
+### `icon:close-colour`
+
+和报出的官方插件颜色太接近，用户分不清。换一个离它远一点的颜色。
+
+### `shots:unanswered`
+
+截图或预览时，界面调了宿主的方法（或服务），`shots/sample.ts` 没有给答案。在 `host.calls`（或 `services`）里补上，写法见[截图、封面和示例数据](screenshots.md)。
+
+### `shots:unsettled`
+
+页面 8 秒后还在变（动画、时钟），截图截的是那一刻。示例里让页面停下来，或者接受这张截图。
+
+### `shots:cover-colour`
+
+图标没有底色可取，封面用了默认颜色。传 `--color "#rrggbb"`，或用 `fuyu-plugin icon` 画官方样式的图标。
+
+### `preview:icon`
+
+`fuyu.icon` 指的文件不存在，预览里显示不出图标。用 `fuyu-plugin icon` 画一个，或改对路径。
+
+### `preview:screenshot`
+
+`fuyu.screenshots` 里的图片不存在。用 `fuyu-plugin shots` 截图，或改对路径。
+
+### `preview:sample`
+
+没有 `shots/sample.ts`，界面拿不到数据，每个宿主调用都失败。照[截图、封面和示例数据](screenshots.md)写一份示例。
+
+### `preview:island`
+
+岛上页面的代码在预览里运行出错。按报错改代码。
+
+### `publish:check-folder`
+
+`publish` 检查的是文件夹现在的样子，不是要上架的那个提交。先提交改动，让检查的和市场构建的是同一份代码。
+
+### `publish:gh`
+
+没装 GitHub 命令行 `gh` 或没登录，PR 没开。装好 `gh` 并 `gh auth login`，或照提示自己开 PR。
+
+### `publish:new-key`
+
+这次用的签名密钥这个插件以前没用过，市场当作换了作者，用户要重新确认更新。用以前那把密钥签名；确实换了密钥的，见[发布](publish.md)。

@@ -5,6 +5,8 @@ import {
   addAnnotations,
   extendAnnotation,
   removeAnnotation,
+  removeAnnotations,
+  rememberColor,
   isMeaningful,
   redoAnnotation,
   replaceAnnotation,
@@ -15,6 +17,7 @@ import {
   type AnnotationHistory,
   type AnnotationStyle,
   type AnnotationTool,
+  type Fill,
   type TextAnnotation,
 } from "../../features/screenshot/annotations";
 import { loadAnnotationStyle, saveAnnotationStyle } from "../../features/screenshot/storage";
@@ -76,7 +79,7 @@ export function useAnnotations(sessionId: number | undefined, scale: number) {
     const kept = text.replace(/\s+$/, "");
     const { item } = edit;
     if (item) setHistory((current) => (kept.trim() ? replaceAnnotation(current, item, kept === item.text ? item : { ...item, text: kept }) : removeAnnotation(current, item)));
-    else if (kept.trim()) setHistory((current) => addAnnotation(current, { kind: "text", color: style.color, size: textSize(style.level, scale), at: edit.at, text: kept }));
+    else if (kept.trim()) setHistory((current) => addAnnotation(current, { kind: "text", color: style.color, size: textSize(style.level, scale), at: edit.at, text: kept, ...(style.box ? { box: true } : {}) }));
   };
 
   return {
@@ -84,8 +87,10 @@ export function useAnnotations(sessionId: number | undefined, scale: number) {
     chooseTool: (next: AnnotationTool) => setTool((current) => (current === next ? null : next)),
     clearTool: () => setTool(null),
     style,
-    setColor: (color: string) => setStyle((current) => ({ ...current, color })),
+    setColor: (color: string) => setStyle((current) => ({ ...current, color, recent: rememberColor(current.recent, color) })),
     setLevel: (level: AnnotationStyle["level"]) => setStyle((current) => ({ ...current, level })),
+    setFill: (fill: Fill) => setStyle((current) => ({ ...current, fill })),
+    setBox: (box: boolean) => setStyle((current) => ({ ...current, box })),
     items: history.items,
     draft,
     drafting: draft !== null,
@@ -93,6 +98,7 @@ export function useAnnotations(sessionId: number | undefined, scale: number) {
     canRedo: history.future.length > 0,
     addMany: (list: readonly Annotation[]) => setHistory((current) => addAnnotations(current, list)),
     remove: (item: Annotation) => setHistory((current) => removeAnnotation(current, item)),
+    removeMany: (list: readonly Annotation[]) => setHistory((current) => removeAnnotations(current, list)),
     replace: (item: Annotation, next: Annotation) => setHistory((current) => replaceAnnotation(current, item, next)),
     editText: (item: TextAnnotation) => {
       setTool(null);

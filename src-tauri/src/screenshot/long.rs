@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use super::capture;
 use super::output::{self, Picture};
 use super::session::{self, WINDOW_PREFIX};
-use super::stitch::{Step, Stitcher};
+use super::stitch::{transpose, Step, Stitcher};
 use crate::island::screen;
 use crate::platform::input;
 
@@ -46,12 +46,13 @@ struct Progress {
     height: u32,
     frames: u32,
     preview: Option<String>,
+    horizontal: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
     Copy,
-    Save { folder: Option<String>, name: String },
+    Save { folder: Option<String>, name: String, format: super::save_format::SaveFormat, template: Option<String> },
     Cancel,
 }
 
@@ -60,6 +61,7 @@ struct Control {
     paused: bool,
     ending: Option<Ending>,
     bar: Option<(f64, f64, f64, f64)>,
+    horizontal: bool,
 }
 
 static CONTROL: Mutex<Option<Control>> = Mutex::new(None);
@@ -89,6 +91,17 @@ pub(super) fn end_with(ending: Ending) -> bool {
         }
         None => false,
     }
+}
+
+pub(super) fn set_horizontal(horizontal: Option<bool>) -> Option<bool> {
+    let mut guard = control();
+    let control = guard.as_mut()?;
+    control.horizontal = horizontal.unwrap_or(!control.horizontal);
+    Some(control.horizontal)
+}
+
+fn horizontal() -> bool {
+    control().as_ref().is_some_and(|control| control.horizontal)
 }
 
 fn paused() -> bool {
@@ -124,19 +137,24 @@ fn on_bar(origin: (i32, i32), scale: f64) -> bool {
     })
 }
 
-fn scroll(centre: (i32, i32), delta: i32) {
+fn scroll(centre: (i32, i32), delta: i32, sideways: bool) {
     let back = screen::cursor_position().map(|point| (point.0.round() as i32, point.1.round() as i32));
     input::move_cursor(centre.0, centre.1);
-    input::send_wheel(delta);
+    if sideways {
+        input::send_hwheel(delta);
+    } else {
+        input::send_wheel(delta);
+    }
     thread::sleep(WHEEL_SETTLE);
     if let Some((x, y)) = back {
         input::move_cursor(x, y);
     }
 }
 
-fn preview(stitcher: &Stitcher) -> Option<String> {
+fn preview(stitcher: &Stitcher, sideways: bool) -> Option<String> {
     use base64::Engine;
     let (width, height, rgba) = stitcher.tail_preview(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+    let (width, height, rgba) = if sideways { (height, width, transpose(width, height, &rgba)) } else { (width, height, rgba) };
     let png = output::encode_png(&Picture { width, height, rgba }).ok()?;
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
@@ -160,7 +178,7 @@ where
     if guard.is_some() {
         return;
     }
-    *guard = Some(Control { owner: owner.clone(), paused: true, ending: None, bar: None });
+    *guard = Some(Control { owner: owner.clone(), paused: true, ending: None, bar: None, horizontal: false });
     drop(guard);
     let app = app.clone();
     let _ = app.emit(STARTED_EVENT, owner.clone());
@@ -180,13 +198,16 @@ where
 
 fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u64, (area, density): ((i32, i32, u32, u32), f64), origin: (i32, i32), scale: f64) -> (Ending, Picture) {
     let (x, y, width, height) = area;
-    let capture = || capture::area(area, density).map(|(_, _, rgba)| rgba);
     thread::sleep(START_DELAY);
-    let Some((width_px, height_px, first)) = capture::area(area, density) else {
+    let mut stream = capture::AreaCapture::open(area, density);
+    let Some((width_px, height_px, first)) = stream.grab() else {
         return (Ending::Cancel, Picture { width: 1, height: 1, rgba: vec![0; 4] });
     };
     let centre = (x + (width / 2) as i32, y + (height / 2) as i32);
-    let mut stitcher = Stitcher::new(width_px, height_px, first.clone());
+    let mut sideways = false;
+    let turned = |sideways: bool, frame: &[u8]| if sideways { transpose(width_px, height_px, frame) } else { frame.to_vec() };
+    let fresh = |sideways: bool, frame: &[u8]| if sideways { Stitcher::new(height_px, width_px, turned(true, frame)) } else { Stitcher::new(width_px, height_px, frame.to_vec()) };
+    let mut stitcher = fresh(false, &first);
     let mut previous = first;
     let mut tried = true;
     let mut notches = START_NOTCHES;
@@ -196,11 +217,11 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
     let mut state = LongState::Ready;
     let mut was_paused = true;
     let mut ignoring = true;
-    let emit = |state: LongState, frames: u32, stitcher: &Stitcher, with_preview: bool| {
-        let progress = Progress { state, height: stitcher.height(), frames, preview: if with_preview { preview(stitcher) } else { None } };
+    let emit = |state: LongState, frames: u32, stitcher: &Stitcher, with_preview: bool, sideways: bool| {
+        let progress = Progress { state, height: stitcher.height(), frames, preview: if with_preview { preview(stitcher, sideways) } else { None }, horizontal: sideways };
         let _ = app.emit_to(owner, PROGRESS_EVENT, progress);
     };
-    emit(state, frames, &stitcher, true);
+    emit(state, frames, &stitcher, true, sideways);
 
     let ending = loop {
         if session::id() != Some(id) || input::is_escape_down() {
@@ -215,6 +236,12 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
                 ignoring = !hovering;
             }
         }
+        if frames == 1 && horizontal() != sideways {
+            sideways = !sideways;
+            stitcher = fresh(sideways, &previous);
+            notches = START_NOTCHES;
+            emit(state, frames, &stitcher, true, sideways);
+        }
         let is_paused = paused();
         if is_paused != was_paused {
             was_paused = is_paused;
@@ -223,10 +250,10 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
                 wheeled = None;
             }
             state = if is_paused { if matches!(state, LongState::End | LongState::Full) { state } else { LongState::Paused } } else { LongState::Scrolling };
-            emit(state, frames, &stitcher, false);
+            emit(state, frames, &stitcher, false, sideways);
         }
         thread::sleep(TICK);
-        let Some(frame) = capture() else { continue };
+        let Some((_, _, frame)) = stream.grab() else { continue };
         if frame != previous {
             previous = frame;
             tried = false;
@@ -234,7 +261,7 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
         }
         if !tried {
             tried = true;
-            match stitcher.push(frame) {
+            match stitcher.push(turned(sideways, &frame)) {
                 Step::Added(shift) => {
                     frames += 1;
                     still = 0;
@@ -250,15 +277,15 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
                     } else {
                         LongState::Scrolling
                     };
-                    emit(state, frames, &stitcher, true);
+                    emit(state, frames, &stitcher, true, sideways);
                 }
                 Step::Lost => {
                     state = LongState::Fast;
                     if wheeled.take().is_some() {
-                        scroll(centre, notches * NOTCH / 2);
+                        scroll(centre, notches * NOTCH / 2, sideways);
                         notches = (notches / 2).max(1);
                     }
-                    emit(state, frames, &stitcher, false);
+                    emit(state, frames, &stitcher, false, sideways);
                 }
                 Step::Unchanged => {}
             }
@@ -269,7 +296,7 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
         }
         match wheeled {
             None => {
-                scroll(centre, -notches * NOTCH);
+                scroll(centre, -notches * NOTCH, sideways);
                 wheeled = Some(Instant::now());
             }
             Some(at) if at.elapsed() >= SCROLL_WAIT => {
@@ -279,7 +306,7 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
                     pause_by_itself();
                     was_paused = true;
                     state = LongState::End;
-                    emit(state, frames, &stitcher, false);
+                    emit(state, frames, &stitcher, false, sideways);
                 }
             }
             Some(_) => {}
@@ -288,5 +315,8 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
     let (width, height, mut rgba) = stitcher.finish();
     let height = height.min(MAX_HEIGHT);
     rgba.truncate(width as usize * height as usize * 4);
+    if sideways {
+        return (ending, Picture { width: height, height: width, rgba: transpose(width, height, &rgba) });
+    }
     (ending, Picture { width, height, rgba })
 }

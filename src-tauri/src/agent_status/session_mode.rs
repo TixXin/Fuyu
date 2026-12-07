@@ -13,11 +13,16 @@ pub(super) fn claude_permission_mode(raw: &str) -> &'static str {
 pub(super) fn codex_permission_mode(payload: &Value) -> Option<&'static str> {
     let approval = payload["approval_policy"].as_str()?;
     let full_access = payload["sandbox_policy"]["type"] == "danger-full-access";
-    Some(match (approval, full_access) {
-        ("never", true) => "bypass",
-        ("never", false) => "auto",
-        _ => "default",
+    let reviews_itself = approval == "never" || payload["approvals_reviewer"] == "auto_review";
+    Some(match (reviews_itself, full_access) {
+        (true, true) => "bypass",
+        (true, false) => "auto",
+        (false, _) => "default",
     })
+}
+
+pub(super) fn hands_approvals_back(permission_mode: Option<&str>) -> bool {
+    matches!(permission_mode, Some("auto" | "bypass"))
 }
 
 pub(super) fn claude_subagent_calls(content: &Value) -> impl Iterator<Item = &str> {

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { parseTodoInlineSyntax } from "./inlineSyntax.ts";
-import { defaultProjectName, newTodoPriority } from "./newTodoDefaults.ts";
+import { rescheduleTaggedTodo } from "./anchorMove.ts";
+import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
+import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
-import { hasPendingRecurringSchedule, nextOccurrenceDate, recurrencesLeftBehind } from "./recurrence.ts";
+import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
+import { sortScheduledTodos } from "./schedule.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
+import type { TodoTags } from "./tags.ts";
 import { subscribeTodoCompletions } from "./todoStore.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
-import type { TodoItem, TodoPageMode, TodoProject } from "./types.ts";
+import type { AddTodoOptions, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
 import { useScheduledTodos } from "./useScheduledTodos";
 import { useTodoApiHandlers } from "./useTodoApiHandlers";
@@ -14,7 +17,9 @@ import { useTodoArchives } from "./useTodoArchives";
 import { useTodoDayReminders } from "./useTodoDayReminders";
 import { useTodoFileField } from "./useTodoFileField";
 import { useTodoFocusTimer, type FocusCreditKind } from "./useTodoFocusTimer";
+import { discardUnreferencedTodoImages, useTodoImageCleanup } from "./useTodoImageCleanup";
 import { useTodoList } from "./useTodoList";
+import { useTodoNotes } from "./useTodoNotes";
 import { useTodoPrefs } from "./useTodoPrefs";
 import { useTodoProjectSync } from "./useTodoProjectSync";
 import { useTodoRollover } from "./useTodoRollover";
@@ -53,11 +58,11 @@ export function useTodos({
     onTodoCompleted: (todo) => completedRef.current(todo),
   });
   focusDoneRef.current = list.addFocusMinutes;
-  const { todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos, insertItem } = list;
+  const { todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos, insertItem, tagTodo: tagListTodo } = list;
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
-  useTodoDayReminders(prefs, currentTodoDate, todos);
+  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo);
   const { archives, setArchives, upsertArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
@@ -65,16 +70,26 @@ export function useTodos({
   );
   const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
     useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
+  const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
+  const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage } = useTodoNotes({
+    dailyNote,
+    currentDate: currentTodoDate,
+    archives,
+    noteTemplate: prefs.noteTemplate,
+    latestSourcesRef,
+  });
+  latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, notes, archives };
+  useTodoImageCleanup(latestSourcesRef.current);
+
   completedRef.current = (todo: TodoItem) => {
-    if (!todo.recurrence) return;
-    if (hasPendingRecurringSchedule(scheduledTodos, todo.title, todo.project, todo.recurrence, currentTodoDate)) return;
-    const nextDate = nextOccurrenceDate(currentTodoDate, todo.recurrence, prefs.recurrenceHolidayAware ? holidayMarks : undefined);
-    if (nextDate > currentTodoDate) {
-      scheduleTodo(todo.title, nextDate, todo.project, {
-        priority: todo.priority,
-        color: todo.color,
-        recurrence: todo.recurrence,
-      });
+    const marks = prefs.recurrenceHolidayAware ? holidayMarks : undefined;
+    const plan = planNextOccurrence(todo, latestSourcesRef.current.scheduled, currentTodoDate, marks);
+    if (plan) {
+      const created = scheduleTodo(plan.title, plan.date, plan.project, plan.tags);
+      latestSourcesRef.current = {
+        ...latestSourcesRef.current,
+        scheduled: [...latestSourcesRef.current.scheduled, created],
+      };
     }
   };
   const editProjects = useTodoProjectSync({
@@ -88,6 +103,16 @@ export function useTodos({
     if (projects.some((project) => project.name === name)) return name;
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
+  const tagTodo = useCallback((id: string, tags: TodoTags) => {
+    const target = latestSourcesRef.current.todos.find((todo) => todo.id === id);
+    const moved = target ? rescheduleTaggedTodo(target, tags, currentTodoDate) : null;
+    if (!moved) {
+      tagListTodo(id, tags);
+      return;
+    }
+    setTodos((current) => current.filter((todo) => todo.id !== id));
+    setScheduledTodos((current) => sortScheduledTodos([...current.filter((todo) => todo.id !== id), moved]));
+  }, [currentTodoDate, setScheduledTodos, setTodos, tagListTodo]);
   const onApiTodoCompleted = useCallback((todo: TodoItem) => completedRef.current(todo), []);
   useEffect(() => subscribeTodoCompletions(onApiTodoCompleted), [onApiTodoCompleted]);
   const apiHandlers = useTodoApiHandlers({
@@ -96,40 +121,69 @@ export function useTodos({
   });
   const [draftDate, setDraftDate] = useState<string | null>(null);
 
-  const addTodo = useCallback((defaultProject?: string) => {
-    const fallback = typeof defaultProject === "string" ? defaultProject : undefined;
-    const parsed = parseTodoInlineSyntax(draftTodo, currentTodoDate, prefs.inlineSyntax);
-    if (!parsed.title) return;
-    const project = parsed.project ?? fallback;
-    const targetDate = parsed.date ?? draftDate;
-    const priority = newTodoPriority(parsed.priority, prefs.defaultPriority);
-    const tags = priority || parsed.recurrence
-      ? { ...(priority ? { priority } : {}), ...(parsed.recurrence ? { recurrence: parsed.recurrence } : {}) }
-      : undefined;
-    if (targetDate && targetDate > currentTodoDate) {
-      scheduleTodo(parsed.title, targetDate, project, tags);
-    } else {
-      insertItem(parsed.title, project, priority, parsed.recurrence);
-    }
-    setDraftTodo("");
-    setDraftDate(null);
-  }, [currentTodoDate, draftDate, draftTodo, insertItem, prefs.defaultPriority, prefs.inlineSyntax, scheduleTodo, setDraftTodo]);
+  const commitPlannedTodo = useCallback(
+    (plan: NonNullable<ReturnType<typeof planNewTodoAddition>>) => {
+      if (plan.kind === "schedule") {
+        scheduleTodo(plan.title, plan.date, plan.project, plan.tags, {
+          ...(plan.note ? { note: plan.note } : {}),
+          ...(plan.createdAt !== undefined ? { createdAt: plan.createdAt } : {}),
+        });
+      } else {
+        insertItem(plan.title, plan.project, plan.priority, plan.recurrence, {
+          ...(plan.note ? { note: plan.note } : {}),
+          ...(plan.createdAt !== undefined ? { createdAt: plan.createdAt } : {}),
+        });
+      }
+    },
+    [insertItem, scheduleTodo],
+  );
 
-  const addTodoOn = useCallback((rawTitle: string, date: string) => {
-    const parsed = parseTodoInlineSyntax(rawTitle, currentTodoDate, prefs.inlineSyntax);
-    if (!parsed.title) return;
-    const targetDate = parsed.date ?? date;
-    const project = parsed.project ?? defaultProject;
-    const priority = newTodoPriority(parsed.priority, prefs.defaultPriority);
-    const tags = priority || parsed.recurrence
-      ? { ...(priority ? { priority } : {}), ...(parsed.recurrence ? { recurrence: parsed.recurrence } : {}) }
-      : undefined;
-    if (targetDate > currentTodoDate) {
-      scheduleTodo(parsed.title, targetDate, project, tags);
-      return;
+  const addTodo = useCallback((defaultProjectArg?: string, options?: AddTodoOptions) => {
+    const plan = planNewTodoAddition({
+      rawTitle: options?.title ?? draftTodo,
+      defaultProject: typeof defaultProjectArg === "string" ? defaultProjectArg : undefined,
+      targetDateInput: options?.date !== undefined ? options.date : draftDate,
+      currentTodoDate,
+      inlineSyntax: prefs.inlineSyntax,
+      defaultPriority: prefs.defaultPriority,
+      note: options?.note,
+      createdAt: options?.createdAt,
+    });
+    if (!plan) return false;
+    commitPlannedTodo(plan);
+    if (options?.title === undefined) {
+      setDraftTodo("");
     }
-    insertItem(parsed.title, project, priority, parsed.recurrence);
-  }, [currentTodoDate, defaultProject, insertItem, prefs.defaultPriority, prefs.inlineSyntax, scheduleTodo]);
+    setDraftDate(null);
+    return true;
+  }, [commitPlannedTodo, currentTodoDate, draftDate, draftTodo, prefs.defaultPriority, prefs.inlineSyntax, setDraftTodo]);
+
+  const addTodoOn = useCallback((rawTitle: string, date: string, note?: string) => {
+    const plan = planNewTodoAddition({
+      rawTitle,
+      defaultProject,
+      targetDateInput: date,
+      currentTodoDate,
+      inlineSyntax: prefs.inlineSyntax,
+      defaultPriority: prefs.defaultPriority,
+      note,
+    });
+    if (!plan) return false;
+    commitPlannedTodo(plan);
+    return true;
+  }, [commitPlannedTodo, currentTodoDate, defaultProject, prefs.defaultPriority, prefs.inlineSyntax]);
+
+  const updateDailyNote = useCallback((nextDailyNote: string) => {
+    latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
+    setDailyNote(nextDailyNote);
+  }, []);
+
+  const removeDailyNoteImage = useCallback((targetPath: string) => {
+    const nextDailyNote = removeNoteImageTag(latestSourcesRef.current.dailyNote, targetPath);
+    latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: nextDailyNote };
+    setDailyNote(nextDailyNote);
+    discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
+  }, []);
 
   const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
   const [selectedArchiveDate, setSelectedArchiveDate] = useState<string | null>(null);
@@ -204,6 +258,7 @@ export function useTodos({
     notebookProps: {
       todos,
       dailyNote,
+      notes,
       draft: draftTodo,
       activeTodoId,
       currentDate: currentTodoDate,
@@ -225,7 +280,7 @@ export function useTodos({
       onTagScheduledTodo: tagScheduledTodo,
       onToggleTodo: list.toggleTodo,
       onUpdateTodo: list.updateTodoTitle,
-      onTagTodo: list.tagTodo,
+      onTagTodo: tagTodo,
       onStartTodo: list.startTodo,
       onDeleteTodo: list.deleteTodo,
       onReorderTodo: list.reorderTodo,
@@ -237,7 +292,14 @@ export function useTodos({
       onShowArchive: showArchive,
       onShowDaily: showDaily,
       onShowToday: showToday,
-      onDailyNoteChange: setDailyNote,
+      onDailyNoteChange: updateDailyNote,
+      onRemoveDailyNoteImage: removeDailyNoteImage,
+      onCreateNote: createNote,
+      onUpdateNote: updateNote,
+      onUpdateNoteTitle: updateNoteTitle,
+      onTogglePinNote: togglePinNote,
+      onDeleteNote: deleteNote,
+      onRemoveNoteImage: removeNoteImage,
       onSelectArchive: selectArchive,
     },
   };

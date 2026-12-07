@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{
-    menu::{ContextMenu, Menu, MenuItem},
+    menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     App, AppHandle, Manager, Wry,
 };
@@ -50,6 +50,7 @@ pub(crate) fn tooltip(language: TrayLanguage, development: bool) -> &'static str
 }
 
 pub(crate) const TRAY_ID: &str = "main";
+const COMMAND_PREFIX: &str = "tray-command:";
 
 struct TrayMenu {
     menu: Menu<Wry>,
@@ -59,6 +60,12 @@ struct TrayMenu {
     compat_restart: MenuItem<Wry>,
     quit: MenuItem<Wry>,
     shown: Mutex<(TrayLanguage, bool)>,
+    commands: Mutex<Vec<MenuItem<Wry>>>,
+    command_line: PredefinedMenuItem<Wry>,
+}
+
+pub(crate) fn current_language(app: &AppHandle) -> TrayLanguage {
+    app.try_state::<TrayMenu>().map(|menu| menu.shown.lock().unwrap_or_else(PoisonError::into_inner).0).unwrap_or(TrayLanguage::Chinese)
 }
 
 pub(crate) fn island_visible(app: &AppHandle) -> bool {
@@ -137,6 +144,28 @@ pub(crate) fn toggle_island_from_card(app: &AppHandle) {
     run_toggle(app, true);
 }
 
+pub(crate) fn set_native_commands(app: &AppHandle, commands: &[crate::tray_menu::commands::TrayCommand]) {
+    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    let mut shown = menu.commands.lock().unwrap_or_else(PoisonError::into_inner);
+    for item in shown.drain(..) {
+        let _ = menu.menu.remove(&item);
+    }
+    let _ = menu.menu.remove(&menu.command_line);
+    for command in commands {
+        let added = MenuItem::with_id(app, format!("{COMMAND_PREFIX}{}", command.id), &command.name, true, None::<&str>)
+            .and_then(|item| menu.menu.insert(&item, shown.len()).map(|()| item));
+        match added {
+            Ok(item) => shown.push(item),
+            Err(error) => eprintln!("failed to list a plugin command in the native tray menu: {error}"),
+        }
+    }
+    if !shown.is_empty() {
+        if let Err(error) = menu.menu.insert(&menu.command_line, shown.len()) {
+            eprintln!("failed to separate plugin commands in the native tray menu: {error}");
+        }
+    }
+}
+
 pub(crate) fn pop_up_native_menu(app: &AppHandle) {
     let Some(menu) = app.try_state::<TrayMenu>() else { return };
     let Ok(window) = island::main_window(app) else { return };
@@ -185,6 +214,7 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
     #[cfg(windows)]
     let compat_restart = MenuItem::with_id(app, "compat_restart", compat_restart_label(TrayLanguage::Chinese), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
+    let command_line = PredefinedMenuItem::separator(app)?;
     #[cfg(windows)]
     let menu = Menu::with_items(app, &[&toggle, &settings, &compat_restart, &quit])?;
     #[cfg(not(windows))]
@@ -197,6 +227,8 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
         compat_restart,
         quit,
         shown: Mutex::new((TrayLanguage::Chinese, true)),
+        commands: Mutex::new(Vec::new()),
+        command_line,
     });
 
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
@@ -214,7 +246,11 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
                 settings_window::remember_bounds(app);
                 app.exit(0);
             }
-            _ => {}
+            other => {
+                if let Some(id) = other.strip_prefix(COMMAND_PREFIX) {
+                    crate::tray_menu::commands::run(app, id);
+                }
+            }
         })
         .on_tray_icon_event(|tray, event| match event {
             TrayIconEvent::Enter { .. } | TrayIconEvent::Move { .. } => refresh(tray.app_handle(), None),

@@ -3,10 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type EventCallback } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { OcrWord } from "./redact";
 import type { PixelRect } from "./selection";
-import { shortcutConfig, type RecordSettings, type ScreenshotSettings, type ShortcutAction } from "./settings";
+import { shortcutConfig, type RecordSettings, type SaveFormat, type ScreenshotSettings, type ShortcutAction } from "./settings";
 import type { Target } from "./targets";
 import type { ScreenshotSource } from "./agentMessage";
 import type { HistoryLines } from "./historySearch";
@@ -15,12 +14,11 @@ export const SCREENSHOT_SESSION_EVENT = "screenshot-session";
 export const SCREENSHOT_ENDED_EVENT = "screenshot-ended";
 export const SCREENSHOT_TARGETS_EVENT = "screenshot-targets";
 export const SCREENSHOT_SELECTING_EVENT = "screenshot-selecting";
-export const PIN_ASSIGNED_EVENT = "screenshot-pin-assigned";
 export const SCREENSHOT_TAKEN_EVENT = "screenshot-taken";
 export const SCREENSHOT_TEXT_EVENT = "screenshot-text";
 export const SCREENSHOT_TRANSLATE_EVENT = "screenshot-translate";
 
-export type ScreenshotMode = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen";
+export type ScreenshotMode = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "last";
 
 export type ScreenshotSession = {
   id: number;
@@ -57,7 +55,7 @@ export function getScreenshotTargets() {
 }
 
 export function listenScreenshotTargets(handler: EventCallback<number>) {
-  return listen<number>(SCREENSHOT_TARGETS_EVENT, handler);
+  return getCurrentWebviewWindow().listen<number>(SCREENSHOT_TARGETS_EVENT, handler);
 }
 
 export function screenshotOverlayReady(session: number) {
@@ -72,9 +70,9 @@ export function quickAction(mode: ScreenshotMode | undefined): QuickAction | nul
   return mode === "copy" || mode === "text" || mode === "translate" || mode === "long" || mode === "record" ? mode : null;
 }
 
-export type SaveTarget = { folder?: string; folderName?: string; record?: RecordSettings; windowShadow?: number };
+export type SaveTarget = { folder?: string; folderName?: string; format?: SaveFormat; fileName?: string; alsoCopy?: boolean; record?: RecordSettings; windowShadow?: number; beautify?: string };
 
-function rawBytes(image: ImageData) {
+export function rawBytes(image: ImageData) {
   return new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
 }
 
@@ -97,6 +95,10 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   }
   if (save?.folder) headers["x-folder"] = encodeURIComponent(save.folder);
   if (save?.folderName) headers["x-folder-name"] = encodeURIComponent(save.folderName);
+  if (save?.format) headers["x-save-format"] = save.format;
+  if (save?.fileName) headers["x-file-name"] = encodeURIComponent(save.fileName);
+  if (save?.alsoCopy) headers["x-also-copy"] = "1";
+  if (save?.beautify) headers["x-beautify"] = save.beautify;
   if (save?.windowShadow !== undefined) {
     headers["x-window-shadow"] = "true";
     headers["x-window-id"] = String(save.windowShadow);
@@ -120,7 +122,7 @@ export const SCREENSHOT_LONG_EVENT = "screenshot-long";
 export const SCREENSHOT_LONG_PROGRESS_EVENT = "screenshot-long-progress";
 
 export type LongState = "ready" | "scrolling" | "paused" | "end" | "fast" | "full";
-export type LongProgress = { state: LongState; height: number; frames: number; preview: string | null };
+export type LongProgress = { state: LongState; height: number; frames: number; preview: string | null; horizontal?: boolean };
 export type LongEnding = "copy" | "save" | "cancel";
 
 export function listenLongStarted(handler: EventCallback<string>) {
@@ -128,11 +130,15 @@ export function listenLongStarted(handler: EventCallback<string>) {
 }
 
 export function listenLongProgress(handler: EventCallback<LongProgress>) {
-  return listen<LongProgress>(SCREENSHOT_LONG_PROGRESS_EVENT, handler);
+  return getCurrentWebviewWindow().listen<LongProgress>(SCREENSHOT_LONG_PROGRESS_EVENT, handler);
 }
 
 export function reportLongBar(rect: PixelRect) {
   return invoke<void>("screenshot_long_bar", { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+}
+
+export function turnLongShot(horizontal?: boolean) {
+  return invoke<boolean | null>("screenshot_long_direction", { horizontal: horizontal ?? null });
 }
 
 export function pauseLongShot(paused?: boolean) {
@@ -140,11 +146,23 @@ export function pauseLongShot(paused?: boolean) {
 }
 
 export function endLongShot(action: LongEnding, save?: SaveTarget) {
-  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null });
+  return invoke<void>("screenshot_long_end", { action, folder: save?.folder ?? null, folderName: save?.folderName ?? null, format: save?.format ?? null, fileName: save?.fileName ?? null });
 }
 
 export function findScreenshotWords(rect: PixelRect) {
   return invoke<OcrWord[][]>("screenshot_find_words", { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+}
+
+export type Recognizer = { tag: string; name: string };
+
+export type OcrLanguageStatus = { installed: Recognizer[]; latin: string | null; latinMissing: boolean };
+
+export function getOcrLanguageStatus() {
+  return invoke<OcrLanguageStatus | null>("ocr_language_status");
+}
+
+export function openOcrLanguageSettings() {
+  return invoke<void>("ocr_open_language_settings");
 }
 
 export type ScreenshotQrCode = { text: string; x: number; y: number; width: number; height: number };
@@ -158,7 +176,7 @@ export function openScreenshotLink(url: string) {
 }
 
 export function listenScreenshotSession(handler: EventCallback<ScreenshotSession>) {
-  return listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
+  return getCurrentWebviewWindow().listen<ScreenshotSession>(SCREENSHOT_SESSION_EVENT, handler);
 }
 
 export function listenScreenshotEnded(handler: EventCallback<unknown>) {
@@ -177,81 +195,7 @@ export function listenSelecting(handler: EventCallback<string>) {
   return listen<string>(SCREENSHOT_SELECTING_EVENT, handler);
 }
 
-export type PinInfo = { width: number; height: number; opacity?: number };
-
-export type PinTurn = "left" | "right" | "flipX" | "flipY";
-
-export function getPinInfo() {
-  return invoke<PinInfo | null>("screenshot_pin_info");
-}
-
-export function listenPinAssigned(handler: EventCallback<PinInfo>) {
-  return listen<PinInfo>(PIN_ASSIGNED_EVENT, handler);
-}
-
-export function getPinImage() {
-  return invoke<ArrayBuffer>("screenshot_pin_image");
-}
-
-export function pinReady() {
-  return invoke<void>("screenshot_pin_ready");
-}
-
-export function zoomPin(scale: number, anchor: { x: number; y: number }) {
-  return invoke<void>("screenshot_pin_zoom", { scale, anchorX: anchor.x, anchorY: anchor.y });
-}
-
-export function setPinClickThrough(through: boolean) {
-  return invoke<void>("screenshot_pin_click_through", { through });
-}
-
-export function copyPin() {
-  return invoke<void>("screenshot_pin_copy");
-}
-
-export function savePin(target: SaveTarget) {
-  return invoke<string>("screenshot_pin_save", { folder: target.folder ?? null, folderName: target.folderName });
-}
-
-export function closePin() {
-  return invoke<void>("screenshot_pin_close");
-}
-
-export function togglePins() {
-  return invoke<void>("screenshot_pins_toggle");
-}
-
-export function closeAllPins() {
-  return invoke<void>("screenshot_pins_close_all");
-}
-
-export function turnPin(turn: PinTurn) {
-  return invoke<void>("screenshot_pin_turn", { turn });
-}
-
-export function collapsePin(collapsed: boolean) {
-  return invoke<void>("screenshot_pin_collapse", { collapsed });
-}
-
-export function reservePinSpace(width: number, height: number) {
-  return invoke<void>("screenshot_pin_reserve", { width, height });
-}
-
-export function replacePin(image: ImageData) {
-  return invoke<void>("screenshot_pin_replace", rawBytes(image), { headers: { "x-width": String(image.width), "x-height": String(image.height) } });
-}
-
-export function setPinOpacity(opacity: number) {
-  return invoke<void>("screenshot_pin_opacity", { opacity });
-}
-
-export function readPinText() {
-  return invoke<string>("screenshot_pin_text");
-}
-
-export function rememberPins(enabled: boolean) {
-  return invoke<void>("screenshot_pins_remember", { enabled });
-}
+export * from "./pins/api";
 
 export function listenScreenshotText(handler: EventCallback<string>) {
   return listen<string>(SCREENSHOT_TEXT_EVENT, handler);
@@ -305,75 +249,15 @@ export function keepScreenshot(path: string) {
   return invoke<string>("screenshot_keep", { path });
 }
 
+export function readKeptScreenshotText(path: string) {
+  return invoke<string | null>("screenshot_kept_text", { path });
+}
+
 export function pasteScreenshotToFront(path: string, text?: string) {
   return invoke<void>("screenshot_paste_to_front", { path, ...(text ? { text } : {}) });
 }
 
-export const RECORDING_STATE_EVENT = "recording-state";
-export const RECORDING_FINISHED_EVENT = "recording-finished";
-
-export type RecordingRequest = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  folderName: string;
-  fps?: number;
-  systemAudio?: boolean;
-  microphone?: boolean;
-  ownWindows?: boolean;
-};
-
-export type RecordingSummary = {
-  path: string;
-  width: number;
-  height: number;
-  seconds: number;
-  frames: number;
-  repeats: number;
-  dropped: number;
-  hardware: boolean;
-  systemAudio: boolean;
-  microphone: boolean;
-};
-
-export type RecordingState = {
-  phase: "idle" | "countdown" | "recording";
-  countdown: number;
-  paused: boolean;
-  elapsedMs: number;
-  sinceMs: number;
-};
-
-export type RecordingFinished = { summary: RecordingSummary | null; error: unknown };
-
-export function startRecording(request: RecordingRequest) {
-  return invoke<string>("screen_recording_start", { request });
-}
-
-export function pauseRecording(paused: boolean) {
-  return invoke<void>("screen_recording_pause", { paused });
-}
-
-export function stopRecording() {
-  return invoke<RecordingSummary | null>("screen_recording_stop");
-}
-
-export function getRecordingStatus() {
-  return invoke<RecordingState>("screen_recording_status");
-}
-
-export function listenRecordingState(handler: EventCallback<RecordingState>) {
-  return listen<RecordingState>(RECORDING_STATE_EVENT, handler);
-}
-
-export function listenRecordingFinished(handler: EventCallback<RecordingFinished>) {
-  return listen<RecordingFinished>(RECORDING_FINISHED_EVENT, handler);
-}
-
-export function revealRecording(path: string) {
-  return revealItemInDir(path);
-}
+export * from "./recording/api";
 
 export async function pickSaveFolder(title: string) {
   const picked = await open({ directory: true, multiple: false, title });

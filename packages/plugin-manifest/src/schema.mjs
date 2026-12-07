@@ -1,4 +1,4 @@
-import { DEFAULT_APP_KEY, DEFAULT_CATEGORIES, MANIFEST_VERSION, MAX_SCREENSHOTS, PLATFORMS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, MANIFEST_VERSION, MAX_SCREENSHOTS, PLATFORMS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -39,7 +39,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
         items: {
           type: "object",
           required: ["id", "title"],
-          properties: { id: text, title: localized, keybinding: text },
+          properties: { id: text, title: localized, keybinding: text, menus: { ...list({ enum: COMMAND_MENUS }), description: "Menus that list this command: island is the island's right-click menu, tray is the tray card" } },
         },
       },
       network: list({ type: "string", pattern: "^(?:\\*\\.)?[a-z0-9.-]+$" }),

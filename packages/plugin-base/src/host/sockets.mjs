@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { WebSocketServer } from "ws";
-import { CLOSE, WINDOW_PROTOCOL } from "../protocol.mjs";
+import { CLOSE, PEER_ORIGIN, WINDOW_PROTOCOL } from "../protocol.mjs";
 
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+const CLOSE_GRACE_MS = 1000;
 
 function sameToken(given, token) {
   if (typeof given !== "string" || given.length !== token.length) return false;
@@ -18,11 +19,12 @@ function failure(error) {
   return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) };
 }
 
-export async function openWindowSocket({ origins, snapshot, onCall, helloWithinMs = 2000, host = "127.0.0.1" }) {
+export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, helloWithinMs = 2000, host = "127.0.0.1" }) {
   const token = randomBytes(32).toString("hex");
   const pluginTokens = new Map();
   const tokensByPlugin = new Map();
-  const allowed = new Set(origins);
+  let peerToken = null;
+  const allowed = new Set([...origins, PEER_ORIGIN]);
   const server = new WebSocketServer({
     host,
     port: 0,
@@ -41,6 +43,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
   }
 
   function snapshotFor(client) {
+    if (client.peer) return { peer: true };
     return typeof snapshot === "function" ? snapshot({ window: client.window, plugin: client.plugin }) : snapshot;
   }
 
@@ -50,6 +53,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
     socket.on("close", () => {
       clearTimeout(timer);
       if (client) clients.delete(client);
+      if (client?.peer) onPeerClose?.();
     });
     socket.on("message", async (data, binary) => {
       if (binary) return socket.close(1003, "text only");
@@ -62,11 +66,12 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
       if (!client) {
         if (message?.type !== "hello") return socket.close(CLOSE.noHello, "say hello first");
         const isMain = sameToken(message.token, token);
-        const plugin = isMain ? undefined : resolvePluginToken(message.token);
-        if (!isMain && !plugin) return socket.close(CLOSE.badToken, "wrong token");
+        const peer = !isMain && peerToken !== null && sameToken(message.token, peerToken);
+        const plugin = isMain || peer ? undefined : resolvePluginToken(message.token);
+        if (!isMain && !peer && !plugin) return socket.close(CLOSE.badToken, "wrong token");
         if (message.protocol !== WINDOW_PROTOCOL) return socket.close(CLOSE.badProtocol, `protocol ${WINDOW_PROTOCOL} only`);
         clearTimeout(timer);
-        client = { socket, window: typeof message.window === "string" ? message.window : "", plugin, seq: 0 };
+        client = { socket, window: typeof message.window === "string" ? message.window : "", plugin, peer, seq: 0 };
         clients.add(client);
         send(socket, { type: "welcome", protocol: WINDOW_PROTOCOL, seq: client.seq, snapshot: snapshotFor(client) });
         return;
@@ -75,7 +80,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
         send(socket, { type: "snapshot", seq: client.seq, snapshot: snapshotFor(client) });
       } else if (message?.type === "call") {
         try {
-          const result = await onCall(message.method, message.params, client.window, client.plugin);
+          const result = await onCall(message.method, message.params, client.window, client.plugin, client.peer);
           send(socket, { type: "result", id: message.id, result: result ?? null });
         } catch (error) {
           send(socket, { type: "result", id: message.id, error: failure(error) });
@@ -96,6 +101,14 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
       pluginTokens.set(issued, plugin);
       return issued;
     },
+    issuePeerToken() {
+      peerToken = randomBytes(32).toString("hex");
+      for (const client of [...clients]) {
+        if (client.peer) client.socket.close(CLOSE.badToken, "a new peer token was issued");
+      }
+      return peerToken;
+    },
+    peerConnected: () => [...clients].some((client) => client.peer && client.socket.readyState === 1),
     revokePluginToken(plugin) {
       const existing = tokensByPlugin.get(plugin);
       if (!existing) return false;
@@ -108,19 +121,25 @@ export async function openWindowSocket({ origins, snapshot, onCall, helloWithinM
     },
     publish(name, data, options = {}) {
       const privilegedOnly = options.privilegedOnly === true;
+      const peerOnly = options.peer === true;
       const targetPlugin = typeof options.plugin === "string" ? options.plugin : null;
       for (const client of clients) {
         if (client.socket.readyState !== 1) continue;
+        if (peerOnly !== Boolean(client.peer) && (peerOnly || privilegedOnly || targetPlugin)) continue;
         if (privilegedOnly && client.plugin !== undefined) continue;
         if (targetPlugin && client.plugin !== undefined && client.plugin !== targetPlugin) continue;
         client.seq += 1;
         client.socket.send(JSON.stringify({ type: "event", seq: client.seq, name, data }));
       }
     },
-    windows: () => [...clients].filter((client) => client.plugin === undefined).map((client) => client.window),
+    windows: () => [...clients].filter((client) => client.plugin === undefined && !client.peer).map((client) => client.window),
     async close() {
       for (const client of clients) client.socket.close(CLOSE.stopping, "the host is stopping");
+      const late = setTimeout(() => {
+        for (const socket of server.clients) socket.terminate();
+      }, CLOSE_GRACE_MS);
       await new Promise((resolve) => server.close(() => resolve()));
+      clearTimeout(late);
     },
   };
 }

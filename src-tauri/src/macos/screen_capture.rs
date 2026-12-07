@@ -1,4 +1,7 @@
-use std::{sync::mpsc, time::Duration};
+use std::{
+    sync::{mpsc, Arc},
+    time::Duration,
+};
 
 use block2::RcBlock;
 use objc2::AllocAnyThread;
@@ -32,11 +35,22 @@ pub(crate) enum Leave {
     Windows(Vec<u32>),
 }
 
+pub(crate) type Mark = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
-struct Request {
-    rect: (f64, f64, f64, f64),
-    scale: f64,
-    leave: Leave,
+pub(crate) struct Area {
+    pub(crate) rect: (f64, f64, f64, f64),
+    pub(crate) scale: f64,
+    pub(crate) leave: Leave,
+    pub(crate) mark: Option<Mark>,
+}
+
+pub(crate) struct Pending(mpsc::Receiver<Option<Shot>>);
+
+impl Pending {
+    pub(crate) fn wait(self) -> Option<Shot> {
+        self.0.recv_timeout(WAIT).ok().flatten()
+    }
 }
 
 pub(crate) fn prewarm() {
@@ -50,20 +64,41 @@ pub(crate) fn prewarm() {
 }
 
 pub(crate) fn capture(rect: (f64, f64, f64, f64), scale: f64, leave: Leave) -> Option<Shot> {
-    if rect.2 <= 0.0 || rect.3 <= 0.0 || !scale.is_finite() || scale <= 0.0 {
-        return None;
-    }
-    let request = Request { rect, scale, leave };
-    let (sender, receiver) = mpsc::channel::<Option<Shot>>();
-    let handler = RcBlock::new(move |content: *mut SCShareableContent, _error: *mut NSError| {
-        let content = unsafe { content.as_ref() };
-        let started = content.is_some_and(|content| shoot(content, request.clone(), sender.clone()));
-        if !started {
+    capture_all(vec![Area { rect, scale, leave, mark: None }]).pop()?.wait()
+}
+
+pub(crate) fn capture_all(areas: Vec<Area>) -> Vec<Pending> {
+    let mut pending = Vec::with_capacity(areas.len());
+    let mut asked = Vec::with_capacity(areas.len());
+    for area in areas {
+        let (sender, receiver) = mpsc::channel::<Option<Shot>>();
+        pending.push(Pending(receiver));
+        if area.rect.2 <= 0.0 || area.rect.3 <= 0.0 || !area.scale.is_finite() || area.scale <= 0.0 {
             let _ = sender.send(None);
+        } else {
+            asked.push((area, sender));
+        }
+    }
+    if asked.is_empty() {
+        return pending;
+    }
+    let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
+        let content = unsafe { content.as_ref() };
+        if content.is_none() {
+            eprintln!("screen capture: the list of screens could not be read: {}", reason(error));
+        }
+        for (area, sender) in &asked {
+            if let Some(mark) = &area.mark {
+                mark("listed");
+            }
+            let started = content.is_some_and(|content| shoot(content, area.clone(), sender.clone()));
+            if !started {
+                let _ = sender.send(None);
+            }
         }
     });
     unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, &handler) };
-    receiver.recv_timeout(WAIT).ok().flatten()
+    pending
 }
 
 pub(crate) fn capture_window(window_id: u32, scale: f64, ignore_shadows: bool) -> Option<Shot> {
@@ -118,11 +153,12 @@ fn contains(frame: CGRect, point: (f64, f64)) -> bool {
     point.0 >= frame.origin.x && point.0 < frame.origin.x + frame.size.width && point.1 >= frame.origin.y && point.1 < frame.origin.y + frame.size.height
 }
 
-fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Option<Shot>>) -> bool {
+fn shoot(content: &SCShareableContent, request: Area, sender: mpsc::Sender<Option<Shot>>) -> bool {
     let (x, y, width, height) = request.rect;
     let centre = (x + width / 2.0, y + height / 2.0);
     let displays = unsafe { content.displays() };
     let Some(display) = displays.iter().find(|display| contains(unsafe { display.frame() }, centre)) else {
+        eprintln!("screen capture: no screen contains the point {centre:?}");
         return false;
     };
     let frame = unsafe { display.frame() };
@@ -152,12 +188,23 @@ fn shoot(content: &SCShareableContent, request: Request, sender: mpsc::Sender<Op
         config.setShowsCursor(false);
         config.setCaptureResolution(SCCaptureResolutionType::Best);
     }
-    let handler = RcBlock::new(move |image: *mut CGImage, _error: *mut NSError| {
+    let mark = request.mark;
+    let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
         let image = unsafe { image.as_ref() };
+        if let Some(mark) = &mark {
+            mark("imaged");
+        }
+        if image.is_none() {
+            eprintln!("screen capture: the screen at {:?} could not be captured: {}", (x, y), reason(error));
+        }
         let _ = sender.send(image.and_then(to_rgba));
     });
     unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &config, Some(&handler)) };
     true
+}
+
+fn reason(error: *mut NSError) -> String {
+    unsafe { error.as_ref() }.map_or_else(|| "no reason given".to_string(), |error| error.localizedDescription().to_string())
 }
 
 fn is_own(pid: i32) -> bool {

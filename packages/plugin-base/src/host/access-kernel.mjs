@@ -56,7 +56,7 @@ function linkToward(path, roots) {
   return Boolean(target) && target !== path;
 }
 
-export function recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs }) {
+export function recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs, fileName = ACCESS_FILE }) {
   const memo = new Map();
   const here = fileURLToPath(new URL("..", import.meta.url));
   const shared = [...variants(commonRoot(here, builtins ?? here)), ...variants(dataRoot)];
@@ -84,7 +84,7 @@ export function recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAft
     if (actual && actual !== path && roots.some((root) => inside(root, actual))) return true;
     return linkToward(path, roots);
   };
-  const access = new AccessRecord({ file: join(dir, ACCESS_FILE), saveAfterMs, versionOf: (id) => found(id)?.version ?? null, ignorePath }).load();
+  const access = new AccessRecord({ file: fileName ? join(dir, fileName) : null, saveAfterMs, versionOf: (id) => found(id)?.version ?? null, ignorePath }).load();
   const summary = (id) => {
     const meta = found(id)?.meta;
     const network = meta?.source !== "builtin" && meta?.declared ? meta.declared.network.map((host) => host.toLowerCase()) : null;

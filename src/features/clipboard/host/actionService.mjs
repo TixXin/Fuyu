@@ -1,6 +1,7 @@
 import { resolveClipboardActionLabel } from "./actions.mjs";
 
 export const MAX_WIRE_TEXT = 200_000;
+export const MAX_WIRE_FILES = 100;
 const KINDS = new Set(["text", "image", "files"]);
 const SURFACES = new Set(["clipboard", "selection"]);
 
@@ -26,6 +27,8 @@ export function wireItemOf(params, method) {
     copiedAt: now,
     preview: typeof item.preview === "string" ? item.preview.slice(0, 200) : (text ?? "").slice(0, 200),
     ...(text === undefined ? {} : { text: cut ? text.slice(0, MAX_WIRE_TEXT) : text }),
+    ...(typeof item.path === "string" && item.path !== "" ? { path: item.path } : {}),
+    ...(Array.isArray(item.files) ? { files: item.files.filter((file) => typeof file === "string" && file !== "").slice(0, MAX_WIRE_FILES) } : {}),
     ...(item.masked === true ? { masked: true } : {}),
     ...(item.truncated === true || cut ? { truncated: true } : {}),
   };

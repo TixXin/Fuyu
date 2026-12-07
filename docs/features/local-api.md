@@ -23,7 +23,7 @@
 
 > 从旧版本升级：第一次启动新版本时，旧版插件页上的开关和"允许修改"会自动搬过来（存进 `plugins-v3/plugins.yml`）；更早在"设置 → 待办"里打开过本地接口的也一样。地址、端口、令牌都不变，已有的脚本不用修改。
 
-脚本也可以直接读取配置文件来获取端口和令牌，路径为 `%APPDATA%\com.tixxin.fuyu\local-api.json`：
+脚本也可以直接读取配置文件来获取端口和令牌，主文件是家目录（见 [data-home.md](data-home.md)，默认 `~\.fuyu`）里的 `local-api.json`。家目录不在 `%APPDATA%\com.tixxin.fuyu` 时，岛还在那里写一份同样内容的副本，给按旧路径读的脚本和 0.x 的 npm `fuyu-plugin` 用。所以 `%APPDATA%\com.tixxin.fuyu\local-api.json` 总是在，不管家目录换到哪里；下面的例子读的就是它：
 
 ```json
 { "enabled": true, "allowWrite": true, "allowNotify": false, "allowActivities": false, "port": 39271, "token": "64 位十六进制" }
@@ -54,6 +54,7 @@
 | GET | `/v1/note` | — | `{ date, note }` |
 | PUT | `/v1/note` | `{ "note": "..." }` 或 `{ "append": "..." }` | `note` 整体替换；`append` 追加一行 |
 | GET | `/v1/clipboard?limit=20` | — | `{ items: [{ id, text, truncated, copiedAt, favorite }] }`：最近的文字记录（最多 50 条，每条最多 4000 字），打码的密钥只给打码后的样子。**默认关**，要在「设置 → 剪贴板」打开「允许本地接口读取历史」，否则 403（C38） |
+| POST | `/v1/clipboard/{id}` | `{ action: "copy" \| "pin" \| "unpin" \| "delete", source?, name? }` | `{ status: "allowed" \| "denied" \| "unanswered", changed }`：把这一条放回剪贴板、收藏、取消收藏或删除。**每次都先在岛上问用户**（走 `/v1/ask` 的流程，卡片写是谁、要做什么和这一条的预览，打码的只给打码后的样子，等 2 分钟），同意了才改，拒绝或没人答都不改。开关同上一行；`source` 第一次也要用户允许提问（C207） |
 | PUT | `/v1/agent-status/{source}` | `{ "phase": "running", "name"?: "Aider", "title"?: "...", "taskId"?: "...", "host"?: "dev-box", "agent"?: "claudeCode", "cwd"?: "..." }` | 上报一个 AI Agent 的状态，见下文 |
 | DELETE | `/v1/agent-status/{source}` | — | 移除这个来源 |
 | POST | `/v1/notify` | `{ "source": "ci", "title": "...", "body"?: "...", "name"?: "CI", "durationMs"?: 5000 }` | 在岛上弹一条消息，回 `{ shown, receivedAt }`，见下文「弹消息」。**默认关**，要在 设置 → 本机接口 打开「允许弹消息」，不需要「允许修改」 |
@@ -266,7 +267,8 @@ esac
 | `notify` | `title`（必填，120 字以内）、`body`（500 字以内）、`durationMs`（1000–30000） | `POST /v1/notify` | 允许弹消息 |
 | `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
 | `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
-| `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+| `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含）；每条带 `id`（C207 起） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
+| `change_clipboard` | `id`（来自 `read_clipboard`）、`action`（`copy` / `pin` / `unpin` / `delete`） | `POST /v1/clipboard/{id}` | 同上，另外每次都要用户在岛上点「允许」；工具最多等 135 秒（C207） |
 | `ask_user` | `question`（必填，200 字以内）、`detail`（1000 字以内）、`options`（2–4 个 `{ id, label }`，不给就是「是 / 否」，id 为 `yes` / `no`）、`allowText`、`timeoutSeconds`（1–600，默认 300） | `POST /v1/ask` | AI Agent 内置插件开着；第一次由用户在岛上允许 |
 | `activity` | `action`（必填：`start` / `update` / `end` / `wait` / `remove`）、`id`（必填）、`title`、`body`、`progress`、`state`、`icon`、`buttons`、`timeoutSeconds`（`wait` 用，1–300，默认 60） | `PUT` / `DELETE /v1/activities/{id}`、`GET /v1/activities/{id}/wait` | 允许实时活动 |
 
@@ -318,7 +320,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -d '{"completed":true}' \
 
 ## 实现说明
 
-AI Agent 状态由 Rust 直接处理（`src-tauri/src/agent_status/external.rs`）。待办和笔记存放在应用数据目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
+AI Agent 状态由 Rust 直接处理（`src-tauri/src/agent_status/external.rs`）。待办和笔记存放在家目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
 
 1. Rust（`src-tauri/src/local_api/`）校验请求并转换成方法名，例如 `todos.add`。
 2. 岛屿刚启动、主窗口还没完成迁移时，待办请求最多等 10 秒。

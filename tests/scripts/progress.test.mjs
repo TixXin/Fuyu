@@ -97,15 +97,15 @@ test("commits already in an open PR are counted apart from the ones not pushed, 
   ];
   const waiting = report({ commits, behind: 61, ahead: 16, branch: "main", prShas: new Map([[498, new Set(["a"])]]) });
   const at = waiting.findIndex((line) => line.startsWith("没推的提交"));
-  assert.equal(waiting[at], "没推的提交 2 个，最早的 2 小时前，还不用提 PR；另有 1 个在 #498 里等合入");
+  assert.equal(waiting[at], "没推的提交 2 个，最早的 2 小时前，待提 PR；另有 1 个在 #498 里等合入");
   assert.deepEqual(waiting.slice(at + 1, at + 4), ["  feat: three", "  feat: two", "本地 main 落后 origin/main 61 个提交（pnpm mq:sync）"]);
 
   const old = report({ commits });
-  assert.match(old.find((line) => line.startsWith("没推的提交")), /^没推的提交 3 个，最早的 7 小时前，还不用提 PR$/);
+  assert.match(old.find((line) => line.startsWith("没推的提交")), /^没推的提交 3 个，最早的 7 小时前，待提 PR$/);
   assert.ok(!old.some((line) => line.includes("落后")));
 
   const many = Array.from({ length: 30 }, (_, i) => ({ sha: `t${i}`, subject: `feat: ${i}`, at: NOW - 2 * HOUR + i }));
-  assert.match(report({ commits: many }).find((line) => line.startsWith("没推的提交")), /^没推的提交 30 个，最早的 2 小时前，攒多了，建议跟用户说推一下/);
+  assert.match(report({ commits: many }).find((line) => line.startsWith("没推的提交")), /^没推的提交 30 个，最早的 2 小时前，攒多了，尽快提 PR/);
 
   const summary = summarize(facts({ commits, behind: 61, ahead: 16, prShas: new Map([[498, new Set(["a"])]]) }));
   assert.deepEqual(summary.commits.inPr, [{ number: 498, count: 1 }]);

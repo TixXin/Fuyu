@@ -94,7 +94,7 @@ export class Commands {
     }
     const entry = entryOf(ctx);
     const id = entry?.options?.id ?? pluginId(ctx);
-    const run = this.usage ? this.usage.wrap(id, handler) : handler;
+    const run = this.usage ? this.usage.wrap(id, handler, `command ${commandId}`) : handler;
     const declared = entry?.options?.[SOURCE]?.declared;
     const isUndeclared = Boolean(declared && !(declared.commands ?? []).includes(commandId));
     return ctx.effect(() => {
@@ -183,6 +183,7 @@ export class Commands {
           defaultKeybinding,
           keybinding: this.effectiveKeybinding(id, cmd.id, defaultKeybinding),
           active,
+          ...(Array.isArray(cmd.menus) && cmd.menus.length ? { menus: [...cmd.menus] } : {}),
         });
       }
       const runtime = this.registered.get(id);
@@ -243,6 +244,8 @@ export class Commands {
       entry = this.registered.get(plugin)?.get(command);
     }
     if (!entry) {
+      const remote = this.remote?.(plugin, command, params?.args);
+      if (remote) return remote;
       throw serviceError("not-running", `command ${command} of plugin ${plugin} is not running`, { plugin, command });
     }
     const result = await entry.handler(params?.args);

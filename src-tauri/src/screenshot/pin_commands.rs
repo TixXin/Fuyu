@@ -1,6 +1,6 @@
 use tauri::{AppHandle, WebviewWindow};
 
-use super::{output::Picture, pin, pin_edit::PinTurn, pin_store};
+use super::{beautify, output::Picture, pin, pin_edit::PinTurn, pin_store};
 
 #[tauri::command]
 pub async fn screenshot_pin_turn(app: AppHandle, window: WebviewWindow, turn: PinTurn) -> Result<(), String> {
@@ -38,12 +38,25 @@ pub fn screenshot_pin_opacity(app: AppHandle, window: WebviewWindow, opacity: f6
 }
 
 #[tauri::command]
-pub async fn screenshot_pin_text(window: WebviewWindow) -> Result<String, String> {
+pub async fn screenshot_pin_words(window: WebviewWindow) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
     let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || crate::platform::ocr::recognize(picture.width, picture.height, &picture.rgba))
+    tauri::async_runtime::spawn_blocking(move || crate::platform::ocr::recognize_words(picture.width, picture.height, &picture.rgba).unwrap_or_default())
         .await
         .map_err(|error| format!("Failed to read the text: {error}"))
-        .map(Option::unwrap_or_default)
+}
+
+#[tauri::command]
+pub async fn screenshot_pin_text(window: WebviewWindow) -> Result<String, String> {
+    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || super::read_paragraphs(&picture)).await.map_err(|error| format!("Failed to read the text: {error}"))
+}
+
+#[tauri::command]
+pub async fn screenshot_pin_beautify(app: AppHandle, window: WebviewWindow, style: beautify::Style) -> Result<(), String> {
+    let picture = pin::picture(window.label()).ok_or_else(|| "This pin is closed.".to_string())?;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let made = tauri::async_runtime::spawn_blocking(move || beautify::apply(&picture, &style, scale)).await.map_err(|error| format!("Failed to add the background: {error}"))?;
+    pin::grow(&app, &window, made)
 }
 
 #[tauri::command]

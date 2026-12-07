@@ -12,6 +12,16 @@ export function parsePluginName(name) {
   return PART.test(match[1]) && PART.test(match[2]) ? { scope: match[1], name: match[2] } : null;
 }
 
+export function serviceScope(pluginName) {
+  const scope = parsePluginName(pluginName)?.scope;
+  return scope && /^[a-z][a-z0-9-]*$/.test(scope) ? scope : null;
+}
+
+export function ownsService(pluginName, service) {
+  const scope = serviceScope(pluginName);
+  return Boolean(scope) && typeof service === "string" && SERVICE_NAME.test(service) && service.startsWith(`${scope}.`);
+}
+
 export function parseRepository(repository) {
   const text = typeof repository === "string" ? repository : repository && typeof repository === "object" ? repository.url : null;
   if (typeof text !== "string" || text.trim() === "") return null;

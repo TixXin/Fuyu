@@ -29,6 +29,7 @@ export type ClipboardActionItem = {
   preview: string;
   text?: string;
   html?: string;
+  path?: string;
   files?: string[];
   tags?: string[];
   ocrText?: string;
@@ -59,6 +60,7 @@ export type ClipboardActionSpec = {
   keywords?: readonly string[];
   order?: number;
   surfaces?: readonly ClipboardActionSurface[];
+  kinds?: readonly ("text" | "image" | "files")[];
   match?: (item: ClipboardActionItem) => boolean;
   run: (context: ClipboardActionContext) => unknown;
 };

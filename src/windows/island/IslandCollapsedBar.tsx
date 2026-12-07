@@ -183,7 +183,7 @@ export function IslandCollapsedBar({
     .map((item) => ({ id: item.id, name: nameOf(item.id), page: item.page ?? null }));
   const chipSide = notch !== null ? overflow.chip : pinned.size > 0 || overflow.shelved.size > 0 ? "end" : null;
   const moreTexts = panelTexts.map((text) => ({ id: text.item, node: lineView(text.item), page: notchTextPage(text) as IslandPage | null }));
-  const more = (side: "left" | "right" | "end") => chipSide === side && moreRows.length + moreTexts.length > 0 && <CollapsedMore rows={moreRows} texts={moreTexts} onOpenPage={onOpenPage} reserve={side === "end"} />;
+  const more = (side: "left" | "right" | "end") => chipSide === side && moreRows.length + moreTexts.length > 0 && <CollapsedMore rows={moreRows} texts={moreTexts} onOpenPage={onOpenPage} reserve={side === "end"} hidden={isExpanded || isTucked} />;
 
   const stays = (unit: BarUnit) => !overflow.moved.has(unit.key);
   const crossed = (unit: BarUnit) => overflow.moved.has(unit.key);

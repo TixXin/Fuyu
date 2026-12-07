@@ -34,6 +34,18 @@ export function formatRate(bytesPerSec: number): string {
   return `${number} ${units[index]}/s`;
 }
 
+export function formatBarRate(bytesPerSec: number): string {
+  const units = ["B", "K", "M", "G", "T"];
+  let value = Number.isFinite(bytesPerSec) && bytesPerSec > 0 ? bytesPerSec : 0;
+  let index = 0;
+  while (value >= 999.5 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  const number = index > 0 && value < 9.95 ? value.toFixed(1) : String(Math.round(value));
+  return `${number}${units[index]}`;
+}
+
 export function formatGb(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
@@ -93,6 +105,8 @@ const zh = {
   barMemory: "收起条显示内存占用率",
   barCpuTemperature: "收起条显示 CPU 温度",
   barGpuTemperature: "收起条显示 GPU 温度（NVIDIA 显卡）",
+  barNetwork: "收起条显示网速",
+  barNetworkHint: "读网速要常驻一个 PowerShell 进程（约 60–120 MB 内存）。",
   backgroundHistory: "后台记录网速和 GPU 曲线",
   backgroundHistoryHint: "CPU 曲线一直在后台记录。勾上后监控页关着时也每 5 秒记一次网速和 GPU，需要常驻一个 PowerShell 进程（约 60–120 MB 内存）。",
   save: "保存设置",
@@ -143,6 +157,8 @@ const en: Copy = {
   barMemory: "Show memory usage on collapsed bar",
   barCpuTemperature: "Show CPU temperature on collapsed bar",
   barGpuTemperature: "Show GPU temperature on collapsed bar (NVIDIA)",
+  barNetwork: "Show network speed on collapsed bar",
+  barNetworkHint: "Reading network speed keeps a PowerShell process running (about 60–120 MB of memory).",
   backgroundHistory: "Record network and GPU charts in the background",
   backgroundHistoryHint: "The CPU chart is always recorded. Tick this to also record network and GPU every 5 seconds while the page is closed; it keeps a PowerShell process running (about 60–120 MB of memory).",
   save: "Save settings",

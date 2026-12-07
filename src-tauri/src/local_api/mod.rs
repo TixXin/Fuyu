@@ -5,6 +5,7 @@ mod ask;
 mod ask_store;
 mod background;
 mod bridge;
+mod clipboard_change;
 mod config;
 #[cfg(debug_assertions)]
 mod dev_island;

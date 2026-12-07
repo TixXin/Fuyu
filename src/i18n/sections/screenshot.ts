@@ -14,6 +14,11 @@ export type ScreenshotText = {
   ruler: (length: number, dx: number, dy: number) => string;
   colorCopied: (hex: string) => string;
   selectHint: string;
+  sizeEdit: string;
+  afterHints: Record<"copy" | "save" | "both", string>;
+  lastMissingHint: string;
+  sizeWidth: string;
+  sizeHeight: string;
   quickHints: Record<"copy" | "text" | "translate" | "long" | "record", string>;
   longShot: string;
   recordArea: string;
@@ -22,6 +27,10 @@ export type ScreenshotText = {
   long: {
     title: string;
     height: (px: number) => string;
+    width: (px: number) => string;
+    horizontal: string;
+    vertical: string;
+    scrollingSideways: string;
     frames: (count: number) => string;
     size: (width: number, height: number) => string;
     states: Record<"ready" | "scrolling" | "paused" | "end" | "fast" | "full", string>;
@@ -35,7 +44,27 @@ export type ScreenshotText = {
     keys: string;
   };
   readText: string;
+  inPlace: {
+    labels: Record<"idle" | "busy" | "shown" | "original", string>;
+    translating: string;
+    nothing: string;
+    notConfigured: string;
+  };
+  beautify: {
+    button: string;
+    title: string;
+    enabled: string;
+    background: string;
+    backgrounds: Record<"transparent" | "white" | "light" | "dark" | "sunset" | "ocean" | "grape" | "forest", string>;
+    padding: string;
+    radius: string;
+    shadow: string;
+    ratio: string;
+    free: string;
+    windowShadowNote: string;
+  };
   textCopied: (line: string) => string;
+  textCopiedWeakEnglish: string;
   noText: string;
   translateOff: string;
   shelfOff: string;
@@ -43,7 +72,7 @@ export type ScreenshotText = {
   redacting: string;
   redacted: (count: number) => string;
   nothingToRedact: string;
-  tools: Record<"rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "number", string>;
+  tools: Record<"rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "magnify" | "number", string>;
   toolWithKey: (name: string, key: string) => string;
   undo: string;
   undoMac: string;
@@ -51,6 +80,9 @@ export type ScreenshotText = {
   redoMac: string;
   sizes: Record<0 | 1 | 2, string>;
   color: (hex: string) => string;
+  customColor: string;
+  fill: Record<"none" | "soft" | "solid", string>;
+  textBox: string;
   textPlaceholder: string;
   deleteAnnotation: string;
   sheet: {
@@ -62,7 +94,7 @@ export type ScreenshotText = {
     words: Record<"drag" | "click" | "wheel" | "hold", string>;
     rows: Record<
       | "selectArea" | "pickWindow" | "layer" | "copyColor" | "measure" | "cancel" | "copy" | "save" | "pin" | "undoRedo" | "deleteMark" | "wholeScreen" | "gif" | "collapse"
-      | "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "number",
+      | "rect" | "ellipse" | "line" | "arrow" | "pen" | "highlighter" | "text" | "mosaic" | "blur" | "spotlight" | "magnify" | "number",
       string
     >;
   };
@@ -87,6 +119,7 @@ export type ScreenshotText = {
     placeholder: string;
     followUp: string;
     defaultQuestion: string;
+    presets: Record<"table" | "latex", { label: string; question: string }>;
     thinking: string;
     send: string;
     copy: string;
@@ -109,6 +142,7 @@ export type ScreenshotText = {
     turnRight: string;
     flipX: string;
     flipY: string;
+    beautify: string;
     collapse: string;
     expand: string;
   };
@@ -187,7 +221,16 @@ export const zhCN: ScreenshotText = {
   measureHint: "按住 M 测量距离",
   ruler: (length, dx, dy) => `${length} px（横 ${dx}，竖 ${dy}）`,
   colorCopied: (hex) => `已复制 ${hex}`,
-  selectHint: "单击选中窗口或控件，拖动选择区域 · 滚轮切换层级 · 右键或 Esc 退出",
+  selectHint: "单击选中窗口或控件，拖动选择区域（按住 Shift 拉正方形）· 滚轮切换层级 · 右键或 Esc 退出",
+  sizeEdit: "点一下输入宽高；拖角时按住 Shift 保持比例",
+  afterHints: {
+    copy: "拖动选择区域或单击选中窗口，松开就复制 · 右键或 Esc 退出",
+    save: "拖动选择区域或单击选中窗口，松开就保存 · 右键或 Esc 退出",
+    both: "拖动选择区域或单击选中窗口，松开就复制并保存 · 右键或 Esc 退出",
+  },
+  lastMissingHint: "这块屏幕上还没有上次的区域：拖动选择区域或单击选中窗口 · 右键或 Esc 退出",
+  sizeWidth: "宽（像素）",
+  sizeHeight: "高（像素）",
   quickHints: {
     copy: "单击选中窗口或控件，或拖动选择区域，选好就复制 · 右键或 Esc 退出",
     text: "单击选中窗口或控件，或拖动选择区域，选好就识别文字并复制 · 右键或 Esc 退出",
@@ -196,7 +239,27 @@ export const zhCN: ScreenshotText = {
     record: "拖动选择要录的区域，或单击选中窗口，按 F 录整个屏幕，按 G 改录 GIF；3 秒后开始，再按 Ctrl+Shift+6 停止 · 右键或 Esc 退出",
   },
   readText: "识别文字",
+  inPlace: {
+    labels: { idle: "原位翻译（只发识别出的文字）", busy: "正在翻译…", shown: "显示原图对照", original: "显示译文" },
+    translating: "正在识别文字并翻译…",
+    nothing: "选区里没认出文字",
+    notConfigured: "快捷翻译还没配好服务，先去「设置 → 翻译」",
+  },
+  beautify: {
+    button: "美化（加背景、边距、圆角和阴影）",
+    title: "美化",
+    enabled: "复制、保存和贴图时加上",
+    background: "背景",
+    backgrounds: { transparent: "透明", white: "白色", light: "浅灰", dark: "深色", sunset: "晚霞", ocean: "海洋", grape: "葡萄", forest: "森林" },
+    padding: "边距",
+    radius: "圆角",
+    shadow: "阴影",
+    ratio: "比例",
+    free: "自由",
+    windowShadowNote: "开着窗口阴影时只加背景和边距",
+  },
   textCopied: (line) => `已复制识别的文字：${line}`,
+  textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   noText: "截图里没有识别到文字",
   translateOff: "快捷翻译已关闭，打开后才能翻译截图",
   shelfOff: "文件中转已关闭",
@@ -207,6 +270,10 @@ export const zhCN: ScreenshotText = {
   long: {
     title: "长截图",
     height: (px) => `高 ${px.toLocaleString()} px`,
+    width: (px) => `宽 ${px.toLocaleString()} px`,
+    horizontal: "改成横向拼接（H），开始前可以切换",
+    vertical: "改回竖向拼接（H）",
+    scrollingSideways: "正在往右滚动拼接……",
     frames: (count) => `${count} 屏`,
     size: (width, height) => `${width} × ${height.toLocaleString()}`,
     states: {
@@ -224,7 +291,7 @@ export const zhCN: ScreenshotText = {
     save: "保存（Ctrl+S）",
     saveMac: "保存（⌘S）",
     done: "完成并复制（Enter）",
-    keys: "空格 开始 / 暂停 · Enter 完成 · Esc 取消",
+    keys: "空格 开始 / 暂停 · H 横向 / 竖向 · Enter 完成 · Esc 取消",
   },
   redact: "自动打码（邮箱、手机号、IP、密钥）",
   redacting: "正在找要打码的内容…",
@@ -241,6 +308,7 @@ export const zhCN: ScreenshotText = {
     mosaic: "马赛克",
     blur: "模糊",
     spotlight: "聚光灯（框外压暗）",
+    magnify: "放大镜（框里放大两倍）",
     number: "序号",
   },
   toolWithKey: (name, key) => `${name}（${key}）`,
@@ -250,6 +318,9 @@ export const zhCN: ScreenshotText = {
   redoMac: "重做（⇧⌘Z）",
   sizes: { 0: "细", 1: "中", 2: "粗" },
   color: (hex) => `颜色 ${hex}`,
+  customColor: "自选颜色",
+  fill: { none: "不填充（点一下改成半透明填充）", soft: "半透明填充（点一下改成实心）", solid: "实心填充（点一下改成不填充）" },
+  textBox: "文字加底色",
   textPlaceholder: "输入文字",
   deleteAnnotation: "删除这个标注（Delete）",
   sheet: {
@@ -262,7 +333,7 @@ export const zhCN: ScreenshotText = {
     rows: {
       selectArea: "选区域", pickWindow: "选窗口 / 控件", layer: "换外层 / 内层", copyColor: "复制颜色", measure: "测量距离", cancel: "取消",
       copy: "复制", save: "保存", pin: "贴到屏幕", undoRedo: "撤销 / 重做", deleteMark: "删除选中标注", wholeScreen: "整个屏幕", gif: "MP4 / GIF", collapse: "收起说明",
-      rect: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头", pen: "画笔", highlighter: "荧光笔", text: "文字", mosaic: "马赛克", blur: "模糊", spotlight: "聚光灯", number: "序号",
+      rect: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头", pen: "画笔", highlighter: "荧光笔", text: "文字", mosaic: "马赛克", blur: "模糊", spotlight: "聚光灯", magnify: "放大镜", number: "序号",
     },
   },
   qr: {
@@ -294,6 +365,10 @@ export const zhCN: ScreenshotText = {
     placeholder: "问点什么，回车发送；不填就问「这是什么」",
     followUp: "接着问…",
     defaultQuestion: "这张截图里是什么？讲一下要点。",
+    presets: {
+      table: { label: "转成表格", question: "把截图里的表格转成 Markdown 表格，表头照原样，只输出表格。" },
+      latex: { label: "转成 LaTeX", question: "把截图里的公式转成 LaTeX，只输出 LaTeX 代码，不要解释。" },
+    },
     thinking: "正在想…",
     send: "发送",
     copy: "复制",
@@ -316,6 +391,7 @@ export const zhCN: ScreenshotText = {
     turnRight: "向右转 90°（2）",
     flipX: "水平翻转（3）",
     flipY: "垂直翻转（4）",
+    beautify: "按美化样式加背景",
     collapse: "缩成小图标（双击 / M）",
     expand: "还原（双击 / M）",
   },
@@ -394,7 +470,16 @@ export const en: ScreenshotText = {
   measureHint: "Hold M to measure",
   ruler: (length, dx, dy) => `${length} px (${dx} across, ${dy} down)`,
   colorCopied: (hex) => `Copied ${hex}`,
-  selectHint: "Click a window or control, or drag a region · Scroll to step out or in · Right-click or Esc to exit",
+  selectHint: "Click a window or control, or drag a region (hold Shift for a square) · Scroll to step out or in · Right-click or Esc to exit",
+  sizeEdit: "Click to type the width and height; hold Shift while dragging a corner to keep the shape",
+  afterHints: {
+    copy: "Drag a region or click a window; it is copied when you let go · Right-click or Esc to exit",
+    save: "Drag a region or click a window; it is saved when you let go · Right-click or Esc to exit",
+    both: "Drag a region or click a window; it is copied and saved when you let go · Right-click or Esc to exit",
+  },
+  lastMissingHint: "No last region on this screen yet: drag a region or click a window · Right-click or Esc to exit",
+  sizeWidth: "Width (px)",
+  sizeHeight: "Height (px)",
   quickHints: {
     copy: "Click a window or control, or drag a region, and it is copied · Right-click or Esc to exit",
     text: "Click a window or control, or drag a region, and its text is read and copied · Right-click or Esc to exit",
@@ -403,7 +488,27 @@ export const en: ScreenshotText = {
     record: "Drag the area to record, click a window, or press F for the whole screen; G records a GIF instead. Recording starts after 3 seconds, Ctrl+Shift+6 again stops it · Right-click or Esc to exit",
   },
   readText: "Read text",
+  inPlace: {
+    labels: { idle: "Translate in place (sends only the recognised text)", busy: "Translating…", shown: "Show the original", original: "Show the translation" },
+    translating: "Reading the text and translating…",
+    nothing: "No text found in the selection",
+    notConfigured: "Quick translation has no service set up yet; see Settings → Translation",
+  },
+  beautify: {
+    button: "Beautify (background, padding, corners and shadow)",
+    title: "Beautify",
+    enabled: "Apply when copying, saving and pinning",
+    background: "Background",
+    backgrounds: { transparent: "Transparent", white: "White", light: "Light grey", dark: "Dark", sunset: "Sunset", ocean: "Ocean", grape: "Grape", forest: "Forest" },
+    padding: "Padding",
+    radius: "Corners",
+    shadow: "Shadow",
+    ratio: "Ratio",
+    free: "Free",
+    windowShadowNote: "With the window shadow on, only the background and padding are added",
+  },
   textCopied: (line) => `Copied the text: ${line}`,
+  textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   noText: "No text found in the screenshot",
   translateOff: "Quick translation is off. Turn it on to translate screenshots.",
   shelfOff: "The file shelf is off",
@@ -414,6 +519,10 @@ export const en: ScreenshotText = {
   long: {
     title: "Long screenshot",
     height: (px) => `${px.toLocaleString()} px tall`,
+    width: (px) => `${px.toLocaleString()} px wide`,
+    horizontal: "Stitch sideways instead (H); switch before it starts",
+    vertical: "Back to stitching downwards (H)",
+    scrollingSideways: "Scrolling right and stitching…",
     frames: (count) => (count === 1 ? "1 screen" : `${count} screens`),
     size: (width, height) => `${width} × ${height.toLocaleString()}`,
     states: {
@@ -431,7 +540,7 @@ export const en: ScreenshotText = {
     save: "Save (Ctrl+S)",
     saveMac: "Save (⌘S)",
     done: "Done, copy it (Enter)",
-    keys: "Space start / pause · Enter done · Esc cancel",
+    keys: "Space start / pause · H sideways / down · Enter done · Esc cancel",
   },
   redact: "Auto-redact emails, phone numbers, IPs and keys",
   redacting: "Looking for things to redact…",
@@ -448,6 +557,7 @@ export const en: ScreenshotText = {
     mosaic: "Mosaic",
     blur: "Blur",
     spotlight: "Spotlight (dims the rest)",
+    magnify: "Magnifier (zooms in 2x inside the box)",
     number: "Number",
   },
   toolWithKey: (name, key) => `${name} (${key})`,
@@ -457,6 +567,9 @@ export const en: ScreenshotText = {
   redoMac: "Redo (⇧⌘Z)",
   sizes: { 0: "Thin", 1: "Medium", 2: "Thick" },
   color: (hex) => `Colour ${hex}`,
+  customColor: "Pick a colour",
+  fill: { none: "No fill (click for a see-through fill)", soft: "See-through fill (click for solid)", solid: "Solid fill (click for no fill)" },
+  textBox: "Text on a coloured box",
   textPlaceholder: "Type text",
   deleteAnnotation: "Delete this annotation (Delete)",
   sheet: {
@@ -469,7 +582,7 @@ export const en: ScreenshotText = {
     rows: {
       selectArea: "Select area", pickWindow: "Pick window", layer: "Outer / inner", copyColor: "Copy colour", measure: "Measure", cancel: "Cancel",
       copy: "Copy", save: "Save", pin: "Pin to screen", undoRedo: "Undo / redo", deleteMark: "Delete mark", wholeScreen: "Whole screen", gif: "MP4 / GIF", collapse: "Hide this",
-      rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", highlighter: "Highlighter", text: "Text", mosaic: "Mosaic", blur: "Blur", spotlight: "Spotlight", number: "Number",
+      rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", highlighter: "Highlighter", text: "Text", mosaic: "Mosaic", blur: "Blur", spotlight: "Spotlight", magnify: "Magnifier", number: "Number",
     },
   },
   qr: {
@@ -501,6 +614,10 @@ export const en: ScreenshotText = {
     placeholder: "Ask something and press Enter; leave it empty to ask what this is",
     followUp: "Follow up…",
     defaultQuestion: "What is in this screenshot? Give me the key points.",
+    presets: {
+      table: { label: "As a table", question: "Turn the table in this screenshot into a Markdown table, keeping the headers as they are. Reply with the table only." },
+      latex: { label: "As LaTeX", question: "Turn the formula in this screenshot into LaTeX. Reply with the LaTeX code only, no explanation." },
+    },
     thinking: "Thinking…",
     send: "Send",
     copy: "Copy",
@@ -523,6 +640,7 @@ export const en: ScreenshotText = {
     turnRight: "Turn right 90° (2)",
     flipX: "Flip horizontally (3)",
     flipY: "Flip vertically (4)",
+    beautify: "Add the beautify background",
     collapse: "Shrink to an icon (double-click / M)",
     expand: "Restore (double-click / M)",
   },

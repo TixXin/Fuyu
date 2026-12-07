@@ -13,6 +13,7 @@
 |---|---|---|---|
 | 1 | 插件需要的服务没人提供时不启动，状态是 `waiting`，并写明在等哪个服务 | `guarantees.test.mjs` › a plugin does not start until the services it needs are provided, and says which one it waits for | 守住 |
 | 2 | 加载顺序跟着依赖走，和 `plugins.yml` 里的书写顺序无关 | `guarantees.test.mjs` › the load order follows dependencies, not the order in the configuration | 守住 |
+| 64 | `inject` 里写了 `{ required: false }` 的服务没人提供时插件照常启动；这个服务出现、消失时插件重启一次（Cordis 的本地改动，见 `vendor/README.md`） | `guarantees.test.mjs` › a service marked { required: false } does not hold a plugin back, and the plugin restarts when it comes and goes | 守住 |
 | 3 | 依赖链（A 依赖 B，B 依赖 C）按 C、B、A 的顺序起；C 停掉时 A、B 都停（先停 A），都变成 `waiting`；C 回来后按 C、B、A 再起 | `guarantees-more.test.mjs` › a dependency chain starts in order, stops above a provider that goes away, and starts again when it returns | 守住 |
 | 4 | 服务的提供者停掉时，使用它的插件跟着停，回到 `waiting`；提供者回来后使用者自动重启 | `guarantees.test.mjs` › when the provider of a service goes away its users stop, and start again when it comes back | 守住 |
 | 5 | 装在宿主目录之外的插件拿到的是和宿主同一份内核（`instanceof Context` 成立） | `guarantees.test.mjs` › a plugin installed outside the host's directory gets the same kernel as the host | 守住 |
@@ -88,8 +89,9 @@
 |---|---|---|---|
 | 23 | 宿主在内核和配置里的插件都加载完后发 `ready`，带协议版本、插件状态和窗口的端口、令牌；回答 `ping` 和 `status` | `main.test.mjs` › the host says it is ready with its plugins, and answers ping and status | 守住 |
 | 24 | 插件和内核打印的东西一律到标准错误，标准输出只给协议 | `main.test.mjs` › what plugins print goes to stderr, so the pipe to Rust stays clean | 守住 |
-| 25 | 宿主读到标准输入关闭时停掉插件、2 秒内退出 | `main.test.mjs` › the host stops its plugins and exits when its stdin closes | 守住 |
+| 25 | 宿主读到标准输入关闭时停掉插件、2 秒内退出；有窗口不回关闭握手时 1 秒后直接断开它，整个停止最多 3 秒 | `main.test.mjs` › the host stops its plugins and exits when its stdin closes；`main.test.mjs` › the host exits soon after its stdin closes even when a window never answers the close | 守住 |
 | 26 | 宿主收到 `stop` 后回答 `true`，然后以退出码 0 退出 | `main.test.mjs` › the host exits when asked to stop | 守住 |
+| 63 | 启动宿主的应用不在了，宿主 2 秒内发觉并退出，哪怕标准输入的写端还被别的进程留着（Windows 上宿主随应用的作业对象一起结束） | `main.test.mjs` › the host exits when the app that started it is gone, even if another process keeps its stdin open | 守住 |
 | 27 | 宿主在禁止从字符串生成代码（`--disallow-code-generation-from-strings`）时照常加载插件 | `host-flags.test.mjs` › the host runs with code generation from strings disallowed, as the release host does | 守住 |
 | 28 | 宿主不需要 `--expose-internals` 就能加载插件（只有热重载要它） | `host-flags.test.mjs` › the host loads plugins without --expose-internals, which only hot reload needs | 守住 |
 | 29 | 基座只依赖 Node、`vendor/` 里的内核、`ws` 和它自己 | `boundary.test.mjs` › the base imports nothing but Node, the vendored kernel, ws and itself | 守住 |

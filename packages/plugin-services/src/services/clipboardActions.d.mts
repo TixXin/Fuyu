@@ -7,6 +7,10 @@ export type ClipboardActionWireItem = {
   preview?: string;
   masked?: boolean;
   truncated?: boolean;
+  /** Image entries: the PNG file Fuyu keeps for it. */
+  path?: string;
+  /** Files entries: the copied paths, at most 100. */
+  files?: string[];
 };
 
 export type ClipboardActionEntry = {
@@ -29,4 +33,5 @@ export type ClipboardActionsEvents = { changed: {} };
 
 export type ClipboardActionsErrorCode = "bad-params" | "not-found" | "failed";
 
+/** @since 0.3.15-beta.3 */
 export const clipboardActionsV1: ServiceDefinition<ClipboardActionsMethods, ClipboardActionsEvents, {}>;

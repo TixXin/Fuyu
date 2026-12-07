@@ -1,5 +1,14 @@
 # 更新记录 · Changelog
 
+## 1.2.0
+
+- 收起条可以显示上下行网速：在设置里勾「收起条显示网速」（默认关），收起条多一格 `↓1.2M ↑35K`，单位随速率在 B、K、M、G 之间自动换，悬停看完整速率。按「收起条刷新间隔」更新；第一次读数出来之前不显示这一格。Windows 上读网速要常驻一个 PowerShell 进程（约 60–120 MB 内存），关掉这一项且没有别的需要时 60 秒后退出。
+
+- Windows 上「最占 CPU 的程序」一列显示程序图标了：以前取图标时整批程序名被当成一个名字，所以每行都只有首字母。
+
+- The collapsed bar can show download and upload speed: tick "Show network speed on collapsed bar" in settings (off by default) to add a `↓1.2M ↑35K` cell whose units switch between B, K, M and G with the speed; hover for the full rates. It updates at the collapsed bar's refresh interval and stays hidden until the first reading arrives. On Windows, reading the speed keeps a PowerShell process running (about 60–120 MB of memory); it exits 60 seconds after nothing else needs it.
+- On Windows the top programs list now shows program icons: the icon lookup used to treat the whole batch of program names as a single name, so every row showed only an initial.
+
 ## 1.1.3
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

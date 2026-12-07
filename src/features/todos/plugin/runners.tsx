@@ -81,6 +81,25 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   const list = todoLineContributions(line, t, ranks);
   if (settings.autoTuckHoldTodo && on && inProgress) list.push({ kind: "hold", reason: "todos.active" });
   if (activeTodoId !== null) list.push({ kind: "hint", key: "todos.active" });
+  if (on) {
+    const incomplete = todos.filter((todo) => !todo.completed);
+    const activeTodo = activeTodoId !== null ? incomplete.find((todo) => todo.id === activeTodoId) ?? null : null;
+    const featured = activeTodo ?? incomplete[0] ?? null;
+    if (featured) {
+      list.push({
+        kind: "hoverCard",
+        id: "todo:summary",
+        category: "todo",
+        priority: activeTodo ? 55 : 30,
+        page: "todo",
+        title: featured.title.trim() || t.island.todoList,
+        subtitle: activeTodo
+          ? t.island.hoverPreviewCard.todoInProgress(incomplete.length)
+          : t.island.hoverPreviewCard.todoRemaining(incomplete.length),
+        badge: String(incomplete.length),
+      });
+    }
+  }
   useIslandContributions(OWNER, "todos.island", list);
   return null;
 }

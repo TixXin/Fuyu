@@ -1,5 +1,5 @@
 import { useId, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, AlertCircle, Download, Info, KeyRound, RotateCcw, Settings, ShieldAlert, SlidersHorizontal, Store, Trash2 } from "lucide-react";
+import { Activity, AlertCircle, Download, Info, KeyRound, RotateCcw, ScrollText, Settings, ShieldAlert, SlidersHorizontal, Store, Trash2 } from "lucide-react";
 import type { MarketLocalizedText } from "@fuyu/plugin-services";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import type { SettingsPluginPageText } from "../../i18n/sections/settings/pluginPage";
@@ -14,13 +14,14 @@ import { PluginPlaceTags } from "./PluginPlaceTags";
 import { versionStanding } from "./pluginReach";
 import type { RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
+import "./PluginDevLog.css";
 
-export type RowAction = "restart" | "log" | "turnOnProvider" | "uninstall" | "review" | "update" | "whatsNew";
+export type RowAction = "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
 const NOTE_TONES: Record<RowNote["kind"], "bad" | "warn" | "info"> = {
-  failed: "bad", paused: "bad", waiting: "info", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
+  failed: "bad", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
 };
 
 function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
@@ -44,10 +45,18 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
     case "paused":
       return { text: page.notes.paused(note.errors, note.seconds), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.turnBackOn, false], ["log", page.actions.viewLog, false]] };
     case "waiting":
+      if (!providerName) return { text: page.notes.waitingNobody, icon: <Info size={13} strokeWidth={2.2} />, actions: [] };
+      if (note.providerState === "off") return { text: page.notes.waitingOff(providerName), icon: <Info size={13} strokeWidth={2.2} />, actions: [["turnOnProvider", page.actions.turnOn(providerName), false]] };
       return {
-        text: providerName ? (note.providerOff ? page.notes.waitingOff(providerName) : page.notes.waitingStarting(providerName)) : page.notes.waitingNobody,
+        text: note.providerState === "down" ? page.notes.waitingDown(providerName) : page.notes.waitingStarting(providerName),
+        icon: note.providerState === "down" ? <AlertCircle size={13} strokeWidth={2.2} /> : <Info size={13} strokeWidth={2.2} />,
+        actions: [["diagnostics", page.actions.diagnostics, false]],
+      };
+    case "requires":
+      return {
+        text: page.notes.requires(note.missing.map((item) => page.notes.requiresItem(item.id, item.range, item.found, item.off)).join(locale === "en" ? ", " : "、")),
         icon: <Info size={13} strokeWidth={2.2} />,
-        actions: providerName && note.providerOff ? [["turnOnProvider", page.actions.turnOn(providerName), false]] : [],
+        actions: [],
       };
     case "unreachable":
       return { text: page.notes.unreachable(note.windows.join(", ")), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [] };
@@ -157,6 +166,22 @@ function rowMenu(entry: InstalledEntry, stale: boolean, text: SettingsPluginPage
   return items;
 }
 
+function PluginDevTools({ entry, stale, onAction }: { entry: InstalledEntry; stale: boolean; onAction: (action: RowAction) => void }) {
+  const text = useTranslation().settings.pluginHost.page.devTools;
+  return (
+    <div className="plugin-row__dev" data-dev-tools={entry.id}>
+      <button className="plugin-btn plugin-btn--sm" type="button" data-row-action="devLog" disabled={stale} onClick={() => onAction("devLog")}>
+        <ScrollText size={12} strokeWidth={2.2} aria-hidden="true" />
+        {text.log}
+      </button>
+      <button className="plugin-btn plugin-btn--sm" type="button" data-row-action="devReload" title={text.reloadTitle} disabled={stale || !entry.enabled} onClick={() => onAction("devReload")}>
+        <RotateCcw size={12} strokeWidth={2.2} aria-hidden="true" />
+        {text.reload}
+      </button>
+    </div>
+  );
+}
+
 export function useVersionText(entry: InstalledEntry): { text: string; strong: boolean } | null {
   const versions = useTranslation().settings.pluginHost.page.versions;
   if (!entry.version) return null;
@@ -181,6 +206,8 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
   const { status } = entry;
   const version = useVersionText(entry);
   const origin = useOriginText(entry);
+  const dev = entry.plugin.source === "dev";
+  const unseen = dev && !stale ? entry.plugin.devLog?.unseenErrors ?? 0 : 0;
   const open = (event: MouseEvent<HTMLElement>) => {
     if (!(event.target as Element).closest(INTERACTIVE)) onOpen();
   };
@@ -193,8 +220,10 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
       <div className="plugin-row__main">
         <div className="plugin-row__line">
           <button className="plugin-row__name" type="button" title={entry.title} onClick={() => onOpen()}>{entry.title}</button>
+          {unseen > 0 ? <span className="plugin-row__dev-dot" role="img" data-dev-unseen={unseen} aria-label={text.devTools.unseen(unseen)} title={text.devTools.unseen(unseen)} /> : null}
           {entry.source === "official" ? <OfficialMark /> : null}
           {entry.source === "manual" ? <span className="plugin-badge plugin-badge--warn">{text.badges.unreviewed}</span> : null}
+              {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
           {entry.setup ? <button className="plugin-badge plugin-badge--setup" type="button" data-badge="setup" title={text.setup.badgeTitle} onClick={() => onOpen("settings")}>{text.badges.setup}</button> : null}
           {version ? <span className={`plugin-row__version${version.strong ? " plugin-row__version--strong" : ""}`} title={version.text}>{version.text}</span> : null}
           {status.label ? <span className={`plugin-row__state${labelTone}`}>· {text.labels[status.label]}</span> : null}
@@ -208,6 +237,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
         ) : null}
         {entry.setup ? <PluginSetupNote setup={entry.setup} onOpenSettings={() => onOpen("settings")} /> : null}
         {status.note ? <PluginRowNote note={status.note} onAction={onAction} /> : null}
+        {dev ? <PluginDevTools entry={entry} stale={stale} onAction={onAction} /> : null}
       </div>
       <div className="plugin-row__aside">
         {entry.settings === false ? null : (

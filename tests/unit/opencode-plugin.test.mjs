@@ -85,6 +85,7 @@ test("an opencode question waits on the island and the island's labels answer it
   assert.equal(asked.url, "/opencode/question");
   assert.equal(asked.auth, `Bearer ${TOKEN}`);
   assert.deepEqual(asked.body, { ...QUESTION, cwd: "/work/app" });
+  await until(async () => (await readNote(fuyuDir, "que_1")) !== null, "the waiting note");
   assert.deepEqual(await readNote(fuyuDir, "que_1"), {
     hook_event_name: "Notification",
     notification_type: "ask_user_question",
@@ -106,7 +107,7 @@ test("a question answered in opencode first takes the island's card away and is 
   await until(() => requests.length === 1, "the island request");
   await emit("question.replied", { sessionID: "ses_1", requestID: "que_1", answers: [["Postgres"]] });
   await until(() => requests[0].closed, "the island request to be dropped");
-  assert.equal(await readNote(fuyuDir, "que_1"), null);
+  await until(async () => (await readNote(fuyuDir, "que_1")) === null, "the waiting note to go");
   assert.equal(requests.length, 1);
   assert.deepEqual(replies, []);
 });

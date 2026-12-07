@@ -2,7 +2,7 @@ import * as esbuild from "esbuild";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { ASSET_LOADERS, resolveServicesFallback } from "../bundle.mjs";
+import { ASSET_LOADERS, resolveServicesFallback, uiKitFiles } from "../bundle.mjs";
 import { SOURCE_EXTENSIONS } from "../entries.mjs";
 import { BuildError } from "../errors.mjs";
 import { CORE_JS } from "./core.mjs";
@@ -14,6 +14,21 @@ export const SAMPLE_NAME = "sample";
 const SAMPLE_EXTENSIONS = [...SOURCE_EXTENSIONS, ".json"];
 const REACT = /^react(?:-dom)?(?:\/.*)?$/;
 const SERVICES = /^(?:@fuyu\/plugin-services|fuyu-plugin\/services|@fuyu\/plugin-base\/services)$/;
+const UI = /^(?:fuyu-plugin\/ui|@fuyu\/plugin-base\/client\/ui)$/;
+const asImport = (file) => JSON.stringify(file.replaceAll("\\", "/"));
+const MODES = Object.freeze({
+  shots: { main: MAIN_JS, live: false, board: false, failed: "the screenshot page failed to build" },
+  try: { main: TRY_JS, live: true, board: false, failed: "the island preview failed to build" },
+  preview: { main: TRY_JS, live: true, board: true, failed: "the island preview failed to build" },
+  matrix: { main: TRY_JS, live: false, board: true, failed: "the matrix page failed to build" },
+});
+const EMPTY = { path: "empty", namespace: "fuyu-shots" };
+
+function uiModule(dir) {
+  const kit = uiKitFiles();
+  if (!kit) return { errors: [{ text: "this fuyu-plugin has no fuyu-plugin/ui; update fuyu-plugin" }] };
+  return { contents: `import ${asImport(kit.css)};\nexport * from ${asImport(kit.js)};\n`, loader: "js", resolveDir: dir };
+}
 
 export function findSample(dir) {
   const found = SAMPLE_EXTENSIONS.map((extension) => join(dir, SAMPLE_DIR, `${SAMPLE_NAME}${extension}`)).filter((file) => existsSync(file));
@@ -38,20 +53,23 @@ function reactRoot(dir) {
   throw new BuildError("shots needs react and react-dom to render the plugin's components; install them in the plugin project: npm install --save-dev react react-dom");
 }
 
-function shotsPlugin({ dir, client, sample, live }) {
+function shotsPlugin({ dir, client, settings, sample, live, board }) {
   const base = reactRoot(dir);
   return {
     name: "fuyu-shots",
     setup(build) {
       build.onResolve({ filter: /^fuyu-shots:/ }, (args) => {
-        if (args.path === "fuyu-shots:client") return { path: client };
+        if (args.path === "fuyu-shots:client") return client ? { path: client } : EMPTY;
+        if (args.path === "fuyu-shots:settings") return settings ? { path: settings } : EMPTY;
         if (args.path === "fuyu-shots:sample" && sample) return { path: sample };
         return { path: args.path.slice("fuyu-shots:".length), namespace: "fuyu-shots" };
       });
       build.onLoad({ filter: /.*/, namespace: "fuyu-shots" }, (args) => {
-        if (args.path === "prelude") return { contents: preludeJs({ live }), loader: "js", resolveDir: dir };
+        if (args.path === "prelude") return { contents: preludeJs({ live, board, island: Boolean(client), settings: Boolean(settings) }), loader: "js", resolveDir: dir };
+        if (args.path === "empty") return { contents: "export default null;\n", loader: "js" };
         if (args.path === "core") return { contents: CORE_JS, loader: "js", resolveDir: dir };
         if (args.path === "sample") return { contents: "export default {};\n", loader: "js" };
+        if (args.path === "ui") return uiModule(dir);
         return { errors: [{ text: `unknown module fuyu-shots:${args.path}` }] };
       });
       build.onResolve({ filter: REACT }, (args) => {
@@ -59,6 +77,7 @@ function shotsPlugin({ dir, client, sample, live }) {
         return build.resolve(args.path, { resolveDir: base, kind: args.kind, pluginData: { fuyuShots: true } });
       });
       build.onResolve({ filter: SERVICES }, (args) => resolveServicesFallback(dir, args.path));
+      build.onResolve({ filter: UI }, () => ({ path: "ui", namespace: "fuyu-shots" }));
     },
   };
 }
@@ -67,9 +86,9 @@ function issuesOf(messages) {
   return messages.map((message) => ({ file: message.location?.file, line: message.location?.line, column: message.location ? message.location.column + 1 : undefined, message: message.text, code: "esbuild" }));
 }
 
-export async function bundleShots({ dir, client, sample, target = "es2022", mode = "shots" }) {
-  if (mode !== "shots" && mode !== "try") throw new BuildError(`unknown page mode ${mode}`);
-  const live = mode === "try";
+export async function bundleShots({ dir, client, settings = null, sample, target = "es2022", mode = "shots" }) {
+  if (!Object.hasOwn(MODES, mode)) throw new BuildError(`unknown page mode ${mode}`);
+  const { main, live, board, failed } = MODES[mode];
   let result;
   try {
     result = await esbuild.build({
@@ -88,11 +107,11 @@ export async function bundleShots({ dir, client, sample, target = "es2022", mode
       jsx: "automatic",
       loader: ASSET_LOADERS,
       define: { "process.env.NODE_ENV": '"production"' },
-      stdin: { contents: live ? TRY_JS : MAIN_JS, resolveDir: dir, sourcefile: `fuyu-${mode}-main.js`, loader: "js" },
-      plugins: [shotsPlugin({ dir, client, sample, live })],
+      stdin: { contents: main, resolveDir: dir, sourcefile: `fuyu-${mode}-main.js`, loader: "js" },
+      plugins: [shotsPlugin({ dir, client, settings: board ? settings : null, sample, live, board })],
     });
   } catch (error) {
-    if (Array.isArray(error?.errors)) throw new BuildError(live ? "the island preview failed to build" : "the screenshot page failed to build", issuesOf(error.errors));
+    if (Array.isArray(error?.errors)) throw new BuildError(failed, issuesOf(error.errors));
     throw error;
   }
   return {

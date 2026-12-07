@@ -2,13 +2,15 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { SettingsFolderRow } from "../../components/settings/SettingsFolderRow";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import type { IslandSettings } from "../../lib/settings/types";
 import { ScreenshotShortcutRows } from "./ScreenshotShortcutRows";
-import { CARD_SECONDS, DELAY_SECONDS, HISTORY_DAYS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type HistoryDays, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
+import { AFTER_SELECTS, CARD_SECONDS, DEFAULT_FILE_NAME, DELAY_SECONDS, HISTORY_DAYS, MAX_FILE_NAME_CHARS, SAVE_FORMATS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type AfterSelect, type HistoryDays, type SaveFormat, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
 import { RecordSettingsGroup } from "./RecordSettingsGroup";
+import { ReadTextSettingsGroup } from "./ReadTextSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
@@ -108,12 +110,54 @@ function CapturingSection({ settings, onSettingsChange, screenshot, onScreenshot
   );
 }
 
+function FileNameRow({ screenshot, onScreenshotChange }: Pick<ScreenshotSectionProps, "screenshot" | "onScreenshotChange">) {
+  const text = useTranslation().settings.screenshot;
+  const [draft, setDraft] = useState(screenshot.fileName);
+  const save = () => {
+    const name = draft.trim().slice(0, MAX_FILE_NAME_CHARS);
+    setDraft(name);
+    if (name !== screenshot.fileName) onScreenshotChange({ ...screenshot, fileName: name });
+  };
+  return (
+    <SettingsRow
+      title={text.fileName}
+      description={text.fileNameHint}
+      control={
+        <SettingsInput
+          monospace
+          value={draft}
+          maxLength={MAX_FILE_NAME_CHARS}
+          placeholder={DEFAULT_FILE_NAME}
+          aria-label={text.fileName}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={save}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") save();
+          }}
+        />
+      }
+    />
+  );
+}
+
 function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDraft, onFolderDraftChange, onSaveFolder }: ScreenshotSectionProps) {
   const settingsText = useTranslation().settings;
   const text = settingsText.screenshot;
   const dataHome = settingsText.dataHome;
   return (
     <SettingsGroup title={text.afterTitle}>
+      <SettingsRow
+        title={text.afterSelect}
+        description={text.afterSelectHint}
+        control={
+          <SettingsSelect
+            value={screenshot.afterSelect}
+            options={AFTER_SELECTS.map((after) => ({ value: after, label: text.afterSelects[after] }))}
+            ariaLabel={text.afterSelect}
+            onChange={(after) => setScreenshot({ ...screenshot, afterSelect: after as AfterSelect })}
+          />
+        }
+      />
       <SettingsFolderRow
         title={text.saveFolder}
         description={isMacOS ? text.saveFolderHintMac : text.saveFolderHint}
@@ -132,6 +176,19 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
           setScreenshot({ ...screenshot, saveFolder: picked });
         }}
         onReset={folderDraft.trim() ? () => { onFolderDraftChange(""); setScreenshot({ ...screenshot, saveFolder: "" }); } : undefined}
+      />
+      <FileNameRow screenshot={screenshot} onScreenshotChange={setScreenshot} />
+      <SettingsRow
+        title={text.saveFormat}
+        description={text.saveFormatHint}
+        control={
+          <SettingsSelect
+            value={screenshot.saveFormat}
+            options={SAVE_FORMATS.map((format) => ({ value: format, label: text.saveFormats[format] }))}
+            ariaLabel={text.saveFormat}
+            onChange={(format) => setScreenshot({ ...screenshot, saveFormat: format as SaveFormat })}
+          />
+        }
       />
       <SettingsRow
         title={text.cardSeconds}
@@ -199,6 +256,7 @@ const sections = settingsSections<ScreenshotSectionProps, ScreenshotTab>();
 sections.add({ id: "screenshot.capturing", category: "screenshot", order: 10, component: CapturingSection });
 sections.add({ id: "screenshot.after", category: "screenshot", order: 20, component: AfterSection });
 sections.add({ id: "screenshot.ask", category: "screenshot", order: 25, component: AskSection });
+sections.add({ id: "screenshot.read", category: "screenshot", order: 27, component: ReadTextSettingsGroup });
 sections.add({ id: "screenshot.shortcuts", category: "screenshot", order: 30, component: ShortcutsSection });
 sections.add({ id: "screenshotRecord.record", category: "screenshotRecord", order: 10, component: RecordSection });
 

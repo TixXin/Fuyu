@@ -6,7 +6,7 @@
 
   <p><b>Eine Insel, die das Chaos auf deinem Desktop einsammelt</b></p>
 
-  <p>Eine Dynamic Island für den Desktop unter Windows und macOS: Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten, alles in einer kleinen Insel oben am Bildschirm.</p>
+  <p>Diese eine App reicht: Die Werkzeuge für jeden Tag (Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten) stecken in einer kleinen Insel oben am Bildschirm, und wenn im Hintergrund etwas passiert, meldet sie sich bei dir. Für Windows und macOS, kostenlos und Open Source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Für Windows herunterladen (x64)" width="156" height="38"></a>
@@ -46,7 +46,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-11-25; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
+  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-12-06; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Website</a>
@@ -61,7 +61,7 @@
   <p>
     <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Rundgang durch Fuyu: Die über den Desktop verstreuten Fenster werden in die Insel oben am Bildschirm eingesammelt. Die Insel zeigt nacheinander die Aufgaben, Musik mit Liedtext, neue Nachrichten, die Zwischenablage, die Übersetzung und eine Freigabe für einen KI-Agenten und zieht sich am Ende von selbst wieder ein" width="800" height="450"></a>
     <br>
-    <sub>Der ganze Rundgang in 43 Sekunden. Die Insel, die du siehst, ist das echte Frontend, keine Bildschirmaufnahme (<a href="../../video/README.md">wie es gemacht wurde</a>, auf Chinesisch) · <a href="../assets/promo-001-one-island-en.mp4">Das ganze Video mit Ton ansehen</a> · <a href="../assets/promo-004-one-day-en.mp4">Ein Tag mit Fuyu (46 Sekunden, mit Sprecher)</a></sub>
+    <sub>Der ganze Rundgang in 43 Sekunden. Die Insel, die du siehst, ist das echte Frontend, keine Bildschirmaufnahme (<a href="../../video/README.md">wie es gemacht wurde</a>, auf Chinesisch) · <a href="../assets/promo-001-one-island-en.mp4">Das ganze Video mit Ton ansehen</a> · <a href="../assets/promo-004-one-day-en.mp4">Ein Tag mit Fuyu (46 Sekunden, mit Sprecher)</a> · <a href="../assets/promo-005-at-work-en.mp4">Fuyu mit Fuyu bauen (2 Minuten, mit Sprecher)</a></sub>
   </p>
 </div>
 
@@ -111,7 +111,7 @@ Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die im
 
 <details>
 <summary><b>06 · KI-Agenten</b></summary>
-<p>Unterstützt 17 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
+<p>Unterstützt 19 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Eine Freigabeanfrage von Claude Code in der Insel: der Befehl, den es ausführen will, und die Knöpfe Ablehnen und Erlauben" width="800" height="450"></a></p>
 </details>
 
@@ -140,11 +140,11 @@ Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die im
 <p>Erweitere die Insel über den Plugin-Marktplatz (aus dem Quellcode gebaut mit Versionsprüfung), wähle fertige Themes und synchronisiere Daten Ende-zu-Ende-verschlüsselt per freigegebenem Ordner oder WebDAV.</p>
 </details>
 
-Aussehen, Größe, Einklappverhalten, Tastenkürzel und jede einzelne Funktion stellst du im Einstellungsfenster ein, und die App aktualisiert sich selbst. Alle deine Daten bleiben auf deinem Rechner.
+Aussehen, Größe, Einklappverhalten, Tastenkürzel und jede einzelne Funktion stellst du im Einstellungsfenster ein, und die App aktualisiert sich selbst. Deine Daten bleiben standardmäßig auf deinem Rechner.
 
 ## Ressourcenverbrauch
 
-Eingeklappt, im Leerlauf und ohne Musik (Standardeinstellungen, keine Plugins):
+Eingeklappt, im Leerlauf und ohne Musik (Standardeinstellungen, keine Plugins von Drittanbietern):
 
 | | Gemessen |
 |---|---|
@@ -158,9 +158,10 @@ Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/idle-usage.
 
 1. **Herunterladen und installieren**: Lade den Installer unter [Releases](https://github.com/TixXin/fuyu/releases/latest) herunter.
    - **Windows**: Lade die `_x64-setup.exe` herunter. Die Installer sind nicht codesigniert; wenn SmartScreen eine Warnung zeigt, wähle „Weitere Informationen → Trotzdem ausführen“.
+   - **Windows, portabel**: Lieber nicht installieren? Lade die `_x64-portable.zip` herunter, entpacke sie an einen beschreibbaren Ort (ein anderes Laufwerk, einen USB-Stick) und starte `fuyu.exe` per Doppelklick; die Daten liegen im Ordner `data` daneben. Die portable Version aktualisiert sich nicht selbst; siehe den Abschnitt „便携模式“ (portabler Modus) in [data-home.md](../features/data-home.md) (auf Chinesisch).
    - **macOS**: Lade in der [Release-Liste](https://github.com/TixXin/fuyu/releases) die `_aarch64.dmg` der neuesten Version herunter, die eine hat (fehlt sie bei der letzten stabilen Version, findest du sie bei der Testversion darüber), und zieh Fuyu in den Ordner Programme. Öffne beim ersten Mal Systemeinstellungen → Datenschutz & Sicherheit und klick auf „Dennoch öffnen“; die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
 2. **Insel aufklappen**: Fahr mit dem Mauszeiger über die Insel oben am Bildschirm, um sie aufzuklappen; das Zahnrad oder das Symbol im Infobereich der Taskleiste (auf dem Mac das Symbol in der Menüleiste) öffnet die Einstellungen. Auf dem Mac führt dich die Einführung durch die nötigen Systemberechtigungen.
-3. **Einmal einrichten**: E-Mail, Übersetzung und KI-Agenten musst du einmalig in den Einstellungen einrichten. Siehe [E-Mail](../features/mail.md), [KI-Agenten](../features/agent-status-hooks.md), [QQ-Benachrichtigungen](../features/qq-notifications.md), [WeChat-Hinweise](../features/wechat-reminders.md) und [Handy-Benachrichtigungen](../features/cc-connect.md) (auf Chinesisch).
+3. **Funktionsdokumentation**: Wie du E-Mail, Übersetzung, KI-Agenten, Synchronisierung und mehr einrichtest, steht in den jeweiligen Anleitungen: [E-Mail](../features/mail.md), [KI-Agenten](../features/agent-status-hooks.md), [Zwischenablage](../features/clipboard.md), [Musik und Liedtexte](../features/music-and-lyrics.md), [Screenshots und Bildschirmaufnahmen](../features/screenshot.md), [geräteübergreifende Synchronisierung](../features/sync.md), [Systemhinweise](../features/system-alerts.md), [Spracheingabe](../features/voice-input.md) und [Handy-Benachrichtigungen](../features/cc-connect.md) (auf Chinesisch).
 
 > [!NOTE]
 > Läuft unter Windows 10 / 11 und macOS 15 oder neuer (Apple Silicon). Auf dem Mac gibt es ein paar Unterschiede zu Windows: QQ und WeChat zeigen nur die Zahl der ungelesenen Nachrichten, nicht deren Inhalt, und Mediensteuerung und Helligkeit nutzen private Systemschnittstellen. In [platforms.md](../architecture/platforms.md) steht der Stand jeder Funktion auf beiden Plattformen (auf Chinesisch).
@@ -176,6 +177,8 @@ npm create fuyu-plugin@latest
 - **Ein fertiges installieren**: über Einstellungen → Plugin-Marktplatz in der Insel, oder schau dich vorher im [Plugin-Marktplatz auf der Website](https://fuyu.ing/plugins/) um.
 - **Ein eigenes schreiben**: Erzeuge mit dem Befehl oben ein Projekt und starte darin `npm run dev` – das lädt es in die laufende Insel und baut es bei jeder Änderung neu; die [Plugin-Dokumentation](../plugins/README.md) und die [Kommandozeile](../plugins/cli.md) decken alles Weitere ab (auf Chinesisch).
 - **Teilen**: Übergib einen Commit an den [Plugin-Marktplatz](https://github.com/TixXin/fuyu-plugins), der es aus dem Quellcode baut und jede Version prüft, bevor sie erscheint; oder pack eine `.fuyu`-Datei und verschick sie selbst. Die Schritte stehen unter [Veröffentlichen](../plugins/publish.md) (auf Chinesisch).
+
+Die Basis dieser Plugin-Plattform ist als eigenes Open-Source-Projekt verfügbar: [tauri-cordis](https://github.com/TixXin/tauri-cordis) (MIT). Darin stecken der überwachte Host-Prozess, versionierte Dienste, UI-Slots sowie die Werkzeuge zum Packen und für den Marktplatz; andere Tauri-Apps können damit dieselbe Art von Plugin-System aufbauen. Ihr Kern ist [Cordis](https://github.com/cordiverse/cordis).
 
 ## Aus dem Quellcode bauen
 
@@ -210,7 +213,7 @@ Fuyu machen wir gemeinsam, und es gibt einen Platz für dich:
 - **Code, Dokumentation oder Übersetzungen ändern**: Eröffne einen Pull Request. [CONTRIBUTING.md](../../CONTRIBUTING.md) erklärt, wie das geht und welche Prüfungen du vorher laufen lässt; [AGENTS.md](../../AGENTS.md) erklärt, wie der Code aufgebaut ist (auf Chinesisch).
 - **Ein Plugin schreiben**: Dafür musst du die Insel nicht anfassen; wenn es fertig ist, veröffentliche es im [Plugin-Marktplatz](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Menschen, die zu Fuyu beitragen"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Menschen, die zu Fuyu beitragen"></a>
 
 ## Sterne im Verlauf
 
@@ -224,6 +227,10 @@ Jeder Stern hilft Fuyu, weiterzukommen.
     </picture>
   </a>
 </p>
+
+## Befreundete Seiten
+
+- [LINUX DO](https://linux.do)
 
 ## Lizenz
 

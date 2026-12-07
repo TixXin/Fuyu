@@ -3,8 +3,9 @@ import test from "node:test";
 import { formatTodosAsMarkdown, getTodoSignature } from "../../src/features/todos/markdown.ts";
 import { parseScheduledTodos, parseTodoArchives, parseTodos } from "../../src/features/todos/normalize.ts";
 import { toTodoItems } from "../../src/features/todos/schedule.ts";
-import { readTags, withTags } from "../../src/features/todos/tags.ts";
+import { hasTodoTags, readTags, todoTagHoverLines, withTags } from "../../src/features/todos/tags.ts";
 import { dueReminderId, pickDueReminders } from "../../src/features/todos/dueReminders.ts";
+import { en as todoEn, zhCN as todoZh } from "../../src/i18n/sections/todoIsland.ts";
 
 test("old todos without priority or color read back unchanged", () => {
   const old = [{ id: "a", title: "写周报", completed: false, createdAt: 1 }];
@@ -59,4 +60,74 @@ test("only high-priority due todos are reminded, each once a day", () => {
   assert.deepEqual(pickDueReminders(due, seen), []);
   assert.equal(dueReminderId(due[0]), "todo-due:2026-11-15:a");
   assert.deepEqual(pickDueReminders([{ ...due[0], date: "2026-11-22" }], seen).map((todo) => todo.id), ["a"]);
+});
+
+test("todoTagHoverLines returns empty when no tags are configured and lists only set fields in order", () => {
+  assert.equal(hasTodoTags({}), false);
+  assert.equal(hasTodoTags({ priority: "urgent", color: "#ff0000" }), false);
+  assert.equal(hasTodoTags({ priority: "low" }), true);
+  assert.equal(hasTodoTags({ color: "purple" }), true);
+  assert.equal(hasTodoTags({ recurrence: { kind: "daily" } }), true);
+  assert.deepEqual(todoTagHoverLines({ title: "买菜" }, todoZh.tags), []);
+  assert.deepEqual(todoTagHoverLines({ title: "09:00 开会" }, todoZh.tags), []);
+  assert.deepEqual(todoTagHoverLines({ title: "买菜", deadline: "2026-11-20" }, todoZh.tags), []);
+  assert.deepEqual(todoTagHoverLines({ title: "09:00 开会", deadline: "2026-11-20" }, todoZh.tags), []);
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "09:30 季度复盘", priority: "high", color: "red", recurrence: { kind: "weekly" }, deadline: "2026-11-20" },
+      todoZh.tags,
+    ),
+    [
+      { text: "高优先级" },
+      { text: "颜色：红色", color: "var(--todo-tag-red)" },
+      { text: "每周重复" },
+      { text: "时间：09:30" },
+      { text: "截止日：2026-11-20" },
+    ],
+  );
+  assert.deepEqual(
+    todoTagHoverLines({ title: "交周报", color: "blue", recurrence: { kind: "workdays", interval: 2 } }, todoZh.tags),
+    [{ text: "颜色：蓝色", color: "var(--todo-tag-blue)" }, { text: "每 2 个法定工作日重复" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "8:05 Sync roadmap", priority: "low", color: "green", recurrence: { kind: "lunarYearly", interval: 3 }, deadline: "2026-12-01" },
+      todoEn.tags,
+    ),
+    [
+      { text: "Low priority" },
+      { text: "Color: Green", color: "var(--todo-tag-green)" },
+      { text: "Repeat every 3 years (lunar)" },
+      { text: "Time: 08:05" },
+      { text: "Deadline: 2026-12-01" },
+    ],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "16:00 周报", recurrence: { kind: "weekly", weekdays: [1, 5] } },
+      todoZh.tags,
+    ),
+    [{ text: "每周一、五重复" }, { text: "时间：16:00" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "交房租", recurrence: { kind: "monthly", monthDay: 15 } },
+      todoEn.tags,
+    ),
+    [{ text: "Repeat monthly on the 15th" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "09:00 域名续费", recurrence: { kind: "yearly", month: 11, monthDay: 19 } },
+      todoZh.tags,
+    ),
+    [{ text: "每年 11 月 19 日重复" }, { text: "时间：09:00" }],
+  );
+  assert.deepEqual(
+    todoTagHoverLines(
+      { title: "09:00 Domain renewal", recurrence: { kind: "yearly", month: 11, monthDay: 19 } },
+      todoEn.tags,
+    ),
+    [{ text: "Repeat yearly on Nov 19" }, { text: "Time: 09:00" }],
+  );
 });

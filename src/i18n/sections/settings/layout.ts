@@ -45,6 +45,13 @@ export type SettingsLayoutText = {
   panelWidth: string;
   collapsedWidthExtra: string;
   collapsedWidthHint: string;
+  collapsedEdgeResize: string;
+  collapsedEdgeResizeOptions: Record<"alt" | "hold" | "hover" | "off", string>;
+  collapsedEdgeResizeAltMac: string;
+  collapsedEdgeResizeHint: string;
+  collapsedEdgeResizeHintMac: string;
+  collapsedResizeBadge: string;
+  collapsedResizeBadgeHint: string;
   panelSizeHint: string;
   pageSizes: string;
   pageSizesHint: string;
@@ -129,6 +136,13 @@ export const zhCN: SettingsLayoutText = {
   panelWidth: "面板宽度",
   collapsedWidthExtra: "折叠岛屿宽度",
   collapsedWidthHint: "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。",
+  collapsedEdgeResize: "边缘拖动调宽",
+  collapsedEdgeResizeOptions: { alt: "按住 Alt", hold: "长按", hover: "悬停", off: "关闭" },
+  collapsedEdgeResizeAltMac: "按住 ⌥",
+  collapsedEdgeResizeHint: "折叠岛屿左右边缘的提示线什么时候出现。按住 Alt：按住 Alt 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键折叠岛屿选「调整大小」来调。",
+  collapsedEdgeResizeHintMac: "折叠岛屿左右边缘的提示线什么时候出现。按住 ⌥：按住 Option 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键折叠岛屿选「调整大小」来调。",
+  collapsedResizeBadge: "拖动时显示宽度",
+  collapsedResizeBadgeHint: "拖折叠岛屿的边缘时，在下方显示「折叠宽度 +N」和档位名。",
   panelSizeHint: "所有页面默认都用这个宽度和高度，切换页面时面板大小不变。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。",
   pageSizes: "各页面的尺寸",
   pageSizesHint: "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。",
@@ -217,6 +231,13 @@ export const en: SettingsLayoutText = {
   panelWidth: "Panel width",
   collapsedWidthExtra: "Collapsed island width",
   collapsedWidthHint: "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it.",
+  collapsedEdgeResize: "Drag edges to resize",
+  collapsedEdgeResizeOptions: { alt: "Hold Alt", hold: "Long press", hover: "Hover", off: "Off" },
+  collapsedEdgeResizeAltMac: "Hold ⌥",
+  collapsedEdgeResizeHint: "When the line on the collapsed island's left and right edges shows up. Hold Alt: only while you hold Alt and point at an edge. Long press: press and hold still on an edge, then drag. Hover: as soon as you point at an edge. Off: never, and the edges can't be dragged. You can still set the width with the slider above, or right-click the collapsed island and choose Resize.",
+  collapsedEdgeResizeHintMac: "When the line on the collapsed island's left and right edges shows up. Hold ⌥: only while you hold Option and point at an edge. Long press: press and hold still on an edge, then drag. Hover: as soon as you point at an edge. Off: never, and the edges can't be dragged. You can still set the width with the slider above, or right-click the collapsed island and choose Resize.",
+  collapsedResizeBadge: "Show width while dragging",
+  collapsedResizeBadgeHint: "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges.",
   panelSizeHint: "Every page uses this width and height by default, so the panel keeps its size when you switch pages. The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below.",
   pageSizes: "Page sizes",
   pageSizesHint: "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults.",

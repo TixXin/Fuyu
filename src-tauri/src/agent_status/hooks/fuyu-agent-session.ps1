@@ -55,6 +55,7 @@ try {
       pid = if ($agent) { [int64]$agent.ProcessId } else { $null }
       pidStarted = if ($agent) { [int64][Management.ManagementDateTimeConverter]::ToDateTime($agent.CreationDate).ToUniversalTime().ToFileTimeUtc() } else { $null }
       orcaHandle = $env:ORCA_TERMINAL_HANDLE
+      orcaChat = $env:ORCA_AGENT_SESSION_ID
       wtSession = $env:WT_SESSION
       termProgram = $env:TERM_PROGRAM
     }

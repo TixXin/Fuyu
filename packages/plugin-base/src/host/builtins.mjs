@@ -62,7 +62,7 @@ export function readBuiltins(dir) {
 
 function fromPackage(root, at) {
   try {
-    const manifest = readManifest(root, { official: true });
+    const manifest = readManifest(root, { official: true, builtin: true });
     return {
       host: manifest.host && pathToFileURL(manifest.host).href,
       clients: manifest.clients,

@@ -39,4 +39,5 @@ export type TimersEvents = {
   due: { timer: Timer; at: number };
 };
 
+/** @since 0.3.11 */
 export const timersV1: ServiceDefinition<TimersMethods, TimersEvents, {}>;

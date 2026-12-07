@@ -3,13 +3,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { closePin, pinReady, setPinOpacity } from "../../features/screenshot/api";
 import { toolForKey } from "../../features/screenshot/annotations";
 import { isDoubleClick, nextOpacity, nextScale, pinKeyCommand } from "../../features/screenshot/pin";
-import { useErrorText } from "../../i18n";
+import { readPinWords } from "../../features/screenshot/pins/api";
+import { useErrorText, useTranslation } from "../../i18n";
 import { MOTION_BASE_MS } from "../../lib/theme/motionTokens";
 import { getErrorMessage } from "../../utils/error";
 import { PinAnnotateBar } from "./PinAnnotateBar";
 import { PinAnnotator } from "./PinAnnotator";
 import { usePinActions } from "./usePinActions";
-import { usePinEditing } from "./usePinEditing";
+import { picturePixels, usePinEditing } from "./usePinEditing";
+import { useInPlaceTranslation } from "./useInPlaceTranslation";
 import { usePinPicture } from "./usePinPicture";
 import "./ScreenshotOverlay.css";
 import "./ScreenshotToolbar.css";
@@ -19,6 +21,7 @@ const NOTICE_MS = 1600;
 
 export function PinWindow() {
   const errorText = useErrorText();
+  const t = useTranslation().screenshot;
   const { info, url } = usePinPicture();
   const frameRef = useRef<HTMLDivElement>(null);
   const pictureRef = useRef<HTMLImageElement>(null);
@@ -49,6 +52,15 @@ export function PinWindow() {
   const edit = usePinEditing(info, frameRef, pictureRef, report);
   const actions = usePinActions(setNotice, report, close, edit.start);
   const { annotations, select } = edit;
+  const inPlace = useInPlaceTranslation(String(edit.editing?.id ?? "none"), annotations.items, {
+    readWords: readPinWords,
+    picture: () => picturePixels(pictureRef.current, info),
+    add: annotations.addMany,
+    remove: annotations.removeMany,
+    notify: setNotice,
+    errorText,
+    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured },
+  });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -129,7 +141,7 @@ export function PinWindow() {
           {editing && info && <PinAnnotator picture={pictureRef.current} size={info} scale={editing.scale} annotations={annotations} select={select} />}
         </div>
       )}
-      {editing && <div className="pin-window__bar" style={{ top: `calc(var(--pin-margin) + ${editing.css.height + 6}px)` }}><PinAnnotateBar annotations={annotations} select={select} onDone={edit.done} onCancel={edit.cancel} /></div>}
+      {editing && <div className="pin-window__bar" style={{ top: `calc(var(--pin-margin) + ${editing.css.height + 6}px)` }}><PinAnnotateBar annotations={annotations} select={select} inPlace={inPlace} onDone={edit.done} onCancel={edit.cancel} /></div>}
       {notice && <div className="pin-window__notice">{notice}</div>}
     </div>
   );

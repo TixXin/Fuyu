@@ -1,4 +1,4 @@
-export const SHORTCUT_ACTIONS = ["region", "copy", "text", "translate", "long", "record", "fullscreen", "delayed", "pins"] as const;
+export const SHORTCUT_ACTIONS = ["region", "copy", "text", "translate", "long", "record", "fullscreen", "last", "delayed", "pins"] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
 export const DELAY_SECONDS = [3, 5, 10] as const;
@@ -31,11 +31,22 @@ export type RecordSettings = {
   ownWindows: boolean;
 };
 
+export const SAVE_FORMATS = ["png", "jpeg", "webp"] as const;
+
+export type SaveFormat = (typeof SAVE_FORMATS)[number];
+
+export const AFTER_SELECTS = ["toolbar", "copy", "save", "both"] as const;
+
+export type AfterSelect = (typeof AFTER_SELECTS)[number];
+
 export type ScreenshotSettings = {
   shortcuts: Record<ShortcutAction, string>;
   printScreen: boolean;
   delaySeconds: DelaySeconds;
   saveFolder: string;
+  saveFormat: SaveFormat;
+  fileName: string;
+  afterSelect: AfterSelect;
   cardSeconds: CardSeconds;
   historyDays: HistoryDays;
   historyText: boolean;
@@ -56,6 +67,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
   long: "Ctrl+Shift+5",
   record: "Ctrl+Shift+6",
   fullscreen: "Ctrl+Shift+7",
+  last: "",
   delayed: "",
   pins: "",
 };
@@ -65,6 +77,9 @@ export const DEFAULT_SCREENSHOT_SETTINGS: ScreenshotSettings = {
   printScreen: false,
   delaySeconds: 3,
   saveFolder: "",
+  saveFormat: "png",
+  fileName: "",
+  afterSelect: "toolbar",
   cardSeconds: 3,
   historyDays: 7,
   historyText: true,
@@ -96,6 +111,15 @@ function recordOf(value: unknown): RecordSettings {
   };
 }
 
+export const MAX_FILE_NAME_CHARS = 120;
+
+export const DEFAULT_FILE_NAME = "Fuyu_{date}_{time}";
+
+function fileNameOf(value: unknown) {
+  const name = typeof value === "string" ? value.trim() : "";
+  return name.length <= MAX_FILE_NAME_CHARS ? name : "";
+}
+
 function shortcutOf(value: unknown, fallback: string) {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
@@ -111,6 +135,9 @@ export function normalizeScreenshotSettings(value: unknown): ScreenshotSettings 
     printScreen: saved.printScreen === true,
     delaySeconds: oneOf(DELAY_SECONDS, saved.delaySeconds, DEFAULT_SCREENSHOT_SETTINGS.delaySeconds),
     saveFolder: folder.length <= MAX_FOLDER_CHARS ? folder : "",
+    saveFormat: oneOf(SAVE_FORMATS, saved.saveFormat, DEFAULT_SCREENSHOT_SETTINGS.saveFormat),
+    fileName: fileNameOf(saved.fileName),
+    afterSelect: oneOf(AFTER_SELECTS, saved.afterSelect, DEFAULT_SCREENSHOT_SETTINGS.afterSelect),
     cardSeconds: saved.version === 2 && (CARD_SECONDS as readonly unknown[]).includes(saved.cardSeconds) ? (saved.cardSeconds as CardSeconds) : DEFAULT_SCREENSHOT_SETTINGS.cardSeconds,
     historyDays: (HISTORY_DAYS as readonly unknown[]).includes(saved.historyDays) ? (saved.historyDays as HistoryDays) : DEFAULT_SCREENSHOT_SETTINGS.historyDays,
     historyText: saved.historyText !== false,
@@ -128,6 +155,14 @@ export function shortcutConfig(settings: ScreenshotSettings) {
   return SHORTCUT_ACTIONS.map((action) => ({ action, shortcut: settings.shortcuts[action] }));
 }
 
+export function autoAfterSelect(mode: string | undefined, settings: ScreenshotSettings): Exclude<AfterSelect, "toolbar"> | null {
+  return (mode === "region" || mode === "last") && settings.afterSelect !== "toolbar" ? settings.afterSelect : null;
+}
+
 export function saveFolderOf(settings: ScreenshotSettings) {
   return settings.saveFolder || undefined;
+}
+
+export function saveTargetOf(settings: ScreenshotSettings, folderName: string) {
+  return { folder: saveFolderOf(settings), folderName, format: settings.saveFormat, fileName: settings.fileName || undefined };
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin-try",
+  "description": "Capability for the try window of the plugin market",
+  "windows": ["plugin-try-*"],
+  "permissions": ["core:default", "core:window:allow-close"]
+}

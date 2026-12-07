@@ -289,6 +289,7 @@ function setup(paths) {
   const resolveForCJSWithHooks = requireInternal("internal/modules/cjs/loader")?.resolveForCJSWithHooks;
   const hooks = requireInternal("internal/modules/customization_hooks")?.resolveHooks;
   const resolveHooks = Array.isArray(hooks) ? hooks : void 0;
+  const resolveOptions = /* @__PURE__ */ __name((options) => options?.shouldSkipModuleHooks ? options : false, "resolveOptions");
   const state = { paths, cache: /* @__PURE__ */ new Map(), directories: /* @__PURE__ */ new Map() };
   const original = {
     readPackageJSON: binding.readPackageJSON,
@@ -376,7 +377,7 @@ function setup(paths) {
   }, "inBucket");
   const load = /* @__PURE__ */ __name(function(request, parent, isMain, ...args) {
     if (!parent) return original.load.call(this, request, parent, isMain, ...args);
-    const result = resolveForCJSWithHooks ? resolveForCJSWithHooks(request, parent, isMain, args[0] ?? {}) : { filename: Module._resolveFilename(request, parent, isMain) };
+    const result = resolveForCJSWithHooks ? resolveForCJSWithHooks(request, parent, isMain, resolveOptions(args[0])) : { filename: Module._resolveFilename(request, parent, isMain) };
     const target = result.url ?? result.filename;
     const hooked = !!resolveHooks?.length;
     const builtin = isBuiltin2(target) ? target.replace(/^node:/, "") : void 0;
@@ -721,7 +722,6 @@ __name(captureCJS, "captureCJS");
 import { fileURLToPath as fileURLToPath4, pathToFileURL as pathToFileURL3 } from "node:url";
 import z from "schemastery";
 var scheme = /^[a-z][a-z\d+.-]*:/i;
-var driveLetter = /^[A-Za-z]:[\\/]/;
 function isBuiltin3(url) {
   return url.startsWith("node:");
 }
@@ -777,9 +777,17 @@ function toPath3(url) {
   if (url.startsWith("file:")) return fileURLToPath4(url);
 }
 __name(toPath3, "toPath");
+function canonical(path) {
+  try {
+    return realpathSync2(path);
+  } catch {
+    return path;
+  }
+}
+__name(canonical, "canonical");
 var Hmr = class _Hmr extends Service {
   constructor(ctx, config) {
-    super(ctx, "hmr");
+    super(ctx, "std:hmr");
     this.config = config;
     const loader = ModuleLoader.fromInternal();
     if (!loader) {
@@ -788,14 +796,15 @@ var Hmr = class _Hmr extends Service {
     this._loader = loader;
     this._modules = new ModuleCaches(loader);
     ctx.effect(() => activate());
-    this.baseDir = process.platform === "win32" && config.base && driveLetter.test(config.base) ? fileURLToPath4(pathToFileURL3(config.base)) : ctx.baseUrl || config.base?.startsWith("file:") ? fileURLToPath4(new URL(config.base || ".", ctx.baseUrl)) : resolve3(config.base || ".");
-    ctx.inject(["fs"], (ctx2) => this._watch(ctx2));
+    this.baseDir = fileURLToPath4(ctx.std.fs.baseUrl);
+    this._watch(ctx);
   }
   config;
   static {
     __name(this, "Hmr");
   }
-  /** The resolved `base`. `watch.files` and logged paths are relative to it. */
+  static inject = ["std:fs"];
+  /** The local path of `ctx.std.fs.baseUrl`. `watch.files` and logged paths are relative to it. */
   baseDir;
   /** Node's internal ESM loader. */
   _loader;
@@ -819,11 +828,7 @@ var Hmr = class _Hmr extends Service {
   _watch(ctx) {
     const { enabled, files, debounce } = this.config.watch;
     if (!enabled || !files.length) return;
-    if (!this.config.base) {
-      this.ctx.logger.info("watching %o", files);
-    } else {
-      this.ctx.logger.info("watching %o in %s", files, this.baseDir);
-    }
+    this.ctx.logger.info("watching %o in %s", files, this.baseDir);
     const stashed = /* @__PURE__ */ new Set();
     const retained = /* @__PURE__ */ new Set();
     let timer;
@@ -851,10 +856,10 @@ var Hmr = class _Hmr extends Service {
         for (const path of files2) retained.add(path);
       }
     }, "flush");
-    ctx.fs.watch(pathToFileURL3(this.baseDir), { filter: files }).on("change", (url) => {
+    ctx.std.fs.watch(pathToFileURL3(this.baseDir), { filter: files }).on("change", (url) => {
       const filename = fileURLToPath4(url);
       this.ctx.logger.debug("change detected at %C", relative(this.baseDir, filename));
-      stashed.add(filename);
+      stashed.add(canonical(filename));
       clearTimeout(timer);
       timer = setTimeout(() => flushing = flushing.then(flush), debounce);
     });
@@ -1280,14 +1285,13 @@ var Hmr = class _Hmr extends Service {
 };
 ((Hmr2) => {
   Hmr2.Config = z.object({
-    base: z.string().description("The base directory. Defaults to `ctx.baseUrl`."),
     watch: z.object({
-      enabled: z.boolean().default(false).description("Reload on file changes. Requires the `fs` service."),
+      enabled: z.boolean().default(false).description("Reload on file changes. Requires the `std:fs` service."),
       files: z.array(String).role("table").default([
         ".",
         "!**/node_modules",
         "!**/.*"
-      ]).description("Files to watch, in glob patterns relative to `base`, as `filter` of `ctx.fs.watch()`."),
+      ]).description("Files to watch, in glob patterns relative to `ctx.std.fs.baseUrl`, as `filter` of `ctx.std.fs.watch()`."),
       debounce: z.natural().role("ms").default(100).description("Debounce changes before reloading, in milliseconds.")
     }).description("Watch")
   });

@@ -1,3 +1,5 @@
+export type FirstHintId = "agent" | "message" | "tuck" | "collapsedMenu" | "pageSwipe" | "expandShortcut" | "quietMode";
+
 export type IslandText = {
   appName: string;
   homePage: string;
@@ -43,6 +45,24 @@ export type IslandText = {
   overflowPanel: string;
   headerMore: (count: number) => string;
   headerMoreMenu: string;
+  hoverPreview: string;
+  hoverPreviewCard: {
+    todaySummary: string;
+    agentWaiting: (count: number) => string;
+    agentRunning: (count: number) => string;
+    agentActive: (count: number) => string;
+    todoInProgress: (remaining: number) => string;
+    todoRemaining: (count: number) => string;
+    unreadCount: (count: number) => string;
+    timerRunning: string;
+    timerPaused: string;
+    play: string;
+    pause: string;
+    nextTrack: string;
+    open: string;
+    prevCard: string;
+    nextCard: string;
+  };
   deviceInUse: Record<"camera" | "microphone", (apps: string) => string>;
   deviceAppSeparator: string;
   levelPopup: { volume: (percent: number) => string; brightness: (percent: number) => string; muted: string; mutedShort: string };
@@ -71,10 +91,10 @@ export type IslandText = {
   };
   layoutEditor: string;
   firstHint: {
-    agent: string;
-    message: string;
-    tuck: string;
+    tips: Record<FirstHintId, string>;
     connectTools: string;
+    openSettings: string;
+    turnOff: string;
     gotIt: string;
   };
   pluginWaiting: { title: (id: string) => string; body: (services: string) => string };
@@ -145,6 +165,24 @@ export const zhCN: IslandText = {
   overflowPanel: "放不下的项目",
   headerMore: (count) => `更多页面（还有 ${count} 个）`,
   headerMoreMenu: "更多页面",
+  hoverPreview: "悬停预览",
+  hoverPreviewCard: {
+    todaySummary: "今日一切就绪 · 点击展开",
+    agentWaiting: (count) => (count > 1 ? `等待处理 · 共 ${count} 个会话` : "等待处理"),
+    agentRunning: (count) => (count > 1 ? `运行中 · 共 ${count} 个会话` : "运行中"),
+    agentActive: (count) => `${count} 个活跃会话`,
+    todoInProgress: (remaining) => (remaining > 1 ? `进行中 · 剩余 ${remaining} 项` : "正在进行"),
+    todoRemaining: (count) => `今日剩余 ${count} 项待办`,
+    unreadCount: (count) => `${count} 条未读消息`,
+    timerRunning: "计时进行中",
+    timerPaused: "计时已暂停",
+    play: "播放",
+    pause: "暂停",
+    nextTrack: "下一曲",
+    open: "打开",
+    prevCard: "上一张预览",
+    nextCard: "下一张预览",
+  },
   deviceInUse: {
     camera: (apps) => (apps ? `${apps} 正在使用摄像头，点击打开隐私设置` : "摄像头正在使用，点击打开隐私设置"),
     microphone: (apps) => (apps ? `${apps} 正在使用麦克风，点击打开隐私设置` : "麦克风正在使用，点击打开隐私设置"),
@@ -176,10 +214,18 @@ export const zhCN: IslandText = {
   },
   layoutEditor: "布局编辑",
   firstHint: {
-    agent: "Agent 会话显示在这里，点岛看全部",
-    message: "新消息来了，点一下岛就能看",
-    tuck: "岛藏在顶边，鼠标碰一下就回来",
+    tips: {
+      agent: "Agent 会话显示在这里，点岛看全部",
+      message: "新消息来了，点一下岛就能看",
+      tuck: "岛藏在顶边，鼠标碰一下就回来",
+      collapsedMenu: "右键收起的岛，能挑显示什么、调大小",
+      pageSwipe: "展开后在面板上左右滑动就能翻页",
+      expandShortcut: "设个快捷键，随时展开岛",
+      quietMode: "嫌岛挡东西？游戏、全屏时能自动贴边",
+    },
     connectTools: "连接更多工具",
+    openSettings: "去设置",
+    turnOff: "不再显示小贴士",
     gotIt: "知道了",
   },
   pluginWaiting: {
@@ -253,6 +299,24 @@ export const en: IslandText = {
   overflowPanel: "Items that did not fit",
   headerMore: (count) => (count === 1 ? "More pages (1 more)" : `More pages (${count} more)`),
   headerMoreMenu: "More pages",
+  hoverPreview: "Hover preview",
+  hoverPreviewCard: {
+    todaySummary: "All clear today · Click to open",
+    agentWaiting: (count) => (count > 1 ? `Needs attention · ${count} sessions` : "Needs attention"),
+    agentRunning: (count) => (count > 1 ? `Running · ${count} sessions` : "Running"),
+    agentActive: (count) => (count === 1 ? "1 active session" : `${count} active sessions`),
+    todoInProgress: (remaining) => (remaining > 1 ? `In progress · ${remaining} left` : "In progress"),
+    todoRemaining: (count) => (count === 1 ? "1 task left today" : `${count} tasks left today`),
+    unreadCount: (count) => (count === 1 ? "1 unread message" : `${count} unread messages`),
+    timerRunning: "Timer running",
+    timerPaused: "Timer paused",
+    play: "Play",
+    pause: "Pause",
+    nextTrack: "Next track",
+    open: "Open",
+    prevCard: "Previous preview",
+    nextCard: "Next preview",
+  },
   deviceInUse: {
     camera: (apps) => (apps ? `${apps} using the camera; click for privacy settings` : "Camera in use; click for privacy settings"),
     microphone: (apps) => (apps ? `${apps} using the microphone; click for privacy settings` : "Microphone in use; click for privacy settings"),
@@ -284,10 +348,18 @@ export const en: IslandText = {
   },
   layoutEditor: "Layout editor",
   firstHint: {
-    agent: "Agent sessions show here; open to see all",
-    message: "When a message comes in, click the island",
-    tuck: "Hiding at the top edge; touch it to bring it back",
+    tips: {
+      agent: "Agent sessions show here; open to see all",
+      message: "When a message comes in, click the island",
+      tuck: "Hiding at the top edge; touch it to bring it back",
+      collapsedMenu: "Right-click the island to pick what it shows",
+      pageSwipe: "Swipe sideways on the open panel to turn pages",
+      expandShortcut: "Set a shortcut to open the island anytime",
+      quietMode: "In the way? It can tuck away during games",
+    },
     connectTools: "Connect more tools",
+    openSettings: "Open settings",
+    turnOff: "Stop showing tips",
     gotIt: "Got it",
   },
   pluginWaiting: {

@@ -2,10 +2,9 @@ import { useCallback, useMemo } from "react";
 import { IslandPages } from "./IslandPages";
 import { useTranslation } from "../../i18n";
 import { openSettingsWindow } from "../settings/api";
-import { hasActiveIslandBanner, takeIslandClickFocus } from "./api";
+import { takeIslandClickFocus } from "./api";
 import { IslandHoverPreview } from "./IslandHoverPreview";
-import { PREVIEW_HEIGHT, previewWidth as computePreviewWidth } from "./hoverPreview";
-import { useHoverPreview } from "./useHoverPreview";
+import { useIslandPreviewControl } from "./useIslandPreviewControl";
 import { islandHost } from "./islandHost";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import { useMigrateLegacySwitches, useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
@@ -110,6 +109,8 @@ export function IslandApp() {
     isTucked,
     quiet: game.quiet,
     demoActive: demo.active,
+    pageSwipe: settings.pageSwipe,
+    islandExpandShortcut: settings.islandExpandShortcut,
   });
   const v2Upgrade = useV2UpgradeNotice({
     mode,
@@ -130,7 +131,7 @@ export function IslandApp() {
   const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
   const textWidth = useCollapsedWidth({
     barText,
-    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint[firstHints.current] : null),
+    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
     showTitle: settings.showTitle,
     widthExtra: settings.collapsedWidthExtra,
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
@@ -198,7 +199,7 @@ export function IslandApp() {
   const accent = useAccentColor(settings);
   const notchRim = useNotchRimView(settings, accent, game.quiet);
   const notchRing = useNotchRingView(settings, accent, game.quiet);
-  const ringExtra = notch && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
+  const ringExtra = notch && !notch.simulated && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
   const devicePixelRatio = useDevicePixelRatio();
   const reducedMotion = useReducedMotion();
   const { glass, glassStyle, layerState } = useIslandGlass({ settings, background: look.islandBackgroundColor, accent, cover: style.tint, mode, isTucked, quiet: game.quiet, reducedMotion });
@@ -221,15 +222,10 @@ export function IslandApp() {
     [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
-  const previewTargetWidth = computePreviewWidth(collapsedIslandWidth, expandedIslandWidth);
-  const { previewOpen, closePreview } = useHoverPreview({
-    enabled: settings.expandTrigger === "preview" && side === null && !game.quiet && !onTaskbar.placed,
-    delayMs: settings.hoverExpandDelayMs,
-    autoExpandMs: settings.previewAutoExpandMs,
-    paused: contributedReveal.pauseHover || contributedPreview !== null || hasActiveIslandBanner(),
-    mode,
-    isTucked: isTucked || navigation.isPeeking,
-    onExpand: () => openEnabledPage(homePage),
+  const hoverPreview = useIslandPreviewControl({
+    settings, mode, side, quiet: game.quiet, onTaskbarPlaced: onTaskbar.placed,
+    isTucked: isTucked || navigation.isPeeking, homePage, collapsedIslandWidth,
+    collapsedIslandHeight, expandedIslandWidth, onExpand: () => openEnabledPage(homePage),
   });
   const {
     isPositionDetached,
@@ -239,9 +235,9 @@ export function IslandApp() {
     resetIslandPosition,
   } = useIslandWindow({
     mode,
-    previewOpen,
-    previewWidth: previewTargetWidth,
-    previewHeight: PREVIEW_HEIGHT,
+    previewOpen: hoverPreview.previewOpen,
+    previewWidth: hoverPreview.previewWidth,
+    previewHeight: hoverPreview.previewHeight,
     isTucked,
     isDimmed,
     gamePassthrough: game.passthrough,
@@ -350,23 +346,25 @@ export function IslandApp() {
     hoverSwitchPage: settings.hoverSwitchPage,
     hoverSwitchDelayMs: settings.hoverSwitchDelayMs,
     wheelSwitchPage: settings.wheelSwitchPage,
-    preview: previewOpen,
-    previewWidth: previewTargetWidth,
-    previewContent: previewOpen ? (
-      <IslandHoverPreview
-        homePage={homePage}
-        autoExpandMs={settings.previewAutoExpandMs}
-        onOpenPage={openEnabledPage}
-        onExpand={() => openEnabledPage(homePage)}
-        onClose={closePreview}
-      />
-    ) : null,
+    hoverPreview: hoverPreview.previewEnabled ? {
+      open: hoverPreview.previewOpen,
+      chipContext: settings.previewChipContext,
+      width: hoverPreview.previewWidth,
+      height: hoverPreview.previewHeight,
+      content: (
+        <IslandHoverPreview
+          open={hoverPreview.previewOpen} homePage={homePage} settings={settings}
+          contextualCard={hoverPreview.contextualCard} onPauseAutoExpandChange={hoverPreview.setPauseAutoExpand}
+          onOpenPage={openEnabledPage} onExpand={() => openEnabledPage(homePage)} onClose={hoverPreview.closePreview}
+        />
+      ),
+    } : undefined,
     fuyuTabIcon: settings.fuyuTabIcon,
     notice: islandNotice,
     collapsedSlots,
     pageSwitch,
     pageArrows: settings.pageArrows && !hasOpenPopup && !panelEditing && side === null ? <IslandPageArrows features={features} page={page} onPageChange={setPage} /> : null,
-    resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={!popup && !isTucked && side === null && !taskbarParts.panelled} size={pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
+    resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={!popup && !isTucked && side === null && !taskbarParts.panelled} barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
   };
   const pages = (
     <>

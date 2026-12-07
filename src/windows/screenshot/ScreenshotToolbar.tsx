@@ -1,14 +1,18 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AppWindow, Check, Download, EyeOff, Keyboard, MessageCircleQuestionMark, Pin, QrCode, Redo2, ScanText, SquareBottomDashedScissors, Trash2, Undo2, Video, X } from "lucide-react";
+import { AppWindow, Check, Sparkles, Download, EyeOff, Keyboard, Languages, MessageCircleQuestionMark, Pin, QrCode, Redo2, ScanText, SquareBottomDashedScissors, Trash2, Undo2, Video, X } from "lucide-react";
 import type { ScreenshotAction, ScreenshotQrCode } from "../../features/screenshot/api";
 import { ANNOTATION_COLORS, ANNOTATION_TOOLS, STROKE_LEVELS, TOOL_KEYS, toolStyles } from "../../features/screenshot/annotations";
 import type { PixelRect, Size } from "../../features/screenshot/selection";
 import { TOOL_ICONS } from "../../features/screenshot/annotationToolIcons";
 import { useTranslation } from "../../i18n";
 import type { Annotations } from "./useAnnotations";
+import type { InPlaceState } from "./useInPlaceTranslation";
 import type { AnnotationSelect } from "./useAnnotationSelect";
 import { QrCodePanel } from "./QrCodePanel";
+import { AnnotationStyleExtras } from "./AnnotationStyleExtras";
 import { ScreenshotAskPanel } from "./ScreenshotAskPanel";
+import { BeautifyPanel } from "./BeautifyPanel";
+import type { BeautifyStyle } from "../../features/screenshot/beautify";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import "./ScreenshotToolbar.css";
 import { isMacOS } from "../../lib/platform";
@@ -43,6 +47,7 @@ export function ScreenshotToolbar({
   onCancel,
   onFinish,
   onRedact,
+  inPlace,
   onCopyText,
   onOpenLink,
   sheetOpen,
@@ -52,6 +57,8 @@ export function ScreenshotToolbar({
   onToggleWindowShadow,
   picture,
   selection,
+  beautify,
+  onBeautify,
 }: {
   area: PixelRect;
   view: Size;
@@ -62,6 +69,7 @@ export function ScreenshotToolbar({
   onCancel: () => void;
   onFinish: (action: ScreenshotAction) => void;
   onRedact: () => void;
+  inPlace: { state: InPlaceState; toggle: () => void };
   onCopyText: (text: string) => void;
   onOpenLink: (url: string) => void;
   sheetOpen: boolean;
@@ -71,12 +79,15 @@ export function ScreenshotToolbar({
   onToggleWindowShadow: () => void;
   picture: RefObject<HTMLCanvasElement | null>;
   selection: PixelRect;
+  beautify: BeautifyStyle;
+  onBeautify: (style: BeautifyStyle) => void;
 }) {
   const t = useTranslation().screenshot;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [qrOpen, setQrOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [beautifying, setBeautifying] = useState(false);
   const askable = useMemo(() => loadScreenshotSettings().askAi, []);
   useLayoutEffect(() => {
     const element = box.current;
@@ -88,7 +99,7 @@ export function ScreenshotToolbar({
   }, []);
   const left = Math.min(Math.max(EDGE, area.x + area.width - width), Math.max(EDGE, view.width - width - EDGE));
   const picked = select.selected;
-  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false };
+  const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false, fill: false, box: false };
   const styling = picked !== null || parts.color || parts.level;
   const space = styling ? TWO_ROWS : ONE_ROW;
   const activeColor = picked ? picked.color : annotations.style.color;
@@ -143,6 +154,9 @@ export function ScreenshotToolbar({
           <ToolButton label={t.readText} onClick={() => onFinish("text")}>
             <ScanText size={18} />
           </ToolButton>
+          <ToolButton label={t.inPlace.labels[inPlace.state]} active={inPlace.state === "shown" ? true : undefined} disabled={inPlace.state === "busy"} onClick={inPlace.toggle}>
+            <Languages size={18} />
+          </ToolButton>
           {askable && (
             <ToolButton label={t.ask.button} active={asking} extra="screenshot-overlay__ask-toggle" onClick={() => setAsking((open) => !open)}>
               <MessageCircleQuestionMark size={18} />
@@ -158,6 +172,9 @@ export function ScreenshotToolbar({
               <AppWindow size={18} />
             </ToolButton>
           )}
+          <ToolButton label={t.beautify.button} active={beautifying || beautify.enabled ? true : undefined} extra="screenshot-overlay__beautify-toggle" onClick={() => setBeautifying((open) => !open)}>
+            <Sparkles size={18} />
+          </ToolButton>
           <ToolButton label={t.pin} onClick={() => onFinish("pin")}>
             <Pin size={18} />
           </ToolButton>
@@ -194,6 +211,7 @@ export function ScreenshotToolbar({
                 onClick={() => (picked ? select.restyle({ color }) : annotations.setColor(color))}
               />
             ))}
+            <AnnotationStyleExtras annotations={annotations} select={select} parts={parts} activeColor={activeColor} prefix="screenshot-overlay" buttonClass="screenshot-overlay__button" iconSize={18} />
             {picked && (
               <>
                 {(parts.level || parts.color) && <span className="screenshot-overlay__separator" />}
@@ -204,6 +222,7 @@ export function ScreenshotToolbar({
             )}
           </div>
         )}
+        {beautifying && <BeautifyPanel style={beautify} onChange={onBeautify} picture={picture} selection={selection} windowShadow={canWindowShadow && windowShadow} />}
         {qrOpen && qrCodes.length > 0 && <QrCodePanel codes={qrCodes} onCopy={onCopyText} onOpen={onOpenLink} />}
         {notice && <div className="screenshot-overlay__notice">{notice}</div>}
       </div>

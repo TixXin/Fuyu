@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/system-monitor",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "type": "module",
   "description": "CPU, GPU, memory, network, battery and the busiest programs on the island; the bar changes color when readings run high.",
   "keywords": [
@@ -58,8 +58,8 @@
       {
         "path": "screenshots/bar.png",
         "caption": {
-          "zh-CN": "收起条：CPU 和内存占用",
-          "en": "Collapsed bar: CPU and memory use"
+          "zh-CN": "收起条：CPU、内存占用和网速",
+          "en": "Collapsed bar: CPU and memory use, network speed"
         }
       }
     ],

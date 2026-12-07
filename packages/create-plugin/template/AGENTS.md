@@ -1,20 +1,46 @@
 # AGENTS.md
 
+<!-- BEGIN:fuyu-plugin-agent-rules -->
+## Read the docs of the installed Fuyu plugin SDK
+
+The SDK changes between versions, so names you remember may be gone or new. The reference for the installed
+`fuyu-plugin` is in `{{docs}}/` (in Chinese).
+Where your memory or the rest of this file disagrees with it about the SDK, trust the reference. Start at
+`README.md`, then:
+
+- `services-and-slots.md`: every service, slot and `ctx` member. Look names up there; never guess them.
+- `package.md`: every `package.json` field. `cli.md`: every `fuyu-plugin` command.
+- `debugging.md`: the plugin's log from Fuyu while `npm run dev` runs; fix every `error` and `failed:` line.
+- After each change, `npx fuyu-plugin reload` builds, has Fuyu load the plugin and prints whether it runs and why
+  not. `npx fuyu-plugin dev-mcp` serves the same debugging tools over MCP; `debugging.md` shows how to connect it.
+- `errors.md`: what each code in brackets from `npm run check` means, such as `[engines]`, and how to fix it.
+
+`fuyu-plugin dev` and `fuyu-plugin check` rewrite this block to match the installed SDK: write your own notes
+outside it, and commit it with your work.
+<!-- END:fuyu-plugin-agent-rules -->
+
 For AI coding agents working on this [Fuyu](https://github.com/TixXin/fuyu) plugin. The project starts as a working
 example (a timer page); replace it with what the user asked for. A step-by-step procedure for turning a request into
 a finished plugin is in `.claude/skills/fuyu-plugin/SKILL.md`; any agent can follow it.
 
-**Done means:** `npm run typecheck`, `npm run lint` and `npm run check` finish without errors, the island page looks
-right in `npx fuyu-plugin preview` (or in the running Fuyu after `npm run dev`), and you have told the user what the
-plugin reads, writes and connects to. You cannot see the real island, so also tell the user where the plugin shows
-up and what to check there.
+**Done means:** `npm run typecheck`, `npm run lint`, `npm test` and `npm run check` finish without errors, the
+island page looks right in `npx fuyu-plugin preview` (or in the running Fuyu after `npm run dev`), and you have told
+the user what the plugin reads, writes and connects to. You cannot see the real island, so also tell the user where
+the plugin shows up and what to check there.
 
 ## A plugin has the same access as Fuyu
 
-There is no permission list and no sandbox: the host part is plain Node code. So stay inside the request. Don't read
-files, run programs or contact hosts the feature does not need, don't touch anything outside this folder, and never
-put secrets in the source. Finish with a short list of what the plugin reads, writes and which hosts it contacts,
+There is no permission list: the host part is plain Node code. So stay inside the request. Don't read files, run
+programs or contact hosts the feature does not need, don't touch anything outside this folder, and never put
+secrets in the source. Finish with a short list of what the plugin reads, writes and which hosts it contacts,
 because the user decides from that list whether to keep it.
+
+The one exception: a `.fuyu` file installed by hand runs in a restricted plugin process until the user trusts it.
+There it reads only its own package and `ctx.dataDir`, writes only `ctx.dataDir`, cannot run programs, its
+`provides` / `replaces` do nothing, and `ctx.secrets`, `ctx.windows`, `ctx.island`, `ctx.settings`,
+`ctx.activities` and `ctx.mcp` throw the error code `restricted`. Network, services and the island's calls to
+the host part still work. Keep the plugin usable there: data under `ctx.dataDir`, and a clear message instead of a
+crash when one of those members is refused. `npm run dev` runs in the main process, so it never shows this.
 
 ## Parts
 
@@ -56,6 +82,8 @@ list every name; the details are in the reference that comes with the installed 
 | `cli.md` | every `fuyu-plugin` command and option |
 | `first-plugin.md` | a worked example, from an empty project to a page that stores data |
 | `screenshots.md` | how to write `shots/sample.ts` and take screenshots |
+| `debugging.md` | the plugin's log from Fuyu, breakpoints, its stored data, a separate Fuyu for development, the MCP tools for agents |
+| `testing.md` | `npm test`: `fuyu-plugin/testing` runs the host part in a real in-memory host with fake network, clock and services |
 | `review.md`, `market-rules.md`, `publish.md`, `official-quality.md` | what the market checks, its rules, how to submit, the bar official plugins meet |
 
 Exact signatures are in the type declarations: follow the imports in `src/host.ts` into `node_modules`. The same
@@ -69,6 +97,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 
 | Service | Constant | What it gives |
 |---|---|---|
+| `accounts/v1` | `accountsV1` | sign in to the user's account at a web service and send requests as it (host part only) |
 | `agents/v1` | `agentsV1` | AI agent sessions (Claude Code, Codex, …), usage, focus a session's window |
 | `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
 | `ask/v1` | `askV1` | open the island's quick-ask page with text |
@@ -84,11 +113,12 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
-| `plugin-windows/v1` | `pluginWindowsV1` | rules for experimental plugin windows |
+| `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
@@ -121,7 +151,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.category/v1` | settings | a category in the settings window's sidebar |
 | `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
-| `plugin-window.view/v1` | plugin-window | the content of an experimental plugin window (`fuyu.experimental: ["windows/v1"]`) |
+| `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
 
 ## Declarations must match the code
 
@@ -141,6 +171,27 @@ Fuyu, the build and the market compare `package.json` with what the code does, a
 The example's identity has to go too: `fuyu.displayName` and `fuyu.description` in both languages (the top-level
 `description` equals the English one), `README.md` (its first heading names the plugin), the island page's `title`
 (the same as `fuyu.displayName`), the icon, and `shots/sample.ts`.
+
+## When the host part starts
+
+Without `fuyu.activation` the host part starts with Fuyu. Every plugin that does so makes Fuyu start slower, so
+start later when you can (any one condition starts it):
+
+- A plugin with an island page, a settings section or a window: `["window:island"]` (or `window:settings`). The
+  island connects as soon as it is up, so this means "once the island is usable".
+- Only provides a service to other plugins: `service:<scope>.<name>/v1` (it must be in `provides` or `replaces`). A
+  service this plugin provides is named under its package scope: `@someone/fuyu-weather` provides
+  `someone.weather/v1`, and `check` reports `service-scope` otherwise. Built-in services it replaces go in
+  `replaces` unchanged.
+- Only runs from a command or shortcut: `command:<id>` (it must be in `fuyu.commands`). To list a command in the
+  island's right-click menu or on the tray card, give its `fuyu.commands` entry `"menus": ["island"]`, `["tray"]`
+  or both (the tray card shows up to 8).
+- Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
+- Must be there from the start (watches system events, keeps reminders): leave it out.
+
+`apply` only registers (`provide`, `on`, `commands.register`, `clients.handle`); do the heavy work on first
+use or in a timer. The market times `apply`: a plugin that starts with Fuyu is yellow over 30 ms and refused over
+100 ms; an on-demand one is yellow over 500 ms. Details: the "activation" part of `{{docs}}/package.md`.
 
 ## Everything the plugin adds must go away when it stops
 
@@ -169,6 +220,10 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
   collapsed-bar item.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
+- Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `Select`,
+  `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes; prefer
+  them to hand-drawn controls. The kit needs nothing in `fuyu.experimental`. Details: the "界面组件" part of
+  `{{docs}}/services-and-slots.md`.
 
 ## Settings and data
 
@@ -177,6 +232,10 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
 - API keys and tokens: `secrets/v1`, never `config.json`.
+- The user's account at a web service (a calendar, GitHub, ...): `accounts/v1` signs in through the system browser
+  and sends requests with the account's authorization; the plugin never sees the token. Every host it uses goes in
+  `fuyu.network`. It has not been tried against a real service yet. Details: the "登录账号" part of
+  `{{docs}}/services-and-slots.md`.
 - Other data (caches, history): other files under `ctx.dataDir`, nowhere else.
 
 ## Work loop
@@ -186,22 +245,51 @@ npm install
 npm run typecheck
 npm run lint
 npm run check                 # what the market would stop, without running the plugin
-npx fuyu-plugin preview --open  # the island page and collapsed bar with shots/sample.ts, and the market card
+npm test                      # tests/*.test.ts against the built host part, see testing.md
+npx fuyu-plugin preview --open  # island page, collapsed bar, settings section on shots/sample.ts; market card
+npx fuyu-plugin shots --matrix  # the same in dark/light x zh-CN/en x wide/narrow, 8 PNGs in build/shots-matrix/
 npm run dev                   # needs Fuyu running: builds, registers the plugin, rebuilds on every change
 ```
 
-Repeat the first four until they are clean. `npm run check` ends with `ok with N warning(s)` on a fresh project:
+Repeat the first five until they are clean. `npm run check` ends with `ok with N warning(s)` on a fresh project:
 that is a pass. Warnings starting with `review:` or `listing:` matter only when publishing to the market.
 
 `shots/sample.ts` stands in for the host part in `preview` and `shots`: `host.calls` answers every
-`ctx.host.call` the island makes, keyed by method name; a function answer gets `(params, demo)` and can change the
-sample's state and send it with `demo.publish(topic, data)`, so clicks work in the preview; `live(demo)` can keep it
-moving with `demo.every(ms, run)`; `services` answers services the island calls itself. The template's sample does
-all of this. Keep it in step with the host's methods. `shots:unanswered` names a method the sample does not answer.
+`ctx.host.call` the island and the settings section make, keyed by method name; a function answer gets
+`(params, demo)` and can change the sample's state and send it with `demo.publish(topic, data)`, so clicks work in the
+preview; `live(demo)` can keep it moving with `demo.every(ms, run)`; `services` answers services the island calls
+itself. The template's sample does all of this. Keep it in step with the host's methods. `shots:unanswered` names a
+method the sample does not answer.
 
-`npm run dev` keeps running; start it in the background, and only when Fuyu is running. Errors are in Fuyu's
-Settings → Plugins, on the plugin's row. If you cannot run commands, give the user the files and these commands to
-run themselves.
+`npm run dev` keeps running; start it in the background, and only when Fuyu is running. Its output is the plugin's
+log from Fuyu: `console.*` and uncaught errors of the host part and of the windows (window lines start with the
+window, such as `(island)`), and status lines (`running`, `failed: <reason>`, `waiting for <service>`, `reload`).
+After each change, read it and fix every `error` and `failed:` line before going on:
+
+```sh
+npx fuyu-plugin logs --lines 100   # the same log after the fact; --json for one record per line
+npx fuyu-plugin diag               # why it waits or failed: each reason with a code and a fix, what it depends on
+npx fuyu-plugin data               # the data folder, config.json and secret names Fuyu keeps for the plugin
+npx fuyu-plugin data --reset --yes # wipe data and settings, as if just installed (ask the user first)
+npx fuyu-plugin trigger --list     # events Fuyu sends to plugins; trigger <name> sends one to this plugin
+npx fuyu-plugin call todos/v1.list # call a service as the plugin (--json '<params>') and print the answer
+npx fuyu-plugin logs --calls       # the log with the plugin's service calls: parameters, time, errors
+npx fuyu-plugin reload             # one round without npm run dev: build, load in Fuyu, wait, print state and log
+```
+
+With an MCP client, `npx fuyu-plugin dev-mcp` serves these as tools for this plugin: `reload` after each change,
+then `logs` and `diag`; `shots`, `call`, `emit`, `trigger`, `data`, `reset_data`. Add it to Claude Code with
+`claude mcp add --scope project fuyu-plugin -- npx fuyu-plugin dev-mcp`; for Codex, an `[mcp_servers.fuyu-plugin]`
+entry in `~/.codex/config.toml` with `cwd` set to this folder (`{{docs}}/debugging.md` has both).
+
+To see how the plugin reacts to an event (an agent session changing, the screen locking, a timer due, a notice
+button pressed), send it with `trigger` or `emit` instead of asking the user to cause it: it reaches only this
+plugin's host code.
+
+`npx fuyu-plugin dev --inspect` opens a Node debugger for breakpoints in the host part; that is for the user at
+Chrome or VS Code, not for you. No log line within 10 seconds of `npm run dev` means Fuyu is not running or is too
+old to write the log. The details are in `{{docs}}/debugging.md`. If you cannot run commands, give the user the files
+and these commands to run themselves.
 
 ## Getting it into the market
 

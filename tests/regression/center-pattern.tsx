@@ -336,6 +336,17 @@ async function runChecks() {
     expect(trackingCalls.length === 0 && previewPupil.style.transform !== "", "设置窗口里的眼睛不请求原生光标事件，只跟随窗口内鼠标");
     mockWindows("main");
   }
+  await render(<CenterPattern pattern="mark" paused />);
+  const pausedMark = fixture.querySelector<HTMLElement>(".center-jelly")!;
+  expect(pausedMark.dataset.paused === "true", "暂停中心图案时水母收到 paused");
+  if (!reducedMotion) {
+    for (const idlePattern of ["eyes", "bird", "cat", "mark"] as const) {
+      await render(<CenterPattern pattern={idlePattern} />);
+      const host = fixture.querySelector<HTMLElement>(".center-pattern")!;
+      const running = host.getAnimations({ subtree: true }).filter((anim) => anim.playState === "running");
+      expect(running.length === 0, `${idlePattern} 在静止段不持续运行无限动画`);
+    }
+  }
   await render(<CenterPattern pattern="cat" paused />);
   const cat = fixture.querySelector(".center-cat-eye")!;
   expect(reducedMotion || getComputedStyle(cat).animationPlayState === "paused", "暂停时动画停住");

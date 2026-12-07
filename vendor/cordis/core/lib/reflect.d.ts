@@ -52,6 +52,8 @@ export declare class ReflectService {
     provide(name: string, value?: any, check?: () => boolean): import("./fiber.ts").Disposable<Promise<void>>;
     notify(names: string[], filter?: (ctx: Context, name: string) => boolean): void;
     accessor(name: string, options: Omit<Property.Accessor, 'type'>): import("./fiber.ts").Disposable<Promise<void>>;
+    /** Expose `name:key` as `ctx[name][key]` in the accessing context. */
+    namespace(name: string): import("./fiber.ts").Disposable<Promise<void>>;
     mixin(source: any, mixins: string[] | Dict<string>): import("./fiber.ts").Disposable<Promise<void>>;
     trace<T>(value: T): T;
     bind<T extends Function>(callback: T): T;

@@ -168,8 +168,8 @@ function createTraceable(ctx, value, tracker) {
       if (typeof prop === "symbol") {
         return Reflect.get(target, prop, receiver);
       }
-      if (tracker.associate && useSite.reflect.props[`${tracker.associate}.${prop}`]) {
-        return Reflect.get(ctx, `${tracker.associate}.${prop}`, withProp(ctx, symbols.receiver, receiver));
+      if (tracker.associate && useSite.reflect.props[`${tracker.associate}:${prop}`]) {
+        return Reflect.get(ctx, `${tracker.associate}:${prop}`, withProp(ctx, symbols.receiver, receiver));
       }
       let shadow, innerValue;
       const desc = getPropertyDescriptor(target, prop);
@@ -196,8 +196,8 @@ function createTraceable(ctx, value, tracker) {
       if (typeof prop === "symbol") {
         return Reflect.set(target, prop, value2, receiver);
       }
-      if (tracker.associate && useSite.reflect.props[`${tracker.associate}.${prop}`]) {
-        return Reflect.set(ctx, `${tracker.associate}.${prop}`, value2, withProp(ctx, symbols.receiver, receiver));
+      if (tracker.associate && useSite.reflect.props[`${tracker.associate}:${prop}`]) {
+        return Reflect.set(ctx, `${tracker.associate}:${prop}`, value2, withProp(ctx, symbols.receiver, receiver));
       }
       const shadow = createShadow(useSite, target, tracker.property, receiver);
       return Reflect.set(target, prop, value2, shadow);
@@ -224,12 +224,12 @@ function createCallable(name, proto, tracker) {
   return Object.setPrototypeOf(self, proto);
 }
 __name(createCallable, "createCallable");
-function handleError(info, reason, getOuterStack) {
+function handleError(info, reason, getStack) {
   const innerLines = info.error.stack.split("\n");
   if (typeof reason?.stack !== "string") {
     const outerError = new Error(reason);
     const lines2 = outerError.stack.split("\n");
-    lines2.splice(1, Infinity, ...getOuterStack());
+    lines2.splice(1, Infinity, ...getStack());
     outerError.stack = lines2.join("\n");
     throw outerError;
   }
@@ -241,30 +241,30 @@ function handleError(info, reason, getOuterStack) {
     if (!lines[index - 1].endsWith(" (<anonymous>)")) break;
     index -= 1;
   }
-  lines.splice(index, Infinity, ...getOuterStack());
+  lines.splice(index, Infinity, ...getStack());
   reason.stack = lines.join("\n");
   throw reason;
 }
 __name(handleError, "handleError");
-function composeError(callback, getOuterStack = buildOuterStack()) {
+function composeError(callback, getStack = buildStack()) {
   const info = { offset: 1, error: new Error() };
   try {
     const result = callback(info);
     if (isObject(result) && "then" in result) {
-      return result.then(void 0, (reason) => handleError(info, reason, getOuterStack));
+      return result.then(void 0, (reason) => handleError(info, reason, getStack));
     } else {
       return result;
     }
   } catch (reason) {
-    handleError(info, reason, getOuterStack);
+    handleError(info, reason, getStack);
   }
 }
 __name(composeError, "composeError");
-function buildOuterStack(offset = 0) {
+function buildStack(offset = 0) {
   const outerError = new Error();
   return () => outerError.stack.split("\n").slice(3 + offset);
 }
-__name(buildOuterStack, "buildOuterStack");
+__name(buildStack, "buildStack");
 
 // src/fiber.ts
 var kValidationError = /* @__PURE__ */ Symbol.for("ValidationError");
@@ -337,11 +337,13 @@ var CordisError = class _CordisError extends Error {
 })(CordisError || (CordisError = {}));
 var INACTIVE = "__INACTIVE__";
 var Fiber = class {
-  constructor(parent, config, inject, runtime, getOuterStack) {
+  constructor(parent, config, inject, runtime, options = {}) {
     this.parent = parent;
     this.config = config;
     this.inject = inject;
     this.runtime = runtime;
+    this.options = options;
+    const getStack = options.getStack ?? (() => []);
     const collect = /* @__PURE__ */ __name((dispose) => {
       this._disposables.push(dispose);
     }, "collect");
@@ -350,7 +352,7 @@ var Fiber = class {
       this.ctx = this.context = parent.extend({ fiber: this });
       this._runner = {
         epoch: INACTIVE,
-        getOuterStack,
+        getStack,
         execute: /* @__PURE__ */ __name(function() {
           const { callback } = this.runtime;
           const config2 = this._resolve(this.config);
@@ -381,10 +383,11 @@ var Fiber = class {
         return async () => {
           this.uid = null;
           this.context.emit("internal/plugin", this);
+          this.options.dispose?.call(this);
           const runtime2 = this.runtime;
           this._remove();
           if (!runtime2.fibers.length) {
-            this.ctx.registry._unregister(runtime2);
+            this.ctx.registry["_unregister"](runtime2);
           }
           this._setEpoch(INACTIVE);
           while (this.inertia) {
@@ -401,7 +404,7 @@ var Fiber = class {
       this.committed = /* @__PURE__ */ Object.create(null);
       this._runner = {
         epoch: "0",
-        getOuterStack,
+        getStack,
         execute: /* @__PURE__ */ __name(() => {
         }, "execute"),
         collect
@@ -413,6 +416,7 @@ var Fiber = class {
   config;
   inject;
   runtime;
+  options;
   static {
     __name(this, "Fiber");
   }
@@ -433,6 +437,14 @@ var Fiber = class {
   _store = /* @__PURE__ */ Object.create(null);
   _release;
   _remove;
+  /**
+   * Stop disposing `dispose` with this fiber, so that the caller becomes
+   * responsible for calling it.
+   * @returns whether `dispose` was registered on this fiber
+   */
+  leak(dispose) {
+    return this.ctx.fiber._disposables.delete(dispose);
+  }
   get name() {
     let fiber = this;
     do {
@@ -446,7 +458,8 @@ var Fiber = class {
     throw new CordisError("INACTIVE_EFFECT");
   }
   _resolve(config) {
-    return this.context.waterfall("internal/config", this, () => config);
+    const resolve = /* @__PURE__ */ __name((config2) => this.context.waterfall("internal/config", this, () => config2), "resolve");
+    return this.options.config ? this.options.config.call(this, config, resolve) : resolve(config);
   }
   _execute(runner) {
     const oldEpoch = runner.epoch;
@@ -494,7 +507,7 @@ var Fiber = class {
       } else {
         throw new TypeError("Invalid effect");
       }
-    }, runner.getOuterStack);
+    }, runner.getStack);
   }
   effect(execute, label = "anonymous") {
     this.assertActive();
@@ -524,7 +537,7 @@ var Fiber = class {
           meta.children.push(dispose2[symbols.effect]);
         }
       }, "collect"),
-      getOuterStack: buildOuterStack()
+      getStack: buildStack()
     };
     let task;
     try {
@@ -605,6 +618,7 @@ var Fiber = class {
     for (const name of Object.keys(this.inject)) {
       const impl = this._store[name];
       if (!impl) {
+        if (this.inject[name]?.required === false) continue;
         epoch = INACTIVE;
         break;
       }
@@ -667,7 +681,7 @@ var Fiber = class {
           await Promise.resolve();
           info.error = new Error();
           await dispose();
-        }, this._runner.getOuterStack);
+        }, this._runner.getStack);
       } catch (reason) {
         this.ctx.logger.error(reason);
       }
@@ -706,7 +720,7 @@ var Fiber = class {
     fiber.assertActive();
     const loaded = fiber._runner.epoch !== INACTIVE;
     const resolved = loaded ? fiber._resolve(config) : void 0;
-    if (!noSave) fiber.context.emit("internal/commit", fiber, config);
+    if (!noSave) fiber.options.commit?.call(fiber, config);
     fiber.config = config;
     fiber._error = void 0;
     const restart = /* @__PURE__ */ __name(() => fiber.restart(), "restart");
@@ -733,7 +747,7 @@ var EventsService = class {
     });
     this.on("internal/listener", function(name, listener, options) {
       if (name === "internal/update" && !options.global) {
-        const hooks = this.fiber._hooks["internal/update"] ??= new DisposableList();
+        const hooks = this.fiber["_hooks"]["internal/update"] ??= new DisposableList();
         const method = options.prepend ? "unshift" : "push";
         return this.fiber.effect(() => {
           let removed = false;
@@ -908,6 +922,30 @@ function isSpecialProperty(prop) {
   return typeof prop === "symbol" || RESERVED_WORDS.includes(prop) || parseInt(prop).toString() === prop || prop.startsWith("_");
 }
 __name(isSpecialProperty, "isSpecialProperty");
+var NamespaceHandler = class {
+  constructor(ctx, prefix) {
+    this.ctx = ctx;
+    this.prefix = prefix;
+  }
+  ctx;
+  prefix;
+  static {
+    __name(this, "NamespaceHandler");
+  }
+  get(target, prop) {
+    if (prop === symbols.original) return target;
+    if (isSpecialProperty(prop)) return Reflect.get(target, prop);
+    return Reflect.get(this.ctx, this.prefix + prop);
+  }
+  set(target, prop, value) {
+    if (isSpecialProperty(prop)) return false;
+    return Reflect.set(this.ctx, this.prefix + prop, value);
+  }
+  has(target, prop) {
+    if (isSpecialProperty(prop)) return Reflect.has(target, prop);
+    return Reflect.has(this.ctx, this.prefix + prop);
+  }
+};
 function locate(ctx, name) {
   const key = ctx[symbols.isolate][name];
   let table = ctx[symbols.isolate];
@@ -1066,10 +1104,10 @@ var ReflectService = class {
           if (!(name in fiber.inject)) continue;
           if (!filter(fiber.ctx, name)) continue;
           hasUpdate = true;
-          fiber._checkImpl(name);
+          fiber["_checkImpl"](name);
         }
         if (!hasUpdate) continue;
-        fiber._refresh();
+        fiber["_refresh"]();
       }
     }
     for (const name of names) {
@@ -1086,6 +1124,16 @@ var ReflectService = class {
       this.props[name] = { type: "accessor", ...options };
       return () => delete this.props[name];
     }, `ctx.accessor(${JSON.stringify(name)})`);
+  }
+  /** Expose `name:key` as `ctx[name][key]` in the accessing context. */
+  namespace(name) {
+    const target = Object.freeze(/* @__PURE__ */ Object.create(null));
+    const prefix = name + ":";
+    return this.accessor(name, {
+      get() {
+        return new Proxy(target, new NamespaceHandler(this, prefix));
+      }
+    });
   }
   mixin(source, mixins) {
     const self = this;
@@ -1291,7 +1339,7 @@ var Logger = class {
           return;
         }
       }
-      const sn = ++this.service._snMessage;
+      const sn = ++this.service["_snMessage"];
       const ts = Date.now();
       for (const exporter of this.service.exporters.values()) {
         const targetLevel = exporter.levels?.[this.name] ?? exporter.levels?.default ?? this.level ?? 2 /* INFO */;
@@ -1567,7 +1615,7 @@ var RegistryService = class {
     if (!fibers.length) return fibers;
     target ??= this._create(key, newComponent);
     for (const fiber of fibers) {
-      fiber._replace(target, Inject.resolve(newComponent.inject));
+      fiber["_replace"](target, Inject.resolve(newComponent.inject));
     }
     return fibers;
   }
@@ -1587,16 +1635,18 @@ var RegistryService = class {
     return this.use({ inject, apply: callback, name: callback.name });
   }
   /** @deprecated Use `registry.use()` instead. */
-  plugin(component, config, getOuterStack = buildOuterStack()) {
-    return this.use(component, config, getOuterStack);
+  plugin(component, config, options = {}) {
+    const getStack = options.getStack ?? buildStack();
+    return this.use(component, config, { ...options, getStack });
   }
-  use(component, config, getOuterStack = buildOuterStack()) {
+  use(component, config, options = {}) {
+    const getStack = options.getStack ?? buildStack();
     const forwarded = this._forward(component);
     if (!forwarded) throw new Error('invalid component, expect function or object with an "apply" method, received ' + typeof component);
     this.ctx.fiber.assertActive();
     const [callback, target] = forwarded;
     const runtime = this._internal.get(callback) ?? this._create(callback, target);
-    const fiber = new Fiber(this.ctx, config, Inject.resolve(target.inject), runtime, getOuterStack);
+    const fiber = new Fiber(this.ctx, config, Inject.resolve(target.inject), runtime, { ...options, getStack });
     const wrapped = Object.create(fiber);
     wrapped.then = (onFulfilled, onRejected) => {
       return fiber.await().then(onFulfilled, onRejected);
@@ -1627,13 +1677,13 @@ var Context = class _Context {
     this[symbols.intercept] = /* @__PURE__ */ Object.create(null);
     const self = new Proxy(this, ReflectService.handler);
     this[symbols.root] = self;
-    this.baseUrl = void 0;
-    this.fiber = new Fiber(self, {}, /* @__PURE__ */ Object.create(null), null, () => []);
+    this.fiber = new Fiber(self, {}, /* @__PURE__ */ Object.create(null), null);
     this.reflect = new ReflectService(self);
     this.registry = new RegistryService(self);
     this.events = new EventsService(self);
     this.logger = new LoggerService(self);
-    this.fiber._disposables.clear();
+    this.reflect.namespace("std");
+    this.fiber["_disposables"].clear();
     return self;
   }
   [/* @__PURE__ */ Symbol.for("nodejs.util.inspect.custom")]() {
@@ -1673,7 +1723,7 @@ export {
   RegistryService,
   Service,
   ValidationError,
-  buildOuterStack,
+  buildStack,
   c16,
   c256,
   composeError,

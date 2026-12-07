@@ -1,4 +1,4 @@
-import type { MarketCatalogSnapshot, MarketMethods, MarketPluginDetails } from "../../../../packages/plugin-services/src/services/market.mjs";
+import type { MarketCatalogSnapshot, MarketInstallProgress, MarketMethods, MarketPluginDetails } from "../../../../packages/plugin-services/src/services/market.mjs";
 
 export type { MarketPluginDetails };
 
@@ -23,6 +23,7 @@ export interface CreateMarketServiceOptions {
   revokedUrl?: string;
   now?: number | Date | (() => number | Date);
   onConfigChanged?: () => Promise<void> | void;
+  onInstallProgress?: (payload: MarketInstallProgress) => void;
 }
 
 export type MarketServiceInstance = {

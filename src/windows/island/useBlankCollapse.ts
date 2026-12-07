@@ -1,0 +1,69 @@
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { createIslandBackStack } from "../../lib/island-back/backStack.ts";
+import { createOverlayDismissTracker, hasOpenOverlay, isBlankClick, runBlankClick } from "./blankClick.ts";
+import { usePanelEditing } from "./custom-panels/panelEditing";
+
+export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
+  const editingPanel = usePanelEditing();
+  const blankDownRef = useRef<EventTarget | null>(null);
+  const trackerRef = useRef<ReturnType<typeof createOverlayDismissTracker> | null>(null);
+  if (trackerRef.current === null) trackerRef.current = createOverlayDismissTracker();
+  const backStackRef = useRef<ReturnType<typeof createIslandBackStack> | null>(null);
+  if (backStackRef.current === null) backStackRef.current = createIslandBackStack();
+  const backStack = backStackRef.current;
+
+  useLayoutEffect(() => {
+    const tracker = trackerRef.current!;
+    tracker.reset();
+    if (!isExpanded) {
+      blankDownRef.current = null;
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      tracker.pointerDown(event.button, hasOpenOverlay());
+    };
+    const onClick = (event: globalThis.MouseEvent) => {
+      tracker.click(event.detail);
+    };
+    const reset = () => {
+      tracker.reset();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("pointercancel", reset, true);
+    window.addEventListener("blur", reset);
+    return () => {
+      tracker.reset();
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("pointercancel", reset, true);
+      window.removeEventListener("blur", reset);
+    };
+  }, [isExpanded]);
+
+  const onPointerBlankClick = useCallback(() => {
+    runBlankClick(trackerRef.current!.dismissedOverlay(), backStack.stepBack, onCollapse);
+  }, [backStack, onCollapse]);
+
+  const onPanelPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    blankDownRef.current = event.button === 0 ? event.target : null;
+  }, []);
+
+  const onPanelClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const down = blankDownRef.current;
+      blankDownRef.current = null;
+      if (!isExpanded || editingPanel !== null || down !== event.target || trackerRef.current!.dismissedOverlay()) return;
+      if (isBlankClick(event.target, event.currentTarget, event.clientX, event.clientY)) onPointerBlankClick();
+    },
+    [editingPanel, isExpanded, onPointerBlankClick],
+  );
+
+  return { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick };
+}

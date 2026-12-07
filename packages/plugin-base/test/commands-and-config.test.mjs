@@ -94,7 +94,7 @@ test("commands/v1 lists declared commands of disabled plugins, runs active ones,
         "}",
       ].join("\n"),
       "data/packages/@ann/beta/package.json": manifest("@ann/beta", {
-        commands: [{ id: "sleep", title: { "zh-CN": "休眠", en: "Sleep" }, keybinding: "Alt+S" }],
+        commands: [{ id: "sleep", title: { "zh-CN": "休眠", en: "Sleep" }, keybinding: "Alt+S", menus: ["island"] }],
       }),
       "data/packages/@ann/beta/icon.svg": "<svg/>",
     },
@@ -127,6 +127,8 @@ test("commands/v1 lists declared commands of disabled plugins, runs active ones,
   assert.deepEqual(byKey["@ann/alpha:quick-open"].pluginName, { "zh-CN": "示例", en: "Demo" });
   assert.equal(byKey["@ann/beta:sleep"].active, false);
   assert.equal(byKey["@ann/beta:sleep"].defaultKeybinding, "Alt+S");
+  assert.deepEqual(byKey["@ann/beta:sleep"].menus, ["island"], "the menus a command asks for come with the list");
+  assert.equal(byKey["@ann/alpha:quick-open"].menus, undefined);
 
   assert.deepEqual(await client.run({ plugin: "@ann/alpha", command: "quick-open", args: { target: "inbox" } }), { opened: "inbox" });
   assert.deepEqual(await rpc.invoke("hotkey", { pluginId: "@ann/alpha", command: "quick-open" }), { opened: "home" });

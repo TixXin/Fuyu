@@ -14,6 +14,60 @@ export type GlassShader = {
   dispose: () => void;
 };
 
+export const SHADER_FRAME_MS = 1000 / 30;
+const VSYNC_LEAD_MS = 4;
+
+export type ShaderLoopTimers = {
+  now: () => number;
+  setTimeout: (callback: () => void, delay: number) => number;
+  clearTimeout: (id: number) => void;
+  requestAnimationFrame: (callback: (time: number) => void) => number;
+  cancelAnimationFrame: (id: number) => void;
+};
+
+export function startGlassShaderLoop({ paused, collapsed = false, onDraw, timers }: {
+  paused: boolean;
+  collapsed?: boolean;
+  onDraw: (deltaSeconds: number) => void;
+  timers?: ShaderLoopTimers;
+}): () => void {
+  onDraw(0);
+  if (paused || collapsed) return () => {};
+  const host = timers ?? {
+    now: () => performance.now(),
+    setTimeout: (cb, ms) => window.setTimeout(cb, ms),
+    clearTimeout: (id) => window.clearTimeout(id),
+    requestAnimationFrame: (cb) => window.requestAnimationFrame(cb),
+    cancelAnimationFrame: (id) => window.cancelAnimationFrame(id),
+  };
+  let stopped = false;
+  let timer: number | null = null;
+  let frame: number | null = null;
+  let last = host.now();
+  let nextDue = last + SHADER_FRAME_MS;
+  const schedule = () => {
+    timer = host.setTimeout(() => {
+      timer = null;
+      if (stopped) return;
+      frame = host.requestAnimationFrame((now) => {
+        frame = null;
+        if (stopped) return;
+        const delta = Math.max(0, now - last) / 1000;
+        last = now;
+        nextDue = Math.max(nextDue + SHADER_FRAME_MS, now + SHADER_FRAME_MS * 0.5);
+        onDraw(delta);
+        schedule();
+      });
+    }, Math.max(0, nextDue - VSYNC_LEAD_MS - host.now()));
+  };
+  schedule();
+  return () => {
+    stopped = true;
+    if (timer !== null) host.clearTimeout(timer);
+    if (frame !== null) host.cancelAnimationFrame(frame);
+  };
+}
+
 function toVec3(hex: string) {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
 }

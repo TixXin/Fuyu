@@ -67,6 +67,7 @@ const replyMarker = () => ({
 export const replyMarkerCalls: boolean[] = [];
 export const openedUrls: string[] = [];
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
+export const islandTopInset: { value: boolean } = { value: new URLSearchParams(location.search).get("state") === "on" || new URLSearchParams(location.search).has("topBar") };
 mockIPC((command, payload) => {
   commands.push(command);
   const args = (payload ?? {}) as Record<string, unknown>;
@@ -105,6 +106,7 @@ mockIPC((command, payload) => {
     }
     case "get_reply_marker_state": return replyMarker();
     case "get_island_notch": return islandNotch.value;
+    case "get_island_top_inset": return islandTopInset.value;
     case "get_island_expand_shortcut_problem": return null;
     case "get_editor_extension_states":
       return [
@@ -277,6 +279,10 @@ mockIPC((command, payload) => {
     case "get_v2_plugin_migration":
     case "dismiss_v2_plugin_migration":
       return { official: [], other: [], islandPending: false, settingsPending: false };
+    case "get_recent_foreground_apps":
+      return [{ process: "cs2.exe", name: "Counter-Strike 2" }, { process: "obs64.exe", name: "OBS Studio" }, { process: "notepad.exe", name: "notepad.exe" }];
+    case "get_app_usage":
+      return [{ pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * 1024 * 1024 }, { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * 1024 * 1024 }];
     case "get_network_proxy":
       return { mode: "system", scheme: "http", host: "", port: null, username: "", hasPassword: false, bypass: "", systemProxy: "http://127.0.0.1:7890", systemPac: null, systemWpad: false };
     case "save_network_proxy": {

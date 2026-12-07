@@ -103,7 +103,7 @@ export function createMarketWorld(prefix, { indexUrl = INDEX_URL, revokedUrl = R
   const putIndex = (serial, plugins, extra = {}) => {
     const signed = signDoc({
       format: 3, serial, generatedAt: iso(clock.now - 60_000), expires: iso(clock.now + 6 * DAY), ...extra,
-      plugins: plugins.map(({ name, versions }) => ({ name, publisher: { github: name.slice(1).split("/")[0], official: false }, authorKeys: [author.entry], versions })),
+      plugins: plugins.map(({ name, versions, publisher }) => ({ name, publisher: publisher ?? { github: name.slice(1).split("/")[0], official: false }, authorKeys: publisher?.official ? [] : [author.entry], versions })),
     }, indexKey.privateKey);
     routes.set(indexUrl, () => textRes(signed.text));
     routes.set(`${indexUrl}.sig`, () => textRes(signed.sigText));

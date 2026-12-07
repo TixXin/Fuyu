@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { closure, lintGroups, lintable, rustFilters, rustReaders, select, specifiers } from "../../scripts/test-changed.mjs";
+import { closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers } from "../../scripts/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 
@@ -115,4 +115,13 @@ test("a plugin with its own ESLint config is linted from its folder, so two conf
     ["", ["src/a.ts", "scripts/x.mjs", "plugins/v3/official/other/src/c.ts"]],
     ["plugins/v3/official/file-search", ["src/host.ts", "src/deep/b.tsx"]],
   ]);
+});
+
+test("the run plan sent to the remote runner survives a Windows shell as one argument", () => {
+  const plan = { lint: [["packages/plugin-base", ["src/a b.ts"]], ["", ["scripts/x.mjs"]]], tests: ["tests/unit/岛屿.test.mjs"], pages: ["settings.html?builtins=off&x=%PATH%"], rust: ["agent_status::"] };
+  const encoded = encodePlan(plan);
+  assert.match(encoded, /^[A-Za-z0-9_-]+$/, "no space, quote, % or & for cmd.exe to split or expand");
+  assert.deepEqual(decodePlan(encoded), plan);
+  assert.equal(planIsEmpty({ lint: [], tests: [], pages: [], rust: null }), true);
+  assert.equal(planIsEmpty({ lint: [], tests: [], pages: [], rust: [] }), false, "an empty Rust filter list means the whole lib");
 });

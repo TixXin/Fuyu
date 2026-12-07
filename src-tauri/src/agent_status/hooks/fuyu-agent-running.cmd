@@ -90,6 +90,15 @@ set "STAMP=%STAMP: =%"
 set "SAVED=%SAVED_DIR%\%SAVED_NAME%-%STAMP%-%RANDOM%"
 findstr "^" > "%SAVED%.tmp" 2>nul
 move /y "%SAVED%.tmp" "%SAVED%.json" >nul 2>nul
+if not defined ORCA_AGENT_SESSION_ID exit /b 0
+set "ORCA_CHAT=%ORCA_AGENT_SESSION_ID%"
+if not "%ORCA_CHAT:\=%"=="%ORCA_CHAT%" exit /b 0
+if not "%ORCA_CHAT:/=%"=="%ORCA_CHAT%" exit /b 0
+if not "%ORCA_CHAT::=%"=="%ORCA_CHAT%" exit /b 0
+if not "%ORCA_CHAT:.=%"=="%ORCA_CHAT%" exit /b 0
+set "CHATS_DIR=%STATUS_DIR%\agent-orca-chats"
+if not exist "%CHATS_DIR%" mkdir "%CHATS_DIR%" >nul 2>nul
+copy /y "%SAVED%.json" "%CHATS_DIR%\%ORCA_CHAT%.json" >nul 2>nul
 exit /b 0
 
 :session

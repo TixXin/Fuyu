@@ -6,7 +6,7 @@
 
 - 构建：`pnpm tauri build --debug --no-bundle`，加 `CARGO_PROFILE_DEV_OPT_LEVEL=3`、`CARGO_PROFILE_DEV_DEBUG=0`。前端是正式打包的产物，Rust 按 release 的级别优化，CPU 接近正式版。用 debug 构建是为了能带 `FOCUSD_DEV_LANE=4` 以 `com.focusd.island.lane-4` 的身份运行：单独的数据目录和单实例锁，可以和用户正在用的岛屿同时开，默认设置、没有插件。
 - 统计：岛屿进程和它启动的全部子进程（WebView2、插件），启动 20 秒后采样 60 秒，CPU 为这 60 秒里占用的处理器时间除以 60 秒（单核占比）。私有内存为 `PrivateMemorySize64`，工作集为 `WorkingSet64`，WebView2 的数字每次相差几十 MB。
-- 机器：Windows 11，20 个逻辑核，WebView2 156。
+- 机器：Windows 11，20 个逻辑核，60 Hz 显示输出，WebView2 156。
 
 ## 结果（收起、闲着）
 
@@ -52,7 +52,7 @@
 
 ## Windows 正式包复测（C191.6，2026-12-02）
 
-- 包和机器：0.3.15-beta.4 官方安装包，不是上面的 debug 构建。winrel：Windows 11，20 个逻辑核，WebView2 158.0.4370.45。
+- 包和机器：0.3.15-beta.4 官方安装包，不是上面的 debug 构建。winrel：Windows 11，20 个逻辑核，60 Hz 虚拟显示器，WebView2 158.0.4370.45。
 - 数据和设置：用的是这台机器上日常那份，装了官方插件（多一个 node 插件宿主进程），本机接口开着。
 - 状态：没打开任何 AI 功能（「截图问 AI」关着，快问、划词动作条没开），没配模型密钥；没放音乐。
 - 测法：岛收起、设置窗口关着，同上面「测法」，统计岛屿进程和它的全部子进程，采样 60 秒。
@@ -66,3 +66,79 @@
 - 各进程：Rust 主进程 4.1%、33 MB；WebView2 合计约 2.1%、328 MB 私有内存。
 - 设置窗口开着时多一个 WebView2 渲染进程，合计变成 11.6%、553 MB。
 - 结论：CPU 比 11-06 低，不算插件时私有内存多约 30 MB，在 WebView2 每次几十 MB 的波动内。没看到阶段 3（C191）让闲置变重；AI 功能没开时它们不跑。
+
+## 截图选区窗口复用（C204.10，2026-12-05）
+
+Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后一次截图后 3 分钟销毁（为什么、耗时变化见 [screenshot-latency.md](screenshot-latency.md)「复用」）。测试机 winrel，单屏 2560×1440 @ 60 Hz，自建 release exe，日常那份数据和插件；统计岛屿进程和它的全部子进程，采样 60 秒（「隐藏着」那行 30 秒）。
+
+| | 进程数 | CPU（单核） | 私有内存 | 工作集 |
+|---|---|---|---|---|
+| 复用前，刚启动 | 12 | 约 6% | 449 MB | 752 MB |
+| 复用前，截了 10 次之后 | 12 | 约 6% | 462 MB | 717 MB |
+| 复用后，刚启动 | 12 | 5.9% | 448 MB | 760 MB |
+| 复用后，截完图、选区窗口隐藏着 | 13 | 7.2% | 541 MB（岛收起）；569 MB（岛展开） | 759–790 MB |
+| 复用后，3 分钟到了销毁之后 | 12 | 6.8% | 469 MB | 537 MB |
+
+- 隐藏着的选区窗口多一个 WebView2 渲染进程，私有内存多 80–120 MB，CPU 没有明显变化。
+- 销毁后回到复用前截过图的水平。没截过图时和以前一样，不多占。
+
+## 显示器刷新率口径与高刷屏收起闲置优化（#1522，2026-12-06）
+
+上面的 6.4%–10% 单核占比都是在 **60 Hz** 显示输出下测的。macOS 的 WKWebView 默认把页面渲染压在近 60 fps（见 [expansion-performance.md](expansion-performance.md)「第二轮」），Windows 的 WebView2 没有这层默认上限，只要页面里有正在跑的 `infinite` CSS 动画或每帧重挂的 `requestAnimationFrame`，合成与回调频率就会跟着显示器刷新率走。用户在 2560×1440 @ 164 Hz 显示器上按上面同一口径实测 0.3.16-beta.4：岛收起无操作时整棵进程树占单核 76%，把页面 `requestAnimationFrame` 节流到 60 fps 后回落到 11%，隐藏窗口或冻结页面后为 14%–15%。
+
+已做的收起闲置无感优化（不改视觉节奏、不加设置开关）：
+
+- 水母状态灯（`JellyfishMark`）空闲态的游动（10 秒一次）和眨眼（5.8 秒一次），以及中心图案（`CenterPattern`）的眼睛眨动、小鸟歪头/啄食/扑翅、小猫歪头/眨眼/抖耳，原来是 80%–96% 时间停在原位但一直挂着 `running` 的 `infinite` CSS 动画；改为静止段保持 `paused`，只按原周期触发单次动作，播完立即停回静止帧。
+- `CenterPattern` 渲染水母图案（`pattern="mark"`）时补传 `paused`，展开面板、贴边收起、游戏免打扰和设置缩略图里一并停下矢量与像素水母的闲置计时。
+- 液态玻璃着色器（`IslandGlassShader`）由每帧空转 `requestAnimationFrame` 再丢帧，改为按 30 fps 间隔定时请求单次 `requestAnimationFrame`，并在暂停或岛收起时彻底停掉循环。
+
+144 Hz / 164 Hz+ 实体高刷屏上的复测数据待真机采样后补入。
+
+## 页面驱动的主进程开销（D153，#1563，2026-12-06）
+
+#1522 的复测（165 Hz 屏，0.3.16 测试版）更正了上一节的判断：应用收起时并不调 `requestAnimationFrame`。`fuyu.exe` 正常收起闲置中位约 21% 单核，冻结页面后从 45.9% 降到 13.4%，最小化窗口不降：主进程的大头是页面的常驻调用带出来的。
+
+收起闲置时页面常驻两个调用，每次一趟 IPC 加一次阻塞线程池任务：
+
+| 调用 | 改前 | 改后 |
+|---|---|---|
+| `get_agent_status`（读状态文件和运行标记） | 每 200 ms | Rust 线程每 200 ms 在进程内读一次，有变化才发 `agent-status-changed`；前端只留 5 秒一次兜底 |
+| `list_agent_sessions`（扫所有 agent 近 24 小时的会话） | 每 1 s | 有会话在跑或等你时每 1 s，否则每 3 s；收到 `agent-status-changed` 立刻重读 |
+
+单次耗时用 `src-tauri/src/agent_status/idle_probe.rs`（忽略的测试，读本机真实数据）量，在 winrel（Windows 11，日常数据，近 24 小时没有会话）上：
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 状态：读 `agent-status.json` + 运行标记 | 0.3 ms | 同左（改在 Rust 线程里读，不再走 IPC） |
+| 会话扫描：Cursor 读取器 | **21.5 ms** | 2.5 ms |
+| 会话扫描：其余 18 家合计 | 约 0.7 ms | 同左 |
+| 会话扫描整次（`local_and_remote`） | 22.6 ms | 2.7 ms |
+
+Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 的 `cursorDiskKV` 里每条 `composerData` 都解析 JSON），近 24 小时没有 Cursor 会话也照读；库的大小随用户的 Cursor 历史增长，重度用户远不止 21 ms。现在先按修改时间筛出时间窗口内的会话记录，一个都没有就不开库；标题表按三个库（含 `-wal`）的修改时间和大小缓存，库没变就复用。
+
+自己量：`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml --lib idle_probe -- --ignored --nocapture`（配了远程机器时在 winrel 上跑，读那台机器的数据）。
+
+整机前后对比：winrel（Windows 11，60 Hz，日常数据和官方插件，近 24 小时没有 Agent 会话），岛收起、启动约 40 秒后统计 `fuyu.exe` 和它的全部子进程，采样 60 秒：
+
+| | `fuyu.exe` | 整棵进程树 |
+|---|---|---|
+| 改前：0.3.16-beta.7 安装版（两次） | 3.8%、4.2% | 6.8%、7.9% |
+| 改后：`7e576ab2f` 的 release 构建（两次） | 1.7%、1.9% | 3.2%、3.0% |
+
+改前那组不全是这次的差别（安装版和构建之间还有别的提交），但其余提交没有碰闲置路径。高刷屏、装了 Cursor 且历史多的机器省得更多，这台测试机测不到，留在 D153 的实测清单里。
+
+没有做的两项（#1563 第 4、5 条）：
+
+- **收起时缩小原生窗口**：#1522 的数字里，窗口缩到 200×60 时 WebView 从 10.2% 降到 3.5%，还原成原尺寸后反而是 2.3%，下降不能归到窗口面积上；开合时改原生尺寸会带回闪烁和掉帧（[expansion-performance.md](expansion-performance.md)），不做。
+- **running 状态灯的循环动画**：动的是 SVG 子元素的 `transform`，Chromium 不交给合成器，限帧只能用 `steps()`，会改掉缓动曲线；只在有会话在跑时播，报告人收起稳态的 WebView 中位才 2.8%，先不改。
+
+## 设置里能直接看（D150，2026-12-06）
+
+「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
+
+- CPU：两次读之间各进程用掉的处理器时间（Windows `GetProcessTimes`，Mac `proc_pid_rusage` 换算成毫秒）除以间隔，按单核算，和上面几张表一样；悬停能看到折成全部核的数字（任务管理器的算法）。
+- 内存：各进程的私有工作集（Windows，和任务管理器「内存」一栏一样）或 `phys_footprint`（Mac，和活动监视器一样）相加。上面几张表的「私有内存」是 `PrivateMemorySize64`（提交大小），一般比私有工作集大，所以设置里的数会比表里的低一些。
+- Mac 上从终端起的开发版（`pnpm tauri dev`）不准：它的负责进程是终端，WebKit 进程也记在终端名下，只算得到主进程。正常打开的 `Fuyu.app` 自己是负责进程（2026-12-06 在本机用同为 Tauri 应用的 CC Switch 对照过：它的 WebKit 进程的负责进程就是它自己）。
+- 页面上写的参考数取自上面「Windows 正式包复测」：收起闲置约 6%、430 MB 上下，设置窗口开着时多一个渲染进程（约 +5%、+120 MB）。
+
+待补：用设置里的读数在 winrel 上按上面的测法复测一次，把参考数换成同一个口径；Mac 正式包的闲置数。

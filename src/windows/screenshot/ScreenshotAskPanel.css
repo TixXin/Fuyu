@@ -200,6 +200,32 @@
   border-color: rgba(116, 214, 255, 0.7);
 }
 
+.screenshot-ask__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.screenshot-ask__preset {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.screenshot-ask__preset:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.screenshot-ask__preset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .screenshot-ask__input {
   flex: 1;
   min-width: 0;

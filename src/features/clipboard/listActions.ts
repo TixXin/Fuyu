@@ -4,7 +4,7 @@ import { ALT_KEY } from "./pins.ts";
 import { RECENT_RANGES, type RecentRange } from "./recentRange.ts";
 import type { PopupAction } from "./popupActions";
 
-export type RecentDelete = { count: (range: RecentRange) => number; remove: (range: RecentRange) => void };
+export type RecentDelete = { count: (range: RecentRange) => number; remove: (range: RecentRange) => void; missing?: { count: number; remove: () => void } };
 
 export function withListActions(actions: readonly PopupAction[], item: ClipboardHistoryItem | undefined, text: ClipboardListText, recent?: RecentDelete): PopupAction[] {
   const result = [...actions];
@@ -18,6 +18,8 @@ export function withListActions(actions: readonly PopupAction[], item: Clipboard
       const count = recent.count(range);
       result.push({ id: `delete-${range}`, group: "record", label: text.deleteRecent[range], note: count ? text.recentCount(count) : text.recentNone, icon: "eraser", run: () => recent.remove(range) });
     }
+    const missing = recent.missing;
+    if (missing && missing.count > 0) result.push({ id: "delete-missing", group: "record", label: text.deleteMissing, note: text.recentCount(missing.count), icon: "eraser", run: missing.remove });
   }
   return result;
 }

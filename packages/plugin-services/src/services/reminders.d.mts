@@ -15,4 +15,5 @@ export type RemindersMethods = {
   push(params: Reminder): { shown: boolean };
 };
 
+/** @since 0.3.11 */
 export const remindersV1: ServiceDefinition<RemindersMethods, {}, {}>;

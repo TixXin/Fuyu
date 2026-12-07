@@ -1,7 +1,7 @@
 use image::{imageops::FilterType, DynamicImage, ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, fs, io::Cursor, path::Path};
+use std::{collections::HashSet, io::Cursor, path::Path};
 
 use super::{ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardHistorySettings};
 
@@ -14,6 +14,12 @@ pub(super) const IMAGE_DIRECTORY_NAME: &str = "clipboard-images";
 pub(super) const MAX_IMAGE_PNG_BYTES: usize = 10 * 1024 * 1024;
 
 const THUMBNAIL_MAX_SIDE: u32 = 128;
+
+mod backup;
+pub(super) mod open;
+mod sqlite;
+#[cfg(test)]
+mod sqlite_tests;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +34,24 @@ pub(super) struct PersistedClipboardHistory {
     pub(super) snippet_tombstones: Vec<crate::sync::Tombstone>,
     #[serde(default)]
     pub(super) favorite_tombstones: Vec<crate::sync::Tombstone>,
+    #[serde(skip)]
+    pub(super) storage_notice: Option<StorageNotice>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum HistoryStorage {
+    #[default]
+    Json,
+    Sqlite,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StorageNotice {
+    pub(super) broken_file: String,
+    pub(super) restored: usize,
+    pub(super) at: i64,
 }
 
 pub(super) fn referenced_image_names(items: &[ClipboardHistoryItem]) -> HashSet<String> {
@@ -61,7 +85,13 @@ pub(super) fn item_with_protocol_thumbnail(item: &ClipboardHistoryItem) -> Clipb
             image.thumbnail_data_url = Some(super::image_protocol::thumbnail_url(&clone.id, &clone.hash));
         }
     }
+    clone.missing = clone.files.as_ref().is_some_and(|files| !files.is_empty() && files.iter().all(|path| file_gone(path)));
     clone
+}
+
+fn file_gone(path: &str) -> bool {
+    let remote = path.starts_with(r"\\") || path.starts_with("//") || path.starts_with("/Volumes/");
+    !remote && !Path::new(path).exists()
 }
 
 pub(super) fn migrate_settings(version: u32, mut settings: ClipboardHistorySettings) -> ClipboardHistorySettings {
@@ -71,30 +101,31 @@ pub(super) fn migrate_settings(version: u32, mut settings: ClipboardHistorySetti
     settings.normalized()
 }
 
+pub(super) fn parse_history(content: &str) -> Option<PersistedClipboardHistory> {
+    serde_json::from_str::<PersistedClipboardHistory>(content).ok().map(normalized_history)
+}
+
+pub(super) fn normalized_history(mut history: PersistedClipboardHistory) -> PersistedClipboardHistory {
+    history.settings = migrate_settings(history.version, history.settings);
+    history.version = HISTORY_VERSION;
+    history.items.retain(|item| match item.kind {
+        ClipboardHistoryItemKind::Text => item.text.as_ref().is_some_and(|text| !text.is_empty()),
+        ClipboardHistoryItemKind::Image => item.image.is_some(),
+        ClipboardHistoryItemKind::Files => item.files.as_ref().is_some_and(|files| !files.is_empty()),
+    });
+    strip_disk_backed_thumbnails(&mut history.items);
+    crate::sync::clock::with(|clock, _| {
+        super::snippets::fill_missing(&mut history.snippets, clock.device());
+        super::favorites_sync::fill_missing(&mut history.items, clock.device());
+    });
+    crate::sync::clock::observe(super::snippets::all_stamps(&history.snippets, &history.snippet_tombstones));
+    crate::sync::clock::observe(super::favorites_sync::all_stamps(&history.items, &history.favorite_tombstones));
+    history
+}
+
+#[cfg(test)]
 pub(super) fn load_history(history_path: &Path) -> PersistedClipboardHistory {
-    fs::read_to_string(history_path)
-        .ok()
-        .and_then(|content| serde_json::from_str::<PersistedClipboardHistory>(&content).ok())
-        .map(|mut history| {
-            history.settings = migrate_settings(history.version, history.settings);
-            history.version = HISTORY_VERSION;
-            history.items.retain(|item| match item.kind {
-                ClipboardHistoryItemKind::Text => {
-                    item.text.as_ref().is_some_and(|text| !text.is_empty())
-                }
-                ClipboardHistoryItemKind::Image => item.image.is_some(),
-                ClipboardHistoryItemKind::Files => item.files.as_ref().is_some_and(|files| !files.is_empty()),
-            });
-            strip_disk_backed_thumbnails(&mut history.items);
-            crate::sync::clock::with(|clock, _| {
-                super::snippets::fill_missing(&mut history.snippets, clock.device());
-                super::favorites_sync::fill_missing(&mut history.items, clock.device());
-            });
-            crate::sync::clock::observe(super::snippets::all_stamps(&history.snippets, &history.snippet_tombstones));
-            crate::sync::clock::observe(super::favorites_sync::all_stamps(&history.items, &history.favorite_tombstones));
-            history
-        })
-        .unwrap_or_default()
+    std::fs::read_to_string(history_path).ok().and_then(|content| parse_history(&content)).unwrap_or_default()
 }
 
 pub(super) fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
@@ -217,6 +248,25 @@ mod tests {
             resolved1.image.as_ref().expect("img1").thumbnail_data_url.as_deref(),
             Some("data:image/png;base64,keepme")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_files_entry_is_missing_only_when_none_of_its_local_files_are_left() {
+        let dir = std::env::temp_dir().join(format!("fuyu-clip-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let kept = dir.join("kept.txt");
+        std::fs::write(&kept, b"x").expect("kept");
+        let gone = dir.join("gone.txt").to_string_lossy().to_string();
+        let entry = |files: Vec<String>| -> ClipboardHistoryItem {
+            serde_json::from_value(serde_json::json!({ "id": "f", "kind": "files", "hash": "h", "createdAt": 1, "copiedAt": 1, "preview": "p", "image": null, "files": files }))
+                .expect("item")
+        };
+        assert!(item_with_protocol_thumbnail(&entry(vec![gone.clone()])).missing);
+        assert!(!item_with_protocol_thumbnail(&entry(vec![gone.clone(), kept.to_string_lossy().to_string()])).missing);
+        assert!(!item_with_protocol_thumbnail(&entry(vec![r"\\server\share\a.txt".to_string()])).missing);
+        let stored = serde_json::to_value(entry(vec![gone])).expect("json");
+        assert!(stored.get("missing").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,3 +1,5 @@
+import { OPEN_OVERLAY_TARGET } from "./pageArrows.ts";
+
 const INTERACTIVE = [
   "button",
   "a",
@@ -70,4 +72,48 @@ export function isBlankClick(target: EventTarget | null, root: Element, x: numbe
   if (window.getSelection()?.toString()) return false;
   if (hasOwnText(target) || insideChild(target, x, y)) return false;
   return !activeCursorUpTo(target, root) && !onSurfaceUpTo(target, root);
+}
+
+export function hasOpenOverlay(root: ParentNode = document): boolean {
+  return root.querySelector(OPEN_OVERLAY_TARGET) !== null;
+}
+
+export type BlankClickOutcome = "dismissed-overlay" | "stepped-back" | "collapsed";
+
+export function runBlankClick(
+  dismissedOverlay: boolean,
+  stepBack: () => boolean,
+  onCollapse: () => void,
+): BlankClickOutcome {
+  if (dismissedOverlay) return "dismissed-overlay";
+  if (stepBack()) return "stepped-back";
+  onCollapse();
+  return "collapsed";
+}
+
+export function createOverlayDismissTracker() {
+  let armed = false;
+  let overlayAtDown = false;
+  let dismissed = false;
+  return {
+    pointerDown(button: number, overlayOpen: boolean) {
+      armed = button === 0;
+      overlayAtDown = armed && overlayOpen;
+      dismissed = false;
+    },
+    click(detail: number) {
+      dismissed = detail > 0 && armed && overlayAtDown;
+      armed = false;
+      overlayAtDown = false;
+      return dismissed;
+    },
+    reset() {
+      armed = false;
+      overlayAtDown = false;
+      dismissed = false;
+    },
+    dismissedOverlay() {
+      return dismissed;
+    },
+  };
 }

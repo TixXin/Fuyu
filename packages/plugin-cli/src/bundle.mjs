@@ -15,6 +15,12 @@ const BUILTIN_BASE_SERVICES_CANDIDATES = [
   join(CLI_SRC_DIR, "services.mjs"),
   join(CLI_SRC_DIR, "..", "..", "plugin-base", "src", "services.mjs"),
 ];
+const UI_KIT_CANDIDATES = [CLI_SRC_DIR, join(CLI_SRC_DIR, "..", "..", "plugin-base", "src", "client")];
+
+export function uiKitFiles() {
+  const base = UI_KIT_CANDIDATES.find((candidate) => existsSync(join(candidate, "ui.mjs")) && existsSync(join(candidate, "ui.css")));
+  return base ? { js: join(base, "ui.mjs"), css: join(base, "ui.css") } : null;
+}
 
 function hasLocalServices(dir, specifier) {
   if (specifier === "@fuyu/plugin-services") return existsSync(join(dir, "node_modules", "@fuyu", "plugin-services"));
@@ -103,9 +109,9 @@ function hostSharedPlugin(names, dir) {
   };
 }
 
-export async function bundleHost({ dir, entry, output, external, target = "node22" }) {
+export async function bundleHost({ dir, entry, output, external, target = "node22", sourceMap = false }) {
   const plugins = [hostSharedPlugin(external, dir)];
-  const options = { ...common(dir, target), platform: "node", entryPoints: [entry], outfile: join(dir, output), plugins };
+  const options = { ...common(dir, target), platform: "node", entryPoints: [entry], outfile: join(dir, output), plugins, sourcemap: sourceMap ? "inline" : false };
   let { result, warnings } = await run(options, output);
   const imports = () => Object.entries(result.metafile.outputs).find(([path]) => path.endsWith(".js"))?.[1].imports ?? [];
   const usesRequire = imports().some((item) => item.external && REQUIRE_KINDS.has(item.kind));
@@ -115,12 +121,15 @@ export async function bundleHost({ dir, entry, output, external, target = "node2
   return { code: outputOf(result).text, nodeApis: [...nodeApis].sort(), inputs: Object.keys(result.metafile.inputs).sort(), warnings };
 }
 
-function sharedPlugin({ dir, output, shared, packageDepth, appModules }) {
+function sharedPlugin({ dir, output, shared, packageDepth, appModules, used }) {
   return {
     name: "fuyu-shared-modules",
     setup(build) {
       build.onResolve({ filter: /^[^./]/ }, (args) => {
-        if (Object.hasOwn(shared, args.path)) return { path: sharedPath(output, shared[args.path], packageDepth), external: true };
+        if (Object.hasOwn(shared, args.path)) {
+          used.add(args.path);
+          return { path: sharedPath(output, shared[args.path], packageDepth), external: true };
+        }
         if (args.path === "fuyu-plugin/services" || args.path === "@fuyu/plugin-services" || args.path === "@fuyu/plugin-base/services") {
           return resolveServicesFallback(dir, args.path);
         }
@@ -153,16 +162,17 @@ function stylesWrapper(entry, plugin) {
 }
 
 export async function bundleClient({ dir, entry, output, plugin, shared, packageDepth, appModules, target = "es2022" }) {
+  const used = new Set();
   const base = {
     ...common(dir, target),
     platform: "browser",
     outfile: join(dir, output),
     define: { "process.env.NODE_ENV": '"production"' },
-    plugins: [sharedPlugin({ dir, output, shared, packageDepth, appModules })],
+    plugins: [sharedPlugin({ dir, output, shared, packageDepth, appModules, used })],
   };
   const first = await run({ ...base, entryPoints: [entry] }, output);
   const css = first.result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
-  if (!css) return { code: outputOf(first.result).text, css: "", inputs: Object.keys(first.result.metafile.inputs).sort(), warnings: first.warnings };
+  if (!css) return { code: outputOf(first.result).text, css: "", inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: first.warnings };
   const styles = {
     name: "fuyu-styles",
     setup(build) {
@@ -177,5 +187,5 @@ export async function bundleClient({ dir, entry, output, plugin, shared, package
     },
     output,
   );
-  return { code: outputOf(second.result).text, css, inputs: Object.keys(first.result.metafile.inputs).sort(), warnings: first.warnings };
+  return { code: outputOf(second.result).text, css, inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: first.warnings };
 }

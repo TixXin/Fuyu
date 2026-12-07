@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
+import type { ScheduledTodo, TodoArchive, TodoItem, TodoNote } from "./types";
 
 export type SaveTodoResult = {
   filePath: string;
@@ -24,6 +24,7 @@ export type TodosData = {
   scheduled: ScheduledTodo[];
   archives: TodoArchive[];
   dailyNote: string;
+  notes?: TodoNote[];
   activeTodoId: string | null;
   dailyNoteUpdatedAt?: string;
   tombstones?: TodoTombstone[];
@@ -116,4 +117,25 @@ export function readNoteImage(path: string) {
 
 export function pinNoteImage(path: string) {
   return invoke<void>("screenshot_history_pin", { path });
+}
+
+export type ImportedTodoImage = {
+  path: string;
+  thumbnail: string | null;
+  text: string;
+};
+
+export function importTodoImage(bytes: Uint8Array, options?: { fileName?: string; ocr?: boolean }) {
+  const headers: Record<string, string> = {};
+  if (options?.fileName) headers["x-file-name"] = encodeURIComponent(options.fileName);
+  if (options?.ocr === false) headers["x-ocr"] = "false";
+  return invoke<ImportedTodoImage>("screenshot_import_kept_image", bytes, { headers });
+}
+
+export function pasteTodoClipboardImage(options?: { ocr?: boolean }) {
+  return invoke<ImportedTodoImage | null>("screenshot_paste_kept_image", { ocr: options?.ocr ?? true });
+}
+
+export function removeTodoImage(path: string) {
+  return invoke<boolean>("screenshot_remove_kept_image", { path });
 }

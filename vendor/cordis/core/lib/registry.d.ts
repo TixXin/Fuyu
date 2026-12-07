@@ -72,7 +72,7 @@ export declare class RegistryService {
     private _create;
     get(component: Component): Component.Runtime | undefined;
     has(component: Component): boolean;
-    _unregister(runtime: Component.Runtime): void;
+    private _unregister;
     replace(oldComponent: Component, newComponent: Component): Fiber[];
     keys(): MapIterator<Function>;
     values(): MapIterator<Component.Runtime>;
@@ -80,7 +80,7 @@ export declare class RegistryService {
     forEach(callback: (value: Component.Runtime, key: Function) => void): void;
     inject(inject: Inject, callback: Component.Function<void>): Fiber & PromiseLike<Fiber>;
     /** @deprecated Use `registry.use()` instead. */
-    plugin(component: Component, config?: any, getOuterStack?: () => string[]): Fiber & PromiseLike<Fiber>;
-    use(component: Component, config?: any, getOuterStack?: () => string[]): Fiber & PromiseLike<Fiber>;
+    plugin(component: Component, config?: any, options?: Fiber.Options): Fiber & PromiseLike<Fiber>;
+    use(component: Component, config?: any, options?: Fiber.Options): Fiber & PromiseLike<Fiber>;
 }
 export {};

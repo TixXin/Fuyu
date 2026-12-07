@@ -1,4 +1,5 @@
 import type { LocaleCode } from "../../i18n";
+import { en as enPosition } from "../../i18n/sections/settings/position.ts";
 import type { SettingsCategory } from "./categories";
 
 export type SettingsRowText = {
@@ -86,6 +87,14 @@ export function searchSettingsRows(
     if (all && inRow) hits.push({ page: entry.page, text: entry[locale], score, ...(isNew ? { isNew: true } : {}) });
   }
   return hits.sort((a, b) => b.score - a.score);
+}
+
+export function visibleSearchEntries(
+  entries: readonly SettingsSearchEntry[],
+  { mac, topInset }: { mac: boolean; topInset: boolean },
+): readonly SettingsSearchEntry[] {
+  if (!mac && topInset) return entries;
+  return entries.filter((entry) => !(entry.page === "appearance" && entry.en.title === enPosition.topBar));
 }
 
 export function isTitleHit(hit: SettingsRowHit | undefined, query: string) {

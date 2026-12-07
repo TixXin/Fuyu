@@ -1,6 +1,5 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { activationOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { versionedUrl } from "./versioned.mjs";
@@ -13,8 +12,8 @@ export const SOURCE = Symbol.for("fuyu.plugin-source");
 export const CLIENT_ONLY = new URL("./client-only.mjs", import.meta.url).href;
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 
-function rejection(reason, errors = []) {
-  return Object.assign(new Error(reason), { errors });
+function rejection(reason, errors = [], missing = false) {
+  return Object.assign(new Error(reason), { errors, missing });
 }
 
 function inside(root, file) {
@@ -36,6 +35,7 @@ function entryFile(root, path, field) {
 function declaredOf(app) {
   return {
     provides: [...(app.provides ?? []), ...(app.replaces ?? [])],
+    replaces: [...(app.replaces ?? [])],
     client: Object.keys(app.client ?? {}),
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
@@ -84,6 +84,7 @@ export function readManifest(root, options) {
   return {
     package: pkg.name,
     version: pkg.version,
+    engines: typeof pkg.engines?.fuyu === "string" ? pkg.engines.fuyu : null,
     displayName: app.displayName ?? null,
     icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : null,
     host,
@@ -93,6 +94,8 @@ export function readManifest(root, options) {
     experimental: app.experimental ?? [],
     configSchema,
     activation: activationOf(app),
+    requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
+    inject: app.inject && typeof app.inject === "object" ? { required: [...(app.inject.required ?? [])], optional: [...(app.inject.optional ?? [])] } : null,
     declared: declaredOf(app),
   };
 }
@@ -107,7 +110,7 @@ function installedRoot(id, packages) {
   try {
     return realpathSync(root);
   } catch {
-    throw rejection(`${id} is not installed: ${root} is missing`);
+    throw rejection(`${id} is not installed: ${root} is missing`, [], true);
   }
 }
 
@@ -117,7 +120,7 @@ function devRoot(path, dir) {
   try {
     return realpathSync(root);
   } catch {
-    throw rejection(`the development folder ${root} is missing`);
+    throw rejection(`the development folder ${root} is missing`, [], true);
   }
 }
 
@@ -137,7 +140,6 @@ export function sourceOf(options, { dir, appVersion }) {
 
 function hostUrl(meta) {
   if (!meta.host) return CLIENT_ONLY;
-  if (!INSTALLED_SOURCES.includes(meta.source)) return pathToFileURL(meta.host).href;
   return versionedUrl(meta.root, meta.host, meta.version);
 }
 
@@ -147,7 +149,7 @@ export function withSource(options, context) {
     const meta = sourceOf(options, context);
     return { ...rest, name: hostUrl(meta), [SOURCE]: meta };
   } catch (error) {
-    return { ...rest, name: CLIENT_ONLY, [SOURCE]: { source: options.source, rejected: { reason: error.message, errors: error.errors ?? [] } } };
+    return { ...rest, name: CLIENT_ONLY, [SOURCE]: { source: options.source, rejected: { reason: error.message, errors: error.errors ?? [], ...(error.missing ? { missing: true } : {}) } } };
   }
 }
 

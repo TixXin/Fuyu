@@ -2,6 +2,7 @@ import { DEFAULT_AGENT_SETTINGS, LEGACY_AGENT_FALLBACKS } from "./agentSettings.
 import { DEFAULT_LYRICS_SETTINGS } from "./lyricsSettings.ts";
 import { DEFAULT_CALENDAR_SETTINGS } from "./calendarSettings.ts";
 import { DEFAULT_GLASS_SETTINGS } from "./glassSettings.ts";
+import { DEFAULT_HOVER_PREVIEW_SETTINGS } from "./hoverPreviewSettings.ts";
 import { DEFAULT_NOTCH_RIM_SETTINGS } from "./notchRimSettings.ts";
 import { DEFAULT_NOTCH_RING_SETTINGS } from "./notchRingSettings.ts";
 import { DEFAULT_PAGE_DIGIT_MODIFIERS, DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT } from "./pageShortcuts.ts";
@@ -14,7 +15,7 @@ import { DEFAULT_TUCKED_HOVER_DELAY_MS } from "./tuckLip.ts";
 import type { IslandSettings } from "./types";
 
 export const DEFAULT_SETTINGS: IslandSettings = {
-  topEdgeLayoutVersion: 1,
+  topEdgeLayoutVersion: isMacOS ? 1 : 2,
   appearanceMode: "classic",
   fontFamily: "system",
   fontScale: DEFAULT_FONT_SCALE,
@@ -29,12 +30,12 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   expandedScale: 1,
   marginY: 0,
   islandMonitor: "primary",
-  menuBarPlacement: "notch",
+  menuBarPlacement: isMacOS ? "notch" : "below",
   islandForm: isMacOS ? "auto" : "top",
   topFilletRadius: 8,
   islandCornerRadius: DEFAULT_ISLAND_CORNER_RADIUS,
   islandCornerShape: "squircle",
-  islandMotion: "pop",
+  islandMotion: "unified",
   islandHover: "bounce",
   islandBounce: "regular",
   widgetEntrance: "shuffle",
@@ -43,6 +44,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   panelWidth: DEFAULT_PANEL_WIDTH,
   pageSizes: {},
   collapsedWidthExtra: 0,
+  collapsedEdgeResize: "alt",
+  collapsedResizeBadge: true,
   dragGrid: true,
   ...DEFAULT_AGENT_SETTINGS,
   taskTextColor: DEFAULT_TASK_TEXT_COLOR,
@@ -87,6 +90,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   messagePanelSeconds: 8,
   expandTrigger: "hover",
   previewAutoExpandMs: 0,
+  ...DEFAULT_HOVER_PREVIEW_SETTINGS,
   clickCollapseOnLeave: false,
   hoverExpandDelayMs: DEFAULT_HOVER_EXPAND_DELAY_MS,
   hoverCollapseDelayMs: DEFAULT_HOVER_COLLAPSE_DELAY_MS,
@@ -146,6 +150,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   mailEnabled: true,
   gameDoNotDisturb: !isMacOS,
   gameAutoTuck: isMacOS,
+  gameModeApps: [],
   hoverTakesKeyboard: false,
   pageArrows: true,
   pageArrowKeys: true,

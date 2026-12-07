@@ -16,6 +16,16 @@ const WINDOW_WAIT: Duration = Duration::from_millis(800);
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+fn summary(plugin: &Value) -> Value {
+    let mut out = json!({ "id": plugin.get("id"), "state": plugin.get("state"), "usage": plugin.get("usage") });
+    for key in ["reason", "blocked"] {
+        if let Some(value) = plugin.get(key).filter(|value| !value.is_null()) {
+            out[key] = value.clone();
+        }
+    }
+    out
+}
+
 fn host_usage() -> Value {
     let Some(supervisor) = super::supervisor() else {
         return json!({ "running": false });
@@ -24,7 +34,7 @@ fn host_usage() -> Value {
         Ok(Value::Array(plugins)) => {
             let plugins: Vec<Value> = plugins
                 .iter()
-                .map(|plugin| json!({ "id": plugin.get("id"), "state": plugin.get("state"), "usage": plugin.get("usage") }))
+                .map(summary)
                 .collect();
             json!({ "running": true, "plugins": plugins })
         }
@@ -72,11 +82,20 @@ pub(crate) fn collect(app: &AppHandle) -> Value {
 #[cfg(test)]
 mod tests {
     use super::matching_report;
+    use serde_json::json;
 
     #[test]
     fn only_the_report_for_this_request_counts() {
         assert!(matching_report(r#"{"id":7,"window":"main"}"#, 7).is_some());
         assert!(matching_report(r#"{"id":8,"window":"main"}"#, 7).is_none());
         assert!(matching_report("not json", 7).is_none());
+    }
+
+    #[test]
+    fn a_plugin_that_did_not_load_says_why() {
+        let failed = json!({ "id": "@ann/bad", "state": "failed", "reason": "license is required", "blocked": { "by": "manifest", "errors": [{ "path": "license" }] }, "usage": { "calls": 0 }, "name": "file:///x" });
+        assert_eq!(super::summary(&failed), json!({ "id": "@ann/bad", "state": "failed", "reason": "license is required", "blocked": { "by": "manifest", "errors": [{ "path": "license" }] }, "usage": { "calls": 0 } }));
+        let running = json!({ "id": "timer", "state": "running", "usage": { "calls": 3 } });
+        assert_eq!(super::summary(&running), json!({ "id": "timer", "state": "running", "usage": { "calls": 3 } }));
     }
 }

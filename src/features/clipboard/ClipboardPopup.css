@@ -486,14 +486,3 @@
 .clipboard-popup__hint-end {
   margin-left: auto;
 }
-
-.clipboard-popup__hint--sequence {
-  color: rgba(var(--pop-ink), 0.95);
-  background: color-mix(in srgb, var(--pop-accent) 14%, transparent);
-  border-top-color: color-mix(in srgb, var(--pop-accent) 30%, transparent);
-}
-
-.clipboard-popup__hint--sequence > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}

@@ -204,3 +204,24 @@ body:has(.screenshot-overlay) {
     animation: none;
   }
 }
+
+.screenshot-overlay__size--edit {
+  border: 0;
+  cursor: text;
+}
+
+.screenshot-overlay__size-input {
+  width: 5ch;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 0;
+  border-radius: 3px;
+  outline: none;
+}
+
+.screenshot-overlay__size-input:focus {
+  background: rgba(255, 255, 255, 0.24);
+}

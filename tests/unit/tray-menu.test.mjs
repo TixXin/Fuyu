@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../src/windows/tray-menu/trayCard.ts";
+import { DEFAULT_SETTINGS } from "../../src/lib/settings/settingsDefaults.ts";
+import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../src/windows/tray-menu/trayCard.ts";
 import { normalizeTrayMenuLayout } from "../../src/windows/tray-menu/storage.ts";
 import { entryShown, shownFeatures, shownStatus } from "../../src/windows/tray-menu/builtinEntries.ts";
 
@@ -69,4 +70,17 @@ test("tray card entries follow the built-in plugin switches", () => {
   assert.equal(status.media, null);
   assert.deepEqual(status.meeting, { title: "m" });
   assert.equal(status.now, 1);
+});
+
+test("island menu tone follows the collapsed island rather than the system alone", () => {
+  const base = { ...DEFAULT_SETTINGS, islandForm: "top" };
+  assert.equal(islandMenuLight(base, false), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "light" }, true), true);
+  assert.equal(islandMenuLight({ ...base, themeMode: "system" }, false), true);
+  assert.equal(islandMenuLight({ ...base, themeMode: "system" }, true), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "light", collapsedDark: true }, false), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "system", collapsedDark: true }, false), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "light", islandForm: "notch" }, false), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "light", islandForm: "auto" }, false, true), false);
+  assert.equal(islandMenuLight({ ...base, themeMode: "light", lightBackgroundColor: "#141418" }, false), false);
 });

@@ -12,6 +12,7 @@ import { listenIslandMenuAction, openIslandMenu } from "./api";
 import { collapsedItemName, collapsedMenuRows, toggleCollapsedMenuItem, type CollapsedMenuRow, type CollapsedNameSources } from "./collapsedMenu";
 import { collapsedBarSlot } from "./slots/collapsed";
 import { setResizeEditing } from "./resize/session";
+import { commandRows, runIslandMenuCommand, useIslandMenuCommands, type IslandMenuCommandRow } from "./useIslandMenuCommands";
 
 export function builtinNames(t: Translations): Record<string, string> {
   const item = t.settings.collapsedItems.item;
@@ -38,11 +39,12 @@ export function entryLabel(entry: Pick<IslandCollapsedMeta, "label"> & { id: str
   }
 }
 
-function openNativeMenu(rows: CollapsedMenuRow[], t: Translations, toggle: (id: string) => void) {
+function openNativeMenu(rows: CollapsedMenuRow[], commands: IslandMenuCommandRow[], t: Translations, toggle: (id: string) => void) {
   void Menu.new({
     items: [
       ...rows.map((row) => ({ id: `collapsed-item:${row.id}`, text: row.name, checked: row.shown, action: () => toggle(row.id) })),
       { item: "Separator" as const },
+      ...commands.map((row) => ({ id: `plugin-command:${row.id}`, text: row.name, action: () => runIslandMenuCommand(row.id) })),
       { id: "collapsed-items-arrange", text: t.island.arrangeItems, action: () => openSettingsWindow("islandLayout") },
       { id: "collapsed-resize", text: t.island.resize.menu, action: () => setResizeEditing(true) },
     ],
@@ -56,6 +58,7 @@ export function useCollapsedContextMenu(enabled: boolean, save: (next: Collapsed
   const { locale } = useLocale();
   const pluginNames = usePluginNames();
   const entries = useSlotEntries(collapsedBarSlot);
+  const commands = useIslandMenuCommands();
   const toggleRef = useRef<(id: string) => void>(() => undefined);
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function useCollapsedContextMenu(enabled: boolean, save: (next: Collapsed
       if (payload.action === "toggle" && payload.id) toggleRef.current(payload.id);
       if (payload.action === "arrange") openSettingsWindow("islandLayout");
       if (payload.action === "resize") setResizeEditing(true);
+      if (payload.action === "command" && payload.id) runIslandMenuCommand(payload.id);
     }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
     return () => {
       cancelled = true;
@@ -92,11 +96,12 @@ export function useCollapsedContextMenu(enabled: boolean, save: (next: Collapsed
     }
     const sources: CollapsedNameSources = { labels, builtin: builtinNames(t), plugins };
     const rows = collapsedMenuRows(entries, loadCollapsedPlacements(), (entry) => collapsedItemName(entry, entries, sources));
+    const pluginCommands = commandRows(commands, locale);
     const rect = event.currentTarget.getBoundingClientRect();
     const bounds = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-    void openIslandMenu(rows, bounds).catch((error: unknown) => {
+    void openIslandMenu([...rows, ...pluginCommands], bounds).catch((error: unknown) => {
       console.error("Failed to open the island menu, falling back to the native one", error);
-      openNativeMenu(rows, t, (id) => toggleRef.current(id));
+      openNativeMenu(rows, pluginCommands, t, (id) => toggleRef.current(id));
     });
-  }, [enabled, entries, locale, pluginNames, t]);
+  }, [commands, enabled, entries, locale, pluginNames, t]);
 }

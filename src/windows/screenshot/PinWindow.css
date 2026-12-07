@@ -181,3 +181,8 @@ body:has(.pin-window) {
   outline: 2px solid var(--color-accent, #74d6ff);
   outline-offset: 1px;
 }
+
+label.pin-annotate__tool {
+  position: relative;
+  cursor: pointer;
+}

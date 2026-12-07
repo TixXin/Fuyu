@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type IslandGlassStatus } from "../island/glassStatus";
+import type { ProcessUsage } from "./appUsage";
 import { requestSettingsFocus, type SettingsFocusSection } from "./storage";
 
 export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string): Promise<void> {
@@ -159,4 +160,14 @@ export function saveNetworkProxy(input: SaveNetworkProxyInput) {
 
 export function testNetworkProxy(input: SaveNetworkProxyInput) {
   return invoke<NetworkProxyTestResult>("test_network_proxy", { input });
+}
+
+export type RecentApp = { process: string; name: string };
+
+export function getRecentForegroundApps() {
+  return invoke<RecentApp[]>("get_recent_foreground_apps");
+}
+
+export function getAppUsage() {
+  return invoke<ProcessUsage[]>("get_app_usage");
 }

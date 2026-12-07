@@ -17,7 +17,7 @@ export type SettingsCategoriesText = {
   keywords: Record<
     | "overview" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
     | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput"
-    | "pluginsV3" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
+    | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
   >;
   entries: { general: string; islandLayout: string; behavior: string; behaviorAlerts: string; appearance: string; shortcuts: string; todos: string; music: string; clipboard: string; screenshot: string; messages: string; agents: string; agentAppearance: string; agentAlerts: string; calendar: string; about: string };
@@ -78,6 +78,7 @@ export type SettingsCategoriesText = {
   agentApprovals: string;
   agentConnect: string;
   pluginsV3: string;
+  pluginSettings: string;
   pluginMarket: string;
   actions: string;
   pluginDiagnostics: string;
@@ -153,6 +154,7 @@ export const zhCN: SettingsCategoriesText = {
     agentApprovals: "批准 允许 拒绝 权限 提问 回答 审批",
     agentConnect: "回复状态标记 编辑器扩展 VS Code Cursor 连接",
     pluginsV3: "插件 已安装 扩展 启用 停用 卸载 重启 出错 设置 权限 命令 快捷键 更新 从文件安装 .fuyu",
+    pluginSettings: "插件设置 已安装 插件 配置 选项 偏好 待设置 恢复默认",
     pluginMarket: "插件市场 扩展 下载 安装 更新 官方 第三方 浏览 .fuyu",
     actions: "动作 自动化 步骤 模板 搜索 网站 复制 AI 命令 快捷键 .fuyuaction .fuyu-action",
     pluginDiagnostics: "运行诊断 插件进程 内存 CPU 占用 出错 安全模式 运行环境 Node 排查 二分 卡顿",
@@ -282,6 +284,7 @@ export const zhCN: SettingsCategoriesText = {
   agentApprovals: "审批",
   agentConnect: "连接与扩展",
   pluginsV3: "插件",
+  pluginSettings: "插件设置",
   pluginMarket: "插件市场",
   actions: "动作",
   pluginDiagnostics: "运行诊断",
@@ -357,6 +360,7 @@ export const en: SettingsCategoriesText = {
     agentApprovals: "approve allow deny permission questions answer",
     agentConnect: "reply status marker editor extension vs code cursor connection",
     pluginsV3: "plugins installed extensions enable disable uninstall restart errors settings permissions commands shortcuts updates install from file .fuyu",
+    pluginSettings: "plugin settings installed plugins options preferences configure setup reset defaults",
     pluginMarket: "plugin market store extensions download install update official browse .fuyu",
     actions: "actions automation steps templates search website copy ai command shortcut workflow .fuyuaction .fuyu-action",
     pluginDiagnostics: "diagnostics plugin process memory cpu usage errors safe mode runtime node troubleshoot bisect slow",
@@ -486,6 +490,7 @@ export const en: SettingsCategoriesText = {
   agentApprovals: "Approvals",
   agentConnect: "Connection",
   pluginsV3: "Plugins",
+  pluginSettings: "Plugin settings",
   pluginMarket: "Plugin market",
   actions: "Actions",
   pluginDiagnostics: "Diagnostics",

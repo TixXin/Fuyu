@@ -118,10 +118,11 @@ fn saved_files_get_a_time_in_their_name_and_never_overwrite() {
     let folder = std::env::temp_dir().join(format!("fuyu-screenshot-test-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("temp folder");
     let at = chrono::Local.with_ymd_and_hms(2026, 11, 12, 10, 30, 15).single().expect("a time");
-    let first = file_name_in(&folder, at);
+    let stem = super::file_name::stem(None, at, None);
+    let first = file_name_in(&folder, &stem, "png");
     assert_eq!(first.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15.png"));
     std::fs::write(&first, b"").expect("write");
-    let second = file_name_in(&folder, at);
+    let second = file_name_in(&folder, &stem, "png");
     assert_eq!(second.file_name().and_then(|name| name.to_str()), Some("Fuyu_2026-11-12_10-30-15_2.png"));
     let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(sanitized_name("浮屿截图"), "浮屿截图");
@@ -144,7 +145,7 @@ fn a_chosen_save_folder_must_be_a_full_path_without_parent_steps() {
 fn a_chosen_save_folder_on_the_mac_must_be_a_full_path_without_parent_steps() {
     use super::output::chosen_folder;
     assert!(chosen_folder("/Users/me/Pictures/Fuyu").is_ok());
-    assert!(chosen_folder("Pictures").is_err());
+    assert_eq!(chosen_folder("Pictures").err().map(|error| error.code()), Some("screenshot.saveFolder"));
     assert!(chosen_folder("/Users/me/../Shared").is_err());
 }
 
@@ -177,6 +178,10 @@ fn the_history_lists_newest_first_with_thumbnails_and_only_hands_out_its_own_fil
     assert!(history_file(&dir, &dir.join("note.txt").display().to_string()).is_err());
     assert!(history_file(&dir, &dir.join("missing.png").display().to_string()).is_err());
     assert!(history_file(&dir, &std::env::temp_dir().join("b.png").display().to_string()).is_err());
+    assert!(dir.join("a.thumb.txt").is_file() && dir.join("b.thumb.txt").is_file(), "a thumbnail made once is kept beside its screenshot");
+    std::fs::write(dir.join("a.thumb.txt"), "data:image/png;base64,kept").expect("write thumbnail");
+    super::history::remember_thumbnail(&dir.join("a.png"), "data:image/png;base64,kept");
+    assert_eq!(list(&dir)[1].thumbnail.as_deref(), Some("data:image/png;base64,kept"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -331,9 +336,13 @@ fn pruning_the_history_takes_the_text_of_old_screenshots_and_strays_with_it() {
     std::fs::write(&png, b"png").expect("write png");
     write(&png, &[]).expect("write words");
     std::fs::write(dir.join("stray.words.json"), b"[]").expect("write stray");
+    std::fs::write(dir.join("kept.thumb.txt"), b"data:image/png;base64,x").expect("write thumbnail");
+    std::fs::write(dir.join("stray.thumb.txt"), b"data:image/png;base64,x").expect("write stray thumbnail");
     super::output::prune(&dir);
     assert_eq!(read(&png), Some(Vec::new()));
     assert!(!dir.join("stray.words.json").exists());
+    assert!(dir.join("kept.thumb.txt").exists());
+    assert!(!dir.join("stray.thumb.txt").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -368,6 +377,79 @@ fn a_kept_screenshot_is_copied_out_of_the_history_and_only_kept_files_are_handed
     assert!(kept_file(&dir, &first.display().to_string()).is_ok());
     assert!(kept_file(&dir, &shot.display().to_string()).is_err());
     assert!(kept_file(&dir, &folder(&dir).join("missing.png").display().to_string()).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn imported_todo_images_convert_formats_into_kept_pngs_and_reject_bad_inputs() {
+    use super::kept::{folder, import_bytes, kept_file, read_allowed_picture, ImportError};
+    use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+    use std::io::Cursor;
+
+    let dir = std::env::temp_dir().join(format!("fuyu-todo-import-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp folder");
+
+    let sample = RgbaImage::from_pixel(24, 16, Rgba([40, 120, 220, 255]));
+    let mut jpeg = Vec::new();
+    DynamicImage::ImageRgba8(sample.clone())
+        .to_rgb8()
+        .write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+        .expect("encode jpeg");
+
+    let first = import_bytes(&dir, &jpeg, Some("../../群消息截图.jpg"), false).expect("import jpeg");
+    assert_eq!(std::path::Path::new(&first.path), folder(&dir).join("群消息截图.png"));
+    assert!(first.thumbnail.as_deref().is_some_and(|thumb| thumb.starts_with("data:image/png;base64,")));
+    assert!(kept_file(&dir, &first.path).is_ok());
+
+    let mut webp = Vec::new();
+    DynamicImage::ImageRgba8(sample)
+        .write_to(&mut Cursor::new(&mut webp), ImageFormat::WebP)
+        .expect("encode webp");
+    let second = import_bytes(&dir, &webp, Some("群消息截图.webp"), false).expect("import webp");
+    assert_eq!(std::path::Path::new(&second.path), folder(&dir).join("群消息截图_2.png"));
+
+    assert_eq!(import_bytes(&dir, b"", Some("empty.png"), false), Err(ImportError::EmptyOrTooLarge));
+    assert_eq!(import_bytes(&dir, b"not an image", Some("notes.txt"), false), Err(ImportError::UnsupportedFormat));
+    assert_eq!(import_bytes(&dir, b"\x89PNG\r\n\x1a\nbroken", Some("bad.png"), false), Err(ImportError::Corrupt));
+
+    let outside = std::env::temp_dir().join(format!("fuyu-outside-{}.png", std::process::id()));
+    std::fs::copy(&first.path, &outside).expect("copy outside");
+    assert!(read_allowed_picture(&dir, &first.path).is_ok());
+    assert!(read_allowed_picture(&dir, &outside.display().to_string()).is_err());
+
+    use super::kept::remove_kept_file;
+    let history_shot = dir.join("Fuyu_history.png");
+    std::fs::copy(&first.path, &history_shot).expect("copy history shot");
+    let non_png = folder(&dir).join("note.txt");
+    std::fs::write(&non_png, b"keep").expect("write txt");
+    let traversal = folder(&dir).join("..").join("Fuyu_history.png");
+
+    assert!(remove_kept_file(&dir, "").is_err());
+    assert!(remove_kept_file(&dir, "群消息截图.png").is_err());
+    assert!(remove_kept_file(&dir, &outside.display().to_string()).is_err());
+    assert!(outside.is_file());
+    assert!(remove_kept_file(&dir, &history_shot.display().to_string()).is_err());
+    assert!(history_shot.is_file());
+    assert!(remove_kept_file(&dir, &traversal.display().to_string()).is_err());
+    assert!(history_shot.is_file());
+    assert!(remove_kept_file(&dir, &non_png.display().to_string()).is_err());
+    assert!(non_png.is_file());
+
+    #[cfg(unix)]
+    {
+        let link = folder(&dir).join("linked.png");
+        std::os::unix::fs::symlink(&outside, &link).expect("create symlink");
+        assert!(remove_kept_file(&dir, &link.display().to_string()).is_err());
+        assert!(outside.is_file());
+        let _ = std::fs::remove_file(&link);
+    }
+
+    assert_eq!(remove_kept_file(&dir, &first.path), Ok(true));
+    assert!(!std::path::Path::new(&first.path).exists());
+    assert_eq!(remove_kept_file(&dir, &first.path), Ok(false));
+
+    let _ = std::fs::remove_file(&outside);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -408,4 +490,432 @@ fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {
     assert_eq!(bgra_to_rgba(&aligned[..row * height - 1], width, height, row), None);
     assert_eq!(bgra_to_rgba(&aligned, 0, height, row), None);
     assert_eq!(bgra_to_rgba(&aligned, width, height, width * 4 - 4), None);
+}
+
+#[test]
+fn a_save_in_another_format_is_that_format_with_its_extension_and_png_stays_as_it_was() {
+    use super::output::{encode_png, Picture};
+    use super::save_format::{on_white, SaveFormat};
+    assert_eq!(SaveFormat::parse(Some("jpeg")), SaveFormat::Jpeg);
+    assert_eq!(SaveFormat::parse(Some("webp")), SaveFormat::Webp);
+    assert_eq!(SaveFormat::parse(Some("tiff")), SaveFormat::Png, "an unknown format saves a PNG as before");
+    assert_eq!(SaveFormat::parse(None), SaveFormat::Png);
+    let picture = Picture { width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 255, 0] };
+    let png = encode_png(&picture).expect("png");
+    assert_eq!(SaveFormat::Png.bytes(&picture, &png).expect("png bytes").as_ref(), png.as_slice());
+    let jpeg = SaveFormat::Jpeg.bytes(&picture, &png).expect("jpeg");
+    assert_eq!(image::guess_format(&jpeg).ok(), Some(image::ImageFormat::Jpeg));
+    let webp = SaveFormat::Webp.bytes(&picture, &png).expect("webp");
+    let decoded = image::load_from_memory(&webp).expect("decode webp").into_rgba8().into_raw();
+    assert_eq!((&decoded[..4], decoded[7]), (&picture.rgba[..4], 0), "WebP is lossless and keeps transparency");
+    assert_eq!(on_white(&[255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 128]), vec![255, 0, 0, 255, 255, 255, 127, 127, 127], "JPEG has no transparency, so see-through pixels go onto white");
+    assert_eq!((SaveFormat::Png.extension(), SaveFormat::Jpeg.extension(), SaveFormat::Webp.extension()), ("png", "jpg", "webp"));
+}
+
+#[test]
+fn a_file_name_template_fills_in_the_time_app_and_title_and_stays_a_safe_name() {
+    use super::file_name::stem;
+    use super::source::Source;
+    use chrono::TimeZone;
+    let at = chrono::Local.with_ymd_and_hms(2026, 12, 5, 9, 4, 7).single().expect("a time");
+    let source = Source { app: "Microsoft Edge".into(), title: Some("Fuyu: issues / pull requests".into()), url: None };
+    assert_eq!(stem(None, at, Some(&source)), "Fuyu_2026-12-05_09-04-07", "no template keeps the old name");
+    assert_eq!(stem(Some("  "), at, Some(&source)), "Fuyu_2026-12-05_09-04-07");
+    assert_eq!(stem(Some("{app}_{date}_{time}"), at, Some(&source)), "Microsoft Edge_2026-12-05_09-04-07");
+    assert_eq!(stem(Some("{title} {date}"), at, Some(&source)), "Fuyu issues pull requests 2026-12-05", "characters a file name cannot hold are dropped and runs of spaces closed up");
+    assert_eq!(stem(Some("{app}_{title}_{time}"), at, None), "09-04-07", "a pin has no app or title, so their separators go too");
+    assert_eq!(stem(Some("{app}"), at, None), "Fuyu_2026-12-05_09-04-07", "a template that comes out empty falls back to the old name");
+    assert_eq!(stem(Some("con"), at, None), "con_", "Windows device names get a suffix");
+    assert_eq!(stem(Some(&"截".repeat(200)), at, None).chars().count(), 120);
+}
+
+#[test]
+fn a_sideways_page_stitches_by_turning_each_frame_and_turning_the_result_back() {
+    use super::stitch::{transpose, Step, Stitcher};
+    let pixel = |n: u8| [n, n, n, 255];
+    let wide: Vec<u8> = (1..=6).flat_map(pixel).collect();
+    let tall = transpose(3, 2, &wide);
+    assert_eq!(tall, [1, 4, 2, 5, 3, 6].into_iter().flat_map(pixel).collect::<Vec<u8>>(), "a 3 × 2 picture turns into 2 × 3, column by column");
+    assert_eq!(transpose(2, 3, &tall), wide);
+    let (thickness, length) = (90, 200);
+    let sideways = |scroll: u32| transpose(thickness, length, &view(thickness, 0, length, 0, scroll));
+    let mut stitcher = Stitcher::new(thickness, length, transpose(length, thickness, &sideways(0)));
+    for scroll in [60, 120] {
+        assert_eq!(stitcher.push(transpose(length, thickness, &sideways(scroll))), Step::Added(60));
+    }
+    let (w, h, rgba) = stitcher.finish();
+    let picture = transpose(w, h, &rgba);
+    assert_eq!((h, w), (length + 120, thickness), "turned back, the page is as wide as it scrolled and as tall as the selection");
+    assert!(picture == transpose(thickness, length + 120, &view(thickness, 0, length + 120, 0, 0)), "and it matches the page column by column");
+}
+
+#[test]
+fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
+    use super::ocr_layout::lay_out;
+    use crate::platform::ocr::OcrWord;
+    let word = |text: &str, x: f32, y: f32, width: f32| OcrWord { text: text.to_string(), x, y, width, height: 20.0 };
+    let line = |y: f32, parts: &[(&str, f32, f32)]| parts.iter().map(|(text, x, width)| word(text, *x, y, *width)).collect::<Vec<_>>();
+    let english = vec![
+        line(0.0, &[("The", 0.0, 60.0), ("quick", 70.0, 100.0), ("brown", 180.0, 100.0), ("fox", 290.0, 60.0), ("jum-", 360.0, 80.0)]),
+        line(28.0, &[("ped", 0.0, 60.0), ("over", 70.0, 80.0), ("the", 160.0, 60.0), ("lazy", 230.0, 80.0), ("dog.", 320.0, 80.0)]),
+        line(56.0, &[("End.", 0.0, 80.0)]),
+        line(110.0, &[("Next", 0.0, 80.0), ("paragraph", 90.0, 180.0)]),
+    ];
+    assert_eq!(lay_out(&english), "The quick brown fox jumped over the lazy dog. End.\nNext paragraph", "wrapped lines join, a hyphen at the end of a line goes, a wide gap starts a new paragraph");
+    let chinese = vec![
+        line(0.0, &"浮屿是一个悬浮岛效率工具它把常用".chars().enumerate().map(|(i, c)| (Box::leak(c.to_string().into_boxed_str()) as &str, i as f32 * 22.0, 20.0)).collect::<Vec<_>>()),
+        line(26.0, &[("的", 0.0, 20.0), ("东", 22.0, 20.0), ("西", 44.0, 20.0), ("放", 66.0, 20.0), ("在", 88.0, 20.0), ("一", 110.0, 20.0), ("起", 132.0, 20.0), ("。", 154.0, 20.0)]),
+        line(52.0, &[("1.", 0.0, 20.0), ("截", 24.0, 20.0), ("图", 46.0, 20.0)]),
+        line(78.0, &[("2.", 0.0, 20.0), ("翻", 24.0, 20.0), ("译", 46.0, 20.0)]),
+    ];
+    assert_eq!(lay_out(&chinese), "浮屿是一个悬浮岛效率工具它把常用的东西放在一起。\n1.截图\n2.翻译", "Chinese joins without spaces and numbered items stay on their own lines");
+    let short = vec![line(0.0, &[("张三", 0.0, 40.0)]), line(26.0, &[("李四", 0.0, 40.0)])];
+    assert_eq!(lay_out(&short), "张三\n李四", "short lines such as a list of names are never run together");
+    let columns = vec![
+        line(0.0, &[("Left", 0.0, 80.0), ("column", 90.0, 120.0), ("text", 220.0, 80.0), ("goes", 310.0, 80.0)]),
+        line(0.0, &[("Right", 600.0, 100.0), ("column", 710.0, 120.0), ("text", 840.0, 80.0), ("here", 930.0, 80.0)]),
+    ];
+    assert_eq!(lay_out(&columns), "Left column text goes\nRight column text here", "lines side by side in two columns are not joined");
+}
+
+fn srgb_u8_to_linear(channel: u8) -> f32 {
+    let x = f32::from(channel) / 255.0;
+    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+}
+
+fn f32_to_f16_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let mant = bits & 0x007f_ffff;
+    if exp == 255 {
+        return if mant == 0 { sign | 0x7c00 } else { sign | 0x7e00 };
+    }
+    let unbias = exp - 127 + 15;
+    if unbias >= 31 {
+        return sign | 0x7c00;
+    }
+    if unbias <= 0 {
+        if unbias < -10 {
+            return sign;
+        }
+        let full_mant = mant | 0x0080_0000;
+        let shift = (14 - unbias) as u32;
+        let rounded = (full_mant + (1 << (shift - 1))) >> shift;
+        return sign | (rounded as u16);
+    }
+    let rounded_mant = mant + 0x0000_1000;
+    if rounded_mant & 0x0080_0000 != 0 {
+        let next_exp = unbias + 1;
+        if next_exp >= 31 {
+            return sign | 0x7c00;
+        }
+        return sign | ((next_exp as u16) << 10);
+    }
+    sign | ((unbias as u16) << 10) | ((rounded_mant >> 13) as u16)
+}
+
+fn pack_fp16_pixel([r, g, b]: [f32; 3], a: f32) -> [u8; 8] {
+    let [rb, gb, bb, ab] = [r, g, b, a].map(f32_to_f16_bits);
+    [
+        (rb & 0xff) as u8,
+        (rb >> 8) as u8,
+        (gb & 0xff) as u8,
+        (gb >> 8) as u8,
+        (bb & 0xff) as u8,
+        (bb >> 8) as u8,
+        (ab & 0xff) as u8,
+        (ab >> 8) as u8,
+    ]
+}
+
+#[test]
+fn hdr_display_config_flags_and_abi_layouts_match_windows_headers() {
+    use std::mem::{align_of, offset_of, size_of};
+    use super::hdr::{
+        display_abi::{
+            nul_trimmed, DeviceInfoHeader, GetAdvancedColorInfo, GetAdvancedColorInfo2, Luid, ModeInfo, PathInfo,
+            PathSourceInfo, PathTargetInfo, SdrWhiteLevel, SourceDeviceName,
+        },
+        is_hdr_color_info, is_hdr_color_info_v2, sdr_white_scale,
+    };
+
+    assert!(!is_hdr_color_info(0b0001), "supported but disabled is SDR");
+    assert!(is_hdr_color_info(0b0011), "advancedColorEnabled without wideColorEnforced or forceDisabled is HDR");
+    assert!(!is_hdr_color_info(0b0111), "wideColorEnforced (ACM/WCG without HDR) stays on SDR path");
+    assert!(!is_hdr_color_info(0b1011), "forceDisabled stays on SDR path");
+
+    assert!(!is_hdr_color_info_v2(0b0011, 0), "mode 0 is SDR");
+    assert!(!is_hdr_color_info_v2(0b0011, 1), "mode 1 is WCG/ACM, not HDR");
+    assert!(is_hdr_color_info_v2(0b0011, 2), "mode 2 with advancedColorActive is HDR");
+    assert!(!is_hdr_color_info_v2(0b0001, 2), "inactive advancedColor stays SDR");
+
+    assert!((sdr_white_scale(6000) - 6.0).abs() < 1e-5);
+    assert!((sdr_white_scale(1000) - 1.0).abs() < 1e-5);
+    assert!((sdr_white_scale(0) - 1.0).abs() < 1e-5);
+
+    assert_eq!(size_of::<Luid>(), 8);
+    assert_eq!(size_of::<DeviceInfoHeader>(), 20);
+    assert_eq!(offset_of!(DeviceInfoHeader, adapter_id), 8);
+    assert_eq!(offset_of!(DeviceInfoHeader, id), 16);
+    assert_eq!(size_of::<SourceDeviceName>(), 84);
+    assert_eq!(offset_of!(SourceDeviceName, view_gdi_device_name), 20);
+    assert_eq!(size_of::<GetAdvancedColorInfo>(), 32);
+    assert_eq!(offset_of!(GetAdvancedColorInfo, value), 20);
+    assert_eq!(size_of::<GetAdvancedColorInfo2>(), 36);
+    assert_eq!(offset_of!(GetAdvancedColorInfo2, active_color_mode), 32);
+    assert_eq!(size_of::<SdrWhiteLevel>(), 24);
+    assert_eq!(offset_of!(SdrWhiteLevel, sdr_white_level), 20);
+    assert_eq!(size_of::<PathSourceInfo>(), 20);
+    assert_eq!(size_of::<PathTargetInfo>(), 48);
+    assert_eq!(size_of::<PathInfo>(), 72);
+    assert_eq!(offset_of!(PathInfo, target_info), 20);
+    assert_eq!(offset_of!(PathInfo, flags), 68);
+    assert_eq!(size_of::<ModeInfo>(), 64);
+    assert_eq!(align_of::<ModeInfo>(), 8);
+    assert_eq!(nul_trimmed(&[b'D' as u16, b'1' as u16, 0, b'X' as u16]), &[b'D' as u16, b'1' as u16]);
+}
+
+#[test]
+fn hdr_scrgb_fp16_pixels_at_boosted_sdr_white_restore_browser_colors_and_roll_off_highlights() {
+    use super::hdr::{
+        f16_to_f32, resolve_window_white_scale, scrgb_fp16_rect_to_rgba, scrgb_fp16_to_rgba, sdr_white_scale,
+        tone_map_rgb, Fp16View,
+    };
+
+    assert_eq!(f16_to_f32(0x0000), 0.0);
+    assert_eq!(f16_to_f32(0x3c00), 1.0);
+    assert_eq!(f16_to_f32(0x4600), 6.0);
+    assert!(f16_to_f32(0x7c00).is_infinite());
+    assert!(f16_to_f32(0x7e00).is_nan());
+
+    let white_scale = sdr_white_scale(6000);
+    let cases: [([u8; 3], [u8; 3], u8); 7] = [
+        ([51, 51, 51], [51, 51, 51], 1),
+        ([102, 102, 102], [102, 102, 102], 1),
+        ([243, 243, 243], [243, 243, 243], 0),
+        ([244, 244, 244], [244, 244, 244], 1),
+        ([124, 58, 237], [124, 58, 237], 1),
+        ([64, 169, 255], [64, 169, 255], 1),
+        ([255, 255, 255], [255, 255, 255], 0),
+    ];
+
+    let row_pitch = cases.len() * 8 + 16;
+    let mut buffer = vec![0xcd_u8; row_pitch * 2];
+    for (index, (src_rgb, _, _)) in cases.iter().enumerate() {
+        let scrgb = src_rgb.map(|c| srgb_u8_to_linear(c) * 6.0);
+        let packed = pack_fp16_pixel(scrgb, 1.0);
+        for row in 0..2 {
+            let offset = row * row_pitch + index * 8;
+            buffer[offset..offset + 8].copy_from_slice(&packed);
+        }
+    }
+
+    let view = Fp16View { bytes: &buffer, row_pitch, x: 0, y: 0, width: cases.len(), height: 2 };
+    assert!((resolve_window_white_scale(view, white_scale, None) - 6.0).abs() < 1e-5);
+    let rgba = scrgb_fp16_to_rgba(&buffer, cases.len(), 2, row_pitch, white_scale).expect("converts pitched fp16");
+    assert_eq!(rgba.len(), cases.len() * 2 * 4);
+    for (index, (_, expected, tolerance)) in cases.iter().enumerate() {
+        let got = &rgba[index * 4..index * 4 + 4];
+        assert_eq!(got[3], 255);
+        for ch in 0..3 {
+            let diff = got[ch].abs_diff(expected[ch]);
+            assert!(diff <= *tolerance, "case {index} channel {ch}: got {:?}, expected {:?}", &got[..3], expected);
+        }
+    }
+
+    let sub = scrgb_fp16_rect_to_rgba(
+        Fp16View { bytes: &buffer, row_pitch, x: 2, y: 1, width: 2, height: 1 },
+        white_scale,
+    )
+    .expect("converts cropped fp16 subrect");
+    assert_eq!(sub, [243, 243, 243, 255, 244, 244, 244, 255]);
+
+    assert_eq!(tone_map_rgb([6.0, 6.0, 6.0], white_scale), [255, 255, 255]);
+    assert_eq!(tone_map_rgb([18.0, 18.0, 18.0], white_scale), [255, 255, 255]);
+
+    let hdr_blue = tone_map_rgb([0.2 * 6.0, 1.5 * 6.0, 3.0 * 6.0], white_scale);
+    assert!(
+        hdr_blue[0] < hdr_blue[1] && hdr_blue[1] + 20 < hdr_blue[2] && hdr_blue[2] == 255,
+        "colored HDR highlight keeps blue well above green instead of clipping to cyan: {hdr_blue:?}"
+    );
+
+    assert_eq!(tone_map_rgb([-2.0, f32::NAN, f32::INFINITY], white_scale), [0, 0, 255]);
+    assert!(scrgb_fp16_to_rgba(&buffer, 0, 2, row_pitch, white_scale).is_none());
+    assert!(scrgb_fp16_to_rgba(&buffer, cases.len(), 2, cases.len() * 8 - 1, white_scale).is_none());
+    assert!(scrgb_fp16_to_rgba(&buffer[..row_pitch], cases.len(), 2, row_pitch, white_scale).is_none());
+}
+
+#[test]
+fn hdr_window_white_scale_handles_dark_boosted_pages_low_sliders_and_unboosted_sdr_windows() {
+    use super::hdr::{resolve_window_white_scale, scrgb_fp16_rect_to_rgba, Fp16View};
+
+    let dark_page: [[u8; 3]; 4] = [[13, 17, 23], [30, 30, 30], [51, 51, 51], [102, 102, 102]];
+    let mut dark_boosted_fp16 = Vec::new();
+    let mut dark_reference = Vec::new();
+    for rgb in dark_page {
+        let scrgb = rgb.map(|c| srgb_u8_to_linear(c) * 6.0);
+        assert!(scrgb.iter().all(|&v| v <= 1.0), "all dark-page scRGB channels stay <= 1.0 even at 6.0x");
+        dark_boosted_fp16.extend_from_slice(&pack_fp16_pixel(scrgb, 1.0));
+        dark_reference.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+    }
+    let dark_view = Fp16View { bytes: &dark_boosted_fp16, row_pitch: 32, x: 0, y: 0, width: 4, height: 1 };
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, Some((4, 1, &dark_reference))) - 6.0).abs() < 1e-5,
+        "boosted dark webpage with no channel > 1.0 still resolves to 6.0x"
+    );
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, None) - 6.0).abs() < 1e-5,
+        "without reference, dark window still defaults to monitor scale rather than washing out"
+    );
+    let restored = scrgb_fp16_rect_to_rgba(dark_view, 6.0).expect("restores dark page");
+    assert_eq!(restored, dark_reference);
+
+    let mut occluded_ref = dark_reference.clone();
+    occluded_ref[0..8].copy_from_slice(&[255, 255, 255, 255, 255, 255, 255, 255]);
+    assert!(
+        (resolve_window_white_scale(dark_view, 6.0, Some((4, 1, &occluded_ref))) - 6.0).abs() < 1e-5,
+        "partially occluded window ignores covered pixels and keeps 6.0x"
+    );
+
+    let mid_gray = [128u8, 128, 128];
+    let low_slider_fp16 = pack_fp16_pixel(mid_gray.map(|c| srgb_u8_to_linear(c) * 1.5), 1.0);
+    let low_slider_ref = [128u8, 128, 128, 255];
+    let low_view = Fp16View { bytes: &low_slider_fp16, row_pitch: 8, x: 0, y: 0, width: 1, height: 1 };
+    assert!((resolve_window_white_scale(low_view, 1.5, Some((1, 1, &low_slider_ref))) - 1.5).abs() < 1e-5);
+
+    let mut unboosted_fp16 = Vec::new();
+    for rgb in dark_page {
+        unboosted_fp16.extend_from_slice(&pack_fp16_pixel(rgb.map(srgb_u8_to_linear), 1.0));
+    }
+    let unboosted_view = Fp16View { bytes: &unboosted_fp16, row_pitch: 32, x: 0, y: 0, width: 4, height: 1 };
+    assert!(
+        (resolve_window_white_scale(unboosted_view, 6.0, Some((4, 1, &dark_reference))) - 1.0).abs() < 1e-5,
+        "unboosted 8-bit SDR window surface resolves to 1.0x against monitor reference"
+    );
+}
+
+#[test]
+fn hdr_monitor_and_area_capture_pick_fp16_only_for_hdr_screens_and_fall_back_safely() {
+    use std::cell::Cell;
+    use super::hdr::{capture_area, hdr_slices_in_area, pick_monitor, HdrAreaSlice, MonitorHdrSlice};
+
+    let overexposed_gdi = vec![255, 255, 255, 255];
+    let corrected_hdr = vec![51, 51, 51, 255];
+    let fallback_wgc = vec![90, 90, 90, 255];
+
+    let hdr_called = Cell::new(false);
+    let sdr_shot = pick_monitor(
+        None,
+        false,
+        |_| {
+            hdr_called.set(true);
+            Some(corrected_hdr.clone())
+        },
+        || Some(overexposed_gdi.clone()),
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(sdr_shot.as_deref(), Some(overexposed_gdi.as_slice()));
+    assert!(!hdr_called.get(), "SDR monitors never start FP16 WGC capture");
+
+    let gdi_called = Cell::new(false);
+    let hdr_shot = pick_monitor(
+        Some(6.0),
+        false,
+        |scale| {
+            assert!((scale - 6.0).abs() < 1e-5);
+            Some(corrected_hdr.clone())
+        },
+        || {
+            gdi_called.set(true);
+            Some(overexposed_gdi.clone())
+        },
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(hdr_shot.as_deref(), Some(corrected_hdr.as_slice()));
+    assert!(!gdi_called.get(), "HDR monitors bypass GDI BitBlt when FP16 capture succeeds");
+
+    let degraded = pick_monitor(
+        Some(6.0),
+        false,
+        |_| None,
+        || Some(overexposed_gdi.clone()),
+        || Some(fallback_wgc.clone()),
+    );
+    assert_eq!(degraded.as_deref(), Some(overexposed_gdi.as_slice()), "failed FP16 capture falls back to standard path");
+
+    let monitors = [
+        MonitorHdrSlice { rect: (0, 0, 100, 100), white_scale: Some(6.0) },
+        MonitorHdrSlice { rect: (100, 0, 200, 100), white_scale: None },
+    ];
+    assert_eq!(hdr_slices_in_area((110, 10, 20, 20), &monitors), []);
+    assert_eq!(
+        hdr_slices_in_area((99, 0, 2, 1), &monitors),
+        [HdrAreaSlice { rect: (99, 0, 1, 1), white_scale: 6.0 }]
+    );
+
+    let gdi_area_calls = Cell::new(0usize);
+    let stream_frames = Cell::new(0u8);
+    for expected_v in [51u8, 60, 72] {
+        let single_hdr = capture_area(
+            (10, 10, 2, 1),
+            &monitors,
+            |_| {
+                gdi_area_calls.set(gdi_area_calls.get() + 1);
+                Some(vec![255; 8])
+            },
+            |rect, scale| {
+                assert_eq!(rect, (10, 10, 2, 1));
+                assert!((scale - 6.0).abs() < 1e-5);
+                stream_frames.set(stream_frames.get() + 1);
+                Some(vec![expected_v, expected_v, expected_v, 255, 102, 102, 102, 255])
+            },
+        );
+        assert_eq!(single_hdr.as_deref(), Some(&[expected_v, expected_v, expected_v, 255, 102, 102, 102, 255][..]));
+    }
+    assert_eq!(stream_frames.get(), 3);
+    assert_eq!(gdi_area_calls.get(), 0);
+
+    let cross = capture_area(
+        (99, 0, 2, 1),
+        &monitors,
+        |rect| {
+            assert_eq!(rect, (99, 0, 2, 1));
+            Some(vec![255, 255, 255, 255, 244, 244, 244, 255])
+        },
+        |rect, scale| {
+            assert_eq!(rect, (99, 0, 1, 1));
+            assert!((scale - 6.0).abs() < 1e-5);
+            Some(vec![51, 51, 51, 255])
+        },
+    );
+    assert_eq!(
+        cross.as_deref(),
+        Some(&[51, 51, 51, 255, 244, 244, 244, 255][..]),
+        "cross-monitor region replaces the HDR half while keeping the SDR half"
+    );
+}
+
+#[test]
+fn a_leftover_selection_window_is_reused_only_where_windows_are_parked_and_unmoved() {
+    use super::session::reusable;
+
+    let at = (0, 0, 3840, 2160, 1.0_f64.to_bits());
+    let placed = vec![("screenshot-0".to_string(), at)];
+    assert!(reusable(true, &placed, "screenshot-0", at));
+    assert!(!reusable(true, &placed, "screenshot-0", (0, 0, 2560, 1440, 1.0_f64.to_bits())));
+    assert!(!reusable(true, &placed, "screenshot-1", at));
+    assert!(!reusable(false, &placed, "screenshot-0", at), "the Mac destroys its selection windows, so one that is still there is on its way out");
+}
+
+#[test]
+fn a_press_dropped_while_the_last_screenshot_was_closing_is_replayed_only_when_it_closed_right_after() {
+    use super::session::{replayable, Mode};
+    use std::time::{Duration, Instant};
+
+    let pressed = Instant::now();
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(20)), Some(Mode::Region));
+    assert_eq!(replayable(Some((pressed, Mode::Text)), pressed + Duration::from_millis(250)), Some(Mode::Text));
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900)), None, "the selection stayed up, so the press was a stray one");
+    assert_eq!(replayable(None, pressed), None);
 }

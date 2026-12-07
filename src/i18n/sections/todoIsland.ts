@@ -1,4 +1,5 @@
 import type { TodoColor, TodoPriority, TodoRecurrenceKind } from "../../features/todos/types";
+import { formatLunarDate, lunarDayName } from "../../utils/lunar.ts";
 
 export type TodoIslandText = {
   tabsLabel: string;
@@ -22,10 +23,30 @@ export type TodoIslandText = {
   doneOf: (done: number, total: number) => string;
   noArchives: string;
   noArchiveTasks: string;
+  archiveNoteTitle: string;
+  notes: {
+    newNote: string;
+    pinnedSection: string;
+    allSection: string;
+    pin: string;
+    unpin: string;
+    deleteNote: string;
+    backToNotes: string;
+    emptyTitle: string;
+    emptyHint: string;
+    untitled: string;
+    editorPlaceholder: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    generateTitle: string;
+    generatingTitle: string;
+    titleAiUnavailable: string;
+  };
   inProgress: string;
   inProgressElapsed: (elapsed: string) => string;
   todayDone: (done: number, total: number) => string;
   clearDone: (count: number) => string;
+  confirmClearDone: (count: number) => string;
   doneSection: (count: number) => string;
   projectFilter: string;
   allProjects: string;
@@ -37,22 +58,75 @@ export type TodoIslandText = {
   projectCount: (project: string, open: number) => string;
   subtaskProgress: (done: number, total: number) => string;
   hasNote: string;
+  hasImages: (count: number) => string;
   noteImagePin: string;
   noteImageGone: string;
+  removeNoteImage: string;
+  imageLabel: string;
+  imageTaskFallback: string;
+  attachImage: string;
+  attachNoteImage: string;
+  readingImageText: string;
+  splitImagesToTasks: (count: number) => string;
+  imageUnsupported: string;
+  imageTooLarge: string;
+  imageCorrupt: string;
+  sort: { manual: string; priority: string; createdDesc: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
   itemNoteLabel: string;
   tags: {
     menu: (title: string) => string;
+    groups: {
+      deadline: string;
+      time: string;
+      priority: string;
+      color: string;
+      recurrence: string;
+    };
     priority: Record<TodoPriority, string>;
     noPriority: string;
     color: Record<TodoColor, string>;
     noColor: string;
     recurrence: Record<TodoRecurrenceKind, string>;
+    recurrenceEvery: Record<TodoRecurrenceKind, (interval: number) => string>;
+    weekdaysShort: readonly [string, string, string, string, string, string, string];
+    weekdaysLabel: readonly [string, string, string, string, string, string, string];
+    monthsShort: readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+    lunarMonths: readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+    lunarDayLabel: (day: number) => string;
+    monthDayLabel: (day: number) => string;
+    recurrenceOnWeekdays: (weekdays: readonly number[], interval: number) => string;
+    recurrenceOnMonthDay: (day: number, interval: number) => string;
+    recurrenceOnYearDate: (month: number, day: number, interval: number) => string;
+    recurrenceOnLunarDate: (month: number, day: number, interval: number) => string;
+    recurrenceSchedule: string;
+    changeRecurrenceSchedule: (summary: string) => string;
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays: readonly number[]) => string;
+      monthDay: (day: number) => string;
+      yearDate: (month: number, day: number) => string;
+      lunarDate: (month: number, day: number) => string;
+    };
+    scheduleOptionalTimeLabel: string;
+    noTimeChip: string;
+    recurrenceCount: string;
+    changeRecurrenceCount: (count: number) => string;
+    unlimitedRecurrence: string;
+    recurrenceTimes: (count: number) => string;
+    customRecurrenceCount: string;
     noRecurrence: string;
+    hoverColor: (colorName: string) => string;
+    hoverTime: (time: string) => string;
+    hoverDeadline: (date: string) => string;
     deadline: string;
     changeDeadline: (date: string) => string;
     clearDeadline: string;
+    time: string;
+    changeTime: (time: string) => string;
+    clearTime: string;
+    customTime: string;
+    setTime: string;
     dueToday: string;
     dueTomorrow: string;
     dueOn: (dateText: string) => string;
@@ -78,6 +152,17 @@ export type TodoIslandText = {
 };
 
 const shortDuration = (hours: number, minutes: number) => (hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`);
+const ZH_WEEKDAYS_SHORT = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const EN_WEEKDAYS_LABEL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const EN_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const ordinalEn = (day: number): string => {
+  const mod100 = day % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`;
+  if (day % 10 === 1) return `${day}st`;
+  if (day % 10 === 2) return `${day}nd`;
+  if (day % 10 === 3) return `${day}rd`;
+  return `${day}th`;
+};
 
 export const zhCN: TodoIslandText = {
   tabsLabel: "待办页面",
@@ -107,10 +192,30 @@ export const zhCN: TodoIslandText = {
   doneOf: (done, total) => `完成 ${done}/${total}`,
   noArchives: "还没有保存过的清单",
   noArchiveTasks: "这天没有记下待办",
+  archiveNoteTitle: "当日笔记",
+  notes: {
+    newNote: "新建笔记",
+    pinnedSection: "置顶",
+    allSection: "全部笔记",
+    pin: "置顶笔记",
+    unpin: "取消置顶",
+    deleteNote: "删除笔记",
+    backToNotes: "返回笔记列表",
+    emptyTitle: "还没有笔记",
+    emptyHint: "跨天不会清空，常看的备忘可以置顶",
+    untitled: "空白笔记",
+    editorPlaceholder: "写点什么…（支持粘贴或拖入图片）",
+    titleLabel: "笔记标题",
+    titlePlaceholder: "添加标题（可选，留空默认取正文首行）",
+    generateTitle: "用 AI 生成标题",
+    generatingTitle: "正在生成标题…",
+    titleAiUnavailable: "请先在「设置 → 翻译」里配置 AI 服务或本地模型",
+  },
   inProgress: "进行中",
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
   todayDone: (done, total) => `今天完成 ${done}/${total}`,
   clearDone: (count) => (count > 0 ? `清除已完成（${count} 件）` : "清除已完成"),
+  confirmClearDone: (count) => (count > 0 ? `确认清除（${count} 件）` : "确认清除"),
   doneSection: (count) => `已完成 ${count}`,
   projectFilter: "按项目筛选",
   allProjects: "全部",
@@ -122,22 +227,86 @@ export const zhCN: TodoIslandText = {
   projectCount: (project, open) => `${project}，${open} 件未完成`,
   subtaskProgress: (done, total) => `子步骤已完成 ${done}/${total}`,
   hasNote: "含备注",
+  hasImages: (count) => (count > 1 ? `含 ${count} 张图片` : "含图片"),
   noteImagePin: "贴到屏幕上看",
   noteImageGone: "这张截图已经删了",
+  removeNoteImage: "移除这张图片",
+  imageLabel: "截图",
+  imageTaskFallback: "图片待办",
+  attachImage: "上传或粘贴图片（自动识别文字）",
+  attachNoteImage: "添加备注图片",
+  readingImageText: "正在识别文字…",
+  splitImagesToTasks: (count) => `逐张建待办（${count}）`,
+  imageUnsupported: "只支持 PNG、JPEG、WebP、GIF 或 BMP 图片",
+  imageTooLarge: "图片超过 25 MB，请裁剪后再试",
+  imageCorrupt: "无法读取这张图片，文件可能已损坏或尺寸过大",
+  sort: {
+    manual: "排序：手动顺序",
+    priority: "排序：按优先级",
+    createdDesc: "排序：创建时间（新 → 旧）",
+  },
   addSubtaskPlaceholder: "添加子步骤，回车继续",
   itemNotePlaceholder: "添加一行简短备注…",
   itemNoteLabel: "任务备注",
   tags: {
     menu: (title) => `「${title}」的优先级、颜色和重复`,
+    groups: { deadline: "截止日", time: "时间", priority: "优先级", color: "颜色", recurrence: "重复" },
     priority: { high: "高优先级", medium: "中优先级", low: "低优先级" },
     noPriority: "不设优先级",
     color: { red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" },
     noColor: "不设颜色",
     recurrence: { daily: "每天重复", workdays: "法定工作日重复", weekly: "每周重复", monthly: "每月重复", yearly: "每年重复", lunarYearly: "每年重复（农历）" },
+    recurrenceEvery: {
+      daily: (n) => `每 ${n} 天重复`,
+      workdays: (n) => `每 ${n} 个法定工作日重复`,
+      weekly: (n) => `每 ${n} 周重复`,
+      monthly: (n) => `每 ${n} 个月重复`,
+      yearly: (n) => `每 ${n} 年重复`,
+      lunarYearly: (n) => `每 ${n} 年重复（农历）`,
+    },
+    weekdaysShort: ZH_WEEKDAYS_SHORT,
+    weekdaysLabel: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    monthsShort: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+    lunarMonths: ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"],
+    lunarDayLabel: (day) => lunarDayName(day),
+    monthDayLabel: (day) => `${day}日`,
+    recurrenceOnWeekdays: (weekdays, n) => {
+      const names = weekdays.map((day) => ZH_WEEKDAYS_SHORT[day - 1]).filter(Boolean).join("、");
+      return n > 1 ? `每 ${n} 周（周${names}）重复` : `每周${names}重复`;
+    },
+    recurrenceOnMonthDay: (day, n) => (n > 1 ? `每 ${n} 个月 ${day} 日重复` : `每月 ${day} 日重复`),
+    recurrenceOnYearDate: (month, day, n) => (n > 1 ? `每 ${n} 年 ${month} 月 ${day} 日重复` : `每年 ${month} 月 ${day} 日重复`),
+    recurrenceOnLunarDate: (month, day, n) => (n > 1 ? `每 ${n} 年农历${formatLunarDate(month, day)}重复` : `每年农历${formatLunarDate(month, day)}重复`),
+    recurrenceSchedule: "循环节点与时间…",
+    changeRecurrenceSchedule: (summary) => `循环节点（${summary}）…`,
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays) => {
+        const shown = weekdays.slice(0, 2).map((day) => ZH_WEEKDAYS_SHORT[day - 1]).filter(Boolean).join("、");
+        return weekdays.length > 2 ? `周${shown} +${weekdays.length - 2}` : `周${shown}`;
+      },
+      monthDay: (day) => `${day}日`,
+      yearDate: (month, day) => `${month}月${day}日`,
+      lunarDate: (month, day) => formatLunarDate(month, day),
+    },
+    scheduleOptionalTimeLabel: "提醒时间（可选）",
+    noTimeChip: "不设",
+    recurrenceCount: "重复次数…",
+    changeRecurrenceCount: (count) => `重复次数（剩 ${count} 次）…`,
+    unlimitedRecurrence: "不限次数",
+    recurrenceTimes: (count) => `${count} 次`,
+    customRecurrenceCount: "自定义重复次数",
     noRecurrence: "取消重复",
+    hoverColor: (colorName) => `颜色：${colorName}`,
+    hoverTime: (time) => `时间：${time}`,
+    hoverDeadline: (date) => `截止日：${date}`,
     deadline: "截止日…",
     changeDeadline: (date) => `更改截止日（${date}）`,
     clearDeadline: "清除截止日",
+    time: "定在几点…",
+    changeTime: (time) => `改时间（${time}）`,
+    clearTime: "清除时间",
+    customTime: "自定义时间",
+    setTime: "设定",
     dueToday: "今天截止",
     dueTomorrow: "明天截止",
     dueOn: (dateText) => `${dateText}截止`,
@@ -190,10 +359,30 @@ export const en: TodoIslandText = {
   doneOf: (done, total) => `${done} of ${total} done`,
   noArchives: "No saved lists yet",
   noArchiveTasks: "No tasks were written down",
+  archiveNoteTitle: "Daily note",
+  notes: {
+    newNote: "New note",
+    pinnedSection: "Pinned",
+    allSection: "All notes",
+    pin: "Pin note",
+    unpin: "Unpin note",
+    deleteNote: "Delete note",
+    backToNotes: "Back to notes",
+    emptyTitle: "No notes yet",
+    emptyHint: "Notes stay across days; pin the ones you keep coming back to",
+    untitled: "Untitled note",
+    editorPlaceholder: "Write a note… (paste or drop images)",
+    titleLabel: "Note title",
+    titlePlaceholder: "Add a title (optional; defaults to first line)",
+    generateTitle: "Generate title with AI",
+    generatingTitle: "Generating title…",
+    titleAiUnavailable: "Configure an AI service or local model in Settings → Translation first",
+  },
   inProgress: "In progress",
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,
   todayDone: (done, total) => `${done} of ${total} done today`,
   clearDone: (count) => (count > 0 ? `Clear done (${count})` : "Clear done"),
+  confirmClearDone: (count) => (count > 0 ? `Confirm clear (${count})` : "Confirm clear"),
   doneSection: (count) => `Done ${count}`,
   projectFilter: "Filter by project",
   allProjects: "All",
@@ -205,22 +394,86 @@ export const en: TodoIslandText = {
   projectCount: (project, open) => `${project}, ${open} open`,
   subtaskProgress: (done, total) => `${done} of ${total} subtasks done`,
   hasNote: "Has note",
+  hasImages: (count) => (count > 1 ? `${count} images` : "Has image"),
   noteImagePin: "Pin it on screen",
   noteImageGone: "This screenshot was deleted",
+  removeNoteImage: "Remove this image",
+  imageLabel: "Screenshot",
+  imageTaskFallback: "Image task",
+  attachImage: "Upload or paste image (reads text)",
+  attachNoteImage: "Attach note image",
+  readingImageText: "Reading text…",
+  splitImagesToTasks: (count) => `Split into ${count} tasks`,
+  imageUnsupported: "Only PNG, JPEG, WebP, GIF or BMP images are supported",
+  imageTooLarge: "Image is over 25 MB; crop it first",
+  imageCorrupt: "Could not read this image; it may be damaged or too large",
+  sort: {
+    manual: "Sort: Manual order",
+    priority: "Sort: By priority",
+    createdDesc: "Sort: Newest first",
+  },
   addSubtaskPlaceholder: "Add a step, press Enter",
   itemNotePlaceholder: "Add a short note…",
   itemNoteLabel: "Task note",
   tags: {
     menu: (title) => `Priority, color and repeat of ${title}`,
+    groups: { deadline: "Deadline", time: "Time", priority: "Priority", color: "Color", recurrence: "Repeat" },
     priority: { high: "High priority", medium: "Medium priority", low: "Low priority" },
     noPriority: "No priority",
     color: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" },
     noColor: "No color",
     recurrence: { daily: "Repeat daily", workdays: "Repeat on workdays", weekly: "Repeat weekly", monthly: "Repeat monthly", yearly: "Repeat yearly", lunarYearly: "Repeat yearly (lunar)" },
+    recurrenceEvery: {
+      daily: (n) => `Repeat every ${n} days`,
+      workdays: (n) => `Repeat every ${n} workdays`,
+      weekly: (n) => `Repeat every ${n} weeks`,
+      monthly: (n) => `Repeat every ${n} months`,
+      yearly: (n) => `Repeat every ${n} years`,
+      lunarYearly: (n) => `Repeat every ${n} years (lunar)`,
+    },
+    weekdaysShort: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    weekdaysLabel: EN_WEEKDAYS_LABEL,
+    monthsShort: EN_MONTHS_SHORT,
+    lunarMonths: ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"],
+    lunarDayLabel: (day) => String(day),
+    monthDayLabel: (day) => ordinalEn(day),
+    recurrenceOnWeekdays: (weekdays, n) => {
+      const names = weekdays.map((day) => EN_WEEKDAYS_LABEL[day - 1]).filter(Boolean).join(", ");
+      return n > 1 ? `Repeat every ${n} weeks on ${names}` : `Repeat weekly on ${names}`;
+    },
+    recurrenceOnMonthDay: (day, n) => (n > 1 ? `Repeat every ${n} months on the ${ordinalEn(day)}` : `Repeat monthly on the ${ordinalEn(day)}`),
+    recurrenceOnYearDate: (month, day, n) => (n > 1 ? `Repeat every ${n} years on ${EN_MONTHS_SHORT[month - 1]} ${day}` : `Repeat yearly on ${EN_MONTHS_SHORT[month - 1]} ${day}`),
+    recurrenceOnLunarDate: (month, day, n) => (n > 1 ? `Repeat every ${n} years (lunar ${month}/${day})` : `Repeat yearly (lunar ${month}/${day})`),
+    recurrenceSchedule: "Schedule & time…",
+    changeRecurrenceSchedule: (summary) => `Schedule (${summary})…`,
+    recurrenceAnchorSummary: {
+      weekdays: (weekdays) => {
+        const shown = weekdays.slice(0, 2).map((day) => EN_WEEKDAYS_LABEL[day - 1]).filter(Boolean).join(", ");
+        return weekdays.length > 2 ? `${shown} +${weekdays.length - 2}` : shown;
+      },
+      monthDay: (day) => ordinalEn(day),
+      yearDate: (month, day) => `${EN_MONTHS_SHORT[month - 1]} ${day}`,
+      lunarDate: (month, day) => `Lunar ${month}/${day}`,
+    },
+    scheduleOptionalTimeLabel: "Reminder time (optional)",
+    noTimeChip: "None",
+    recurrenceCount: "Repeat count…",
+    changeRecurrenceCount: (count) => `Repeat count (${count} left)…`,
+    unlimitedRecurrence: "Unlimited",
+    recurrenceTimes: (count) => `${count}×`,
+    customRecurrenceCount: "Custom repeat count",
     noRecurrence: "Do not repeat",
+    hoverColor: (colorName) => `Color: ${colorName}`,
+    hoverTime: (time) => `Time: ${time}`,
+    hoverDeadline: (date) => `Deadline: ${date}`,
     deadline: "Deadline…",
     changeDeadline: (date) => `Change deadline (${date})`,
     clearDeadline: "Clear deadline",
+    time: "Set a time…",
+    changeTime: (time) => `Change time (${time})`,
+    clearTime: "Clear time",
+    customTime: "Custom time",
+    setTime: "Set",
     dueToday: "Due today",
     dueTomorrow: "Due tomorrow",
     dueOn: (dateText) => `Due ${dateText}`,

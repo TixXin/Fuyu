@@ -25,6 +25,7 @@ mod markers;
 pub(crate) mod mcp_config;
 mod notifications;
 mod orca;
+mod orca_focus;
 pub(crate) mod reply_marker;
 mod reply_text;
 pub(crate) mod remote_fetch;
@@ -36,14 +37,18 @@ mod focus_log;
 pub(crate) mod git_state;
 mod session_host;
 mod session_memory;
+mod session_files;
 mod session_mode;
 mod session_process;
 mod session_records;
 mod subagents;
 mod snapshot;
+mod status_watch;
 pub(crate) mod sound_packs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod idle_probe;
 mod session_scan;
 mod sessions;
 pub(crate) use sessions::parse_timestamp_ms;
@@ -97,6 +102,7 @@ use harness::HookEnv;
 use hooks_state::{script_outdated, AgentHooksState};
 use markers::{apply_agent_running_markers, remove_agent_marker_files, remove_legacy_hook_inputs};
 pub(crate) use claude_compat::{claimed_elsewhere, compat_input, compat_reply, Reply};
+pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
 pub use uninstall::AgentHooksUninstallResult;
 pub(crate) use uninstall::cleanup_for_app_uninstall;
 use uninstall::restore_hooks_after_reinstall;
@@ -167,6 +173,7 @@ pub struct AgentHooksInstallResult {
 
 #[tauri::command]
 pub async fn get_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    status_watch::ensure_started(&app);
     tauri::async_runtime::spawn_blocking(move || read_agent_status(app))
         .await
         .map_err(|error| format!("Failed to join the agent status task: {error}"))?

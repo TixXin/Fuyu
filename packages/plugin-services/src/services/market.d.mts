@@ -240,6 +240,7 @@ export type MarketPluginDetails = {
   readme: string | null;
   changelog: string | null;
   screenshots: MarketPluginScreenshot[];
+  try: boolean;
   commands: MarketPluginCommand[];
   slots: string[];
   provides: string[];
@@ -248,6 +249,11 @@ export type MarketPluginDetails = {
   nodeApis: string[];
   requires: Record<string, string>;
   versions: MarketPluginVersionSummary[];
+};
+
+export type MarketTryPackage = {
+  id: string;
+  version: string;
 };
 
 export type MarketMedia = {
@@ -271,10 +277,27 @@ export type MarketMethods = {
   actionDetails(params: { id: string; version?: string }): MarketActionDetails;
   installAction(params: { id: string; version?: string }): { id: string; version: string; summary: ActionSummaryInfo };
   uninstallAction(params: { id: string }): { id: string; removed: boolean };
+  tryPackage(params: { name: string; version?: string }): MarketTryPackage | null;
+};
+
+export type MarketInstallPhase = "download" | "install" | "start";
+
+export type MarketInstallProgress = {
+  name: string;
+  plugin: string;
+  version: string;
+  step: number;
+  steps: number;
+  phase: MarketInstallPhase;
+  received: number;
+  total: number | null;
 };
 
 export type MarketEvents = {
   changed: {};
+  /** @since 0.3.16 */
+  installProgress: MarketInstallProgress;
 };
 
+/** @since 0.3.11 */
 export const marketV1: ServiceDefinition<MarketMethods, MarketEvents, {}>;

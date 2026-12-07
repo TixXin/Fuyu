@@ -1,7 +1,8 @@
 pub(crate) mod actions;
 mod background;
+mod bitmap;
 mod capture_pause;
-mod clipboard_io;
+pub(crate) mod clipboard_io;
 mod command_text;
 mod copy_notice;
 pub(crate) mod deletion;
@@ -42,7 +43,9 @@ pub(crate) mod shortcut;
 #[cfg(target_os = "macos")]
 pub(crate) mod shortcut_macos;
 mod snippets;
+pub(crate) mod storage;
 mod store;
+mod note_tags;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
 mod transfer;
@@ -63,7 +66,7 @@ pub(crate) use shortcut::{parse_shortcut_binding, ShortcutBinding};
 #[cfg(target_os = "macos")]
 pub(crate) use shortcut_macos::{mac_label, to_hotkey};
 pub(crate) use capture_pause::paused as clipboard_capture_paused;
-pub(crate) use plugin_view::local_api_history;
+pub(crate) use plugin_view::{local_api_change, local_api_entry_summary, local_api_history};
 pub(crate) use links::{links_for_sync, replace_links_from_sync};
 pub(crate) use links_order::key_between as link_key_between;
 pub(crate) use snippets::{replace_snippets_from_sync, snippets_for_sync};
@@ -73,7 +76,10 @@ pub(crate) use favorites_sync::{favorites_for_sync, replace_favorites_from_sync,
 pub(crate) use pins::checked_key as checked_pin_key;
 pub(crate) use secrets::looks_like_secret as is_secret_clipboard_text;
 pub(crate) use edit::text_hash as text_clipboard_hash;
+pub(crate) use note_tags::{normalized_tags, split_note_tags};
+use note_tags::normalized_app_names;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
+pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup;
 
 pub(crate) const PLUGIN_ID: &str = "clipboard";
 
@@ -126,6 +132,8 @@ pub struct ClipboardHistorySnapshot {
     snippets: Vec<snippets::ClipboardSnippet>,
     #[serde(default)]
     capture: capture_pause::CaptureStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    storage_notice: Option<store::StorageNotice>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -190,6 +198,8 @@ pub struct ClipboardHistorySettings {
     preview: preview_size::PreviewSettings,
     #[serde(flatten, default)]
     windows: background::WindowSettings,
+    #[serde(default)]
+    storage: store::HistoryStorage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,10 +243,6 @@ pub struct ClipboardSource {
     path: String,
     name: String,
 }
-
-const MAX_EXCLUDED_APPS: usize = 50;
-const MAX_TAGS: usize = 8;
-const MAX_TAG_CHARACTERS: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -298,6 +304,7 @@ impl Default for ClipboardHistorySettings {
             privacy: privacy::PrivacySettings::default(),
             preview: preview_size::PreviewSettings::default(),
             windows: background::WindowSettings::default(),
+            storage: store::HistoryStorage::default(),
         }
     }
 }
@@ -328,6 +335,7 @@ pub(crate) enum CopyAs {
     Plain,
     Text,
     TextFile,
+    Typed,
 }
 
 fn default_copy_card_seconds() -> u32 {
@@ -399,36 +407,8 @@ pub struct ClipboardHistoryItem {
     updated_at: Option<crate::sync::Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device_id: Option<String>,
-}
-
-fn normalized_app_names(names: &[String]) -> Vec<String> {
-    let mut seen = Vec::new();
-    for name in names {
-        let name = name.trim().to_lowercase();
-        if !name.is_empty() && !seen.contains(&name) && seen.len() < MAX_EXCLUDED_APPS {
-            seen.push(name);
-        }
-    }
-    seen
-}
-
-pub(crate) fn split_note_tags(note: &str) -> (String, Vec<String>) {
-    let (tags, words): (Vec<&str>, Vec<&str>) = note
-        .split_whitespace()
-        .partition(|word| word.len() > 1 && (word.starts_with('#') || word.starts_with('＃')));
-    let tags: Vec<String> = tags.iter().map(|tag| tag.trim_start_matches(['#', '＃']).to_string()).collect();
-    (words.join(" ").chars().take(MAX_NOTE_CHARACTERS).collect(), normalized_tags(&tags))
-}
-
-pub(crate) fn normalized_tags(tags: &[String]) -> Vec<String> {
-    let mut kept: Vec<String> = Vec::new();
-    for tag in tags {
-        let tag: String = tag.trim().trim_start_matches('#').trim().chars().take(MAX_TAG_CHARACTERS).collect();
-        if !tag.is_empty() && !kept.iter().any(|kept| kept.eq_ignore_ascii_case(&tag)) && kept.len() < MAX_TAGS {
-            kept.push(tag);
-        }
-    }
-    kept
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,6 +440,7 @@ struct ClipboardHistoryState {
     favorite_tombstones: Vec<crate::sync::Tombstone>,
     last_capture_hash: Option<String>,
     recently_deleted: deletion::Removed,
+    storage_notice: Option<store::StorageNotice>,
 }
 
 struct ClipboardHistoryService {
@@ -549,8 +530,8 @@ pub async fn paste_clipboard_snippet(app: AppHandle, id: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn paste_clipboard_sequence(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
-    workers::run_blocking(move || sequence::start(&app, ids)).await
+pub async fn paste_clipboard_sequence(app: AppHandle, ids: Vec<String>, steps: Option<Vec<sequence::SequenceStep>>) -> Result<(), String> {
+    workers::run_blocking(move || sequence::start(&app, sequence::steps_of(ids, steps)?)).await
 }
 
 #[tauri::command]
@@ -764,6 +745,7 @@ macro_rules! tauri_commands {
             crate::clipboard_history::pins::set_clipboard_pin_order,
             crate::clipboard_history::expand::set_clipboard_popup_expanded,
             crate::clipboard_history::clear_clipboard_history,
+            crate::clipboard_history::storage::dismiss_clipboard_storage_notice,
             crate::clipboard_history::preview_window::show_clipboard_preview,
             crate::clipboard_history::preview_window::hide_clipboard_preview,
             crate::clipboard_history::preview_window::set_clipboard_preview_size,

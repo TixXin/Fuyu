@@ -5,7 +5,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, Position, Size, WebviewWindow};
 
-use super::popup_place::{is_terminal_process, place_by_pointer, popup_size, PasteOutcome, OPENED_EVENT, POINTER_GAP};
+use super::popup_place::{is_remote_process, is_terminal_process, place_by_pointer, popup_size, typed_text, Keys, PasteOutcome, OPENED_EVENT, POINTER_GAP, REMOTE_SETTLE_MS};
 pub(super) use super::popup_place::PasteOptions;
 pub(crate) use super::popup_place::WINDOW_LABEL;
 use super::{command_text, service, ClipboardHistoryItemKind, ClipboardHistorySettings, CopyAs, PopupPosition};
@@ -215,6 +215,15 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
     let item = snapshot.items.iter().find(|item| item.id == id);
     let is_image = item.is_some_and(|item| matches!(item.kind, ClipboardHistoryItemKind::Image | ClipboardHistoryItemKind::Files));
     let target = target_for_paste(settings.popup_pinned);
+    if options.copy_as == Some(CopyAs::Typed) {
+        let text = typed_text(item)?;
+        if !settings.popup_pinned {
+            hide_before_paste(app);
+        }
+        let outcome = paste_into(app, target, true, options.enter, settings.popup_pinned, Keys::Type(text));
+        super::copy_notice::notify_paste(id, outcome);
+        return Ok(outcome == PasteOutcome::Sent);
+    }
     let into_terminal = target.and_then(apps::path).is_some_and(|path| is_terminal_process(&path));
     let split_command = item
         .filter(|_| options.copy_as.is_none() && into_terminal && settings.auto_paste && settings.flatten_terminal_commands)
@@ -235,20 +244,23 @@ pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<
     if !settings.popup_pinned {
         hide_before_paste(app);
     }
-    let outcome = paste_into(app, target, settings.auto_paste, options.enter, settings.popup_pinned);
+    let outcome = paste_into(app, target, settings.auto_paste, options.enter, settings.popup_pinned, Keys::Paste);
     super::copy_notice::notify_paste(id, outcome);
     Ok(outcome == PasteOutcome::Sent)
 }
 
 pub(super) fn paste_text(app: &AppHandle, text: &str, enter: bool) -> Result<(), String> {
+    paste_text_sent(app, text, enter).map(drop)
+}
+
+pub(super) fn paste_text_sent(app: &AppHandle, text: &str, enter: bool) -> Result<bool, String> {
     let settings = service()?.snapshot()?.settings;
     super::suspend_clipboard_capture(Duration::from_millis(800));
     super::clipboard_io::write_clipboard_text(text)?;
     if !settings.popup_pinned {
         hide_before_paste(app);
     }
-    paste_into(app, target_for_paste(settings.popup_pinned), settings.auto_paste, enter, settings.popup_pinned);
-    Ok(())
+    Ok(paste_into(app, target_for_paste(settings.popup_pinned), settings.auto_paste, enter, settings.popup_pinned, Keys::Paste) == PasteOutcome::Sent)
 }
 
 fn hide_before_paste(app: &AppHandle) {
@@ -281,7 +293,7 @@ fn debug_focus_snapshot(app: &AppHandle) -> (bool, Option<String>) {
     }
 }
 
-fn paste_into(app: &AppHandle, target: Option<i32>, auto_paste: bool, enter: bool, pinned: bool) -> PasteOutcome {
+fn paste_into(app: &AppHandle, target: Option<i32>, auto_paste: bool, enter: bool, pinned: bool, keys: Keys) -> PasteOutcome {
     let result = outcome(target, auto_paste, input::can_post_keys);
     match result {
         PasteOutcome::NoTarget => eprintln!("clipboard paste: no app was recorded when the window opened, so it was only copied"),
@@ -296,6 +308,8 @@ fn paste_into(app: &AppHandle, target: Option<i32>, auto_paste: bool, enter: boo
     let (PasteOutcome::Sent, Some(target)) = (result, target) else {
         return result;
     };
+    let remote = apps::path(target).is_some_and(|path| is_remote_process(&path));
+    let settle = if remote && keys == Keys::Paste { Duration::from_millis(REMOTE_SETTLE_MS) } else { FOCUS_SETTLE };
     let handle = app.clone();
     thread::spawn(move || {
         let (tx, rx) = mpsc::sync_channel(1);
@@ -311,10 +325,13 @@ fn paste_into(app: &AppHandle, target: Option<i32>, auto_paste: bool, enter: boo
             eprintln!("clipboard paste: could not bring app {target} to the front, so ⌘V was not sent");
             return;
         }
-        thread::sleep(FOCUS_SETTLE);
+        thread::sleep(settle);
         #[cfg(debug_assertions)]
         let (fuyu_active, fuyu_key) = debug_focus_snapshot(&handle);
-        input::send_paste_shortcut();
+        match keys {
+            Keys::Paste => input::send_paste_shortcut(),
+            Keys::Type(text) => input::send_text(&text),
+        }
         #[cfg(debug_assertions)]
         eprintln!(
             "clipboard paste: sent ⌘V to pid {target} ({}) [front={:?} ax={} post={} fuyu_active={} fuyu_key={:?}]",

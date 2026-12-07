@@ -1,6 +1,6 @@
 # 截图和封面
 
-> `fuyu-plugin shots` 的约定和做法（E77.4，2026-11-19），以及 12 个官方插件的截图是怎么截的（E77.6）。命令的选项见[命令行](cli.md#shots)。同一份示例数据也喂给 [`fuyu-plugin preview`](cli.md#preview) 里能点的岛上页面（E88.2，2026-12-03）。
+> `fuyu-plugin shots` 的约定和做法（E77.4，2026-11-19），以及 12 个官方插件的截图是怎么截的（E77.6）。命令的选项见[命令行](cli.md#shots)。同一份示例数据也喂给 [`fuyu-plugin preview`](cli.md#preview) 里能点的插件界面（E88.2，2026-12-03；设置分节、提醒和深浅、中英、宽窄矩阵是 E92.7，2026-12-04）。
 
 市场卡片和详情页要截图，官方插件至少一张（见[官方插件标准](official-quality.md)）。截图是真界面：`shots` 把插件自己的岛上页面和收起条组件渲染出来截图，不画示意图。它不启动浮屿、不运行插件的宿主部分，所以页面要的数据由插件带的一份示例数据给。
 
@@ -26,7 +26,22 @@
 
 主题变量（`--fuyu-plugin-*`）和岛上的取值一样，字体用系统界面字体。和真岛的差别：页头没有别的页面按钮和右侧的操作按钮；收起条没有岛自己的文字和别的插件项；岛的自定义外观（背景色、圆角、像素字体）都按默认值。要这些的截图仍然在真岛上截。
 
-现在只支持岛上页面和收起条。岛上提醒（`island.alert/v1`、`island.notice/v1`）、设置分节（`settings.section/v1`）、插件独立窗口还不支持，这几种先在真岛和设置窗口里截。
+上架用的截图只支持岛上页面和收起条。岛上提醒（`island.alert/v1`、`island.notice/v1`）和设置分节（`settings.section/v1`）能在 `preview` 里看、用 `shots --matrix` 截下来自查（见下面「外观矩阵」），要放进清单的仍在真岛和设置窗口里截；插件独立窗口还都不支持。
+
+## 外观矩阵
+
+浮屿要求界面在深色和浅色、中文和英文、窄窗口下都不溢出、看得清。`preview` 和 `shots --matrix` 把这三组当成开关（照 Storybook 的工具栏开关和 Chromatic 的 modes）：
+
+| 开关 | 取值 | 改的是什么 |
+|---|---|---|
+| 主题 | 深色、浅色 | 岛和设置窗口的主题变量（`--fuyu-plugin-*`）、`<html data-theme>` |
+| 语言 | 中文、English | `navigator.language`、`<html lang>`、`ctx.locale.current` |
+| 宽窄 | 宽、窄 | 展开页 792 或 480 宽（默认的面板宽度和外观里能调到的下限）；插件详情弹窗 720 或 532 宽（设置窗口默认大小和拉到最窄 580 时） |
+
+- **`preview`**：页面上方三组按钮，切了整块重新加载：收起条、提醒（收起条上的那种和刘海两翼的那种）、通知横条、岛上页面，最后是设置窗口里插件详情「设置」标签里的设置分节。设置分节外面那层用的是浮屿自己的样式，不是照着画的。岛上入口和设置入口共用一份示例数据，在设置里点的按钮，示例数据推的事件岛上页面也收得到。
+- **`shots --matrix`**：同一整块，按 8 种组合各截一张，时间冻在 `now`、动画关掉，写进 `build/shots-matrix/<主题>-<语言>-<宽窄>.png`。这些图只给自己看：不写 `screenshots/`、不合成封面，`build/` 在脚手架的 `.gitignore` 里，打包也不收。`--theme`、`--locale` 只截其中一种。
+
+示例数据对两个入口都有效：设置分节里调的 `ctx.host.call` 也写在 `host.calls` 里。提醒和通知横条按正在显示画，不看 `active`；它们的组件拿到的 `props` 是空对象。
 
 ## 示例数据
 
@@ -127,7 +142,7 @@ export default {
 ### 有岛上页面或收起条的
 
 1. 在插件文件夹里加 `shots/sample.ts`：照这个插件的 `protocol.ts` 写一份好看的状态，`host.calls` 里把岛上页面和收起条启动时调的方法都答上（跑一次 `shots`，没答的方法会列出来）。带时间的写 `now`。数据写得像一个真用户的一天，不用 foo、test 这类占位。
-2. `fuyu-plugin shots <文件夹> --no-cover`，图写进 `screenshots/`。看一眼图，不对就改示例数据；再加 `--theme light --locale en --out <临时目录>` 截一张浅色英文的，看有没有溢出和看不清的地方，这张不留在仓库里。
+2. `fuyu-plugin shots <文件夹> --no-cover`，图写进 `screenshots/`。看一眼图，不对就改示例数据；再跑 `fuyu-plugin shots <文件夹> --matrix`，翻一遍 `build/shots-matrix/` 的 8 张，看浅色、英文、窄面板下有没有溢出和看不清的地方，这些图不留在仓库里。
 3. 把 `screenshots/page.png`、`screenshots/bar.png` 写进 `fuyu.screenshots`，页面排第一，各配中英文 `caption`；`tsconfig.json` 的 `include` 加上 `shots`。
 4. `fuyu-plugin check <文件夹> --official --strict --market` 和 `fuyu-plugin preview <文件夹>` 看卡片封面露出来的那一段。
 

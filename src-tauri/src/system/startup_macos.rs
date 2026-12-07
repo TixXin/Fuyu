@@ -1,5 +1,7 @@
 use crate::macos::login_item::{self, LoginItem};
 
+pub(crate) fn repair_in_background() {}
+
 #[tauri::command]
 pub fn get_launch_at_startup() -> Result<bool, String> {
     Ok(login_item::status() == LoginItem::On)

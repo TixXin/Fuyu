@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import { I18nProvider } from "../../src/i18n";
 import { ScreenshotOverlay } from "../../src/windows/screenshot/ScreenshotOverlay";
+import { drag, key, overlay, pointer, typeInto } from "./screenshotOverlayInput";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -12,8 +13,12 @@ const WIDTH = window.innerWidth;
 const HEIGHT = window.innerHeight;
 const calls: { command: string; payload: unknown; headers: Record<string, string> }[] = [];
 let qrCodes: { text: string; x: number; y: number; width: number; height: number }[] = [];
+let ocrWords: { text: string; x: number; y: number; width: number; height: number }[][] = [];
 mockIPC((command) => {
   switch (command) {
+    case "screenshot_find_words": return ocrWords;
+    case "has_translation_secret": return true;
+    case "translate_text": return "你好，世界";
     case "screenshot_read_qr": return qrCodes;
     case "screenshot_session": return { id: 1, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true };
     case "screenshot_frame": return new Uint8Array(WIDTH * HEIGHT * 4).map((_, index) => (index % 4 === 3 ? 255 : 128)).buffer;
@@ -27,6 +32,12 @@ const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TA
 const mockedInvoke = internals.invoke;
 internals.invoke = (command, payload, options) => {
   calls.push({ command, payload, headers: options?.headers ?? {} });
+  if (command === "plugin:event|listen" && (payload as { event?: string }).event === "screenshot-targets") {
+    return new Promise((resolve) => setTimeout(resolve, 30)).then(() => mockedInvoke(command, payload, options)).then((handle) => {
+      calls.push({ command: "listening:screenshot-targets", payload: null, headers: {} });
+      return handle;
+    });
+  }
   return mockedInvoke(command, payload, options);
 };
 
@@ -45,16 +56,6 @@ const check = (condition: unknown, message: string) => {
   messages.push(`PASS ${message}`);
 };
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-const overlay = () => document.querySelector<HTMLElement>(".screenshot-overlay")!;
-const pointer = (type: string, x: number, y: number, button = 0) =>
-  act(async () => { overlay().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button, pointerId: 1, isPrimary: true })); });
-const drag = async (from: [number, number], to: [number, number]) => {
-  await pointer("pointerdown", ...from);
-  await pointer("pointermove", (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
-  await pointer("pointermove", ...to);
-  await pointer("pointerup", ...to);
-};
-const key = (init: KeyboardEventInit, target: EventTarget = window) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`.screenshot-overlay__toolbar button[aria-label="${label}"]`);
 const click = (label: string) => act(async () => { button(label)!.click(); });
 const layerPixel = (x: number, y: number) => {
@@ -63,23 +64,73 @@ const layerPixel = (x: number, y: number) => {
 };
 const isRed = ([r, g, b, a]: number[]) => a > 200 && r > 200 && g < 90 && b < 90;
 const last = (command: string) => [...calls].reverse().find((call) => call.command === command);
-const typeInto = (box: HTMLTextAreaElement, text: string) => act(async () => {
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-});
 
 async function runChecks() {
   try {
     for (let tries = 0; tries < 50 && !calls.some((call) => call.command === "screenshot_overlay_ready"); tries += 1) await wait(20);
     check(document.querySelector<HTMLCanvasElement>(".screenshot-overlay__picture")?.width === WIDTH, "The frozen picture is drawn at the monitor's size, then the overlay says it is ready");
+    const ownListen = (event: string) => {
+      const target = (calls.find((call) => call.command === "plugin:event|listen" && (call.payload as { event?: string }).event === event)?.payload as { target?: { kind?: string; label?: string } } | undefined)?.target;
+      return target?.kind === "WebviewWindow" && target.label === "screenshot-0";
+    };
+    check(ownListen("screenshot-session"), "Each overlay listens only for its own screen's session, so another screen's size cannot replace its own");
+    check(ownListen("screenshot-targets") && ownListen("screenshot-long-progress"), "…and only for its own targets and long-screenshot progress");
+    for (let tries = 0; tries < 50 && !calls.some((call) => call.command === "screenshot_targets"); tries += 1) await wait(20);
+    const firstRead = calls.findIndex((call) => call.command === "screenshot_targets");
+    check(firstRead > calls.findIndex((call) => call.command === "listening:screenshot-targets") && calls.some((call) => call.command === "listening:screenshot-targets"), "The overlay reads its window targets only once it is listening for them, so targets that arrive in between are not lost");
     const sheet = () => document.querySelector<HTMLElement>(".screenshot-sheet");
     check(sheet()?.textContent?.includes("复制颜色") && sheet()?.textContent?.includes("标注工具") && sheet()?.textContent?.includes("删除选中标注"), "The cheat sheet lists the selecting, finishing and tool keys");
     const sheetBefore = { text: sheet()!.textContent, width: sheet()!.offsetWidth, height: sheet()!.offsetHeight };
     check(sheet()!.offsetLeft === 12 && sheet()!.offsetTop + sheet()!.offsetHeight === HEIGHT - 12, "…in the bottom-left corner by default");
 
     await drag([40, 40], [240, 200]);
-    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 11, "A chosen region gets the toolbar with the eleven annotation tools");
+    check(document.querySelectorAll(".screenshot-overlay__toolbar button[aria-pressed]:not(.screenshot-overlay__sheet-toggle)").length === 12, "A chosen region gets the toolbar with the twelve annotation tools");
     check(button("撤销（Ctrl+Z）")?.disabled && button("重做（Ctrl+Y）")?.disabled, "Undo and redo start disabled");
+    const sizeLabel = () => document.querySelector<HTMLButtonElement>("button.screenshot-overlay__size--edit");
+    const selectionStyle = () => document.querySelector(".screenshot-overlay__selection")?.getAttribute("style") ?? "";
+    const typeSize = async (width: string, height: string, finish: string) => {
+      await act(async () => { sizeLabel()!.click(); });
+      const [w, h] = [...document.querySelectorAll<HTMLInputElement>(".screenshot-overlay__size-input")];
+      await act(async () => {
+        for (const [box, text] of [[w, width], [h, height]] as const) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+          box.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      await key({ key: finish }, document.querySelectorAll<HTMLInputElement>(".screenshot-overlay__size-input")[1]);
+    };
+    check(sizeLabel()?.textContent === "200 × 160", "The size label above the selection is a button");
+    const sizeFinishes = calls.filter((call) => call.command === "screenshot_finish").length;
+    await typeSize("320", "180", "Enter");
+    check(selectionStyle().includes("width: 320px") && selectionStyle().includes("height: 180px") && selectionStyle().includes("left: 40px") && sizeLabel()?.textContent === "320 × 180", "Typing a width and height and pressing Enter sizes the selection from its top-left corner");
+    check(calls.filter((call) => call.command === "screenshot_finish").length === sizeFinishes, "…and that Enter does not copy");
+    await typeSize("99", "99", "Escape");
+    check(selectionStyle().includes("width: 320px") && overlay() && sizeLabel(), "Esc in the size fields drops the typed size and leaves the screenshot open");
+    await act(async () => {
+      overlay().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 360, clientY: 220, button: 0, pointerId: 1, isPrimary: true }));
+      overlay().dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 440, clientY: 220, button: 0, pointerId: 1, isPrimary: true, shiftKey: true }));
+      overlay().dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 440, clientY: 220, button: 0, pointerId: 1, isPrimary: true, shiftKey: true }));
+    });
+    check(selectionStyle().includes("width: 400px") && selectionStyle().includes("height: 225px"), "Shift while dragging a corner keeps the selection's shape");
+    await typeSize("200", "160", "Enter");
+    check(selectionStyle().includes("width: 200px") && selectionStyle().includes("height: 160px"), "…and the typed size puts it back");
+    ocrWords = [[{ text: "Hello", x: 60, y: 80, width: 60, height: 20 }, { text: "world", x: 126, y: 80, width: 60, height: 20 }]];
+    const inPlaceButton = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"], .screenshot-overlay__toolbar button[aria-label="显示译文"]');
+    check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）", "The toolbar offers translating in place and says only the text is sent");
+    await act(async () => { inPlaceButton()!.click(); });
+    for (let tries = 0; tries < 50 && inPlaceButton()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);
+    const translated = calls.find((call) => call.command === "translate_text");
+    check(JSON.stringify(translated?.payload).includes('"text":"Hello world"') && !JSON.stringify(translated?.payload).includes("data:image"), "It reads the words on this machine and sends only the text to the translation service");
+    check(inPlaceButton()?.getAttribute("aria-pressed") === "true", "Once translated, the same button offers the original for comparison");
+    const [r, g, b, a] = layerPixel(184, 79);
+    check(a === 255 && Math.abs(r - 128) < 3 && Math.abs(g - 128) < 3 && Math.abs(b - 128) < 3, `The translation sits on a cover in the colour around the words`);
+    await act(async () => { inPlaceButton()!.click(); });
+    check(inPlaceButton()?.getAttribute("aria-label") === "显示译文" && layerPixel(184, 79)[3] === 0, "Show the original takes the covers away");
+    await act(async () => { inPlaceButton()!.click(); });
+    check(inPlaceButton()?.getAttribute("aria-label") === "显示原图对照" && layerPixel(184, 79)[3] === 255, "…and the translation comes back without asking again");
+    check(calls.filter((call) => call.command === "translate_text").length === 1, "…so it is sent only once");
+    await key({ key: "z", ctrlKey: true });
+    check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）" && layerPixel(184, 79)[3] === 0, "Undo removes the translation like any annotation");
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;
     const grab = head.getBoundingClientRect();
@@ -116,6 +167,20 @@ async function runChecks() {
     const saved = last("screenshot_finish");
     check(saved?.headers["x-action"] === "save" && decodeURIComponent(saved.headers["x-folder-name"]) === "浮屿截图", "Ctrl+S saves it, to the Pictures subfolder named in the current language");
     check(button("贴到屏幕上（T）") && button("保存（Ctrl+S）"), "The toolbar has pin and save buttons");
+    check(!("x-beautify" in (plain?.headers ?? {})) && !("x-beautify" in (saved?.headers ?? {})), "Beautify is off by default, so copying and saving send no style");
+    await click("美化（加背景、边距、圆角和阴影）");
+    const beautifyPanel = () => document.querySelector<HTMLElement>(".screenshot-beautify");
+    check(beautifyPanel()?.querySelectorAll(".screenshot-beautify__swatch").length === 8 && beautifyPanel()?.querySelector(".screenshot-beautify__thumb"), "The beautify button opens a panel with backgrounds and a preview");
+    await act(async () => { beautifyPanel()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+    await act(async () => { beautifyPanel()!.querySelector<HTMLButtonElement>('button[aria-label="葡萄"]')!.click(); });
+    await key({ key: "Enter" });
+    const styled = last("screenshot_finish")?.headers["x-beautify"];
+    const sent = styled ? JSON.parse(decodeURIComponent(styled)) : null;
+    check(sent?.background === "grape" && sent.padding === 48 && sent.shadow === true && sent.ratio === "free", "With it ticked, copying sends the chosen style for the native side to draw");
+    check(JSON.parse(localStorage.getItem("fuyu-screenshot-beautify") ?? "{}").enabled === true && JSON.parse(localStorage.getItem("fuyu-screenshot-beautify") ?? "{}").background === "grape", "…and the style is remembered for next time");
+    await act(async () => { beautifyPanel()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+    await click("美化（加背景、边距、圆角和阴影）");
+    check(!beautifyPanel() && !button("美化（加背景、边距、圆角和阴影）")?.hasAttribute("aria-pressed"), "Unticked and closed, the button goes back to plain");
     await click("识别文字");
     check(last("screenshot_finish")?.headers["x-action"] === "text", "Read text sends the region to OCR");
     await click("录屏（3 秒后开始录这个区域，标注不会录进去）");
@@ -135,6 +200,16 @@ async function runChecks() {
     check(layerPixel(60, 90)[3] === 0, "Ctrl+Z takes the rectangle away");
     await key({ key: "y", ctrlKey: true });
     check(isRed(layerPixel(60, 90)), "Ctrl+Y brings it back");
+
+    await click("不填充（点一下改成半透明填充）");
+    check(button("半透明填充（点一下改成实心）")?.getAttribute("aria-pressed") === "true", "The fill button turns on a see-through fill for rectangles");
+    await drag([150, 60], [210, 110]);
+    const inside = layerPixel(180, 85);
+    check(inside[0] > 200 && inside[3] > 40 && inside[3] < 120, "A rectangle drawn with it is filled with a see-through red");
+    await key({ key: "z", ctrlKey: true });
+    await click("半透明填充（点一下改成实心）");
+    await click("实心填充（点一下改成不填充）");
+    check(button("不填充（点一下改成半透明填充）")?.getAttribute("aria-pressed") === "false", "Two more clicks go through solid and back to no fill");
 
     await click("文字（I）");
     await pointer("pointerdown", 100, 150);
@@ -238,6 +313,8 @@ async function runChecks() {
 
     const before = calls.filter((call) => call.command === "screenshot_finish").length;
     await act(async () => { await emit("screenshot-ended"); });
+    const frozen = document.querySelector<HTMLCanvasElement>(".screenshot-overlay__picture");
+    check(frozen?.width === 0 && frozen.height === 0 && !document.querySelector(".screenshot-overlay__selection") && !document.querySelector(".screenshot-overlay__annotations"), "When a screenshot ends the kept window drops the frozen screen, the selection and the marks, so a hidden window holds no old picture");
     await act(async () => { await emit("screenshot-session", { id: 2, mode: "copy", width: WIDTH, height: HEIGHT, underPointer: true }); });
     for (let tries = 0; tries < 50 && calls.filter((call) => call.command === "screenshot_overlay_ready").length < 2; tries += 1) await wait(20);
     check(document.querySelector(".screenshot-overlay__hint")?.textContent?.includes("选好就复制"), "Ctrl+Shift+2 says the region is copied once chosen");
@@ -258,10 +335,18 @@ async function runChecks() {
     await wait(30);
     const ready = document.querySelector<HTMLElement>(".long-shot-bar");
     check(ready?.classList.contains("long-shot-bar--ready") && ready.querySelector('button[aria-label="开始自动滚动（空格）"]') && !calls.some((call) => call.command === "screenshot_long_pause"), "The long screenshot waits for Space or ▶ instead of scrolling by itself");
+    const turnButton = ready!.querySelector<HTMLButtonElement>('button[aria-label^="改成横向拼接"]');
+    check(turnButton, "Before it starts, the bar offers to stitch sideways");
+    await act(async () => { turnButton!.click(); });
+    check(calls.some((call) => call.command === "screenshot_long_direction"), "…which asks the native side to turn");
+    await act(async () => { await emit("screenshot-long-progress", { state: "ready", height: 300, frames: 1, preview: null, horizontal: true }); });
+    await wait(30);
+    check(ready!.querySelector(".long-shot-bar__height")?.textContent === "宽 300 px" && ready!.querySelector('button[aria-pressed="true"][aria-label^="改回竖向拼接"]'), "Turned sideways, it counts the width and the same button turns it back");
     await act(async () => { await emit("screenshot-long-progress", { state: "scrolling", height: 1240, frames: 3, preview: null }); });
     await wait(30);
     const longBar = document.querySelector<HTMLElement>(".long-shot-bar");
     check(longBar && overlay().classList.contains("screenshot-overlay--long") && document.querySelector(".screenshot-overlay__selection--long"), "Once it starts, the frame stays on screen with its own control bar");
+    check(!longBar!.querySelector('button[aria-label^="改成横向拼接"], button[aria-label^="改回竖向拼接"]'), "Once screens are stitched the direction stays as it is");
     check(!document.querySelector(".screenshot-overlay__toolbar") && !document.querySelector(".screenshot-overlay__handle"), "…in place of the toolbar and the handles");
     check(getComputedStyle(document.querySelector(".screenshot-overlay__picture")!).visibility === "hidden", "…and the frozen picture steps aside so the live page shows through");
     check(longBar!.textContent?.includes("1,240") && longBar!.textContent?.includes("3 屏"), "The bar shows the height so far and how many screens");

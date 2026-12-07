@@ -1,6 +1,7 @@
 import type { PluginManifest, PrivateKeyInput, SigningKeyObject } from "@fuyu/plugin-manifest";
 import type { Localized, RevocationState, SignatureObject } from "@fuyu/plugin-market";
 import type { DryRunResult, Finding, Report } from "@fuyu/plugin-review";
+import type { DiagnosisProblem, PluginDiagnosis } from "@fuyu/plugin-base/diagnosis";
 
 export interface Issue {
   code?: string;
@@ -10,6 +11,10 @@ export interface Issue {
   line?: number;
   column?: number;
   domain?: string;
+  /** How to fix it, in English; `check` adds it to every issue whose code is documented. */
+  fix?: string;
+  /** The section about the code on the errors page of the plugin docs. */
+  docs?: string;
 }
 
 export declare class BuildError extends Error {
@@ -31,6 +36,8 @@ export interface BuildOptions extends BuildSettings {
   official?: boolean;
   allowExperimental?: boolean;
   outDir?: string;
+  /** Inline a source map into the host bundle so Fuyu can point slow callbacks at source lines. `dev` and `reload` turn it on; `pack` always leaves it off. */
+  sourceMap?: boolean;
 }
 
 export interface BuildResult {
@@ -39,6 +46,8 @@ export interface BuildResult {
   manifest: PluginManifest;
   nodeApis: string[];
   files: string[];
+  /** Modules the app shares with plugin windows (`react`, `fuyu-plugin/ui`, ...) that the window code imports. */
+  sharedModules: string[];
   warnings: Issue[];
 }
 
@@ -113,6 +122,15 @@ export interface CheckOptions extends BuildOptions {
 }
 
 export declare function check(dir: string, options?: CheckOptions): Promise<CheckResult>;
+/** The fix for every documented issue code, in English. The docs site's errors page has a section per code. */
+export declare const ISSUE_CODES: Readonly<Record<string, string>>;
+/** The issue with `fix` and `docs` added when its code is documented; otherwise the issue unchanged. */
+export declare function explainIssue<T extends Issue>(issue: T): T;
+/** The link to the code's section on the errors page of the plugin docs site. */
+export declare function issueDocsUrl(code: string): string;
+export { AGENT_RULES_BEGIN, AGENT_RULES_END, AGENT_RULES_OFF, agentDocsPath, agentRules, syncAgentRules } from "./agent-rules.mjs";
+export * from "./compat.mjs";
+export * from "./upgrade/index.mjs";
 export * from "./preview.mjs";
 export * from "./publish.mjs";
 export interface IconOptions {
@@ -200,6 +218,7 @@ export interface DevOptions extends BuildOptions {
   once?: boolean;
   cleanOnly?: boolean;
   debounceMs?: number;
+  slowMs?: number | null;
   onRebuild?: (result: BuildResult) => void;
   onError?: (error: unknown) => void;
 }
@@ -215,9 +234,71 @@ export interface DevSession {
 
 export declare const DEV_DIR_ENV: "FUYU_PLUGINS_V3_DIR";
 export declare function defaultDataDir(home?: string): string;
-export declare function registerDevEntry(ymlFile: string, id: string, devOutDir: string): string;
+export declare function registerDevEntry(ymlFile: string, id: string, devOutDir: string, options?: { disabled?: boolean; slowMs?: number | null }): string;
 export declare function unregisterDevEntry(ymlFile: string, id: string): boolean;
 export declare function dev(dir: string, options?: DevOptions): Promise<DevSession>;
+
+export type DevLogRecord =
+  | { at: number; kind: "log"; level: "error" | "warn" | "info" | "debug"; source: "console" | "logger"; name?: string; window?: string; text: string }
+  | { at: number; kind: "error"; level: "error"; source?: "error" | "rejection" | "load"; window?: string; text: string }
+  | { at: number; kind: "status"; level: "error" | "info"; state: string; error?: string; reason?: string; waitingFor?: string[] }
+  | { at: number; kind: "reload"; level: "info" }
+  | { at: number; kind: "diagnosis"; level: "error" | "warn"; problems: DiagnosisProblem[] }
+  | { at: number; kind: "call"; level: "debug" | "warn"; service: string; method: string; ms: number; ok: boolean; params?: string; code?: string; error?: string; from?: string; skipped?: number }
+  | { at: number; kind: "perf"; type: "startup"; level: "info"; ms: number; importMs: number; waitMs: number; applyMs: number; text: string }
+  | { at: number; kind: "perf"; type: "slow"; level: "warn"; label: string; ms: number; thresholdMs: number; where?: string; text: string }
+  | { at: number; kind: "perf"; type: "lag"; level: "warn"; ms: number; suspects: { plugin: string; label: string; ms: number }[]; text: string };
+
+export declare const DEV_LOG_DIR: "dev-logs";
+export declare const DEV_LOG_HOST: "host.json";
+export declare const INSPECTOR_PORT: 9229;
+export declare function devLogFile(dataDir: string, id: string): string;
+export declare function hostInfoFile(dataDir: string): string;
+export declare function readDevLog(file: string, options?: { lines?: number }): DevLogRecord[];
+export declare function followDevLog(
+  file: string,
+  onRecord: (record: DevLogRecord) => void,
+  options?: { pollMs?: number; fromStart?: boolean; keepAlive?: boolean },
+): { tick: () => void; close: () => void };
+export declare function formatRecord(record: DevLogRecord, options?: { color?: boolean }): string;
+export type ExplainedDiagnosis = Omit<PluginDiagnosis, "problems"> & { problems: (DiagnosisProblem & { message: string; fix: string; market?: string[] })[] };
+export type DiagnosisReport = {
+  live: boolean;
+  file: string;
+  appVersion: string | null;
+  at: number | null;
+  plugins: ExplainedDiagnosis[];
+  devLog: { file: string; status: DevLogRecord | null; problems: DiagnosisProblem[] } | null;
+};
+export declare function diagnosisFile(dataDir: string): string;
+export { DIAGNOSIS, DIAGNOSIS_NOTES, diagnosisNote, explainProblem, fillDiagnosis } from "@fuyu/plugin-base/diagnosis";
+export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "@fuyu/plugin-base/diagnosis";
+export declare function readDiagnosis(options: { dataDir: string; id?: string | null; locale?: "en" | "zh-CN"; alive?: (pid: number) => boolean }): DiagnosisReport;
+export * from "./mcp/index.mjs";
+export type PluginDataReport = {
+  id: string;
+  folder: string;
+  exists: boolean;
+  files: { path: string; size: number; modified: number }[];
+  bytes: number;
+  settings: unknown;
+  settingsError: string | null;
+  secrets: string[];
+  entry: { source: string | null; path: string | null; disabled: boolean } | null;
+};
+export declare function pluginDataFolder(dataDir: string, id: string): string;
+export declare function secretsIndexFile(dataDir: string): string;
+export declare function inspectPluginData(dataDir: string, id: string): PluginDataReport;
+export declare function resetPluginData(options: {
+  dataDir: string;
+  id: string;
+  out: { out(text: string): void; show(path: string): string };
+  waitMs?: number;
+}): Promise<PluginDataReport & { running: boolean; stopped: boolean }>;
+export declare function openInspector(
+  dataDir: string,
+  options?: { debugProcess?: (pid: number) => void; alive?: (pid: number) => boolean },
+): { pid: number; node: string | null; port: number };
 
 export type PackageConfirmation = {
   readonly unreviewed: boolean;

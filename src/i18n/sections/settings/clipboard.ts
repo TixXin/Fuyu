@@ -80,6 +80,11 @@ export type SettingsClipboardText = {
     failed: string;
     show: string;
     showMac: string;
+    storage: string;
+    storageHint: string;
+    storageOptions: { sqlite: string; json: string };
+    storageConfirm: string;
+    storageConfirmAction: string;
   };
   aiPrompts: {
     title: string;
@@ -132,7 +137,7 @@ export const zhCN: SettingsClipboardText = {
   privacyTitle: "隐私与过滤",
   storageTitle: "容量与清理",
   storageSummary: (items, days) => (days === 0 ? `最多 ${items} 条 · 不自动清理` : `最多 ${items} 条 · ${days} 天没再复制的自动删`),
-  transferSummary: "换电脑时用：导出、从文件导入",
+  transferSummary: "换电脑时用：导出、从文件导入；历史存储方式",
   openIn: "快捷键打开",
   openInHint: "独立窗口在鼠标旁弹出，选中一条直接粘贴到原来的窗口；岛上页面和以前一样，展开岛的剪贴板页。",
   openInOptions: { window: "独立窗口", island: "岛上页面" },
@@ -143,7 +148,7 @@ export const zhCN: SettingsClipboardText = {
   popupLayoutOptions: { standard: "标准", wide: "宽版" },
   autoPaste: "选中后自动粘贴",
   autoPasteHint: "关掉时只复制，回到原来的窗口自己按 Ctrl+V。",
-  autoPasteHintMac: "自动粘贴要在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿，第一次用时系统会提示；没允许或关掉时只复制，回到原来的窗口自己按 ⌘V。",
+  autoPasteHintMac: "自动粘贴要在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿，第一次用时系统会提示。辅助功能只用来模拟按下 ⌘V，不读屏幕和别的窗口；不想给就关掉这一项，只复制，回到原来的窗口自己按 ⌘V。",
   terminalImagePath: "粘贴图片到终端时贴文件路径",
   terminalImagePathHint: "Windows Terminal 等终端里粘贴图片时改贴它的文件路径，Claude Code 会把路径当成图片附上（直接粘贴位图常常贴不上）。",
   terminalImagePathHintMac: "在终端、iTerm、Ghostty 等终端里粘贴图片时改贴它的文件路径，Claude Code 会把路径当成图片附上（直接粘贴位图常常贴不上）。",
@@ -196,12 +201,17 @@ export const zhCN: SettingsClipboardText = {
     failed: "没有成功",
     show: "在文件夹中显示",
     showMac: "在访达中显示",
+    storage: "历史存储方式",
+    storageHint: "默认存成一个 JSON 文件。数据库是新加的存储方式，还在测试：记录多时读写更快；选它会把历史迁进 clipboard-history.db，原来的 JSON 留作备份一周。遇到问题随时切回 JSON 文件，历史整份写回，旧版本也能读。",
+    storageOptions: { sqlite: "数据库（新）", json: "JSON 文件" },
+    storageConfirm: "切回 JSON 文件：现在的历史整份写进 clipboard-history.json，然后删掉数据库。之后想换回数据库，再选「数据库（新）」就会重新迁移。",
+    storageConfirmAction: "切回 JSON",
   },
   aiPrompts: {
     title: "AI 提示词",
     hintTitle: "剪贴板窗口里 Ctrl+I 的改写",
     hintTitleMac: "剪贴板窗口里 ⌘I 的改写",
-    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用快捷翻译设置的服务、Key 和模型。",
+    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用快捷翻译设置的服务、Key 和模型：选中的那一条文字会发给这个服务，选本机模型（Ollama、LM Studio）就不出这台电脑；打码的条目不能用 AI。",
     empty: "还没有自定义提示词。",
     add: "添加提示词",
     adding: "新提示词",
@@ -248,7 +258,7 @@ export const en: SettingsClipboardText = {
   privacyTitle: "Privacy and filtering",
   storageTitle: "Limits and cleanup",
   storageSummary: (items, days) => (days === 0 ? `Up to ${items} entries · no cleanup` : `Up to ${items} entries · removed after ${days === 1 ? "1 day" : `${days} days`} unused`),
-  transferSummary: "For moving computers: export, import from a file",
+  transferSummary: "For moving computers: export, import from a file; history storage",
   openIn: "The shortcut opens",
   openInHint: "The window pops up by the pointer and pastes what you pick into the window you were in; the island page opens the island's clipboard page as before.",
   openInOptions: { window: "A window", island: "The island page" },
@@ -259,7 +269,7 @@ export const en: SettingsClipboardText = {
   popupLayoutOptions: { standard: "Standard", wide: "Wide" },
   autoPaste: "Paste what you pick",
   autoPasteHint: "Off: it is only copied, and you press Ctrl+V back in your window.",
-  autoPasteHintMac: "Pasting needs Fuyu allowed in System Settings > Privacy & Security > Accessibility; macOS asks the first time. Until then, or when off, it is only copied and you press ⌘V back in your window.",
+  autoPasteHintMac: "Pasting needs Fuyu allowed in System Settings > Privacy & Security > Accessibility; macOS asks the first time. Accessibility is only used to press ⌘V for you, not to read the screen or other windows; if you would rather not grant it, turn this off: entries are only copied and you press ⌘V back in your window.",
   terminalImagePath: "Paste images into terminals as their path",
   terminalImagePathHint: "In Windows Terminal and other terminals an image is pasted as its file path, which Claude Code attaches as an image (pasting the bitmap often fails there).",
   terminalImagePathHintMac: "In Terminal, iTerm, Ghostty and other terminals an image is pasted as its file path, which Claude Code attaches as an image (pasting the bitmap often fails there).",
@@ -312,12 +322,17 @@ export const en: SettingsClipboardText = {
     failed: "That did not work",
     show: "Show in folder",
     showMac: "Show in Finder",
+    storage: "History storage",
+    storageHint: "A JSON file by default. The database is new and still being tested: it stays fast with many entries; picking it moves the history into clipboard-history.db and keeps the JSON as a backup for a week. Switch back to the JSON file at any time: the whole history is written back, and older versions can read it.",
+    storageOptions: { sqlite: "Database (new)", json: "JSON file" },
+    storageConfirm: "Switch back to a JSON file: the whole history is written to clipboard-history.json, then the database is deleted. Pick Database (new) again later to move it back.",
+    storageConfirmAction: "Switch to JSON",
   },
   aiPrompts: {
     title: "AI prompts",
     hintTitle: "Ctrl+I rewrites in the clipboard window",
     hintTitleMac: "⌘I rewrites in the clipboard window",
-    hint: "Besides summarize, polish, fix grammar and translate, add your own, such as \"make it a formal email\" or \"list the to-dos in it\". Uses the quick translation's service, key and model.",
+    hint: "Besides summarize, polish, fix grammar and translate, add your own, such as \"make it a formal email\" or \"list the to-dos in it\". Uses the quick translation's service, key and model: the selected entry's text is sent to that service, and stays on this computer with a local model (Ollama, LM Studio); masked entries can't use AI.",
     empty: "No custom prompts yet.",
     add: "Add a prompt",
     adding: "New prompt",

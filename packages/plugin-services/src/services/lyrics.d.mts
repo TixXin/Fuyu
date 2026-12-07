@@ -36,4 +36,5 @@ export type LyricsEvents = {
   changed: {};
 };
 
+/** @since 0.3.11 */
 export const lyricsV1: ServiceDefinition<LyricsMethods, LyricsEvents, {}>;

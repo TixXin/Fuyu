@@ -15,6 +15,8 @@ pub struct IslandMenuRow {
     id: String,
     name: String,
     shown: bool,
+    #[serde(default)]
+    command: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -44,7 +46,7 @@ pub(super) fn forget() {
 }
 
 fn flip(rows: &mut [IslandMenuRow], id: &str) -> bool {
-    let Some(row) = rows.iter_mut().find(|row| row.id == id) else {
+    let Some(row) = rows.iter_mut().find(|row| row.id == id && !row.command) else {
         return false;
     };
     row.shown = !row.shown;
@@ -64,6 +66,7 @@ fn parse_action(action: &str) -> Result<&'static str, String> {
         "toggle" => Ok("toggle"),
         "arrange" => Ok("arrange"),
         "resize" => Ok("resize"),
+        "command" => Ok("command"),
         other => Err(format!("Unknown island menu action: {other}")),
     }
 }
@@ -104,7 +107,7 @@ mod tests {
     use super::{flip, on_screen, parse_action, IslandMenuBounds, IslandMenuRow, Rect};
 
     fn row(id: &str, shown: bool) -> IslandMenuRow {
-        IslandMenuRow { id: id.to_string(), name: id.to_string(), shown }
+        IslandMenuRow { id: id.to_string(), name: id.to_string(), shown, command: false }
     }
 
     #[test]
@@ -113,6 +116,14 @@ mod tests {
         assert!(flip(&mut rows, "music"));
         assert_eq!(rows, vec![row("mail", true), row("music", true)]);
         assert!(!flip(&mut rows, "missing"));
+        let mut commands = vec![IslandMenuRow { command: true, ..row("@ann/give\nrefresh", false) }];
+        assert!(!flip(&mut commands, "@ann/give\nrefresh"), "a plugin command is run, not switched");
+    }
+
+    #[test]
+    fn rows_from_the_island_may_leave_out_the_command_flag() {
+        let parsed: IslandMenuRow = serde_json::from_str(r#"{"id":"mail","name":"mail","shown":true}"#).unwrap();
+        assert_eq!(parsed, row("mail", true));
     }
 
     #[test]
@@ -128,6 +139,7 @@ mod tests {
         assert_eq!(parse_action("toggle"), Ok("toggle"));
         assert_eq!(parse_action("arrange"), Ok("arrange"));
         assert_eq!(parse_action("resize"), Ok("resize"));
+        assert_eq!(parse_action("command"), Ok("command"));
         assert!(parse_action("quit").is_err());
     }
 }

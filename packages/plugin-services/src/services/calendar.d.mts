@@ -21,4 +21,5 @@ export type CalendarServiceEvents = {
   changed: Record<string, never>;
 };
 
+/** @since 0.3.11 */
 export const calendarV1: ServiceDefinition<CalendarMethods, CalendarServiceEvents, {}>;

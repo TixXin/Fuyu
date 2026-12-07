@@ -3,6 +3,8 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 const VALID_GROUPS = new Set(["paste", "entry", "record"]);
 const SURFACES = new Set(["clipboard", "selection"]);
 const DEFAULT_SURFACES = Object.freeze(["clipboard"]);
+const ITEM_KINDS = new Set(["text", "image", "files"]);
+const DEFAULT_KINDS = Object.freeze(["text"]);
 
 function actionError(code, message) {
   return Object.assign(new Error(message), { code });
@@ -27,6 +29,9 @@ function validateAction(spec) {
   if (spec.surfaces !== undefined && (!Array.isArray(spec.surfaces) || spec.surfaces.length === 0 || !spec.surfaces.every((surface) => SURFACES.has(surface)))) {
     throw actionError("bad-params", `clipboard action ${spec.id} surfaces must list "clipboard" and/or "selection"`);
   }
+  if (spec.kinds !== undefined && (!Array.isArray(spec.kinds) || spec.kinds.length === 0 || !spec.kinds.every((kind) => ITEM_KINDS.has(kind)))) {
+    throw actionError("bad-params", `clipboard action ${spec.id} kinds must list "text", "image" and/or "files"`);
+  }
   const group = VALID_GROUPS.has(spec.group) ? spec.group : "entry";
   const keywords = Array.isArray(spec.keywords)
     ? spec.keywords.filter((word) => typeof word === "string" && word.trim() !== "")
@@ -40,6 +45,7 @@ function validateAction(spec) {
     keywords: Object.freeze(keywords),
     order: typeof spec.order === "number" && Number.isFinite(spec.order) ? spec.order : 100,
     surfaces: spec.surfaces === undefined ? DEFAULT_SURFACES : Object.freeze([...new Set(spec.surfaces)]),
+    kinds: spec.kinds === undefined ? DEFAULT_KINDS : Object.freeze([...new Set(spec.kinds)]),
     match: spec.match,
     run: spec.run,
   });
@@ -95,7 +101,7 @@ export function createClipboardActionRegistry({ onChange } = {}) {
       if (!item) return [];
       const matched = [];
       for (const spec of list()) {
-        if (!spec.surfaces.includes(surface)) continue;
+        if (!spec.surfaces.includes(surface) || !spec.kinds.includes(item.kind ?? "text")) continue;
         try {
           if (!spec.match || spec.match(item) === true) matched.push(spec);
         } catch {}

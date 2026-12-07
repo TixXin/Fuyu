@@ -1,0 +1,400 @@
+<body>
+  <div id="stage">
+    <div class="tone" data-tone="dark">
+      <div class="plugin-slot">
+        <div style="display: flex; gap: 6px; min-width: 0px">
+          <button class="fuyu-ui-button fuyu-ui-button--primary fuyu-ui-button--md" type="button">
+            <span class="fuyu-ui-button__text">
+              保存
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--md" type="button">
+            <span class="fuyu-ui-button__text">
+              取消
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--ghost fuyu-ui-button--sm" type="button">
+            <span class="fuyu-ui-button__text">
+              更多
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--danger fuyu-ui-button--md" disabled="" type="button">
+            <span class="fuyu-ui-button__text">
+              删除
+            </span>
+          </button>
+          <button aria-label="收藏" aria-pressed="true" class="fuyu-ui-button fuyu-ui-button--ghost fuyu-ui-button--sm" type="button">
+            <span aria-hidden="true" class="fuyu-ui-button__icon">
+              ★
+            </span>
+          </button>
+        </div>
+        <div style="display: flex; gap: 6px">
+          <button class="fuyu-ui-button fuyu-ui-button--danger fuyu-ui-button--sm remove-button" type="button">
+            <span class="fuyu-ui-button__text">
+              移除城市
+            </span>
+          </button>
+        </div>
+        <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--md long-button" type="button">
+          <span class="fuyu-ui-button__text">
+            一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+          </span>
+        </button>
+        <button aria-current="true" class="fuyu-ui-row fuyu-ui-row--selected fuyu-ui-row--action" type="button">
+          <span class="fuyu-ui-row__text">
+            <span class="fuyu-ui-row__title">
+              东京
+            </span>
+            <span class="fuyu-ui-row__subtitle">
+              晴 18°，明天有雨
+            </span>
+          </span>
+          <span class="fuyu-ui-row__trailing">
+            12:30
+          </span>
+        </button>
+        <div class="fuyu-ui-row">
+          <span class="fuyu-ui-row__text">
+            <span class="fuyu-ui-row__title">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+            <span class="fuyu-ui-row__subtitle">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+          </span>
+        </div>
+        <button aria-checked="false" class="fuyu-ui-switch" role="switch" type="button">
+          <span aria-hidden="true" class="fuyu-ui-switch__track">
+            <span class="fuyu-ui-switch__knob"></span>
+          </span>
+          <span class="fuyu-ui-switch__label">
+            每天早上提醒
+          </span>
+        </button>
+        <button aria-checked="false" class="fuyu-ui-switch long-switch" role="switch" type="button">
+          <span aria-hidden="true" class="fuyu-ui-switch__track">
+            <span class="fuyu-ui-switch__knob"></span>
+          </span>
+          <span class="fuyu-ui-switch__label">
+            一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+          </span>
+        </button>
+        <span class="fuyu-ui-field">
+          <label class="fuyu-ui-field__label" for="_id1_">
+            城市
+          </label>
+          <input class="fuyu-ui-input" id="_id1_" placeholder="输入城市名" type="text" value="osaka">
+        </span>
+        <span class="fuyu-ui-field search-field">
+          <input aria-label="搜索城市" class="fuyu-ui-input" id="_id2_" placeholder="搜索" type="text" value="东京">
+        </span>
+        <span class="fuyu-ui-field source-field">
+          <label class="fuyu-ui-field__label" for="_id3_">
+            天气数据源
+          </label>
+          <span class="fuyu-ui-select fuyu-ui-select--md">
+            <select class="fuyu-ui-select__control" id="_id3_">
+              <option value="auto">
+                自动（按所在地区选数据源）
+              </option>
+              <option value="open-meteo">
+                Open-Meteo
+              </option>
+              <option value="long">
+                一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+              </option>
+              <option disabled="" value="off">
+                停用的数据源
+              </option>
+            </select>
+            <span aria-hidden="true" class="fuyu-ui-select__chevron"></span>
+          </span>
+        </span>
+        <span class="fuyu-ui-field every-field">
+          <span class="fuyu-ui-select fuyu-ui-select--sm">
+            <select aria-label="刷新间隔" class="fuyu-ui-select__control" id="_id4_">
+              <option value="15">
+                15 分钟
+              </option>
+              <option value="30">
+                30 分钟
+              </option>
+            </select>
+            <span aria-hidden="true" class="fuyu-ui-select__chevron"></span>
+          </span>
+        </span>
+        <div aria-label="温度单位" class="fuyu-ui-segmented fuyu-ui-segmented--md" role="radiogroup">
+          <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              摄氏
+            </span>
+          </button>
+          <button aria-checked="true" class="fuyu-ui-segmented__item fuyu-ui-segmented__item--on" role="radio" tabindex="0" type="button">
+            <span class="fuyu-ui-segmented__text">
+              华氏
+            </span>
+          </button>
+          <button aria-checked="false" class="fuyu-ui-segmented__item" disabled="" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              开尔文
+            </span>
+          </button>
+          <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+          </button>
+        </div>
+        <div class="speed-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <span style="color: var(--fuyu-plugin-text)">
+            风速单位
+          </span>
+          <span style="display: inline-flex">
+            <div aria-label="风速单位" class="fuyu-ui-segmented fuyu-ui-segmented--sm" role="radiogroup">
+              <button aria-checked="true" class="fuyu-ui-segmented__item fuyu-ui-segmented__item--on" role="radio" tabindex="0" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  km/h
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  m/s
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  跟随系统
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  级
+                </span>
+              </button>
+            </div>
+          </span>
+        </div>
+        <div class="fuyu-ui-empty">
+          <span class="fuyu-ui-empty__title">
+            还没有城市
+          </span>
+          <span class="fuyu-ui-empty__description">
+            加一个城市，岛上就会显示那里的天气。
+          </span>
+          <span class="fuyu-ui-empty__action">
+            <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--sm" type="button">
+              <span class="fuyu-ui-button__text">
+                添加城市
+              </span>
+            </button>
+          </span>
+        </div>
+        <span aria-label="正在加载" class="fuyu-ui-spinner fuyu-ui-spinner--md" role="status">
+          <span aria-hidden="true" class="fuyu-ui-spinner__ring"></span>
+          <span class="fuyu-ui-spinner__label">
+            正在加载
+          </span>
+        </span>
+      </div>
+    </div>
+    <div class="tone island-light" data-tone="light">
+      <div class="plugin-slot">
+        <div style="display: flex; gap: 6px; min-width: 0px">
+          <button class="fuyu-ui-button fuyu-ui-button--primary fuyu-ui-button--md" type="button">
+            <span class="fuyu-ui-button__text">
+              保存
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--md" type="button">
+            <span class="fuyu-ui-button__text">
+              取消
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--ghost fuyu-ui-button--sm" type="button">
+            <span class="fuyu-ui-button__text">
+              更多
+            </span>
+          </button>
+          <button class="fuyu-ui-button fuyu-ui-button--danger fuyu-ui-button--md" disabled="" type="button">
+            <span class="fuyu-ui-button__text">
+              删除
+            </span>
+          </button>
+          <button aria-label="收藏" aria-pressed="false" class="fuyu-ui-button fuyu-ui-button--ghost fuyu-ui-button--sm" type="button">
+            <span aria-hidden="true" class="fuyu-ui-button__icon">
+              ★
+            </span>
+          </button>
+        </div>
+        <div style="display: flex; gap: 6px">
+          <button class="fuyu-ui-button fuyu-ui-button--danger fuyu-ui-button--sm remove-button" type="button">
+            <span class="fuyu-ui-button__text">
+              移除城市
+            </span>
+          </button>
+        </div>
+        <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--md long-button" type="button">
+          <span class="fuyu-ui-button__text">
+            一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+          </span>
+        </button>
+        <button aria-current="true" class="fuyu-ui-row fuyu-ui-row--selected fuyu-ui-row--action" type="button">
+          <span class="fuyu-ui-row__text">
+            <span class="fuyu-ui-row__title">
+              东京
+            </span>
+            <span class="fuyu-ui-row__subtitle">
+              晴 18°，明天有雨
+            </span>
+          </span>
+          <span class="fuyu-ui-row__trailing">
+            12:30
+          </span>
+        </button>
+        <div class="fuyu-ui-row">
+          <span class="fuyu-ui-row__text">
+            <span class="fuyu-ui-row__title">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+            <span class="fuyu-ui-row__subtitle">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+          </span>
+        </div>
+        <button aria-checked="false" class="fuyu-ui-switch" role="switch" type="button">
+          <span aria-hidden="true" class="fuyu-ui-switch__track">
+            <span class="fuyu-ui-switch__knob"></span>
+          </span>
+          <span class="fuyu-ui-switch__label">
+            每天早上提醒
+          </span>
+        </button>
+        <button aria-checked="false" class="fuyu-ui-switch long-switch" role="switch" type="button">
+          <span aria-hidden="true" class="fuyu-ui-switch__track">
+            <span class="fuyu-ui-switch__knob"></span>
+          </span>
+          <span class="fuyu-ui-switch__label">
+            一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+          </span>
+        </button>
+        <span class="fuyu-ui-field">
+          <label class="fuyu-ui-field__label" for="_id5_">
+            城市
+          </label>
+          <input class="fuyu-ui-input" id="_id5_" placeholder="输入城市名" type="text" value="">
+        </span>
+        <span class="fuyu-ui-field search-field">
+          <input aria-label="搜索城市" class="fuyu-ui-input" id="_id6_" placeholder="搜索" type="text" value="">
+        </span>
+        <span class="fuyu-ui-field source-field">
+          <label class="fuyu-ui-field__label" for="_id7_">
+            天气数据源
+          </label>
+          <span class="fuyu-ui-select fuyu-ui-select--md">
+            <select class="fuyu-ui-select__control" id="_id7_">
+              <option value="auto">
+                自动（按所在地区选数据源）
+              </option>
+              <option value="open-meteo">
+                Open-Meteo
+              </option>
+              <option value="long">
+                一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+              </option>
+              <option disabled="" value="off">
+                停用的数据源
+              </option>
+            </select>
+            <span aria-hidden="true" class="fuyu-ui-select__chevron"></span>
+          </span>
+        </span>
+        <span class="fuyu-ui-field every-field">
+          <span class="fuyu-ui-select fuyu-ui-select--sm">
+            <select aria-label="刷新间隔" class="fuyu-ui-select__control" id="_id8_">
+              <option value="15">
+                15 分钟
+              </option>
+              <option value="30">
+                30 分钟
+              </option>
+            </select>
+            <span aria-hidden="true" class="fuyu-ui-select__chevron"></span>
+          </span>
+        </span>
+        <div aria-label="温度单位" class="fuyu-ui-segmented fuyu-ui-segmented--md" role="radiogroup">
+          <button aria-checked="true" class="fuyu-ui-segmented__item fuyu-ui-segmented__item--on" role="radio" tabindex="0" type="button">
+            <span class="fuyu-ui-segmented__text">
+              摄氏
+            </span>
+          </button>
+          <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              华氏
+            </span>
+          </button>
+          <button aria-checked="false" class="fuyu-ui-segmented__item" disabled="" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              开尔文
+            </span>
+          </button>
+          <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+            <span class="fuyu-ui-segmented__text">
+              一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片一个很长很长的插件按钮名字，长到一行放不下也不能撑破卡片
+            </span>
+          </button>
+        </div>
+        <div class="speed-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <span style="color: var(--fuyu-plugin-text)">
+            风速单位
+          </span>
+          <span style="display: inline-flex">
+            <div aria-label="风速单位" class="fuyu-ui-segmented fuyu-ui-segmented--sm" role="radiogroup">
+              <button aria-checked="true" class="fuyu-ui-segmented__item fuyu-ui-segmented__item--on" role="radio" tabindex="0" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  km/h
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  m/s
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  跟随系统
+                </span>
+              </button>
+              <button aria-checked="false" class="fuyu-ui-segmented__item" role="radio" tabindex="-1" type="button">
+                <span class="fuyu-ui-segmented__text">
+                  级
+                </span>
+              </button>
+            </div>
+          </span>
+        </div>
+        <div class="fuyu-ui-empty">
+          <span class="fuyu-ui-empty__title">
+            还没有城市
+          </span>
+          <span class="fuyu-ui-empty__description">
+            加一个城市，岛上就会显示那里的天气。
+          </span>
+          <span class="fuyu-ui-empty__action">
+            <button class="fuyu-ui-button fuyu-ui-button--secondary fuyu-ui-button--sm" type="button">
+              <span class="fuyu-ui-button__text">
+                添加城市
+              </span>
+            </button>
+          </span>
+        </div>
+        <span aria-label="正在加载" class="fuyu-ui-spinner fuyu-ui-spinner--md" role="status">
+          <span aria-hidden="true" class="fuyu-ui-spinner__ring"></span>
+          <span class="fuyu-ui-spinner__label">
+            正在加载
+          </span>
+        </span>
+      </div>
+    </div>
+  </div>
+</body>

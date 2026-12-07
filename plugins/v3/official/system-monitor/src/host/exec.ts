@@ -1,3 +1,4 @@
+// eslint-disable-next-line fuyu/review-sensitive -- reads stats with ps, powershell.exe and nvidia-smi and opens Task Manager or Activity Monitor
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 
 export type Child = ChildProcess;

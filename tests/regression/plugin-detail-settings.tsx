@@ -12,6 +12,8 @@ import type { AccessReader } from "../../src/windows/settings/PluginAccessRecord
 import { normalizeAccess } from "../../src/windows/settings/pluginAccess";
 import type { InstalledEntry } from "../../src/windows/settings/pluginEntries";
 import type { PluginDetailTab } from "../../src/windows/settings/pluginPageHandoff";
+import type { DiagnosisLinks } from "../../src/windows/settings/PluginDiagnosisTab";
+import type { PluginDiagnosis } from "../../src/windows/settings/pluginDiagnosis";
 import type { PluginStatus } from "../../src/windows/settings/usePluginHostStatus";
 
 const locale = "zh-CN";
@@ -22,7 +24,9 @@ window.addEventListener("beforeunload", () => {
   else localStorage.setItem(LOCALE_STORAGE_KEY, savedLocale);
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
-mockIPC((command) => {
+const invoked: { command: string; payload: unknown }[] = [];
+mockIPC((command, payload) => {
+  invoked.push({ command, payload });
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
   return null;
 });
@@ -117,6 +121,8 @@ const clock = entry(CLOCK, "世界时钟", "running");
 const weather = entry("@fuyu/weather", "天气", "running");
 const gadget = entry("@me/gadget", "小工具", "disabled");
 const todoSync = entry("@someone/todo-sync", "待办同步", "waiting");
+const byHand: InstalledEntry = { ...entry("@ann/hand", "手装插件", "running"), source: "manual", plugin: { ...plugin("@ann/hand", "running"), source: "manual", tier: "restricted" } };
+const trustedByHand: InstalledEntry = { ...byHand, plugin: { ...byHand.plugin, tier: undefined } };
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -136,7 +142,7 @@ const stage = document.getElementById("stage")!;
 const results = document.getElementById("results")!;
 let root: Root | null = null;
 
-async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false, access?: AccessReader) {
+async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false, access?: AccessReader, diagnosis?: DiagnosisLinks) {
   if (root) await act(async () => root!.unmount());
   const host = document.createElement("div");
   stage.replaceChildren(host);
@@ -145,7 +151,7 @@ async function show(item: InstalledEntry, tab: PluginDetailTab, stale = false, a
     root!.render(
       <StrictMode>
         <I18nProvider>
-          <PluginDetailModal entry={item} initialTab={tab} stale={stale} readAccess={access} onClose={() => undefined} onAction={() => undefined} onOpenShortcuts={() => undefined} />
+          <PluginDetailModal entry={item} initialTab={tab} stale={stale} readAccess={access} diagnosis={diagnosis} onClose={() => undefined} onAction={() => undefined} onOpenShortcuts={() => undefined} />
         </I18nProvider>
       </StrictMode>,
     );
@@ -219,6 +225,68 @@ try {
   check(dialog.querySelector("[data-access-failed]")?.textContent === ta.failed, "A record that cannot be read says so");
   dialog = await show(clock, "activity", true, readAccess);
   check(dialog.querySelector("[data-access-offline]")?.textContent === ta.offline, "With the plugin process not connected the record says it is not available");
+
+  dialog = await show(byHand, "overview");
+  const trust = dialog.querySelector("[data-trust='restricted']");
+  check(dialog.querySelector("[data-badge='restricted']")?.textContent === TRANSLATIONS[locale].settings.pluginHost.page.badges.restricted, "Trust: a plugin installed by hand that runs restricted says so in its heading");
+  check(trust?.textContent?.includes(t.trust.restrictedNote), "Its overview explains what the restricted process cannot do");
+  await click(trust?.querySelector("[data-action='trust']"));
+  check(dialog.querySelector("[data-trust-confirm]")?.textContent?.includes(t.trust.confirmNote) && !invoked.some((call) => call.command === "set_plugin_trusted"), "Trusting asks first and writes nothing yet");
+  await click(dialog.querySelector("[data-action='confirm-trust']"));
+  await until(() => invoked.some((call) => call.command === "set_plugin_trusted"), "the trust command");
+  check(JSON.stringify(invoked.find((call) => call.command === "set_plugin_trusted")?.payload) === JSON.stringify({ id: "@ann/hand", trusted: true }), "Confirming trusts that plugin by id");
+  dialog = await show(trustedByHand, "overview");
+  check(dialog.querySelector("[data-trust='trusted']") && dialog.querySelector("[data-action='untrust']") && !dialog.querySelector("[data-badge='restricted']"), "A trusted plugin installed by hand offers to go back to restricted");
+  dialog = await show(byHand, "activity", false, readAccess);
+  check(dialog.querySelector("[data-access-blocked]")?.textContent === t.access.blocked, "A restricted plugin's access record says its files and programs were blocked");
+
+  const td = t.diagnosis;
+  const SYNC_SERVICE = "someone.todo-sync-calendar-bridge-with-a-long-name/v1";
+  const diagnoses: Record<string, PluginDiagnosis> = {
+    "@someone/todo-sync": {
+      id: "@someone/todo-sync", state: "waiting",
+      problems: [
+        { code: "service-provider-failed", level: "error", service: "fuyu.weather/v1", provider: "@fuyu/weather", reason: "weather API key missing" },
+        { code: "service-missing", level: "error", service: "bob.calendar/v1", scope: "bob" },
+      ],
+      uses: [{ service: "fuyu.weather/v1", required: true, provider: "@fuyu/weather", ready: false }, { service: "bob.calendar/v1", required: true, provider: null, ready: false }, { service: "clients", required: true, provider: "host", ready: true }],
+      usedBy: [{ plugin: CLOCK, service: SYNC_SERVICE, required: false }],
+    },
+    [CLOCK]: { id: CLOCK, state: "running", problems: [], uses: [], usedBy: [] },
+  };
+  const opened: string[] = [];
+  const links: DiagnosisLinks = {
+    read: (id) => Promise.resolve(diagnoses[id] ?? null),
+    plugins: [clock, weather, gadget, todoSync],
+    market: { installed: [], plugins: [{ name: "@bob/calendar", displayName: loc("鲍勃日历", "Bob calendar"), install: { confirmation: { provides: ["bob.calendar/v1"] } }, manual: null, autoUpdate: null }] } as unknown as DiagnosisLinks["market"],
+    onOpenPlugin: (id) => opened.push(`plugin:${id}`),
+    onOpenMarket: (id) => opened.push(`market:${id}`),
+  };
+  dialog = await show(todoSync, "diagnosis", false, undefined, links);
+  await until(() => Boolean(dialog.querySelector("[data-diagnosis]")), "the diagnosis");
+  const failed = dialog.querySelector("[data-problem='service-provider-failed']");
+  check(dialog.querySelector("[data-tab='diagnosis']")?.textContent === t.tabs.diagnosis, "Diagnosis: the detail dialog has a Diagnosis tab");
+  check(failed?.textContent?.includes(td.codes["service-provider-failed"].message.replace("{service}", "fuyu.weather/v1").replace("{provider}", "@fuyu/weather").replace("{reason}", "weather API key missing")), "A plugin waiting on a failed provider names the service, the provider and why it did not start");
+  check(failed?.textContent?.includes(td.fixLine(td.codes["service-provider-failed"].fix.replace("{provider}", "@fuyu/weather"))), "and says what to do");
+  await click(failed?.querySelector("[data-open-plugin='@fuyu/weather']"));
+  check(opened.includes("plugin:@fuyu/weather"), "The provider's name opens that plugin's diagnosis");
+  const missing = dialog.querySelector("[data-problem='service-missing']");
+  check(missing?.querySelector("[data-market-has]")?.textContent?.includes("鲍勃日历"), "A service no installed plugin provides points to the market plugin that does");
+  await click(missing?.querySelector("[data-market-has] button"));
+  check(opened.includes("market:@bob/calendar"), "and opens it in the market");
+  const uses = dialog.querySelector("[data-diagnosis-uses]");
+  check(uses?.querySelector("[data-use='bob.calendar/v1']")?.textContent?.includes(td.nobody) && uses.querySelector("[data-use='clients']")?.textContent?.includes(td.fromApp), "It depends on: each service with who provides it");
+  check(dialog.querySelector("[data-diagnosis-used-by]")?.textContent?.includes(td.through(SYNC_SERVICE)), "Depends on it: the plugins that use it and through which service");
+  stage.style.width = "340px";
+  await settle();
+  const panel = dialog.querySelector<HTMLElement>(".plugin-dialog__body")!;
+  check(panel.scrollWidth <= panel.clientWidth + 1, "At a narrow width the diagnosis wraps instead of scrolling sideways");
+  stage.style.width = "";
+  dialog = await show(clock, "diagnosis", false, undefined, links);
+  await until(() => Boolean(dialog.querySelector("[data-diagnosis-ok]")), "the all-clear");
+  check(dialog.querySelector("[data-diagnosis-ok]")?.textContent === td.ok && dialog.textContent?.includes(td.usesNothing) && dialog.textContent.includes(td.usedByNobody), "A running plugin with nothing wrong says so");
+  dialog = await show(clock, "diagnosis", true, undefined, links);
+  check(dialog.querySelector("[data-diagnosis-offline]")?.textContent === td.offline, "With the plugin process not connected the diagnosis says it is not available");
 
   dialog = await show(clock, "settings");
   check(dialog.querySelector("[data-plugin-sections='@someone/clock']"), "Ends on the plugin's settings for the snapshot");

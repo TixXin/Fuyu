@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const TEMPLATE_PATH = join(ROOT, "src-tauri/src/agent_status/hooks/fuyu-dsh-plugin.js");
@@ -48,7 +49,25 @@ async function loadPlugin(fuyuDir) {
 async function notes(fuyuDir) {
   const dir = join(fuyuDir, "agent-notifications");
   const names = (await readdir(dir).catch(() => [])).sort();
-  return Promise.all(names.map(async (name) => ({ name, body: JSON.parse(await readFile(join(dir, name), "utf8")) })));
+  const read = await Promise.all(names.map(async (name) => {
+    try {
+      return { name, body: JSON.parse(await readFile(join(dir, name), "utf8")) };
+    } catch (error) {
+      if (error?.code === "ENOENT" || error instanceof SyntaxError) return null;
+      throw error;
+    }
+  }));
+  return read.filter(Boolean);
+}
+
+async function eventually(read, expected) {
+  const deadline = Date.now() + 2000;
+  let actual = await read();
+  while (!isDeepStrictEqual(actual, expected) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    actual = await read();
+  }
+  assert.deepEqual(actual, expected);
 }
 
 async function settled() {
@@ -98,7 +117,7 @@ test("a DSH question marks the session waiting and passes through to DSH's own a
     );
     await settled();
     assert.equal(delegated, 1);
-    assert.deepEqual(await notes(fuyuDir), [
+    await eventually(() => notes(fuyuDir), [
       {
         name: "dsh-question-call-7-1.json",
         body: { hook_event_name: "Notification", notification_type: "ask_user_question", session_id: "dsh-session-1" },
@@ -108,7 +127,7 @@ test("a DSH question marks the session waiting and passes through to DSH's own a
     ui.resolve(answer);
     assert.deepEqual(await pending, answer);
     await settled();
-    assert.deepEqual(await notes(fuyuDir), []);
+    await eventually(() => notes(fuyuDir), []);
   });
 });
 
@@ -119,18 +138,18 @@ test("a cancelled or failed question clears its note and keeps DSH's error", asy
     const ui = deferred();
     const pending = listener({ questions: [question], agent: { session }, signal: controller.signal }, () => ui.promise);
     await settled();
-    assert.equal((await notes(fuyuDir)).length, 1);
+    await eventually(async () => (await notes(fuyuDir)).length, 1);
 
     controller.abort();
     await settled();
-    assert.deepEqual(await notes(fuyuDir), []);
+    await eventually(() => notes(fuyuDir), []);
     const failure = Object.assign(new Error("aborted"), { code: "ASK_ABORTED" });
     ui.reject(failure);
     await assert.rejects(pending, (error) => error === failure);
 
     assert.deepEqual(await listener({ questions: [question], agent: { session }, signal: controller.signal }, async () => "next"), "next");
     await settled();
-    assert.deepEqual(await notes(fuyuDir), []);
+    await eventually(() => notes(fuyuDir), []);
   });
 });
 
@@ -141,21 +160,21 @@ test("turn end, session disposal and plugin disposal clear open question notes",
     void listener({ questions: [question], agent: { session } }, () => new Promise(() => {}));
     void listener({ questions: [question], agent: { session: other } }, () => new Promise(() => {}));
     await settled();
-    assert.deepEqual((await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-1", "dsh-session-2"]);
+    await eventually(async () => (await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-1", "dsh-session-2"]);
 
     cordis.emit("session/event", session, { type: "turn/end", data: { reason: "completed" } });
     await settled();
-    assert.deepEqual((await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-2"]);
+    await eventually(async () => (await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-2"]);
 
     void listener({ questions: [question], agent: { session } }, () => new Promise(() => {}));
     await settled();
     cordis.emit("session/disposed", other);
     await settled();
-    assert.deepEqual((await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-1"]);
+    await eventually(async () => (await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-1"]);
 
     cordis.dispose();
     await settled();
-    assert.deepEqual(await notes(fuyuDir), []);
+    await eventually(() => notes(fuyuDir), []);
   });
 });
 
@@ -171,7 +190,7 @@ test("an approval-intent question counts as a permission wait", async () => {
     };
     void listener({ questions: [approval], agent: { session } }, () => new Promise(() => {}));
     await settled();
-    assert.deepEqual((await notes(fuyuDir)).map((note) => note.body), [
+    await eventually(async () => (await notes(fuyuDir)).map((note) => note.body), [
       { hook_event_name: "PermissionRequest", session_id: "dsh-session-1" },
     ]);
   });

@@ -1,3 +1,4 @@
+import { accountsV1, REFRESH_BEFORE_SECONDS, SIGN_IN_TIMEOUT_SECONDS } from "./services/accounts.mjs";
 import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
 import { aiV1 } from "./services/ai.mjs";
@@ -16,6 +17,7 @@ import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
+import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
@@ -24,6 +26,9 @@ import { translatorV1 } from "./services/translator.mjs";
 
 export { DEFAULT_TIMEOUT_MS, MEMBER_NAME, SERVICE_NAME, defineService, isServiceDefinition } from "./define.mjs";
 export {
+  accountsV1,
+  REFRESH_BEFORE_SECONDS,
+  SIGN_IN_TIMEOUT_SECONDS,
   actionsV1,
   agentsV1,
   aiV1,
@@ -43,6 +48,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  systemContextV1,
+  IDLE_AFTER_SECONDS,
+  SYSTEM_CONTEXT_EVENTS,
   textActionsV1,
   timersV1,
   todosV1,
@@ -50,6 +58,7 @@ export {
 };
 export { RUST_METHODS } from "./generated/rust.mjs";
 export const SERVICES = Object.freeze([
+  accountsV1.name,
   actionsV1.name,
   agentsV1.name,
   aiV1.name,
@@ -69,8 +78,10 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  systemContextV1.name,
   textActionsV1.name,
   timersV1.name,
   todosV1.name,
   translatorV1.name,
 ]);
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";

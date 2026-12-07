@@ -32,8 +32,9 @@ import { IslandTuckHint, type TuckHintSettings } from "./IslandTuckHint";
 import { sideBubbleTop } from "./sideColumn";
 import type { IslandSide } from "./useIslandSide";
 import { ISLAND_OUTLINE_STYLE } from "./islandOutline";
-import { isBlankClick } from "./blankClick";
-import { usePanelEditing } from "./custom-panels/panelEditing";
+import { IslandBackContext } from "../../lib/island-back/useIslandBack";
+import { useBlankCollapse } from "./useBlankCollapse";
+import { useCollapseOverlays } from "./useCollapseOverlays";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import "./IslandOutline.css";
 import { IslandTaskbarHandle, type TaskbarHandleShow } from "./IslandTaskbarHandle";
@@ -87,9 +88,13 @@ export type IslandShellProps = {
   hoverSwitchPage: boolean;
   hoverSwitchDelayMs: number;
   wheelSwitchPage?: boolean;
-  preview?: boolean;
-  previewWidth?: number;
-  previewContent?: ReactNode;
+  hoverPreview?: {
+    open: boolean;
+    chipContext: boolean;
+    width: number;
+    height: number;
+    content: ReactNode;
+  };
   fuyuTabIcon?: boolean;
   overlay?: ReactNode;
   resize?: ReactNode;
@@ -188,9 +193,7 @@ export function IslandShell({
   hoverSwitchPage,
   hoverSwitchDelayMs,
   wheelSwitchPage = false,
-  preview = false,
-  previewWidth,
-  previewContent,
+  hoverPreview,
   fuyuTabIcon = false,
   overlay,
   resize,
@@ -224,12 +227,14 @@ export function IslandShell({
   const sideBubble = side && !isExpanded && !isTucked && Boolean(contributed.preview || activeAlert);
   useEffect(() => setPanelAwake(isExpanded), [isExpanded]);
   useShellMotionGuard(shellRef, mode);
+  const preview = hoverPreview?.open === true;
   useHoverGrow(shellRef, !isExpanded && !preview && !side && !isTucked && !isDimmed && !(isLiquidGlass && nativeGlassState === "active"), hoverGrow, hoverBounce);
   const narrowTuck = isTucked && !side && !notch && !isExpanded && tuckLipWidth > 0;
   const className = [
     "island",
     `island--${mode}`,
     preview && !isExpanded ? "island--preview" : "",
+    hoverPreview?.chipContext && !isExpanded ? "island--preview-chip-context" : "",
     `island--${page}`,
     `island--appearance-${appearanceMode}`,
     isPreparing && !isExpanded ? "island--preparing" : "",
@@ -250,8 +255,8 @@ export function IslandShell({
   const { lines } = contributed;
   const collapsedLabel = (showCollapsedText ? labelLine(lines)?.label : null) ?? t.island.appName;
   const lead = leadLine(lines);
-  const blankDownRef = useRef<EventTarget | null>(null);
-  const editingPanel = usePanelEditing();
+  const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
+  useCollapseOverlays(isExpanded && part !== "bar");
   const leadPage = (lead?.page ?? page) as IslandPage;
   const showTuckHint = isTucked && tuckStyle === "hidden" && !notch && !isExpanded && tuckHint !== undefined && tuckHint.tuckHintStyle !== "none";
 
@@ -264,7 +269,7 @@ export function IslandShell({
           ...ISLAND_OUTLINE_STYLE,
           ...(side ? { "--island-side-column-height": `${sideLayout.height}px` } : {}),
           ...(narrowTuck ? { "--island-tuck-width": `${tuckLipWidth}px` } : {}),
-          ...(previewWidth ? { "--preview-island-width": `${previewWidth}px` } : {}),
+          ...(hoverPreview ? { "--preview-island-width": `${hoverPreview.width}px`, "--preview-island-height": `${hoverPreview.height}px` } : {}),
         } as CSSProperties}
         aria-label={collapsedLabel}
         onClick={(event) => {
@@ -286,8 +291,8 @@ export function IslandShell({
         }}
       >
         <div className="island__surface">
-          {isLiquidGlass && <IslandGlassLayer glass={glass} />}
-          {notchRing && notch && !side && !part && !isDetached && !isTucked && <NotchRing view={notchRing} expanded={isExpanded} notch={notch} glow={contributed.glow} playback={contributed.playback} />}
+          {isLiquidGlass && <IslandGlassLayer glass={glass} collapsed={!isExpanded} />}
+          {notchRing && notch && !notch.simulated && !side && !part && !isDetached && !isTucked && <NotchRing view={notchRing} expanded={isExpanded} notch={notch} glow={contributed.glow} playback={contributed.playback} />}
           {side && (
             <IslandSideHandle
               label={collapsedLabel}
@@ -327,22 +332,15 @@ export function IslandShell({
             onWindowDragStart={onWindowDragStart}
             onTuck={onTuck}
           />}
-          {part !== "panel" && preview && !isExpanded && previewContent}
+          {part !== "panel" && !isExpanded && hoverPreview?.content}
 
           {part !== "bar" && <div
             id="island-panel"
             className="island__expanded"
             aria-hidden={!isExpanded}
             inert={!isExpanded}
-            onPointerDown={(event) => {
-              blankDownRef.current = event.button === 0 ? event.target : null;
-            }}
-            onClick={(event) => {
-              const down = blankDownRef.current;
-              blankDownRef.current = null;
-              if (!isExpanded || editingPanel !== null || down !== event.target) return;
-              if (isBlankClick(event.target, event.currentTarget, event.clientX, event.clientY)) onCollapse();
-            }}
+            onPointerDown={onPanelPointerDown}
+            onClick={onPanelClick}
           >
             <DevWatermark place="panel" />
             {popup && notch && <NotchPopupBand page={page} heading={contributed.popups.get(page)} agentVisualState={agentVisualState} onCollapse={onCollapse} />}
@@ -356,6 +354,7 @@ export function IslandShell({
               agentStatusLabel={agentStatusLabel}
               onPageChange={onPageChange}
               onCollapse={onCollapse}
+              onPointerBlankClick={onPointerBlankClick}
               onOpenSettings={onOpenSettings}
               onOpenTranslator={onOpenTranslator}
               onResetPosition={onResetPosition}
@@ -369,7 +368,7 @@ export function IslandShell({
               fuyuTabIcon={fuyuTabIcon}
             />
             <div ref={contentRef} className="island__content">
-              <IslandPreparingContext.Provider value={preparingContext}>{children}</IslandPreparingContext.Provider>
+              <IslandBackContext.Provider value={backStack}><IslandPreparingContext.Provider value={preparingContext}>{children}</IslandPreparingContext.Provider></IslandBackContext.Provider>
               {pageArrows}
             </div>
           </div>}

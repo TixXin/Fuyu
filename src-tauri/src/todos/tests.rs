@@ -324,8 +324,12 @@ mod call_tests {
     use serde_json::{json, Value};
 
     use super::super::calls::{new_todo_id, newly_completed, run, todos_reason};
-    use super::super::model::TodosData;
-    use super::super::service::{changed_fields, without_conflicts, OutsideChanges, TodosChange};
+    use super::super::model::{TodosData, TodosFile, FILE_VERSION};
+    use super::super::service::{changed_fields, patched, without_conflicts, OutsideChanges, TodosChange};
+    use super::super::stamps::{fill_missing, restamp};
+    use super::super::store::{load, save};
+    use super::temp_dir;
+    use crate::sync::{Clock, Hlc};
 
     fn data() -> TodosData {
         serde_json::from_value(json!({
@@ -382,6 +386,10 @@ mod call_tests {
     fn add_takes_an_optional_note_for_todos_on_the_list() {
         let (todo, _) = call("todos.add", json!({ "title": "x", "note": "![截图](</a b.png>)" })).expect("note");
         assert_eq!(todo["note"], "![截图](</a b.png>)");
+        let (scheduled, next) = call("todos.add", json!({ "title": "x", "date": "2026-11-20", "note": "未来待办备注 ![截图](</kept/later.png>)" })).expect("scheduled note");
+        assert_eq!(scheduled["note"], "未来待办备注 ![截图](</kept/later.png>)");
+        let saved = next.expect("next").scheduled.into_iter().find(|todo| todo.id == "new-id").expect("scheduled entry");
+        assert_eq!(saved.note.as_deref(), Some("未来待办备注 ![截图](</kept/later.png>)"));
         let (plain, _) = call("todos.add", json!({ "title": "x", "note": "  " })).expect("blank note");
         assert!(plain.get("note").is_none());
         assert!(call("todos.add", json!({ "title": "x", "note": 3 })).is_err());
@@ -561,7 +569,7 @@ mod call_tests {
 
     #[test]
     fn island_saves_keep_fields_a_plugin_changed_after_the_window_saw_them() {
-        let outside = OutsideChanges { todos: 7, scheduled: 0, daily_note: 3, active_todo_id: 0 };
+        let outside = OutsideChanges { todos: 7, scheduled: 0, archives: 0, daily_note: 3, notes: 4, active_todo_id: 0 };
         let change = |base: Option<u64>| TodosChange {
             base_revision: base,
             todos: Some(vec![]),
@@ -569,18 +577,138 @@ mod call_tests {
             date: Some("2026-11-06".into()),
             ..Default::default()
         };
-        let (kept, conflicts) = without_conflicts(&change(Some(5)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(5)), &outside, &[]);
         assert_eq!(conflicts, vec!["todos"]);
         assert!(kept.todos.is_none() && kept.daily_note.is_some() && kept.date.is_some());
-        let (kept, conflicts) = without_conflicts(&change(Some(2)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(2)), &outside, &[]);
         assert_eq!(conflicts, vec!["todos", "dailyNote"]);
         assert!(kept.daily_note.is_none());
-        let (kept, conflicts) = without_conflicts(&change(Some(7)), &outside);
+        let (kept, conflicts) = without_conflicts(&change(Some(7)), &outside, &[]);
         assert!(conflicts.is_empty() && kept.todos.is_some());
-        assert!(without_conflicts(&change(None), &outside).1.is_empty());
+        assert!(without_conflicts(&change(None), &outside, &[]).1.is_empty());
         let mut later = super::super::model::TodosData { daily_note: "x".into(), ..data() };
         later.todos.clear();
         assert_eq!(changed_fields(&data(), &later), vec!["todos", "dailyNote"]);
+    }
+
+    #[test]
+    fn stale_archive_saves_merge_by_date_instead_of_wiping_synced_archives() {
+        const WALL: u64 = 1_800_000_000_000;
+        let dir = temp_dir("stale-archive-merge");
+        let path = dir.join("todos.json");
+        let mut initial = data();
+        initial.archives = serde_json::from_value(json!([
+            { "date": "2026-11-02", "todos": [{ "id": "old", "title": "earlier", "completed": true, "createdAt": 1 }], "dailyNote": "", "savedAt": 10, "savedToDisk": false }
+        ]))
+        .expect("initial archives");
+        fill_missing(&mut initial, "deva");
+
+        let b_stamp = Hlc::from_millis(WALL - 5_000, "devb");
+        let mut synced = initial.clone();
+        synced.archives = serde_json::from_value(json!([
+            {
+                "date": "2026-11-04",
+                "todos": [
+                    { "id": "b_only", "title": "from B", "completed": true, "createdAt": 20, "updatedAt": b_stamp.to_string(), "deviceId": "devb" },
+                    { "id": "dup", "title": "B version", "completed": true, "createdAt": 21, "updatedAt": b_stamp.to_string(), "deviceId": "devb" }
+                ],
+                "dailyNote": "B note",
+                "savedAt": 200,
+                "savedToDisk": false,
+                "updatedAt": b_stamp.to_string()
+            },
+            {
+                "date": "2026-11-03",
+                "todos": [
+                    { "id": "b_day3", "title": "synced day 3", "completed": true, "createdAt": 15, "updatedAt": b_stamp.to_string(), "deviceId": "devb" }
+                ],
+                "dailyNote": "",
+                "savedAt": 150,
+                "savedToDisk": false,
+                "updatedAt": b_stamp.to_string()
+            },
+            serde_json::to_value(&initial.archives[0]).expect("old archive")
+        ]))
+        .expect("synced archives");
+
+        let mut outside = OutsideChanges::default();
+        let fields = changed_fields(&initial, &synced);
+        assert_eq!(fields, vec!["archives"]);
+        outside.record(&fields, 4);
+        assert_eq!(outside.archives, 4);
+
+        let stale_window_write: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 3,
+            "date": "2026-11-06",
+            "archives": [
+                {
+                    "date": "2026-11-05",
+                    "todos": [{ "id": "a_new", "title": "today on A", "completed": true, "createdAt": 30 }],
+                    "dailyNote": "A today",
+                    "savedAt": 300,
+                    "savedToDisk": true,
+                    "filePath": "D:\\notes\\2026-11-05.md"
+                },
+                {
+                    "date": "2026-11-04",
+                    "todos": [
+                        { "id": "dup", "title": "stale A version", "completed": false, "createdAt": 21 },
+                        { "id": "a_only", "title": "also on A", "completed": true, "createdAt": 22 }
+                    ],
+                    "dailyNote": "",
+                    "savedAt": 250,
+                    "savedToDisk": true,
+                    "filePath": "D:\\notes\\2026-11-04.md"
+                },
+                {
+                    "date": "2026-11-02",
+                    "todos": [{ "id": "old", "title": "earlier", "completed": true, "createdAt": 1 }],
+                    "dailyNote": "",
+                    "savedAt": 10,
+                    "savedToDisk": false
+                }
+            ]
+        }))
+        .expect("stale change");
+
+        let (kept, conflicts) = without_conflicts(&stale_window_write, &outside, &synced.archives);
+        assert_eq!(conflicts, vec!["archives"]);
+        let mut clock = Clock::new("deva");
+        let merged_data = restamp(&synced, patched(&synced, &kept), &mut clock, WALL);
+        assert!(merged_data.tombstones.is_empty());
+
+        let saved_file = TodosFile { version: FILE_VERSION, revision: 5, migration: None, data: merged_data };
+        save(&path, &saved_file).expect("save merged");
+        let loaded = load(&path).expect("load merged").expect("file").data;
+
+        let dates: Vec<&str> = loaded.archives.iter().map(|archive| archive.date.as_str()).collect();
+        assert_eq!(dates, vec!["2026-11-05", "2026-11-04", "2026-11-03", "2026-11-02"]);
+        assert_eq!(loaded.archives[0].todos[0].id, "a_new");
+        assert_eq!(loaded.archives[2].todos[0].id, "b_day3");
+        assert_eq!(loaded.archives[2].updated_at, Some(b_stamp.clone()));
+        assert_eq!(loaded.archives[3], initial.archives[0]);
+
+        let day4 = &loaded.archives[1];
+        let day4_ids: Vec<&str> = day4.todos.iter().map(|todo| todo.id.as_str()).collect();
+        assert_eq!(day4_ids, vec!["b_only", "dup", "a_only"]);
+        assert_eq!(day4.todos[1].title, "B version");
+        assert!(day4.todos[1].completed);
+        assert_eq!(day4.todos[1].updated_at, Some(b_stamp));
+        assert_eq!(day4.todos[2].device_id.as_deref(), Some("deva"));
+        assert_eq!(day4.daily_note, "B note");
+        assert!(day4.saved_to_disk);
+        assert_eq!(day4.file_path.as_deref(), Some("D:\\notes\\2026-11-04.md"));
+
+        let fresh_prune: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 4,
+            "archives": [serde_json::to_value(&loaded.archives[0]).expect("keep newest")]
+        }))
+        .expect("fresh change");
+        let (pruned, prune_conflicts) = without_conflicts(&fresh_prune, &outside, &loaded.archives);
+        assert!(prune_conflicts.is_empty());
+        assert_eq!(patched(&loaded, &pruned).archives.len(), 1);
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -678,6 +806,10 @@ fn subtasks_notes_and_focus_minutes_round_trip_and_validate_bounds() {
     let mut max_note = loaded.data.clone();
     max_note.todos[0].note = Some("备".repeat(1000));
     assert!(validate(&max_note).is_ok());
+    max_note.scheduled[0].note = Some("明日截图 ![截图](</kept/s.png>)".into());
+    assert!(validate(&max_note).is_ok());
+    max_note.scheduled[0].note = Some("备".repeat(1001));
+    assert!(validate(&max_note).is_err());
 
     let _ = fs::remove_dir_all(dir);
 }
@@ -937,5 +1069,208 @@ mod host_tests {
 
         data.todos[0].carried_from = Some("not-a-date".into());
         assert!(super::super::model::validate(&data).is_err());
+    }
+}
+
+mod unknown_field_tests {
+    use serde_json::{json, Value};
+    use std::fs;
+
+    use super::super::model::{TodosData, TodosFile, FILE_VERSION};
+    use super::super::service::{patched, TodosChange};
+    use super::super::stamps::{fill_missing, restamp};
+    use super::super::store::{load, save};
+    use super::temp_dir;
+    use crate::sync::Clock;
+
+    const NOTE: &str = "发票 ![截图](</kept/s.png>)";
+
+    fn written_by_a_newer_build() -> Value {
+        json!({
+            "date": "2026-11-09",
+            "todos": [{ "id": "t1", "title": "写周报", "completed": false, "createdAt": 1, "later": { "kind": "x" } }],
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2, "note": NOTE, "later": 1 }],
+            "archives": [{
+                "date": "2026-11-08",
+                "todos": [{ "id": "a1", "title": "旧", "completed": true, "createdAt": 0, "later": true }],
+                "dailyNote": "", "savedAt": 0, "savedToDisk": false, "later": "a"
+            }],
+            "dailyNote": "", "activeTodoId": null, "later": [1]
+        })
+    }
+
+    fn assert_kept(value: &Value) {
+        assert_eq!(value["todos"][0]["later"], json!({ "kind": "x" }), "{value}");
+        assert_eq!(value["scheduled"][0]["note"], NOTE, "{value}");
+        assert_eq!(value["scheduled"][0]["later"], 1, "{value}");
+        assert_eq!(value["archives"][0]["later"], "a", "{value}");
+        assert_eq!(value["archives"][0]["todos"][0]["later"], true, "{value}");
+    }
+
+    #[test]
+    fn fields_this_build_does_not_know_survive_loading_and_saving_todos_json() {
+        let dir = temp_dir("unknown-fields");
+        let path = dir.join("todos.json");
+        let mut file = written_by_a_newer_build();
+        file["version"] = json!(FILE_VERSION);
+        file["revision"] = json!(3);
+        fs::write(&path, file.to_string()).expect("write");
+        let loaded = load(&path).expect("load").expect("present");
+        save(&path, &loaded).expect("save");
+        let written: Value = serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+        assert_kept(&written);
+        assert_eq!(written["later"], json!([1]));
+    }
+
+    #[test]
+    fn island_saves_that_leave_out_unknown_fields_keep_them_and_their_stamps() {
+        let mut before: TodosData = serde_json::from_value(written_by_a_newer_build()).expect("data");
+        fill_missing(&mut before, "dev1");
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [{ "id": "t1", "title": "写周报", "completed": false, "createdAt": 1 }],
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2, "note": NOTE }],
+            "archives": [{ "date": "2026-11-08", "todos": [{ "id": "a1", "title": "旧", "completed": true, "createdAt": 0 }], "dailyNote": "", "savedAt": 0, "savedToDisk": false }]
+        }))
+        .expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_eq!(after, before);
+        assert_kept(&serde_json::to_value(&after).expect("encode"));
+    }
+
+    #[test]
+    fn old_files_without_scheduled_notes_or_unknown_fields_load_and_write_nothing_extra() {
+        let data: TodosData = serde_json::from_value(json!({
+            "date": "2026-11-09", "todos": [], "archives": [], "dailyNote": "", "activeTodoId": null,
+            "scheduled": [{ "id": "s1", "title": "交报销", "date": "2026-11-12", "createdAt": 2 }]
+        }))
+        .expect("old data");
+        assert_eq!(data.scheduled[0].note, None);
+        let text = serde_json::to_string(&data).expect("encode");
+        assert_eq!(text, r#"{"date":"2026-11-09","todos":[],"scheduled":[{"id":"s1","title":"交报销","date":"2026-11-12","createdAt":2}],"archives":[],"dailyNote":"","activeTodoId":null}"#);
+    }
+
+    #[test]
+    fn recurrence_remaining_round_trips_and_omits_when_unset() {
+        let dir = temp_dir("recurrence-remaining");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-06",
+            "todos": [
+                { "id": "t1", "title": "背单词", "completed": false, "createdAt": 1, "recurrence": { "kind": "daily", "remaining": 3 } },
+                { "id": "t2", "title": "周报", "completed": false, "createdAt": 2, "recurrence": { "kind": "weekly" } }
+            ],
+            "scheduled": [{ "id": "s1", "title": "背单词", "date": "2026-12-07", "createdAt": 3, "recurrence": { "kind": "daily", "remaining": 2 } }],
+            "archives": [], "dailyNote": "", "activeTodoId": null
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["todos"][0]["recurrence"], json!({ "kind": "daily", "remaining": 3 }));
+        assert_eq!(encoded["todos"][1]["recurrence"], json!({ "kind": "weekly" }));
+        assert_eq!(encoded["scheduled"][0]["recurrence"], json!({ "kind": "daily", "remaining": 2 }));
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let original_stamp = before.todos[0].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [
+                { "id": "t1", "title": "背单词", "completed": false, "createdAt": 1, "recurrence": { "kind": "daily", "remaining": 5 } },
+                { "id": "t2", "title": "周报", "completed": false, "createdAt": 2, "recurrence": { "kind": "weekly" } }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.todos[0].updated_at, original_stamp);
+        assert_eq!(after.todos[1].updated_at, before.todos[1].updated_at);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn recurrence_schedule_anchors_round_trip_restamp_and_omit_when_unset() {
+        let dir = temp_dir("recurrence-anchors");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-06",
+            "todos": [
+                { "id": "w1", "title": "16:00 周报", "completed": false, "createdAt": 1, "recurrence": { "kind": "weekly", "weekdays": [1, 5] } },
+                { "id": "m1", "title": "交房租", "completed": false, "createdAt": 2, "recurrence": { "kind": "monthly", "monthDay": 15 } },
+                { "id": "y1", "title": "09:00 续费域名", "completed": false, "createdAt": 3, "recurrence": { "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 } },
+                { "id": "d1", "title": "晨读", "completed": false, "createdAt": 4, "recurrence": { "kind": "daily", "weekdays": [] } }
+            ],
+            "scheduled": [
+                { "id": "s1", "title": "中秋团聚", "date": "2027-09-15", "createdAt": 5, "recurrence": { "kind": "lunarYearly", "month": 8, "monthDay": 15 } }
+            ],
+            "archives": [], "dailyNote": "", "activeTodoId": null
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["todos"][0]["recurrence"], json!({ "kind": "weekly", "weekdays": [1, 5] }));
+        assert_eq!(encoded["todos"][1]["recurrence"], json!({ "kind": "monthly", "monthDay": 15 }));
+        assert_eq!(encoded["todos"][2]["recurrence"], json!({ "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 }));
+        assert_eq!(encoded["todos"][3]["recurrence"], json!({ "kind": "daily" }));
+        assert_eq!(encoded["scheduled"][0]["recurrence"], json!({ "kind": "lunarYearly", "month": 8, "monthDay": 15 }));
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let w1_stamp = before.todos[0].updated_at.clone();
+        let m1_stamp = before.todos[1].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "todos": [
+                { "id": "w1", "title": "16:00 周报", "completed": false, "createdAt": 1, "recurrence": { "kind": "weekly", "weekdays": [3, 5] } },
+                { "id": "m1", "title": "交房租", "completed": false, "createdAt": 2, "recurrence": { "kind": "monthly", "monthDay": 15 } },
+                { "id": "y1", "title": "09:00 续费域名", "completed": false, "createdAt": 3, "recurrence": { "kind": "yearly", "month": 11, "monthDay": 19, "remaining": 5 } },
+                { "id": "d1", "title": "晨读", "completed": false, "createdAt": 4, "recurrence": { "kind": "daily" } }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.todos[0].updated_at, w1_stamp);
+        assert_eq!(after.todos[1].updated_at, m1_stamp);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn notes_round_trip_stamp_and_bury_on_delete() {
+        let dir = temp_dir("notes-round-trip");
+        let path = dir.join("todos.json");
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-07",
+            "todos": [],
+            "scheduled": [],
+            "archives": [],
+            "dailyNote": "",
+            "activeTodoId": null,
+            "notes": [
+                { "id": "n1", "content": "置顶备忘", "pinned": true, "createdAt": 100, "modifiedAt": 200 },
+                { "id": "n2", "content": "普通笔记", "createdAt": 150, "modifiedAt": 150 }
+            ]
+        })).expect("decode");
+        save(&path, &file).expect("save");
+        let loaded = load(&path).expect("load").expect("present");
+        let encoded = serde_json::to_value(&loaded).expect("encode");
+        assert_eq!(encoded["notes"][0]["pinned"], json!(true));
+        assert!(encoded["notes"][1].get("pinned").is_none());
+
+        let mut before = loaded.data;
+        fill_missing(&mut before, "dev1");
+        let n1_stamp = before.notes[0].updated_at.clone();
+        let change: TodosChange = serde_json::from_value(json!({
+            "notes": [
+                { "id": "n1", "content": "置顶备忘（更新）", "pinned": true, "createdAt": 100, "modifiedAt": 300 }
+            ]
+        })).expect("change");
+        let mut clock = Clock::new("dev1");
+        let after = restamp(&before, patched(&before, &change), &mut clock, 1_800_000_000_000);
+        assert_ne!(after.notes[0].updated_at, n1_stamp);
+        assert!(after.tombstones.iter().any(|tombstone| tombstone.id == "n2"));
+        let _ = fs::remove_dir_all(dir);
     }
 }

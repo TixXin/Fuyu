@@ -1,11 +1,11 @@
-import { CornerDownLeft, Pause } from "lucide-react";
+import { CornerDownLeft, Pause, TriangleAlert } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import { isMacOS } from "../../lib/platform";
-import type { ClipboardCaptureStatus } from "./api";
+import { dismissClipboardStorageNotice, type ClipboardCaptureStatus, type ClipboardStorageNotice } from "./api";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut";
+import { openPasteboardSettings } from "../../lib/system-permissions/api";
+import { usePasteboardAccess } from "./usePasteboardAccess";
 
 export type MergeSeparator = "newline" | "space" | "comma";
-const SEPARATORS: readonly MergeSeparator[] = ["newline", "space", "comma"];
 
 const Enter = () => <CornerDownLeft size={10} strokeWidth={2.4} />;
 
@@ -31,12 +31,45 @@ export function ClipboardPauseBar({ capture, now, onResume }: { capture?: Clipbo
   );
 }
 
-export function ClipboardPopupFooter({ onSnippets, wide, queued, separator, onSeparator, deleted, edited = false, onUndo, notice, capture, now, onToggleRecord }: {
+export function ClipboardReadDeniedBar() {
+  const text = useTranslation().clipboardPrivacy;
+  if (usePasteboardAccess() !== "deny") return null;
+  const open = () => void openPasteboardSettings().catch((error: unknown) => console.error("Failed to open the clipboard privacy settings", error));
+  return (
+    <div className="clipboard-popup__pausebar" role="status">
+      <Pause size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span>{text.readDenied}</span>
+      <button type="button" tabIndex={-1} onClick={open}>{text.openPasteboardSettings}</button>
+    </div>
+  );
+}
+
+function ClipboardStorageBar({ notice }: { notice?: ClipboardStorageNotice }) {
+  const text = useTranslation().clipboard.popup;
+  if (!notice) return null;
+  const dismiss = () => void dismissClipboardStorageNotice().catch((error: unknown) => console.error("Failed to dismiss the clipboard storage notice", error));
+  return (
+    <div className="clipboard-popup__pausebar" role="alert">
+      <TriangleAlert size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span>{text.storageRecovered(notice.brokenFile, notice.restored)}</span>
+      <button type="button" tabIndex={-1} onClick={dismiss}>{text.storageDismiss}</button>
+    </div>
+  );
+}
+
+export function ClipboardStatusBars({ capture, now, onResume, storage }: { capture?: ClipboardCaptureStatus; now: number; onResume: () => void; storage?: ClipboardStorageNotice }) {
+  return (
+    <>
+      <ClipboardStorageBar notice={storage} />
+      <ClipboardPauseBar capture={capture} now={now} onResume={onResume} />
+      <ClipboardReadDeniedBar />
+    </>
+  );
+}
+
+export function ClipboardPopupFooter({ onSnippets, wide, deleted, edited = false, onUndo, notice, capture, now, onToggleRecord }: {
   onSnippets: boolean;
   wide: boolean;
-  queued: number;
-  separator: MergeSeparator;
-  onSeparator: (separator: MergeSeparator) => void;
   deleted: string | null;
   edited?: boolean;
   onUndo: () => void;
@@ -48,25 +81,6 @@ export function ClipboardPopupFooter({ onSnippets, wide, queued, separator, onSe
   const t = useTranslation();
   const popup = t.clipboard.popup;
   const text = popup.actions;
-  if (queued > 0) {
-    return (
-      <footer className="clipboard-popup__hint clipboard-popup__hint--sequence" role="status">
-        <span>{popup.sequenceCount(queued)} · <kbd><Enter /></kbd>{isMacOS ? popup.sequenceStartMac : popup.sequenceStart}</span>
-        <span>
-          <kbd>{PRIMARY_KEY} <Enter /></kbd>{text.merge}
-          <button
-            type="button"
-            tabIndex={-1}
-            className="clipboard-popup__separator"
-            onClick={() => onSeparator(SEPARATORS[(SEPARATORS.indexOf(separator) + 1) % SEPARATORS.length])}
-          >
-            {text.mergeSeparator[separator]} ▾
-          </button>
-        </span>
-        <span className="clipboard-popup__hint-end"><kbd>Esc</kbd>{popup.cancel}</span>
-      </footer>
-    );
-  }
   if (deleted !== null || edited) {
     return (
       <footer className="clipboard-popup__hint clipboard-popup__hint--toast" role="status">

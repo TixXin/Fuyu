@@ -74,6 +74,30 @@
       }
     },
     {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "边缘拖动调宽"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Drag edges to resize"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "拖动时显示宽度"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Show width while dragging"
+      }
+    },
+    {
       "page": "islandLayout",
       "since": "0.3.14-beta.3",
       "zh-CN": {
@@ -155,6 +179,30 @@
       "en": {
         "group": "Opening",
         "title": "Remember last panel page"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name"
       }
     },
     {
@@ -267,6 +315,18 @@
     },
     {
       "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "翻译服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Translation service",
+        "title": "Reasoning effort"
+      }
+    },
+    {
+      "page": "translation",
       "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "翻译服务",
@@ -302,6 +362,18 @@
       }
     },
     {
+      "page": "clipboardHistory",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "导入导出",
+        "title": "历史存储方式"
+      },
+      "en": {
+        "group": "Import and export",
+        "title": "History storage"
+      }
+    },
+    {
       "page": "screenshot",
       "since": "0.3.14-beta.3",
       "zh-CN": {
@@ -315,6 +387,42 @@
     },
     {
       "page": "screenshot",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "选好区域后"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "After choosing a region"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "文件名"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "File name"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.5",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "保存格式"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "Save as"
+      }
+    },
+    {
+      "page": "screenshot",
       "since": "0.3.15-beta.3",
       "zh-CN": {
         "group": "截图问 AI",
@@ -323,6 +431,18 @@
       "en": {
         "group": "Ask AI about a screenshot",
         "title": "Show Ask AI on the selection toolbar"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "next",
+      "zh-CN": {
+        "group": "识别文字",
+        "title": "识别语言"
+      },
+      "en": {
+        "group": "Reading text",
+        "title": "Recognition languages"
       }
     },
     {
@@ -419,6 +539,30 @@
       "en": {
         "group": "For AI tools (MCP)",
         "title": "fuyu command"
+      }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "next",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "在岛上显示小贴士"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Show tips on the island"
+      }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "next",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "浮屿占用"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Fuyu's usage"
       }
     }
   ]

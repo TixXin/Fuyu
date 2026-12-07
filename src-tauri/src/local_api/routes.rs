@@ -90,6 +90,11 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
         }
         ("GET", ["v1", "note"]) => Ok(call("note.get", Value::Null, false)),
         ("GET", ["v1", "clipboard"]) => Ok(call("clipboard.list", json!({ "limit": query_number(url, "limit") }), false)),
+        ("POST", ["v1", "clipboard", id]) => {
+            let mut params = body_map(body)?;
+            params.insert("id".into(), Value::String((*id).to_string()));
+            Ok(call(super::clipboard_change::METHOD, Value::Object(params), false))
+        }
         ("PUT", ["v1", "note"]) => Ok(call("note.set", body_object(body)?, true)),
         ("PUT", ["v1", "agent-status", source]) => {
             let mut params = body_map(body)?;
@@ -109,7 +114,7 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
         ("POST", ["v1", "ask"]) => Ok(call(super::ask::METHOD, body_object(body)?, false)),
         ("GET", ["v1", "mcp", "tools"]) => Ok(call(super::plugin_tools::LIST, Value::Null, false)),
         ("POST", ["v1", "mcp", "tools", "call"]) => Ok(call(super::plugin_tools::CALL, body_object(body)?, false)),
-        (_, ["v1", "health"] | ["v1", "todos"] | ["v1", "todos", _] | ["v1", "note"] | ["v1", "clipboard"] | ["v1", "agent-status", _] | ["v1", "notify"] | ["v1", "ask"])
+        (_, ["v1", "health"] | ["v1", "todos"] | ["v1", "todos", _] | ["v1", "note"] | ["v1", "clipboard"] | ["v1", "clipboard", _] | ["v1", "agent-status", _] | ["v1", "notify"] | ["v1", "ask"])
         | (_, ["v1", "mcp", "tools"] | ["v1", "mcp", "tools", "call"])
         | (_, ["v1", "activities"] | ["v1", "activities", _] | ["v1", "activities", _, "wait"]) => {
             Err(ApiError::new(405, "Method not allowed for this path."))

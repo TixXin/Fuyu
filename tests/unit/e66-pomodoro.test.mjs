@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../packages/plugin-base/src/host/kernel.mjs";
 import { commandsV1 } from "../../packages/plugin-base/src/services.mjs";
-import { installPackage, pack } from "../../packages/plugin-cli/src/index.mjs";
+import { build, check, registerDevEntry } from "../../packages/plugin-cli/src/index.mjs";
 import { messagesV1, timersV1, todosV1 } from "../../packages/plugin-services/src/index.mjs";
 import {
   DEFAULT_SETTINGS,
@@ -164,12 +164,14 @@ async function until(check, ms = 3000) {
 }
 
 test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startHost", async () => {
-  const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.equal(packed.manifest.version, "1.2.1");
-  assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
+  const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
+  assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "system-context/v1 graduated, so the market takes it");
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
+  assert.equal(built.manifest.version, "1.3.0");
+  assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
-  installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
+  registerDevEntry(join(hostDir, "plugins.yml"), "@fuyu/pomodoro", built.outDir);
 
   const timers = fakeTimers();
   const notices = [];

@@ -23,6 +23,8 @@ export const FORMAT = 3;
 export const MAX_SCREENSHOTS = 6;
 export const MAX_KEYWORDS = 32;
 export const MAX_DOCS = 16;
+export const TRY_FILES = Object.freeze(["page", "script", "style"]);
+export const MAX_TRY_BYTES = 4 * 1024 * 1024;
 export const DOC_NAME = /^(?:README|CHANGELOG)(?:\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)?\.md$/i;
 export const DEFAULT_MARKET = Object.freeze({
   officialScope: "fuyu",
@@ -49,6 +51,16 @@ function checkAsset(report, asset, path) {
   if (!report.check(isObject(asset), path, "must be { url, sha256 }")) return;
   report.check(isHttpsUrl(asset.url), `${path}.url`, "must be an https URL");
   report.check(isHex(asset.sha256, 64), `${path}.sha256`, "must be 64 lowercase hex digits");
+}
+
+function checkTry(report, value, path) {
+  if (!report.check(isObject(value), path, "must be { page, script, style }")) return;
+  for (const key of TRY_FILES) {
+    const asset = value[key];
+    if (!report.check(isObject(asset), `${path}.${key}`, "must be { url, sha256, size }")) continue;
+    checkAsset(report, asset, `${path}.${key}`);
+    report.check(Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= MAX_TRY_BYTES, `${path}.${key}.size`, `must be a byte count up to ${MAX_TRY_BYTES}`);
+  }
 }
 
 function checkManifest(report, manifest, path) {
@@ -131,6 +143,7 @@ function checkVersion(report, entry, path, plugin, options) {
     }
   }
   if (entry.docs !== undefined) checkDocs(report, entry.docs, `${path}.docs`);
+  if (entry.try !== undefined) checkTry(report, entry.try, `${path}.try`);
 }
 
 export function checkPublisher(report, publisher, path, scope, options) {

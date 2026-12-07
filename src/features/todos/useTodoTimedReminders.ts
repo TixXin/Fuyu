@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
+import { withReminderComplete } from "../../lib/reminderComplete.ts";
 import { windowServices } from "../plugin-kernel/services.ts";
+import { parseLeadingTodoTime } from "./leadingTime.ts";
 import type { TodoItem } from "./types.ts";
 
 export const TIMED_TODO_REMINDER_SOURCE = "todos";
@@ -9,30 +11,7 @@ export const TIMED_REMINDER_WINDOW_MS = 5 * 60_000;
 export const TIMED_REMINDER_STARTUP_GRACE_MS = 2 * 60_000;
 const POLL_INTERVAL_MS = 15_000;
 
-const LEADING_TIME = /^\s*(\d{1,2})[:：](\d{2})(?:\s*[-~～–—]\s*(\d{1,2})[:：](\d{2}))?\s+(.+)$/u;
-
 const remindedTimedTodos = new Set<string>();
-
-export type ParsedTodoLeadingTime = {
-  hours: number;
-  minutes: number;
-  timeKey: string;
-  label: string;
-};
-
-export function parseLeadingTodoTime(title: string): ParsedTodoLeadingTime | null {
-  const match = LEADING_TIME.exec(title);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-    return null;
-  }
-  const label = match[5].trim();
-  if (!label) return null;
-  const timeKey = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-  return { hours, minutes, timeKey, label };
-}
 
 export function scheduledTodoTimeMs(date: string, hours: number, minutes: number): number | null {
   const parts = date.split("-");
@@ -53,6 +32,7 @@ export function timedTodoReminderKey(date: string, todoId: string, timeKey: stri
 export type TimedReminderLead = {
   leadMinutes?: number;
   aheadText?: (minutes: number) => string;
+  onCompleteTodo?: (todoId: string) => void;
 };
 
 export function collectDueTimedTodoReminders({
@@ -63,6 +43,7 @@ export function collectDueTimedTodoReminders({
   seen,
   leadMinutes = 0,
   aheadText,
+  onCompleteTodo,
 }: {
   date: string;
   todos: readonly Pick<TodoItem, "id" | "title" | "completed">[];
@@ -87,14 +68,15 @@ export function collectDueTimedTodoReminders({
     if (nowMs >= scheduledMs - leadMs && nowMs < scheduledMs + TIMED_REMINDER_WINDOW_MS) {
       seen.add(key);
       const minutesAhead = Math.ceil((scheduledMs - nowMs) / 60_000);
-      due.push({
+      const reminder: Reminder = {
         id: key,
         source: TIMED_TODO_REMINDER_SOURCE,
         icon: "bell",
         title: todo.title,
         ...(minutesAhead > 0 && aheadText ? { detail: aheadText(minutesAhead) } : {}),
         snoozable: true,
-      });
+      };
+      due.push(withReminderComplete(reminder, onCompleteTodo ? () => onCompleteTodo(todo.id) : undefined));
     }
   }
   return due;
@@ -109,6 +91,7 @@ export function dispatchTimedTodoReminders({
   seen = remindedTimedTodos,
   leadMinutes,
   aheadText,
+  onCompleteTodo,
 }: {
   services?: Pick<WindowServices, "get" | "has">;
   date: string;
@@ -118,7 +101,7 @@ export function dispatchTimedTodoReminders({
   seen?: Set<string>;
 } & TimedReminderLead): Reminder[] {
   if (!services.has(remindersV1.name)) return [];
-  const due = collectDueTimedTodoReminders({ date, todos, nowMs, bootedAtMs, seen, leadMinutes, aheadText });
+  const due = collectDueTimedTodoReminders({ date, todos, nowMs, bootedAtMs, seen, leadMinutes, aheadText, onCompleteTodo });
   for (const reminder of due) {
     void services.get(remindersV1).push(reminder).catch(() => undefined);
   }
@@ -131,6 +114,7 @@ export function useTodoTimedReminders({
   todos,
   leadMinutes = 0,
   aheadText,
+  onCompleteTodo,
 }: {
   enabled: boolean;
   date: string;
@@ -140,12 +124,16 @@ export function useTodoTimedReminders({
   if (bootedAtRef.current === null) {
     bootedAtRef.current = Date.now();
   }
+  const onCompleteRef = useRef(onCompleteTodo);
+  onCompleteRef.current = onCompleteTodo;
+  const hasComplete = Boolean(onCompleteTodo);
 
   useEffect(() => {
     if (!enabled) return;
     const bootedAtMs = bootedAtRef.current ?? Date.now();
+    const complete = hasComplete ? (todoId: string) => onCompleteRef.current?.(todoId) : undefined;
     const check = () => {
-      dispatchTimedTodoReminders({ date, todos, nowMs: Date.now(), bootedAtMs, leadMinutes, aheadText });
+      dispatchTimedTodoReminders({ date, todos, nowMs: Date.now(), bootedAtMs, leadMinutes, aheadText, onCompleteTodo: complete });
     };
     check();
     const unwatch = windowServices.watch(check);
@@ -156,5 +144,5 @@ export function useTodoTimedReminders({
       window.clearInterval(interval);
       window.removeEventListener("focus", check);
     };
-  }, [aheadText, date, enabled, leadMinutes, todos]);
+  }, [aheadText, date, enabled, hasComplete, leadMinutes, todos]);
 }

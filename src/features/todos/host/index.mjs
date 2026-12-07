@@ -3,7 +3,6 @@ import { registerTodoScreenshotActions } from "./screenshotActions.mjs";
 import { todoSearchSource } from "./searchSource.mjs";
 
 export const name = "todos";
-export const inject = { "screenshot.actions": { required: false } };
 
 const PASSED = new Set(["bad-params", "not-found", "timeout", "peer-gone", "unavailable"]);
 const STATUS_CODES = { 400: "bad-params", 404: "not-found", 503: "not-ready" };
@@ -59,6 +58,8 @@ export function apply(ctx) {
   ctx.inject(["search.sources"], (inner) => {
     inner.searchSources.register(todoSearchSource(call));
   });
-  const actions = ctx.screenshotActions;
-  if (actions && typeof actions.register === "function") registerTodoScreenshotActions(actions, call);
+  ctx.inject(["screenshot.actions"], (inner) => {
+    const actions = inner.screenshotActions;
+    if (actions && typeof actions.register === "function") registerTodoScreenshotActions(actions, call);
+  });
 }

@@ -1,4 +1,5 @@
 export * from "./define.mjs";
+export * from "./services/accounts.mjs";
 export * from "./services/actions.mjs";
 export * from "./services/agents.mjs";
 export * from "./services/ai.mjs";
@@ -17,6 +18,7 @@ export * from "./services/pluginWindows.mjs";
 export * from "./services/reminders.mjs";
 export * from "./services/screenshotActions.mjs";
 export * from "./services/search.mjs";
+export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
 export * from "./services/textActions.mjs";
 export * from "./services/timers.mjs";
@@ -24,6 +26,7 @@ export * from "./services/todos.mjs";
 export * from "./services/translator.mjs";
 export * from "./generated/rust.mjs";
 export declare const SERVICES: readonly [
+  "accounts/v1",
   "actions/v1",
   "agents/v1",
   "ai/v1",
@@ -43,8 +46,10 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "system-context/v1",
   "text-actions/v1",
   "timers/v1",
   "todos/v1",
   "translator/v1",
 ];
+export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";

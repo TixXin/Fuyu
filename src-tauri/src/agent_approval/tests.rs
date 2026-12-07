@@ -267,6 +267,37 @@ fn handing_back_or_waiting_too_long_returns_an_empty_answer() {
 }
 
 #[test]
+fn codex_sessions_that_review_their_own_approvals_get_no_card() {
+    let dir = std::env::temp_dir().join(format!("fuyu-codex-reviewer-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rollout = |name: &str, reviewer: &str| {
+        let path = dir.join(name);
+        let context = json!({ "type": "turn_context", "payload": {
+            "approval_policy": "on-request", "approvals_reviewer": reviewer, "sandbox_policy": { "type": "workspace-write" } } });
+        std::fs::write(&path, format!("{context}\n")).unwrap();
+        path
+    };
+    let body = |session: &str, rollout: &std::path::Path| {
+        json!({ "session_id": session, "transcript_path": rollout, "cwd": "/p", "hook_event_name": "PermissionRequest",
+            "tool_name": "Bash", "tool_input": { "command": "rm -rf build" } })
+        .to_string()
+    };
+    let server = TestServer::start(Duration::from_millis(400));
+    let codex = |body: &str| send(server.port, &raw_request(server.port, "/codex/permission-request", TOKEN, "", body));
+
+    assert_eq!(codex(&body("auto", &rollout("auto.jsonl", "auto_review"))), (200, "{}".to_string()));
+    assert!(server.requested().is_empty());
+    let claude = raw_request(server.port, "/claude/permission-request", TOKEN, "", &body("claude", &rollout("auto.jsonl", "auto_review")));
+    assert_eq!(send(server.port, &claude), (200, "{}".to_string()));
+    assert_eq!(server.requested().len(), 1, "only Codex reads its reviewer");
+    assert_eq!(codex(&body("user", &rollout("user.jsonl", "user"))), (200, "{}".to_string()));
+    assert_eq!(server.requested().len(), 2);
+    assert_eq!(codex(&body("gone", &dir.join("missing.jsonl"))), (200, "{}".to_string()));
+    assert_eq!(server.requested().len(), 3);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn the_next_request_of_a_session_shows_when_the_first_closes() {
     let server = TestServer::start(Duration::from_secs(30));
     let first = server.post_later("s1");

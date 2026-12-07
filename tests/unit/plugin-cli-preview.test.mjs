@@ -112,7 +112,7 @@ test("preview draws the card and the detail page in both themes and both languag
   assert.match(zh, /data-market-cover="0"[^>]*><span class="plugin-icon plugin-icon--lg plugin-icon--img"/);
   assert.match(zh, /<span class="plugin-dialog__title">你好<\/span>/);
   assert.match(zh, /<div class="markdown market-markdown"><h3>Hello<\/h3>/);
-  assert.match(zh, /<dt>需要<\/dt><dd>浮屿 &gt;=0\.4\.0<\/dd>/);
+  assert.match(zh, /<dt>需要<\/dt><dd>浮屿 &gt;=0\.3\.11<\/dd>/);
   assert.match(zh, /title="https:\/\/github\.com\/someone\/fuyu-hello"/);
   assert.ok(!zh.includes("plugin-verified"));
 

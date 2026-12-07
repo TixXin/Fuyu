@@ -1,0 +1,72 @@
+import { INTERFACES } from "@fuyu/plugin-base/protocol";
+import { compareVersions, isValidRange, minVersion } from "@fuyu/plugin-manifest";
+import { APP_ENGINE } from "./app/engines.mjs";
+
+function named(value, path) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((name, index) => (typeof name === "string" && name.trim() !== "" ? [{ name, path: `${path}[${index}]` }] : []));
+}
+
+export function stableNames(interfaces = INTERFACES) {
+  return Object.entries(interfaces)
+    .filter(([, item]) => item.experimental !== true)
+    .flatMap(([name, item]) => (item.experimentalAs ? [name, item.experimentalAs] : [name]));
+}
+
+export function engineFloor(engine = APP_ENGINE) {
+  return typeof engine === "string" ? minVersion(engine) : null;
+}
+
+export function interfaceUses(pkg, { appKey = "fuyu", modules = [], interfaces = INTERFACES } = {}) {
+  const app = pkg?.[appKey];
+  if (!app || typeof app !== "object" || Array.isArray(app)) return [];
+  const inject = app.inject && typeof app.inject === "object" && !Array.isArray(app.inject) ? app.inject : {};
+  const byModule = new Map(Object.entries(interfaces).flatMap(([name, item]) => (item.module ? [[item.module, name]] : [])));
+  return [
+    ...named(inject.required, `${appKey}.inject.required`).map((use) => ({ ...use, required: true, injected: true })),
+    ...named(inject.optional, `${appKey}.inject.optional`).map((use) => ({ ...use, required: false, injected: true })),
+    ...named(app.slots, `${appKey}.slots`).map((use) => ({ ...use, required: true })),
+    ...modules.filter((specifier) => byModule.has(specifier)).map((specifier) => ({ name: byModule.get(specifier), path: `${appKey}.client`, required: true, module: specifier })),
+  ].filter((use) => Object.hasOwn(interfaces, use.name));
+}
+
+export function neededVersion(pkg, options = {}) {
+  const interfaces = options.interfaces ?? INTERFACES;
+  const floor = options.floor === undefined ? engineFloor() : options.floor;
+  return interfaceUses(pkg, options)
+    .filter((use) => use.required)
+    .map((use) => interfaces[use.name].since)
+    .reduce((highest, since) => (highest === null || compareVersions(since, highest) > 0 ? since : highest), floor);
+}
+
+function deprecation(use, interfaces) {
+  const info = interfaces[use.name].deprecated;
+  if (!info) return [];
+  const instead = info.use ? `: use "${info.use}" instead` : "";
+  const note = info.note ? ` (${info.note})` : "";
+  return [{ path: use.path, code: "deprecated", message: `"${use.name}" is deprecated since Fuyu ${info.since}${instead}${note}` }];
+}
+
+function subject(use) {
+  return use.module ? `window code imports "${use.module}" (${use.name}), which` : `"${use.name}"`;
+}
+
+export function checkCompat(pkg, options = {}) {
+  const appKey = options.appKey ?? "fuyu";
+  const interfaces = options.interfaces ?? INTERFACES;
+  const floor = options.floor === undefined ? engineFloor() : options.floor;
+  const uses = interfaceUses(pkg, { appKey, modules: options.modules ?? [], interfaces });
+  const warnings = uses.flatMap((use) => deprecation(use, interfaces));
+  const range = pkg?.engines?.[appKey];
+  const lowest = typeof range === "string" && isValidRange(range) ? minVersion(range) : null;
+  if (lowest === null) return { errors: [], warnings };
+  const oldest = floor !== null && compareVersions(lowest, floor) < 0 ? floor : lowest;
+  const late = uses.filter((use) => use.required && compareVersions(interfaces[use.name].since, oldest) > 0);
+  const needed = late.map((use) => interfaces[use.name].since).sort(compareVersions).at(-1);
+  const errors = late.map((use) => ({
+    path: use.path,
+    code: "engines-too-low",
+    message: `${subject(use)} came in Fuyu ${interfaces[use.name].since}, but engines.${appKey} "${range}" lets Fuyu ${oldest} install the plugin: write ">=${needed}"${use.injected ? `, or move it to ${appKey}.inject.optional and check that it is there before using it` : ""}`,
+  }));
+  return { errors, warnings };
+}

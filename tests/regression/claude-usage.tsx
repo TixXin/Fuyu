@@ -82,14 +82,17 @@ const antigravityReads: boolean[] = [];
 const cursorReads: boolean[] = [];
 const hoverReads: string[] = [];
 const keyWrites: string[] = [];
-const savedKeys = new Set<string>();
+const savedKeys = new Map<string, string | null>();
 mockIPC((command, payload) => {
-  if (command === "has_plan_key") return savedKeys.has((payload as { provider: string }).provider);
+  if (command === "get_plan_key") {
+    const { provider } = payload as { provider: string };
+    return { saved: savedKeys.has(provider), platform: savedKeys.get(provider) ?? null };
+  }
   if (command === "has_plan_config_key") return (payload as { provider: string }).provider === "kimi";
   if (command === "set_plan_key") {
-    const { provider, key } = payload as { provider: string; key: string };
-    keyWrites.push(`${provider}:${key}`);
-    if (key.trim()) savedKeys.add(provider);
+    const { provider, key, platform } = payload as { provider: string; key: string; platform: string | null };
+    keyWrites.push(`${provider}:${key}:${platform ?? ""}`);
+    if (key.trim() || (platform && savedKeys.has(provider))) savedKeys.set(provider, platform);
     else savedKeys.delete(provider);
     return savedKeys.has(provider);
   }
@@ -111,6 +114,7 @@ mockIPC((command, payload) => {
   if (command === "get_plan_usage") {
     const { provider, refresh } = payload as { provider: string; refresh: boolean };
     planReads.push(`${provider}:${refresh}`);
+    if (savedKeys.get(provider) === "zai") return { ...others[provider], error: { kind: "loginRequired", message: "401" } };
     return others[provider];
   }
   if (command === "refresh_claude_usage") {
@@ -293,19 +297,27 @@ async function runChecks() {
     const row = input.closest<HTMLElement>(".settings-row")!;
     await until(() => row.querySelector("[data-plan-key-status]"));
     const hint = () => row.querySelector("[data-plan-key-status]")?.textContent;
-    const buttons = () => [...row.querySelectorAll("button")].map((button) => button.textContent);
+    const buttons = () => [...row.querySelectorAll("button:not([role=combobox])")].map((button) => button.textContent);
     check(input.type === "password" && input.autocomplete === "off" && hint() === "未保存" && buttons().join() === "保存", "密码框，未保存时只有保存按钮");
+    check(row.querySelector(".select-control__trigger")?.textContent === "智谱（bigmodel.cn）", "GLM 的 Key 旁边能选平台，默认智谱");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "sk-secret-123");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await act(async () => row.querySelector("button")!.click());
-    await until(() => hint() === "已保存");
-    check(keyWrites.join() === "glm:sk-secret-123" && input.value === "" && hint() === "已保存" && buttons().join() === "保存,删除", "保存后清空输入框，显示已保存和删除按钮");
-    check(!document.body.innerHTML.includes("sk-secret-123") && input.placeholder === "已保存，粘贴新的 Key 可替换", "保存后页面里不再有这个 Key");
-    await act(async () => row.querySelectorAll("button")[1].click());
+    const save = () => [...row.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "保存")!;
+    await act(async () => save().click());
+    await until(() => hint() === "已保存，查到了额度");
+    check(keyWrites.join() === "glm:sk-secret-123:bigmodel" && input.value === "" && buttons().join() === "保存,删除", `默认按智谱保存，保存后立即查一次并清空输入框：${hint()}`);
+    check(!document.body.innerHTML.includes("sk-secret-123") && input.placeholder === "已保存，粘贴新的 Key 可替换" && save().disabled, "保存后页面里不再有这个 Key");
+    await act(async () => row.querySelector<HTMLButtonElement>(".select-control__trigger")!.click());
+    await act(async () => row.querySelector<HTMLElement>('[role="option"][data-value="zai"]')!.click());
+    check(!save().disabled, "已保存的 Key 换平台时不用重填就能保存");
+    await act(async () => save().click());
+    await until(() => hint()?.startsWith("已保存，但查询失败"));
+    check(keyWrites[keyWrites.length - 1] === "glm::zai" && Boolean(hint()?.endsWith("也可能是平台选错了")), `换平台只改平台，查询失败写在设置页：${hint()}`);
+    await act(async () => [...row.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "删除")!.click());
     await until(() => hint() === "未保存");
-    check(keyWrites[keyWrites.length - 1] === "glm:" && hint() === "未保存", "删除时传空 Key，回到未保存");
+    check(keyWrites[keyWrites.length - 1] === "glm::" && hint() === "未保存", "删除时传空 Key，回到未保存");
 
     const configInput = document.querySelector<HTMLInputElement>("#plan-keys-config input[data-plan-key]")!;
     const configRow = configInput.closest<HTMLElement>(".settings-row")!;

@@ -34,6 +34,7 @@ export function resolveBuildOptions(options = {}) {
     packageDepth,
     nodeTarget: options.nodeTarget ?? "node22",
     browserTarget: options.browserTarget ?? "es2022",
+    sourceMap: options.sourceMap === true,
   };
 }
 
@@ -94,13 +95,14 @@ export async function build(dir, options = {}) {
   let host = null;
   let nodeApis = [];
   if (plan.host) {
-    const result = await bundleHost({ dir: root, entry: plan.host.source, output: plan.host.output, external: opts.hostExternal, target: opts.nodeTarget });
+    const result = await bundleHost({ dir: root, entry: plan.host.source, output: plan.host.output, external: opts.hostExternal, target: opts.nodeTarget, sourceMap: opts.sourceMap });
     outputs.set(plan.host.output, result.code);
     warnings.push(...result.warnings);
     host = { file: plan.host.output, text: result.code };
     nodeApis = result.nodeApis;
   }
   const clients = [];
+  const sharedModules = new Set();
   for (const client of plan.clients) {
     const result = await bundleClient({
       dir: root,
@@ -115,6 +117,7 @@ export async function build(dir, options = {}) {
     outputs.set(client.output, result.code);
     warnings.push(...result.warnings);
     clients.push({ file: client.output, text: result.code });
+    for (const name of result.shared) sharedModules.add(name);
   }
   if (plan.config) outputs.set(plan.config.output, readFileSync(join(root, plan.config.source)));
   const files = selectFiles(root, app, pkg.files, { exclude: [outDir], warn: (issue) => warnings.push(issue) });
@@ -133,5 +136,5 @@ export async function build(dir, options = {}) {
     copyFileSync(join(root, path), join(outDir, path));
   }
   const all = ["package.json", ...outputs.keys(), ...files].sort();
-  return { dir: root, outDir, manifest, nodeApis, files: all, warnings };
+  return { dir: root, outDir, manifest, nodeApis, files: all, sharedModules: [...sharedModules].sort(), warnings };
 }

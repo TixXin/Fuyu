@@ -10,6 +10,7 @@ import { AboutSettingsPage } from "../AboutSettingsPage";
 import { PluginsSettingsPage } from "../PluginsSettingsPage";
 import { PluginMarketPage } from "../PluginMarketPage";
 import { PluginDiagnosticsPage } from "../PluginDiagnosticsPage";
+import { PluginSettingsHubPage } from "../PluginSettingsHubPage";
 import { IslandLayoutPage } from "../island-layout/IslandLayoutPage";
 import { IslandPanelPage } from "../island-layout/IslandPanelPage";
 import { SideDocksSettingsPage } from "../SideDocksSettingsPage";
@@ -97,6 +98,7 @@ const PAGES: Partial<Record<SettingsCategory, Page>> = {
   shortcutsReference: shortcuts("shortcutsReference"),
   pluginsV3: ({ onShowPage }) => <PluginsSettingsPage onOpenPage={onShowPage} />,
   pluginDiagnostics: ({ onShowPage }) => <PluginDiagnosticsPage onOpenPage={onShowPage} />,
+  pluginSettings: ({ onShowPage }) => <PluginSettingsHubPage onOpenPage={onShowPage} />,
   pluginMarket: ({ onShowPage }) => <PluginMarketPage onOpenPage={onShowPage} />,
   about: about("about"),
   aboutChangelog: about("aboutChangelog"),

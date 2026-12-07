@@ -64,6 +64,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "agentRemote", icon: Server, group: "agents", aliases: ["agentTunnel"], feature: "agents", available: supports("agentRemote") },
   { id: "pluginsV3", icon: Blocks, group: "extensions" },
   { id: "pluginDiagnostics", icon: Activity, parent: "pluginsV3" },
+  { id: "pluginSettings", icon: SlidersHorizontal, group: "extensions" },
   { id: "pluginMarket", icon: Store, group: "extensions" },
   { id: "actions", icon: Workflow, group: "extensions" },
   { id: "generalApi", icon: Cable, group: "extensions" },

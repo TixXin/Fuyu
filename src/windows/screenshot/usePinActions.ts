@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import {
+  beautifyPin,
   closeAllPins,
   collapsePin,
   copyPin,
@@ -13,7 +14,8 @@ import {
   type PinTurn,
 } from "../../features/screenshot/api";
 import type { PinCommand } from "../../features/screenshot/pin";
-import { saveFolderOf } from "../../features/screenshot/settings";
+import { saveTargetOf } from "../../features/screenshot/settings";
+import { loadBeautify } from "../../features/screenshot/beautify";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
 import { useTranslation } from "../../i18n";
 
@@ -46,7 +48,7 @@ export function usePinActions(say: (text: string) => void, report: (error: unkno
       case "copy":
         return void copyPin().then(() => say(t.pinCopied), report);
       case "save":
-        return void savePin({ folder: saveFolderOf(loadScreenshotSettings()), folderName: t.saveFolderName }).then((path) => say(t.saved(path)), report);
+        return void savePin(saveTargetOf(loadScreenshotSettings(), t.saveFolderName)).then((path) => say(t.saved(path)), report);
       case "toggle":
         return void togglePins();
       case "actualSize":
@@ -78,6 +80,7 @@ export function usePinActions(say: (text: string) => void, report: (error: unkno
         item(menu.turnRight, "right", !collapsed),
         item(menu.flipX, "flipX", !collapsed),
         item(menu.flipY, "flipY", !collapsed),
+        { text: menu.beautify, enabled: !collapsed, action: () => void beautifyPin(loadBeautify()).catch(report) },
         item(collapsed ? menu.expand : menu.collapse, "collapse"),
         { item: "Separator" },
         { text: menu.clickThrough, action: () => void setPinClickThrough(true).catch(report) },

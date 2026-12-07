@@ -1,10 +1,18 @@
 import { Info, KeyRound, LoaderCircle, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import type { PluginInstallConfirmation } from "@fuyu/plugin-services";
+import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
-import { pluginInitial } from "./pluginIconSources";
+import { iconSources } from "./pluginIconSources";
+import { PluginInstallProgress } from "./PluginInstallProgress";
+import { PluginLogo } from "./PluginLogo";
+import { openHttpUrl } from "./pluginMarketActions";
 import { PluginMarketDialog } from "./PluginMarketDialog";
-import { localized } from "./pluginMarketModel";
+import { formatBytes, localized } from "./pluginMarketModel";
+import { PublisherAvatar } from "./PublisherAvatar";
+import { useInstallProgress } from "./useInstallProgress";
+import { useUpdateNotes } from "./useUpdateNotes";
 import "./PluginPage.css";
+import "./PluginMarket.css";
 
 export interface PendingPluginInstall {
   id: string;
@@ -17,6 +25,10 @@ export interface PendingPluginInstall {
   fileName?: string;
   sha256?: string;
   manualAllowed?: boolean;
+  icon?: string | null;
+  fromVersion?: string | null;
+  size?: number | null;
+  publishedAt?: string | null;
 }
 
 const shortHash = (hash: string) => (hash.length > 12 ? `${hash.slice(0, 4)}…${hash.slice(-4)}` : hash);
@@ -39,14 +51,21 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const title = kind === "file" ? copy.file(name) : kind === "update" ? copy.update(name, version) : copy.install(name);
   const source = confirmation.official ? copy.official : kind === "file" ? copy.localFile : pending.publisher || copy.localFile;
   const confirmLabel = kind === "file" ? copy.confirmFile : keyChanged ? copy.confirmKey : kind === "update" ? copy.confirmUpdate : firstTime ? copy.confirmTrust : copy.confirmInstall;
+  const fromMarket = kind !== "file";
+  const progress = useInstallProgress(id, busy && fromMarket);
+  const notes = useUpdateNotes(id, kind === "update" ? pending.fromVersion : null, version);
+  const showsPublisher = fromMarket && !confirmation.official && Boolean(pending.publisher);
 
   return (
     <PluginMarketDialog label={title} size="small" busy={busy} onClose={onCancel} data={{ "data-install-modal": id, "data-install-kind": kind }}>
       <div className="plugin-dialog__head">
-        <span className="plugin-icon plugin-icon--lg" aria-hidden="true">{pluginInitial(name)}</span>
+        <PluginLogo sources={iconSources(pending.icon)} title={name} size="lg" />
         <div className="plugin-dialog__heading">
           <span className="plugin-dialog__title market-dialog__title">{title}</span>
-          <span className="plugin-dialog__sub">{`${source} · ${id}`}</span>
+          <span className="plugin-dialog__sub market-publisher-line">
+            {showsPublisher ? <PublisherAvatar login={pending.publisher} /> : null}
+            <span>{`${source} · ${id}`}</span>
+          </span>
         </div>
         <div className="plugin-dialog__head-actions">
           <button className="plugin-icon-btn" type="button" disabled={busy} aria-label={text.detail.close} title={text.detail.close} onClick={onCancel}>
@@ -84,6 +103,19 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
             <div><b>{copy.firstTitle(pending.publisher ?? id)}</b><br />{copy.firstBody}</div>
           </div>
         ) : null}
+        {fromMarket ? (
+          <div className="plugin-facts" data-install-facts>
+            <div><span>{copy.facts.version}</span><b>{kind === "update" && pending.fromVersion ? copy.versionChange(pending.fromVersion, version) : `v${version}`}</b></div>
+            {typeof pending.size === "number" && pending.size > 0 ? <div><span>{copy.facts.size}</span><b>{formatBytes(pending.size)}</b></div> : null}
+            {pending.publishedAt ? <div><span>{copy.facts.published}</span><b>{pending.publishedAt.slice(0, 10)}</b></div> : null}
+          </div>
+        ) : null}
+        {notes ? (
+          <section className="market-notes" data-update-notes={notes.loading ? "loading" : notes.body ? "ready" : "none"}>
+            <h4 className="market-notes__title">{copy.notes.title}</h4>
+            {notes.loading ? <p className="market-notes__note">{copy.notes.loading}</p> : notes.body ? <Markdown className="market-notes__body market-markdown" text={notes.body} onOpenLink={openHttpUrl} /> : <p className="market-notes__note">{copy.notes.none}</p>}
+          </section>
+        ) : null}
         {pending.fresh && kind !== "file" ? (
           <p className="plugin-callout" data-callout="fresh">
             <Info size={15} strokeWidth={2.2} aria-hidden="true" />
@@ -91,6 +123,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
           </p>
         ) : null}
         <p className="plugin-foot" data-install-note>{copy.securityNote}</p>
+        {busy && fromMarket ? <PluginInstallProgress progress={progress} /> : null}
         {error ? <p className="plugin-callout plugin-callout--bad" role="alert">{error}</p> : null}
       </div>
       <div className="plugin-dialog__foot">

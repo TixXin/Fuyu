@@ -13,7 +13,7 @@ const PAGE_ID = "pomodoro";
 function subtitleOf(state: PomodoroSnapshot, paused: boolean): string {
   if (!state.phase) return text.ready;
   const parts = state.phase === "focus" ? [text.phase.focus, text.roundOf(state.rounds + 1), state.activeLabel] : [text.phase[state.phase]];
-  if (paused) parts.unshift(text.paused);
+  if (paused) parts.unshift(state.awayPaused ? text.awayPaused[state.awayPaused] : text.paused);
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -64,7 +64,7 @@ export default function apply(ctx: Context) {
     const running = isTicking(state.timer, now);
     const paused = isPaused(state.timer, now);
     const active = state.phase !== null && (running || paused);
-    const totalMs = state.timer ? Math.max(1, state.timer.durationMs) : phaseMinutes("focus", settings) * 60_000;
+    const totalMs = state.plannedMs ?? (state.timer ? Math.max(1, state.timer.durationMs) : phaseMinutes("focus", settings) * 60_000);
     const leftMs = active && state.timer ? remainingMs(state.timer, now) : totalMs;
     const progress = active ? Math.min(100, Math.max(0, Math.round(((totalMs - leftMs) / totalMs) * 100))) : 0;
     const chosen = state.openTodos.find((item) => item.id === chosenId) ?? null;

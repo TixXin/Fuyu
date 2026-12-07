@@ -1,5 +1,6 @@
 import type { ClipboardHistoryItem } from "./api";
 import { contentKind } from "./contentKind.ts";
+import { showsImage } from "./fileEntry.ts";
 import { matchesPopupQuery, type PopupQuery } from "./popupQuery.ts";
 
 export type PopupFilter = "all" | "favorites" | "images" | "files" | "links" | "colors" | "snippets" | `#${string}`;
@@ -25,7 +26,7 @@ export function filterPopupItems(items: readonly ClipboardHistoryItem[], filter:
   const empty = query.words.length === 0 && query.rules.length === 0;
   return items.filter((item) => {
     if (filter === "favorites" && !item.favorite) return false;
-    if (filter === "images" && item.kind !== "image") return false;
+    if (filter === "images" && !showsImage(item)) return false;
     if (filter === "files" && item.kind !== "files") return false;
     if (filter === "links" && contentKind(item)?.kind !== "link") return false;
     if (filter === "colors" && contentKind(item)?.kind !== "color") return false;
