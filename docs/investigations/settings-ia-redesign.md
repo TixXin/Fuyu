@@ -4,7 +4,7 @@
 
 预览页：[settings-ia-redesign-preview.html](settings-ia-redesign-preview.html)（定稿方案，可点）。四套候选（A 合并瘦身 / B 以岛为中心 / C 搜索优先 / D 常用与全部两层）的预览没有进仓库，只用来选方向。
 
-**怎么看的**：读了 `src/features/plugin-kernel/settingsCategories.ts`（`BUILTIN_CATEGORIES`）、`src/i18n/sections/settings/categories.ts`、`src/windows/settings/searchIndex.json`（每页有哪些行）和 `SettingsSidebar.tsx`、`categories.ts`，以及两轮改版文档 [settings-window-redesign.md](../research/settings-window-redesign.md)、[settings-window-redesign-v2.md](../architecture/history/settings-window-redesign-v2.md) 和 [settings-ux-audit.md](settings-ux-audit.md)。没有上真窗口；预览页里的说明文字和数值部分是 Gemini 编的，只看结构和交互。
+**怎么看的**：读了 `src/features/plugin-kernel/settingsCategories.ts`（`BUILTIN_CATEGORIES`）、`src/i18n/sections/settings/categories.ts`、`src/windows/settings/searchIndex.json`（每页有哪些行）和 `SettingsSidebar.tsx`、`categories.ts`，以及两轮改版文档 [settings-window-redesign.md](../research/settings-window-redesign.md)、[settings-window-redesign-v2.md](../architecture/history/settings-window-redesign-v2.md) 和 [settings-ux-audit.md](settings-ux-audit.md)。没有上真窗口；预览页里的说明文字和数值部分是 Gemini 编的，只看结构和交互（例如通知中心表里待办、日历的「声音」「手机」开关目前并没有这个能力，见第五节第 2 条）。预览页用 ego-browser 实测过：首页搜索 `tx` 出 32 条分组结果、「只看我改过的」列表与恢复默认、点岛「左侧边翼」跳到「岛 › 侧边翼」并高亮、通知中心表点行展开。
 
 ## 一、为什么乱
 
