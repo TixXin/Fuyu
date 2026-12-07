@@ -22,7 +22,7 @@ use super::sessions::{
     codex_originator, codex_user_prompt, parse_claude_tail, parse_codex_meta, parse_codex_tail, record_cwd,
     session_phase, AgentSessionSummary, SessionTail, TurnState,
 };
-use super::snapshot::current_unix_millis;
+use super::snapshot::{current_unix_millis, system_time_to_unix_millis};
 use super::title::{codex_thread_name, folder_title, user_prompt_in_record};
 use super::harness::{self, ScanRoots};
 use super::workbuddy;
@@ -140,7 +140,7 @@ fn scan(
     SESSION_CACHE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .prune(home_dir, &scanned, &sessions, now);
+        .prune(home_dir, &scanned, &sessions, now, now - window_ms);
     sessions
 }
 
@@ -346,6 +346,7 @@ impl SessionCache {
         scanned: &HashSet<PathBuf>,
         listed: &[AgentSessionSummary],
         now: i64,
+        window_start: i64,
     ) {
         let Some(sessions) = &mut self.sessions else {
             return;
@@ -363,7 +364,12 @@ impl SessionCache {
             }
         }
         sessions.retain(|path, cached| {
-            let in_scan = !path.starts_with(home_dir) || scanned.contains(path);
+            let before_window = cached
+                .stamp
+                .1
+                .and_then(system_time_to_unix_millis)
+                .is_some_and(|modified| modified < window_start);
+            let in_scan = !path.starts_with(home_dir) || scanned.contains(path) || before_window;
             in_scan && now.saturating_sub(cached.last_seen_ms) <= SESSION_CACHE_TTL_MS
         });
         if sessions.len() > MAX_CACHED_SESSIONS {
@@ -540,18 +546,37 @@ mod tests {
         let scanned = HashSet::from([top_path.clone(), extra_path.clone()]);
         let listed = vec![fake_summary("top")];
 
-        cache.prune(&home, &scanned, &listed, t0 + 5_000);
+        cache.prune(&home, &scanned, &listed, t0 + 5_000, 0);
         let map = cache.sessions.as_ref().expect("cache map");
         assert!(!map.contains_key(&deleted_path));
         assert!(map.contains_key(&top_path));
         assert!(map.contains_key(&extra_path));
         assert!(map.contains_key(&remote_path));
 
-        cache.prune(&home, &scanned, &listed, t0 + SESSION_CACHE_TTL_MS + 1);
+        cache.prune(&home, &scanned, &listed, t0 + SESSION_CACHE_TTL_MS + 1, 0);
         let map = cache.sessions.as_ref().expect("cache map");
         assert!(map.contains_key(&top_path));
         assert!(!map.contains_key(&extra_path));
         assert!(!map.contains_key(&remote_path));
+    }
+
+    #[test]
+    fn a_shorter_scan_keeps_entries_that_only_fell_outside_its_window() {
+        let mut cache = SessionCache::new();
+        let home = PathBuf::from("/local/home");
+        let hour = 60 * 60 * 1000;
+        let now = 50 * hour;
+        let at = |ms: i64| SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(ms as u64);
+        for (name, modified) in [("older.jsonl", now - 5 * hour), ("gone.jsonl", now - hour / 6)] {
+            insert_cached(&mut cache, home.join(name), name, now);
+            if let Some(cached) = cache.sessions.as_mut().and_then(|map| map.get_mut(&home.join(name))) {
+                cached.stamp = (1, Some(at(modified)));
+            }
+        }
+        cache.prune(&home, &HashSet::new(), &[], now, now - 2 * hour);
+        let map = cache.sessions.as_ref().expect("cache map");
+        assert!(map.contains_key(&home.join("older.jsonl")), "a 2 h scan must not evict what a 24 h scan cached");
+        assert!(!map.contains_key(&home.join("gone.jsonl")));
     }
 
     #[test]
@@ -564,7 +589,7 @@ mod tests {
             scanned.insert(path.clone());
             insert_cached(&mut cache, path, &format!("s-{index:03}"), index as i64 + 1);
         }
-        cache.prune(&home, &scanned, &[], (MAX_CACHED_SESSIONS + 20) as i64);
+        cache.prune(&home, &scanned, &[], (MAX_CACHED_SESSIONS + 20) as i64, 0);
         let map = cache.sessions.as_ref().expect("cache map");
         assert_eq!(map.len(), MAX_CACHED_SESSIONS);
         assert!(!map.contains_key(&home.join("s-000.jsonl")));

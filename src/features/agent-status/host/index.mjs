@@ -14,6 +14,9 @@ const NEXT_WAITING_TITLE = Object.freeze({ "zh-CN": "跳到下一个等你的 Ag
 const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
 const FOCUS_FIELDS = new Set(["provider", "sessionId", "cwd", "title"]);
 
+let lastWatchSeq = 0;
+const nextWatchSeq = () => (lastWatchSeq = Math.max(lastWatchSeq + 1, Math.floor((performance.timeOrigin + performance.now()) * 1000)));
+
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
 
@@ -83,29 +86,26 @@ export function apply(ctx) {
 
   let lastWatching = false;
   let watchSeq = 0;
-  const syncWatch = (watching) => {
-    feed.setActive(watching);
-    if (watching === lastWatching) return;
-    lastWatching = watching;
-    const seq = ++watchSeq;
-    void ctx.rust.call("agents.watch", { watching }).catch(() => {
-      if (watchSeq === seq) {
-        lastWatching = null;
-      }
+  const tellRust = (watching) => {
+    const seq = nextWatchSeq();
+    watchSeq = seq;
+    return ctx.rust.call("agents.watch", { watching, seq }).catch(() => {
+      if (watchSeq === seq) lastWatching = null;
     });
   };
   provider.onInterest?.((events) => {
-    syncWatch(events.includes("changed"));
+    const watching = events.includes("changed");
+    feed.setActive(watching);
+    if (watching === lastWatching) return;
+    lastWatching = watching;
+    void tellRust(watching);
   });
   ctx.effect(
     () => async () => {
       const shouldStop = lastWatching !== false;
       lastWatching = false;
-      watchSeq += 1;
       feed.stop();
-      if (shouldStop) {
-        await ctx.rust.call("agents.watch", { watching: false }).catch(() => null);
-      }
+      if (shouldStop) await tellRust(false);
     },
     "agents.watch",
   );

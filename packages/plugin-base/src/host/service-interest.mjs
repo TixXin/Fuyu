@@ -1,3 +1,7 @@
+import { PEER_WINDOW } from "../protocol.mjs";
+
+const PEER_PREFIX = `${PEER_WINDOW}\0`;
+
 export function subscriberId(window, plugin) {
   return typeof plugin === "string" && plugin ? `${window}\0${plugin}` : window;
 }
@@ -36,9 +40,12 @@ export function notifyInterest(interestWatchers, isActive, currentEvents, name) 
 
 export function dropSubscriber(interest, subscriber, onChanged) {
   if (typeof subscriber !== "string" || !subscriber) return;
+  const matches = (id) => id === subscriber || (subscriber === PEER_WINDOW && id.startsWith(PEER_PREFIX));
   const touched = new Set();
   for (const [key, wanted] of [...interest.entries()]) {
-    if (!wanted.delete(subscriber)) continue;
+    const dropped = [...wanted].filter(matches);
+    if (!dropped.length) continue;
+    dropped.forEach((id) => wanted.delete(id));
     if (!wanted.size) interest.delete(key);
     touched.add(key.split(":")[1]);
   }
@@ -55,7 +62,8 @@ export function publishToSubscribers(interest, windows, key, name, event, data, 
   const wanted = interest.get(key);
   if (!wanted || !windows) return;
   const connected = new Set(windows.connected());
-  for (const subscriber of [...wanted]) if (!connected.has(subscriber)) wanted.delete(subscriber);
+  const live = (id) => connected.has(id) || (id.startsWith(PEER_PREFIX) && connected.has(PEER_WINDOW));
+  for (const subscriber of [...wanted]) if (!live(subscriber)) wanted.delete(subscriber);
   if (!wanted.size) {
     interest.delete(key);
     return void onChanged(name);

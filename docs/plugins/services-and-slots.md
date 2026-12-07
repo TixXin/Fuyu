@@ -51,7 +51,7 @@
 
 `media/v1` 的 `changed`：载荷和 `nowPlaying()` 的返回值同一个形状（带 `playing`）。系统媒体会话换歌、暂停或继续、换了播放器时发；短时间里连续来的几次变化合并成一次（约 150 ms），曲目、播放状态、播放器和可用的控制都没变时不发，所以只跳了进度不会收到。要显示进度的插件用载荷里的 `positionMs` 和 `updatedAt` 自己往前推，跳转后再 `nowPlaying()` 一次。
 
-`agents/v1` 的 `changed`：载荷 `{ count, running?, waiting?, failed? }`，窗口与插件宿主两侧均实时推送（宿主侧仅在有插件订阅时开启按需监听）。AI 代理会话或状态灯开始运行、等待确认、完成、失败、退出或外部 `agentSources` 增删时触发，短时间内的连续变化合并成一次（约 150 ms），仅时间戳变化时不重复发送；需要各代理详情（如 `provider`、`title`、`phase`、`light`）时再调一次 `sessions()`。
+`agents/v1` 的 `changed`：载荷 `{ count, running?, waiting?, failed? }`，窗口与插件宿主两侧均实时推送（宿主侧仅在有插件订阅时开启按需监听）。AI 代理会话开始运行、等待确认、完成、失败、退出，外部上报的状态变化或外部 `agentSources` 增删时触发，短时间内的连续变化合并成一次（约 150 ms），仅时间戳变化时不重复发送；需要各代理详情（如 `provider`、`title`、`phase`、`light`）时再调一次 `sessions()`。插件宿主里的 `sessions()` 列的时间范围跟岛上 Agent 列表的设置一致（默认 24 小时），`others` 和岛上一样只含外部上报的状态。
 
 ---
 

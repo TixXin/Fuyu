@@ -198,3 +198,22 @@ test("events listed in localEvents stay local until the window provider yields o
   await offSaid();
   await offBell();
 });
+
+test("while the owner of a window provider is switched off, its local events still stay off the host", async () => {
+  const host = fakeHost();
+  const services = createWindowServices();
+  services.provide(echoV1, echoImpl(), { owner: "agents", localEvents: ["said"] });
+  services.attach(host.proxy);
+  const entry = { name: "demo.echo/v1", plugin: "agents", methods: ["echo", "slow", "stream"], events: ["said", "bell"] };
+  host.proxy.update([entry]);
+  const off = services.get(echoV1).on("said", () => {});
+
+  services.setDisabledOwners(["agents"]);
+  host.proxy.update([]);
+  services.setDisabledOwners([]);
+  host.proxy.update([entry]);
+  await Promise.resolve();
+
+  assert.deepEqual(host.calls.filter((call) => call.method === "service.on"), []);
+  await off();
+});

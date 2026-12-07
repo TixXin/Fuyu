@@ -79,11 +79,6 @@ export function createAgentsFeed({ read, emit, settleMs = CHANGE_SETTLE_MS }) {
 
   return {
     signal: schedule,
-    remember: (state) => {
-      if (stopped) return;
-      epoch += 1;
-      last = changeKey(state);
-    },
     setActive: (next) => {
       const on = next === true;
       if (on === active) return;

@@ -169,7 +169,7 @@ export interface HostOptions {
   clock?: HostClock;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
-  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string): void } | null;
+  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
 export type AccessKind = "services" | "network" | "files" | "programs";

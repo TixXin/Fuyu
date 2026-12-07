@@ -152,14 +152,11 @@ test("island local agents/v1 listeners do not start Rust watching while restrict
 
   clients.push({ socket: { readyState: 1 }, window: PEER_WINDOW, plugin: undefined, peer: true, proxy: null });
   const remoteLink = {
-    listening: new Set(),
     remoteService: (name, method, params, caller) =>
       peerHub.call("service.call", { service: name, method, params, plugin: caller?.plugin ?? "desk-pet" }, mainHost.serviceHub),
-    listen(name, event) {
-      const key = `${name}\0${event}`;
-      if (this.listening.has(key)) return;
-      this.listening.add(key);
-      void peerHub.call("service.on", { service: name, event }, mainHost.serviceHub);
+    listen(name, event, plugin) {
+      void peerHub.call("service.on", { service: name, event, plugin }, mainHost.serviceHub);
+      return () => void peerHub.call("service.off", { service: name, event, plugin }, mainHost.serviceHub);
     },
   };
   const restrictedDir = mkdtempSync(join(tmpdir(), "agents-restricted-"));

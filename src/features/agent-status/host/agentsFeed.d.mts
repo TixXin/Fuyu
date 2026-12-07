@@ -9,7 +9,6 @@ export function createAgentsFeed(options: {
   settleMs?: number;
 }): {
   signal: () => void;
-  remember: (state: AgentSessions) => void;
   setActive: (next: boolean) => void;
   stop: () => void;
 };

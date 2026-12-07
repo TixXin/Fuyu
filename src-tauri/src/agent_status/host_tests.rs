@@ -154,13 +154,19 @@ fn host_digest_ignores_timestamps_and_reports_only_real_transitions_after_baseli
 }
 
 #[test]
-fn non_idle_status_lights_without_sessions_surface_in_others_without_duplicating_sessions() {
+fn built_in_status_lights_stay_out_of_others_like_the_island_feed() {
     let mut snapshot = default_agent_status_snapshot("status.json".into());
     snapshot.agents.insert("codex", AgentTaskStatus { phase: "running".into(), task_id: None, updated_at: 12 });
     snapshot.agents.insert("claudeCode", AgentTaskStatus { phase: "failed".into(), task_id: None, updated_at: 15 });
-    let sessions = vec![entry(summary("running"))];
-    let others = others_from(&sessions, snapshot);
-    assert_eq!(others, vec![AgentReportEntry { id: "codex".into(), name: "Codex".into(), phase: "running".into(), updated_at: 12 }]);
+    assert_eq!(others_from(snapshot), Vec::new());
+}
+
+#[test]
+fn an_idle_watcher_backs_off_and_never_polls_faster_than_a_second() {
+    let now = 10 * QUIET_AFTER_MS;
+    assert_eq!(watch_interval_ms(true, 0, now), BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - 5_000, now), IDLE_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - QUIET_AFTER_MS, now), QUIET_WATCH_MS);
 }
 
 #[test]
@@ -174,37 +180,51 @@ fn watching_starts_and_stops_on_demand_and_registers_agents_watch() {
     assert!(!WATCHING.load(Ordering::Relaxed));
 }
 
+fn claude_transcript(project: &std::path::Path, name: &str, session_id: &str, hours_ago: i64) {
+    let at = chrono::Utc::now() - chrono::Duration::hours(hours_ago);
+    let line = json!({
+        "type": "assistant", "sessionId": session_id, "cwd": "/work/fuyu", "timestamp": at.to_rfc3339(),
+        "message": { "model": "claude-opus-5-5", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "ok" }] }
+    });
+    let path = project.join(name);
+    std::fs::write(&path, format!("{line}\n")).unwrap();
+    let modified = std::time::SystemTime::now() - Duration::from_secs(u64::try_from(hours_ago * 3600).unwrap_or(0));
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+}
+
 #[test]
-fn observe_scan_matches_sessions_in_digest_without_spurious_flip() {
+fn the_host_follows_the_island_window_so_island_scans_count_and_older_sessions_show() {
     let _guard = watch_test_lock();
-    let root = std::env::temp_dir().join(format!("fuyu-host-digest-{}", std::process::id()));
+    let _ = set_watching(false);
+    let root = std::env::temp_dir().join(format!("fuyu-host-window-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (home, app, agent) = (root.join("home"), root.join("app"), root.join("agent"));
     let project = home.join(".claude").join("projects").join("proj");
     std::fs::create_dir_all(&project).unwrap();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::create_dir_all(&agent).unwrap();
-    let line = serde_json::json!({
-        "type": "assistant", "sessionId": "done-old-ts", "cwd": "/work/fuyu", "timestamp": "2020-01-01T00:00:00Z",
-        "message": { "model": "claude-opus-5-5", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "ok" }] }
-    });
-    std::fs::write(project.join("done.jsonl"), format!("{line}\n")).unwrap();
-    let from_host = sessions_in(&home, &app, &agent);
-    assert_eq!(from_host.sessions.len(), 1);
-    let expected = digest_of(&from_host);
+    claude_transcript(&project, "recent.jsonl", "window-recent", 0);
+    claude_transcript(&project, "older.jsonl", "window-older", 5);
+    let day = 24 * 60 * 60 * 1000;
+
     set_watching(true).unwrap();
-    *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(expected.clone());
-    let raw = local_and_remote(&home, &app, &agent, session_scan::ACTIVE_WINDOW_MS);
-    observe_scan(&raw, &agent, session_scan::ACTIVE_WINDOW_MS);
-    let after_active = SEEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let mut wider = raw.clone();
-    wider.push(AgentSessionSummary { updated_at: 1, ..summary("waiting") });
-    observe_scan(&wider, &agent, 24 * 60 * 60 * 1000);
-    let after_wider = SEEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let before = notified_count_for_test();
+    let island = local_and_remote(&home, &app, &agent, day);
+    observe_scan(&island, &agent, day);
+    let counted = LAST_SCAN_MS.load(Ordering::Relaxed) > 0;
+    let baseline = SEEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let window = session_window_ms();
+    let from_host = sessions_for_host_in(&home, &app, &agent, window);
+    let notified = notified_count_for_test() - before;
     set_watching(false).unwrap();
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(after_active.as_ref(), Some(&expected));
-    assert_eq!(after_wider.as_ref(), Some(&expected));
+
+    assert_eq!(island.len(), 2);
+    assert_eq!(window, day, "the host must scan with the window the island last used");
+    assert!(counted, "an island scan with its own window must count as a recent scan so the watcher skips its own");
+    assert_eq!(from_host.sessions.len(), 2, "sessions() must list what the island lists: {:?}", from_host.sessions);
+    assert_eq!(baseline.as_ref(), Some(&digest_of(&from_host)));
+    assert_eq!(notified, 0, "the same list read by the host after the island must not look like a change");
 }
 
 #[test]
@@ -252,6 +272,27 @@ fn host_disconnect_or_reconnect_stops_agents_watching_without_explicit_unwatch()
 }
 
 #[test]
+fn a_watch_start_overtaken_by_a_later_stop_is_dropped() {
+    let _guard = watch_test_lock();
+    let _ = set_watching(false);
+    let mut host = FakeHost::connect();
+    let stop = host.call(1, "agents.watch", json!({ "watching": false, "seq": 20 }));
+    let late_start = host.call(2, "agents.watch", json!({ "watching": true, "seq": 10 }));
+    let after_late_start = WATCHING.load(Ordering::SeqCst);
+    let restart = host.call(3, "agents.watch", json!({ "watching": true, "seq": 30 }));
+    let after_restart = WATCHING.load(Ordering::SeqCst);
+    let _ = host.call(4, "agents.watch", json!({ "watching": false, "seq": 40 }));
+    let after_stop = WATCHING.load(Ordering::SeqCst);
+    host.crash();
+    let _ = set_watching(false);
+    assert!(stop.get("result").is_some(), "{stop}");
+    assert!(!after_late_start, "a start older than the last stop must not start watching: {late_start}");
+    assert_eq!(late_start.get("result"), Some(&json!({ "watching": false })));
+    assert!(after_restart, "a newer start still starts watching: {restart}");
+    assert!(!after_stop);
+}
+
+#[test]
 fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher() {
     let _guard = watch_test_lock();
     let _ = set_watching(false);
@@ -280,7 +321,8 @@ fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher()
     set_watching(true).unwrap();
     let before = notified_count_for_test();
 
-    let first = sessions_for_host_in(&home, &app, &agent);
+    let window = session_scan::ACTIVE_WINDOW_MS;
+    let first = sessions_for_host_in(&home, &app, &agent, window);
     assert_eq!(first.sessions.len(), 1);
     assert_eq!(first.sessions[0].phase, "running");
     assert_eq!(notified_count_for_test() - before, 0, "establishing baseline must not emit changed");
@@ -291,13 +333,13 @@ fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher()
     )
     .unwrap();
 
-    let polled_waiting = sessions_for_host_in(&home, &app, &agent);
+    let polled_waiting = sessions_for_host_in(&home, &app, &agent, window);
     assert_eq!(polled_waiting.sessions[0].phase, "waiting");
     let raw_waiting = local_and_remote(&home, &app, &agent, session_scan::ACTIVE_WINDOW_MS);
     observe_scan(&raw_waiting, &agent, session_scan::ACTIVE_WINDOW_MS);
     let after_waiting = notified_count_for_test() - before;
 
-    let repeated = sessions_for_host_in(&home, &app, &agent);
+    let repeated = sessions_for_host_in(&home, &app, &agent, window);
     assert_eq!(repeated.sessions[0].phase, "waiting");
     let after_repeat = notified_count_for_test() - before;
 
@@ -311,7 +353,7 @@ fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher()
     });
     std::fs::write(&transcript, format!("{user_line}\n{done_line}\n")).unwrap();
 
-    let polled_done = sessions_for_host_in(&home, &app, &agent);
+    let polled_done = sessions_for_host_in(&home, &app, &agent, window);
     assert_eq!(polled_done.sessions[0].phase, "completed");
     let after_done = notified_count_for_test() - before;
 
@@ -324,7 +366,7 @@ fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher()
 }
 
 #[test]
-fn sessions_in_reads_status_lights_from_agent_dir_and_preserves_external_sources_in_others() {
+fn sessions_in_reads_others_from_agent_dir_and_preserves_external_sources() {
     struct ExternalCleanup(&'static str);
     impl Drop for ExternalCleanup {
         fn drop(&mut self) {
@@ -386,7 +428,7 @@ fn sessions_in_reads_status_lights_from_agent_dir_and_preserves_external_sources
     )
     .expect("report external status");
 
-    let answer = sessions_in(&home, &app_dir, &agent_dir);
+    let answer = sessions_in(&home, &app_dir, &agent_dir, session_scan::ACTIVE_WINDOW_MS);
     let _ = std::fs::remove_dir_all(&root);
 
     assert_eq!(answer.sessions.len(), 1);
@@ -405,7 +447,7 @@ fn sessions_in_reads_status_lights_from_agent_dir_and_preserves_external_sources
     );
     assert!(others.contains(&("aider".into(), "Aider CLI".into(), "completed".into())), "missing persisted third-party status from agent_dir: {others:?}");
     assert!(others.contains(&("goose".into(), "goose".into(), "running".into())), "missing third-party running marker from agent_dir: {others:?}");
-    assert!(others.contains(&("codex".into(), "Codex".into(), "failed".into())), "missing non-idle status light from agent_dir: {others:?}");
+    assert!(!others.iter().any(|(id, _, _)| id == "codex"), "built-in status lights must not leak into others: {others:?}");
     assert!(
         others.contains(&("test.host-others/desk-pet".into(), "Desk Pet Companion".into(), "waiting".into())),
         "missing external status reported via local API / external::current(): {others:?}"

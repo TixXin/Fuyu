@@ -18,11 +18,13 @@ use super::{
 use crate::system::windows_home_dir;
 
 const HOST_CHANGED_EVENT: &str = "agents.changed";
-const STATUS_WATCH_EVERY: Duration = Duration::from_millis(200);
-const BUSY_WATCH_EVERY: Duration = Duration::from_secs(1);
 const IDLE_WATCH_EVERY: Duration = Duration::from_secs(3);
 const BUSY_WATCH_MS: i64 = 1_000;
 const IDLE_WATCH_MS: i64 = 3_000;
+const QUIET_WATCH_MS: i64 = 10_000;
+const QUIET_AFTER_MS: i64 = 60_000;
+const DEFAULT_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
+const MAX_WATCH_CONNECTIONS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -152,15 +154,20 @@ struct WatchSlot {
     watcher: Option<WatcherHandle>,
     owner_connection: Option<u64>,
     hooked_connection: Option<u64>,
+    last_seq: Vec<(u64, u64)>,
 }
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
 static LAST_SCAN_MS: AtomicI64 = AtomicI64::new(0);
+static WINDOW_MS: AtomicI64 = AtomicI64::new(DEFAULT_WINDOW_MS);
+static BUSY: AtomicBool = AtomicBool::new(false);
+static LAST_ACTIVE_MS: AtomicI64 = AtomicI64::new(0);
 static SEEN: Mutex<Option<HostDigest>> = Mutex::new(None);
 static WATCHER: Mutex<WatchSlot> = Mutex::new(WatchSlot {
     watcher: None,
     owner_connection: None,
     hooked_connection: None,
+    last_seq: Vec::new(),
 });
 
 pub(super) fn notify_changed() {
@@ -171,35 +178,16 @@ pub(super) fn notify_changed() {
     }
 }
 
-fn provider_name(id: &str) -> &str {
-    match id {
-        "codex" => "Codex",
-        "claudeCode" => "Claude Code",
-        "workbuddy" => "WorkBuddy",
-        "antigravity" => "Antigravity",
-        "dsh" => "DeepSeek Harness",
-        "opencode" => "opencode",
-        "qoder" => "Qoder",
-        "codebuddy" => "CodeBuddy",
-        "qwen" => "Qwen Code",
-        "trae" => "TRAE",
-        "traeCn" => "TRAE CN",
-        "zcode" => "ZCode",
-        "kimiCode" => "Kimi Code",
-        "mimo" => "MiMo Code",
-        "grok" => "Grok CLI",
-        "copilot" => "GitHub Copilot CLI",
-        "droid" => "Droid",
-        "pi" => "pi",
-        "cursor" => "Cursor",
-        _ => id,
-    }
+pub(super) fn local_and_remote(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> Vec<AgentSessionSummary> {
+    scan_sessions(home_dir, app_dir, agent_dir, window_ms, true)
 }
 
-pub(super) fn local_and_remote(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> Vec<AgentSessionSummary> {
+fn scan_sessions(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64, with_hosts: bool) -> Vec<AgentSessionSummary> {
     let waiting = notifications::waiting_notifications(agent_dir);
     let mut sessions = session_scan::list_sessions(home_dir, Some(agent_dir), &waiting, window_ms);
-    session_host::attach_hosts(home_dir, Some(agent_dir), &mut sessions);
+    if with_hosts {
+        session_host::attach_hosts(home_dir, Some(agent_dir), &mut sessions);
+    }
     sessions.extend(remote_sessions::sessions(app_dir, window_ms));
     let is_active = |phase: &str| matches!(phase, "running" | "waiting");
     sessions.sort_by_key(|session| (!is_active(session.phase), -session.updated_at));
@@ -273,8 +261,8 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
     }
 }
 
-fn others_from(sessions: &[AgentSessionEntry], snapshot: AgentStatusSnapshot) -> Vec<AgentReportEntry> {
-    let mut others: Vec<AgentReportEntry> = snapshot
+fn others_from(snapshot: AgentStatusSnapshot) -> Vec<AgentReportEntry> {
+    snapshot
         .others
         .into_iter()
         .map(|other| AgentReportEntry {
@@ -283,26 +271,16 @@ fn others_from(sessions: &[AgentSessionEntry], snapshot: AgentStatusSnapshot) ->
             phase: other.phase,
             updated_at: other.updated_at,
         })
-        .collect();
-    for (id, status) in snapshot.agents {
-        if status.phase != "idle" && !sessions.iter().any(|session| session.provider == id) {
-            others.push(AgentReportEntry {
-                id: id.to_owned(),
-                name: provider_name(id).to_owned(),
-                phase: status.phase,
-                updated_at: status.updated_at,
-            });
-        }
-    }
-    others
+        .collect()
 }
 
-pub(super) fn sessions_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path) -> AgentSessions {
-    let sessions: Vec<AgentSessionEntry> = local_and_remote(home_dir, app_dir, agent_dir, session_scan::ACTIVE_WINDOW_MS)
-        .into_iter()
-        .map(entry)
-        .collect();
-    let others = others_from(&sessions, super::read_agent_status_in(agent_dir));
+pub(super) fn session_window_ms() -> i64 {
+    WINDOW_MS.load(Ordering::Relaxed)
+}
+
+pub(super) fn sessions_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
+    let sessions = scan_sessions(home_dir, app_dir, agent_dir, window_ms, false).into_iter().map(entry).collect();
+    let others = others_from(super::read_agent_status_in(agent_dir));
     AgentSessions { sessions, others }
 }
 
@@ -353,22 +331,47 @@ fn is_busy(answer: &AgentSessions) -> bool {
         || answer.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
 }
 
-pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, window_ms: i64) {
-    if !WATCHING.load(Ordering::Relaxed) || window_ms != session_scan::ACTIVE_WINDOW_MS {
-        return;
+fn observe(answer: &AgentSessions) {
+    let now = super::snapshot::current_unix_millis();
+    LAST_SCAN_MS.store(now, Ordering::Relaxed);
+    let busy = is_busy(answer);
+    BUSY.store(busy, Ordering::Relaxed);
+    let changed = observe_digest(digest_of(answer));
+    if busy || changed {
+        LAST_ACTIVE_MS.store(now, Ordering::Relaxed);
     }
-    LAST_SCAN_MS.store(super::snapshot::current_unix_millis(), Ordering::Relaxed);
-    let sessions: Vec<AgentSessionEntry> = raw_sessions.iter().map(entry_ref).collect();
-    let others = others_from(&sessions, super::read_agent_status_in(agent_dir));
-    if observe_digest(digest_of(&AgentSessions { sessions, others })) {
+    if changed {
         notify_changed();
     }
+}
+
+pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, window_ms: i64) {
+    WINDOW_MS.store(window_ms, Ordering::Relaxed);
+    if !WATCHING.load(Ordering::Relaxed) {
+        return;
+    }
+    let sessions = raw_sessions.iter().map(entry_ref).collect();
+    let others = others_from(super::read_agent_status_in(agent_dir));
+    observe(&AgentSessions { sessions, others });
+}
+
+fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64) -> i64 {
+    if busy {
+        BUSY_WATCH_MS
+    } else if now.saturating_sub(last_active_ms) >= QUIET_AFTER_MS {
+        QUIET_WATCH_MS
+    } else {
+        IDLE_WATCH_MS
+    }
+}
+
+fn current_interval_ms(now: i64) -> i64 {
+    watch_interval_ms(BUSY.load(Ordering::Relaxed), LAST_ACTIVE_MS.load(Ordering::Relaxed), now)
 }
 
 fn run_watcher(stop: &AtomicBool) {
     let mut status_last: Option<serde_json::Value> = None;
     let mut last_session_check_ms = 0_i64;
-    let mut busy = false;
     while !stop.load(Ordering::SeqCst) {
         if !background::switched_on() {
             status_last = None;
@@ -389,27 +392,16 @@ fn run_watcher(stop: &AtomicBool) {
                 }
             }
             let now = super::snapshot::current_unix_millis();
-            let interval_ms = if busy { BUSY_WATCH_MS } else { IDLE_WATCH_MS };
+            let interval_ms = current_interval_ms(now);
             let recent_scan = now.saturating_sub(LAST_SCAN_MS.load(Ordering::Relaxed)) < interval_ms;
             if !recent_scan && now.saturating_sub(last_session_check_ms) >= interval_ms {
                 last_session_check_ms = now;
-                LAST_SCAN_MS.store(now, Ordering::Relaxed);
-                let current = sessions_in(&home_dir, &app_dir, &agent_dir);
-                busy = is_busy(&current);
-                if observe_digest(digest_of(&current)) {
-                    notify_changed();
-                }
+                observe(&sessions_in(&home_dir, &app_dir, &agent_dir, session_window_ms()));
             }
         }
-        let wait = if !super::status_watch::is_running() {
-            STATUS_WATCH_EVERY
-        } else if busy {
-            BUSY_WATCH_EVERY
-        } else {
-            IDLE_WATCH_EVERY
-        };
         if !stop.load(Ordering::SeqCst) {
-            thread::park_timeout(wait);
+            let wait = current_interval_ms(super::snapshot::current_unix_millis());
+            thread::park_timeout(Duration::from_millis(u64::try_from(wait).unwrap_or(1_000)));
         }
     }
 }
@@ -421,12 +413,38 @@ fn stop_slot(slot: &mut WatchSlot) {
         old.stop.store(true, Ordering::SeqCst);
         old.thread.unpark();
     }
+    reset_watch_state();
+}
+
+fn reset_watch_state() {
     LAST_SCAN_MS.store(0, Ordering::Relaxed);
+    BUSY.store(false, Ordering::Relaxed);
+    LAST_ACTIVE_MS.store(super::snapshot::current_unix_millis(), Ordering::Relaxed);
     *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
-fn set_watching_for_connection(watching: bool, connection_id: Option<u64>) -> Result<bool, String> {
+fn is_stale(slot: &mut WatchSlot, connection_id: Option<u64>, seq: Option<u64>) -> bool {
+    let (Some(connection), Some(seq)) = (connection_id, seq) else {
+        return false;
+    };
+    match slot.last_seq.iter_mut().find(|(known, _)| *known == connection) {
+        Some((_, last)) if seq <= *last => return true,
+        Some((_, last)) => *last = seq,
+        None => {
+            if slot.last_seq.len() >= MAX_WATCH_CONNECTIONS {
+                slot.last_seq.remove(0);
+            }
+            slot.last_seq.push((connection, seq));
+        }
+    }
+    false
+}
+
+fn set_watching_for_connection(watching: bool, connection_id: Option<u64>, seq: Option<u64>) -> Result<bool, String> {
     let mut slot = WATCHER.lock().unwrap_or_else(PoisonError::into_inner);
+    if is_stale(&mut slot, connection_id, seq) {
+        return Ok(false);
+    }
     if !watching {
         if connection_id.is_none() || slot.owner_connection == connection_id || slot.owner_connection.is_none() {
             stop_slot(&mut slot);
@@ -444,8 +462,7 @@ fn set_watching_for_connection(watching: bool, connection_id: Option<u64>) -> Re
         }
         return Ok(needs_hook);
     }
-    LAST_SCAN_MS.store(0, Ordering::Relaxed);
-    *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    reset_watch_state();
     WATCHING.store(true, Ordering::SeqCst);
     let stop = Arc::new(AtomicBool::new(false));
     let running = Arc::clone(&stop);
@@ -470,6 +487,7 @@ fn set_watching_for_connection(watching: bool, connection_id: Option<u64>) -> Re
 
 fn on_host_disconnected(connection_id: u64) {
     let mut slot = WATCHER.lock().unwrap_or_else(PoisonError::into_inner);
+    slot.last_seq.retain(|(known, _)| *known != connection_id);
     if slot.hooked_connection == Some(connection_id) {
         slot.hooked_connection = None;
     }
@@ -498,13 +516,10 @@ fn report(usage: usage::AgentUsage) -> AgentUsageReport {
     }
 }
 
-pub(super) fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path) -> AgentSessions {
-    let current = sessions_in(home_dir, app_dir, agent_dir);
+pub(super) fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
+    let current = sessions_in(home_dir, app_dir, agent_dir, window_ms);
     if WATCHING.load(Ordering::Relaxed) {
-        LAST_SCAN_MS.store(super::snapshot::current_unix_millis(), Ordering::Relaxed);
-        if observe_digest(digest_of(&current)) {
-            notify_changed();
-        }
+        observe(&current);
     }
     current
 }
@@ -514,22 +529,21 @@ fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    Ok(sessions_for_host_in(&home_dir, &app_dir, &agent_dir))
+    Ok(sessions_for_host_in(&home_dir, &app_dir, &agent_dir, session_window_ms()))
 }
 
 #[host_service("agents.watch")]
-fn watch_for_host(call: &plugin_base::Call, watching: bool) -> Result<AgentWatch, ServeError> {
+fn watch_for_host(call: &plugin_base::Call, watching: bool, seq: Option<u64>) -> Result<AgentWatch, ServeError> {
     let connection_id = call.connection_id();
-    if !watching || call.peer_gone() {
-        set_watching_for_connection(false, Some(connection_id)).map_err(|error| ServeError::new("failed", error))?;
-        return Ok(AgentWatch { watching: false });
+    if watching && !call.peer_gone() {
+        switched_on()?;
     }
-    switched_on()?;
-    let needs_hook = set_watching_for_connection(true, Some(connection_id)).map_err(|error| ServeError::new("failed", error))?;
+    let wanted = watching && !call.peer_gone();
+    let needs_hook = set_watching_for_connection(wanted, Some(connection_id), seq).map_err(|error| ServeError::new("failed", error))?;
     if needs_hook {
         call.on_peer_gone(move || on_host_disconnected(connection_id));
     }
-    Ok(AgentWatch { watching: true })
+    Ok(AgentWatch { watching: WATCHING.load(Ordering::SeqCst) })
 }
 
 #[host_service("agents.usage", timeout_ms = 60000)]
@@ -580,7 +594,7 @@ pub(super) fn watch_test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 fn set_watching(watching: bool) -> Result<(), String> {
-    set_watching_for_connection(watching, None).map(|_| ())
+    set_watching_for_connection(watching, None, None).map(|_| ())
 }
 
 #[cfg(test)]

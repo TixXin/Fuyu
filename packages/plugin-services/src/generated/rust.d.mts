@@ -105,7 +105,7 @@ export type RustMethods = {
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };
   "agents.usage": { params: Record<string, never> | null; result: AgentUsages };
-  "agents.watch": { params: { watching: boolean }; result: AgentWatch };
+  "agents.watch": { params: { watching: boolean; seq?: number | null }; result: AgentWatch };
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };
   "app.version": { params: Record<string, never> | null; result: AppVersion };

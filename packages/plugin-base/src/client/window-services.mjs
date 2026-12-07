@@ -32,14 +32,13 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
     const remoteEntry = remoteList.find((entry) => entry?.name === provider.definition.name);
     return Boolean(remoteEntry && typeof remoteEntry.plugin === "string" && remoteEntry.plugin !== provider.owner);
   };
-  const isProviderDisabled = (provider) =>
-    disabled.has(provider.owner) ||
-    disabledServices.has(provider.definition.name) ||
-    disabledServices.has(`${provider.owner}:${provider.definition.name}`) ||
-    replacedOnHost(provider);
+  const yielded = (provider) =>
+    disabledServices.has(provider.definition.name) || disabledServices.has(`${provider.owner}:${provider.definition.name}`) || replacedOnHost(provider);
+  const isProviderDisabled = (provider) => disabled.has(provider.owner) || yielded(provider);
   const live = (provider) => provider.active && !isProviderDisabled(provider) && providers.get(provider.definition.name)?.includes(provider);
   const current = (name) => providers.get(name)?.find((provider) => !isProviderDisabled(provider)) ?? null;
-  const handlesLocally = (name, event) => Boolean(current(name)?.localEvents?.has(event));
+  const localOwner = (name) => current(name) ?? providers.get(name)?.find((provider) => !yielded(provider)) ?? null;
+  const handlesLocally = (name, event) => Boolean(localOwner(name)?.localEvents?.has(event));
 
   function syncRemote() {
     for (const [key, set] of listeners.entries()) {

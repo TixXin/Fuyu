@@ -429,9 +429,8 @@ pub async fn list_agent_sessions(
     app: AppHandle,
     window_hours: Option<u32>,
 ) -> Result<Vec<subagents::ListedSession>, String> {
-    let window_ms = window_hours
-        .map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000)
-        .unwrap_or(session_scan::ACTIVE_WINDOW_MS);
+    let island_window = window_hours.map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000);
+    let window_ms = island_window.unwrap_or(session_scan::ACTIVE_WINDOW_MS);
     let app_dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
     let agent_dir = crate::home_dir::agent_home(app.path())
@@ -439,7 +438,9 @@ pub async fn list_agent_sessions(
     tauri::async_runtime::spawn_blocking(move || {
         windows_home_dir().map(|home_dir| {
             let sessions = host::local_and_remote(&home_dir, &app_dir, &agent_dir, window_ms);
-            host::observe_scan(&sessions, &agent_dir, window_ms);
+            if island_window.is_some() {
+                host::observe_scan(&sessions, &agent_dir, window_ms);
+            }
             subagents::with_subagents(&home_dir, sessions, snapshot::current_unix_millis())
         })
     })

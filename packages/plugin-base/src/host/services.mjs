@@ -230,9 +230,9 @@ export class Services {
       this.onUse?.(caller.plugin, definition.name, `on(${event})`);
       const provider = this.providers.get(definition.name) ?? this.builtins.get(definition.name);
       if (provider && !declared(provider.definition.events, event)) throw undeclaredEvent(provider, event);
-      this.remote?.listen(definition.name, event);
       return ctx.effect(() => {
         const off = ctx.on(eventKey(definition.name, event), listener);
+        const unlisten = this.remote?.listen(definition.name, event, caller.plugin);
         const listening = { ctx, event };
         const all = this.listening.get(definition.name) ?? new Set();
         this.listening.set(definition.name, all.add(listening));
@@ -241,6 +241,7 @@ export class Services {
           all.delete(listening);
           if (!all.size && this.listening.get(definition.name) === all) this.listening.delete(definition.name);
           off();
+          unlisten?.();
           this.interestChanged(definition.name);
         };
       }, `ctx.services.get(${definition.name}).on(${event})`);
@@ -325,7 +326,7 @@ export class Services {
 
   windowCall(method, params, window, plugin) {
     if (method === "service.call") return this.callFromWindow(params, window, plugin);
-    if (plugin && typeof params?.service === "string") this.allowed?.({ plugin }, params.service);
+    if (plugin && method === "service.on" && typeof params?.service === "string") this.allowed?.({ plugin }, params.service);
     if (!params || typeof params !== "object") throw serviceError("bad-params", `${method} needs { service, event }`);
     checkName(params.service);
     if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) throw serviceError("bad-params", `${method} needs the name of an event`);
