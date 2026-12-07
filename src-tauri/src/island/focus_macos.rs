@@ -135,6 +135,7 @@ pub(crate) fn show_island_at_startup(window: &WebviewWindow) -> Result<(), Strin
                     eprintln!("could not show the island at startup: {error}");
                 }
             }
+            super::passthrough::note_main_window_visible(true);
             crate::tray::refresh_now(&app);
         })
         .map_err(|error| error.to_string())
@@ -153,6 +154,7 @@ pub(crate) fn show_island(window: &WebviewWindow) -> Result<(), String> {
                 }
             }
             let _ = island_panel::make_island_key(&app, WINDOW_LABEL);
+            super::passthrough::note_main_window_visible(true);
             crate::tray::refresh_now(&app);
         })
         .map_err(|error| error.to_string())
@@ -167,6 +169,7 @@ pub(crate) fn focus_island_for_shortcut(window: &WebviewWindow) {
         if !island_panel::show_panel_without_key(&app, WINDOW_LABEL) {
             let _ = fallback.show();
         }
+        super::passthrough::note_main_window_visible(true);
         if let Err(error) = island_panel::make_island_key(&app, WINDOW_LABEL) {
             eprintln!("{error}");
             let _ = fallback.set_focus();

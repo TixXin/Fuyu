@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::harness;
 use super::third_party::{is_third_party_id, ThirdPartyAgentStatus};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AgentTaskStatus {
     #[serde(default = "default_agent_phase")]
@@ -76,7 +76,7 @@ impl TryFrom<StoredAgentStatus> for PersistedAgentStatus {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentStatusSnapshot {
     #[serde(flatten)]

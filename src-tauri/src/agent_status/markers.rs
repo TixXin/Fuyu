@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{collections::HashSet, fs, path::Path};
 
 use super::codex;
 use super::harness;
@@ -27,10 +27,28 @@ pub(super) const CLAUDE_CODE_SAVED_INPUT_FILE_NAMES: &[&str] = &[
 
 pub(super) const AGENT_RUNNING_STALE_AFTER_MS: i64 = 10 * 60 * 1000;
 
+fn collect_present_marker_files(app_dir: &Path) -> Option<HashSet<String>> {
+    let entries = fs::read_dir(app_dir).ok()?;
+    let mut names = HashSet::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("agent-") && (name.ends_with("-running.flag") || name.ends_with("-running-hold.flag")) {
+            names.insert(name);
+        }
+    }
+    Some(names)
+}
+
 pub(super) fn apply_agent_running_markers(app_dir: &Path, snapshot: &mut AgentStatusSnapshot) {
     let now = current_unix_millis();
+    let present = collect_present_marker_files(app_dir);
 
     for (id, light) in harness::with_status_light() {
+        if let Some(names) = present.as_ref() {
+            if !names.contains(light.running_marker) && !names.contains(light.running_hold) {
+                continue;
+            }
+        }
         let Some(status) = snapshot.agents.get_mut(id) else {
             continue;
         };
@@ -48,7 +66,7 @@ pub(super) fn apply_agent_running_markers(app_dir: &Path, snapshot: &mut AgentSt
             status.updated_at = marker_status.updated_at;
         }
     }
-    super::third_party::apply_running_markers(app_dir, snapshot, now);
+    super::third_party::apply_running_markers_with_present(app_dir, snapshot, now, present.as_ref());
 }
 
 fn has_live_session(app_dir: &Path, provider: &str) -> bool {
@@ -133,4 +151,36 @@ pub(super) fn remove_legacy_hook_inputs(app_dir: &Path) {
 pub(super) fn file_modified_unix_millis(path: &Path) -> Option<i64> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     system_time_to_unix_millis(modified)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_status::snapshot::default_agent_status_snapshot;
+
+    #[test]
+    fn present_marker_scan_filters_to_running_and_hold_flags_and_updates_matching_agents() {
+        let dir = std::env::temp_dir().join(format!(
+            "fuyu-markers-test-{}-{}",
+            std::process::id(),
+            current_unix_millis()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("unrelated.txt"), "x").unwrap();
+        fs::write(dir.join(CODEX_RUNNING_MARKER_FILE_NAME), "1").unwrap();
+        fs::write(dir.join("agent-custom-running.flag"), "1").unwrap();
+
+        let present = collect_present_marker_files(&dir).unwrap();
+        assert!(present.contains(CODEX_RUNNING_MARKER_FILE_NAME));
+        assert!(present.contains("agent-custom-running.flag"));
+        assert!(!present.contains("unrelated.txt"));
+
+        let mut snapshot = default_agent_status_snapshot(dir.join("agent-status.json").to_string_lossy().into_owned());
+        apply_agent_running_markers(&dir, &mut snapshot);
+        assert_eq!(snapshot.agents.get("codex").map(|s| s.phase.as_str()), Some("running"));
+        assert_eq!(snapshot.agents.get("claudeCode").map(|s| s.phase.as_str()), Some("idle"));
+        assert!(snapshot.others.iter().any(|item| item.id == "custom" && item.phase == "running"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

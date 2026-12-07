@@ -547,11 +547,13 @@ pub(crate) fn hide_island(app: &AppHandle) {
         if app
             .run_on_main_thread(move || {
                 let _ = target.hide();
+                passthrough::note_main_window_visible(false);
                 crate::tray::refresh_now(&handle);
             })
             .is_err()
         {
             let _ = window.hide();
+            passthrough::note_main_window_visible(false);
             crate::tray::refresh_now(app);
         }
     }

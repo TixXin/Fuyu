@@ -30,14 +30,16 @@ static STATE: Mutex<ForegroundFullscreen> = Mutex::new(ForegroundFullscreen {
 });
 
 #[cfg(windows)]
-fn read(app: &AppHandle) -> ForegroundFullscreen {
+fn read(app: &AppHandle, cached_hwnd: &mut Option<windows::Win32::Foundation::HWND>) -> ForegroundFullscreen {
     let active = win32::notification_state::fullscreen_app_in_front();
-    let on_island_monitor = active
-        && island::main_window(app)
-            .and_then(|window| window.hwnd().map_err(|error| error.to_string()))
-            .map_or(true, |island| {
-                win32::window::share_monitor(win32::window::foreground_window(), island)
-            });
+    let on_island_monitor = active && {
+        if cached_hwnd.is_none() {
+            *cached_hwnd = island::main_window(app).ok().and_then(|window| window.hwnd().ok());
+        }
+        cached_hwnd.map_or(true, |island| {
+            win32::window::share_monitor(win32::window::foreground_window(), island)
+        })
+    };
     ForegroundFullscreen { active, on_island_monitor }
 }
 
@@ -54,6 +56,9 @@ fn own_cover_in_front() -> bool {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn island_anchor(app: &AppHandle) -> Option<(f64, f64)> {
+    if let Some(frame) = island::passthrough::cached_main_window_frame() {
+        return Some((frame.left + frame.width / 2.0, frame.top + 1.0));
+    }
     let window = island::main_window(app).ok()?;
     let scale = window.scale_factor().ok()?;
     let position = window.outer_position().ok()?.to_logical::<f64>(scale);
@@ -72,19 +77,34 @@ fn read(app: &AppHandle) -> ForegroundFullscreen {
 
 pub(crate) fn start(app: &AppHandle) {
     let app = app.clone();
-    thread::spawn(move || loop {
-        let next = if own_cover_in_front() { get_foreground_fullscreen() } else { read(&app) };
-        let changed = {
-            let mut state = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
-            std::mem::replace(&mut *state, next) != next
-        };
-        if changed {
-            let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
-        }
-        super::foreground_app::poll(&app);
+    let _ = thread::Builder::new().name("foreground-fullscreen".into()).spawn(move || {
         #[cfg(windows)]
-        island::topmost_guard::check(&app, next.covers_island());
-        thread::sleep(POLL_INTERVAL);
+        let mut cached_hwnd = None;
+        loop {
+            let next = if own_cover_in_front() {
+                get_foreground_fullscreen()
+            } else {
+                #[cfg(windows)]
+                {
+                    read(&app, &mut cached_hwnd)
+                }
+                #[cfg(not(windows))]
+                {
+                    read(&app)
+                }
+            };
+            let changed = {
+                let mut state = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
+                std::mem::replace(&mut *state, next) != next
+            };
+            if changed {
+                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+            }
+            super::foreground_app::poll(&app);
+            #[cfg(windows)]
+            island::topmost_guard::check(&app, next.covers_island());
+            thread::sleep(POLL_INTERVAL);
+        }
     });
 }
 

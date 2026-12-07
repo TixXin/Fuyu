@@ -57,11 +57,22 @@ struct EdgeGeometry {
     along: f64,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct EdgeWindowRect {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+    scale: f64,
+}
+
 #[derive(Clone, Copy)]
 struct EdgeRuntime {
     shape: DockHitShape,
     geometry: EdgeGeometry,
     monitor_work: Option<ScreenRect>,
+    window_rect: Option<EdgeWindowRect>,
+    visible: bool,
     inside: bool,
     ignoring: bool,
 }
@@ -83,23 +94,51 @@ fn default_shape(edge: SideDockEdge) -> DockHitShape {
     }
 }
 
-fn upsert_edge_runtime(edge: SideDockEdge, shape: DockHitShape, geometry: EdgeGeometry, monitor_work: Option<ScreenRect>) {
+fn upsert_edge_runtime(
+    edge: SideDockEdge,
+    shape: DockHitShape,
+    geometry: EdgeGeometry,
+    placement: Option<(ScreenRect, EdgeWindowRect)>,
+) {
     if let Ok(mut map) = runtime_map().lock() {
         map.entry(edge)
             .and_modify(|entry| {
                 entry.shape = shape;
                 entry.geometry = geometry;
-                if monitor_work.is_some() {
-                    entry.monitor_work = monitor_work;
+                if let Some((work, rect)) = placement {
+                    entry.monitor_work = Some(work);
+                    entry.window_rect = Some(rect);
                 }
             })
             .or_insert(EdgeRuntime {
                 shape,
                 geometry,
-                monitor_work,
+                monitor_work: placement.map(|(work, _)| work),
+                window_rect: placement.map(|(_, rect)| rect),
+                visible: false,
                 inside: false,
                 ignoring: false,
             });
+    }
+}
+
+fn set_edge_visible(edge: SideDockEdge, visible: bool) {
+    if let Ok(mut map) = runtime_map().lock() {
+        if let Some(entry) = map.get_mut(&edge) {
+            entry.visible = visible;
+            if !visible {
+                entry.inside = false;
+            }
+        }
+    }
+}
+
+fn set_edge_placement(edge: SideDockEdge, work: ScreenRect, rect: EdgeWindowRect) {
+    if let Ok(mut map) = runtime_map().lock() {
+        if let Some(entry) = map.get_mut(&edge) {
+            entry.monitor_work = Some(work);
+            entry.window_rect = Some(rect);
+        }
     }
 }
 
@@ -141,36 +180,51 @@ fn ensure_hover_watcher(app: &AppHandle) {
                             let geom = state.geometry;
                             let _ = handle.run_on_main_thread(move || {
                                 if let Some(win) = h.get_webview_window(edge.label()) {
-                                    let _ = apply_geometry(&h, &win, edge, geom.width, geom.height, geom.along);
+                                    if let Ok(Some((work, rect))) = apply_geometry(&h, &win, edge, geom.width, geom.height, geom.along) {
+                                        set_edge_placement(edge, work, rect);
+                                    }
                                 }
                             });
-                            if let Ok(mut map) = runtime_map().lock() {
-                                if let Some(entry) = map.get_mut(&edge) {
-                                    entry.monitor_work = Some(work);
-                                }
-                            }
                         }
                     }
                 }
-                if !window.is_visible().unwrap_or(false) {
+                if !state.visible {
                     continue;
                 }
                 let Some((cx, cy)) = cursor else {
                     continue;
                 };
-                let (Ok(pos), Ok(size), Ok(scale)) = (
-                    screen::window_position(&window),
-                    screen::window_size(&window),
-                    screen::window_scale(&window),
-                ) else {
-                    continue;
+                let rect = match state.window_rect {
+                    Some(rect) => rect,
+                    None => {
+                        let (Ok(pos), Ok(size), Ok(scale)) = (
+                            screen::window_position(&window),
+                            screen::window_size(&window),
+                            screen::window_scale(&window),
+                        ) else {
+                            continue;
+                        };
+                        let resolved = EdgeWindowRect {
+                            left: f64::from(pos.x),
+                            top: f64::from(pos.y),
+                            width: f64::from(size.width.max(1)),
+                            height: f64::from(size.height.max(1)),
+                            scale,
+                        };
+                        if let Ok(mut map) = runtime_map().lock() {
+                            if let Some(entry) = map.get_mut(&edge) {
+                                entry.window_rect = Some(resolved);
+                            }
+                        }
+                        resolved
+                    }
                 };
                 let inside = cursor_hits_dock(
-                    f64::from(pos.x),
-                    f64::from(pos.y),
-                    f64::from(size.width.max(1)),
-                    f64::from(size.height.max(1)),
-                    scale,
+                    rect.left,
+                    rect.top,
+                    rect.width,
+                    rect.height,
+                    rect.scale,
                     state.shape,
                     cx,
                     cy,
@@ -234,7 +288,7 @@ fn apply_geometry(
     width: f64,
     height: f64,
     along: f64,
-) -> Result<Option<ScreenRect>, String> {
+) -> Result<Option<(ScreenRect, EdgeWindowRect)>, String> {
     let Some(monitor) = target_monitor(app, edge) else {
         return Ok(None);
     };
@@ -249,7 +303,14 @@ fn apply_geometry(
         screen::set_window_size(window, PhysicalSize::new(w, h))?;
         screen::set_window_position(window, PhysicalPosition::new(x, y))?;
     }
-    Ok(Some(work))
+    let rect = EdgeWindowRect {
+        left: f64::from(x),
+        top: f64::from(y),
+        width: f64::from(w.max(1)),
+        height: f64::from(h.max(1)),
+        scale,
+    };
+    Ok(Some((work, rect)))
 }
 
 fn create_window(app: &AppHandle, edge: SideDockEdge, width: f64, height: f64) -> Result<WebviewWindow, String> {
@@ -276,12 +337,15 @@ fn create_window(app: &AppHandle, edge: SideDockEdge, width: f64, height: f64) -
             api.prevent_close();
             if let Some(win) = handle.get_webview_window(label) {
                 let _ = win.hide();
+                set_edge_visible(edge, false);
             }
         }
         WindowEvent::ScaleFactorChanged { .. } => {
             if let Some(geom) = runtime_map().lock().ok().and_then(|map| map.get(&edge).map(|e| e.geometry)) {
                 if let Some(win) = handle.get_webview_window(label) {
-                    let _ = apply_geometry(&handle, &win, edge, geom.width, geom.height, geom.along);
+                    if let Ok(Some((work, rect))) = apply_geometry(&handle, &win, edge, geom.width, geom.height, geom.along) {
+                        set_edge_placement(edge, work, rect);
+                    }
                 }
             }
         }
@@ -345,9 +409,11 @@ pub async fn sync_side_dock(
             upsert_edge_runtime(edge, default_shape(edge), geom, None);
             ensure_hover_watcher(&handle);
             create_window(&handle, edge, width, height).and_then(|window| {
-                let work = apply_geometry(&handle, &window, edge, width, height, along)?;
-                upsert_edge_runtime(edge, default_shape(edge), geom, work);
-                show_window(&handle, &window)
+                let placement = apply_geometry(&handle, &window, edge, width, height, along)?;
+                upsert_edge_runtime(edge, default_shape(edge), geom, placement);
+                show_window(&handle, &window)?;
+                set_edge_visible(edge, true);
+                Ok(())
             })
         };
         let _ = tx.send(result);
@@ -384,8 +450,8 @@ pub async fn set_side_dock_geometry(
     app.run_on_main_thread(move || {
         let result = if let Some(window) = handle.get_webview_window(edge.label()) {
             let _ = window.set_ignore_cursor_events(false);
-            apply_geometry(&handle, &window, edge, width, height, along).map(|work| {
-                upsert_edge_runtime(edge, shape, geom, work);
+            apply_geometry(&handle, &window, edge, width, height, along).map(|placement| {
+                upsert_edge_runtime(edge, shape, geom, placement);
             })
         } else {
             Ok(())
@@ -413,9 +479,9 @@ pub async fn set_side_dock_visible(app: AppHandle, edge: SideDockEdge, visible: 
     app.run_on_main_thread(move || {
         let result = if let Some(window) = handle.get_webview_window(edge.label()) {
             if visible {
-                show_window(&handle, &window)
+                show_window(&handle, &window).inspect(|()| set_edge_visible(edge, true))
             } else {
-                hide_window(&window)
+                hide_window(&window).inspect(|()| set_edge_visible(edge, false))
             }
         } else {
             Ok(())
@@ -448,7 +514,9 @@ pub async fn request_side_dock_page(app: AppHandle, edge: SideDockEdge, page: St
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(label) {
-            let _ = show_window(&handle, &window);
+            if show_window(&handle, &window).is_ok() {
+                set_edge_visible(edge, true);
+            }
         }
     });
     let payload = OpenPagePayload { edge, page };
@@ -463,7 +531,9 @@ pub async fn preview_side_dock(app: AppHandle, edge: SideDockEdge, open: bool) -
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             if let Some(window) = handle.get_webview_window(label) {
-                let _ = show_window(&handle, &window);
+                if show_window(&handle, &window).is_ok() {
+                    set_edge_visible(edge, true);
+                }
             }
         });
     }

@@ -1,9 +1,26 @@
-use std::{collections::HashMap, process::Command};
+use std::{
+    collections::HashMap,
+    process::Command,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 
 use serde_json::Value;
 
 const ADDRESS_DIGITS: usize = 12;
 const LEVEL_KEYS: [&str; 3] = ["device_batteryLevelMain", "device_batteryLevelLeft", "device_batteryLevelRight"];
+const CACHE_TTL: Duration = Duration::from_secs(10);
+
+struct CachedDevices {
+    fetched_at: Instant,
+    devices: Vec<ConnectedDevice>,
+}
+
+static DEVICE_CACHE: Mutex<Option<CachedDevices>> = Mutex::new(None);
+
+fn cache_fresh(fetched_at: Instant, now: Instant, ttl: Duration) -> bool {
+    now.saturating_duration_since(fetched_at) < ttl
+}
 
 pub(crate) fn address_key(text: &str) -> Option<String> {
     let digits: String = text.chars().filter(char::is_ascii_hexdigit).take(ADDRESS_DIGITS).map(|c| c.to_ascii_uppercase()).collect();
@@ -45,18 +62,43 @@ fn report() -> Option<Value> {
     serde_json::from_slice::<Value>(&output.stdout).ok()
 }
 
-pub(crate) fn connected_batteries() -> HashMap<String, u8> {
-    report().map(|report| parse_batteries(&report)).unwrap_or_default()
+pub(crate) fn connected_devices() -> Vec<ConnectedDevice> {
+    let now = Instant::now();
+    {
+        let cache = DEVICE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = cache.as_ref().filter(|entry| cache_fresh(entry.fetched_at, now, CACHE_TTL)) {
+            return entry.devices.clone();
+        }
+    }
+    let devices = report().map(|report| parse_devices(&report)).unwrap_or_default();
+    *DEVICE_CACHE.lock().unwrap_or_else(PoisonError::into_inner) = Some(CachedDevices {
+        fetched_at: Instant::now(),
+        devices: devices.clone(),
+    });
+    devices
 }
 
-pub(crate) fn connected_devices() -> Vec<ConnectedDevice> {
-    report().map(|report| parse_devices(&report)).unwrap_or_default()
+pub(crate) fn connected_batteries() -> HashMap<String, u8> {
+    connected_devices()
+        .into_iter()
+        .filter_map(|device| Some((device.key, device.battery?)))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{address_key, parse_batteries, parse_devices};
+    use std::time::{Duration, Instant};
+
+    use super::{address_key, cache_fresh, parse_batteries, parse_devices};
     use serde_json::json;
+
+    #[test]
+    fn device_cache_expires_at_ttl_boundary() {
+        let fetched = Instant::now();
+        let ttl = Duration::from_secs(10);
+        assert!(cache_fresh(fetched, fetched + Duration::from_secs(9), ttl));
+        assert!(!cache_fresh(fetched, fetched + Duration::from_secs(10), ttl));
+    }
 
     #[test]
     fn audio_uids_and_bluetooth_addresses_share_a_key() {
