@@ -66,7 +66,7 @@ export function ClipboardPreviewWindow() {
       listenClipboardPreviewClosing(() => setClosing(true)).then(keep),
     ]).then(() => {
       if (!cancelled) report({ type: "ready" });
-    });
+    }).catch((error: unknown) => console.error("Failed to listen for clipboard preview events", error));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());

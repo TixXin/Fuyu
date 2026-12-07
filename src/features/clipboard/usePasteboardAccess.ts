@@ -18,10 +18,12 @@ export function usePasteboardAccess(): PasteboardAccess | null {
     read();
     window.addEventListener("focus", read);
     let unlisten: (() => void) | null = null;
-    void listenClipboardPopupOpened(read).then((stop) => {
-      if (alive) unlisten = stop;
-      else stop();
-    });
+    void listenClipboardPopupOpened(read)
+      .then((stop) => {
+        if (alive) unlisten = stop;
+        else stop();
+      })
+      .catch((error: unknown) => console.error("Failed to listen for clipboard open events", error));
     return () => {
       alive = false;
       window.removeEventListener("focus", read);
