@@ -7,6 +7,7 @@ import "../../src/windows/settings/SettingsWindow.css";
 import { ipc, locale, market, NORMAL, HOST } from "./pluginPageMocks";
 import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, RSS_DETAILS, TOOLBOX_PACKAGE } from "./pluginMarketFixtures";
 import { checkDetailLead, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
+import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
 import { I18nProvider, TRANSLATIONS } from "../../src/i18n";
 import type { PluginHostConnector } from "../../src/windows/settings/usePluginHostStatus";
 import type { PluginMarketViewProps } from "../../src/windows/settings/PluginMarketView";
@@ -297,7 +298,8 @@ try {
   await view("file", zh ? "从 .fuyu 文件安装" : "Install from a .fuyu file", { openedPackage: { seq: 1, fileName: "my-toolbox.fuyu", base64: "AAAA" }, onConsumePackage: () => undefined });
   const local = await modal("[data-install-modal='my-toolbox']");
   market.inspected = null;
-  check(local.querySelector("[data-callout='unreviewed']") && local.querySelector(`.market-mono[title='${TOOLBOX_PACKAGE.sha256}']`) && local.querySelector("[data-callout='manual']"), "A local file is flagged unreviewed, shows its SHA-256 and says installing turns on manual installs");
+  check(local.querySelector("[data-callout='unreviewed'][data-signature-status='missing']") && local.querySelector(`.market-mono[title='${TOOLBOX_PACKAGE.sha256}']`) && local.querySelector("[data-callout='manual']"), "A local file is flagged unreviewed, shows its SHA-256 and says installing turns on manual installs");
+  await checkManualSignatureModals({ market, view, modal, text, check });
 
   requestPluginDetail("@fuyu/weather");
   const manage = await mount("manage", "manage", <PluginsSettingsPage connect={connect} />);

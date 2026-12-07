@@ -121,6 +121,16 @@ export type SettingsPluginMarketText = {
     fileTitle: string;
     fileBody: (fileName: string) => string;
     fileBodyUnknown: string;
+    fileMismatchTitle: string;
+    fileMismatchBody: (fileName: string) => string;
+    fileMismatchBodyUnknown: string;
+    fileVerifiedMarketTitle: string;
+    fileVerifiedMarketBody: (keyId: string) => string;
+    fileVerifiedAuthorTitle: string;
+    fileVerifiedAuthorBody: (keyId: string) => string;
+    fileOfficialBlockedTitle: string;
+    fileOfficialBlockedMissing: string;
+    fileOfficialBlockedMismatch: string;
     manualOff: string;
     manualOn: string;
     facts: { version: string; sha256: string; size: string; published: string };
@@ -367,9 +377,19 @@ export const zhCN: SettingsPluginMarketText = {
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
-    fileTitle: "这个插件没经过市场审核",
-    fileBody: (fileName) => `它来自本地文件 ${fileName}。只在你信任作者时安装：它和市场里的插件有一样的能力。`,
-    fileBodyUnknown: "它来自本地文件。只在你信任作者时安装：它和市场里的插件有一样的能力。",
+    fileTitle: "这个插件未签名，也没经过市场审核",
+    fileBody: (fileName) => `它来自本地文件 ${fileName}，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」：它和市场里的插件有一样的能力。`,
+    fileBodyUnknown: "它来自本地文件，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」：它和市场里的插件有一样的能力。",
+    fileMismatchTitle: "签名校验未通过",
+    fileMismatchBody: (fileName) => `${fileName} 的签名不匹配、内容可能被改过，或签名密钥不在本机可信列表里。如确认信任作者仍可安装，安装后会标为「未验证」。`,
+    fileMismatchBodyUnknown: "包内签名不匹配、内容可能被改过，或签名密钥不在本机可信列表里。如确认信任作者仍可安装，安装后会标为「未验证」。",
+    fileVerifiedMarketTitle: "已通过浮屿签名校验",
+    fileVerifiedMarketBody: (keyId) => `文件签名与浮屿钉扎公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
+    fileVerifiedAuthorTitle: "已通过作者签名校验",
+    fileVerifiedAuthorBody: (keyId) => `文件签名与已知作者公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
+    fileOfficialBlockedTitle: "官方插件签名校验未通过，已拒绝安装",
+    fileOfficialBlockedMissing: "这个包声明为浮屿官方插件（@fuyu/*），但缺少官方签名。为防止冒充与篡改，官方包必须通过浮屿钉扎公钥校验，无法继续安装。",
+    fileOfficialBlockedMismatch: "这个包声明为浮屿官方插件（@fuyu/*），但签名与浮屿钉扎公钥不匹配（可能被篡改或伪造），已拒绝安装。",
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
     manualOn: "「允许从文件安装插件」已经打开；在插件页右上角的 ⋯ 菜单里可以关掉。",
     facts: { version: "版本", sha256: "SHA-256", size: "大小", published: "发布于" },
@@ -616,9 +636,19 @@ export const en: SettingsPluginMarketText = {
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
-    fileTitle: "This plugin wasn't reviewed by the market",
-    fileBody: (fileName) => `It comes from the local file ${fileName}. Only install it if you trust the author: it gets the same abilities as market plugins.`,
-    fileBodyUnknown: "It comes from a local file. Only install it if you trust the author: it gets the same abilities as market plugins.",
+    fileTitle: "This plugin isn't signed or reviewed",
+    fileBody: (fileName) => `It comes from the local file ${fileName} with no signature. Only install it if you trust the author; it will be marked Unverified and gets the same abilities as market plugins.`,
+    fileBodyUnknown: "It comes from a local file with no signature. Only install it if you trust the author; it will be marked Unverified and gets the same abilities as market plugins.",
+    fileMismatchTitle: "Signature check failed",
+    fileMismatchBody: (fileName) => `The signature in ${fileName} does not match, the package may have been altered, or the signing key is not in your trusted list. If you still install it, it will be marked Unverified.`,
+    fileMismatchBodyUnknown: "The signature does not match, the package may have been altered, or the signing key is not in your trusted list. If you still install it, it will be marked Unverified.",
+    fileVerifiedMarketTitle: "Verified by Fuyu's signing key",
+    fileVerifiedMarketBody: (keyId) => `The package signature matches Fuyu's pinned key (${keyId}) and its contents are intact.`,
+    fileVerifiedAuthorTitle: "Verified by the author's signing key",
+    fileVerifiedAuthorBody: (keyId) => `The package signature matches a known author key (${keyId}) and its contents are intact.`,
+    fileOfficialBlockedTitle: "Official plugin signature check failed",
+    fileOfficialBlockedMissing: "This package claims to be an official Fuyu plugin (@fuyu/*), but its official signature is missing. Official packages require Fuyu's pinned signature and cannot be installed.",
+    fileOfficialBlockedMismatch: "This package claims to be an official Fuyu plugin (@fuyu/*), but its signature does not match Fuyu's pinned key (it may be tampered with or forged) and cannot be installed.",
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",
     manualOn: "“Allow installing from files” is on; you can turn it off in the ⋯ menu on the plugin page.",
     facts: { version: "Version", sha256: "SHA-256", size: "Size", published: "Released" },
