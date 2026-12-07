@@ -88,7 +88,8 @@ export async function waitFor(number, options = {}) {
 export function latestLandPr(github, { host, aliases = [] }, branch) {
   const login = github.login();
   const found = [host, ...aliases].map((name) => github.findPr(landBranchName(login, name, branch), "all")).filter(Boolean);
-  return found.sort((a, b) => b.number - a.number)[0] ?? null;
+  const rank = (pr) => (pr.state === "OPEN" ? 1 : 0);
+  return found.sort((a, b) => rank(b) - rank(a) || b.number - a.number)[0] ?? null;
 }
 
 export async function waitCommand(args = [], { github = realGitHub, machine = thisMachine() } = {}) {

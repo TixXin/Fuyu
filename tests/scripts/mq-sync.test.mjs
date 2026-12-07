@@ -203,7 +203,7 @@ test("land --upto carries local main up to a commit with the same commit ids, an
   const head = git(["rev-parse", "HEAD"], main);
   const created = [];
   const gh = { login: () => "tester", findPr: () => null, createPr: (pr) => (created.push(pr), { number: 9, url: "u" }), editPr: () => {}, autoMerge: () => {} };
-  const branch = `land/tester/test-pc-main-upto-${mine.slice(0, 7)}`;
+  const branch = "land/tester/test-pc-main";
   await quietly(async () => assert.equal(await land({ github: gh, host: "Test-PC", upto: mine.slice(0, 8) }), 0));
   for (const sha of [theirs, mine]) assert.doesNotThrow(() => git(["merge-base", "--is-ancestor", sha, branch], remote), "the same commits, not copies");
   assert.equal(git(["log", "--format=%s", branch], remote).includes("not ready yet"), false);
