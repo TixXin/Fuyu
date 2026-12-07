@@ -11,20 +11,21 @@ const Fragment = Symbol("Fragment");
 const transpileCache = new Map();
 const RECT = { x: 100, y: 40, left: 100, top: 40, right: 140, bottom: 68, width: 40, height: 28 };
 
-function makeElementStub(tagName = "DIV", props = {}) {
+function makeElementStub(tagName = "DIV", props = {}, hooks = {}) {
   let focused = false;
   const el = {
     tagName: tagName.toUpperCase(), props, offsetWidth: 200, offsetHeight: 160, offsetTop: 0, clientWidth: 200, clientHeight: 160,
     scrollTop: 0, isConnected: true, dataset: {}, style: { getPropertyValue: () => "", setProperty() {}, removeProperty() {} },
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     get isFocused() { return focused; }, focus() { focused = true; }, blur() { focused = false; }, scrollIntoView() {},
-    contains: (node) => node === el, closest: () => null, querySelector: () => null, querySelectorAll: () => [],
-    getAnimations: () => [], getBoundingClientRect: () => RECT, addEventListener() {}, removeEventListener() {},
+    contains: (node) => node === el || Boolean(hooks.contains?.(el, node)), closest: (sel) => hooks.closest?.(el, sel) ?? null,
+    querySelector: () => null, querySelectorAll: () => [],
+    getAnimations: () => [], getBoundingClientRect: () => hooks.rect?.(el) ?? RECT, addEventListener() {}, removeEventListener() {},
   };
   return el;
 }
 
-function createEnv() {
+function createEnv(hooks = {}) {
   const win = new EventTarget(), doc = new EventTarget(), slotRegistry = new Map(), instances = new Set(), cache = new Map();
   let seq = 1, active = null;
   class ElementStub {}
@@ -108,7 +109,7 @@ function createEnv() {
 
   const jsx = (type, props) => {
     if (typeof type === "string" && props?.ref) {
-      const el = makeElementStub(type, props);
+      const el = Object.setPrototypeOf(makeElementStub(type, props, hooks), ElementStub.prototype);
       if (typeof props.ref === "function") props.ref(el); else if (props.ref) props.ref.current = el;
     }
     return { type, props: props ?? {} };
@@ -324,5 +325,65 @@ test("dismissOverlays direct subscription and CollapsedMore hidden guard clean u
   assert.ok(findNode(more.tree, (n) => n.props?.role === "menu"));
   more.render({ rows: [{ id: "todo", name: "Todo", page: "todo" }], onOpenPage: noop, hidden: true });
   assert.equal(findNode(more.tree, (n) => n.props?.role === "menu"), null);
+  env.unmountAll();
+});
+
+test("header lead menus (AgentArrangeButton and ScreenshotButton) portal to .stage and clamp within non-notch, notch, narrow, and light taskbar island bounds", () => {
+  const box = (left, top, width, height) => ({ x: left, y: top, left, top, right: left + width, bottom: top + height, width, height });
+  let panelRect = box(360, 12, 560, 306), anchorRect = box(516, 22, 34, 26), panelLight = false, insideNode = null;
+  const stageEl = { tagName: "MAIN", closest: () => null }, panelEl = { tagName: "DIV", getBoundingClientRect: () => panelRect }, lightEl = { tagName: "DIV" };
+  const capWidth = (el, natural) => Math.min(natural, Number.isFinite(el.props.style?.maxWidth) ? el.props.style.maxWidth : natural);
+  const env = createEnv({
+    rect: (el) => (el.props?.role === "dialog" ? box(0, 0, capWidth(el, 420), 102) : el.props?.role === "menu" ? box(0, 0, capWidth(el, 132), 96) : anchorRect),
+    closest: (_el, sel) => (sel === ".stage" ? stageEl : sel === ".island-light" ? (panelLight ? lightEl : null) : [".island__expanded", ".island__surface", ".island"].includes(sel) ? panelEl : null),
+    contains: (el, node) => (el.props?.role === "dialog" || el.props?.role === "menu") && node === insideNode,
+  });
+  const { AgentArrangeButton } = env.load("src/features/agent-status/AgentArrangeButton.tsx");
+  env.load("src/features/screenshot/plugin/island.tsx", {
+    "./islandState": { screenshotIsland: { use: () => ({ startDelayed: noop, recording: null, delay: null, notice: null }) } },
+  });
+  const ScreenshotButton = env.slotRegistry.get("island.header/v1")?.find((e) => e.id === "screenshot")?.component;
+  const changes = [];
+  const arrange = env.mount(AgentArrangeButton, { view: "split", sort: "status", group: "none", onChange: (p) => changes.push(p) });
+
+  findNode(arrange.tree, (n) => n.type === "button").props.onClick(ev);
+  const portal = findNode(arrange.tree, (n) => n.type === "Portal");
+  assert.ok(portal && portal.props.container === stageEl, "AgentArrangeButton portals its dialog to .stage");
+  let dialog = findNode(portal, (n) => n.props?.role === "dialog");
+  assert.ok(dialog.props.style.left >= panelRect.left && dialog.props.style.left + 420 <= panelRect.right, `non-notch lead menu clamped inside panel: left=${dialog.props.style.left}`);
+
+  const withTarget = (type, target) => Object.defineProperty(new Event(type), "target", { value: target });
+  insideNode = new env.ElementStub();
+  env.win.dispatchEvent(withTarget("pointerdown", insideNode));
+  findNode(dialog, (n) => n.props?.role === "radio" && n.props["aria-checked"] === false).props.onClick(ev);
+  assert.equal(changes.length, 1, "clicking an option inside portaled dialog stays open and fires onChange");
+  assert.ok(findNode(arrange.tree, (n) => n.props?.role === "dialog"));
+  env.win.dispatchEvent(withTarget("pointerdown", new env.ElementStub()));
+  assert.equal(findNode(arrange.tree, (n) => n.props?.role === "dialog"), null, "outside pointerdown closes portaled dialog");
+
+  panelRect = box(330, 12, 620, 306);
+  anchorRect = box(862, 22, 28, 26);
+  findNode(arrange.tree, (n) => n.type === "button").props.onClick(ev);
+  assert.equal(findNode(arrange.tree, (n) => n.props?.role === "dialog").props.style.left, 890 - 420, "notch right-side menu right-aligns to trigger");
+  findNode(arrange.tree, (n) => n.type === "button").props.onClick(ev);
+
+  panelRect = box(470, 12, 340, 240);
+  anchorRect = box(510, 22, 34, 26);
+  panelLight = true;
+  findNode(arrange.tree, (n) => n.type === "button").props.onClick(ev);
+  dialog = findNode(arrange.tree, (n) => n.props?.role === "dialog");
+  assert.ok(dialog.props.style.maxWidth <= 340 - 16 && dialog.props.style.left >= panelRect.left && dialog.props.style.left + dialog.props.style.maxWidth <= panelRect.right);
+  assert.match(dialog.props.className, /\bisland-light\b/);
+  env.win.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  assert.equal(findNode(arrange.tree, (n) => n.props?.role === "dialog"), null, "Escape closes portaled dialog");
+
+  panelRect = box(360, 12, 560, 140);
+  anchorRect = box(400, 22, 34, 26);
+  const shot = env.mount(ScreenshotButton, {});
+  findNode(shot.tree, (n) => n.type === "button").props.onContextMenu(ev);
+  const shotPortal = findNode(shot.tree, (n) => n.type === "Portal");
+  assert.ok(shotPortal && shotPortal.props.container === stageEl, "ScreenshotButton delay menu portals to .stage");
+  const shotMenu = findNode(shotPortal, (n) => n.props?.role === "menu");
+  assert.ok(shotMenu.props.style.left >= panelRect.left && shotMenu.props.style.left + 132 <= panelRect.right && shotMenu.props.style.maxHeight <= panelRect.bottom - shotMenu.props.style.top);
   env.unmountAll();
 });

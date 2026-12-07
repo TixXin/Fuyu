@@ -1,4 +1,5 @@
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Scissors } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { useIslandOverlayDismiss } from "../../../lib/island-overlay/dismissOverlays";
@@ -27,63 +28,164 @@ type HeaderContext = { hints: ReadonlySet<string> };
 
 const headerSlot = defineSlot<HeaderContext, IslandHeaderMeta<HeaderContext>>("island.header/v1");
 
+type MenuPlace = {
+  top: number;
+  left: number | null;
+  anchorRight: number;
+  minLeft: number;
+  maxRight: number;
+  maxWidth: number;
+  maxHeight: number | undefined;
+  light: boolean;
+  root: Element;
+};
+
+const MENU_OFFSET = 6;
+const EDGE_INSET = 8;
+const MIN_MENU_WIDTH = 100;
+const MIN_MENU_HEIGHT = 36;
+
+function measureDelayAnchor(trigger: HTMLElement): MenuPlace {
+  const anchor = trigger.getBoundingClientRect();
+  const panelEl = trigger.closest(".island__expanded") ?? trigger.closest(".island__surface") ?? trigger.closest(".island");
+  const panel = panelEl
+    ? panelEl.getBoundingClientRect()
+    : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const minLeft = panel.left + EDGE_INSET;
+  const maxRight = Math.max(minLeft, panel.right - EDGE_INSET);
+  const maxWidth = Math.max(MIN_MENU_WIDTH, Math.floor(maxRight - minLeft));
+  const top = anchor.bottom + MENU_OFFSET;
+  const maxHeight = panel.bottom > top + EDGE_INSET
+    ? Math.max(MIN_MENU_HEIGHT, Math.floor(panel.bottom - top - EDGE_INSET))
+    : undefined;
+  const root = trigger.closest(".stage") ?? document.body;
+  const light = trigger.closest(".island-light") !== null && root.closest(".island-light") === null;
+  return { top, left: null, anchorRight: anchor.right, minLeft, maxRight, maxWidth, maxHeight, light, root };
+}
+
 function ScreenshotButton() {
   const t = useTranslation();
   const { startDelayed } = screenshotIsland.use();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<MenuPlace | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const open = place !== null && Boolean(startDelayed);
 
-  useIslandOverlayDismiss(open, () => setOpen(false));
+  const hide = useCallback(() => setPlace(null), []);
+  useIslandOverlayDismiss(open, hide);
+
+  const show = useCallback(() => {
+    const trigger = buttonRef.current;
+    if (!trigger) return;
+    setPlace(measureDelayAnchor(trigger));
+  }, []);
+
+  const syncPlace = useCallback(() => {
+    const trigger = buttonRef.current;
+    const menu = menuRef.current;
+    if (!trigger || !menu) return;
+    const base = measureDelayAnchor(trigger);
+    menu.style.maxWidth = `${base.maxWidth}px`;
+    const width = menu.getBoundingClientRect().width;
+    const maxLeft = Math.max(base.minLeft, base.maxRight - width);
+    const left = Math.max(base.minLeft, Math.min(base.anchorRight - width, maxLeft));
+    setPlace((prev) => (
+      prev &&
+      prev.top === base.top &&
+      prev.left === left &&
+      prev.maxWidth === base.maxWidth &&
+      prev.maxHeight === base.maxHeight &&
+      prev.light === base.light &&
+      prev.root === base.root
+        ? prev
+        : { ...base, left }
+    ));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) syncPlace();
+  }, [open, place?.left, syncPlace]);
+
+  useEffect(() => {
+    if (!startDelayed && place !== null) setPlace(null);
+  }, [startDelayed, place]);
 
   useEffect(() => {
     if (!open) return;
+    const trigger = buttonRef.current;
+    const panelEl = trigger?.closest(".island__expanded") ?? trigger?.closest(".island__surface") ?? trigger?.closest(".island");
+    const observer = typeof ResizeObserver !== "undefined" && panelEl ? new ResizeObserver(syncPlace) : null;
+    if (panelEl) observer?.observe(panelEl);
     const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false);
-      }
+      const target = event.target as Node | null;
+      if (target && (buttonRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      hide();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setOpen(false);
-      }
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      hide();
+      buttonRef.current?.focus();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", hide);
+    window.addEventListener("resize", syncPlace);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("resize", syncPlace);
     };
-  }, [open]);
+  }, [open, hide, syncPlace]);
 
   return (
-    <span className="island-screenshot-control" ref={rootRef}>
+    <span className="island-screenshot-control">
       <button
+        ref={buttonRef}
         className="icon-button island-screenshot-button"
         type="button"
         aria-label={t.island.screenshot}
         title={t.screenshot.delay.buttonHint}
         aria-haspopup="menu"
         aria-expanded={open}
+        onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => {
           event.stopPropagation();
-          setOpen(false);
+          hide();
           runIslandAction("screenshot.start");
         }}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (startDelayed) setOpen((current) => !current);
+          if (!startDelayed) return;
+          if (open) hide();
+          else show();
         }}
       >
         <Scissors size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
       </button>
-      {open && startDelayed && (
+      {open && place && startDelayed && createPortal(
         <div
-          className="island-screenshot-delay-menu"
+          ref={menuRef}
+          className={`island-screenshot-delay-menu${place.light ? " island-light" : ""}`}
           role="menu"
           aria-label={t.screenshot.delay.menu}
+          data-window-drag="false"
+          style={{
+            top: place.top,
+            left: place.left ?? place.minLeft,
+            maxWidth: place.maxWidth,
+            maxHeight: place.maxHeight,
+            visibility: place.left === null ? "hidden" : undefined,
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
         >
           {DELAY_SECONDS.map((seconds) => (
             <button
@@ -92,14 +194,15 @@ function ScreenshotButton() {
               role="menuitem"
               className="island-screenshot-delay-menu__item"
               onClick={() => {
-                setOpen(false);
+                hide();
                 startDelayed(seconds);
               }}
             >
               <span>{t.screenshot.delay.option(seconds)}</span>
             </button>
           ))}
-        </div>
+        </div>,
+        place.root,
       )}
     </span>
   );
