@@ -182,6 +182,30 @@
       }
     },
     {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name"
+      }
+    },
+    {
       "page": "shortcutsIsland",
       "since": "0.3.14",
       "zh-CN": {

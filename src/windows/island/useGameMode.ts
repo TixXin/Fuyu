@@ -1,12 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { getForegroundFullscreen, listenForegroundFullscreen } from "./api";
-import { gameModeEffects, type FullscreenState, type GameModeEffects, type GameModeSettings } from "./gameMode";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { getForegroundApp, getForegroundFullscreen, listenForegroundApp, listenForegroundFullscreen } from "./api";
+import { gameModeEffects, type ForegroundAppState, type FullscreenState, type GameModeEffects, type GameModeSettings } from "./gameMode";
 import type { IslandMode } from "./types";
 
 const NOT_FULLSCREEN: FullscreenState = { active: false, onIslandMonitor: false };
 
 function logError(error: unknown) {
-  console.error("Failed to watch for full-screen apps", error);
+  console.error("Failed to watch the app in front", error);
+}
+
+function useWatched<T>(watching: boolean, read: () => Promise<T>, subscribe: (handler: (value: T) => void) => Promise<UnlistenFn>, idle: T): T {
+  const [value, setValue] = useState<T>(idle);
+  useEffect(() => {
+    if (!watching) return;
+    let didCancel = false;
+    let unlisten: (() => void) | null = null;
+    void subscribe(setValue)
+      .then((nextUnlisten) => {
+        if (didCancel) nextUnlisten();
+        else unlisten = nextUnlisten;
+      })
+      .catch(logError);
+    void read()
+      .then((next) => { if (!didCancel) setValue(next); })
+      .catch(logError);
+    return () => {
+      didCancel = true;
+      unlisten?.();
+    };
+  }, [read, subscribe, watching]);
+  return watching ? value : idle;
 }
 
 type GameModeActions = {
@@ -21,34 +45,15 @@ export function useGameMode(
   settings: GameModeSettings,
   { mode, isTucked, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
 ): GameModeEffects {
-  const watching = settings.gameDoNotDisturb || settings.gameAutoTuck;
-  const [fullscreen, setFullscreen] = useState<FullscreenState>(NOT_FULLSCREEN);
-  const effects = gameModeEffects(watching ? fullscreen : NOT_FULLSCREEN, settings);
+  const fullscreen = useWatched(settings.gameDoNotDisturb || settings.gameAutoTuck, getForegroundFullscreen, listenForegroundFullscreen, NOT_FULLSCREEN);
+  const app = useWatched<ForegroundAppState | null>((settings.gameModeApps?.length ?? 0) > 0, getForegroundApp, listenForegroundApp, null);
+  const effects = gameModeEffects(fullscreen, settings, app);
   const tuckedByGameRef = useRef(false);
   const stateRef = useRef({ mode, isTucked });
   useEffect(() => {
     stateRef.current = { mode, isTucked };
     if (!isTucked) tuckedByGameRef.current = false;
   }, [isTucked, mode]);
-
-  useEffect(() => {
-    if (!watching) return;
-    let didCancel = false;
-    let unlisten: (() => void) | null = null;
-    void listenForegroundFullscreen(setFullscreen)
-      .then((nextUnlisten) => {
-        if (didCancel) nextUnlisten();
-        else unlisten = nextUnlisten;
-      })
-      .catch(logError);
-    void getForegroundFullscreen()
-      .then((value) => { if (!didCancel) setFullscreen(value); })
-      .catch(logError);
-    return () => {
-      didCancel = true;
-      unlisten?.();
-    };
-  }, [watching]);
 
   useEffect(() => {
     if (effects.quiet && stateRef.current.mode === "expanded") collapseIsland();

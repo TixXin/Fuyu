@@ -41,6 +41,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "device-alert",
     "drag-grid-state",
     "file-shelf-changed",
+    "foreground-app-changed",
     "foreground-fullscreen-changed",
     "island-auto-form-changed",
     "island-banner-hover-changed",

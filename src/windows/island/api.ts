@@ -238,6 +238,18 @@ export function listenForegroundFullscreen(handler: (state: ForegroundFullscreen
   return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
+export const FOREGROUND_APP_CHANGED_EVENT = "foreground-app-changed";
+
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
+
+export function getForegroundApp() {
+  return invoke<ForegroundApp | null>("get_foreground_app");
+}
+
+export function listenForegroundApp(handler: (app: ForegroundApp | null) => void): Promise<UnlistenFn> {
+  return listen<ForegroundApp | null>(FOREGROUND_APP_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
+
 export function startIslandTaskbarDrag() {
   return invoke<void>("start_island_taskbar_drag");
 }
