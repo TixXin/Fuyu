@@ -26,18 +26,18 @@
 - **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
-- **提交一个功能单元就提 PR，两台进度尽量同步**（用户定）：每个会话（含被主 agent 派来的）提交一个功能单元后不等会话结束，`pnpm mq:sync` 后直接 `pnpm mq:land --yes --upto <自己的提交> --unverified --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），自动合并等 CI 必过项全过才合；再后台 `pnpm mq:wait` 至合入，CI 挂了自己修。原因：两台各攒一大批再推会分叉、互相冲突。`main` 不手动直推；`gh pr merge --admin` 绕过 CI 只在用户明确要求时用。
+- **会话完成后自动提 PR**（用户定）：独立会话完成任务并提交后，不等用户再催，主动 `pnpm mq:sync`，先 `pnpm mq:verify`（仅文档免验），全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成（被主 agent 派来的子会话不自己 land，交由主 agent 统一推；用户明确说先不推的除外）。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。
 
 ## 验证
 
-- **本机不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 交给 PR 的 CI，除非用户点名或要在本机复现 CI 的失败。
+- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 留到会话完成推 PR 前一起跑，除非用户点名。
 - **例外：提交前跑 `pnpm test:changed`**（用户定）：按覆盖率表 / import 关系只跑碰到的回归页、单元测试与 Rust 模块；挂了当场修，断言随新行为改的写进提交说明。
-- **合入靠 CI 把关**（用户定）：`main` 的保护要求 PR 过必过项 `check`（前端检查、单测、回归页、Windows 和 macOS 的 Rust）才能合入，所以 land 加 `--unverified`，不先跑 `pnpm mq:verify`：它同一时间只能跑一份，多会话排队会拖慢两台同步。`pnpm mq:verify`（在 `../Fuyu-verify` 跑 `pnpm verify`、回归页、`build:exe`）留给 CI 查不到的：改了打包、安装、清单或签名的提交 land 前跑一次，以及发版前。
+- **推 PR 前在固定提交上验**：`pnpm mq:verify` 在 `../Fuyu-verify` 并行跑 `pnpm verify`、回归页、`build:exe` 与 try CI（无网时 `--no-ci`）；挂了在主工作区修好提交后再验（可 `--only <项>`、`--pages <词…>` 重跑挂项），全过后 `pnpm mq:land --yes --upto <验过的提交>`（仅文档免验，用户同意不验加 `--unverified`）。纯搬迁重构提交同样要验。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。
 - 写/改测试、用 `--update-snapshots` 或测试失败/抖动时，先加载 `fuyu-testing` skill。不得因构建耗时跳过必要验证，受阻须如实报告。
 
-| 改动范围 | PR 的 CI 必须过的（本机复现时照跑） |
+| 改动范围 | 推 PR 前必须运行 |
 |---|---|
 | 仅文档 | 无需构建，确认 Markdown 可读 |
 | 前端逻辑、样式、依赖或脚本 | `pnpm check` + `pnpm build` |
@@ -47,7 +47,7 @@
 
 ## 本机更新与桌面快捷方式
 
-- `pnpm build:exe` 随 `pnpm mq:verify` 跑，生成 `src-tauri/target/release/fuyu.exe`（Mac 为 `Fuyu.app`）；`pnpm release` 后不用重跑。
+- `pnpm build:exe` 随推前验证跑，生成 `src-tauri/target/release/fuyu.exe`（Mac 为 `Fuyu.app`）；`pnpm release` 后不用重跑。
 - **默认不改桌面快捷方式 / `~/Applications/Fuyu.app`**（用户定）：仅用户明确要求时设 `FUYU_SYNC_SHORTCUT=1` 再跑（Windows 同步指向并重读确认，Mac 写 `Fuyu.app.new` 再替换）。
 
 ## 代码规模规则（全局）

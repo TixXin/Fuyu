@@ -6,9 +6,17 @@
           <span class="calendar-panel__status">
             10:05 更新
           </span>
-          <button aria-label="切换到未来 7 天视图" aria-pressed="false" class="calendar-panel__range" type="button">
-            近两日
-          </button>
+          <div aria-label="日程视图" class="calendar-panel__ranges" role="group">
+            <button aria-pressed="true" class="calendar-panel__range calendar-panel__range--active" type="button">
+              近两日
+            </button>
+            <button aria-pressed="false" class="calendar-panel__range" type="button">
+              7 天
+            </button>
+            <button aria-pressed="false" class="calendar-panel__range" type="button">
+              周视图
+            </button>
+          </div>
           <button aria-label="重新读取日历" class="calendar-panel__icon" type="button">
             <svg aria-hidden="true" class="lucide lucide-refresh-ccw" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
           </button>
