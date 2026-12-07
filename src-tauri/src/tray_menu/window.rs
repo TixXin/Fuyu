@@ -314,6 +314,7 @@ fn schedule_idle_destroy(app: &AppHandle) {
                 return;
             }
             let Some(window) = card_window(&handle) else { return };
+            crate::webview_memory::forget(WINDOW_LABEL);
             #[cfg(target_os = "macos")]
             crate::macos::island_panel::forget_panel(&handle, WINDOW_LABEL);
             let _ = window.destroy();

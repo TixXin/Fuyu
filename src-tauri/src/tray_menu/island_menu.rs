@@ -99,6 +99,7 @@ pub async fn island_menu_action(app: AppHandle, action: String, id: Option<Strin
     } else {
         super::hide(&app);
     }
+    crate::webview_memory::wake(&app, island::WINDOW_LABEL);
     app.emit_to(island::WINDOW_LABEL, ACTION_EVENT, ActionPayload { action, id }).map_err(|error| error.to_string())
 }
 

@@ -28,6 +28,7 @@ static PENDING_TRACE: Mutex<Option<WindowTrace>> = Mutex::new(None);
 pub fn open(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let mut trace = WindowTrace::begin(WINDOW_LABEL, "reuse");
+        crate::webview_memory::showing(&window);
         let _ = window.unminimize();
         let _ = window.emit_to(WINDOW_LABEL, REOPENED_EVENT, ());
         let shown = reveal(&window);
@@ -89,8 +90,11 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     let closing = window.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { .. } => bounds::save(&closing),
-        #[cfg(target_os = "macos")]
-        WindowEvent::Destroyed => dock_icon::hide(closing.app_handle()),
+        WindowEvent::Destroyed => {
+            crate::webview_memory::forget(WINDOW_LABEL);
+            #[cfg(target_os = "macos")]
+            dock_icon::hide(closing.app_handle());
+        }
         _ => {}
     });
     trace.mark("built");
@@ -165,6 +169,7 @@ pub fn quit_island(app: AppHandle) {
 fn reveal(window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     dock_icon::show(window.app_handle());
+    crate::webview_memory::showing(window);
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
 }

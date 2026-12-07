@@ -464,6 +464,7 @@ pub(crate) fn show_island_without_focus(app: &AppHandle) -> Result<(), String> {
         *state
     });
     apply_stage_geometry(&window, state, false)?;
+    crate::webview_memory::showing(&window);
     focus::show_island_at_startup(&window)?;
     if previous.is_tucked || previous.is_dimmed {
         let _ = window.emit(ISLAND_REVEAL_REQUESTED_EVENT, ());
@@ -488,7 +489,18 @@ pub(super) fn prepare_for_shortcut(app: &AppHandle) {
         *state
     });
     if let Ok(window) = main_window(app) {
+        crate::webview_memory::showing(&window);
         #[cfg(not(target_os = "macos"))]
+        let _ = window.show();
+        focus::focus_island_for_shortcut(&window);
+    }
+    crate::tray::refresh_now(app);
+}
+
+pub(crate) fn reveal_for_shortcut(app: &AppHandle) {
+    USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
+    if let Ok(window) = main_window(app) {
+        crate::webview_memory::showing(&window);
         let _ = window.show();
         focus::focus_island_for_shortcut(&window);
     }
@@ -505,6 +517,7 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
         *state
     });
     apply_stage_geometry(&window, state, false)?;
+    crate::webview_memory::showing(&window);
     focus::show_island(&window)?;
     if previous.is_tucked || previous.is_dimmed {
         let _ = window.emit(ISLAND_REVEAL_REQUESTED_EVENT, ());
@@ -530,17 +543,20 @@ pub(crate) fn hide_island(app: &AppHandle) {
         if app
             .run_on_main_thread(move || {
                 let _ = target.hide();
+                crate::webview_memory::hidden_island(&target);
                 crate::tray::refresh_now(&handle);
             })
             .is_err()
         {
             let _ = window.hide();
+            crate::webview_memory::hidden_island(&window);
             crate::tray::refresh_now(app);
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = window.hide();
+        crate::webview_memory::hidden_island(&window);
         crate::tray::refresh_now(app);
     }
 }

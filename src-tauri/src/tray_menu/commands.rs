@@ -49,6 +49,7 @@ fn replace(next: Vec<TrayCommand>) -> bool {
 }
 
 pub(crate) fn run(app: &AppHandle, id: &str) {
+    crate::webview_memory::wake(app, island::WINDOW_LABEL);
     if let Err(error) = app.emit_to(island::WINDOW_LABEL, RUN_EVENT, id) {
         eprintln!("failed to hand the tray command {} to the island: {error}", id.replace('\n', " "));
     }

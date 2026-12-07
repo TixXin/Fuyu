@@ -16,6 +16,15 @@ const ENV_GPU_MODE: &str = "FUYU_GPU_MODE";
 const WEBVIEW2_ARGS_ENV: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 #[cfg(any(windows, test))]
 const WARP_ARG: &str = "--use-angle=warp";
+#[cfg(any(windows, test))]
+const TRIM_BROWSER_ARGS: &[&str] = &[
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-sync",
+    "--disable-breakpad",
+    "--no-first-run",
+    "--metrics-recording-only",
+];
 
 #[cfg(any(windows, test))]
 const GPU_CACHE_DIRS: &[&[&str]] = &[
@@ -123,6 +132,35 @@ where
 }
 
 #[cfg(any(windows, test))]
+fn token_matches_flag(token: &str, flag: &str) -> bool {
+    let lower = token.to_ascii_lowercase();
+    lower == flag || lower.strip_prefix(flag).is_some_and(|rest| rest.starts_with('='))
+}
+
+#[cfg(any(windows, test))]
+fn append_missing_flag(args: &mut String, flag: &str) {
+    if args.split_whitespace().any(|token| token_matches_flag(token, flag)) {
+        return;
+    }
+    if !args.is_empty() {
+        args.push(' ');
+    }
+    args.push_str(flag);
+}
+
+#[cfg(any(windows, test))]
+fn merge_startup_browser_args(existing: Option<&str>, mode: GpuMode) -> String {
+    let mut merged = existing.unwrap_or("").trim().to_string();
+    for flag in TRIM_BROWSER_ARGS {
+        append_missing_flag(&mut merged, flag);
+    }
+    if mode == GpuMode::Warp {
+        merged = merge_browser_args(Some(&merged), WARP_ARG);
+    }
+    merged
+}
+
+#[cfg(any(windows, test))]
 fn merge_browser_args(existing: Option<&str>, flag: &str) -> String {
     let trimmed = existing.unwrap_or("").trim();
     if trimmed.is_empty() {
@@ -190,11 +228,9 @@ pub(crate) fn apply_startup_args(identifier: &str) {
                 let _ = save_config(home, &config);
             }
         }
-        if mode == GpuMode::Warp {
-            let existing = std::env::var(WEBVIEW2_ARGS_ENV).ok();
-            let merged = merge_browser_args(existing.as_deref(), WARP_ARG);
-            std::env::set_var(WEBVIEW2_ARGS_ENV, merged);
-        }
+        let existing = std::env::var(WEBVIEW2_ARGS_ENV).ok();
+        let merged = merge_startup_browser_args(existing.as_deref(), mode);
+        std::env::set_var(WEBVIEW2_ARGS_ENV, merged);
     }
     #[cfg(not(windows))]
     {
@@ -322,6 +358,41 @@ mod tests {
         assert_eq!(merge_browser_args(Some("--use-angle=warp --lang=zh-CN"), WARP_ARG), "--use-angle=warp --lang=zh-CN");
         assert_eq!(merge_browser_args(Some("--use-angle=d3d11"), WARP_ARG), "--use-angle=d3d11");
         assert_eq!(merge_browser_args(Some("--disable-gpu"), WARP_ARG), "--disable-gpu");
+    }
+
+    #[test]
+    fn merges_background_trim_args_without_overriding_user_flags_or_setting_v8_limit() {
+        let expected_trim = TRIM_BROWSER_ARGS.join(" ");
+        assert_eq!(merge_startup_browser_args(None, GpuMode::Auto), expected_trim);
+        assert_eq!(merge_startup_browser_args(Some("  "), GpuMode::Auto), expected_trim);
+        assert_eq!(
+            merge_startup_browser_args(None, GpuMode::Warp),
+            format!("{expected_trim} {WARP_ARG}")
+        );
+        let merged = merge_startup_browser_args(
+            Some("--lang=zh-CN --DISABLE-SYNC --proxy-server=http://127.0.0.1:7890"),
+            GpuMode::Auto,
+        );
+        assert!(merged.starts_with("--lang=zh-CN --DISABLE-SYNC --proxy-server=http://127.0.0.1:7890 "));
+        assert_eq!(merged.split_whitespace().filter(|arg| arg.eq_ignore_ascii_case("--disable-sync")).count(), 1);
+        for flag in TRIM_BROWSER_ARGS {
+            assert!(merged.split_whitespace().any(|arg| arg.eq_ignore_ascii_case(flag)), "{flag}");
+        }
+        assert!(!merged.contains("--js-flags"));
+        assert!(!merged.contains("--max-old-space-size"));
+        let keep_gpu = merge_startup_browser_args(Some("--use-angle=d3d11"), GpuMode::Warp);
+        assert!(keep_gpu.contains("--use-angle=d3d11"));
+        assert!(!keep_gpu.contains(WARP_ARG));
+    }
+
+    #[test]
+    fn configured_windows_share_process_level_browser_args() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = config["app"]["windows"].as_array().unwrap();
+        assert!(!windows.is_empty());
+        for window in windows {
+            assert!(window.get("additionalBrowserArgs").is_none(), "{window}");
+        }
     }
 
     #[test]

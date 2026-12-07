@@ -71,6 +71,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     let emitter = app.clone();
     let app_dir = path.parent().map(PathBuf::from);
     let notify: server::Notify = Arc::new(move |event| {
+        crate::webview_memory::wake(&emitter, crate::island::WINDOW_LABEL);
         let _ = match event {
             ApprovalEvent::Requested(request) => {
                 if let Some(dir) = &app_dir {

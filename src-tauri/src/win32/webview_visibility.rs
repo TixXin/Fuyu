@@ -103,6 +103,9 @@ unsafe extern "system" fn on_message(
 
 fn set_visible(watch: Option<&Watch>, visible: bool) {
     if let Some(watch) = watch {
+        if visible {
+            let _ = super::webview_suspend::resume(&watch.controller);
+        }
         let _ = unsafe { watch.controller.SetIsVisible(visible) };
     }
 }
@@ -111,6 +114,7 @@ fn recheck(hwnd: HWND, watch: &Watch, reason: &'static str) {
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { IsIconic(hwnd) }.as_bool() {
         return;
     }
+    let _ = super::webview_suspend::resume(&watch.controller);
     let mut visible = BOOL::default();
     if unsafe { watch.controller.IsVisible(&mut visible) }.is_err() || visible.as_bool() {
         return;
