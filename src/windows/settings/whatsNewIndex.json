@@ -242,6 +242,42 @@
       }
     },
     {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "临期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Approaching alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "到达提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Due alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "next",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "逾期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Overdue alert"
+      }
+    },
+    {
       "page": "calendar",
       "since": "0.3.14-beta.2",
       "zh-CN": {

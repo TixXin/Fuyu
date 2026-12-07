@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import type { IslandSettings } from "../../lib/settings/types";
-import { todoElapsedLabel } from "./todoPrefs.ts";
+import { highestTodoAlertStage, resolveTodoAlertState } from "./stagedReminders.ts";
+import { getLogicalTodoDate, todoElapsedLabel, type TodoReminderStage } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 import { useElapsedNow } from "./useElapsedNow";
+import { useTodoAlertNow } from "./useTodoAlertClock";
 import { useTodoPrefs } from "./useTodoPrefs";
 import { useTodoRotation } from "./useTodoRotation";
 
@@ -11,8 +13,12 @@ export function useCollapsedTodo(
   activeTodoId: string | null,
   settings: Pick<IslandSettings, "rotateTodos" | "todoRotationSeconds" | "showIdleTodoCount">,
   isRotationPaused: boolean,
+  currentDate?: string,
 ) {
   const [prefs] = useTodoPrefs();
+  const effectiveDate = currentDate ?? getLogicalTodoDate(new Date(), prefs.dayStartHour);
+  const { nowMs, includeTimed } = useTodoAlertNow(todos, effectiveDate, prefs, "boundary");
+
   const pendingTodoIds = useMemo(
     () => todos.filter((todo) => !todo.completed).map((todo) => todo.id),
     [todos],
@@ -34,9 +40,20 @@ export function useCollapsedTodo(
     const elapsed = todoElapsedLabel(displayedTodo.startedAt, now, prefs.showElapsed);
     return elapsed ? `${displayedTodo.title} · ${elapsed}` : displayedTodo.title;
   }, [displayedTodo, now, prefs.showElapsed]);
+
+  const titleAlertStage: TodoReminderStage | null = useMemo(() => {
+    if (!displayedTodo) return null;
+    return resolveTodoAlertState(displayedTodo, { today: effectiveDate, nowMs, prefs, includeTimed })?.stage ?? null;
+  }, [displayedTodo, effectiveDate, includeTimed, nowMs, prefs]);
+
+  const countAlertStage: TodoReminderStage | null = useMemo(
+    () => highestTodoAlertStage(todos, { today: effectiveDate, nowMs, prefs, includeTimed }),
+    [effectiveDate, includeTimed, nowMs, prefs, todos],
+  );
+
   const pendingTodoCount = pendingTodoIds.length;
   const collapsedTodoCount = settings.showIdleTodoCount && !collapsedTaskTitle && pendingTodoCount > 0
     ? pendingTodoCount
     : null;
-  return { collapsedTaskTitle, collapsedTodoCount };
+  return { collapsedTaskTitle, collapsedTodoCount, titleAlertStage, countAlertStage };
 }

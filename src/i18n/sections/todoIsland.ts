@@ -137,9 +137,16 @@ export type TodoIslandText = {
   };
   reminders: {
     ahead: (minutes: number) => string;
+    dueNow: string;
+    overdueMinutes: (minutes: number) => string;
     wrapUp: (openCount: number) => string;
     deadlineToday: string;
     deadlineTomorrow: string;
+    deadlineApproaching: (days: number) => string;
+    deadlineOverdue: (days: number) => string;
+    badgeApproaching: (minutes: number) => string;
+    badgeDue: string;
+    badgeOverdue: (minutes: number) => string;
   };
   weekSummary: {
     label: string;
@@ -317,9 +324,16 @@ export const zhCN: TodoIslandText = {
   },
   reminders: {
     ahead: (minutes) => `${minutes} 分钟后`,
+    dueNow: "时间到了",
+    overdueMinutes: (minutes) => `已超时 ${minutes} 分钟`,
     wrapUp: (openCount) => `今天还有 ${openCount} 件没做完`,
     deadlineToday: "待办今天截止",
     deadlineTomorrow: "待办明天截止",
+    deadlineApproaching: (days) => `待办还有 ${days} 天截止`,
+    deadlineOverdue: (days) => `待办已逾期 ${days} 天`,
+    badgeApproaching: (minutes) => `${minutes}m 后`,
+    badgeDue: "已到点",
+    badgeOverdue: (minutes) => `超时 ${minutes}m`,
   },
   weekSummary: {
     label: "本周小结",
@@ -484,9 +498,16 @@ export const en: TodoIslandText = {
   },
   reminders: {
     ahead: (minutes) => `In ${minutes} min`,
+    dueNow: "Due now",
+    overdueMinutes: (minutes) => `${minutes} min overdue`,
     wrapUp: (openCount) => (openCount === 1 ? "1 task still open today" : `${openCount} tasks still open today`),
     deadlineToday: "Task due today",
     deadlineTomorrow: "Task due tomorrow",
+    deadlineApproaching: (days) => `Task due in ${days} days`,
+    deadlineOverdue: (days) => `Task ${days}d overdue`,
+    badgeApproaching: (minutes) => `in ${minutes}m`,
+    badgeDue: "Due",
+    badgeOverdue: (minutes) => `+${minutes}m`,
   },
   weekSummary: {
     label: "This week",

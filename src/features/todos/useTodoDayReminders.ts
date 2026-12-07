@@ -1,8 +1,7 @@
 import { useTranslation } from "../../i18n";
 import type { TodoPrefs } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
-import { useTodoDeadlineReminders } from "./useTodoDeadlineReminders";
-import { useTodoTimedReminders } from "./useTodoTimedReminders";
+import { useTodoStagedReminders } from "./useTodoStagedReminders";
 import { useTodoWrapUpReminder } from "./useTodoWrapUpReminder";
 
 export function useTodoDayReminders(
@@ -10,14 +9,15 @@ export function useTodoDayReminders(
   date: string,
   todos: readonly TodoItem[],
   onCompleteTodo?: (todoId: string) => void,
+  gameDoNotDisturb = false,
 ) {
   const text = useTranslation().todoIsland.reminders;
-  useTodoTimedReminders({
-    enabled: prefs.timedReminderEnabled,
+  useTodoStagedReminders({
+    prefs,
     date,
     todos,
-    leadMinutes: prefs.timedReminderLeadMinutes,
-    aheadText: text.ahead,
+    text,
+    gameDoNotDisturb,
     onCompleteTodo,
   });
   useTodoWrapUpReminder({
@@ -26,11 +26,5 @@ export function useTodoDayReminders(
     date,
     todos,
     title: text.wrapUp,
-  });
-  useTodoDeadlineReminders({
-    mode: prefs.deadlineReminder,
-    date,
-    todos,
-    titles: { today: text.deadlineToday, tomorrow: text.deadlineTomorrow },
   });
 }
