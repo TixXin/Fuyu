@@ -54,6 +54,8 @@
         "agentHiddenProviders": "sync",
         "agentHideFinished": "sync",
         "agentHideClosed": "sync",
+        "agentKeepAwake": "local",
+        "agentKeepAwakeDisplay": "local",
         "agentShowElapsed": "sync",
         "agentShowModel": "sync",
         "agentShowActivity": "sync",
