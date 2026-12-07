@@ -51,6 +51,7 @@ export function AgentCostSettings({ settings, onSettingsChange }: Props) {
       <SettingsGroup title={text.relayTitle} footer={<SettingsFootnote text={text.relayHint} />}>
         <AgentRelayKeyRow provider="openrouter" />
         <AgentRelayKeyRow provider="newapi" />
+        <AgentRelayKeyRow provider="sub2api" />
       </SettingsGroup>
     </>
   );

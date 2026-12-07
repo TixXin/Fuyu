@@ -1,6 +1,6 @@
 import type { AgentProvider, SessionProvider } from "./api";
 
-const VERBATIM_EFFORT = ["workbuddy", "antigravity", "dsh", "opencode", "qoder", "codebuddy", "qwen", "trae", "traeCn", "zcode", "kimiCode", "mimo", "grok", "copilot", "droid", "pi"] as const;
+const VERBATIM_EFFORT = ["workbuddy", "antigravity", "dsh", "opencode", "qoder", "codebuddy", "qwen", "trae", "traeCn", "zcode", "kimiCode", "mimo", "grok", "copilot", "droid", "pi", "doubao", "hermes"] as const;
 
 function isVerbatim(provider: SessionProvider | string): provider is (typeof VERBATIM_EFFORT)[number] {
   return VERBATIM_EFFORT.some((known) => known === provider) || (provider !== "claudeCode" && provider !== "codex");

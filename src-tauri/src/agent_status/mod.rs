@@ -87,6 +87,8 @@ mod kimi_hooks;
 mod mimo;
 mod pi;
 mod cursor;
+mod doubao;
+mod hermes;
 mod third_party;
 pub(crate) mod per_agent_hooks;
 mod uninstall;

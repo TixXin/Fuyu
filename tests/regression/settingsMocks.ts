@@ -271,7 +271,7 @@ mockIPC((command, payload) => {
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
     case "get_agent_cost": return { claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] }, dayStart: Date.now() - 3_600_000, weekStart: Date.now() - 3 * 86_400_000, readAt: Date.now(), pricesUpdatedAt: Date.UTC(2026, 10, 30) };
-    case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null } : { saved: false, url: null };
+    case "get_relay_key": return args.provider === "openrouter" ? { saved: true, url: null, hasRefresh: false } : { saved: false, url: null, hasRefresh: false };
     case "set_relay_key": return Boolean(args.key);
     case "uninstall_agent_status_hooks": return { removedAt: 1700000000000, remotes: [] };
     case "install_agent_status_hooks": return { scriptsDir: "C:\\Users\\demo\\.fuyu", statusPath: "", installedAt: 1700000000000, remotes: [], dshBridge: null };

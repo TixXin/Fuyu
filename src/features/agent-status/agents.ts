@@ -20,6 +20,8 @@ export const AGENTS = {
   droid: { label: "Droid", statusLight: true, remote: false },
   pi: { label: "pi", statusLight: true, remote: true },
   cursor: { label: "Cursor", statusLight: true, remote: false },
+  doubao: { label: "Doubao", statusLight: false, remote: false },
+  hermes: { label: "Hermes", statusLight: false, remote: false },
 } as const satisfies Record<string, AgentInfo>;
 
 export type SessionProvider = keyof typeof AGENTS;

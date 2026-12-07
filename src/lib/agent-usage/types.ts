@@ -32,7 +32,7 @@ export type AgentUsageError = { kind: AgentUsageErrorKind; message: string };
 
 export type HoverProviderId = "workbuddy" | "dsh";
 
-export type RelayProviderId = "openrouter" | "newapi";
+export type RelayProviderId = "openrouter" | "newapi" | "sub2api";
 
 export type WorkbuddyCredits = {
   today: number;

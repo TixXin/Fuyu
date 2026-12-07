@@ -14,7 +14,7 @@ use super::window_focus::{self, app_name, SessionHints};
 use super::workbuddy_focus::{self, Missing};
 #[cfg(windows)]
 use super::wt_focus;
-use super::{antigravity, antigravity_focus, claude_code, claude_desktop_focus, cursor, cursor_focus, dsh, opencode, pi, trae, workbuddy, zcode};
+use super::{antigravity, antigravity_focus, claude_code, claude_desktop_focus, cursor, cursor_focus, doubao, dsh, opencode, pi, trae, workbuddy, zcode};
 use crate::system::windows_home_dir;
 use crate::platform;
 
@@ -197,6 +197,7 @@ fn provider_apps(
             opencode::PROVIDER => opencode::running_app(),
             pi::PROVIDER => pi::running_app(),
             cursor::PROVIDER => Some("cursor".to_string()),
+            doubao::PROVIDER => Some(doubao::APP.to_string()),
             trae::PROVIDER => Some(trae::APP.to_string()),
             trae::CN_PROVIDER => Some(trae::CN_APP.to_string()),
             zcode::PROVIDER => Some(zcode::APP.to_string()),
@@ -412,9 +413,17 @@ pub(super) fn focus_session(
     let (folder, ancestors) = cwd.map(folder_names).unwrap_or_default();
     let hints = SessionHints { folder: folder.as_deref(), ancestors: &ancestors, title, is_codex };
     let is_workbuddy = provider == workbuddy::PROVIDER;
+    let is_doubao = provider == doubao::PROVIDER;
     let workbuddy_link_sent = is_workbuddy && open_workbuddy_session(session_id, &mut log);
     let mut steps = FocusSteps { has_chain: !chain.is_empty(), app_link_sent: workbuddy_link_sent, ..FocusSteps::default() };
-    let focused = console_host_window(&chain, &mut log).or_else(|| window_focus::focus_session_window(&hints, &chain, &prefer_apps)).or_else(|| {
+    let focused = if is_doubao {
+        doubao::focus_session_window(title)
+    } else {
+        None
+    }
+    .or_else(|| console_host_window(&chain, &mut log))
+    .or_else(|| window_focus::focus_session_window(&hints, &chain, &prefer_apps))
+    .or_else(|| {
         steps.wezterm_selected = wezterm::activate_pane(None, tty.as_deref(), title);
         steps.wezterm_selected.then(|| window_focus::focus_session_window(&hints, &chain, &wezterm::prefer_apps()))?
     });
@@ -429,7 +438,13 @@ pub(super) fn focus_session(
             log.finish(app_dir, "app link sent, window not up yet");
             return Focused { found: true, exact: true, focused_app: None, missing_extension: None, missing: None };
         }
-        let missing = is_workbuddy.then(|| Missing::of(workbuddy::app_running()));
+        let missing = if is_workbuddy {
+            Some(Missing::of(workbuddy::app_running()))
+        } else if is_doubao {
+            Some(Missing::of(doubao::app_running()))
+        } else {
+            None
+        };
         if let Some(missing) = missing {
             log.note(format!("missing={}", missing.reason()));
         }
@@ -640,8 +655,13 @@ mod tests {
     }
 
     #[test]
-    fn resolves_zcode_as_preferred_provider_app() {
+    fn resolves_zcode_and_doubao_as_preferred_provider_apps() {
         let mut log = Attempt::new(zcode::PROVIDER, Some("sess_1"));
         assert_eq!(provider_apps(zcode::PROVIDER, None, &mut log), vec![zcode::APP.to_string()]);
+        let mut doubao_log = Attempt::new(super::super::doubao::PROVIDER, Some("doubao-1"));
+        assert_eq!(
+            provider_apps(super::super::doubao::PROVIDER, None, &mut doubao_log),
+            vec![super::super::doubao::APP.to_string()]
+        );
     }
 }

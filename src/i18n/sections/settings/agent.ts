@@ -88,7 +88,7 @@ export type SettingsAgentText = {
     turnOff: (name: string) => string;
     turnOffKeep: string;
     turnOffRemove: string;
-    tips: Partial<Record<"codex" | "dsh" | "trae" | "traeCn", string>>;
+    tips: Partial<Record<"codex" | "dsh" | "trae" | "traeCn" | "doubao" | "hermes", string>>;
     optionsSection: string;
     autoInstall: string;
     autoInstallHint: string;
@@ -140,10 +140,13 @@ export type SettingsAgentText = {
     relayHint: string;
     keyLabel: (name: string) => string;
     urlLabel: (name: string) => string;
+    refreshLabel: (name: string) => string;
     saved: string;
     notSaved: string;
     savedPlaceholder: string;
     emptyPlaceholder: string;
+    refreshPlaceholder: string;
+    refreshSavedPlaceholder: string;
     save: string;
     clear: string;
   };
@@ -421,6 +424,8 @@ export const zhCN: SettingsAgentText = {
       dsh: "DSH 家目录里已有自定义 cordis.patch.yml 时不会直接覆盖，装完会给出要加的几行。",
       trae: "建议在 TRAE 里设成“自动执行”，岛上点允许就能直接执行。",
       traeCn: "建议在 TRAE CN 里设成“自动执行”，岛上点允许就能直接执行。",
+      doubao: "通过豆包桌面端单窗口标题识别当前对话，点卡片唤起窗口，不误识别浏览器标签页。",
+      hermes: "只读本机 Hermes 根 state.db 与 profiles/*/state.db 中的会话记录。",
     },
     optionsSection: "钩子设置",
     autoInstall: "自动配置新 Agent",
@@ -473,10 +478,13 @@ export const zhCN: SettingsAgentText = {
     relayHint: "填了 Key 后，余额显示在 Agent 页顶部的额度里。Key 存在系统凭据管理器（钥匙串）里，不写进设置文件。",
     keyLabel: (name) => `${name} 的 API Key`,
     urlLabel: (name) => `${name} 的地址`,
+    refreshLabel: (name) => `${name} 的 Refresh Token（可选）`,
     saved: "已保存",
     notSaved: "还没填",
     savedPlaceholder: "已保存，填新的会替换",
     emptyPlaceholder: "粘贴 API Key",
+    refreshPlaceholder: "可选：Refresh Token（401 自动刷新）",
+    refreshSavedPlaceholder: "Refresh Token 已保存，填新的会替换",
     save: "保存",
     clear: "清除",
   },
@@ -761,6 +769,8 @@ export const en: SettingsAgentText = {
       dsh: "If the DSH home already has its own cordis.patch.yml, it is left alone and you get the lines to add.",
       trae: "Set TRAE to auto-run so Allow on the island runs the step right away.",
       traeCn: "Set TRAE CN to auto-run so Allow on the island runs the step right away.",
+      doubao: "Reads the current conversation from the Doubao desktop window title and focuses it on click (ignores browser tabs).",
+      hermes: "Reads local Hermes sessions from state.db and profiles/*/state.db.",
     },
     optionsSection: "Hook settings",
     autoInstall: "Set up new agents",
@@ -813,10 +823,13 @@ export const en: SettingsAgentText = {
     relayHint: "Once a key is saved, the balance shows with the usage at the top of the agent page. Keys are kept in the system credential store (Keychain), never in the settings file.",
     keyLabel: (name) => `${name} API key`,
     urlLabel: (name) => `${name} address`,
+    refreshLabel: (name) => `${name} refresh token (optional)`,
     saved: "Saved",
     notSaved: "Not set",
     savedPlaceholder: "Saved; paste a new one to replace it",
     emptyPlaceholder: "Paste the API key",
+    refreshPlaceholder: "Optional: refresh token (auto-refresh on 401)",
+    refreshSavedPlaceholder: "Refresh token saved; paste a new one to replace it",
     save: "Save",
     clear: "Clear",
   },
