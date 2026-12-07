@@ -387,6 +387,7 @@
   "sync.webdavStatus",
   "sync.webdavUrl",
   "sync.webdavUrlCredentials",
+  "systemLevels.audioOutput",
   "systemLevels.brightness",
   "systemLevels.volume",
   "toast.accessFailed",

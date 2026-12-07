@@ -15,6 +15,7 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => {
   if (command === "list_plugin_views") return { views: [], status: [] };
   if (command === "get_lyrics") return null;
+  if (command === "get_audio_outputs") return [];
 }, { shouldMockEvents: true });
 
 const query = new URLSearchParams(location.search);

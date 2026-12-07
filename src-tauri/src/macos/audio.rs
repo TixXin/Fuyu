@@ -55,3 +55,26 @@ fn write_volume(device: AudioObjectID, element: u32, level: f32) -> bool {
 pub(crate) fn set_volume(device: AudioObjectID, level: f32) -> bool {
     write_volume(device, kAudioObjectPropertyElementMain, level) || [LEFT, RIGHT].into_iter().map(|channel| write_volume(device, channel, level)).fold(false, |any, done| any | done)
 }
+
+pub(crate) fn set_default_output(device: AudioObjectID) -> bool {
+    let Ok(system) = AudioObjectID::try_from(kAudioObjectSystemObject) else {
+        return false;
+    };
+    let mut address = AudioObjectPropertyAddress {
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let size = u32::try_from(std::mem::size_of::<AudioObjectID>()).unwrap_or(4);
+    let status = unsafe {
+        AudioObjectSetPropertyData(
+            system,
+            NonNull::from(&mut address),
+            0,
+            std::ptr::null(),
+            size,
+            NonNull::from(&device).cast::<c_void>(),
+        )
+    };
+    status == 0
+}

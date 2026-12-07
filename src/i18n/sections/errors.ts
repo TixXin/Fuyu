@@ -312,6 +312,7 @@ export type ErrorCode =
   | "quickLaunch.target"
   | "quickLaunch.failed"
   | "quickLaunch.notApp"
+  | "systemLevels.audioOutput"
   | "systemLevels.volume"
   | "systemLevels.brightness"
   | "messenger.notInteractive"
@@ -774,6 +775,7 @@ export const zhCN: ErrorsText = {
     "quickLaunch.target": "不认识这个快捷启动项。",
     "quickLaunch.failed": "没能打开这个程序。",
     "quickLaunch.notApp": "这不是能打开的应用，可能已经卸载或移走了。",
+    "systemLevels.audioOutput": "没能切换音频输出设备。",
     "systemLevels.volume": "没能调整系统音量。",
     "systemLevels.brightness": "没能调整屏幕亮度。",
     "messenger.notInteractive": ({ name }) => `${name}尚未恢复可交互的主窗口，请从系统托盘打开。`,
@@ -1233,6 +1235,7 @@ export const en: ErrorsText = {
     "quickLaunch.target": "Unknown quick launch item.",
     "quickLaunch.failed": "Could not open the program.",
     "quickLaunch.notApp": "This isn't an app that can be opened. It may have been uninstalled or moved.",
+    "systemLevels.audioOutput": "Could not switch the audio output device.",
     "systemLevels.volume": "Could not change the system volume.",
     "systemLevels.brightness": "Could not change the screen brightness.",
     "messenger.notInteractive": ({ name }) => `${name} has not restored an interactive main window yet; open it from the system tray.`,

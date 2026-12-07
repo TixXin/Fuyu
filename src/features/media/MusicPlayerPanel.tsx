@@ -1,4 +1,5 @@
 import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, SkipBack, SkipForward } from "lucide-react";
+import { AudioOutputPicker } from "../../components/audio-outputs/AudioOutputPicker";
 import { useLocale, useTranslation } from "../../i18n";
 import { playerName } from "./playerNames.ts";
 import type { MediaState } from "./api";
@@ -92,6 +93,7 @@ export function MusicPlayerPanel({
           <button className="music-icon-button" type="button" aria-label={t.music.openSettings} onClick={onOpenSettings}>
             <Settings size={15} strokeWidth={2.2} />
           </button>
+          <AudioOutputPicker variant="music" />
         </span>
       </header>
 

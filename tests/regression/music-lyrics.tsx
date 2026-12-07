@@ -14,6 +14,7 @@ import { MediaWaveform } from "../../src/features/media/MediaWaveform";
 import { coverAccentVariables, useCoverColor } from "../../src/features/media/useCoverColor";
 import { contrastRatio, rgbToHex } from "../../src/features/media/coverColor";
 import { runLyricsHandoffChecks } from "./lyrics-handoff-checks";
+import { INITIAL_MOCK_AUDIO_OUTPUTS, runAudioOutputChecks } from "./audio-output-checks";
 import { animationsDone, until } from "./pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -28,7 +29,20 @@ const LRC = [
 const queries: Array<Record<string, unknown>> = [];
 let answered = 0;
 let failBroken = true;
+let audioOutputs = INITIAL_MOCK_AUDIO_OUTPUTS.map((device) => ({ ...device }));
+const switchedAudioOutputs: string[] = [];
+const resetAudioOutputs = () => {
+  audioOutputs = INITIAL_MOCK_AUDIO_OUTPUTS.map((device) => ({ ...device }));
+};
 mockIPC((command, payload) => {
+  if (command === "get_system_levels") return { volume: 0.65, muted: false, brightness: 0.8, brightnessSettable: true };
+  if (command === "get_audio_outputs") return audioOutputs.map((device) => ({ ...device }));
+  if (command === "set_default_audio_output") {
+    const id = String((payload as { id?: string } | undefined)?.id ?? "");
+    switchedAudioOutputs.push(id);
+    audioOutputs = audioOutputs.map((device) => ({ ...device, isDefault: device.id === id }));
+    return audioOutputs.map((device) => ({ ...device }));
+  }
   if (command !== "get_lyrics") return null;
   const query = (payload as { query: Record<string, unknown> }).query;
   queries.push(query);
@@ -329,6 +343,7 @@ try {
   check(queries.length === asked + 1 && Boolean(view()), "保存或清除 Apple Music 令牌后丢掉这首的歌词重新查");
   localStorage.removeItem("fuyu-settings");
 
+  await runAudioOutputChecks(root, fixture, track("晴天", 6000), switchedAudioOutputs, resetAudioOutputs, check);
   await runLyricsHandoffChecks(root, track("Believe", 1000, true), check);
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

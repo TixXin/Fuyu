@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Sun, Volume2, VolumeX } from "lucide-react";
+import { AudioOutputPicker } from "../../../components/audio-outputs/AudioOutputPicker";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { getSystemLevels, listenLevelChanges, setSystemBrightness, setSystemVolume, type SystemLevels } from "../api";
@@ -56,6 +57,9 @@ export function LevelsWidget() {
   const brightnessTitle = brightness === null ? t.system.brightnessMissing[isMacOS ? "mac" : "windows"] : brightnessSettable ? t.system.brightnessHint(brightnessPercent) : t.system.brightnessFixed(brightnessPercent);
   return (
     <div className="island-widget levels-widget">
+      <div className="levels-widget__output">
+        <AudioOutputPicker variant="widget" />
+      </div>
       <LevelSlider
         level={volume}
         label={t.content.volume}
