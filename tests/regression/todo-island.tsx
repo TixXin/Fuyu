@@ -14,6 +14,7 @@ import { runTodoIslandImageChecks } from "./todoIslandImageChecks";
 import { runTodoTagMenuGroupChecks } from "./todoTagMenuGroupChecks";
 import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
 import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
+import { runTodoIslandRecurrenceScheduleChecks } from "./todoIslandRecurrenceScheduleChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -365,6 +366,7 @@ try {
   await runTodoIslandImageChecks({ keptPath: KEPT, removedPaths: removedKept, pasteCalls, check });
   await runTodoComposerRetryChecks({ removedPaths: removedKept, check });
   await runTodoIslandRecurrenceCountChecks({ check });
+  await runTodoIslandRecurrenceScheduleChecks({ check });
   await runTodoFileCleanupChecks({ removedPaths: removedKept, savedMarkdown, check });
   await runTodoTagMenuGroupChecks({ check });
   await runTodoTagHoverChecks({ check });
