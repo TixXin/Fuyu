@@ -522,6 +522,18 @@
       "since": "next",
       "zh-CN": {
         "group": "帮助",
+        "title": "在岛上显示小贴士"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Show tips on the island"
+      }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "next",
+      "zh-CN": {
+        "group": "帮助",
         "title": "浮屿占用"
       },
       "en": {

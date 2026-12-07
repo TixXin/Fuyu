@@ -109,6 +109,8 @@ export function IslandApp() {
     isTucked,
     quiet: game.quiet,
     demoActive: demo.active,
+    pageSwipe: settings.pageSwipe,
+    islandExpandShortcut: settings.islandExpandShortcut,
   });
   const v2Upgrade = useV2UpgradeNotice({
     mode,
@@ -129,7 +131,7 @@ export function IslandApp() {
   const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
   const textWidth = useCollapsedWidth({
     barText,
-    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint[firstHints.current] : null),
+    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
     showTitle: settings.showTitle,
     widthExtra: settings.collapsedWidthExtra,
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
