@@ -170,8 +170,7 @@ pub(crate) fn power_source() -> Option<PowerSource> {
 }
 
 pub(crate) fn is_low_power_mode() -> bool {
-    let info = NSProcessInfo::processInfo();
-    unsafe { objc2::msg_send![&*info, isLowPowerModeEnabled] }
+    NSProcessInfo::processInfo().isLowPowerModeEnabled()
 }
 
 pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
@@ -206,7 +205,6 @@ pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
         return Err("Failed to observe low power mode notifications.".to_string());
     };
     std::mem::forget(observer);
-    std::mem::forget(handler);
     Ok(())
 }
 

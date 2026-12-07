@@ -4,15 +4,14 @@ use std::sync::{
 };
 
 use windows::{
-    core::GUID,
+    core::{Owned, GUID},
     Devices::Power::Battery as WinRtBattery,
     System::Power::BatteryStatus,
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM},
         System::Power::{
             GetPwrCapabilities, GetSystemPowerStatus, RegisterPowerSettingNotification,
-            UnregisterPowerSettingNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES,
-            SYSTEM_POWER_STATUS,
+            HPOWERNOTIFY, POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
         },
         UI::WindowsAndMessaging::{
             PBT_APMPOWERSTATUSCHANGE, PBT_POWERSETTINGCHANGE, REGISTER_NOTIFICATION_FLAGS,
@@ -140,10 +139,11 @@ pub(crate) fn is_low_power_mode() -> bool {
 }
 
 fn low_power_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
-    if guid != &GUID_POWER_SAVING_STATUS {
+    if guid != &GUID_POWER_SAVING_STATUS || data.len() < 4 {
         return None;
     }
-    data.first().map(|&flag| flag != 0)
+    let value = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    Some(value != 0)
 }
 
 fn notify_low_power(next: bool) {
@@ -163,15 +163,21 @@ impl WindowMessages for PowerSaverWindow {
         }
         let event = wparam.0 as u32;
         if event == PBT_POWERSETTINGCHANGE && lparam.0 != 0 {
-            let setting = unsafe { &*(lparam.0 as *const POWERBROADCAST_SETTING) };
-            let len = usize::try_from(setting.DataLength).unwrap_or(0);
-            let data = if len > 0 {
-                unsafe { std::slice::from_raw_parts(setting.Data.as_ptr(), len) }
-            } else {
-                &[]
-            };
-            if let Some(next) = low_power_from_setting_data(&setting.PowerSetting, data) {
-                notify_low_power(next);
+            let ptr = lparam.0 as *const POWERBROADCAST_SETTING;
+            let guid = unsafe { std::ptr::addr_of!((*ptr).PowerSetting).read_unaligned() };
+            let len = unsafe { std::ptr::addr_of!((*ptr).DataLength).read_unaligned() };
+            if guid == GUID_POWER_SAVING_STATUS && len >= 4 {
+                let mut bytes = [0u8; 4];
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        std::ptr::addr_of!((*ptr).Data).cast::<u8>(),
+                        bytes.as_mut_ptr(),
+                        4,
+                    );
+                }
+                if let Some(next) = low_power_from_setting_data(&guid, &bytes) {
+                    notify_low_power(next);
+                }
             }
         } else if event == PBT_APMPOWERSTATUSCHANGE {
             notify_low_power(is_low_power_mode());
@@ -190,24 +196,35 @@ pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
             let Ok(instance) = message_window::module_instance() else {
                 return;
             };
-            if message_window::register_class::<PowerSaverWindow>(instance, CLASS_NAME).is_err() {
+            if let Err(error) = message_window::register_class::<PowerSaverWindow>(instance, CLASS_NAME) {
+                eprintln!("[power-mode] failed to register power watch window class: {error}");
                 return;
             }
-            let Ok(window) = message_window::create_tool_popup_window(instance, CLASS_NAME, "") else {
-                return;
+            let window = match message_window::create_tool_popup_window(instance, CLASS_NAME, "") {
+                Ok(window) => window,
+                Err(error) => {
+                    eprintln!("[power-mode] failed to create power watch window: {error}");
+                    let _ = message_window::unregister_class(instance, CLASS_NAME);
+                    return;
+                }
             };
-            let registration = unsafe {
+            let registration: Option<Owned<HPOWERNOTIFY>> = match unsafe {
                 RegisterPowerSettingNotification(
                     HANDLE(window.0),
                     &GUID_POWER_SAVING_STATUS,
                     DEVICE_NOTIFY_WINDOW_HANDLE,
                 )
-            }
-            .ok();
+            } {
+                Ok(handle) => Some(unsafe { Owned::new(handle) }),
+                Err(error) => {
+                    eprintln!("[power-mode] RegisterPowerSettingNotification failed: {error}");
+                    None
+                }
+            };
             message_window::run_message_loop();
-            if let Some(handle) = registration {
-                let _ = unsafe { UnregisterPowerSettingNotification(handle) };
-            }
+            drop(registration);
+            let _ = message_window::destroy_window(window);
+            let _ = message_window::unregister_class(instance, CLASS_NAME);
         })
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -224,6 +241,7 @@ mod tests {
         assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[1, 0, 0, 0]), Some(true));
         assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[0, 0, 0, 0]), Some(false));
         assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[]), None);
-        assert_eq!(low_power_from_setting_data(&GUID::zeroed(), &[1]), None);
+        assert_eq!(low_power_from_setting_data(&GUID_POWER_SAVING_STATUS, &[1]), None);
+        assert_eq!(low_power_from_setting_data(&GUID::zeroed(), &[1, 0, 0, 0]), None);
     }
 }

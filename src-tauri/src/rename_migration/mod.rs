@@ -77,13 +77,15 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
                 Err(error) => eprintln!("could not copy the credentials: {error}"),
             }
         }
-        if let Some(state) = state.as_mut().filter(|state| !state.hooks) {
-            match crate::agent_status::reinstall_hooks_after_rename(&app) {
-                Ok(reinstalled) => {
-                    eprintln!("agent status hooks {}", if reinstalled { "reinstalled for the new folder" } else { "were not installed" });
-                    state.hooks = true;
+        if crate::home_dir::allows_auto_hooks(crate::home_dir::source()) {
+            if let Some(state) = state.as_mut().filter(|state| !state.hooks) {
+                match crate::agent_status::reinstall_hooks_after_rename(&app) {
+                    Ok(reinstalled) => {
+                        eprintln!("agent status hooks {}", if reinstalled { "reinstalled for the new folder" } else { "were not installed" });
+                        state.hooks = true;
+                    }
+                    Err(error) => eprintln!("could not reinstall the agent status hooks: {error}"),
                 }
-                Err(error) => eprintln!("could not reinstall the agent status hooks: {error}"),
             }
         }
         if release {

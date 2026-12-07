@@ -502,3 +502,37 @@ fn fail_open_commands_exit_zero_when_scripts_are_missing_and_run_when_present() 
 
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn restore_after_reinstall_is_skipped_under_env_home() {
+    let root = temp_root("env-restore-skip");
+    let home = root.join("home");
+    let real_app = root.join("real-fuyu");
+    let env_app = root.join("env-fuyu");
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    fs::create_dir_all(&real_app).unwrap();
+    fs::create_dir_all(&env_app).unwrap();
+
+    fs::write(home.join(".claude/CLAUDE.md"), "# User note\n").unwrap();
+    install_agent_hook_scripts(&real_app).unwrap();
+    let running = real_app.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+    let status = real_app.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+    let real_env = make_env(&home, &running, &status);
+    (crate::agent_status::claude_code::HARNESS.hooks.as_ref().unwrap().install)(&real_env).unwrap();
+    let before_settings = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+
+    fs::write(
+        env_app.join(UNINSTALLED_HOOKS_FILE_NAME),
+        json!({"hooks": true, "replyMarker": true}).to_string(),
+    )
+    .unwrap();
+
+    let allow_auto = crate::agent_status::may_auto_change_hooks_for(None, crate::home_dir::Source::Env);
+    assert!(!restore_hooks_after_reinstall_if(&env_app, &home, allow_auto).unwrap());
+    assert!(env_app.join(UNINSTALLED_HOOKS_FILE_NAME).is_file());
+    assert!(!env_app.join(AGENT_RUNNING_SCRIPT_FILE_NAME).exists());
+    assert_eq!(fs::read_to_string(home.join(".claude/settings.json")).unwrap(), before_settings);
+    assert!(!reply_marker::is_installed_in(&home));
+
+    fs::remove_dir_all(&root).unwrap();
+}

@@ -72,6 +72,19 @@ fn notify_watchers() {
     for callback in callbacks {
         callback();
     }
+    if APP.get().is_some() {
+        crate::plugin_kernel::notify_power_changed();
+    }
+}
+
+pub(crate) fn host_payload() -> serde_json::Value {
+    let state = runtime_state();
+    let mode = match state.mode {
+        PowerMode::Normal => "normal",
+        PowerMode::Smart => "smart",
+        PowerMode::Saver => "saver",
+    };
+    serde_json::json!({ "mode": mode, "active": state.active })
 }
 
 pub(crate) fn on_change(callback: impl Fn() + Send + Sync + 'static) -> WakeGuard {

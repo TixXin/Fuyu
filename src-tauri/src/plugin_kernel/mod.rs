@@ -327,6 +327,7 @@ fn track(event: &Event) {
             let _ = std::thread::Builder::new().name("plugin-host-bisect".into()).spawn(move || resend_bisect(generation));
             let _ = std::thread::Builder::new().name("plugin-host-proxy".into()).spawn(move || resend_proxy(generation));
             let _ = std::thread::Builder::new().name("plugin-host-locale".into()).spawn(move || resend_locale(generation));
+            let _ = std::thread::Builder::new().name("plugin-host-power".into()).spawn(move || resend_power(generation));
             let _ = std::thread::Builder::new().name("plugin-host-healthy".into()).spawn(move || {
                 std::thread::sleep(safe_mode::HEALTHY_AFTER);
                 if let Some(mut tracker) = tracker() {
@@ -461,6 +462,29 @@ pub(crate) fn set_locale(locale: &str) {
         if let Err(error) = supervisor.call("locale", payload, BISECT_TIMEOUT) {
             eprintln!("[plugins-v3] could not update locale setting in the plugin host: {error}");
         }
+    });
+}
+
+fn resend_power(generation: u32) {
+    let Some(supervisor) = wait_for_supervisor() else { return };
+    if ready_generation(&supervisor) != Some(generation) {
+        return;
+    }
+    let payload = crate::system::power_mode::host_payload();
+    if let Err(error) = supervisor.call("power", payload, BISECT_TIMEOUT) {
+        eprintln!("[plugins-v3] could not hand the power policy to the plugin host (#{generation}): {error}");
+    }
+}
+
+pub(crate) fn notify_power_changed() {
+    let payload = crate::system::power_mode::host_payload();
+    let _ = std::thread::Builder::new().name("plugin-host-power-update".into()).spawn(move || {
+        if let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) {
+            if let Err(error) = supervisor.call("power", payload.clone(), BISECT_TIMEOUT) {
+                eprintln!("[plugins-v3] could not update power policy in the plugin host: {error}");
+            }
+        }
+        restricted::notify_power(payload);
     });
 }
 
