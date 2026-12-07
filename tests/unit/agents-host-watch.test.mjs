@@ -28,15 +28,17 @@ async function until(check, ms = 2000) {
   return check();
 }
 
-async function hostWithSlowWatchStart() {
+async function hostWithSlowWatch(slow) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const rust = { watching: false, asked: [], handled: [], lastSeq: 0 };
+  const cancelled = new Set();
   const answers = {
     "agents.sessions": () => ({ sessions: [], others: [] }),
-    "agents.watch": async ({ watching, seq }) => {
+    "agents.watch": async ({ watching, seq }, id) => {
       rust.asked.push({ watching, seq });
-      if (watching) await sleep(80);
+      if (watching === slow) await sleep(80);
+      if (cancelled.has(id)) return undefined;
       rust.handled.push(watching);
       if (Number.isSafeInteger(seq) && seq <= rust.lastSeq) return { watching: rust.watching };
       if (Number.isSafeInteger(seq)) rust.lastSeq = seq;
@@ -47,10 +49,12 @@ async function hostWithSlowWatchStart() {
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   createInterface({ input: fromHost }).on("line", async (line) => {
     const message = JSON.parse(line);
+    if (message.method === "cancel") return void cancelled.add(message.params?.id);
     if (message.id === undefined) return;
     const answer = answers[message.method];
     if (!answer) return write({ id: message.id, error: { code: "no-method", message: `Rust has no method ${message.method}` } });
-    write({ id: message.id, result: await answer(message.params) });
+    const result = await answer(message.params, message.id);
+    if (result !== undefined) write({ id: message.id, result });
   });
   const dir = mkdtempSync(join(tmpdir(), "agents-host-watch-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
@@ -71,7 +75,7 @@ async function hostWithSlowWatchStart() {
 const increasing = (asked) => asked.every(({ seq }, index) => Number.isSafeInteger(seq) && (index === 0 || seq > asked[index - 1].seq));
 
 test("a quick unsubscribe overtaken by the slow watch start still leaves Rust not watching", async () => {
-  const { rust, subscribe } = await hostWithSlowWatchStart();
+  const { rust, subscribe } = await hostWithSlowWatch(true);
   const pet = await subscribe();
   await sleep(10);
   await pet.dispose();
@@ -83,18 +87,27 @@ test("a quick unsubscribe overtaken by the slow watch start still leaves Rust no
 });
 
 test("stopping the agents plugin while a watch start is on its way still leaves Rust not watching, and starting it again watches", async () => {
-  const { host, rust, subscribe } = await hostWithSlowWatchStart();
+  const { host, rust, subscribe } = await hostWithSlowWatch(true);
   await subscribe();
   await sleep(10);
   const agents = () => [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "agents");
   agents().update({ disabled: true });
-  assert.ok(await until(() => rust.handled.length >= 2));
+  assert.ok(await until(() => rust.handled.includes(false)));
   await sleep(120);
   assert.equal(rust.watching, false);
 
   agents().update({ disabled: false });
-  assert.ok(await until(() => rust.handled.length >= 3));
-  await sleep(120);
+  assert.ok(await until(() => rust.watching === true));
   assert.ok(increasing(rust.asked), `seq keeps growing across a restart of the agents plugin: ${JSON.stringify(rust.asked)}`);
-  assert.equal(rust.watching, true);
+});
+
+test("stopping the agents plugin right after the last subscriber leaves still stops Rust watching", async () => {
+  const { host, rust, subscribe } = await hostWithSlowWatch(false);
+  const pet = await subscribe();
+  assert.ok(await until(() => rust.watching === true));
+  await pet.dispose();
+  [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "agents").update({ disabled: true });
+  assert.ok(await until(() => rust.handled.includes(false)));
+  await sleep(120);
+  assert.equal(rust.watching, false, `the cancelled stop must be sent again while unloading: ${JSON.stringify(rust.asked)}`);
 });

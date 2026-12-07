@@ -86,12 +86,19 @@ export function apply(ctx) {
 
   let lastWatching = false;
   let watchSeq = 0;
+  let inFlight = 0;
   const tellRust = (watching) => {
     const seq = nextWatchSeq();
     watchSeq = seq;
-    return ctx.rust.call("agents.watch", { watching, seq }).catch(() => {
-      if (watchSeq === seq) lastWatching = null;
-    });
+    inFlight += 1;
+    return ctx.rust
+      .call("agents.watch", { watching, seq })
+      .catch(() => {
+        if (watchSeq === seq) lastWatching = null;
+      })
+      .finally(() => {
+        inFlight -= 1;
+      });
   };
   provider.onInterest?.((events) => {
     const watching = events.includes("changed");
@@ -102,7 +109,7 @@ export function apply(ctx) {
   });
   ctx.effect(
     () => async () => {
-      const shouldStop = lastWatching !== false;
+      const shouldStop = lastWatching !== false || inFlight > 0;
       lastWatching = false;
       feed.stop();
       if (shouldStop) await tellRust(false);

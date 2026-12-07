@@ -40,6 +40,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
   });
   await once(server, "listening");
   const clients = new Set();
+  const peerConnected = () => [...clients].some((client) => client.peer && client.socket.readyState === 1);
 
   function resolvePluginToken(given) {
     if (typeof given !== "string") return null;
@@ -65,7 +66,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         const id = subscriberId(removed.window, removed.plugin);
         if (!connectedSubscribers(clients).includes(id)) onSubscriberClose?.(id);
       }
-      if (removed?.peer) onPeerClose?.();
+      if (removed?.peer && !peerConnected()) onPeerClose?.();
     });
     socket.on("message", async (data, binary) => {
       if (binary) return socket.close(1003, "text only");
@@ -120,7 +121,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
       }
       return peerToken;
     },
-    peerConnected: () => [...clients].some((client) => client.peer && client.socket.readyState === 1),
+    peerConnected,
     revokePluginToken(plugin) {
       const existing = tokensByPlugin.get(plugin);
       if (!existing) return false;
