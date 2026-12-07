@@ -3,6 +3,7 @@ import { useTranslation } from "../../../i18n";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { todoLine } from "./islandState";
 import { OWNER } from "./owner.ts";
+import "./CollapsedTodoAlert.css";
 
 type LineContext = {
   showTitle: boolean;
@@ -12,11 +13,12 @@ type LineContext = {
 const lineSlot = defineSlot<LineContext>("island.line/v1");
 
 function TodoTitleLine({ showTitle }: LineContext) {
-  const todoTitle = todoLine.use().title;
+  const { title: todoTitle, alertStage } = todoLine.use();
   if (!todoTitle) return null;
   return (
-    <span className="island__active-task" key={todoTitle}>
+    <span className="island__active-task" key={todoTitle} data-todo-alert={alertStage ?? undefined}>
       {showTitle ? "· " : ""}
+      {alertStage && <span className="island__todo-alert-dot" aria-hidden="true" />}
       {todoTitle}
     </span>
   );
@@ -24,12 +26,13 @@ function TodoTitleLine({ showTitle }: LineContext) {
 
 function TodoCountLine({ showTitle, center }: LineContext) {
   const t = useTranslation();
-  const todoCount = todoLine.use().count;
+  const { count: todoCount, countAlertStage } = todoLine.use();
   if (todoCount === null) return null;
   return (
-    <span className="island__todo-count">
+    <span className="island__todo-count" data-todo-alert={countAlertStage ?? undefined}>
       {showTitle ? "· " : ""}
       {center && <span className="island__todo-center">{center}</span>}
+      {countAlertStage && <span className="island__todo-alert-dot" aria-hidden="true" />}
       {t.island.pendingTodos(todoCount)}
     </span>
   );

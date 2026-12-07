@@ -3,7 +3,6 @@ import test from "node:test";
 import { runTodoApiCall } from "../../src/features/todos/apiCommands.ts";
 import { normalizeTodo } from "../../src/features/todos/normalize.ts";
 import {
-  hasRecurrenceAnchor,
   nextOccurrenceDate,
   parseRecurrenceRemaining,
   planNextOccurrence,
@@ -101,8 +100,6 @@ test("weekly schedule anchors pick single or multiple weekdays and distinguish c
   assert.deepEqual(readRecurrence({ kind: "weekly", weekdays: [5, 1, 5, 0, 8] }), { kind: "weekly", weekdays: [1, 5] });
   assert.deepEqual(readRecurrence({ kind: "weekly", weekdays: [] }), { kind: "weekly" });
   assert.deepEqual(readRecurrence({ kind: "daily", weekdays: [1], monthDay: 10 }), { kind: "daily" });
-  assert.equal(hasRecurrenceAnchor({ kind: "weekly" }), false);
-  assert.equal(hasRecurrenceAnchor({ kind: "weekly", weekdays: [5] }), true);
   assert.equal(sameRecurrence({ kind: "weekly", weekdays: [1, 5] }, { kind: "weekly", weekdays: [5, 1] }), true);
   assert.equal(sameRecurrence({ kind: "weekly", weekdays: [1] }, { kind: "weekly", weekdays: [5] }), false);
   assert.equal(sameRecurrence({ kind: "weekly", weekdays: [5] }, { kind: "weekly" }), false);

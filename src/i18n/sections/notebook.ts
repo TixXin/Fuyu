@@ -13,6 +13,7 @@ export type NotebookText = {
   pastDay: string;
   noScheduled: string;
   deleteScheduled: (title: string) => string;
+  confirmDeleteScheduled: (title: string) => string;
 };
 
 export const zhCN: NotebookText = {
@@ -33,6 +34,7 @@ export const zhCN: NotebookText = {
   pastDay: "已经过去，不能选",
   noScheduled: "Nothing scheduled for later",
   deleteScheduled: (title) => `Delete scheduled task: ${title}`,
+  confirmDeleteScheduled: (title) => `确认删除已安排待办：${title}`,
 };
 
 export const en: NotebookText = {
@@ -53,4 +55,5 @@ export const en: NotebookText = {
   pastDay: "Already passed",
   noScheduled: "Nothing scheduled for later",
   deleteScheduled: (title) => `Delete scheduled task: ${title}`,
+  confirmDeleteScheduled: (title) => `Confirm delete scheduled task: ${title}`,
 };

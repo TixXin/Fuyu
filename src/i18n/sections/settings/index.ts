@@ -18,6 +18,7 @@ import type { SettingsTranslationText } from "./translation";
 import type { SettingsPositionText } from "./position";
 import type { SettingsExpandText } from "./expand";
 import type { SettingsGameModeText } from "./gameMode";
+import type { SettingsPowerModeText } from "./powerMode";
 import type { SettingsDeviceUseText } from "./deviceUse";
 import type { SettingsLevelPopupText } from "./levelPopup";
 import type { SettingsDeviceAlertsText } from "./deviceAlerts";
@@ -48,6 +49,7 @@ import type { SettingsSaveText } from "./save";
 import type { SettingsPluginsText } from "./plugins";
 import type { SettingsSoundsText } from "./sounds";
 import type { SettingsVersionHistoryText } from "./versionHistory";
+import type { SettingsIslandFirstText } from "./islandFirst";
 import * as fileShelf from "./fileShelf.ts";
 import * as screenshot from "./screenshot.ts";
 import * as plugins from "./plugins.ts";
@@ -69,6 +71,7 @@ import * as translation from "./translation.ts";
 import * as position from "./position.ts";
 import * as expand from "./expand.ts";
 import * as gameMode from "./gameMode.ts";
+import * as powerMode from "./powerMode.ts";
 import * as deviceUse from "./deviceUse.ts";
 import * as levelPopup from "./levelPopup.ts";
 import * as deviceAlerts from "./deviceAlerts.ts";
@@ -98,6 +101,7 @@ import * as presets from "./presets.ts";
 import * as save from "./save.ts";
 import * as sounds from "./sounds.ts";
 import * as versionHistory from "./versionHistory.ts";
+import * as islandFirst from "./islandFirst.ts";
 
 export type SettingsText = {
   fileShelf: SettingsFileShelfText;
@@ -126,6 +130,7 @@ export type SettingsText = {
   expand: SettingsExpandText;
 
   gameMode: SettingsGameModeText;
+  powerMode: SettingsPowerModeText;
   localApi: SettingsLocalApiText;
   actions: SettingsActionsText;
   deviceUse: SettingsDeviceUseText;
@@ -171,6 +176,7 @@ export type SettingsText = {
   plugins: SettingsPluginsText;
   sounds: SettingsSoundsText;
   versionHistory: SettingsVersionHistoryText;
+  islandFirst: SettingsIslandFirstText;
 };
 
 export const zhCN: SettingsText = {
@@ -200,6 +206,7 @@ export const zhCN: SettingsText = {
   expand: expand.zhCN,
 
   gameMode: gameMode.zhCN,
+  powerMode: powerMode.zhCN,
   localApi: localApi.zhCN,
   actions: actions.zhCN,
   deviceUse: deviceUse.zhCN,
@@ -245,6 +252,7 @@ export const zhCN: SettingsText = {
   plugins: plugins.zhCN,
   sounds: sounds.zhCN,
   versionHistory: versionHistory.zhCN,
+  islandFirst: islandFirst.zhCN,
 };
 
 export const en: SettingsText = {
@@ -274,6 +282,7 @@ export const en: SettingsText = {
   expand: expand.en,
 
   gameMode: gameMode.en,
+  powerMode: powerMode.en,
   localApi: localApi.en,
   actions: actions.en,
   deviceUse: deviceUse.en,
@@ -319,4 +328,5 @@ export const en: SettingsText = {
   plugins: plugins.en,
   sounds: sounds.en,
   versionHistory: versionHistory.en,
+  islandFirst: islandFirst.en,
 };

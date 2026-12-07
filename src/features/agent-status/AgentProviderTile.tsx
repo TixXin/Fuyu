@@ -28,6 +28,7 @@ export function AgentProviderTile({
   busy,
   clearing,
   canRemoveHooks,
+  autoInstallOnEnable = true,
   onToggle,
   onInstallHooks,
   onRemoveHooks,
@@ -40,6 +41,7 @@ export function AgentProviderTile({
   busy: boolean;
   clearing: boolean;
   canRemoveHooks: boolean;
+  autoInstallOnEnable?: boolean;
   onToggle: (shown: boolean) => void;
   onInstallHooks: () => void;
   onRemoveHooks: () => void;
@@ -73,7 +75,7 @@ export function AgentProviderTile({
       return;
     }
     onToggle(next);
-    if (next && (hookState === "notInstalled" || hookState === "outdated")) onInstallHooks();
+    if (next && autoInstallOnEnable && (hookState === "notInstalled" || hookState === "outdated")) onInstallHooks();
   };
 
   const menu: AgentProviderMenuItem[] = [];

@@ -213,7 +213,7 @@ Fuyu machen wir gemeinsam, und es gibt einen Platz für dich:
 - **Code, Dokumentation oder Übersetzungen ändern**: Eröffne einen Pull Request. [CONTRIBUTING.md](../../CONTRIBUTING.md) erklärt, wie das geht und welche Prüfungen du vorher laufen lässt; [AGENTS.md](../../AGENTS.md) erklärt, wie der Code aufgebaut ist (auf Chinesisch).
 - **Ein Plugin schreiben**: Dafür musst du die Insel nicht anfassen; wenn es fertig ist, veröffentliche es im [Plugin-Marktplatz](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Menschen, die zu Fuyu beitragen"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Menschen, die zu Fuyu beitragen"></a>
 
 ## Sterne im Verlauf
 

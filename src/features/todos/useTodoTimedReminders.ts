@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
 import { withReminderComplete } from "../../lib/reminderComplete.ts";
@@ -9,7 +8,6 @@ import type { TodoItem } from "./types.ts";
 export const TIMED_TODO_REMINDER_SOURCE = "todos";
 export const TIMED_REMINDER_WINDOW_MS = 5 * 60_000;
 export const TIMED_REMINDER_STARTUP_GRACE_MS = 2 * 60_000;
-const POLL_INTERVAL_MS = 15_000;
 
 const remindedTimedTodos = new Set<string>();
 
@@ -106,43 +104,4 @@ export function dispatchTimedTodoReminders({
     void services.get(remindersV1).push(reminder).catch(() => undefined);
   }
   return due;
-}
-
-export function useTodoTimedReminders({
-  enabled,
-  date,
-  todos,
-  leadMinutes = 0,
-  aheadText,
-  onCompleteTodo,
-}: {
-  enabled: boolean;
-  date: string;
-  todos: readonly TodoItem[];
-} & TimedReminderLead) {
-  const bootedAtRef = useRef<number | null>(null);
-  if (bootedAtRef.current === null) {
-    bootedAtRef.current = Date.now();
-  }
-  const onCompleteRef = useRef(onCompleteTodo);
-  onCompleteRef.current = onCompleteTodo;
-  const hasComplete = Boolean(onCompleteTodo);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const bootedAtMs = bootedAtRef.current ?? Date.now();
-    const complete = hasComplete ? (todoId: string) => onCompleteRef.current?.(todoId) : undefined;
-    const check = () => {
-      dispatchTimedTodoReminders({ date, todos, nowMs: Date.now(), bootedAtMs, leadMinutes, aheadText, onCompleteTodo: complete });
-    };
-    check();
-    const unwatch = windowServices.watch(check);
-    const interval = window.setInterval(check, POLL_INTERVAL_MS);
-    window.addEventListener("focus", check);
-    return () => {
-      unwatch();
-      window.clearInterval(interval);
-      window.removeEventListener("focus", check);
-    };
-  }, [aheadText, date, enabled, hasComplete, leadMinutes, todos]);
 }

@@ -4,6 +4,7 @@ import type { IslandSettings } from "../../../lib/settings/types";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributed, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
 import { useTextRanks } from "../../plugin-kernel/useTextRanks";
+import { listenTodoNotificationOpened } from "../api";
 import { todoFileData } from "../todoStore";
 import type { TodoItem } from "../types";
 import { useCollapsedTodo } from "../useCollapsedTodo";
@@ -37,14 +38,35 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   const saveProjects = useCallback((todoProjects: IslandSettings["todoProjects"]) => {
     setSettings((current) => ({ ...current, todoProjects }));
   }, [setSettings]);
+  const on = settings.todoEnabled;
+  const gameQuiet = useMemo(
+    () => ({ gameDoNotDisturb: settings.gameDoNotDisturb, gameModeApps: settings.gameModeApps }),
+    [settings.gameDoNotDisturb, settings.gameModeApps],
+  );
   const { todos, activeTodoId, apiHandlers, notebookProps, addTodoOn } = useTodos({
     carryOverIncompleteTodos: settings.carryOverIncompleteTodos,
+    remindersEnabled: on,
+    gameQuiet,
     projects: settings.todoProjects,
     onProjectsChange: saveProjects,
     onStartTodo: collapseIsland,
     onMissingSaveDirectory: openSavePathSettings,
   });
-  const on = settings.todoEnabled;
+  const openTodos = useCallback(() => {
+    if (notebookProps.pageMode !== "today") notebookProps.onShowToday();
+    openEnabledPage("todo");
+  }, [notebookProps, openEnabledPage]);
+  useEffect(() => {
+    if (!on) return;
+    let active = true;
+    const stop = listenTodoNotificationOpened(() => {
+      if (active) openTodos();
+    });
+    return () => {
+      active = false;
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, [on, openTodos]);
   useTodoQuickAddRunner({
     enabled: on,
     mode,
@@ -57,10 +79,7 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
     collapseIsland,
   });
   todoApi.useProvide(apiHandlers);
-  useIslandAction(OPEN_TODOS_ACTION, on ? () => {
-    if (notebookProps.pageMode !== "today") notebookProps.onShowToday();
-    openEnabledPage("todo");
-  } : null);
+  useIslandAction(OPEN_TODOS_ACTION, on ? openTodos : null);
   const date = notebookProps.currentDate;
   const fromRust = todoFileData() !== null;
   useTodoHostEvent("todos.changed", [date, todos, notebookProps.scheduledTodos, activeTodoId], date, fromRust);
@@ -68,13 +87,22 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   useEffect(() => announceTodosChanged(date), [date, todos, notebookProps.scheduledTodos, activeTodoId, notebookProps.dailyNote]);
   todosIsland.useProvide(useMemo(() => ({ todos, activeTodoId, notebookProps, addTodoOn }), [todos, activeTodoId, notebookProps, addTodoOn]));
   const previewing = useIslandContributed().preview !== null;
-  const { collapsedTaskTitle: title, collapsedTodoCount: count } = useCollapsedTodo(
+  const {
+    collapsedTaskTitle: title,
+    collapsedTodoCount: count,
+    titleAlertStage: alertStage,
+    countAlertStage,
+  } = useCollapsedTodo(
     on ? todos : NO_TODOS,
     on ? activeTodoId : null,
     on ? settings : { ...settings, showIdleTodoCount: false },
     mode !== "collapsed" || isTucked || !barText || previewing,
+    date,
   );
-  const line = useMemo(() => ({ title, count }), [title, count]);
+  const line = useMemo(
+    () => ({ title, count, alertStage, countAlertStage }),
+    [alertStage, count, countAlertStage, title],
+  );
   todoLine.useProvide(line);
   const inProgress = useMemo(() => activeTodoId !== null && todos.some((todo) => todo.id === activeTodoId && !todo.completed), [activeTodoId, todos]);
   const ranks = useTextRanks(settings.lyricsIslandPriority);

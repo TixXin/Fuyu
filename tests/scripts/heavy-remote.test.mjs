@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { targetDir, TARGET_ROOT_ENV } from "../../scripts/build-dirs.mjs";
 import { run } from "../../scripts/heavy/heavy.mjs";
-import { followJob, forwardedEnv, jobScript, psLiteral, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
+import { followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
 
 const saved = (json) => () => JSON.stringify(json);
 
@@ -24,6 +26,39 @@ test("remote mode follows the saved host unless switched off for this run", () =
   assert.equal(remoteConfig({}, () => { throw new Error("missing"); }), null, "no config file means local");
 });
 
+test("tests stay on the remote when an agent switches it off, until the user lets them run here", () => {
+  if (process.platform === "win32") return;
+  const read = saved({ host: "winrel" });
+  assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, read, { tests: true })?.host, "winrel", "off alone keeps tests on the remote");
+  assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read, { tests: true }), null);
+  assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, saved({ host: "winrel", enabled: false }), { tests: true }), null, "a config the user turned off still means local");
+  assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read)?.host, "winrel", "letting tests run here does not bring builds back");
+  for (const command of ["node scripts/run-regression.mjs --jobs 3 settings", "node scripts/test-changed.mjs --plan abc", "node --test tests/unit/a.test.mjs", "pnpm exec tsc -p tests/tsconfig.json", "pnpm check"]) {
+    assert.equal(isTestCommand(command), true, command);
+  }
+  for (const command of ["node scripts/build-exe.mjs", "node scripts/land-check.mjs", "cargo test", "node scripts/test-changed.mjs --dry-run", "pnpm test:changed"]) {
+    assert.equal(isTestCommand(command), false, command);
+  }
+});
+
+test("an unreachable remote stops tests even when off is set, and points at the user", () => {
+  if (process.platform === "win32") return;
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-remote-tests-"));
+  const config = path.join(dir, "remote.json");
+  writeFileSync(config, JSON.stringify({ host: "winrel" }));
+  const env = { FUYU_HEAVY_DIR: dir, FUYU_HEAVY_SLOTS: "1", FUYU_HEAVY: "", FUYU_HEAVY_REMOTE: "off", FUYU_HEAVY_REMOTE_CONFIG: config };
+  const spawned = [];
+  const logs = [];
+  try {
+    const code = run(["--", "node", "scripts/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, log: (line) => logs.push(line), remote: () => null });
+    assert.equal(code, 75);
+    assert.deepEqual(spawned, [], "no browser opens on this machine");
+    assert.match(logs.join("\n"), /用户同意了才加 FUYU_HEAVY_LOCAL_TESTS=1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a host or root that could break out of the ssh or PowerShell command is refused", () => {
   if (process.platform === "win32") return;
   assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "winrel;rm -rf ~" }, saved({})), null);
@@ -34,8 +69,17 @@ test("a host or root that could break out of the ssh or PowerShell command is re
 });
 
 test("only FUYU_ settings travel, and never the ones that would send the job on again", () => {
-  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
+  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", [TARGET_ROOT_ENV]: "/tmp/wt/src-tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
   assert.deepEqual(forwardedEnv(env), { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4" });
+});
+
+test("targetDir uses the checkout-local target root when FUYU_CARGO_TARGET_ROOT is set (F69)", () => {
+  const main = path.join("C:", "fuyu-runner", "repo");
+  const checkoutTarget = path.join("C:", "fuyu-runner", "wt", "2", "src-tauri", "target");
+  assert.equal(targetDir(main, "agents", {}), path.join(main, "src-tauri", "target", "agents"));
+  assert.equal(targetDir(main, "", { [TARGET_ROOT_ENV]: checkoutTarget }), checkoutTarget);
+  assert.equal(targetDir(main, "agents", { [TARGET_ROOT_ENV]: checkoutTarget }), path.join(checkoutTarget, "agents"));
+  assert.equal(targetDir(main, "release", { [TARGET_ROOT_ENV]: ` ${checkoutTarget} ` }), path.join(checkoutTarget, "release"));
 });
 
 test("job parameters are one PowerShell string literal, whatever quotes the command holds", () => {
@@ -169,4 +213,92 @@ test("stopping on this machine cancels the remote job", async () => {
   const remote = fakeRemote([]);
   assert.equal(await followJob({ ...remote.options, stopped: () => true }), 130);
   assert.equal(remote.calls.cancel, 1);
+});
+
+function cleanGitEnv(extra = {}) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  return { ...env, ...extra };
+}
+
+test("concurrent pushes of the same new commit to one repository all succeed", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "heavy-push-race-"));
+  const src = path.join(root, "src");
+  const dst = path.join(root, "dst.git");
+  const heavyDir = path.join(root, "heavy");
+  const env = cleanGitEnv({ FUYU_HEAVY_DIR: heavyDir });
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const remoteUrl = pathToFileURL(path.resolve("scripts/heavy/remote.mjs")).href;
+  const workerCode = `
+    import { pushCommit } from ${JSON.stringify(remoteUrl)};
+    const p = JSON.parse(process.argv[1]);
+    const r = pushCommit({ cwd: p.cwd, remote: p.remote, sha: p.sha, ref: p.ref, receivePack: null, log: () => {} });
+    if (r.status !== 0) {
+      process.stderr.write(r.stderr || "push failed");
+      process.exit(r.status ?? 1);
+    }
+  `;
+  try {
+    execFileSync("git", ["init", "-q", src], { env });
+    git(src, "config", "user.email", "t@example.com");
+    git(src, "config", "user.name", "t");
+    writeFileSync(path.join(src, "a.txt"), "base\n");
+    git(src, "add", ".");
+    git(src, "commit", "-qm", "base");
+    execFileSync("git", ["clone", "--quiet", "--bare", src, dst], { env });
+    git(dst, "config", "transfer.unpackLimit", "1");
+
+    for (let round = 0; round < 6; round += 1) {
+      for (let f = 0; f < 4; f += 1) {
+        writeFileSync(path.join(src, `f${f}.txt`), `round-${round}-${f}-${"x".repeat(2048)}\n`);
+      }
+      git(src, "add", ".");
+      git(src, "commit", "-qm", `round-${round}`);
+      const sha = git(src, "rev-parse", "HEAD");
+      const results = await Promise.all(
+        [0, 1, 2].map((i) => new Promise((resolve) => {
+          const payload = JSON.stringify({ cwd: src, remote: dst, sha, ref: `refs/fuyu-jobs/r${round}-${i}` });
+          const child = spawn(process.execPath, ["--input-type=module", "-e", workerCode, payload], { env, stdio: ["ignore", "ignore", "pipe"] });
+          let stderr = "";
+          child.stderr.on("data", (chunk) => { stderr += chunk; });
+          child.on("close", (code) => resolve({ i, code, stderr: stderr.trim() }));
+        })),
+      );
+      for (const res of results) {
+        assert.equal(res.code, 0, `round ${round} worker ${res.i} failed: ${res.stderr}`);
+        assert.equal(git(dst, "rev-parse", `refs/fuyu-jobs/r${round}-${res.i}`), sha);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pushCommit reclaims a stale lock left behind by an exited process", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "heavy-push-stale-"));
+  const src = path.join(root, "src");
+  const dst = path.join(root, "dst.git");
+  const heavyDir = path.join(root, "heavy");
+  const env = cleanGitEnv({ FUYU_HEAVY_DIR: heavyDir });
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  try {
+    execFileSync("git", ["init", "-q", src], { env });
+    git(src, "config", "user.email", "t@example.com");
+    git(src, "config", "user.name", "t");
+    writeFileSync(path.join(src, "a.txt"), "base\n");
+    git(src, "add", ".");
+    git(src, "commit", "-qm", "base");
+    execFileSync("git", ["clone", "--quiet", "--bare", src, dst], { env });
+    const sha = git(src, "rev-parse", "HEAD");
+
+    const lockPath = pushLockPath(dst, env);
+    mkdirSync(lockPath, { recursive: true });
+    writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({ pid: 999_999, token: "dead", since: Date.now() - 60_000 }));
+
+    const res = pushCommit({ cwd: src, env, remote: dst, sha, ref: "refs/fuyu-jobs/stale-1", receivePack: null, isAlive: () => false, log: () => {} });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(git(dst, "rev-parse", "refs/fuyu-jobs/stale-1"), sha);
+    assert.equal(existsSync(lockPath), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

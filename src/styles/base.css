@@ -90,3 +90,12 @@ input,
     scroll-behavior: auto !important;
   }
 }
+
+html[data-power-motion="reduce"] *,
+html[data-power-motion="reduce"] *::before,
+html[data-power-motion="reduce"] *::after {
+  transition-property: opacity, visibility, color, background-color, border-color, outline-color, fill, stroke !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}

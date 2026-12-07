@@ -18,6 +18,8 @@ const SESSION_EVENT: &str = "screenshot-session";
 const CAPTURE_SETTLE: Duration = Duration::from_millis(80);
 const CAPTURE_WAIT: Duration = Duration::from_secs(5);
 const REBUILD_WAIT: Duration = Duration::from_millis(500);
+const REPLAY_WITHIN: Duration = Duration::from_millis(250);
+const REPLAY_AFTER_CANCEL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,11 +75,21 @@ struct Session {
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static CAPTURED: Condvar = Condvar::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static CANCELLED: AtomicU64 = AtomicU64::new(0);
 static STARTING: AtomicBool = AtomicBool::new(false);
 static ISLAND_KEPT_OPEN: AtomicBool = AtomicBool::new(false);
 static PLACED: Mutex<Vec<(String, Placement)>> = Mutex::new(Vec::new());
+static DROPPED: Mutex<Option<(Instant, Mode)>> = Mutex::new(None);
 
-type Placement = (i32, i32, u32, u32, u64);
+pub(super) type Placement = (i32, i32, u32, u32, u64);
+
+fn dropped() -> std::sync::MutexGuard<'static, Option<(Instant, Mode)>> {
+    DROPPED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub(super) fn replayable(dropped: Option<(Instant, Mode)>, now: Instant, within: Duration) -> Option<Mode> {
+    dropped.filter(|(at, _)| now.saturating_duration_since(*at) <= within).map(|(_, mode)| mode)
+}
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -85,30 +97,74 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 
 pub(crate) fn start(app: &AppHandle, mode: Mode) {
     if session().is_some() {
-        super::timing::finished("start-ignored session-open", super::timing::now());
+        super::timing::since_last("start-ignored session-open");
+        *dropped() = Some((Instant::now(), mode));
         return;
     }
+    *dropped() = None;
     if STARTING.swap(true, Ordering::SeqCst) {
-        super::timing::finished("start-ignored starting", super::timing::now());
+        super::timing::since_last("start-ignored starting");
+        *dropped() = Some((Instant::now(), mode));
         return;
     }
     let app = app.clone();
     let pressed = super::timing::now();
+    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    watch_early_escape(&app, id);
     thread::spawn(move || {
-        if let Err(error) = open(&app, mode, pressed) {
+        let opened = open(&app, id, mode, pressed);
+        if let Err(error) = &opened {
             eprintln!("screenshot failed: {error}");
             crate::clipboard_history::refocus_popup(&app);
             release_island(&app);
         }
         STARTING.store(false, Ordering::SeqCst);
+        if opened.is_ok() && session().is_none() {
+            replay_dropped(&app, REPLAY_AFTER_CANCEL);
+        }
     });
+}
+
+fn replay_dropped(app: &AppHandle, within: Duration) {
+    if let Some(mode) = replayable(dropped().take(), Instant::now(), within) {
+        super::timing::since_last("start-replayed");
+        start(app, mode);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn watch_early_escape(app: &AppHandle, id: u64) {
+    super::early_escape::watch(app, id);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn watch_early_escape(_app: &AppHandle, _id: u64) {}
+
+#[cfg(target_os = "macos")]
+pub(super) fn cancel_early(app: &AppHandle, id: u64) {
+    let open = {
+        let guard = session();
+        CANCELLED.store(id, Ordering::SeqCst);
+        guard.as_ref().is_some_and(|session| session.id == id)
+    };
+    if open {
+        end_if(app, id);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn is_over(id: u64) -> bool {
+    match session().as_ref() {
+        Some(session) => session.id != id,
+        None => !STARTING.load(Ordering::SeqCst),
+    }
 }
 
 fn label(index: usize) -> String {
     format!("{WINDOW_PREFIX}{index}")
 }
 
-fn open(app: &AppHandle, mode: Mode, pressed: Option<Instant>) -> Result<(), String> {
+fn open(app: &AppHandle, id: u64, mode: Mode, pressed: Option<Instant>) -> Result<(), String> {
     super::timing::opening();
     super::timing::finished("opening", pressed);
     super::source::remember();
@@ -125,8 +181,15 @@ fn open(app: &AppHandle, mode: Mode, pressed: Option<Instant>) -> Result<(), Str
     let pointer = screen::cursor_position().map(|(x, y)| (x.round() as i32, y.round() as i32));
     let pointer_index = monitors.iter().position(|monitor| pointer.is_some_and(|point| contains(monitor, point))).unwrap_or(0);
     let frames: Vec<Frame> = monitors.iter().enumerate().map(|(index, monitor)| grabbed(index, super::capture::planned(monitor))).collect();
-    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-    *session() = Some(Session { id, mode, frames, pointer_label: label(pointer_index), targets: Vec::new(), native_windows: Vec::new(), captured: false, shown: Vec::new() });
+    let cancelled = {
+        let mut guard = session();
+        *guard = Some(Session { id, mode, frames, pointer_label: label(pointer_index), targets: Vec::new(), native_windows: Vec::new(), captured: false, shown: Vec::new() });
+        CANCELLED.load(Ordering::SeqCst) == id
+    };
+    if cancelled {
+        end_if(app, id);
+        return Ok(());
+    }
 
     let placed = thread::scope(|scope| {
         let app_ref = app;
@@ -272,10 +335,10 @@ fn finish_grabs(app: &AppHandle, id: u64, grabs: Vec<Option<super::capture::Grab
     }
     for label in &shown {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.show();
+            show_overlay(&window, label == &pointer_label);
             super::timing::shown();
             if label == &pointer_label {
-                focus_overlay(&window);
+                focus_overlay(&window, id);
             }
         }
     }
@@ -327,11 +390,15 @@ fn placed() -> std::sync::MutexGuard<'static, Vec<(String, Placement)>> {
     PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+pub(super) fn reusable(parks: bool, placed: &[(String, Placement)], label: &str, wanted: Placement) -> bool {
+    parks && placed.iter().any(|(name, at)| name == label && *at == wanted)
+}
+
 fn rebuild_if_moved(app: &AppHandle, label: &str, wanted: Placement) {
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
-    if placed().iter().any(|(name, at)| name == label && *at == wanted) {
+    if reusable(super::capture::PARKS_OVERLAYS, &placed(), label, wanted) {
         return;
     }
     super::capture::close_overlay(app, window);
@@ -339,6 +406,7 @@ fn rebuild_if_moved(app: &AppHandle, label: &str, wanted: Placement) {
     while app.get_webview_window(label).is_some() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(10));
     }
+    super::timing::opened(&format!("rebuilt {label}"));
 }
 
 fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
@@ -466,16 +534,16 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
     };
     super::timing::opened(&format!("ready {}", window.label()));
     if show {
-        let _ = window.show();
+        show_overlay(window, focus);
         super::timing::shown();
         if focus {
-            focus_overlay(window);
+            focus_overlay(window, id);
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-fn focus_overlay(window: &WebviewWindow) {
+fn focus_overlay(window: &WebviewWindow, id: u64) {
     let (app, label) = (window.app_handle().clone(), window.label().to_string());
     let target = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -485,16 +553,75 @@ fn focus_overlay(window: &WebviewWindow) {
         let webview: &tauri::Webview = target.as_ref();
         let _ = webview.set_focus();
         let key = crate::macos::island_panel::is_panel_key(&app, &label);
+        if key {
+            super::early_escape::keyed(id);
+        }
         super::timing::opened(&format!("focused {label} {}", if key { "key" } else { "not-key" }));
     });
 }
 
+#[cfg(target_os = "macos")]
+fn show_overlay(window: &WebviewWindow, takes_key: bool) {
+    if takes_key {
+        let _ = window.show();
+        return;
+    }
+    let (app, label) = (window.app_handle().clone(), window.label().to_string());
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if !crate::macos::island_panel::show_panel_without_key(&app, &label) {
+            let _ = target.show();
+        }
+    });
+}
+
 #[cfg(not(target_os = "macos"))]
-fn focus_overlay(window: &WebviewWindow) {
+fn show_overlay(window: &WebviewWindow, _takes_key: bool) {
+    let _ = window.show();
+}
+
+#[cfg(target_os = "macos")]
+fn log_key_at_end(app: &AppHandle, labels: Vec<String>) {
+    if super::timing::now().is_none() {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let key = labels.iter().find(|label| crate::macos::island_panel::is_panel_key(&handle, label));
+        super::timing::opened(&format!("key-at-end {}", key.map_or("none", String::as_str)));
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn log_key_at_end(_app: &AppHandle, _labels: Vec<String>) {}
+
+#[cfg(not(target_os = "macos"))]
+fn focus_overlay(window: &WebviewWindow, _id: u64) {
     let _ = window.set_focus();
     super::capture::take_foreground(window);
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.set_focus();
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn hand_key_to_pointer(from: &WebviewWindow) {
+    let (app, from) = (from.app_handle(), from.label());
+    let Some(pointer) = screen::cursor_position().map(|(x, y)| (x.round() as i32, y.round() as i32)) else {
+        return;
+    };
+    let Ok(monitors) = app.available_monitors() else {
+        return;
+    };
+    let Some(index) = monitors.iter().position(|monitor| contains(monitor, pointer)) else {
+        return;
+    };
+    let to = label(index);
+    let id = session().as_ref().filter(|session| session.captured && to != from && session.shown.contains(&to)).map(|session| session.id);
+    let (Some(id), Some(window)) = (id, app.get_webview_window(&to)) else {
+        return;
+    };
+    super::timing::opened(&format!("key-to-pointer {to}"));
+    focus_overlay(&window, id);
 }
 
 pub(crate) fn origin(label: &str) -> Option<(i32, i32)> {
@@ -558,14 +685,23 @@ pub(crate) fn end_if(app: &AppHandle, id: u64) {
 }
 
 pub(crate) fn end(app: &AppHandle) {
-    let ended = session().take().is_some();
+    let closed = session().take();
+    let ended = closed.is_some();
     CAPTURED.notify_all();
+    if let Some(closed) = closed {
+        log_key_at_end(app, closed.frames.into_iter().map(|frame| frame.label).collect());
+    }
     let overlays = app.webview_windows().into_iter().filter(|(name, _)| name.starts_with(WINDOW_PREFIX)).map(|(_, window)| window).collect();
     super::capture::finish_overlays(app, overlays);
     if ended {
         crate::clipboard_history::refocus_popup(app);
     }
     release_island(app);
+    if ended {
+        replay_dropped(app, REPLAY_WITHIN);
+    } else {
+        dropped().take();
+    }
 }
 
 pub(crate) fn discard_parked(app: &AppHandle) {

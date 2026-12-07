@@ -213,7 +213,7 @@ Fuyu мы делаем все вместе, и для вас здесь тоже
 - **Меняйте код, документацию или переводы**: присылайте pull request. В [CONTRIBUTING.md](../../CONTRIBUTING.md) описано, как это сделать и какие проверки запустить перед этим; в [AGENTS.md](../../AGENTS.md) — как устроен код (на китайском).
 - **Напишите плагин**: трогать сам остров не нужно; когда будет готов, опубликуйте его в [маркетплейсе плагинов](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Участники проекта Fuyu"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Участники проекта Fuyu"></a>
 
 ## История звёзд
 

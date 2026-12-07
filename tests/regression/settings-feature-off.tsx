@@ -4,12 +4,15 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settings";
 import { FEATURE_PAGES, entryOf, sidebarItemOf, type SettingsCategory } from "../../src/windows/settings/categories";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../src/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { mockBuiltinPlugins } from "./settingsMocks";
+import { checkReadLanguages } from "./settings-read-languages";
+import { checkReasoningEffort } from "./settings-reasoning-effort";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -27,6 +30,7 @@ localStorage.setItem("fuyu-voice-input", JSON.stringify({ enabled: true }));
 const FLAGS = ["todoEnabled", "calendarEnabled", "musicEnabled", "translationEnabled", "shelfEnabled", "screenshotEnabled", "agentStatusEnabled"] as const;
 localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, ...Object.fromEntries(FLAGS.map((flag) => [flag, true])) }));
 
+saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -77,6 +81,8 @@ try {
     await openPage(page);
     check(document.querySelector(".feature-header") && !document.querySelector(".feature-header--off"), `The ${page} page starts with its feature header`);
   }
+  await openPage("screenshot");
+  await checkReadLanguages(check);
   await openPage("agents");
   check(!document.querySelector(".feature-off") && !document.querySelector(".feature-header--off"), "The agents page starts enabled");
 
@@ -146,6 +152,24 @@ try {
   await click(".settings-status-card input[role='switch']");
   await wait(40);
   check(pluginOn("local-api") === true && !document.querySelector(".settings-disabled-area--disabled") && Boolean(document.querySelector(".settings-status-card--ok input[role='switch']")), "Turning local-api back on re-enables all options below");
+  await openPage("overview");
+  await click(overviewSwitch("translation"));
+  check(pluginOn("translation") === false && !listed().includes("translation") && listed().includes("aiServices"), "Turning translation off leaves AI services in the sidebar");
+  await openPage("aiServices");
+  const offSwitch = () => [...document.querySelectorAll<HTMLInputElement>(".editor-panel input[role='switch']")].find((input) => !input.closest(".settings-disabled-area"));
+  check(
+    !offPage("translation")
+      && document.querySelector(".settings-disabled-area--disabled")?.getAttribute("aria-disabled") === "true"
+      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "用到 AI 的功能"
+      && offSwitch()?.checked === false
+      && element(".editor-panel").textContent!.includes("快捷翻译关着"),
+    "With translation off, the AI services page still opens: a Quick translation is off card on top, the AI feature switches grayed out, and none of the service rows that need translation",
+  );
+  localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "deepseek" }));
+  await act(async () => { offSwitch()!.click(); });
+  await wait(40);
+  check(pluginOn("translation") === true && !document.querySelector(".settings-disabled-area--disabled") && !offSwitch() && listed().includes("translation") && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "默认服务|用到 AI 的功能", "The card turns translation back on right there and brings back the service settings");
+  await checkReasoningEffort(check);
   await openPage("todos");
   check(!document.querySelector(".feature-off") && document.querySelector(".feature-header") && !document.querySelector(".feature-header input"), "The todos page is back, still without a switch");
 

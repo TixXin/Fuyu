@@ -213,7 +213,7 @@ Fuyu is a shared effort, and there is room for you:
 - **Change code, docs or translations**: open a pull request. [CONTRIBUTING.md](../../CONTRIBUTING.md) covers how, and which checks to run first; [AGENTS.md](../../AGENTS.md) explains how the code is laid out (in Chinese).
 - **Write a plugin**: no need to touch the island itself; publish it to the [plugin market](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Fuyu's contributors"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu's contributors"></a>
 
 ## Star trend
 

@@ -10,6 +10,7 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { ScreenshotShortcutRows } from "./ScreenshotShortcutRows";
 import { AFTER_SELECTS, CARD_SECONDS, DEFAULT_FILE_NAME, DELAY_SECONDS, HISTORY_DAYS, MAX_FILE_NAME_CHARS, SAVE_FORMATS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type AfterSelect, type HistoryDays, type SaveFormat, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
 import { RecordSettingsGroup } from "./RecordSettingsGroup";
+import { ReadTextSettingsGroup } from "./ReadTextSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
@@ -255,6 +256,7 @@ const sections = settingsSections<ScreenshotSectionProps, ScreenshotTab>();
 sections.add({ id: "screenshot.capturing", category: "screenshot", order: 10, component: CapturingSection });
 sections.add({ id: "screenshot.after", category: "screenshot", order: 20, component: AfterSection });
 sections.add({ id: "screenshot.ask", category: "screenshot", order: 25, component: AskSection });
+sections.add({ id: "screenshot.read", category: "screenshot", order: 27, component: ReadTextSettingsGroup });
 sections.add({ id: "screenshot.shortcuts", category: "screenshot", order: 30, component: ShortcutsSection });
 sections.add({ id: "screenshotRecord.record", category: "screenshotRecord", order: 10, component: RecordSection });
 

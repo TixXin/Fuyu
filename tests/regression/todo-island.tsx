@@ -15,6 +15,8 @@ import { runTodoTagMenuGroupChecks } from "./todoTagMenuGroupChecks";
 import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
 import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
 import { runTodoIslandRecurrenceScheduleChecks } from "./todoIslandRecurrenceScheduleChecks";
+import { runTodoIslandDeleteConfirmChecks } from "./todoIslandDeleteConfirmChecks";
+import { runTodoStagedReminderChecks } from "./todoStagedReminderChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -225,7 +227,9 @@ try {
   check(calls.includes("save"), "「⋯」里保存今天");
   await openMenu($("today", 'button[aria-haspopup="menu"]'));
   await click(menuItem("清除已完成（1 件）"));
-  check(calls.includes("delete:c") && !calls.includes("delete:a"), "「⋯」里清除已完成，只删做完的");
+  check(menuOpen() && Boolean(menuItem("确认清除（1 件）")) && !calls.includes("delete:c"), "「⋯」里清除已完成首次点击进入原位确认并保持菜单打开");
+  await click(menuItem("确认清除（1 件）"));
+  check(!menuOpen() && calls.includes("delete:c") && !calls.includes("delete:a"), "「⋯」里清除已完成二次点击才删做完的");
   check($("light", ".todo-island__save--needs-path")?.getAttribute("aria-label")?.includes("保存位置"), "保存有话要说时（没设位置、失败、保存中、刚保存好）按钮出现在「⋯」旁边");
   const fold = $("today", ".todo-island__done-fold button")!;
   check(fold.textContent === "已完成 1" && fold.getAttribute("aria-expanded") === "true", "做完的收在「已完成」下面");
@@ -370,6 +374,8 @@ try {
   await runTodoFileCleanupChecks({ removedPaths: removedKept, savedMarkdown, check });
   await runTodoTagMenuGroupChecks({ check });
   await runTodoTagHoverChecks({ check });
+  await runTodoIslandDeleteConfirmChecks({ check });
+  await runTodoStagedReminderChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

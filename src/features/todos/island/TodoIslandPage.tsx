@@ -6,6 +6,7 @@ import { formatNoteImage, removeNoteImageTag } from "../noteImages.ts";
 import { ScheduledTodoList } from "../ScheduledTodoList";
 import { TodoDataNotice } from "../TodoDataNotice";
 import type { TodoPageProps } from "../types";
+import { useTodoDeleteConfirm } from "../useTodoDeleteConfirm";
 import { useTodoImageUpload } from "../useTodoImageUpload";
 import { useTodoPrefs } from "../useTodoPrefs";
 import { TodoIslandArchive } from "./TodoIslandArchive";
@@ -27,6 +28,15 @@ export function TodoIslandPage(props: TodoPageProps) {
   const dailyNoteRef = useRef(props.dailyNote);
   dailyNoteRef.current = props.dailyNote;
   useIslandBack(isReview, props.onShowArchive);
+
+  const deleteConfirm = useTodoDeleteConfirm({
+    pageMode,
+    todos,
+    scheduledTodos: props.scheduledTodos,
+    onDeleteTodo: props.onDeleteTodo,
+    onDeleteScheduledTodo: props.onDeleteScheduledTodo,
+    onClearDone: () => todos.filter((todo) => todo.completed).forEach((todo) => props.onDeleteTodo(todo.id)),
+  });
 
   const dailyUpload = useTodoImageUpload({
     ocr: false,
@@ -58,7 +68,9 @@ export function TodoIslandPage(props: TodoPageProps) {
       onUpdateTodo={props.onUpdateTodo}
       onTagTodo={props.onTagTodo}
       onStartTodo={props.onStartTodo}
-      onDeleteTodo={props.onDeleteTodo}
+      onDeleteTodo={deleteConfirm.requestDeleteTodo}
+      confirmDeleteId={deleteConfirm.confirmTodoId}
+      onCancelConfirmDelete={deleteConfirm.cancelConfirm}
       onReorderTodo={props.onReorderTodo}
       onAddSubtask={props.onAddSubtask}
       onToggleSubtask={props.onToggleSubtask}
@@ -81,7 +93,9 @@ export function TodoIslandPage(props: TodoPageProps) {
         onShowUpcoming={props.onShowUpcoming}
         onShowArchive={props.onShowArchive}
         onSaveToday={props.onSaveToday}
-        onClearDone={() => todos.filter((todo) => todo.completed).forEach((todo) => props.onDeleteTodo(todo.id))}
+        onClearDone={deleteConfirm.requestClearDone}
+        confirmingClearDone={deleteConfirm.confirmingClearDone}
+        onDismissClearConfirm={deleteConfirm.cancelClearConfirm}
       />
       {pageMode === "today" && tasks}
       {isReview && (reviewNote?.hasNote ? (
@@ -134,7 +148,7 @@ export function TodoIslandPage(props: TodoPageProps) {
           </div>
         )
       )}
-      {pageMode === "upcoming" && <ScheduledTodoList todos={props.scheduledTodos} onDelete={props.onDeleteScheduledTodo} onTag={props.onTagScheduledTodo} />}
+      {pageMode === "upcoming" && <ScheduledTodoList todos={props.scheduledTodos} confirmDeleteId={deleteConfirm.confirmScheduledId} onDelete={deleteConfirm.requestDeleteScheduledTodo} onTag={props.onTagScheduledTodo} />}
       {pageMode === "archive" && <TodoIslandArchive archives={props.archives} todos={props.todos} currentDate={props.currentDate} showWeekSummary={prefs.showWeekSummary} onSelect={props.onSelectArchive} />}
       <TodoDataNotice />
     </section>

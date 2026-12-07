@@ -118,8 +118,9 @@ async function runChecks() {
     await click(askButton());
     check(await until(() => text().includes("还没配置模型")), "没配好模型时说明原因");
     check(!box() && askButton()?.getAttribute("aria-pressed") === "true", "这时没有输入框，按钮显示按下");
-    await click(buttonNamed("去翻译设置"));
-    check(calls.includes("open_settings_window") && calls.includes("screenshot_cancel"), "「去翻译设置」打开设置并结束截图");
+    await click(buttonNamed("去 AI 服务设置"));
+    check(calls.includes("open_settings_window") && calls.includes("screenshot_cancel"), "「去 AI 服务设置」打开设置并结束截图");
+    check(JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}").section === "aiServices", "设置窗口打开在「AI 服务」页");
 
     status = { engine: "deepseek", ready: true, local: false, images: false };
     await reopen();

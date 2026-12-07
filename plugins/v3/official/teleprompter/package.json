@@ -1,0 +1,114 @@
+{
+  "name": "@fuyu/teleprompter",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Scrolls your speaking script smoothly right below the notch so you can keep eye contact while presenting or recording.",
+  "keywords": [
+    "提词器",
+    "讲稿",
+    "演讲",
+    "提词",
+    "字幕",
+    "滚动",
+    "录屏",
+    "开会",
+    "直播",
+    "teleprompter",
+    "prompter",
+    "script",
+    "speech",
+    "cue",
+    "presentation",
+    "recording"
+  ],
+  "author": "TixXin",
+  "license": "MIT",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.10"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "提词器",
+      "en": "Teleprompter"
+    },
+    "description": {
+      "zh-CN": "在刘海下方平稳滚动讲稿，开会、演示或录屏时对着镜头顺畅念词。",
+      "en": "Scrolls your speaking script smoothly right below the notch so you can keep eye contact while presenting or recording."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/page.png",
+        "caption": {
+          "zh-CN": "岛上页面：在刘海下方平稳滚动讲稿，随时暂停、调速和调字号",
+          "en": "Island page: smooth script scrolling below the notch with quick play, speed and font size controls"
+        }
+      },
+      {
+        "path": "screenshots/bar.png",
+        "caption": {
+          "zh-CN": "收起条：可选显示当前讲稿进度，点一下直接打开提词器",
+          "en": "Collapsed bar: optional script progress chip that opens the Teleprompter page on click"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "optional": [
+        "island",
+        "settings",
+        "locale"
+      ]
+    },
+    "slots": [
+      "island.page/v1",
+      "island.collapsed/v1",
+      "settings.section/v1"
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": {
+          "zh-CN": "打开提词器",
+          "en": "Open Teleprompter"
+        }
+      },
+      {
+        "id": "toggle",
+        "title": {
+          "zh-CN": "提词器：开始或暂停滚动",
+          "en": "Teleprompter: Play or pause scrolling"
+        }
+      },
+      {
+        "id": "reset",
+        "title": {
+          "zh-CN": "提词器：回到讲稿开头",
+          "en": "Teleprompter: Back to start"
+        }
+      }
+    ]
+  }
+}

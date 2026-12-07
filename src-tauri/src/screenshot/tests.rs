@@ -895,3 +895,33 @@ fn hdr_monitor_and_area_capture_pick_fp16_only_for_hdr_screens_and_fall_back_saf
         "cross-monitor region replaces the HDR half while keeping the SDR half"
     );
 }
+
+#[test]
+fn a_leftover_selection_window_is_reused_only_where_windows_are_parked_and_unmoved() {
+    use super::session::reusable;
+
+    let at = (0, 0, 3840, 2160, 1.0_f64.to_bits());
+    let placed = vec![("screenshot-0".to_string(), at)];
+    assert!(reusable(true, &placed, "screenshot-0", at));
+    assert!(!reusable(true, &placed, "screenshot-0", (0, 0, 2560, 1440, 1.0_f64.to_bits())));
+    assert!(!reusable(true, &placed, "screenshot-1", at));
+    assert!(!reusable(false, &placed, "screenshot-0", at), "the Mac destroys its selection windows, so one that is still there is on its way out");
+}
+
+#[test]
+fn a_press_dropped_while_the_last_screenshot_was_closing_is_replayed_only_when_it_closed_right_after() {
+    use super::session::{replayable, Mode};
+    use std::time::{Duration, Instant};
+
+    let pressed = Instant::now();
+    let closing = Duration::from_millis(250);
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(20), closing), Some(Mode::Region));
+    assert_eq!(replayable(Some((pressed, Mode::Text)), pressed + Duration::from_millis(250), closing), Some(Mode::Text));
+    assert_eq!(replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900), closing), None, "the selection stayed up, so the press was a stray one");
+    assert_eq!(replayable(None, pressed, closing), None);
+    assert_eq!(
+        replayable(Some((pressed, Mode::Region)), pressed + Duration::from_millis(900), Duration::from_secs(1)),
+        Some(Mode::Region),
+        "an Esc cancelled the screenshot while its windows were still being built, so a press made then opens the next one once they are"
+    );
+}

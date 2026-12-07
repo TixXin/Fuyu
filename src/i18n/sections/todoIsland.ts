@@ -46,6 +46,7 @@ export type TodoIslandText = {
   inProgressElapsed: (elapsed: string) => string;
   todayDone: (done: number, total: number) => string;
   clearDone: (count: number) => string;
+  confirmClearDone: (count: number) => string;
   doneSection: (count: number) => string;
   projectFilter: string;
   allProjects: string;
@@ -136,9 +137,16 @@ export type TodoIslandText = {
   };
   reminders: {
     ahead: (minutes: number) => string;
+    dueNow: string;
+    overdueMinutes: (minutes: number) => string;
     wrapUp: (openCount: number) => string;
     deadlineToday: string;
     deadlineTomorrow: string;
+    deadlineApproaching: (days: number) => string;
+    deadlineOverdue: (days: number) => string;
+    badgeApproaching: (minutes: number) => string;
+    badgeDue: string;
+    badgeOverdue: (minutes: number) => string;
   };
   weekSummary: {
     label: string;
@@ -208,12 +216,13 @@ export const zhCN: TodoIslandText = {
     titlePlaceholder: "添加标题（可选，留空默认取正文首行）",
     generateTitle: "用 AI 生成标题",
     generatingTitle: "正在生成标题…",
-    titleAiUnavailable: "请先在「设置 → 翻译」里配置 AI 服务或本地模型",
+    titleAiUnavailable: "请先在「设置 → AI 服务」里配置服务或本地模型",
   },
   inProgress: "进行中",
   inProgressElapsed: (elapsed) => `进行中 · ${elapsed}`,
   todayDone: (done, total) => `今天完成 ${done}/${total}`,
   clearDone: (count) => (count > 0 ? `清除已完成（${count} 件）` : "清除已完成"),
+  confirmClearDone: (count) => (count > 0 ? `确认清除（${count} 件）` : "确认清除"),
   doneSection: (count) => `已完成 ${count}`,
   projectFilter: "按项目筛选",
   allProjects: "全部",
@@ -315,9 +324,16 @@ export const zhCN: TodoIslandText = {
   },
   reminders: {
     ahead: (minutes) => `${minutes} 分钟后`,
+    dueNow: "时间到了",
+    overdueMinutes: (minutes) => `已超时 ${minutes} 分钟`,
     wrapUp: (openCount) => `今天还有 ${openCount} 件没做完`,
     deadlineToday: "待办今天截止",
     deadlineTomorrow: "待办明天截止",
+    deadlineApproaching: (days) => `待办还有 ${days} 天截止`,
+    deadlineOverdue: (days) => `待办已逾期 ${days} 天`,
+    badgeApproaching: (minutes) => `${minutes}m 后`,
+    badgeDue: "已到点",
+    badgeOverdue: (minutes) => `超时 ${minutes}m`,
   },
   weekSummary: {
     label: "本周小结",
@@ -374,12 +390,13 @@ export const en: TodoIslandText = {
     titlePlaceholder: "Add a title (optional; defaults to first line)",
     generateTitle: "Generate title with AI",
     generatingTitle: "Generating title…",
-    titleAiUnavailable: "Configure an AI service or local model in Settings → Translation first",
+    titleAiUnavailable: "Configure a service or local model in Settings → AI services first",
   },
   inProgress: "In progress",
   inProgressElapsed: (elapsed) => `In progress · ${elapsed}`,
   todayDone: (done, total) => `${done} of ${total} done today`,
   clearDone: (count) => (count > 0 ? `Clear done (${count})` : "Clear done"),
+  confirmClearDone: (count) => (count > 0 ? `Confirm clear (${count})` : "Confirm clear"),
   doneSection: (count) => `Done ${count}`,
   projectFilter: "Filter by project",
   allProjects: "All",
@@ -481,9 +498,16 @@ export const en: TodoIslandText = {
   },
   reminders: {
     ahead: (minutes) => `In ${minutes} min`,
+    dueNow: "Due now",
+    overdueMinutes: (minutes) => `${minutes} min overdue`,
     wrapUp: (openCount) => (openCount === 1 ? "1 task still open today" : `${openCount} tasks still open today`),
     deadlineToday: "Task due today",
     deadlineTomorrow: "Task due tomorrow",
+    deadlineApproaching: (days) => `Task due in ${days} days`,
+    deadlineOverdue: (days) => `Task ${days}d overdue`,
+    badgeApproaching: (minutes) => `in ${minutes}m`,
+    badgeDue: "Due",
+    badgeOverdue: (minutes) => `+${minutes}m`,
   },
   weekSummary: {
     label: "This week",

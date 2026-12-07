@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { CalendarClock, Clock, Flag, Repeat } from "lucide-react";
 import { useTranslation } from "../../../i18n";
@@ -72,6 +72,9 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
   const [popover, setPopover] = useState<Popover | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<TodoRecurrence | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  const scheduleDraft = useRef<TodoTags | null>(null);
+  const onTagRef = useRef(onTag);
+  onTagRef.current = onTag;
   const effectiveToday = today ?? getLocalDateString();
   const tagged = hasTodoTags(todo);
   const leading = parseLeadingTodoTime(todo.title);
@@ -99,9 +102,16 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
     });
   }, [popover, scheduleTarget?.kind]);
 
+  const commitScheduleDraft = useCallback(() => {
+    const draft = scheduleDraft.current;
+    scheduleDraft.current = null;
+    if (draft) onTagRef.current(draft);
+  }, []);
+
   useEffect(() => {
     if (!popover) return;
     const close = () => {
+      commitScheduleDraft();
       setPopover(null);
       setPlace(null);
     };
@@ -126,9 +136,10 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", close);
     };
-  }, [popover]);
+  }, [commitScheduleDraft, popover]);
 
   const closePopover = () => {
+    commitScheduleDraft();
     setPopover(null);
     setPlace(null);
     setScheduleTarget(null);
@@ -293,7 +304,11 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
               recurrence={activeRecurrence}
               time={leading?.timeKey}
               today={effectiveToday}
+              onDraft={(next) => {
+                scheduleDraft.current = next;
+              }}
               onPick={(next) => {
+                scheduleDraft.current = null;
                 onTag(next);
                 closePopover();
               }}

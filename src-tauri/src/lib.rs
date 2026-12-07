@@ -30,6 +30,7 @@ mod messages_plugin;
 #[cfg(windows)]
 mod messenger_activation;
 mod notification_diagnostics;
+mod ocr_language;
 mod onboarding_window;
 mod pets;
 mod phone_push;
@@ -208,6 +209,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             emit_diagnostics::start(app.handle());
             system::update_backup::apply_pending_restore();
+            system::power_mode::init(app.handle());
             system::proxy::init(app.handle());
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -325,6 +327,7 @@ pub fn run() {
             agent_approval;
             claude_usage;
             device_use;
+            ocr_language;
             device_events;
             bluetooth_access;
             media_control;

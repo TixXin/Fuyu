@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
@@ -110,6 +110,14 @@ export function CalendarSourcesSection() {
         setAdding(false);
       },
     );
+  const toggleSourceHidden = (name: string) => {
+    const key = name.trim();
+    if (!key) return;
+    const hidden = new Set(prefs.hiddenCalendars);
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
+    setPrefs({ ...prefs, hiddenCalendars: [...hidden] });
+  };
   const remove = async (id: string) => {
     try {
       await removeCalendarSource(id);
@@ -163,6 +171,10 @@ export function CalendarSourcesSection() {
           const subs = source.calendars ?? [];
           const hasSubs = subs.length > 0;
           const expanded = expandedIds.has(source.id);
+          const sourceKey = source.name.trim();
+          const sourceHidden = !hasSubs && Boolean(sourceKey) && prefs.hiddenCalendars.includes(sourceKey);
+          const hiddenSubCount = hasSubs ? subs.filter((sub) => prefs.hiddenCalendars.includes(sub.name.trim())).length : 0;
+          const allHidden = sourceHidden || (hasSubs && hiddenSubCount === subs.length);
           const toggleExpand = () => {
             setExpandedIds((current) => {
               const next = new Set(current);
@@ -172,10 +184,15 @@ export function CalendarSourcesSection() {
             });
           };
           return (
-            <div key={source.id} className="calendar-source__block">
+            <div key={source.id} className={`calendar-source__block${allHidden ? " calendar-source__block--hidden" : ""}`}>
               <SettingsRow
                 searchable={false}
-                title={source.name}
+                title={
+                  <span className="calendar-source__title">
+                    <span>{source.name}</span>
+                    {sourceHidden && <span className="calendar-source__hidden-tag">{text.sourceHidden}</span>}
+                  </span>
+                }
                 description={
                   <>
                     {source.kind === "ics" ? text.icsFrom(source.host) : `${source.username} · ${source.host}`}
@@ -184,7 +201,7 @@ export function CalendarSourcesSection() {
                 }
                 control={
                   <span className="calendar-source__row-controls">
-                    {hasSubs && (
+                    {hasSubs ? (
                       <button
                         className="calendar-source__expand"
                         type="button"
@@ -192,7 +209,17 @@ export function CalendarSourcesSection() {
                         onClick={toggleExpand}
                       >
                         {expanded ? <ChevronDown size={13} strokeWidth={2.2} aria-hidden="true" /> : <ChevronRight size={13} strokeWidth={2.2} aria-hidden="true" />}
-                        {text.subCalendarsCount(subs.length)}
+                        {hiddenSubCount > 0 ? text.subCalendarsHiddenCount(subs.length, hiddenSubCount) : text.subCalendarsCount(subs.length)}
+                      </button>
+                    ) : (
+                      <button
+                        className="calendar-source__vis"
+                        type="button"
+                        aria-pressed={!sourceHidden}
+                        aria-label={text.sourceShow(source.name)}
+                        onClick={() => toggleSourceHidden(source.name)}
+                      >
+                        {sourceHidden ? <EyeOff size={14} strokeWidth={2.1} aria-hidden="true" /> : <Eye size={14} strokeWidth={2.1} aria-hidden="true" />}
                       </button>
                     )}
                     <button className="calendar-source__remove" type="button" aria-label={text.remove(source.name)} onClick={() => void remove(source.id)}>

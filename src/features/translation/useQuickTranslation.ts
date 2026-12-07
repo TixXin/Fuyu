@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { hasTranslationSecret, listenTranslationSelection, translateText } from "./api";
 import { isLoopbackCustomBaseUrl } from "./providers";
-import { loadSettings } from "./storage";
+import { loadSettings, reasoningEffortFor } from "./storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 
 const PEEK_MS = 8_000;
@@ -57,6 +57,7 @@ export function useQuickTranslation(enabled: boolean) {
             provider: settings.provider,
             baseUrl: settings.provider === "custom" ? settings.customBaseUrl.trim() || null : null,
             model: settings.models[settings.provider]?.trim() || null,
+            reasoningEffort: reasoningEffortFor(settings, settings.provider, settings.models[settings.provider]),
           });
           saveTranslationHandoff(text, translated);
           show(id, oneLine(translated));

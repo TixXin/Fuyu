@@ -180,6 +180,8 @@ async function runChecks() {
     await closeMenu();
 
     await render("focused");
+    await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+    await until(() => !hoverCard());
     const anchor = items()[0].querySelector<HTMLElement>(".agent-session__hover")!;
     const hoveredAt = performance.now();
     await act(async () => { anchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 200 })); });
@@ -223,6 +225,8 @@ async function runChecks() {
     const box = menu()!.getBoundingClientRect();
     check(box.left >= 0 && box.right <= window.innerWidth && [...menu()!.querySelectorAll("span")].every((span) => span.scrollWidth <= span.clientWidth + 1), "400 宽：菜单不出窗口，文字不溢出");
     await closeMenu();
+    await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+    await until(() => !hoverCard());
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

@@ -53,6 +53,11 @@ export type SettingsScreenshotText = {
   restorePinsHint: string;
   agentSource: string;
   agentSourceHint: string;
+  readTitle: string;
+  readLanguages: string;
+  readLanguagesHint: string;
+  readLanguagesStatus: (names: string[], english: string | false | null) => string;
+  readOpenLanguages: string;
   askTitle: string;
   askAi: string;
   askAiHint: string;
@@ -155,9 +160,18 @@ export const zhCN: SettingsScreenshotText = {
   restorePinsHint: "退出时开着的贴图下次启动回到原来的位置，缩放和透明度不变。图存在家目录的 screenshot-pins 里，关掉后一并删除。",
   agentSource: "发给 Agent 时附上来源",
   agentSourceHint: "截图时前台的应用、窗口标题和浏览器网址，和截图路径一起贴给 Agent。",
+  readTitle: "识别文字",
+  readLanguages: "识别语言",
+  readLanguagesHint: "识别文字用的是 Windows 自带的文字识别，能认哪些语言看 Windows 装了哪些。",
+  readLanguagesStatus: (names, english) => {
+    const installed = `识别文字用的是 Windows 自带的文字识别，现在装了：${names.join("、")}。`;
+    if (english === false) return `${installed}没有英语，所以认英文会把单词拆开、漏词。到 Windows 设置的「时间和语言 → 语言和区域」添加「英语（美国）」，不用设成显示语言；装好后回到这里会看到它，整行的英文就交给它认，浮屿不用重启。`;
+    return english ? `${installed}整行的英文交给「${english}」认，带中文的行不变。` : installed;
+  },
+  readOpenLanguages: "打开语言设置",
   askTitle: "截图问 AI",
   askAi: "选区工具栏显示「问 AI」",
-  askAiHint: "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。",
+  askAiHint: "点了才发：用「设置 → AI 服务」里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。",
   recordTitle: "录屏",
   recordFps: "帧率",
   recordFpsHint: "60 帧更流畅，文件大一些。GIF 固定 15 帧。",
@@ -257,9 +271,18 @@ export const en: SettingsScreenshotText = {
   restorePinsHint: "Pins still open when Fuyu quits come back at the same place, size and opacity. They are kept in screenshot-pins in the home folder and deleted when this is turned off.",
   agentSource: "Say where a screenshot came from",
   agentSourceHint: "When sending to an agent, also paste the app, window title and browser address that were in front when you took it.",
+  readTitle: "Reading text",
+  readLanguages: "Recognition languages",
+  readLanguagesHint: "Text is read by Windows' own text recognition, in the languages Windows has installed.",
+  readLanguagesStatus: (names, english) => {
+    const installed = `Text is read by Windows' own text recognition. Installed now: ${names.join(", ")}.`;
+    if (english === false) return `${installed} English is not among them, so English comes out with split and missing words. In Windows Settings, under Time & language, Language & region, add English (United States); it does not have to be the display language. Once it shows up here, whole lines of English are read with it, with no restart.`;
+    return english ? `${installed} Whole lines of English are read with ${english}; lines with Chinese are unchanged.` : installed;
+  },
+  readOpenLanguages: "Open language settings",
   askTitle: "Ask AI about a screenshot",
   askAi: "Show Ask AI on the selection toolbar",
-  askAiHint: "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service.",
+  askAiHint: "Nothing is sent until you click it. The model set in Settings > AI services answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service.",
   recordTitle: "Screen recording",
   recordFps: "Frame rate",
   recordFpsHint: "60 is smoother and makes bigger files. GIFs are always 15.",

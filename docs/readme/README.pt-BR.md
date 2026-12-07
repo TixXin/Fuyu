@@ -213,7 +213,7 @@ O Fuyu é feito por todos nós, e tem lugar para você:
 - **Mude código, documentação ou traduções**: abra um pull request. O [CONTRIBUTING.md](../../CONTRIBUTING.md) explica como fazer e quais verificações rodar antes; o [AGENTS.md](../../AGENTS.md) explica como o código está organizado (em chinês).
 - **Crie um plugin**: não precisa mexer na ilha; quando estiver pronto, publique na [loja de plugins](https://github.com/TixXin/fuyu-plugins).
 
-<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="https://contrib.rocks/image?repo=TixXin/fuyu" alt="Pessoas que contribuem com o Fuyu"></a>
+<a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Pessoas que contribuem com o Fuyu"></a>
 
 ## Evolução das estrelas
 
