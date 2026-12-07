@@ -14,6 +14,7 @@ const COMMANDS = {
 };
 const DOCS_ONLY = /(^docs\/|\.md$)/;
 const WINDOWS = process.platform === "win32";
+const VERIFIED_HISTORY_LIMIT = 20;
 
 export function verifyDirOf(main) {
   return path.join(path.dirname(main), `${path.basename(main)}-verify`);
@@ -94,10 +95,31 @@ export function nextRecord(previous, { sha, carry, results, pages, now = Date.no
     else delete passed[step];
     if (step === "regression") failed = ok ? [] : pagesFailed;
   }
-  return { sha, passed, failedPages: failed };
+  const prior = Array.isArray(previous?.verifiedHistory) ? previous.verifiedHistory.filter((entry) => entry?.sha) : [];
+  const baseHistory = previous && verifiedAt(previous, previous.sha) && !prior.some((entry) => entry.sha === previous.sha)
+    ? [{ sha: previous.sha, at: now }, ...prior]
+    : prior;
+  const next = { sha, passed, failedPages: failed };
+  const verifiedHistory = verifiedAt(next, sha)
+    ? [{ sha, at: now }, ...baseHistory.filter((entry) => entry.sha !== sha)].slice(0, VERIFIED_HISTORY_LIMIT)
+    : baseHistory;
+  return verifiedHistory.length ? { ...next, verifiedHistory } : next;
 }
 
 export const verifiedAt = (record, sha) => record?.sha === sha && STEPS.every((step) => record.passed?.[step]);
+
+export function verifiedCover(record, { sha, steps = STEPS, isAncestor = () => false }) {
+  if (!record || !sha) return null;
+  const covers = (candidate) => Boolean(candidate && (candidate === sha || isAncestor(sha, candidate)));
+  if (record.sha && steps.every((step) => record.passed?.[step]) && covers(record.sha)) {
+    return record.sha;
+  }
+  const history = Array.isArray(record.verifiedHistory) ? record.verifiedHistory : [];
+  for (const entry of history) {
+    if (covers(entry?.sha)) return entry.sha;
+  }
+  return null;
+}
 
 export function verificationRefusal({ record, target, files, unverified = false, only = false }) {
   if (only || unverified) return null;
@@ -215,7 +237,22 @@ export async function verifyCommand(args) {
     return 1;
   }
   const sha = found.out;
-  const unlock = releaseOnExit(await waitForVerifyLock({ file: verifyLockFile(commonDir(main)), sha, elapsed: formatElapsed }));
+  const checkCovered = () => {
+    const cover = verifiedCover(readRecord(main), {
+      sha,
+      steps: request.steps,
+      isAncestor: (ancestor, descendant) => tryGit(["merge-base", "--is-ancestor", ancestor, descendant], main).ok,
+    });
+    if (!cover) return null;
+    const shortSha = sha.slice(0, 9);
+    const shortCover = cover.slice(0, 9);
+    return cover === sha
+      ? `[verify] ${shortSha} 已经验证通过（${request.steps.join("、")}），跳过重复验证。`
+      : `[verify] ${shortSha} 已被已验证通过的更新提交 ${shortCover} 覆盖（包含 ${request.steps.join("、")}），跳过重复验证；可直接 pnpm mq:land --yes --upto ${shortCover} --body <文件>。`;
+  };
+  const release = await waitForVerifyLock({ file: verifyLockFile(commonDir(main)), sha, elapsed: formatElapsed, shouldSkip: checkCovered });
+  if (!release) return 0;
+  const unlock = releaseOnExit(release);
   try {
     return await runVerify(request, main, sha);
   } finally {
