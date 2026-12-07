@@ -92,9 +92,11 @@ export function SettingsSidebar({
   useEffect(() => {
     if (!onRowOpen || !searching || cachedSearchEntries) return;
     let cancelled = false;
-    void loadSearchEntries().then((entries) => {
-      if (!cancelled) setSearchEntries(entries);
-    });
+    void loadSearchEntries()
+      .then((entries) => {
+        if (!cancelled) setSearchEntries(entries);
+      })
+      .catch((error: unknown) => console.error("Failed to load settings search index", error));
     return () => {
       cancelled = true;
     };
@@ -105,7 +107,9 @@ export function SettingsSidebar({
       if (searchEntries !== cachedSearchEntries) setSearchEntries(cachedSearchEntries);
       return;
     }
-    void loadSearchEntries().then(setSearchEntries);
+    void loadSearchEntries()
+      .then(setSearchEntries)
+      .catch((error: unknown) => console.error("Failed to load settings search index", error));
   };
   const matches = searchCategories(query, describe);
   const topInset = useIslandTopInset(searching);

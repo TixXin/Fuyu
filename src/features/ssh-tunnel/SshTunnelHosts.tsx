@@ -108,7 +108,14 @@ function HostRow({
       {line ? (
         <div className="ssh-tunnel__export">
           <code>{line}</code>
-          <SettingsLinkButton onClick={() => void navigator.clipboard.writeText(line).then(() => flashCopied(true))}>
+          <SettingsLinkButton
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(line)
+                .then(() => flashCopied(true))
+                .catch((error: unknown) => console.error("Failed to copy SSH export command", error))
+            }
+          >
             {copied ? <Check size={12} strokeWidth={2.6} /> : <Copy size={12} strokeWidth={2.4} />}{" "}
             {copied ? text.detail.copied : text.detail.copy}
           </SettingsLinkButton>

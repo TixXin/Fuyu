@@ -29,7 +29,8 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
       .then((error) => { if (!didCancel) setRegisterError(error ?? ""); })
       .catch(() => {});
     void listenClipboardShortcutStatus((error) => setRegisterError(error ?? ""))
-      .then((nextUnlisten) => { if (didCancel) nextUnlisten(); else unlisten = nextUnlisten; });
+      .then((nextUnlisten) => { if (didCancel) nextUnlisten(); else unlisten = nextUnlisten; })
+      .catch((error: unknown) => console.error("Failed to listen for clipboard shortcut status", error));
     return () => { didCancel = true; unlisten?.(); };
   }, []);
 
