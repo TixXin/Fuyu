@@ -86,6 +86,12 @@ export function useWeather(ctx: Context) {
     return Array.isArray(res?.results) ? res.results : [];
   }, [ctx]);
 
+  const locateCity = useCallback(async (): Promise<WeatherPlace> => {
+    const res = await ctx.host.call<{ place?: WeatherPlace }>(METHODS.locateCity);
+    if (!res?.place) throw new Error("IP location unavailable");
+    return res.place;
+  }, [ctx]);
+
   const addCity = useCallback((place: WeatherPlace) => callState(METHODS.addCity, { place }), [callState]);
   const removeCity = useCallback((id: string) => callState(METHODS.removeCity, { id }), [callState]);
   const setPrimaryCity = useCallback((id: string) => callState(METHODS.setPrimaryCity, { id }), [callState]);
@@ -98,6 +104,7 @@ export function useWeather(ctx: Context) {
     saveConfig,
     refresh,
     searchCities,
+    locateCity,
     addCity,
     removeCity,
     setPrimaryCity,

@@ -21,6 +21,9 @@ use windows::{
 use super::audio::{read_system_audio_peak, AUDIO_ACTIVE_THRESHOLD};
 use super::audio_fallback::discover_fallback_sessions_with_devices;
 use super::cache::{merge_burst, BurstSignal, TimelineGate, TimelineSample, COALESCE_MS};
+use super::reconnect::{
+    is_rpc_disconnect_error, run_reconnect_loop, WatchOutcome, EVENT_WATCHER_POLICY,
+};
 use super::session::{
     current_unix_millis, is_playing, list_sessions, media_error, request_manager, session_id,
     ticks_to_ms,
@@ -31,6 +34,7 @@ pub(crate) const MEDIA_SESSION_CHANGED_EVENT: &str = "media-session-changed";
 const MEDIA_CHANGED_HOST_EVENT: &str = "media.changed";
 
 const FALLBACK_WATCH_STEP: Duration = Duration::from_millis(1200);
+const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const QUIET_GRACE: Duration = Duration::from_millis(300);
 const SOUND_WAIT: Duration = Duration::from_millis(2000);
 const SOUND_STEP: Duration = Duration::from_millis(30);
@@ -91,9 +95,7 @@ pub(super) fn start(app: &AppHandle) -> Result<(), String> {
     let thread = thread::Builder::new()
         .name("media-session-events".into())
         .spawn(move || {
-            if let Err(error) = watch(&app, to_thread, signals) {
-                eprintln!("media session events are off, fallback poll stays: {error}");
-            }
+            watch_loop(&app, to_thread, signals);
         })
         .map_err(|error| format!("Could not start the media session events: {error}"))?;
     *slot = Some(Running {
@@ -163,38 +165,129 @@ fn timeline_sample(session: &MediaSession, at_ms: i64) -> Option<TimelineSample>
     })
 }
 
-fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> Result<(), String> {
-    let _apartment = win32::com::ComApartment::multithreaded()
-        .map_err(|error| media_error("Failed to initialize the media events thread", error))?;
-    let mut audio: Option<CachedRenderAudio> = CachedRenderAudio::open().ok();
-    let manager = request_manager()?;
-    let to_thread = sender.clone();
-    let sessions_token = manager
-        .SessionsChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = to_thread.send(Signal::Sessions);
-            Ok(())
-        }))
-        .map_err(|error| media_error("Failed to watch the media sessions", error))?;
-    let to_thread = sender.clone();
-    let current_token = manager
-        .CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = to_thread.send(Signal::Sessions);
-            Ok(())
-        }))
-        .map_err(|error| media_error("Failed to watch the current media session", error))?;
+fn wait_during_backoff(signals: &Receiver<Signal>, delay: Duration) -> bool {
+    let deadline = Instant::now() + delay;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match signals.recv_timeout(left) {
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return true,
+            Ok(_) => {}
+            Err(RecvTimeoutError::Timeout) => break,
+        }
+    }
+    false
+}
 
+fn watch_loop(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) {
+    let Ok(_apartment) = win32::com::ComApartment::multithreaded() else {
+        eprintln!("media session events are off: failed to initialize the media events thread");
+        return;
+    };
+    let mut audio: Option<CachedRenderAudio> = CachedRenderAudio::open().ok();
+    let mut last_fallback: Option<(String, bool, Option<String>, Option<String>)> = None;
+
+    run_reconnect_loop(
+        EVENT_WATCHER_POLICY,
+        |attempt| {
+            watch_session(
+                app,
+                &sender,
+                &signals,
+                &mut audio,
+                &mut last_fallback,
+                attempt > 0,
+            )
+        },
+        |delay| wait_during_backoff(&signals, delay),
+        Instant::now,
+        |attempt, delay, reason| {
+            eprintln!(
+                "media session events disconnected (attempt {attempt}, retrying in {}s): {reason}",
+                delay.as_secs()
+            );
+        },
+        |attempts, reason| {
+            eprintln!(
+                "media session events are off after {attempts} reconnect attempts, fallback poll stays: {reason}"
+            );
+        },
+    );
+    drop(audio);
+}
+
+fn watch_session(
+    app: &AppHandle,
+    sender: &Sender<Signal>,
+    signals: &Receiver<Signal>,
+    audio: &mut Option<CachedRenderAudio>,
+    last_fallback: &mut Option<(String, bool, Option<String>, Option<String>)>,
+    reconnected: bool,
+) -> WatchOutcome {
+    let manager = match request_manager() {
+        Ok(manager) => manager,
+        Err(error) => {
+            return WatchOutcome::Disconnected {
+                reason: error.message,
+                connected_at: None,
+            };
+        }
+    };
+    let to_thread = sender.clone();
+    let sessions_token = match manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
+        let _ = to_thread.send(Signal::Sessions);
+        Ok(())
+    })) {
+        Ok(token) => token,
+        Err(error) => {
+            drop(manager);
+            return WatchOutcome::Disconnected {
+                reason: media_error("Failed to watch the media sessions", error),
+                connected_at: None,
+            };
+        }
+    };
+    let to_thread = sender.clone();
+    let current_token = match manager.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
+        let _ = to_thread.send(Signal::Sessions);
+        Ok(())
+    })) {
+        Ok(token) => token,
+        Err(error) => {
+            let _ = manager.RemoveSessionsChanged(sessions_token);
+            drop(manager);
+            return WatchOutcome::Disconnected {
+                reason: media_error("Failed to watch the current media session", error),
+                connected_at: None,
+            };
+        }
+    };
+
+    let connected_at = Instant::now();
+    let mut last_health_check = connected_at;
     let mut songs: HashMap<Option<String>, String> = HashMap::new();
     let mut same_track_emits: HashMap<Option<String>, Instant> = HashMap::new();
     let mut timeline_gate = TimelineGate::default();
     let mut watched = Vec::new();
     let mut resubscribe = true;
-    let mut last_fallback: Option<(String, bool, Option<String>, Option<String>)> = None;
 
-    let result = loop {
+    if reconnected {
+        bump_metadata_epoch();
+        emit(app, "playback", current_unix_millis(), None);
+    }
+
+    let outcome = loop {
         if resubscribe {
             resubscribe = false;
             unsubscribe(&watched);
-            watched = subscribe(&manager, &sender);
+            watched = match subscribe(&manager, sender) {
+                Ok(entries) => entries,
+                Err(error) if is_rpc_disconnect_error(&error) => {
+                    break WatchOutcome::Disconnected {
+                        reason: media_error("Failed to subscribe to Windows media sessions", error),
+                        connected_at: Some(connected_at),
+                    };
+                }
+                Err(_) => Vec::new(),
+            };
             songs.clear();
             same_track_emits.clear();
             for entry in &watched {
@@ -202,7 +295,7 @@ fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> 
             }
         }
         let initial_burst = match signals.recv_timeout(FALLBACK_WATCH_STEP) {
-            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => break Ok(()),
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => break WatchOutcome::Stopped,
             Ok(Signal::Sessions) => Some(BurstSignal::Sessions),
             Ok(Signal::Track(id, at)) => Some(BurstSignal::Track(id, at)),
             Ok(Signal::Playback(id, at)) => Some(BurstSignal::Playback(id, at)),
@@ -217,13 +310,20 @@ fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> 
                 None
             }
             Err(RecvTimeoutError::Timeout) => {
-                check_fallback_changes(
-                    app,
-                    &manager,
-                    &watched,
-                    &mut audio,
-                    &mut last_fallback,
-                );
+                if last_health_check.elapsed() >= HEALTH_CHECK_INTERVAL {
+                    last_health_check = Instant::now();
+                    if let Some(error) = manager.GetSessions().err().filter(is_rpc_disconnect_error)
+                    {
+                        break WatchOutcome::Disconnected {
+                            reason: media_error(
+                                "Windows media session manager disconnected",
+                                error,
+                            ),
+                            connected_at: Some(connected_at),
+                        };
+                    }
+                }
+                check_fallback_changes(app, &manager, &watched, audio, last_fallback);
                 None
             }
         };
@@ -231,8 +331,8 @@ fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> 
         let Some(first) = initial_burst else {
             continue;
         };
-        let Some((settled, had_playback)) = drain_burst(&signals, first) else {
-            break Ok(());
+        let Some((settled, had_playback)) = drain_burst(signals, first) else {
+            break WatchOutcome::Stopped;
         };
         match settled {
             BurstSignal::Sessions => {
@@ -261,7 +361,7 @@ fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> 
                 }
                 songs.insert(id.clone(), now);
                 same_track_emits.insert(id.clone(), Instant::now());
-                emit(app, "track", sound_onset(&mut audio, at), id);
+                emit(app, "track", sound_onset(audio, at), id);
             }
         }
     };
@@ -271,8 +371,10 @@ fn watch(app: &AppHandle, sender: Sender<Signal>, signals: Receiver<Signal>) -> 
     let _ = manager.RemoveCurrentSessionChanged(current_token);
     drop(watched);
     drop(manager);
-    drop(audio);
-    result
+    if matches!(outcome, WatchOutcome::Disconnected { .. }) {
+        bump_metadata_epoch();
+    }
+    outcome
 }
 
 fn check_fallback_changes(
@@ -328,44 +430,75 @@ fn check_fallback_changes(
     emit(app, kind, now_ms, session_id);
 }
 
-fn subscribe(manager: &MediaSessionManager, sender: &Sender<Signal>) -> Vec<Watched> {
-    let Ok(sessions) = manager.GetSessions() else {
-        return Vec::new();
-    };
-    sessions
-        .into_iter()
-        .filter_map(|session| {
-            let id = session_id(&session);
-            let (tx, track_id) = (sender.clone(), id.clone());
-            let properties_token = session
-                .MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                    let _ = tx.send(Signal::Track(track_id.clone(), current_unix_millis()));
-                    Ok(())
-                }))
-                .ok()?;
-            let (tx, playback_id) = (sender.clone(), id.clone());
-            let playback_token = session
-                .PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
-                    let _ = tx.send(Signal::Playback(playback_id.clone(), current_unix_millis()));
-                    Ok(())
-                }))
-                .ok()?;
-            let (tx, timeline_id) = (sender.clone(), id.clone());
-            let timeline_token = session
-                .TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                    let _ = tx.send(Signal::Timeline(timeline_id.clone(), current_unix_millis()));
-                    Ok(())
-                }))
-                .ok()?;
-            Some(Watched {
-                id,
-                session,
-                properties_token,
-                playback_token,
-                timeline_token,
-            })
-        })
-        .collect()
+fn subscribe(
+    manager: &MediaSessionManager,
+    sender: &Sender<Signal>,
+) -> windows::core::Result<Vec<Watched>> {
+    let sessions = manager.GetSessions()?;
+    let mut watched = Vec::new();
+    for session in sessions {
+        let id = session_id(&session);
+        let (tx, track_id) = (sender.clone(), id.clone());
+        let properties_token = match session.MediaPropertiesChanged(&TypedEventHandler::new(
+            move |_, _| {
+                let _ = tx.send(Signal::Track(track_id.clone(), current_unix_millis()));
+                Ok(())
+            },
+        )) {
+            Ok(token) => token,
+            Err(error) if is_rpc_disconnect_error(&error) => {
+                unsubscribe(&watched);
+                return Err(error);
+            }
+            Err(_) => continue,
+        };
+        let (tx, playback_id) = (sender.clone(), id.clone());
+        let playback_token = match session.PlaybackInfoChanged(&TypedEventHandler::new(
+            move |_, _| {
+                let _ = tx.send(Signal::Playback(playback_id.clone(), current_unix_millis()));
+                Ok(())
+            },
+        )) {
+            Ok(token) => token,
+            Err(error) if is_rpc_disconnect_error(&error) => {
+                let _ = session.RemoveMediaPropertiesChanged(properties_token);
+                unsubscribe(&watched);
+                return Err(error);
+            }
+            Err(_) => {
+                let _ = session.RemoveMediaPropertiesChanged(properties_token);
+                continue;
+            }
+        };
+        let (tx, timeline_id) = (sender.clone(), id.clone());
+        let timeline_token = match session.TimelinePropertiesChanged(&TypedEventHandler::new(
+            move |_, _| {
+                let _ = tx.send(Signal::Timeline(timeline_id.clone(), current_unix_millis()));
+                Ok(())
+            },
+        )) {
+            Ok(token) => token,
+            Err(error) if is_rpc_disconnect_error(&error) => {
+                let _ = session.RemoveMediaPropertiesChanged(properties_token);
+                let _ = session.RemovePlaybackInfoChanged(playback_token);
+                unsubscribe(&watched);
+                return Err(error);
+            }
+            Err(_) => {
+                let _ = session.RemoveMediaPropertiesChanged(properties_token);
+                let _ = session.RemovePlaybackInfoChanged(playback_token);
+                continue;
+            }
+        };
+        watched.push(Watched {
+            id,
+            session,
+            properties_token,
+            playback_token,
+            timeline_token,
+        });
+    }
+    Ok(watched)
 }
 
 fn unsubscribe(watched: &[Watched]) {

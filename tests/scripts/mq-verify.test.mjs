@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import { ciVerdict, runCi } from "../../scripts/mq/verifyCi.mjs";
-import { failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifyDirOf, verifyRequest } from "../../scripts/mq/verify.mjs";
+import { failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../scripts/mq/verify.mjs";
 
 const SHA = "a".repeat(40);
 const NEXT = "b".repeat(40);
@@ -143,4 +143,28 @@ test("ci fails instead of waiting forever when no run shows up, and when the pus
   assert.deepEqual(conflict, { ok: false, detail: "提交 aaaaaaaaa 和 origin/main 冲突" });
   const offline = await runCi({ sha: SHA, ...fake, push: () => { throw new Error("could not resolve host"); } });
   assert.match(offline.detail, /could not resolve host.*--no-ci/);
+});
+
+test("verifiedCover skips a commit already covered by a passed descendant and survives a later failed run (F76)", () => {
+  const OLD = "0".repeat(40);
+  const NEWER = "c".repeat(40);
+  const ancestors = new Set([`${OLD}->${SHA}`, `${OLD}->${NEXT}`, `${SHA}->${NEXT}`, `${NEXT}->${NEWER}`]);
+  const isAncestor = (a, b) => ancestors.has(`${a}->${b}`);
+
+  const fullNext = nextRecord(null, { sha: NEXT, carry: false, pages: [], now: 10, results: ["verify", "regression", "exe", "ci"].map((step) => ({ step, ok: true })) });
+  assert.equal(verifiedCover(fullNext, { sha: NEXT, isAncestor }), NEXT);
+  assert.equal(verifiedCover(fullNext, { sha: SHA, isAncestor }), NEXT);
+  assert.equal(verifiedCover(fullNext, { sha: NEWER, isAncestor }), null);
+
+  const localOnly = nextRecord(null, { sha: NEXT, carry: false, pages: [], now: 11, results: ["verify", "regression", "exe"].map((step) => ({ step, ok: true })) });
+  assert.equal(verifiedCover(localOnly, { sha: SHA, steps: ["verify", "regression", "exe", "ci"], isAncestor }), null);
+  assert.equal(verifiedCover(localOnly, { sha: SHA, steps: ["verify", "regression", "exe"], isAncestor }), NEXT);
+
+  const afterFailure = nextRecord(fullNext, { sha: NEWER, carry: false, pages: [], now: 20, results: [{ step: "verify", ok: false }] });
+  assert.equal(verifiedCover(afterFailure, { sha: SHA, isAncestor }), NEXT);
+  assert.equal(verifiedCover(afterFailure, { sha: OLD, isAncestor }), NEXT);
+  assert.equal(verifiedCover(afterFailure, { sha: NEWER, isAncestor }), null);
+
+  const fromLegacyRecord = nextRecord(all(SHA), { sha: NEXT, carry: false, pages: [], now: 30, results: [{ step: "ci", ok: false }] });
+  assert.equal(verifiedCover(fromLegacyRecord, { sha: OLD, isAncestor }), SHA);
 });

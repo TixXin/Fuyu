@@ -50,7 +50,7 @@
   position: absolute;
   inset: 0;
   padding: 1.5px;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 16px;
   -webkit-mask:
     linear-gradient(black 0 0) content-box,
@@ -78,7 +78,7 @@
   flex-direction: column;
   gap: 9px;
   padding: 13px 12px;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 16px;
   opacity: 0;
 }

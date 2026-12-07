@@ -5,6 +5,7 @@ import {
   clockOfIso,
   formatClock,
   systemUses12Hour,
+  tempDotPosition,
   tempRangeBar,
   uses12Hour,
   weekdayOf,
@@ -143,6 +144,7 @@ export function WeatherWidget({
         <ul className="fuyu-weather-widget__days">
           {days.map((day, idx) => {
             const bar = tempRangeBar(day.min, day.max, weekMin, weekMax);
+            const dot = idx === 0 ? tempDotPosition(forecast.current.temp, day.min, day.max, weekMin, weekMax) : null;
             return (
               <li key={day.date}>
                 <span className="fuyu-weather-widget__day-name">
@@ -152,6 +154,7 @@ export function WeatherWidget({
                 <span className="fuyu-weather-widget__day-lo">{formatTemp(day.min)}</span>
                 <span className="fuyu-weather__bar-track" aria-hidden="true">
                   <span className="fuyu-weather__bar-fill" style={{ left: `${bar.left}%`, width: `${bar.width}%` }} />
+                  {dot !== null && <span className="fuyu-weather__bar-dot" style={{ left: `${dot}%` }} />}
                 </span>
                 <span className="fuyu-weather-widget__day-hi">{formatTemp(day.max)}</span>
               </li>

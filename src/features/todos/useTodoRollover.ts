@@ -7,6 +7,7 @@ import { withoutFocus } from "./normalize.ts";
 import { isDateString } from "./schedule.ts";
 import { clearLastSavedSignature, createTodoId, loadLastSavedSignature, saveLastSavedSignature } from "./storage.ts";
 import { getLogicalTodoDate } from "./todoPrefs.ts";
+import type { RefreshArchiveOptions } from "./useTodoArchives.ts";
 import type { TodoItem } from "./types.ts";
 
 type TodoRolloverOptions = {
@@ -20,6 +21,7 @@ type TodoRolloverOptions = {
   saveDirectory: string;
   saveTodosToDisk: (date: string, todoList: TodoItem[], nextDailyNote: string) => Promise<unknown>;
   upsertArchive: (date: string, todoList: TodoItem[], nextDailyNote: string, savedToDisk: boolean) => void;
+  refreshArchive?: (date: string, todoList: TodoItem[], nextDailyNote: string, options?: RefreshArchiveOptions) => void;
   onStartDay: (nextDate: string, carriedTodos: TodoItem[]) => void;
 };
 
@@ -34,6 +36,7 @@ export function useTodoRollover({
   saveDirectory,
   saveTodosToDisk,
   upsertArchive,
+  refreshArchive,
   onStartDay,
 }: TodoRolloverOptions) {
   const checkedDayStart = useRef<number | null>(null);
@@ -58,14 +61,20 @@ export function useTodoRollover({
             })
         : [];
 
-      if ((todos.length > 0 || hasNoteContent(dailyNote, noteTemplate)) && signature !== lastSavedSignature) {
-        if (saveDirectory.trim()) {
-          try {
-            await saveTodosToDisk(currentTodoDate, todos, dailyNote);
-          } catch (error) {
-            console.error("Failed to auto-save todo markdown", error);
+      if (todos.length > 0 || hasNoteContent(dailyNote, noteTemplate)) {
+        if (signature !== lastSavedSignature) {
+          if (saveDirectory.trim()) {
+            try {
+              await saveTodosToDisk(currentTodoDate, todos, dailyNote);
+            } catch (error) {
+              console.error("Failed to auto-save todo markdown", error);
+              upsertArchive(currentTodoDate, todos, dailyNote, false);
+            }
+          } else {
             upsertArchive(currentTodoDate, todos, dailyNote, false);
           }
+        } else if (refreshArchive) {
+          refreshArchive(currentTodoDate, todos, dailyNote, { createIfMissing: true });
         } else {
           upsertArchive(currentTodoDate, todos, dailyNote, false);
         }
@@ -79,7 +88,7 @@ export function useTodoRollover({
         saveLastSavedSignature(getTodoSignature(nextDate, [], noteTemplate, markdownOptions));
       }
     },
-    [carryOverIncompleteTodos, currentTodoDate, dailyNote, markdownOptions, noteTemplate, onStartDay, saveDirectory, saveTodosToDisk, todos, upsertArchive],
+    [carryOverIncompleteTodos, currentTodoDate, dailyNote, markdownOptions, noteTemplate, onStartDay, refreshArchive, saveDirectory, saveTodosToDisk, todos, upsertArchive],
   );
 
   useEffect(() => {

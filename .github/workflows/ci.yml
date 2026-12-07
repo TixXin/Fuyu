@@ -142,7 +142,9 @@ jobs:
       # tauri.conf.json points frontendDist at ../dist; this job does not build the frontend.
       - name: Placeholder frontend
         shell: bash
-        run: mkdir -p dist
+        run: |
+          mkdir -p dist
+          printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > dist/index.html
 
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

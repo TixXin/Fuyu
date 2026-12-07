@@ -16,7 +16,7 @@
     --island-outline-fillets: var(--island-outline-fillets-top);
     --island-outline-rim: var(--island-outline-rim-free);
     --island-outline-body: none;
-    --island-surface-overflow: hidden;
+    --island-surface-overflow: clip;
     --island-refraction-visibility: visible;
     --island-glass-bleed: 0;
     --island-rim-fade: none;

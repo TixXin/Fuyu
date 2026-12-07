@@ -10,7 +10,9 @@ import {
   formatWind,
   placeLine,
   sameLocalDay,
+  shortDate,
   systemUses12Hour,
+  tempDotPosition,
   tempRangeBar,
   uses12Hour,
   uvLevel,
@@ -243,13 +245,17 @@ export default function apply(ctx: Context) {
             {forecast.daily.length > 0 && (
               <div className="fuyu-weather__block">
                 <span className="fuyu-weather__heading">{copy.daily(forecast.daily.length)}</span>
-                <ul className="fuyu-weather__days">
+                <ul className={forecast.daily.length > 7 ? "fuyu-weather__days is-long" : "fuyu-weather__days"}>
                   {forecast.daily.map((day, idx) => {
                     const bar = tempRangeBar(day.min, day.max, weekMin, weekMax);
+                    const dot = idx === 0 ? tempDotPosition(forecast.current.temp, day.min, day.max, weekMin, weekMax) : null;
+                    const weekday = copy.weekdays[weekdayOf(day.date)];
+                    const dayLabel = idx === 0 ? copy.today : idx < 7 ? (weekday ?? shortDate(day.date)) : shortDate(day.date);
+                    const dayTitle = idx === 0 ? day.date : weekday ? `${shortDate(day.date)} ${weekday}` : day.date;
                     return (
                       <li key={day.date} className="fuyu-weather__day">
-                        <span className="fuyu-weather__day-date">
-                          {idx === 0 ? copy.today : copy.weekdays[weekdayOf(day.date)] ?? day.date.slice(5)}
+                        <span className="fuyu-weather__day-date" title={dayTitle}>
+                          {dayLabel}
                         </span>
                         <span className="fuyu-weather__day-icon">
                           <ConditionIcon kind={conditionKind(day.code)} tinted />
@@ -267,6 +273,7 @@ export default function apply(ctx: Context) {
                               className="fuyu-weather__bar-fill"
                               style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
                             />
+                            {dot !== null && <span className="fuyu-weather__bar-dot" style={{ left: `${dot}%` }} />}
                           </span>
                           <span className="fuyu-weather__day-hi">{formatTemp(day.max)}</span>
                         </div>

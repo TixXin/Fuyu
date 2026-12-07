@@ -74,6 +74,42 @@
       "since": "0.3.14-beta.2"
     },
     {
+      "page": "general",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "启用 GitHub 加速",
+        "description": "优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Enable GitHub acceleration",
+        "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
+      },
+      "since": "next"
+    },
+    {
+      "page": "general",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "选站方式",
+        "description": "按最近一次测速的延迟自动排序，未测速时按内置顺序尝试",
+        "options": [
+          "自动择优",
+          "固定站点"
+        ]
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Selection mode",
+        "description": "Sort mirrors automatically by the latest speed test; uses the built-in order before testing",
+        "options": [
+          "Auto fastest",
+          "Fixed mirror"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "generalData",
       "zh-CN": {
         "group": "数据",

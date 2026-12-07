@@ -640,6 +640,10 @@ fn attachment_file_names_are_safe_and_never_overwrite() {
     assert_eq!(safe_file_name("a/b:c*?.txt"), "a_b_c__.txt");
     assert_eq!(safe_file_name("CON.txt"), "_CON.txt");
     assert_eq!(safe_file_name("com1"), "_com1");
+    assert_eq!(safe_file_name("LPT9.log"), "_LPT9.log");
+    assert_eq!(safe_file_name("1月.xlsx"), "1月.xlsx");
+    assert_eq!(safe_file_name("A股.pdf"), "A股.pdf");
+    assert_eq!(safe_file_name("月1.pdf"), "月1.pdf");
     assert_eq!(safe_file_name("name. . "), "name");
     assert_eq!(safe_file_name(""), "attachment");
     assert_eq!(safe_file_name("x\r\ny.doc"), "x__y.doc");

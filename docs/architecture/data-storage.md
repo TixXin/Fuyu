@@ -77,6 +77,7 @@ Microsoft Store 商店版（D116，2026-11-20 起）：家目录和安装版一�
 | 日历来源（订阅链接和 CalDAV 账号的名字、颜色、子日历，最多 8 个） | 家目录的 `calendar-sources.json`；订阅链接和 CalDAV 密码不在这里，在系统凭据（见下面密钥那行） | `calendar` |
 | 歌词缓存（找到的歌词和「没找到」的记录，最多 2000 首，「没找到」24 小时后重查） | 家目录的 `lyrics-cache/`；删掉不丢数据，下次重新查 | `lyrics` |
 | 网络代理（C181：跟随系统 / 手动 / 直连、PAC 地址） | 家目录的 `network-proxy.json`；代理密码在系统凭据（`com.tixxin.fuyu.network-proxy`） | `system/proxy` |
+| GitHub 加速镜像策略与最近测速结果（D162：开关、自动择优 / 固定站点、各站延迟） | 家目录的 `github-mirrors.json`（不进备份与跨设备同步；插件市场宿主按文件修改时间热读共用） | `system/download_mirrors`、`features/updater/host/marketSources.mjs` |
 | 正式版和开发版谁优先（开发版和正式版同时开着时） | 家目录的 `dev-priority.json` | `coexist` |
 | 搬家和改名的迁移记录（只用来判断迁移做过没有） | 家目录的 `home-migration.json`（D30.3 把数据从应用数据目录搬到家目录）；应用数据目录的 `rename-migration.json`（D17 从旧名的数据目录复制过来） | `home_dir`、`rename_migration` |
 | 岛屿实验台的端口和令牌（只有开发版写，正式版不开实验台端口） | 家目录的 `island-lab.json`（`{ port, token, pid }`），`pnpm lab` 读它 | `local_api/lab.rs` |

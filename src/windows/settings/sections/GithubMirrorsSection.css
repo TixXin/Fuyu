@@ -1,0 +1,99 @@
+.github-mirrors__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.github-mirrors__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-white-a04);
+  border: 1px solid var(--color-white-a08);
+  font-size: 12px;
+}
+
+.github-mirrors__name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.github-mirrors__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.github-mirrors__dot--ok {
+  background: var(--mint-text, #98d4bb);
+}
+
+.github-mirrors__dot--error {
+  background: var(--error-text, #ff8a9a);
+}
+
+.github-mirrors__dot--idle {
+  background: var(--color-text-subtle);
+  opacity: 0.5;
+}
+
+.github-mirrors__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.github-mirrors__badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-white-a08);
+  color: var(--color-text-strong);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.github-mirrors__status {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.github-mirrors__status--ok {
+  color: var(--mint-text, #98d4bb);
+}
+
+.github-mirrors__status--error {
+  color: var(--error-text, #ff8a9a);
+}
+
+.github-mirrors__status--idle {
+  color: var(--color-text-subtle);
+}
+
+.github-mirrors__error {
+  margin: 0 16px 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--error-text, #ff8a9a) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--error-text, #ff8a9a) 26%, transparent);
+  color: var(--error-text, #ff8a9a);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

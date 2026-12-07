@@ -106,3 +106,58 @@ test("the lock is released when the verify is interrupted, and once when it ends
   proc.exit(0);
   assert.equal(next.ok && existsSync(file), true, "a finished verify does not free the next one's lock on exit");
 }));
+
+test("a queued verify releases the lock and returns null when shouldSkip hits right after waking (F76)", () => withLock(async (file) => {
+  const first = takeVerifyLock({ file, sha: NEXT, pid: 20, isAlive: () => true, now: () => 0 });
+  assert.equal(first.ok, true);
+  let covered = false;
+  let polls = 0;
+  const lines = [];
+  const release = await waitForVerifyLock({
+    file,
+    sha: SHA,
+    pid: 21,
+    isAlive: () => true,
+    now: () => polls * 5_000,
+    elapsed: formatElapsed,
+    log: (line) => lines.push(line),
+    shouldSkip: () => (covered ? "[verify] aaaaaaaaa 已被 bbbbbbbbb 覆盖，跳过" : null),
+    sleep: async () => {
+      polls += 1;
+      if (polls === 2) {
+        covered = true;
+        first.release();
+      }
+    },
+  });
+  assert.equal(release, null);
+  assert.equal(existsSync(file), false, "lock is released immediately when skipped after acquiring");
+  assert.match(lines.at(-1), /已被 bbbbbbbbb 覆盖/);
+}));
+
+test("a queued verify exits without waiting for the lock if shouldSkip becomes true while another process still holds it (F76)", () => withLock(async (file) => {
+  const first = takeVerifyLock({ file, sha: NEXT, pid: 30, isAlive: () => true, now: () => 0 });
+  assert.equal(first.ok, true);
+  let covered = false;
+  let polls = 0;
+  const lines = [];
+  const release = await waitForVerifyLock({
+    file,
+    sha: SHA,
+    pid: 31,
+    isAlive: () => true,
+    now: () => polls * 5_000,
+    elapsed: formatElapsed,
+    log: (line) => lines.push(line),
+    shouldSkip: () => (covered ? "[verify] aaaaaaaaa 已被覆盖，提前退出排队" : null),
+    sleep: async () => {
+      polls += 1;
+      if (polls === 2) covered = true;
+    },
+  });
+  assert.equal(release, null);
+  assert.equal(polls, 2);
+  assert.deepEqual(holderOf(file), { pid: 30, sha: NEXT, since: 0 }, "the running verify's lock stays untouched");
+  assert.match(lines.at(-1), /提前退出排队/);
+  first.release();
+}));

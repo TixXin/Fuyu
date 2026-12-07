@@ -168,6 +168,45 @@ export function testNetworkProxy(input: SaveNetworkProxyInput) {
   return invoke<NetworkProxyTestResult>("test_network_proxy", { input });
 }
 
+export type GithubMirrorMode = "auto" | "fixed";
+
+export type GithubMirrorSiteView = {
+  id: string;
+  prefix: string;
+  direct: boolean;
+  ok: boolean | null;
+  latencyMs: number | null;
+  status: number | null;
+  error: string | null;
+  checkedAt: number | null;
+};
+
+export type GithubMirrorsView = {
+  enabled: boolean;
+  mode: GithubMirrorMode;
+  fixedId: string | null;
+  order: string[];
+  sites: GithubMirrorSiteView[];
+};
+
+export type SaveGithubMirrorsInput = {
+  enabled: boolean;
+  mode: GithubMirrorMode;
+  fixedId: string | null;
+};
+
+export function readGithubMirrors() {
+  return invoke<GithubMirrorsView>("get_github_mirrors");
+}
+
+export function saveGithubMirrors(input: SaveGithubMirrorsInput) {
+  return invoke<GithubMirrorsView>("save_github_mirrors", { input });
+}
+
+export function probeGithubMirrors() {
+  return invoke<GithubMirrorsView>("probe_github_mirrors");
+}
+
 export type RecentApp = { process: string; name: string };
 
 export function getRecentForegroundApps() {
