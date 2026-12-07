@@ -4,14 +4,13 @@ import { useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
 import { retagScheduledTodo } from "./anchorMove.ts";
 import { DUE_REMINDER_SOURCE, dueReminderId, pickDueReminders } from "./dueReminders.ts";
+import { sharedTodoReminderSeen } from "./reminderSeenStore.ts";
 import { normalizeOptionalToken, normalizeTimeOfDay, normalizeTodoNote, sortScheduledTodos, splitDueTodos, toTodoItems } from "./schedule.ts";
 import { createTodoId, loadScheduledTodos, saveScheduledTodos } from "./storage.ts";
 import { readTags, type TodoTags } from "./tags.ts";
 import { getLogicalTodoDate, type TodoDueReminderScope } from "./todoPrefs.ts";
 import type { ScheduledTodo, TodoItem } from "./types.ts";
 import { useTodoFileField } from "./useTodoFileField";
-
-const remindedDue = new Set<string>();
 
 export function useScheduledTodos(
   currentTodoDate: string,
@@ -29,12 +28,14 @@ export function useScheduledTodos(
 
   const notifyDueTodos = useCallback(
     (due: readonly ScheduledTodo[]) => {
-      for (const todo of pickDueReminders(due, remindedDue, dueReminderScope)) {
+      sharedTodoReminderSeen.prune(currentTodoDate);
+      const seen = sharedTodoReminderSeen.forDate(currentTodoDate);
+      for (const todo of pickDueReminders(due, seen, dueReminderScope)) {
         const title = todo.priority === "high" ? dueTitle : dueTitleAny;
         void windowServices.get(remindersV1).push({ id: dueReminderId(todo), source: DUE_REMINDER_SOURCE, icon: "flag", title, detail: todo.title }).catch(() => undefined);
       }
     },
-    [dueReminderScope, dueTitle, dueTitleAny],
+    [currentTodoDate, dueReminderScope, dueTitle, dueTitleAny],
   );
 
   useEffect(() => {

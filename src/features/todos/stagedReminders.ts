@@ -2,7 +2,7 @@ import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
 import { withReminderComplete } from "../../lib/reminderComplete.ts";
 import { DEADLINE_REMINDER_SOURCE } from "./deadline.ts";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import { isDateString } from "./schedule.ts";
 import {
   alertLevelForStage,
@@ -71,6 +71,10 @@ export function stagedTimedReminderKey(
   return `${TIMED_TODO_REMINDER_SOURCE}:${date}:${todoId}:${timeKey}:${stage}`;
 }
 
+export function todoTimedCorrelationKey(logicalDate: string, entityId: string, timeKey: string): string {
+  return `todo-timed:${logicalDate}:${entityId}:${timeKey}`;
+}
+
 export function stagedDeadlineReminderKey(
   today: string,
   todoId: string,
@@ -91,23 +95,24 @@ export function collectStagedTimedReminders({
   onCompleteTodo,
 }: {
   date: string;
-  todos: readonly Pick<TodoItem, "id" | "title" | "completed">[];
+  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "timeOfDay">[];
   nowMs: number;
   bootedAtMs: number;
   prefs: StagedReminderPrefs;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
 }): StagedReminderEntry[] {
   if (!prefs.timedReminderEnabled || !isDateString(date)) return [];
   const entries: StagedReminderEntry[] = [];
   const stages: readonly TodoReminderStage[] = ["approaching", "due", "overdue"];
+  const dayStartHour = prefs.dayStartHour ?? 0;
 
   for (const todo of todos) {
     if (todo.completed) continue;
-    const parsed = parseLeadingTodoTime(todo.title);
+    const parsed = resolveTodoTime(todo);
     if (!parsed) continue;
-    const scheduledMs = scheduledTodoTimeMs(date, parsed.hours, parsed.minutes);
+    const scheduledMs = scheduledTodoTimeMs(date, parsed.hours, parsed.minutes, dayStartHour);
     if (scheduledMs === null) continue;
     const approachingStartMs = scheduledMs - prefs.timedApproachingMinutes * 60_000;
     const overdueStartMs = scheduledMs + prefs.timedOverdueMinutes * 60_000;
@@ -168,7 +173,7 @@ export function collectStagedDeadlineReminders({
   date: string;
   todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline">[];
   prefs: StagedReminderPrefs;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
 }): StagedReminderEntry[] {
@@ -231,12 +236,12 @@ export function dispatchStagedTodoReminders({
 }: {
   services: Pick<WindowServices, "get" | "has">;
   date: string;
-  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline">[];
+  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline" | "timeOfDay">[];
   nowMs?: number;
   bootedAtMs: number;
   prefs: StagedReminderPrefs;
-  timedSeen: Set<string>;
-  deadlineSeen: Set<string>;
+  timedSeen: { has(key: string): boolean; add(key: string): unknown };
+  deadlineSeen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
   doNotDisturb?: boolean;

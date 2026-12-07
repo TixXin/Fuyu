@@ -18,17 +18,18 @@ type WrapUpCheck = {
   todos: readonly Pick<TodoItem, "completed">[];
   nowMs: number;
   armedAtMs: number;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
+  dayStartHour?: number;
 };
 
 export function wrapUpReminderKey(date: string): string {
   return `${WRAP_UP_REMINDER_SOURCE}:${date}`;
 }
 
-export function dueWrapUpReminder({ date, time, todos, nowMs, armedAtMs, seen }: WrapUpCheck): { id: string; openCount: number } | null {
+export function dueWrapUpReminder({ date, time, todos, nowMs, armedAtMs, seen, dayStartHour = 0 }: WrapUpCheck): { id: string; openCount: number } | null {
   const clock = parseClockTime(time);
   if (!clock) return null;
-  const targetMs = scheduledTodoTimeMs(date, clock.hours, clock.minutes);
+  const targetMs = scheduledTodoTimeMs(date, clock.hours, clock.minutes, dayStartHour);
   if (targetMs === null) return null;
   const id = wrapUpReminderKey(date);
   if (seen.has(id) || nowMs < targetMs) return null;
@@ -46,7 +47,7 @@ export function dispatchWrapUpReminder({
 }: Omit<WrapUpCheck, "seen"> & {
   services?: Pick<WindowServices, "get" | "has">;
   title: (openCount: number) => string;
-  seen?: Set<string>;
+  seen?: { has(key: string): boolean; add(key: string): unknown };
 }): Reminder | null {
   if (!services.has(remindersV1.name)) return null;
   const due = dueWrapUpReminder({ ...check, seen });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import {
   nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
@@ -11,7 +11,7 @@ import type { TodoItem } from "./types.ts";
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export function useTodoAlertNow(
-  todos: readonly Pick<TodoItem, "title" | "completed">[],
+  todos: readonly Pick<TodoItem, "title" | "completed" | "timeOfDay">[],
   currentDate: string,
   prefs: StagedReminderPrefs & { dayStartHour?: number },
   granularity: "boundary" | "minute",
@@ -32,7 +32,7 @@ export function useTodoAlertNow(
     const keys: string[] = [];
     for (const todo of todos) {
       if (todo.completed) continue;
-      const parsed = parseLeadingTodoTime(todo.title);
+      const parsed = resolveTodoTime(todo);
       if (parsed) keys.push(parsed.timeKey);
     }
     keys.sort();

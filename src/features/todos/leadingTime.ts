@@ -38,3 +38,18 @@ export function withLeadingTodoTime(title: string, time: string | undefined): st
   const normalized = normalizeTodoTime(time);
   return normalized ? `${normalized} ${label}` : title;
 }
+
+export function resolveTodoTime(todo: { title: string; timeOfDay?: string | null }): ParsedTodoLeadingTime | null {
+  if (typeof todo.timeOfDay === "string") {
+    const normalized = normalizeTodoTime(todo.timeOfDay);
+    if (normalized) {
+      const [hours, minutes] = normalized.split(":").map(Number);
+      const parsedTitle = parseLeadingTodoTime(todo.title);
+      const label = parsedTitle?.label ?? todo.title.trim();
+      if (label) {
+        return { hours, minutes, timeKey: normalized, label };
+      }
+    }
+  }
+  return parseLeadingTodoTime(todo.title);
+}

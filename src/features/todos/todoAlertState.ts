@@ -1,5 +1,5 @@
 import { diffDays } from "./deadline.ts";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import { isDateString } from "./schedule.ts";
 import type { TodoPrefs, TodoReminderAlertLevel, TodoReminderStage } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
@@ -17,6 +17,7 @@ export type StagedReminderPrefs = Pick<
   | "dueAlertLevel"
   | "overdueAlertLevel"
 > & {
+  dayStartHour?: number;
   deadlineReminder?: TodoPrefs["deadlineReminder"];
   deadlineApproachingBanner?: boolean;
 };
@@ -51,15 +52,15 @@ export function alertLevelForStage(prefs: StagedReminderPrefs, stage: TodoRemind
 }
 
 export function evaluateTimedAlert(
-  todo: Pick<TodoItem, "title" | "completed">,
+  todo: Pick<TodoItem, "title" | "completed" | "timeOfDay">,
   today: string,
   nowMs: number,
   prefs: StagedReminderPrefs,
 ): Extract<TodoAlertState, { kind: "timed" }> | null {
   if (!prefs.timedReminderEnabled || todo.completed || !isDateString(today)) return null;
-  const parsed = parseLeadingTodoTime(todo.title);
+  const parsed = resolveTodoTime(todo);
   if (!parsed) return null;
-  const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes);
+  const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes, prefs.dayStartHour ?? 0);
   if (scheduledMs === null) return null;
   const approachingStartMs = scheduledMs - prefs.timedApproachingMinutes * 60_000;
   const overdueStartMs = scheduledMs + prefs.timedOverdueMinutes * 60_000;
@@ -100,7 +101,7 @@ export function evaluateDeadlineAlert(
 }
 
 export function resolveTodoAlertState(
-  todo: Pick<TodoItem, "title" | "completed" | "deadline">,
+  todo: Pick<TodoItem, "title" | "completed" | "deadline" | "timeOfDay">,
   {
     today,
     nowMs,
@@ -117,7 +118,7 @@ export function resolveTodoAlertState(
 }
 
 export function highestTodoAlertStage(
-  todos: readonly Pick<TodoItem, "title" | "completed" | "deadline">[],
+  todos: readonly Pick<TodoItem, "title" | "completed" | "deadline" | "timeOfDay">[],
   options: { today: string; nowMs: number; prefs: StagedReminderPrefs; includeTimed?: boolean },
 ): TodoReminderStage | null {
   let best: TodoReminderStage | null = null;
@@ -133,7 +134,7 @@ export function highestTodoAlertStage(
 }
 
 export function nextTodoAlertBoundaryMs(
-  todos: readonly Pick<TodoItem, "title" | "completed">[],
+  todos: readonly Pick<TodoItem, "title" | "completed" | "timeOfDay">[],
   today: string,
   nowMs: number,
   prefs: StagedReminderPrefs,
@@ -147,11 +148,12 @@ export function nextTodoAlertBoundaryMs(
     return null;
   }
   let nextMs: number | null = null;
+  const dayStartHour = prefs.dayStartHour ?? 0;
   for (const todo of todos) {
     if (todo.completed) continue;
-    const parsed = parseLeadingTodoTime(todo.title);
+    const parsed = resolveTodoTime(todo);
     if (!parsed) continue;
-    const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes);
+    const scheduledMs = scheduledTodoTimeMs(today, parsed.hours, parsed.minutes, dayStartHour);
     if (scheduledMs === null) continue;
     const boundaries = [
       scheduledMs - prefs.timedApproachingMinutes * 60_000,
