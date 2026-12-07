@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SessionProvider } from "../api";
 import type { AgentAsk } from "../asks/askModel";
+import { APPROVAL_HOTKEYS } from "./approvalShortcutText";
+
+export { APPROVAL_HOTKEYS };
 
 export const AGENT_APPROVAL_REQUESTED_EVENT = "agent-approval-requested";
 export const AGENT_APPROVAL_CLOSED_EVENT = "agent-approval-closed";
@@ -98,12 +101,6 @@ export function listenPluginApprovalGrantsChanged(onChange: (grants: PluginAppro
 }
 
 export const APPROVAL_HOTKEY_EVENT = "agent-approval-hotkey";
-
-export const APPROVAL_HOTKEYS: { action: AgentApprovalDecision; shortcut: string }[] = [
-  { action: "allow", shortcut: "Ctrl+Alt+Y" },
-  { action: "deny", shortcut: "Ctrl+Alt+N" },
-  { action: "terminal", shortcut: "Ctrl+Alt+T" },
-];
 
 export function setAgentApprovalHotkeys(hotkeys: typeof APPROVAL_HOTKEYS) {
   return invoke<void>("set_agent_approval_hotkeys", { hotkeys });

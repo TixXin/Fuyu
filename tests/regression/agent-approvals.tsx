@@ -211,8 +211,8 @@ try {
   await send(request("k1", "s1"));
   await wait(100);
   check(hotkeys.length === 0, "卡片出现后 0.5 秒内不注册快捷键");
-  await until(() => hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+T");
-  check(hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+T", "卡片可以操作后注册快捷键");
+  await until(() => hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+E");
+  check(hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+E", "卡片可以操作后注册快捷键");
   await act(async () => { await emit("agent-approval-hotkey", { action: "deny" }); });
   await until(() => last(decisions) === "k1:deny" && current() === null && hotkeys.length === 0);
   check(last(decisions) === "k1:deny" && current() === null && hotkeys.length === 0, "按快捷键和点按钮一样，处理完释放快捷键");
@@ -280,8 +280,8 @@ try {
   await until(() => island.page === "agents" && Boolean(document.querySelector("#fixture .agent-question")));
   check(island.page === "agents" && document.querySelector("#fixture .agent-question") && !document.querySelector("#fixture .agent-approval__preview"), "提问弹出提问卡片，不是审批卡片");
   check(document.querySelector("#fixture .agent-question__text")?.textContent === `饮品${DRINK}`, "卡片显示问题和标题");
-  await until(() => hotkeys.join() === "Ctrl+Alt+T");
-  check(hotkeys.join() === "Ctrl+Alt+T", "提问卡片只注册「到终端」的全局快捷键");
+  await until(() => hotkeys.join() === "Ctrl+Alt+E");
+  check(hotkeys.join() === "Ctrl+Alt+E", "提问卡片只注册「到终端」的全局快捷键");
   await press("2");
   await until(() => last(decisions) === "a1:answer");
   check(last(decisions) === "a1:answer" && answered?.[DRINK] === "茶", "只有一个单选问题时，按数字键直接提交那个选项");

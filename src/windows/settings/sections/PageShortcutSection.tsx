@@ -84,13 +84,24 @@ export function PageShortcutSection({
     ["previous", t.settings.pageShortcuts.previousPage, previousLabel, previousLabel, DEFAULT_PAGE_PREVIOUS_SHORTCUT],
   ];
 
+  const existingDuplicate = (
+    [
+      ...Array.from({ length: 9 }, (_, index) => [`${digitModifiers}+${index + 1}`, "digit"] as const),
+      [nextLabel, "next"] as const,
+      [previousLabel, "previous"] as const,
+    ]
+  )
+    .map(([shortcut, field]) => [shortcut, takenBy(shortcut, field)] as const)
+    .find(([, owner]) => owner);
+  const shownConflict = conflict || (existingDuplicate?.[1] ? t.settings.shortcuts.duplicate(shortcutLabel(existingDuplicate[0]), existingDuplicate[1]) : "");
+
   return (
     <SettingsGroup
       title={t.settings.pageShortcuts.title}
       action={action}
       footer={
-        conflict
-          ? <span className="shortcut-control__error" role="alert">{conflict}</span>
+        shownConflict
+          ? <span className="shortcut-control__error" role="alert">{shownConflict}</span>
           : <SettingsFootnote text={isMacOS ? t.settings.pageShortcuts.hintMac : t.settings.pageShortcuts.hint} />
       }
     >

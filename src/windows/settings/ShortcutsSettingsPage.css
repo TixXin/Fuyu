@@ -50,3 +50,10 @@
 .shortcut-finder__result--free {
   color: var(--color-success, var(--color-text-muted));
 }
+
+.shortcut-conflicts__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}

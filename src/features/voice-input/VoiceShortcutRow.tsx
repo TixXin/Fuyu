@@ -11,10 +11,11 @@ import { DEFAULT_VOICE_SHORTCUT } from "./settings";
 import { useVoiceShortcutProblem } from "./useVoiceShortcutProblem";
 import "../../components/controls/ShortcutControl.css";
 
-export function VoiceShortcutRow({ shortcut, onChange, takenBy }: {
+export function VoiceShortcutRow({ shortcut, onChange, takenBy, active = true }: {
   shortcut: string;
   onChange: (shortcut: string) => void;
   takenBy: (shortcut: string) => string | null;
+  active?: boolean;
 }) {
   const t = useTranslation();
   const text = t.voiceInput.settings;
@@ -48,7 +49,8 @@ export function VoiceShortcutRow({ shortcut, onChange, takenBy }: {
     apply(captured);
   };
 
-  const shown = conflict ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
+  const duplicate = active && shortcut ? takenBy(shortcut) : null;
+  const shown = conflict ?? (duplicate ? t.settings.shortcuts.duplicate(shortcutLabel(shortcut), duplicate) : null) ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
 
   return (
     <div className="shortcut-row">

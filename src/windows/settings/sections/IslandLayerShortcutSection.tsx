@@ -66,6 +66,9 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
   const invalidText = (problem: "invalid" | "taken" | null) =>
     problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null;
 
+  const expandDuplicate = settings.islandExpandShortcut ? takenBy(settings.islandExpandShortcut, ISLAND_EXPAND_SHORTCUT_ID) : null;
+  const layerDuplicate = settings.islandLayerShortcut ? takenBy(settings.islandLayerShortcut, ISLAND_LAYER_SHORTCUT_ID) : null;
+
   const rows: {
     target: IslandShortcutTarget;
     label: string;
@@ -79,7 +82,7 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
       label: text.islandExpandToggle,
       hint: text.islandExpandHint,
       shortcut: settings.islandExpandShortcut,
-      error: conflicts.expand ?? invalidText(expandProblem),
+      error: conflicts.expand ?? (expandDuplicate ? text.duplicate(shortcutLabel(settings.islandExpandShortcut), expandDuplicate) : null) ?? invalidText(expandProblem),
       problem: expandProblem,
     },
     {
@@ -87,7 +90,7 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
       label: text.islandLayerToggle,
       hint: isMacOS ? text.islandLayerHintMac : text.islandLayerHint,
       shortcut: settings.islandLayerShortcut,
-      error: conflicts.layer ?? invalidText(layerProblem),
+      error: conflicts.layer ?? (layerDuplicate ? text.duplicate(shortcutLabel(settings.islandLayerShortcut), layerDuplicate) : null) ?? invalidText(layerProblem),
       problem: layerProblem,
     },
   ];
