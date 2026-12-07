@@ -13,7 +13,7 @@
 - 邮箱提醒：用你填写的账号连接你的邮箱服务器（IMAP）。
 - 日历：连接你填写的 CalDAV 服务或日历订阅链接。
 - 快捷翻译、AI 改写：把你选中的文字发给你选择的翻译或 AI 服务（如 DeepSeek、OpenAI、Kimi、智谱等），使用你自己填写的密钥。
-- 截图问 AI（默认关，在截图设置里打开）：只有你在截图工具栏点「问 AI」并发问时才发送，发往你在翻译设置里选的服务。那个模型没标「能看图」时只发本机识别出的文字；标了时发选区截图（连同你的标注，缩到最长边 1600 像素），第一次发到某个云端服务前会单独问你。本机模型（如 Ollama、LM Studio）不出你的电脑。
+- 截图问 AI（默认关，在截图设置里打开）：只有你在截图工具栏点「问 AI」并发问时才发送，发往你在「设置 › AI 服务」里选的服务。那个模型没标「能看图」时只发本机识别出的文字；标了时发选区截图（连同你的标注，缩到最长边 1600 像素），第一次发到某个云端服务前会单独问你。本机模型（如 Ollama、LM Studio）不出你的电脑。
 - 截图和贴图的原位翻译：只有你点了工具栏或贴图标注栏的「原位翻译」才发送。先在本机识别选区或贴图里的文字，只把识别出的文字发给快捷翻译里选的服务，不发图片；译文在本机画回原来的位置。
 - 歌词：在你开启在线歌词后，用歌名、歌手查询 LRCLIB 等歌词服务。
 - 跨设备同步：把加密后的数据写到你指定的文件夹或 WebDAV 服务，加密密码只保存在你的设备上。
@@ -42,7 +42,7 @@ Fuyu is a desktop tool that runs on your computer. We do not run servers that co
 - Mail alerts: connect to your mail server (IMAP) with the account you enter.
 - Calendar: connect to the CalDAV service or calendar subscription link you enter.
 - Quick translation and AI rewrite: send the text you select to the translation or AI service you choose (such as DeepSeek, OpenAI, Kimi or Zhipu), using your own API key.
-- Screenshot ask AI (off by default, turned on in screenshot settings): sends only when you click Ask AI on the screenshot toolbar and ask, to the service chosen in translation settings. If that model is not marked as able to see pictures, only the text read on your computer is sent; if it is, the selected area is sent (with your marks, scaled to at most 1600 pixels on the longest side), and you are asked first the first time it would go to each cloud service. Local models (such as Ollama or LM Studio) keep it on your computer.
+- Screenshot ask AI (off by default, turned on in screenshot settings): sends only when you click Ask AI on the screenshot toolbar and ask, to the service chosen in Settings > AI services. If that model is not marked as able to see pictures, only the text read on your computer is sent; if it is, the selected area is sent (with your marks, scaled to at most 1600 pixels on the longest side), and you are asked first the first time it would go to each cloud service. Local models (such as Ollama or LM Studio) keep it on your computer.
 - Lyrics: after you turn on online lyrics, look up the song title and artist on lyrics services such as LRCLIB.
 - Cross-device sync: write encrypted data to the folder or WebDAV service you choose; the encryption password stays on your devices.
 - Phone push: send alerts through the Bark device address you enter.

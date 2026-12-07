@@ -6,7 +6,7 @@ import { backgroundBuildEnv } from "../build-load.mjs";
 import { pruneMainTarget } from "../prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
 import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, queueDir, slotCount } from "./queue.mjs";
-import { configFile, remoteConfig, runRemote } from "./remote.mjs";
+import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
 
 export function parseArgs(argv) {
   const split = argv.indexOf("--");
@@ -25,12 +25,16 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     console.error("用法：pnpm heavy [--label <名字>] [--lane <构建目录>] -- <命令…>");
     return 2;
   }
-  const remoteHost = env[HEAVY_ENV] === "1" ? null : remoteConfig(env);
+  const tests = isTestCommand(command.join(" "));
+  const remoteHost = env[HEAVY_ENV] === "1" ? null : remoteConfig(env, undefined, { tests });
   if (remoteHost) {
     const code = remote(argv, remoteHost, { env, log });
     if (code !== null) return code;
     if (remoteHost.fallback !== "local") {
-      log(`[heavy:remote] 按 ${configFile(env)} 的设置不退回本机跑，这次没跑。等远程恢复后重试；一定要在本机跑就加 FUYU_HEAVY_REMOTE=off。`);
+      const local = tests
+        ? `测试不自己改到本机跑（会把 CPU 占满）：把这件事告诉用户，用户同意了才加 ${LOCAL_TESTS_ENV}=1`
+        : "用户要求在本机出包（例如 Mac 上的 Fuyu.app）才加 FUYU_HEAVY_REMOTE=off";
+      log(`[heavy:remote] 按 ${configFile(env)} 的设置不退回本机跑，这次没跑。等远程恢复后重试；${local}。`);
       return 75;
     }
     log("[heavy:remote] 改在本机跑。");

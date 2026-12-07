@@ -8,7 +8,7 @@ import { TEXT_ACTIONS_PAGE } from "./page.ts";
 
 type RunnerProps = {
   openIslandPage: (page: string) => void;
-  openSettings: (section: "translation") => void;
+  openSettings: (section: "aiServices") => void;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
@@ -26,7 +26,7 @@ function TextActionsRunner({ openIslandPage, openSettings }: RunnerProps) {
   textActionsIsland.useProvide(useMemo(() => ({
     openedAt: opened.at,
     text: opened.text,
-    openTranslationSettings: () => openSettings("translation"),
+    openTranslationSettings: () => openSettings("aiServices"),
   }), [openSettings, opened]));
   return null;
 }

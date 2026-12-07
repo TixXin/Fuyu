@@ -1,0 +1,136 @@
+.isf .isf-cards.editor-panel {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px 28px 32px;
+}
+
+.isf-cards__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.isf-cards__head p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.isf-cards__count {
+  flex: none;
+  padding: 2px 10px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--isf-line);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+}
+
+.isf-cards__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.isf-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  background: var(--settings-card);
+  border: 1px solid var(--settings-card-line);
+  border-radius: 14px;
+}
+
+.isf-card--off {
+  background: transparent;
+}
+
+.isf-card__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+
+.isf-card__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--color-accent);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  border-radius: 9px;
+}
+
+.isf-card--off .isf-card__icon {
+  color: var(--color-text-muted);
+}
+
+.isf-card__text {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.isf-card__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.isf-card__hint {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.isf-card__rows {
+  display: grid;
+  border-top: 1px solid var(--isf-line);
+}
+
+.isf-card__rows .settings-row {
+  min-height: 40px;
+  padding: 6px 0;
+}
+
+.isf-card__rows .settings-row + .settings-row {
+  border-top: 1px solid var(--isf-line);
+}
+
+.isf-card__rows .settings-row__title {
+  font-size: 12.5px;
+}
+
+.isf-card__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.isf-card__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 8px;
+  color: var(--info-text, #8fd3ff);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.isf-card__open:hover {
+  background: var(--isf-hover);
+}
+
+.isf-card__open:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

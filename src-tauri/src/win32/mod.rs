@@ -68,4 +68,5 @@ pub(crate) mod winhttp_proxy;
 pub(crate) mod webview_visibility;
 pub(crate) mod win_key_hook;
 pub(crate) mod window;
+pub(crate) mod window_frame;
 pub(crate) mod z_order;

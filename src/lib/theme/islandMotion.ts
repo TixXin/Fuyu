@@ -1,6 +1,7 @@
 import { bounceDamping, ISLAND_BOUNCES } from "./islandBounce.ts";
 import { landingCurve, springCurve, springResponse } from "./motionCurves.ts";
 import { MOTION_BASE_MS, MOTION_FAST_MS, MOTION_MEDIUM_MS } from "./motionTokens.ts";
+import { DEFAULT_ISLAND_MOTION_SPEED, MAX_ISLAND_MOTION_SPEED, MIN_ISLAND_MOTION_SPEED } from "../settings/settingsLimits.ts";
 import type { IslandBounce, IslandMotion } from "../settings/types";
 
 export const ISLAND_MOTIONS = ["unified", "pop", "lively", "spring", "snappy", "soft", "unfold", "grow", "smooth", "fast", "bouncy", "none"] as const satisfies readonly IslandMotion[];
@@ -187,9 +188,39 @@ const PRESETS: Record<IslandMotion, { open: MotionTiming; close: MotionTiming }>
   none: { open: NONE, close: NONE },
 };
 
-export function islandMotionTiming(motion: IslandMotion, direction: "open" | "close", reducedMotion = false, bounce: IslandBounce = "regular"): MotionTiming {
+function normalizeMotionSpeed(speed: number): number {
+  if (!Number.isFinite(speed)) return DEFAULT_ISLAND_MOTION_SPEED;
+  return Math.min(MAX_ISLAND_MOTION_SPEED, Math.max(MIN_ISLAND_MOTION_SPEED, speed));
+}
+
+function scaled(timing: MotionTiming, speed: number): MotionTiming {
+  const factor = normalizeMotionSpeed(speed);
+  if (factor === 1) return timing;
+  const ms = (value: number) => Math.round(value / factor);
+  return {
+    ...timing,
+    width: ms(timing.width),
+    height: ms(timing.height),
+    radius: ms(timing.radius),
+    fade: ms(timing.fade),
+    fadeDelay: ms(timing.fadeDelay),
+    layer: ms(timing.layer),
+    collapsedDelay: ms(timing.collapsedDelay),
+    bloom: ms(timing.bloom),
+    ...(timing.widthDelay !== undefined ? { widthDelay: ms(timing.widthDelay) } : {}),
+    ...(timing.heightDelay !== undefined ? { heightDelay: ms(timing.heightDelay) } : {}),
+  };
+}
+
+export function islandMotionTiming(
+  motion: IslandMotion,
+  direction: "open" | "close",
+  reducedMotion = false,
+  bounce: IslandBounce = "regular",
+  speed = DEFAULT_ISLAND_MOTION_SPEED,
+): MotionTiming {
   const timing = (motion === "pop" ? POP[bounce] : PRESETS[motion])[direction];
-  return reducedMotion ? calmed(timing, direction === "open" ? MOTION_MEDIUM_MS : MOTION_BASE_MS) : timing;
+  return reducedMotion ? calmed(timing, direction === "open" ? MOTION_MEDIUM_MS : MOTION_BASE_MS) : scaled(timing, speed);
 }
 
 function calmed(timing: MotionTiming, cap: number): MotionTiming {
@@ -206,8 +237,14 @@ function calmed(timing: MotionTiming, cap: number): MotionTiming {
   };
 }
 
-export function islandMotionVariables(motion: IslandMotion, direction: "open" | "close", reducedMotion = false, bounce: IslandBounce = "regular"): Record<string, string> {
-  const timing = islandMotionTiming(motion, direction, reducedMotion, bounce);
+export function islandMotionVariables(
+  motion: IslandMotion,
+  direction: "open" | "close",
+  reducedMotion = false,
+  bounce: IslandBounce = "regular",
+  speed = DEFAULT_ISLAND_MOTION_SPEED,
+): Record<string, string> {
+  const timing = islandMotionTiming(motion, direction, reducedMotion, bounce, speed);
   return {
     "--island-motion-width": `${timing.width}ms`,
     "--island-motion-width-ease": timing.widthEase,

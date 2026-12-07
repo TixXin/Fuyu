@@ -252,3 +252,30 @@ export function apply() {
   send({ id: 5, method: "ping" });
   assert.ok((await next((message) => message.id === 5)).result.at > 0);
 });
+
+test("a stackless async rejection during plugin startup is attributed through AsyncLocalStorage without stopping the host", async () => {
+  const { next, send } = launch(
+    [
+      { id: "stackless", name: "./stackless.mjs" },
+      { id: "counter", name: "./counter.mjs" },
+    ],
+    {
+      ...PLUGINS,
+      "stackless.mjs": `export const name = "stackless";
+export function apply() {
+  queueMicrotask(() => {
+    const err = new Error("stackless rejection");
+    err.stack = "Error: stackless rejection";
+    Promise.reject(err);
+  });
+}
+`,
+    },
+  );
+  await next((message) => message.method === "ready");
+  const log = await next((message) => message.method === "log" && /stackless rejection/.test(message.params.text));
+  assert.equal(log.params.plugin, "stackless");
+  send({ id: 6, method: "status" });
+  const statuses = (await next((message) => message.id === 6)).result;
+  assert.equal(statuses.find((entry) => entry.id === "counter")?.state, "running");
+});

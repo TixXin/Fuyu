@@ -1,0 +1,117 @@
+.settings-page__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.layout-switch {
+  position: relative;
+  flex: none;
+}
+
+.layout-switch__button {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  color: var(--color-text-muted);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.layout-switch__button:hover,
+.layout-switch__button[aria-expanded="true"] {
+  color: var(--color-text);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+}
+
+.layout-switch__button:focus-visible,
+.layout-switch__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.layout-switch__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 290px;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  background: var(--settings-card, #1b1d22);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+}
+
+.layout-switch__hint {
+  margin: 4px 8px 6px;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.layout-switch__item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding: 8px 10px 8px 6px;
+  color: var(--color-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.layout-switch__item:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+}
+
+.layout-switch__check {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  color: var(--color-accent);
+}
+
+.layout-switch__text {
+  display: grid;
+  gap: 2px;
+}
+
+.layout-switch__text strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.layout-switch__text em {
+  padding: 0 5px;
+  color: var(--color-text-muted);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.layout-switch__text small {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
