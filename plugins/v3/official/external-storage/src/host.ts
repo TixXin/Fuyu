@@ -267,10 +267,12 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     const pending = tracker.pending();
     if (!pending) return;
     const copy = textFor(currentLocale());
+    const zhCopy = textFor("zh-CN");
+    const enCopy = textFor("en");
     const act = event.action;
-    if (act === copy.promptYes || act === "是" || act === "Yes") void respondPrompt(pending.driveId, "yes");
-    else if (act === copy.promptNo || act === "否" || act === "No") void respondPrompt(pending.driveId, "no");
-    else if (act === copy.promptSnooze || act === "稍候提醒" || act === "Remind later") void respondPrompt(pending.driveId, "snooze");
+    if (act === copy.promptYes || act === zhCopy.promptYes || act === enCopy.promptYes) void respondPrompt(pending.driveId, "yes");
+    else if (act === copy.promptNo || act === zhCopy.promptNo || act === enCopy.promptNo) void respondPrompt(pending.driveId, "no");
+    else if (act === copy.promptSnooze || act === zhCopy.promptSnooze || act === enCopy.promptSnooze) void respondPrompt(pending.driveId, "snooze");
   });
 
   const stopWatcher = deps.watchDrives ? deps.watchDrives(() => void scanDrives()) : startDriveWatcher(platform, () => void scanDrives(), schedule);

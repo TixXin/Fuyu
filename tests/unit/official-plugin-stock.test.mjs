@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createTestHost } from "../../packages/plugin-base/src/testing/index.mjs";
 import { build, check } from "../../packages/plugin-cli/src/index.mjs";
 import { isSessionTime, looksLikeHoliday, nextOpenAt } from "../../plugins/v3/official/stock/src/market.ts";
-import { METHODS, displayCode, formatPercent, normalizeSettings } from "../../plugins/v3/official/stock/src/model.ts";
+import { METHODS, displayCode, formatPercent, normalizeSettings, sampleStocks } from "../../plugins/v3/official/stock/src/model.ts";
 import { parseEastmoney, parseSearch, parseTencent, tencentSymbol } from "../../plugins/v3/official/stock/src/sources.ts";
 import { tallyQuotes, widgetPlan } from "../../plugins/v3/official/stock/src/widgetLayout.ts";
 
@@ -238,6 +238,14 @@ test("panel widget plan adapts across s/m/w/l sizes, free resize and single-stoc
     ),
     { up: 1, down: 1 },
   );
+});
+
+test("sample stocks localize names and market kinds for zh-CN and en", () => {
+  const zh = sampleStocks(true);
+  const en = sampleStocks(false);
+  assert.equal(zh.length, en.length);
+  assert.ok(zh.every((item) => /[\u4e00-\u9fff]/.test(item.name)));
+  assert.ok(en.every((item) => !/[\u4e00-\u9fff]/.test(item.name) && !/[\u4e00-\u9fff]/.test(item.kind)));
 });
 
 test("the stock plugin passes the official market check with no warnings and declares island.widget/v1", async () => {
