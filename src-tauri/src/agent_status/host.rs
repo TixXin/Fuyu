@@ -165,6 +165,8 @@ static WATCHER: Mutex<WatchSlot> = Mutex::new(WatchSlot {
 
 pub(super) fn notify_changed() {
     if WATCHING.load(Ordering::Relaxed) {
+        #[cfg(test)]
+        TEST_NOTIFIED.with(|count| count.set(count.get() + 1));
         crate::plugin_kernel::emit_to_host(HOST_CHANGED_EVENT, serde_json::json!({}));
     }
 }
@@ -419,6 +421,7 @@ fn stop_slot(slot: &mut WatchSlot) {
         old.stop.store(true, Ordering::SeqCst);
         old.thread.unpark();
     }
+    LAST_SCAN_MS.store(0, Ordering::Relaxed);
     *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
@@ -441,6 +444,7 @@ fn set_watching_for_connection(watching: bool, connection_id: Option<u64>) -> Re
         }
         return Ok(needs_hook);
     }
+    LAST_SCAN_MS.store(0, Ordering::Relaxed);
     *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
     WATCHING.store(true, Ordering::SeqCst);
     let stop = Arc::new(AtomicBool::new(false));
@@ -494,17 +498,23 @@ fn report(usage: usage::AgentUsage) -> AgentUsageReport {
     }
 }
 
+pub(super) fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path) -> AgentSessions {
+    let current = sessions_in(home_dir, app_dir, agent_dir);
+    if WATCHING.load(Ordering::Relaxed) {
+        LAST_SCAN_MS.store(super::snapshot::current_unix_millis(), Ordering::Relaxed);
+        if observe_digest(digest_of(&current)) {
+            notify_changed();
+        }
+    }
+    current
+}
+
 #[host_service("agents.sessions")]
 fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    let current = sessions_in(&home_dir, &app_dir, &agent_dir);
-    if WATCHING.load(Ordering::Relaxed) {
-        LAST_SCAN_MS.store(super::snapshot::current_unix_millis(), Ordering::Relaxed);
-        *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(digest_of(&current));
-    }
-    Ok(current)
+    Ok(sessions_for_host_in(&home_dir, &app_dir, &agent_dir))
 }
 
 #[host_service("agents.watch")]
@@ -548,6 +558,16 @@ fn remote_hosts_for_host() -> Result<AgentRemoteHosts, ServeError> {
     switched_on()?;
     let (app_dir, _) = dirs()?;
     Ok(AgentRemoteHosts { hosts: remote_sessions::statuses(&app_dir) })
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_NOTIFIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn notified_count_for_test() -> usize {
+    TEST_NOTIFIED.with(std::cell::Cell::get)
 }
 
 #[cfg(test)]

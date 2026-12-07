@@ -226,8 +226,16 @@ test("the next-waiting shortcut is a command with a default key that asks the is
 
 test("subscribing to agents/v1 changed starts on-demand Rust watching, coalesces bursts, ignores updatedAt-only ticks, and stops when disposed", async () => {
   let current = { sessions: [ENTRY], others: [] };
-  const { host, rust } = await open({
-    "agents.sessions": () => current,
+  let rustDigest = JSON.stringify(current);
+  const { host, rust, agents } = await open({
+    "agents.sessions": () => {
+      const nextDigest = JSON.stringify(current);
+      if (nextDigest !== rustDigest) {
+        rustDigest = nextDigest;
+        rust.send("agents.changed", {});
+      }
+      return current;
+    },
     "agents.usage": () => ({ claude: null, codex: null }),
     "agents.focus": () => ({ found: false }),
     "agents.remoteHosts": () => ({ hosts: [] }),
@@ -251,19 +259,23 @@ test("subscribing to agents/v1 changed starts on-demand Rust watching, coalesces
       sessions: [{ ...ENTRY, phase, light: phase === "waiting" ? "needs" : "working" }],
       others: [{ id: "ext/one", name: "Ext", phase: "failed", updatedAt: 10 }],
     };
+    rustDigest = JSON.stringify(current);
     rust.send("agents.changed", {});
   }
 
   assert.ok(await until(() => heard.length === 1, 800));
   assert.deepEqual(heard[0], { count: 2, running: 0, waiting: 1, failed: 1 });
 
-  current = {
-    sessions: [{ ...current.sessions[0], updatedAt: 999 }],
-    others: [{ ...current.others[0], updatedAt: 999 }],
-  };
+  current = { sessions: [{ ...ENTRY, phase: "failed", light: "failed" }], others: [] };
+  assert.equal((await agents.sessions()).sessions[0].phase, "failed");
+  assert.ok(await until(() => heard.length === 2, 800));
+  assert.deepEqual(heard[1], { count: 1, running: 0, waiting: 0, failed: 1 });
+
+  current = { sessions: [{ ...current.sessions[0], updatedAt: 999 }], others: [] };
+  rustDigest = JSON.stringify(current);
   rust.send("agents.changed", {});
   await sleep(350);
-  assert.equal(heard.length, 1);
+  assert.equal(heard.length, 2);
 
   await watcherPlugin.dispose();
   assert.ok(await until(() => rust.asked("agents.watch").at(-1)?.watching === false, 500));
@@ -271,7 +283,7 @@ test("subscribing to agents/v1 changed starts on-demand Rust watching, coalesces
   current = { sessions: [], others: [] };
   rust.send("agents.changed", {});
   await sleep(350);
-  assert.equal(heard.length, 1);
+  assert.equal(heard.length, 2);
 });
 
 test("unsubscribed hosts ignore agents.changed without polling Rust, and disabling the agents plugin turns watching off", async () => {

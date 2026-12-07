@@ -250,3 +250,164 @@ fn host_disconnect_or_reconnect_stops_agents_watching_without_explicit_unwatch()
     assert!(stayed_watching_for_new_host, "old host pipe closing late must not stop the reconnected host watcher");
     assert!(stopped_after_second_crash, "watching and thread must stop when the reconnected host disconnects");
 }
+
+#[test]
+fn sessions_for_host_notifies_changed_when_poll_reads_new_phase_before_watcher() {
+    let _guard = watch_test_lock();
+    let _ = set_watching(false);
+    let root = std::env::temp_dir().join(format!("fuyu-host-poll-notify-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, app, agent) = (root.join("home"), root.join("app"), root.join("agent"));
+    let project = home.join(".claude").join("projects").join("proj");
+    let notif_dir = agent.join(crate::agent_status::notifications::NOTIFICATIONS_DIR);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(&notif_dir).unwrap();
+
+    let session_id = format!("poll-phase-{}", std::process::id());
+    let now = chrono::Utc::now();
+    let t0 = (now - chrono::Duration::seconds(10)).to_rfc3339();
+    let user_line = json!({
+        "type": "user",
+        "sessionId": session_id,
+        "cwd": "/work/fuyu",
+        "timestamp": t0,
+        "message": { "role": "user", "content": "Run the deploy script" }
+    });
+    let transcript = project.join("live.jsonl");
+    std::fs::write(&transcript, format!("{user_line}\n")).unwrap();
+
+    set_watching(true).unwrap();
+    let before = notified_count_for_test();
+
+    let first = sessions_for_host_in(&home, &app, &agent);
+    assert_eq!(first.sessions.len(), 1);
+    assert_eq!(first.sessions[0].phase, "running");
+    assert_eq!(notified_count_for_test() - before, 0, "establishing baseline must not emit changed");
+
+    std::fs::write(
+        notif_dir.join("claudeCode-poll.json"),
+        json!({ "hook_event_name": "PermissionRequest", "session_id": session_id }).to_string(),
+    )
+    .unwrap();
+
+    let polled_waiting = sessions_for_host_in(&home, &app, &agent);
+    assert_eq!(polled_waiting.sessions[0].phase, "waiting");
+    let raw_waiting = local_and_remote(&home, &app, &agent, session_scan::ACTIVE_WINDOW_MS);
+    observe_scan(&raw_waiting, &agent, session_scan::ACTIVE_WINDOW_MS);
+    let after_waiting = notified_count_for_test() - before;
+
+    let repeated = sessions_for_host_in(&home, &app, &agent);
+    assert_eq!(repeated.sessions[0].phase, "waiting");
+    let after_repeat = notified_count_for_test() - before;
+
+    let t1 = (now + chrono::Duration::seconds(10)).to_rfc3339();
+    let done_line = json!({
+        "type": "assistant",
+        "sessionId": session_id,
+        "cwd": "/work/fuyu",
+        "timestamp": t1,
+        "message": { "model": "claude-opus-5-5", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Done." }] }
+    });
+    std::fs::write(&transcript, format!("{user_line}\n{done_line}\n")).unwrap();
+
+    let polled_done = sessions_for_host_in(&home, &app, &agent);
+    assert_eq!(polled_done.sessions[0].phase, "completed");
+    let after_done = notified_count_for_test() - before;
+
+    set_watching(false).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert_eq!(after_waiting, 1, "polling sessions_for_host when phase flips running -> waiting must notify changed");
+    assert_eq!(after_repeat, 1, "re-reading unchanged waiting state must not emit duplicate notification");
+    assert_eq!(after_done, 2, "polling sessions_for_host when phase flips waiting -> completed must notify changed again");
+}
+
+#[test]
+fn sessions_in_reads_status_lights_from_agent_dir_and_preserves_external_sources_in_others() {
+    struct ExternalCleanup(&'static str);
+    impl Drop for ExternalCleanup {
+        fn drop(&mut self) {
+            crate::agent_status::clear_external_owner(self.0);
+        }
+    }
+
+    let _guard = watch_test_lock();
+    let owner = "test.host-others";
+    let _cleanup = ExternalCleanup(owner);
+    crate::agent_status::clear_external_owner(owner);
+
+    let root = std::env::temp_dir().join(format!("fuyu-host-others-layout-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, app_dir, agent_dir) = (root.join("home"), root.join("app"), root.join("agent"));
+    let project = home.join(".claude").join("projects").join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::create_dir_all(&agent_dir).unwrap();
+
+    std::fs::write(
+        app_dir.join(crate::agent_status::AGENT_STATUS_FILE_NAME),
+        json!({
+            "codex": { "phase": "running", "updatedAt": 100 },
+            "wrongDirAgent": { "phase": "failed", "name": "Wrong Dir", "updatedAt": 100 },
+            "updatedAt": 100
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let ts = chrono::Utc::now().to_rfc3339();
+    let claude_line = json!({
+        "type": "user",
+        "sessionId": "claude-active",
+        "cwd": "/work/fuyu",
+        "timestamp": ts,
+        "message": { "role": "user", "content": "Check status" }
+    });
+    std::fs::write(project.join("claude.jsonl"), format!("{claude_line}\n")).unwrap();
+
+    std::fs::write(
+        agent_dir.join(crate::agent_status::AGENT_STATUS_FILE_NAME),
+        json!({
+            "claudeCode": { "phase": "failed", "updatedAt": 200 },
+            "codex": { "phase": "failed", "updatedAt": 210 },
+            "aider": { "phase": "completed", "name": "Aider CLI", "updatedAt": 220 },
+            "updatedAt": 220
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(agent_dir.join("agent-goose-running.flag"), "").unwrap();
+
+    crate::agent_status::report_external_status(
+        owner,
+        "Local Bridge",
+        &json!({ "source": "desk-pet", "name": "Desk Pet Companion", "phase": "waiting" }),
+    )
+    .expect("report external status");
+
+    let answer = sessions_in(&home, &app_dir, &agent_dir);
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert_eq!(answer.sessions.len(), 1);
+    assert_eq!(answer.sessions[0].provider, "claudeCode");
+
+    let others: Vec<(String, String, String)> = answer
+        .others
+        .into_iter()
+        .filter(|entry| !entry.id.starts_with("test.owner-"))
+        .map(|entry| (entry.id, entry.name, entry.phase))
+        .collect();
+
+    assert!(
+        !others.iter().any(|(id, _, _)| id == "wrongDirAgent" || id == "claudeCode"),
+        "must not read agent-status.json from app_dir or duplicate providers that already have active sessions: {others:?}"
+    );
+    assert!(others.contains(&("aider".into(), "Aider CLI".into(), "completed".into())), "missing persisted third-party status from agent_dir: {others:?}");
+    assert!(others.contains(&("goose".into(), "goose".into(), "running".into())), "missing third-party running marker from agent_dir: {others:?}");
+    assert!(others.contains(&("codex".into(), "Codex".into(), "failed".into())), "missing non-idle status light from agent_dir: {others:?}");
+    assert!(
+        others.contains(&("test.host-others/desk-pet".into(), "Desk Pet Companion".into(), "waiting".into())),
+        "missing external status reported via local API / external::current(): {others:?}"
+    );
+}

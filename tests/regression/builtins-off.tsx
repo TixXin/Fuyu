@@ -4,7 +4,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "../../src/styles/tokens.css";
 import { BUILTINS, FAKE, ledger, switchOff } from "./builtinsOffMocks";
-import { prepareBuiltinsOffStorage, restoreBuiltinsOffStorage, withBuiltinsOffPassStorage } from "./builtinsOffStorage.ts";
 import { ownersOfItems, residue, seenIn, walk, type Domains } from "./builtinsOffWalk";
 import { classDomains, ipcDomains } from "../../src/features/plugin-kernel/featureDomains";
 import { defineSlot } from "../../src/features/plugin-kernel/slots";
@@ -18,10 +17,16 @@ const everyone = query.has("all");
 const only = query.get("only")?.split(",").filter(Boolean) ?? null;
 const selfOnly = query.has("self");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
-const original = prepareBuiltinsOffStorage(localStorage, Object.keys(localStorage), LOCALE_STORAGE_KEY);
+const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
 window.addEventListener("beforeunload", () => {
-  restoreBuiltinsOffStorage(localStorage, Object.keys(localStorage), original);
+  for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) if (!original.has(key)) localStorage.removeItem(key);
+  for (const [key, value] of original) localStorage.setItem(key, value);
 });
+for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
+localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
+localStorage.setItem("fuyu-save-directory", "");
+localStorage.setItem("fuyu-qq-notification-access-requested", "true");
+localStorage.setItem("fuyu-timers", JSON.stringify([{ id: "lab-countdown", kind: "countdown", durationMs: 3_600_000, elapsedMs: 0, runningSince: Date.now(), alerted: false }]));
 
 const apiSources = import.meta.glob<string>("/src/**/api.ts", { query: "?raw", import: "default", eager: true });
 const cssSources = import.meta.glob<string>("/src/**/*.css", { query: "?raw", import: "default", eager: true });
@@ -63,18 +68,16 @@ const unmount = () => act(async () => {
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 async function offPass(id: string, table: Domains, fake = false) {
-  return withBuiltinsOffPassStorage(localStorage, "feature", id, async () => {
-    await switchOff([id], fake);
-    await mount();
-    const before = ledger.snapshot().calls;
-    const places = await walk();
-    await pause(150);
-    const found = residue(id, places, table, ledger, before);
-    for (const left of islandContributions.byOwner()[id] ?? []) found.push(`${id}: still contributes ${left.kind}${"item" in left ? ` ${left.item}` : "key" in left ? ` ${left.key}` : ""} to the island`);
-    await unmount();
-    await switchOff([], fake);
-    return found;
-  });
+  await switchOff([id], fake);
+  await mount();
+  const before = ledger.snapshot().calls;
+  const places = await walk();
+  await pause(150);
+  const found = residue(id, places, table, ledger, before);
+  for (const left of islandContributions.byOwner()[id] ?? []) found.push(`${id}: still contributes ${left.kind}${"item" in left ? ` ${left.item}` : "key" in left ? ` ${left.key}` : ""} to the island`);
+  await unmount();
+  await switchOff([], fake);
+  return found;
 }
 
 const results = document.getElementById("results")!;
@@ -99,14 +102,9 @@ try {
 }
 
 async function selfChecks() {
-  const baseline = await withBuiltinsOffPassStorage(localStorage, "baseline", undefined, async () => {
-    await mount();
-    try {
-      return await walk();
-    } finally {
-      await unmount();
-    }
-  });
+  await mount();
+  const baseline = await walk();
+  await unmount();
   check(baseline.size > 20 && [...baseline.keys()].some((label) => label.startsWith("island page")) && [...baseline.keys()].some((label) => label.startsWith("settings")), `The walk reaches the collapsed island, its pages and the settings pages (${baseline.size} places)`);
   check(seenIn(baseline, domains.classes, "timer").length > 0 && seenIn(baseline, domains.classes, "translation").length > 0, "With everything on, the walk sees the timer's and the translation's own classes");
 
