@@ -67,7 +67,7 @@ test("DevTools pipe messages are split at NUL and a partial one waits for the re
   assert.deepEqual(splitFrames('{"id":3}\0'), { frames: ['{"id":3}'], rest: "" });
 });
 
-test("each page starts from empty storage: its origin is cleared after leaving the last page and before loading it", async () => {
+test("each page loads on an origin of its own, so a page that is still writing cannot reach the next page's storage", async () => {
   const { runPage } = await import("../../scripts/run-regression.mjs");
   const calls = [];
   const session = {
@@ -80,12 +80,16 @@ test("each page starts from empty storage: its origin is cleared after leaving t
   };
   const url = "http://127.0.0.1:5173/tests/regression/settings.html?test=1";
   const { outcome, errors } = await runPage(session, url);
+  await runPage(session, url);
   assert.equal(outcome, "passed");
   assert.deepEqual(errors, []);
   const navigations = calls.filter(([method]) => method === "Page.navigate").map(([, params]) => params.url);
-  assert.deepEqual(navigations, ["about:blank", url]);
-  const clearAt = calls.findIndex(([method, params]) => method === "Storage.clearDataForOrigin" && params.origin === "http://127.0.0.1:5173" && params.storageTypes === "all");
-  const blankAt = calls.findIndex(([, params]) => params?.url === "about:blank");
-  const loadAt = calls.findIndex(([, params]) => params?.url === url);
-  assert.ok(blankAt < clearAt && clearAt < loadAt, calls.map(([method]) => method).join(", "));
+  assert.deepEqual([navigations[0], navigations[2]], ["about:blank", "about:blank"]);
+  const loaded = [navigations[1], navigations[3]].map((address) => new URL(address));
+  assert.notEqual(loaded[0].origin, loaded[1].origin);
+  for (const address of loaded) {
+    assert.match(address.hostname, /^page-\d+\.localhost$/);
+    assert.equal(address.port, "5173");
+    assert.equal(address.pathname + address.search, "/tests/regression/settings.html?test=1");
+  }
 });

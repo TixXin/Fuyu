@@ -9,6 +9,7 @@ import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-
 import { BUILTINS_OFF_PAGES } from "./regression/builtins-off-pages.mjs";
 import { connect, PIPE_STDIO } from "./regression/cdp.mjs";
 import { coverageRecorder, wantsCoverage } from "./regression/coverage.mjs";
+import { freshOrigin, PAGE_HOST_RULE } from "./regression/origins.mjs";
 import { parseJobs, parseShard, readTimings, shardOf, slowestFirst } from "./regression/shards.mjs";
 import { captureSnapshot, prepareSnapshotBrowser, settledSnapshot } from "./regression/snapshots.mjs";
 
@@ -201,17 +202,10 @@ const READ_STATE = `(() => {
   });
 })()`;
 
-export async function clearPageStorage(session, url) {
-  const { origin } = new URL(url);
-  await session.send("Page.navigate", { url: "about:blank" });
-  await session.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-  await session.send("DOMStorage.clear", { storageId: { securityOrigin: origin, isLocalStorage: false } });
-}
-
 export async function runPage(session, url) {
-  await clearPageStorage(session, url);
+  await session.send("Page.navigate", { url: "about:blank" });
   session.errors.length = 0;
-  await session.send("Page.navigate", { url });
+  await session.send("Page.navigate", { url: freshOrigin(url) });
   const deadline = Date.now() + PAGE_TIMEOUT_MS;
   let state = {};
   while (Date.now() < deadline) {
@@ -253,7 +247,7 @@ export async function withRegressionVite(root, firstPage, use) {
 export async function withBrowser(use) {
   const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
   const language = process.env.REGRESSION_LANG ?? "zh-CN";
-  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`,"--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
+  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`, PAGE_HOST_RULE, "--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
   const entry = { browser, profile };
   if (liveBrowsers.size === 0) for (const signal of EXIT_SIGNALS) process.on(signal, stopOnSignal);
   liveBrowsers.add(entry);

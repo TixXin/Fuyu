@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { loopbackUrl } from "./origins.mjs";
 import { mappedOffsets } from "./sourceMap.mjs";
 
 export const COVERAGE_FILE = "fuyu-regression-coverage.json";
@@ -202,7 +203,8 @@ export function coverageRecorder({ root, load = fetchSource, head = () => git(ro
   const pages = {};
   const mapped = {};
   const sources = new Map();
-  const sourceFor = (url) => {
+  const sourceFor = (pageUrl) => {
+    const url = loopbackUrl(pageUrl);
     const key = servedUrl(url);
     if (!sources.has(key)) sources.set(key, load(url));
     return sources.get(key);

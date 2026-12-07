@@ -79,6 +79,18 @@ test("only a full local run records coverage unless the environment says otherwi
   assert.equal(wantsCoverage({ words: ["x"], shard: null, env: { REGRESSION_COVERAGE: "1" } }), true);
 });
 
+test("a source is fetched once from the loopback address, whichever page origin served it", async () => {
+  const code = "export const a = 1;";
+  const fetched = [];
+  const origins = ["http://page-1.localhost:5173", "http://page-2.localhost:5173"];
+  const session = { send: async (method) => (method === "Profiler.takePreciseCoverage" ? { result: [{ url: `${origins.shift()}/src/a.ts?t=1`, functions: [{ ranges: [{ startOffset: 0, endOffset: code.length, count: 1 }] }] }] } : {}) };
+  const recorder = coverageRecorder({ root, load: async (url) => { fetched.push(url); return { code, map: identityMap(code) }; }, head: () => "a".repeat(40) });
+  await recorder.finish(session, "a.html", true);
+  await recorder.finish(session, "b.html", true);
+  assert.deepEqual(fetched, ["http://127.0.0.1:5173/src/a.ts?t=1"]);
+  assert.deepEqual(recorder.pages, { "a.html": { "src/a.ts": "1" }, "b.html": { "src/a.ts": "1" } });
+});
+
 test("the recorder writes only a clean tree whose HEAD did not move", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "coverage-table-"));
   try {
