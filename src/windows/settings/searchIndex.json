@@ -85,7 +85,7 @@
         "title": "Enable GitHub acceleration",
         "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
       },
-      "since": "next"
+      "since": "0.3.16-beta.11"
     },
     {
       "page": "general",
@@ -107,7 +107,7 @@
           "Fixed mirror"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.11"
     },
     {
       "page": "generalData",
