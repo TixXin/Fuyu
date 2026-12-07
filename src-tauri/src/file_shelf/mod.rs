@@ -1,4 +1,5 @@
 mod availability;
+mod convert;
 mod host;
 mod store;
 #[cfg(test)]
@@ -75,6 +76,13 @@ pub struct FileShelfEntry {
 #[serde(rename_all = "camelCase")]
 pub struct FileShelfSnapshot {
     items: Vec<FileShelfEntry>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileShelfActionResult {
+    snapshot: FileShelfSnapshot,
+    created_path: String,
 }
 
 #[derive(Default)]
@@ -351,6 +359,47 @@ pub async fn reveal_file_shelf_item(id: String) -> Result<(), String> {
         .map_err(|error| format!("Failed to show {path} in its folder: {error}"))
 }
 
+#[tauri::command]
+pub async fn convert_file_shelf_image(
+    id: String,
+    format: String,
+    quality: Option<u8>,
+) -> Result<FileShelfActionResult, String> {
+    let target = convert::TargetImageFormat::parse(&format)?;
+    let source = PathBuf::from(service()?.path_of(&id)?);
+    let created = tauri::async_runtime::spawn_blocking(move || {
+        convert::convert_image_file(&source, target, quality)
+    })
+    .await
+    .map_err(|error| format!("Failed to convert image: {error}"))??;
+    let created_path = created.to_string_lossy().into_owned();
+    let snapshot = add_paths(std::slice::from_ref(&created_path))?;
+    notify_island();
+    Ok(FileShelfActionResult {
+        snapshot,
+        created_path,
+    })
+}
+
+#[tauri::command]
+pub async fn pack_file_shelf_zip(ids: Vec<String>) -> Result<FileShelfActionResult, String> {
+    let paths: Vec<PathBuf> = service()?
+        .existing_paths(&ids)?
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    let created = tauri::async_runtime::spawn_blocking(move || convert::pack_paths_to_zip(&paths))
+        .await
+        .map_err(|error| format!("Failed to create ZIP archive: {error}"))??;
+    let created_path = created.to_string_lossy().into_owned();
+    let snapshot = add_paths(std::slice::from_ref(&created_path))?;
+    notify_island();
+    Ok(FileShelfActionResult {
+        snapshot,
+        created_path,
+    })
+}
+
 pub(super) fn validate_drag_paths(paths: &[String]) -> Result<Vec<String>, String> {
     if !(1..=MAX_PATHS).contains(&paths.len()) {
         return Err(format!("paths must hold 1-{MAX_PATHS} paths"));
@@ -440,6 +489,8 @@ macro_rules! tauri_commands {
             crate::file_shelf::copy_file_shelf_items,
             crate::file_shelf::open_file_shelf_item,
             crate::file_shelf::reveal_file_shelf_item,
+            crate::file_shelf::convert_file_shelf_image,
+            crate::file_shelf::pack_file_shelf_zip,
             crate::file_shelf::start_file_shelf_drag,
             crate::file_shelf::start_file_shelf_paths_drag,
         ] $($rest)*)

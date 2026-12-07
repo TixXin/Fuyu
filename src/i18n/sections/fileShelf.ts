@@ -28,6 +28,10 @@ export type FileShelfText = {
   open: string;
   remove: string;
   copy: string;
+  convertTo: (format: string) => string;
+  packZip: string;
+  packZipItem: string;
+  packZipSelected: string;
 };
 
 export const zhCN: FileShelfText = {
@@ -60,6 +64,10 @@ export const zhCN: FileShelfText = {
   open: "打开",
   remove: "移除",
   copy: "复制",
+  convertTo: (format) => `转为 ${format}`,
+  packZip: "打包 ZIP",
+  packZipItem: "打包为 ZIP",
+  packZipSelected: "打包所选文件为 ZIP",
 };
 
 export const en: FileShelfText = {
@@ -92,4 +100,8 @@ export const en: FileShelfText = {
   open: "Open",
   remove: "Remove",
   copy: "Copy",
+  convertTo: (format) => `Convert to ${format}`,
+  packZip: "ZIP",
+  packZipItem: "Compress as ZIP",
+  packZipSelected: "Compress selected files as ZIP",
 };

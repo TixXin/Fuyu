@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, Inbox } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { canPackZip } from "./convert";
 import { FileShelfHeader, type ShelfView } from "./FileShelfHeader";
 import { FileShelfItemRow } from "./FileShelfItemRow";
 import { EMPTY_SELECTION, filterShelfItems, keepVisible, selectEntry, targetIds } from "./selection";
@@ -32,6 +33,7 @@ export function FileShelfPanel({
   const visibleIds = useMemo(() => visible.map((item) => item.id), [visible]);
   const selection = keepVisible(rawSelection, visibleIds);
   const selected = new Set(selection.ids);
+  const canZipSelected = canPackZip(visible.filter((item) => selected.has(item.id)));
 
   useEffect(() => {
     void refresh();
@@ -52,10 +54,13 @@ export function FileShelfPanel({
         noticeKey={recentDrop?.allExisting ? recentDrop.key : null}
         query={query}
         selectedCount={selection.ids.length}
+        busy={shelf.busy}
+        canZipSelected={canZipSelected}
         onViewChange={setView}
         onQueryChange={setQuery}
         onClear={() => void shelf.clear()}
         onCopySelected={() => void shelf.copy(selection.ids)}
+        onPackZipSelected={() => void shelf.packZip(selection.ids).then((ok) => { if (ok) setSelection(EMPTY_SELECTION); })}
         onRemoveSelected={() => void shelf.remove(selection.ids)}
         onClearSelection={() => setSelection(EMPTY_SELECTION)}
       />
@@ -90,6 +95,7 @@ export function FileShelfPanel({
               isRecent={recentIds.has(item.id)}
               isSelected={selected.has(item.id)}
               menuOpen={menuItemId === item.id}
+              busy={shelf.busy}
               onMenuOpenChange={(open) => setMenuItemId((current) => (open ? item.id : current === item.id ? null : current))}
               onSelect={(id, mode) => setSelection((current) => selectEntry(keepVisible(current, visibleIds), visibleIds, id, mode))}
               onDragOut={(id) => void shelf.startDrag(targetIds(selection, id))}
@@ -98,6 +104,8 @@ export function FileShelfPanel({
               onCopy={(id) => shelf.copy([id])}
               onReveal={(id) => void shelf.reveal(id)}
               onTogglePin={(id) => void shelf.togglePin(id)}
+              onConvertImage={(id, format) => void shelf.convertImage(id, format)}
+              onPackZip={(id) => void shelf.packZip([id])}
               onRemove={(id) => void shelf.remove([id])}
             />
           ))}

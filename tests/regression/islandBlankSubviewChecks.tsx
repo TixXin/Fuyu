@@ -58,9 +58,10 @@ const SHELF_ITEMS: FileShelfItem[] = [
 ];
 
 const SHELF_CONTROLLER: FileShelfController = {
-  items: SHELF_ITEMS, error: null, recentDrop: null,
+  items: SHELF_ITEMS, error: null, busy: false, recentDrop: null,
   refresh: async () => {}, addPaths: async () => {}, startDrag: async () => {}, isDraggingOut: () => false,
   remove: async () => {}, togglePin: async () => {}, clear: async () => {}, copy: async () => true, open: async () => {}, reveal: async () => {},
+  convertImage: async () => true, packZip: async () => true,
 };
 
 const AGENT_SESSIONS: AgentSessionSummary[] = [

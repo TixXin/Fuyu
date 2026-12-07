@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, Copy, ExternalLink, FolderOpen, Pin, PinOff, X } from "lucide-react";
-import { RowMenu } from "../../components/list/RowMenu";
+import { Check, Copy, ExternalLink, FileArchive, FolderOpen, Image, Pin, PinOff, X } from "lucide-react";
+import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../components/list/RowMenu";
 import { useTranslation } from "../../i18n";
 import type { FileShelfItem } from "./api";
+import { convertibleFormatsFor, formatLabel, type ImageTargetFormat } from "./convert";
 import { formatFileSize } from "./fileShelf";
 import { FileShelfItemIcon } from "./FileShelfItemIcon";
 import type { SelectMode } from "./selection";
@@ -25,6 +26,7 @@ export function FileShelfItemRow({
   isRecent,
   isSelected,
   menuOpen,
+  busy,
   onMenuOpenChange,
   onSelect,
   onDragOut,
@@ -33,12 +35,15 @@ export function FileShelfItemRow({
   onCopy,
   onReveal,
   onTogglePin,
+  onConvertImage,
+  onPackZip,
   onRemove,
 }: {
   item: FileShelfItem;
   isRecent: boolean;
   isSelected: boolean;
   menuOpen: boolean;
+  busy: boolean;
   onMenuOpenChange: (open: boolean) => void;
   onSelect: (id: string, mode: SelectMode) => void;
   onDragOut: (id: string) => void;
@@ -47,6 +52,8 @@ export function FileShelfItemRow({
   onCopy: (id: string) => Promise<boolean>;
   onReveal: (id: string) => void;
   onTogglePin: (id: string) => void;
+  onConvertImage: (id: string, format: ImageTargetFormat) => void;
+  onPackZip: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
   const t = useTranslation();
@@ -78,6 +85,39 @@ export function FileShelfItemRow({
   const copy = () => void onCopy(item.id).then((ok) => setCopied(ok));
 
   const status = item.missing ? text.missing : item.unreachable ? text.unreachable : null;
+  const convertFormats = isAvailable ? convertibleFormatsFor(item.name, item.isDir) : [];
+  const toolItems: RowMenuItem[] = [
+    ...convertFormats.map((format) => ({
+      key: `convert-${format}`,
+      label: text.convertTo(formatLabel(format)),
+      icon: <Image size={14} strokeWidth={2} />,
+      disabled: busy,
+      onSelect: () => onConvertImage(item.id, format),
+    })),
+    {
+      key: "pack-zip",
+      label: text.packZipItem,
+      icon: <FileArchive size={14} strokeWidth={2} />,
+      disabled: !isAvailable || busy,
+      onSelect: () => onPackZip(item.id),
+    },
+  ];
+  const menuGroups: RowMenuGroup[] = [
+    {
+      key: "open",
+      items: [
+        { key: "open", label: text.open, icon: <ExternalLink size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onOpenFile(item.id) },
+        { key: "reveal", label: text.reveal, icon: <FolderOpen size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onReveal(item.id) },
+      ],
+    },
+    { key: "tools", items: toolItems },
+    {
+      key: "remove",
+      items: [
+        { key: "remove", label: text.removeItem, icon: <X size={14} strokeWidth={2.2} />, danger: true, onSelect: () => onRemove(item.id) },
+      ],
+    },
+  ];
   const className = [
     "island-list-row",
     "shelf-item",
@@ -140,11 +180,7 @@ export function FileShelfItemRow({
         <RowMenu
           label={t.common.more}
           onOpenChange={onMenuOpenChange}
-          items={[
-            { key: "open", label: text.open, icon: <ExternalLink size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onOpenFile(item.id) },
-            { key: "reveal", label: text.reveal, icon: <FolderOpen size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onReveal(item.id) },
-            { key: "remove", label: text.removeItem, icon: <X size={14} strokeWidth={2.2} />, danger: true, onSelect: () => onRemove(item.id) },
-          ]}
+          groups={menuGroups}
         />
       </span>
     </article>

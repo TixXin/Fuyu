@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Search, Trash2, X } from "lucide-react";
+import { Copy, FileArchive, Search, Trash2, X } from "lucide-react";
 import { RowMenu } from "../../components/list/RowMenu";
 import { useTranslation } from "../../i18n";
 
@@ -13,10 +13,13 @@ export function FileShelfHeader({
   noticeKey,
   query,
   selectedCount,
+  busy,
+  canZipSelected,
   onViewChange,
   onQueryChange,
   onClear,
   onCopySelected,
+  onPackZipSelected,
   onRemoveSelected,
   onClearSelection,
 }: {
@@ -25,10 +28,13 @@ export function FileShelfHeader({
   noticeKey: number | null;
   query: string;
   selectedCount: number;
+  busy: boolean;
+  canZipSelected: boolean;
   onViewChange: (view: ShelfView) => void;
   onQueryChange: (query: string) => void;
   onClear: () => void;
   onCopySelected: () => void;
+  onPackZipSelected: () => void;
   onRemoveSelected: () => void;
   onClearSelection: () => void;
 }) {
@@ -106,6 +112,10 @@ export function FileShelfHeader({
           <button type="button" aria-label={text.copySelected} onClick={onCopySelected}>
             <Copy size={13} strokeWidth={2.2} aria-hidden="true" />
             {text.copy}
+          </button>
+          <button type="button" aria-label={text.packZipSelected} disabled={busy || !canZipSelected} onClick={onPackZipSelected}>
+            <FileArchive size={13} strokeWidth={2.2} aria-hidden="true" />
+            {text.packZip}
           </button>
           <button type="button" aria-label={text.removeSelected} onClick={onRemoveSelected}>
             <Trash2 size={13} strokeWidth={2.2} aria-hidden="true" />

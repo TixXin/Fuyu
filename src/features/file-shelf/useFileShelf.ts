@@ -3,19 +3,23 @@ import { useErrorText } from "../../i18n";
 import {
   addFileShelfPaths,
   clearFileShelf,
+  convertFileShelfImage,
   copyFileShelfItems,
   getFileShelf,
   listenFileShelfChanged,
   openFileShelfItem,
+  packFileShelfZip,
   removeFileShelfItems,
   revealFileShelfItem,
   setFileShelfOptions,
   startFileShelfDrag,
   toggleFileShelfPin,
+  type FileShelfActionResult,
   type FileShelfItem,
   type FileShelfOptions,
   type FileShelfSnapshot,
 } from "./api";
+import type { ImageTargetFormat } from "./convert";
 import { getDropResult } from "./fileShelf";
 
 const RECENT_DROP_MS = 1_200;
@@ -34,11 +38,13 @@ export function useFileShelf(
   const [items, setItems] = useState<FileShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [recentDrop, setRecentDrop] = useState<FileShelfDrop | null>(null);
+  const [busy, setBusy] = useState(false);
   const itemsRef = useRef(items);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
   const draggingOutRef = useRef(false);
+  const busyRef = useRef(false);
 
   const run = useCallback(async (action: () => Promise<FileShelfSnapshot | void>) => {
     try {
@@ -99,11 +105,33 @@ export function useFileShelf(
     }
   }, [removeAfterDragOut, run]);
 
+  const runCreated = useCallback(async (action: () => Promise<FileShelfActionResult>) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    const before = itemsRef.current;
+    try {
+      const result = await action();
+      setItems(result.snapshot.items);
+      setError(null);
+      const created = getDropResult([result.createdPath], before, result.snapshot.items);
+      if (created.ids.length > 0) setRecentDrop({ key: Date.now(), ...created });
+      return true;
+    } catch (caught) {
+      setError(errorText(caught));
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [errorText]);
+
   const isDraggingOut = useCallback(() => draggingOutRef.current, []);
 
   return useMemo(() => ({
     items,
     error,
+    busy,
     recentDrop,
     refresh,
     addPaths,
@@ -115,5 +143,8 @@ export function useFileShelf(
     copy: async (ids: string[]) => (await run(() => copyFileShelfItems(ids))) !== false,
     open: (id: string) => run(() => openFileShelfItem(id)),
     reveal: (id: string) => run(() => revealFileShelfItem(id)),
-  }), [addPaths, error, isDraggingOut, items, recentDrop, refresh, run, startDrag]);
+    convertImage: (id: string, format: ImageTargetFormat) =>
+      runCreated(() => convertFileShelfImage(id, format)),
+    packZip: (ids: string[]) => runCreated(() => packFileShelfZip(ids)),
+  }), [addPaths, busy, error, isDraggingOut, items, recentDrop, refresh, run, runCreated, startDrag]);
 }
