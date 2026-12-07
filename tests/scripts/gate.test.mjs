@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { hasRead, readTargets } from "../../scripts/gate/evidence.mjs";
-import { activeRules, gate as runGate, markerDir, run, touches, transcriptFile } from "../../scripts/gate/gate.mjs";
+import { activeRules, gate as runGate, markerDir, repoPath, run, touches, transcriptFile } from "../../scripts/gate/gate.mjs";
 import { RULES } from "../../scripts/gate/rules.mjs";
+import { normalizeMsysPath } from "../../scripts/gate/shell.mjs";
 import { writeTargets } from "../../scripts/gate/shellWrites.mjs";
 
 const HARNESS = RULES.find((rule) => rule.id === "fuyu-agent-harness");
@@ -281,4 +282,56 @@ test("the hook script exits 2 with the message on stderr, then 0 on the retry an
   } finally {
     space.done();
   }
+});
+
+test("Windows Git Bash MSYS paths hit rules for Edit, Write, Bash redirects, cd, and read evidence", { skip: process.platform !== "win32" }, () => {
+  const toMsys = (winPath) => {
+    const slashed = winPath.replaceAll("\\", "/");
+    const match = slashed.match(/^([A-Za-z]):\/(.*)$/);
+    return match ? `/${match[1].toLowerCase()}/${match[2]}` : slashed;
+  };
+  const space = workspace();
+  try {
+    const root = resolve(".");
+    const msysSrc = toMsys(join(root, "src", "x.ts"));
+    const msysDir = toMsys(join(root, "src"));
+    const msysRoot = toMsys(root);
+    const msysAgents = toMsys(join(root, "src", "AGENTS.md"));
+    assert.equal(repoPath(root, msysSrc), "src/x.ts");
+    assert.equal(repoPath(msysRoot, msysSrc), "src/x.ts");
+    assert.equal(repoPath(root, "/z/elsewhere/src/x.ts"), null);
+    assert.equal(touches(rule("src-rules"), edit(msysSrc), root), "src/x.ts");
+    assert.equal(touches(rule("src-rules"), shell(`echo hi > ${msysSrc}`), root), "src/x.ts");
+    assert.equal(touches(rule("src-rules"), shell(`cd ${msysDir} && echo hi > y.ts`), root), "src/y.ts");
+    assert.equal(touches(rule("src-rules"), { ...shell("echo hi > y.ts"), cwd: msysDir }, root), "src/y.ts");
+    assert.equal(hasRead(calls([["Read", { file_path: msysAgents }]], msysRoot), "src/AGENTS.md", { root }), true);
+    assert.equal(hasRead(calls([["Bash", { command: `cat ${msysAgents}` }]], msysRoot), "src/AGENTS.md", { root }), true);
+
+    const script = resolve("scripts", "gate", "gate.mjs");
+    const env = { ...process.env, TMPDIR: space.root, TEMP: space.root, TMP: space.root, FUYU_GATE: "" };
+    const hook = (payload) => spawnSync(process.execPath, [script], { input: JSON.stringify(payload), env, encoding: "utf8" });
+    const editBlocked = hook({ session_id: "msys-edit", transcript_path: toMsys(space.transcript), cwd: msysRoot, hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: msysSrc }, tool_use_id: "e1" });
+    assert.equal(editBlocked.status, 2);
+    assert.match(editBlocked.stderr, /src\/AGENTS\.md/);
+    const bashBlocked = hook({ session_id: "msys-bash", transcript_path: toMsys(space.transcript), cwd: msysRoot, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: `echo hi > ${msysSrc}` }, tool_use_id: "b1" });
+    assert.equal(bashBlocked.status, 2);
+    assert.match(bashBlocked.stderr, /src\/AGENTS\.md/);
+    writeFileSync(space.transcript, `${calls([["Read", { file_path: msysAgents }]], msysRoot)}\n`);
+    const allowed = hook({ session_id: "msys-read", transcript_path: toMsys(space.transcript), cwd: msysRoot, hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: msysSrc }, tool_use_id: "e2" });
+    assert.equal(allowed.status, 0);
+  } finally {
+    space.done();
+  }
+});
+
+test("normalizeMsysPath converts /<drive>/... only on Windows and leaves other paths untouched", () => {
+  assert.equal(normalizeMsysPath("/e/Projects/fuyu/src/x.ts", true), "E:\\Projects\\fuyu\\src\\x.ts");
+  assert.equal(normalizeMsysPath("/E/Projects/fuyu/src/x.ts", true), "E:\\Projects\\fuyu\\src\\x.ts");
+  assert.equal(normalizeMsysPath("/c", true), "C:\\");
+  assert.equal(normalizeMsysPath("/c/", true), "C:\\");
+  assert.equal(normalizeMsysPath("/etc/hosts", true), "/etc/hosts");
+  assert.equal(normalizeMsysPath("/tmp/out.txt", true), "/tmp/out.txt");
+  assert.equal(normalizeMsysPath("//server/share/src/x.ts", true), "//server/share/src/x.ts");
+  assert.equal(normalizeMsysPath("src/x.ts", true), "src/x.ts");
+  assert.equal(normalizeMsysPath("/e/Projects/fuyu/src/x.ts", false), "/e/Projects/fuyu/src/x.ts");
 });
