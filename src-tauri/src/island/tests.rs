@@ -872,3 +872,86 @@ fn preview_mode_uses_preview_dimensions_radius_and_hit_tests_cleanly() {
     let bottom_preview = IslandWindowState { attached_edge: Some(Edge::Bottom), ..preview };
     assert!(cursor_on_island(0.0, 0.0, STAGE_WINDOW_WIDTH, STAGE_WINDOW_HEIGHT, STAGE_WINDOW_WIDTH / 2.0, STAGE_WINDOW_HEIGHT - 60.0, bottom_preview));
 }
+
+#[test]
+fn stacked_monitors_clip_lower_top_tuck_without_entering_upper_screen() {
+    use super::notch::Notch;
+    use super::side::is_outer;
+    use super::top_edge::tuck_y;
+
+    let upper = (0, -1080, 1920, 1080);
+    let lower = (0, 0, 1920, 1080);
+    let offset_upper = (-320, 0, 2560, 1440);
+    let offset_lower = (0, 1440, 1920, 1080);
+
+    assert!(!is_outer(Edge::Top, lower, &[upper, lower]));
+    assert!(is_outer(Edge::Top, upper, &[upper, lower]));
+    assert!(!is_outer(Edge::Top, offset_lower, &[offset_upper, offset_lower]));
+
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let stage_width = (STAGE_WINDOW_WIDTH * scale).round();
+        let stage_height = (STAGE_WINDOW_HEIGHT * scale).round();
+        let center_x = stage_width / 2.0;
+
+        for (monitor_top, top_inset) in [(0, 0), (1440, 0), (1440, 40)] {
+            let edge_y = monitor_top + top_inset;
+            let normal_y = edge_y;
+            let edge_offset = tucked_top_offset(1.0, scale, TuckStyle::Edge, None);
+            let line_offset = tucked_top_offset(1.0, scale, TuckStyle::Line, None);
+            let hidden_offset = tucked_top_offset(1.0, scale, TuckStyle::Hidden, None);
+            let sim_notch = Some(Notch::simulated(1.0));
+
+            assert!(tuck_y(monitor_top, top_inset, normal_y, edge_offset, None, scale, true) < edge_y);
+            assert_eq!(tuck_y(monitor_top, top_inset, normal_y, edge_offset, None, scale, false), edge_y);
+            assert_eq!(tuck_y(monitor_top, top_inset, normal_y, line_offset, None, scale, false), edge_y);
+            assert_eq!(tuck_y(monitor_top, top_inset, normal_y, hidden_offset, None, scale, false), edge_y);
+            assert_eq!(tuck_y(monitor_top, top_inset, normal_y, edge_offset, sim_notch, scale, false), edge_y);
+            assert!(tuck_y(monitor_top, top_inset, normal_y, edge_offset, sim_notch, scale, true) < edge_y);
+        }
+
+        let lower_top = 1440.0;
+        let mut clipped = state(IslandMode::Collapsed, 1.0, DEFAULT_EXPANDED_ISLAND_HEIGHT);
+        clipped.is_tucked = true;
+        clipped.attached_edge = Some(Edge::Top);
+        clipped.top_tuck_clipped = true;
+
+        clipped.tuck_style = TuckStyle::Edge;
+        let edge_rect = island_rect(0.0, lower_top, stage_width, stage_height, clipped);
+        assert!((edge_rect.top - lower_top).abs() < 1e-9);
+        assert!((edge_rect.height - TUCKED_VISIBLE_EDGE_HEIGHT * scale).abs() < 1e-9);
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top - 1.0, clipped));
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 1.0 * scale, clipped));
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 9.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 11.0 * scale, clipped));
+
+        clipped.tuck_style = TuckStyle::Line;
+        clipped.tuck_lip_height = Some(7.0);
+        clipped.tuck_lip_width = Some(120.0);
+        let custom_rect = island_rect(0.0, lower_top, stage_width, stage_height, clipped);
+        assert!((custom_rect.width - 120.0 * scale).abs() < 1e-9);
+        assert!((custom_rect.height - 7.0 * scale).abs() < 1e-9);
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 6.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 8.0 * scale, clipped));
+
+        clipped.tuck_style = TuckStyle::Hidden;
+        clipped.tuck_lip_height = None;
+        clipped.tuck_lip_width = None;
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top - 1.0, clipped));
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top, clipped));
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 2.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 2.5 * scale, clipped));
+
+        clipped.tuck_style = TuckStyle::Edge;
+        clipped.notch = Some(Notch::simulated(1.0));
+        let notch_rect = island_rect(0.0, lower_top, stage_width, stage_height, clipped);
+        assert!((notch_rect.height - 6.0 * scale).abs() < 1e-9);
+        assert!(cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 5.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, lower_top, stage_width, stage_height, center_x, lower_top + 7.0 * scale, clipped));
+
+        let mut revealed = clipped;
+        revealed.is_tucked = false;
+        revealed.notch = None;
+        let shown_rect = island_rect(0.0, lower_top, stage_width, stage_height, revealed);
+        assert!((shown_rect.height - COLLAPSED_ISLAND_HEIGHT * scale).abs() < 1e-9);
+    }
+}

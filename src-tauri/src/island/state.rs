@@ -143,6 +143,7 @@ pub(crate) struct IslandWindowState {
     pub(super) expanded_height: f64,
     pub(super) custom_position: Option<IslandPosition>,
     pub(super) out_at_top: bool,
+    pub(super) top_tuck_clipped: bool,
     pub(super) is_dragging: bool,
     pub(super) attached_edge: Option<Edge>,
     pub(super) glass_enabled: bool,
@@ -249,6 +250,22 @@ impl IslandWindowState {
     pub(super) fn pointer_passthrough(self) -> bool {
         self.dimmed_passthrough() || self.game_strip_passthrough()
     }
+
+    pub(super) fn top_tuck_clipped_height(self) -> Option<f64> {
+        if !self.top_tuck_clipped
+            || !self.is_tucked
+            || !matches!(self.mode, IslandMode::Collapsed)
+            || self.side().is_some()
+            || self.attached_edge == Some(Edge::Bottom)
+        {
+            return None;
+        }
+        match self.notch {
+            Some(notch) if notch.slides_to_tuck() => Some(super::notch::SIMULATED_NOTCH_TUCKED_VISIBLE),
+            Some(_) => None,
+            None => Some(self.tuck_style.visible_height(self.tuck_lip_height).unwrap_or(0.0)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -317,6 +334,7 @@ impl Default for IslandWindowState {
             expanded_height: DEFAULT_EXPANDED_ISLAND_HEIGHT,
             custom_position: None,
             out_at_top: false,
+            top_tuck_clipped: false,
             is_dragging: false,
             attached_edge: Some(Edge::Top),
             glass_enabled: false,

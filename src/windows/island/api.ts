@@ -18,6 +18,18 @@ export function listenIslandTopAttachment(
   return listen<boolean>(TOP_ATTACHMENT_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
+export const TOP_TUCK_CLIPPED_CHANGED_EVENT = "island-top-tuck-clipped-changed";
+
+export function getIslandTopTuckClipped(): Promise<boolean> {
+  return invoke<boolean>("get_island_top_tuck_clipped");
+}
+
+export function listenIslandTopTuckClipped(
+  handler: (clipped: boolean) => void,
+): Promise<UnlistenFn> {
+  return listen<boolean>(TOP_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
+
 export type IslandNotch = { width: number; height: number; simulated?: boolean };
 
 export const ISLAND_NOTCH_CHANGED_EVENT = "island-notch-changed";

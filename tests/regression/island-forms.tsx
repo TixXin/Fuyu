@@ -210,6 +210,19 @@ async function runChecks() {
     const lineStyle = getComputedStyle(island());
     check(Math.abs(radius("borderBottomLeftRadius") - 4) < 0.2 && /^inset\((?:34px|max\(0px, 100% - 4px\)) -120px 0px\)$/.test(lineStyle.clipPath), `极简细线（4px）底部圆角同步收敛到 4px（实测 ${lineStyle.clipPath}）`);
 
+    document.documentElement.dataset.islandTopTuckClipped = "true";
+    try {
+      await set({ tuckStyle: "edge", lipHeight: 0, dpr: 1 });
+      await settleTransitions();
+      const clippedEdge = getComputedStyle(island());
+      check(Math.abs(box(island()).height - 10) < 0.5 && clippedEdge.clipPath === "none" && radius("borderTopLeftRadius") === 0 && Math.abs(radius("borderBottomLeftRadius") - 10) < 0.2, `上下双屏原地裁剪露边：高 10px、顶角直、底角圆、无屏外裁切（实测 h=${box(island()).height.toFixed(1)}, clip=${clippedEdge.clipPath}）`);
+      await set({ tuckStyle: "line" });
+      await settleTransitions();
+      check(Math.abs(box(island()).height - 4) < 0.5, `上下双屏原地裁剪细线：高 4px（实测 h=${box(island()).height.toFixed(1)}）`);
+    } finally {
+      delete document.documentElement.dataset.islandTopTuckClipped;
+    }
+
     await set({ tuckStyle: "edge", lipHeight: 7, dpr: 1.5 });
     await settleTransitions();
     const scaledRadius = radius("borderBottomLeftRadius");
