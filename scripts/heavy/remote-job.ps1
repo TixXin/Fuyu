@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $OutputEncoding = [Text.Encoding]::UTF8
@@ -17,11 +17,14 @@ function Get-JobPid {
 
 if ($p.step -eq "follow") {
   $offset = [long]$p.offset
+  $idleTimeoutSec = if ($null -ne $p.idleTimeoutSec) { [int]$p.idleTimeoutSec } else { 600 }
   $stdout = [Console]::OpenStandardOutput()
   $buffer = New-Object byte[] 65536
   $since = Get-Date
+  $lastOutput = Get-Date
   while ($true) {
     $done = Test-Path "$job.exit"
+    $got = 0
     if (Test-Path "$job.log") {
       $stream = [IO.File]::Open("$job.log", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
       try {
@@ -30,13 +33,16 @@ if ($p.step -eq "follow") {
           $stdout.Write($buffer, 0, $read)
           $stdout.Flush()
           $offset += $read
+          $got += $read
         }
       } finally { $stream.Dispose() }
     }
+    if ($got -gt 0) { $lastOutput = Get-Date }
     if ($done) { exit 0 }
     $owner = Get-JobPid
     $gone = if ($owner) { -not (Get-Process -Id $owner -ErrorAction SilentlyContinue) } else { ((Get-Date) - $since).TotalSeconds -gt 60 }
     if ($gone -and -not (Test-Path "$job.exit")) { exit 3 }
+    if ($idleTimeoutSec -gt 0 -and ((Get-Date) - $lastOutput).TotalSeconds -ge $idleTimeoutSec) { exit 4 }
     Start-Sleep -Milliseconds 400
   }
 }
@@ -66,7 +72,7 @@ if ($p.step -eq "cancel") {
 if ($p.step -eq "start") {
   Set-Content -Path "$job.path" -Value $env:Path
   $pwsh = (Get-Command pwsh).Source
-  $line = "cmd /d /c `"`"$pwsh`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$job.ps1`" > `"$job.log`" 2>&1`""
+  $line = "cmd /d /c `"`"$pwsh`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$job.ps1`" < NUL > `"$job.log`" 2>&1`""
   $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = $root }
   if ($made.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($made.ReturnValue)" }
   exit 0
@@ -101,6 +107,48 @@ if (-not (Select-String -Path $exclude -SimpleMatch -Pattern "src-tauri/target" 
 }
 if ($p.step -eq "prepare") { exit 0 }
 
+function Get-LogSize([string]$logPath) {
+  if (-not (Test-Path -LiteralPath $logPath)) { return 0L }
+  try {
+    $stream = [IO.File]::Open($logPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try { return $stream.Length } finally { $stream.Dispose() }
+  } catch {
+    return 0L
+  }
+}
+
+function Invoke-MonitoredNode([string]$script, [object[]]$argv, [string]$workDir, [string]$logPath, [int]$idleTimeoutSec) {
+  $nodeExe = (Get-Command node).Source
+  $psi = [System.Diagnostics.ProcessStartInfo]::new($nodeExe)
+  $psi.WorkingDirectory = $workDir
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardInput = $true
+  [void]$psi.ArgumentList.Add($script)
+  foreach ($arg in $argv) {
+    [void]$psi.ArgumentList.Add([string]$arg)
+  }
+  $child = [System.Diagnostics.Process]::Start($psi)
+  $child.StandardInput.Close()
+  $lastSize = Get-LogSize $logPath
+  $lastAt = Get-Date
+  while (-not $child.WaitForExit(1000)) {
+    $size = Get-LogSize $logPath
+    if ($size -ne $lastSize) {
+      $lastSize = $size
+      $lastAt = Get-Date
+    } elseif ($idleTimeoutSec -gt 0 -and ((Get-Date) - $lastAt).TotalSeconds -ge $idleTimeoutSec) {
+      Write-Host "[heavy:remote] 超过 $idleTimeoutSec 秒无输出，终止进程树（pid $($child.Id)）并释放槽位。"
+      & taskkill /PID $child.Id /T /F 2>&1 | Out-Null
+      try { [void]$child.WaitForExit(5000) } catch {}
+      $child.Dispose()
+      return 124
+    }
+  }
+  $exitCode = $child.ExitCode
+  $child.Dispose()
+  return $exitCode
+}
+
 $code = 1
 $taken = $null
 try {
@@ -130,11 +178,11 @@ try {
   foreach ($name in $p.env.PSObject.Properties.Name) { Set-Item -Path "Env:$name" -Value $p.env.$name }
   $env:FUYU_HEAVY_REMOTE = "off"
   Write-Host "[heavy:remote] $env:COMPUTERNAME checkout $slot at $($p.sha.Substring(0, 9)): $($p.argv -join ' ')"
+  $idleTimeoutSec = if ($null -ne $p.idleTimeoutSec) { [int]$p.idleTimeoutSec } else { 600 }
   $at = if ($p.subdir) { Join-Path $wt $p.subdir } else { $wt }
   Push-Location $at
   try {
-    & node (Join-Path $wt "scripts\heavy\heavy.mjs") @($p.argv)
-    $code = $LASTEXITCODE
+    $code = Invoke-MonitoredNode (Join-Path $wt "scripts\heavy\heavy.mjs") @($p.argv) $at "$job.log" $idleTimeoutSec
   } finally { Pop-Location }
   & git -C $wt add -A 2>$null
   $patch = Join-Path $out "$($p.id).patch"

@@ -8,12 +8,27 @@ import { alive, queueDir, sleepSync } from "./queue.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
+export const IDLE_TIMEOUT_ENV = "FUYU_HEAVY_IDLE_TIMEOUT_SEC";
+export const DEFAULT_IDLE_TIMEOUT_SEC = 600;
 const DEFAULT_ROOT = "C:/fuyu-runner";
 const DEFAULT_WORKTREES = 3;
 const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG"]);
 const HOST = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const PATIENCE_MS = 30 * 60_000;
 export const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"];
+
+export function remoteIdleTimeoutSec(env = process.env, read = (file) => readFileSync(file, "utf8")) {
+  const fromEnv = env[IDLE_TIMEOUT_ENV]?.trim();
+  if (fromEnv !== undefined && fromEnv !== "") {
+    const parsed = Number(fromEnv);
+    if (Number.isInteger(parsed) && parsed >= 0) return parsed;
+  }
+  try {
+    const saved = JSON.parse(read(configFile(env))) ?? {};
+    if (Number.isInteger(saved.idleTimeoutSec) && saved.idleTimeoutSec >= 0) return saved.idleTimeoutSec;
+  } catch {}
+  return DEFAULT_IDLE_TIMEOUT_SEC;
+}
 
 export function configFile(env = process.env) {
   return env.FUYU_HEAVY_REMOTE_CONFIG || path.join(os.homedir(), ".config", "fuyu-heavy", "remote.json");
@@ -85,9 +100,22 @@ function ssh(config, script, stdio) {
   return spawnSync("ssh", ["-n", ...SSH, config.host, encodedCommand(script)], { stdio, encoding: stdio === "inherit" ? undefined : "utf8" });
 }
 
-export async function followJob({ follow, status, cancel, stopped = () => false, wait, now = Date.now, log = console.log, host = "remote", where = "", patience = PATIENCE_MS }) {
+export async function followJob({
+  follow,
+  status,
+  cancel,
+  stopped = () => false,
+  wait,
+  now = Date.now,
+  log = console.log,
+  host = "remote",
+  where = "",
+  patience = PATIENCE_MS,
+  idleTimeout = DEFAULT_IDLE_TIMEOUT_SEC * 1000,
+}) {
   let offset = 0;
   let lostAt = null;
+  let lastOutputAt = now();
   let delay = 2000;
   for (;;) {
     if (stopped()) {
@@ -96,7 +124,10 @@ export async function followJob({ follow, status, cancel, stopped = () => false,
       return 130;
     }
     const streamed = await follow(offset);
-    offset += streamed.bytes;
+    if (streamed.bytes > 0) {
+      offset += streamed.bytes;
+      lastOutputAt = now();
+    }
     if (stopped()) continue;
     const state = await status();
     if (!state) {
@@ -119,6 +150,11 @@ export async function followJob({ follow, status, cancel, stopped = () => false,
     if (!state.done && state.started && !state.alive) {
       log(`[heavy:remote] ${host} 上的任务没写退出码就停了，日志在 ${where}`);
       return 1;
+    }
+    if (idleTimeout > 0 && !state.done && state.alive && (streamed.code === 4 || now() - lastOutputAt >= idleTimeout)) {
+      await cancel();
+      log(`[heavy:remote] 超过 ${Math.round(idleTimeout / 1000)} 秒无输出，已中止 ${host} 上的任务并释放槽位，日志在 ${where}`);
+      return 124;
     }
     if (streamed.code !== 0) await wait(1000);
   }
@@ -278,7 +314,8 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const subdir = git(cwd, ["rev-parse", "--show-prefix"]).replace(/\/$/, "");
   log(`[heavy:remote] 转到 ${config.host} 跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。FUYU_HEAVY_REMOTE=off 可改回本机。`);
   const started = Date.now();
-  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, env: forwardedEnv(env) };
+  const idleTimeoutSec = remoteIdleTimeoutSec(env);
+  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, idleTimeoutSec, env: forwardedEnv(env) };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
   const script = path.join(local, `${id}.ps1`);
   writeFileSync(script, jobScript(params, `${readFileSync(path.join(HERE, "remote-lock.ps1"), "utf8")}\n${body}`), "utf8");
@@ -294,7 +331,11 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   process.on("SIGTERM", onSignal);
   let followed;
   try {
-    followed = spawnSync(process.execPath, [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id })], { stdio: "inherit" });
+    followed = spawnSync(
+      process.execPath,
+      [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id, idleTimeoutSec })],
+      { stdio: "inherit" },
+    );
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);

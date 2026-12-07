@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { run } from "../../scripts/heavy/heavy.mjs";
-import { followJob, forwardedEnv, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
+import { DEFAULT_IDLE_TIMEOUT_SEC, followJob, forwardedEnv, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, remoteIdleTimeoutSec, snapshotCommit } from "../../scripts/heavy/remote.mjs";
 
 const saved = (json) => () => JSON.stringify(json);
 
@@ -257,5 +257,77 @@ test("pushCommit reclaims a stale lock left behind by an exited process", () => 
     assert.equal(existsSync(lockPath), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("remoteIdleTimeoutSec reads env override, saved config, zero disable, and falls back to default", () => {
+  assert.equal(remoteIdleTimeoutSec({}, () => "{}"), DEFAULT_IDLE_TIMEOUT_SEC);
+  assert.equal(remoteIdleTimeoutSec({ FUYU_HEAVY_IDLE_TIMEOUT_SEC: "120" }, () => "{}"), 120);
+  assert.equal(remoteIdleTimeoutSec({ FUYU_HEAVY_IDLE_TIMEOUT_SEC: "0" }, saved({ idleTimeoutSec: 90 })), 0);
+  assert.equal(remoteIdleTimeoutSec({}, saved({ idleTimeoutSec: 300 })), 300);
+  assert.equal(remoteIdleTimeoutSec({ FUYU_HEAVY_IDLE_TIMEOUT_SEC: "-5" }, saved({ idleTimeoutSec: 240 })), 240);
+  assert.equal(remoteIdleTimeoutSec({ FUYU_HEAVY_IDLE_TIMEOUT_SEC: "abc" }, () => "bad"), DEFAULT_IDLE_TIMEOUT_SEC);
+});
+
+test("followJob cancels the remote job and returns 124 after idle-output timeout", async () => {
+  const remote = fakeRemote([running, running], [{ code: 4, bytes: 0 }]);
+  assert.equal(await followJob({ ...remote.options, idleTimeout: 5_000 }), 124);
+  assert.equal(remote.calls.cancel, 1);
+  assert.ok(remote.calls.logs.some((line) => line.includes("无输出")));
+
+  const active = fakeRemote([running, running, finished(0)], [{ code: 255, bytes: 10 }, { code: 255, bytes: 10 }, { code: 0, bytes: 5 }]);
+  assert.equal(await followJob({ ...active.options, idleTimeout: 1_500 }), 0);
+  assert.equal(active.calls.cancel, 0);
+});
+
+test("remote-job.ps1 kills silent hung child after idleTimeoutSec and passes active output through", { skip: process.platform !== "win32" }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-idle-ps1-"));
+  try {
+    const jobPs1 = readFileSync(path.resolve("scripts/heavy/remote-job.ps1"), "utf8");
+    const fnStart = jobPs1.indexOf("function Get-LogSize");
+    const fnEnd = jobPs1.indexOf("\n$code = 1", fnStart);
+    assert.ok(fnStart !== -1 && fnEnd > fnStart);
+    const helpers = jobPs1.slice(fnStart, fnEnd);
+
+    const runHarness = (harness, logFile) => {
+      const fd = openSync(logFile, "w");
+      try {
+        return spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", harness], {
+          stdio: ["ignore", fd, fd],
+          timeout: 15_000,
+        });
+      } finally {
+        closeSync(fd);
+      }
+    };
+
+    const silentScript = path.join(dir, "hang.mjs");
+    writeFileSync(silentScript, "setTimeout(() => {}, 30000);\n");
+    const silentLog = path.join(dir, "hang.log");
+    const harnessHang = path.join(dir, "run-hang.ps1");
+    writeFileSync(
+      harnessHang,
+      `${helpers}\n$code = Invoke-MonitoredNode ${psLiteral(silentScript)} @() ${psLiteral(dir)} ${psLiteral(silentLog)} 2\nexit $code\n`,
+    );
+    const hung = runHarness(harnessHang, silentLog);
+    assert.equal(hung.status, 124, readFileSync(silentLog, "utf8"));
+    assert.match(readFileSync(silentLog, "utf8"), /超过 2 秒无输出/);
+
+    const chattyScript = path.join(dir, "chatty.mjs");
+    writeFileSync(
+      chattyScript,
+      "let n = 0; const id = setInterval(() => { console.log('tick', ++n); if (n >= 5) { clearInterval(id); } }, 400);\n",
+    );
+    const chattyLog = path.join(dir, "chatty.log");
+    const harnessChatty = path.join(dir, "run-chatty.ps1");
+    writeFileSync(
+      harnessChatty,
+      `${helpers}\n$code = Invoke-MonitoredNode ${psLiteral(chattyScript)} @() ${psLiteral(dir)} ${psLiteral(chattyLog)} 2\nexit $code\n`,
+    );
+    const ok = runHarness(harnessChatty, chattyLog);
+    assert.equal(ok.status, 0, readFileSync(chattyLog, "utf8"));
+    assert.match(readFileSync(chattyLog, "utf8"), /tick 5/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

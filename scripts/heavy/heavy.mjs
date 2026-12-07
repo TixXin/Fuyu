@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { backgroundBuildEnv } from "../build-load.mjs";
@@ -17,6 +18,66 @@ export function parseArgs(argv) {
   const laneAt = own.indexOf("--lane");
   const lane = laneAt === -1 ? null : own[laneAt + 1] ?? null;
   return { label: label ?? command.join(" ").slice(0, 60), lane, command };
+}
+
+export function quoteWindowsCmdArg(arg) {
+  const value = String(arg);
+  if (value.length > 0 && !/[\s"&|<>^()%]/.test(value)) return value;
+  return `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+}
+
+function isFile(filePath) {
+  try {
+    return existsSync(filePath) && statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function resolveWindowsExecutable(command, env = process.env) {
+  const raw = String(command ?? "").trim();
+  if (!raw) return null;
+  const pathExtRaw = env.PATHEXT ?? env.Pathext ?? ".COM;.EXE;.BAT;.CMD";
+  const exts = pathExtRaw.split(";").map((ext) => ext.trim()).filter(Boolean);
+  const hasExt = /\.[A-Za-z0-9]+$/.test(raw);
+  const tryAt = (base) => {
+    if (hasExt && isFile(base)) return base;
+    for (const ext of exts) {
+      const candidate = `${base}${ext}`;
+      if (isFile(candidate)) return candidate;
+    }
+    return hasExt ? null : (isFile(base) ? base : null);
+  };
+  if (raw.includes("/") || raw.includes("\\") || /^[A-Za-z]:/.test(raw)) {
+    return tryAt(raw);
+  }
+  const pathValue = env.PATH ?? env.Path ?? "";
+  for (const dir of pathValue.split(";")) {
+    const trimmed = dir.trim().replace(/^"(.*)"$/, "$1");
+    if (!trimmed) continue;
+    const found = tryAt(path.win32.join(trimmed, raw));
+    if (found) return found;
+  }
+  return null;
+}
+
+export function resolveSpawnSpec(command, env = process.env, platform = process.platform, resolver = resolveWindowsExecutable) {
+  const [rawCmd, ...args] = command;
+  if (platform !== "win32") {
+    return { file: rawCmd, args, options: { shell: false } };
+  }
+  const resolved = resolver(rawCmd, env);
+  const target = resolved ?? rawCmd;
+  if (/\.(?:cmd|bat)$/i.test(target)) {
+    const comspec = env.ComSpec || env.COMSPEC || "cmd.exe";
+    const line = [quoteWindowsCmdArg(target), ...args.map(quoteWindowsCmdArg)].join(" ");
+    return {
+      file: comspec,
+      args: ["/d", "/s", "/c", `"${line}"`],
+      options: { shell: false, windowsVerbatimArguments: true },
+    };
+  }
+  return { file: target, args, options: { shell: false } };
 }
 
 export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote } = {}) {
@@ -45,8 +106,12 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     ...backgroundBuildEnv(env),
     ...(defaultTarget ? { CARGO_TARGET_DIR: DEFAULT_CARGO_TARGET_DIR } : {}),
   };
-  const options = { stdio: "inherit", shell: process.platform === "win32", env: jobEnv };
-  if (env[HEAVY_ENV] === "1") return spawn(command[0], command.slice(1), options).status ?? 1;
+  const baseOptions = { stdio: "inherit", env: jobEnv };
+  const launch = (cmd) => {
+    const spec = resolveSpawnSpec(cmd, jobEnv);
+    return spawn(spec.file, spec.args, { ...baseOptions, ...spec.options });
+  };
+  if (env[HEAVY_ENV] === "1") return launch(command).status ?? 1;
   let job = command;
   let release;
   if (isRegression(command)) {
@@ -60,7 +125,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     release = acquire({ label, lane: lane ?? laneOf(command, jobEnv), dir: queueDir(jobEnv), slots: slotCount(jobEnv), log });
   }
   try {
-    const result = spawn(job[0], job.slice(1), options);
+    const result = launch(job);
     if (result.error) console.error(`[heavy] 启动失败：${result.error.message}`);
     return result.status ?? 1;
   } finally {

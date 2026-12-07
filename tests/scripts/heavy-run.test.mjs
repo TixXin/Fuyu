@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { run } from "../../scripts/heavy/heavy.mjs";
+import { quoteWindowsCmdArg, resolveSpawnSpec, run } from "../../scripts/heavy/heavy.mjs";
 
 const exitWith = (code) => ["--", "node", "-e", `process.exit(${code})`];
 
@@ -120,6 +120,60 @@ test("tauri build does not get the default agents target dir", () => {
       assert.equal(spawnedEnv?.CARGO_TARGET_DIR, undefined);
       assert.equal(logs.length, 0);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveSpawnSpec runs native executables directly without cmd.exe and quotes cmd/bat scripts on Windows", () => {
+  const exeSpec = resolveSpawnSpec(
+    ["sh", "-c", 'node --test "tests/unit/foo.test.mjs"'],
+    { ComSpec: "C:\\Windows\\System32\\cmd.exe" },
+    "win32",
+    () => "C:\\Program Files\\Git\\usr\\bin\\sh.exe",
+  );
+  assert.equal(exeSpec.file, "C:\\Program Files\\Git\\usr\\bin\\sh.exe");
+  assert.deepEqual(exeSpec.args, ["-c", 'node --test "tests/unit/foo.test.mjs"']);
+  assert.equal(exeSpec.options.shell, false);
+
+  const cmdSpec = resolveSpawnSpec(
+    ["pnpm", "test:regression", "agent sessions"],
+    { ComSpec: "C:\\Windows\\System32\\cmd.exe" },
+    "win32",
+    () => "C:\\Program Files\\nodejs\\pnpm.cmd",
+  );
+  assert.equal(cmdSpec.file, "C:\\Windows\\System32\\cmd.exe");
+  assert.equal(cmdSpec.options.shell, false);
+  assert.equal(cmdSpec.options.windowsVerbatimArguments, true);
+  assert.deepEqual(cmdSpec.args.slice(0, 3), ["/d", "/s", "/c"]);
+  assert.equal(
+    cmdSpec.args[3],
+    `"${quoteWindowsCmdArg("C:\\Program Files\\nodejs\\pnpm.cmd")} test:regression "agent sessions""`,
+  );
+
+  const posixSpec = resolveSpawnSpec(["sh", "-c", "echo ok"], {}, "darwin");
+  assert.deepEqual(posixSpec, { file: "sh", args: ["-c", "echo ok"], options: { shell: false } });
+});
+
+test("Windows heavy preserves sh -c quoted command without dropping into interactive node", { skip: process.platform !== "win32" }, () => {
+  const gitSh = "C:\\Program Files\\Git\\usr\\bin\\sh.exe";
+  if (!existsSync(gitSh)) return;
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-sh-c-"));
+  try {
+    const env = {
+      ...process.env,
+      PATH: `${path.dirname(gitSh)};${process.env.PATH ?? ""}`,
+      FUYU_HEAVY_DIR: dir,
+      FUYU_HEAVY_SLOTS: "1",
+      FUYU_HEAVY: "",
+      FUYU_HEAVY_REMOTE: "off",
+    };
+    const code = run(
+      ["--", "sh", "-c", 'node -e "process.exit(process.argv[1] === \'hello world\' ? 0 : 9)" "hello world"'],
+      env,
+      { afterJob: () => {}, log: () => {} },
+    );
+    assert.equal(code, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
