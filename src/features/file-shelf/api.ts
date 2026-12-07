@@ -68,6 +68,10 @@ export function startFileShelfDrag(ids: string[], removeAfter: boolean) {
   return invoke<FileShelfSnapshot>("start_file_shelf_drag", { ids, removeAfter });
 }
 
+export function dragFileShelfPaths(paths: string[]) {
+  return invoke<boolean>("start_file_shelf_paths_drag", { paths });
+}
+
 export function setIslandFileDropAccepted(accepted: boolean) {
   return invoke<void>("set_island_file_drop_accepted", { accepted });
 }

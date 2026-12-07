@@ -186,3 +186,18 @@ fn the_file_shelf_has_no_background_in_rust() {
     let shelf = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("file-shelf is a built-in plugin");
     assert_eq!(shelf.background.as_deref(), Some(&[][..]));
 }
+
+#[test]
+fn drag_path_validation_requires_existing_absolute_paths_within_limit() {
+    assert!(super::validate_drag_paths(&[]).is_err());
+    let too_many: Vec<String> = (0..=super::MAX_PATHS).map(|n| format!("C:\\f{n}.txt")).collect();
+    assert!(super::validate_drag_paths(&too_many).is_err());
+    assert!(super::validate_drag_paths(&["relative.txt".to_string()]).is_err());
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-drag-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("sample.txt");
+    std::fs::write(&file, "ok").expect("write temp file");
+    let valid = super::validate_drag_paths(&[file.to_string_lossy().into_owned()]).expect("existing file passes");
+    assert_eq!(valid.len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

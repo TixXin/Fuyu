@@ -33,8 +33,11 @@ pub(super) const MAX_PATHS: usize = 20;
 static FILE_SHELF: OnceLock<FileShelfService> = OnceLock::new();
 
 type Notify = Box<dyn Fn() + Send + Sync>;
+type DragFuture = std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool, String>> + Send>>;
+type DragRunner = Box<dyn Fn(Vec<String>) -> DragFuture + Send + Sync>;
 
 static NOTIFY_ISLAND: OnceLock<Notify> = OnceLock::new();
+static DRAG_PATHS: OnceLock<DragRunner> = OnceLock::new();
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -199,6 +202,16 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     let _ = NOTIFY_ISLAND.set(Box::new(move || {
         let _ = island.emit_to(crate::island::WINDOW_LABEL, CHANGED_EVENT, ());
     }));
+    let drag_app = app.clone();
+    let _ = DRAG_PATHS.set(Box::new(move |paths: Vec<String>| {
+        let app = drag_app.clone();
+        Box::pin(async move {
+            let window = app
+                .get_webview_window(crate::island::WINDOW_LABEL)
+                .ok_or_else(|| "The island window is not available.".to_string())?;
+            drag_paths_on_window(window, paths).await
+        })
+    }));
     Ok(())
 }
 
@@ -338,31 +351,31 @@ pub async fn reveal_file_shelf_item(id: String) -> Result<(), String> {
         .map_err(|error| format!("Failed to show {path} in its folder: {error}"))
 }
 
+pub(super) fn validate_drag_paths(paths: &[String]) -> Result<Vec<String>, String> {
+    if !(1..=MAX_PATHS).contains(&paths.len()) {
+        return Err(format!("paths must hold 1-{MAX_PATHS} paths"));
+    }
+    let valid: Vec<String> = paths
+        .iter()
+        .filter(|path| {
+            let p = Path::new(path.as_str());
+            p.is_absolute() && p.exists()
+        })
+        .cloned()
+        .collect();
+    if valid.is_empty() {
+        return Err("These files no longer exist.".to_string());
+    }
+    Ok(valid)
+}
+
 #[cfg(target_os = "macos")]
-#[tauri::command]
-pub async fn start_file_shelf_drag(
-    window: WebviewWindow,
-    ids: Vec<String>,
-    remove_after: bool,
-) -> Result<FileShelfSnapshot, String> {
-    let paths = service()?.existing_paths(&ids)?;
-    let dropped = transfer_macos::drag(window, paths).await?;
-    service()?.update(|mut items| {
-        if remove_after && dropped {
-            items.retain(|item| !ids.contains(&item.id));
-        }
-        items
-    })
+async fn drag_paths_on_window(window: WebviewWindow, paths: Vec<String>) -> Result<bool, String> {
+    transfer_macos::drag(window, paths).await
 }
 
 #[cfg(windows)]
-#[tauri::command]
-pub async fn start_file_shelf_drag(
-    window: WebviewWindow,
-    ids: Vec<String>,
-    remove_after: bool,
-) -> Result<FileShelfSnapshot, String> {
-    let paths = service()?.existing_paths(&ids)?;
+async fn drag_paths_on_window(window: WebviewWindow, paths: Vec<String>) -> Result<bool, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let target = window.clone();
     window
@@ -378,7 +391,34 @@ pub async fn start_file_shelf_drag(
         .await
         .map_err(|error| format!("Failed to finish the drag: {error}"))?
         .map_err(|_| "The drag ended unexpectedly.".to_string())??;
-    let dropped = outcome != win32::ole::DragOutcome::None;
+    Ok(outcome != win32::ole::DragOutcome::None)
+}
+
+pub(super) async fn drag_paths_for_host(paths: Vec<String>) -> Result<bool, String> {
+    let valid = validate_drag_paths(&paths)?;
+    let runner = DRAG_PATHS
+        .get()
+        .ok_or_else(|| "The file shelf is not initialized.".to_string())?;
+    runner(valid).await
+}
+
+#[tauri::command]
+pub async fn start_file_shelf_paths_drag(
+    window: WebviewWindow,
+    paths: Vec<String>,
+) -> Result<bool, String> {
+    let valid = validate_drag_paths(&paths)?;
+    drag_paths_on_window(window, valid).await
+}
+
+#[tauri::command]
+pub async fn start_file_shelf_drag(
+    window: WebviewWindow,
+    ids: Vec<String>,
+    remove_after: bool,
+) -> Result<FileShelfSnapshot, String> {
+    let paths = service()?.existing_paths(&ids)?;
+    let dropped = drag_paths_on_window(window, paths).await?;
     service()?.update(|mut items| {
         if remove_after && dropped {
             items.retain(|item| !ids.contains(&item.id));
@@ -401,6 +441,7 @@ macro_rules! tauri_commands {
             crate::file_shelf::open_file_shelf_item,
             crate::file_shelf::reveal_file_shelf_item,
             crate::file_shelf::start_file_shelf_drag,
+            crate::file_shelf::start_file_shelf_paths_drag,
         ] $($rest)*)
     };
 }
