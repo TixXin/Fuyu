@@ -1,10 +1,13 @@
 import { useTranslation } from "../../../i18n";
+import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsChoiceCards } from "../../../components/settings/SettingsChoiceCards";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
+import { isMacOS } from "../../../lib/platform";
+import { previewIslandHaptic } from "../../../lib/settings/api";
 import {
   DEFAULT_HOVER_COLLAPSE_DELAY_MS,
   DEFAULT_HOVER_EXPAND_DELAY_MS,
@@ -22,7 +25,7 @@ import { IslandMotionRow } from "./IslandMotionRow";
 import { IslandHoverRow } from "./IslandHoverRow";
 import { WidgetEntranceRow } from "./WidgetEntranceRow";
 import { PageSwitchGroup } from "./PageSwitchGroup";
-import type { ExpandTrigger, IslandSettings } from "../../../lib/settings/types";
+import type { ExpandTrigger, HoverHapticStrength, IslandSettings } from "../../../lib/settings/types";
 
 export function ExpandSettingsSection({
   settings,
@@ -147,6 +150,39 @@ export function ExpandSettingsSection({
           onSpeedChange={(islandMotionSpeed) => update({ islandMotionSpeed })}
         />
         <IslandHoverRow value={settings.islandHover} bounce={settings.islandBounce} islandColor={settings.islandBackgroundColor} onChange={(islandHover) => update({ islandHover })} />
+        {isMacOS && (
+          <SettingsToggleRow
+            title={expand.hoverHaptic}
+            description={expand.hoverHapticHint}
+            checked={settings.hoverHaptic}
+            onChange={(hoverHaptic) => {
+              update({ hoverHaptic });
+              if (hoverHaptic) void previewIslandHaptic(settings.hoverHapticStrength).catch(() => {});
+            }}
+          />
+        )}
+        {isMacOS && settings.hoverHaptic && (
+          <SettingsRow
+            indent
+            title={expand.hoverHapticStrength}
+            description={expand.hoverHapticStrengthHint}
+            control={
+              <SettingsChoice<HoverHapticStrength>
+                value={settings.hoverHapticStrength}
+                options={[
+                  { value: "light", label: expand.hoverHapticLight },
+                  { value: "medium", label: expand.hoverHapticMedium },
+                  { value: "strong", label: expand.hoverHapticStrong },
+                ]}
+                ariaLabel={expand.hoverHapticStrength}
+                onChange={(hoverHapticStrength) => {
+                  update({ hoverHapticStrength });
+                  void previewIslandHaptic(hoverHapticStrength).catch(() => {});
+                }}
+              />
+            }
+          />
+        )}
         <WidgetEntranceRow value={settings.widgetEntrance} onChange={(widgetEntrance) => update({ widgetEntrance })} />
         <SettingsToggleRow
           title={expand.widgetData}

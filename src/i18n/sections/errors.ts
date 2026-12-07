@@ -15,6 +15,8 @@ export type ErrorCode =
   | "credential.staleApp"
   | "file.read"
   | "file.write"
+  | "fileShelf.quickLookFailed"
+  | "fileShelf.shareFailed"
   | "file.create"
   | "file.backup"
   | "updateBackup.failed"
@@ -464,6 +466,8 @@ export const zhCN: ErrorsText = {
     "credential.staleApp": "浮屿已经更新，请退出后重新打开。",
     "file.read": ({ path }) => `读不了 ${path}。`,
     "file.write": ({ path }) => `无法写入 ${path}。`,
+    "fileShelf.quickLookFailed": "打不开快速查看。",
+    "fileShelf.shareFailed": "打不开系统分享菜单。",
     "file.create": ({ path }) => `无法创建 ${path}。`,
     "file.backup": ({ path }) => `无法备份 ${path}。`,
     "updateBackup.failed": "安装前没能备份数据，这次没有安装。",
@@ -910,6 +914,8 @@ export const en: ErrorsText = {
     "credential.staleApp": "Fuyu has been updated; quit it and open it again.",
     "file.read": ({ path }) => `Could not read ${path}.`,
     "file.write": ({ path }) => `Could not write ${path}.`,
+    "fileShelf.quickLookFailed": "Could not open Quick Look.",
+    "fileShelf.shareFailed": "Could not open the system share menu.",
     "file.create": ({ path }) => `Could not create ${path}.`,
     "file.backup": ({ path }) => `Could not back up ${path}.`,
     "updateBackup.failed": "Could not back up your data before installing, so the update was not installed.",

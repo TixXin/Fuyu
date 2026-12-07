@@ -183,6 +183,14 @@ pub(super) fn may_change_hook_files() -> bool {
     crate::dev_lane::lane().is_none()
 }
 
+pub(super) fn may_auto_change_hooks_for(lane: Option<u32>, source: crate::home_dir::Source) -> bool {
+    lane.is_none() && crate::home_dir::allows_auto_hooks(source)
+}
+
+pub(super) fn may_auto_change_hooks() -> bool {
+    may_auto_change_hooks_for(crate::dev_lane::lane(), crate::home_dir::source())
+}
+
 pub(super) fn own_dir(app_dir: &Path) -> std::path::PathBuf {
     match crate::home_dir::current().filter(|_| !may_change_hook_files()) {
         Some(home) => home.to_path_buf(),
@@ -277,7 +285,7 @@ pub(crate) const PLUGIN_ID: &str = "agents";
 
 pub fn init() {
     background::register();
-    if may_change_hook_files() {
+    if may_auto_change_hooks() {
         std::thread::spawn(|| {
             if let (Some(app_dir), Ok(home_dir)) = (
                 crate::home_dir::current().map(Path::to_path_buf).or_else(crate::home_dir::real_home),
@@ -378,23 +386,20 @@ fn remove_legacy_hook_scripts(app_dir: &Path) {
     }
 }
 
-pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {
-    if !may_change_hook_files() {
+pub(super) fn reinstall_local_hooks_in(app_dir: &Path, home_dir: &Path, allow_auto: bool) -> Result<bool, String> {
+    if !allow_auto {
         return Ok(false);
     }
-    let app_dir = crate::home_dir::fuyu_home(app.path())
-        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    let state = read_agent_hooks_state(&app_dir)?;
+    let state = read_agent_hooks_state_in(app_dir, home_dir);
     let installed = |id: &str| state.agents.get(id).is_some_and(|hooks| hooks.is_installed());
     if !state.agents.keys().any(|id| installed(id)) {
         return Ok(false);
     }
-    install_agent_hook_scripts(&app_dir)?;
+    install_agent_hook_scripts(app_dir)?;
     let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let home_dir = windows_home_dir()?;
     let env = HookEnv {
-        home_dir: &home_dir,
+        home_dir,
         running_script: &running_script_path,
         status_script: &status_script_path,
     };
@@ -403,12 +408,25 @@ pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, Stri
             (hooks.install)(&env)?;
         }
     }
+    remove_legacy_hook_scripts(app_dir);
+    Ok(true)
+}
+
+pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {
+    if !may_auto_change_hooks() {
+        return Ok(false);
+    }
+    let app_dir = crate::home_dir::fuyu_home(app.path())
+        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
+    let home_dir = windows_home_dir()?;
+    if !reinstall_local_hooks_in(&app_dir, &home_dir, true)? {
+        return Ok(false);
+    }
     for remote in remote_setup::install_hooks(&app_dir) {
         if let Some(error) = remote.error {
             eprintln!("could not reinstall the hooks on {}: {error}", remote.host);
         }
     }
-    remove_legacy_hook_scripts(&app_dir);
     Ok(true)
 }
 
@@ -615,11 +633,15 @@ pub async fn get_agent_hooks_state(app: AppHandle) -> Result<AgentHooksState, St
 
 fn read_agent_hooks_state(app_dir: &Path) -> Result<AgentHooksState, String> {
     let home_dir = windows_home_dir()?;
+    Ok(read_agent_hooks_state_in(app_dir, &home_dir))
+}
+
+fn read_agent_hooks_state_in(app_dir: &Path, home_dir: &Path) -> AgentHooksState {
     let read = |path: &Path| fs::read_to_string(path).ok();
     let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
     let env = HookEnv {
-        home_dir: &home_dir,
+        home_dir,
         running_script: &running_script_path,
         status_script: &status_script_path,
     };
@@ -644,10 +666,10 @@ fn read_agent_hooks_state(app_dir: &Path) -> Result<AgentHooksState, String> {
         hooks_installed,
     );
 
-    Ok(AgentHooksState {
+    AgentHooksState {
         agents,
         scripts_outdated,
-    })
+    }
 }
 
 #[cfg(windows)]

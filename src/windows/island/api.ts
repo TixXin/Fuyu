@@ -1,7 +1,7 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import { emit, listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { IslandCornerShape, IslandMonitor, TuckStyle } from "../../lib/settings/types";
+import type { HoverHapticStrength, IslandCornerShape, IslandMonitor, TuckStyle } from "../../lib/settings/types";
 import type { IslandPosition } from "./storage";
 import type { IslandMode, NativeGlassState } from "./types";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type GlassFallbackReason, type IslandGlassStatus } from "./glassStatus";
@@ -156,6 +156,8 @@ export type IslandInteraction = {
   notchRingExtra?: number;
   glassHidden?: boolean;
   motionSpeed?: number;
+  hoverHaptic?: boolean;
+  hoverHapticStrength?: HoverHapticStrength;
 };
 
 export function setIslandLayout(layout: IslandLayout) {

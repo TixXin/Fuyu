@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, Copy, ExternalLink, FolderOpen, Pin, PinOff, X } from "lucide-react";
-import { RowMenu } from "../../components/list/RowMenu";
+import { Check, Copy, ExternalLink, Eye, FolderOpen, Pin, PinOff, Share2, X } from "lucide-react";
+import { RowMenu, type RowMenuItem } from "../../components/list/RowMenu";
 import { useTranslation } from "../../i18n";
-import type { FileShelfItem } from "./api";
+import type { FileShelfItem, ShareAnchor } from "./api";
 import { formatFileSize } from "./fileShelf";
 import { FileShelfItemIcon } from "./FileShelfItemIcon";
 import type { SelectMode } from "./selection";
@@ -24,12 +24,15 @@ export function FileShelfItemRow({
   item,
   isRecent,
   isSelected,
+  supportsQuickLook,
   menuOpen,
   onMenuOpenChange,
   onSelect,
   onDragOut,
   onOpen,
   onOpenFile,
+  onQuickLook,
+  onShare,
   onCopy,
   onReveal,
   onTogglePin,
@@ -38,12 +41,15 @@ export function FileShelfItemRow({
   item: FileShelfItem;
   isRecent: boolean;
   isSelected: boolean;
+  supportsQuickLook: boolean;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   onSelect: (id: string, mode: SelectMode) => void;
   onDragOut: (id: string) => void;
   onOpen: (id: string) => void;
   onOpenFile: (id: string) => void;
+  onQuickLook: (id: string) => void;
+  onShare: (id: string, anchor?: ShareAnchor) => void;
   onCopy: (id: string) => Promise<boolean>;
   onReveal: (id: string) => void;
   onTogglePin: (id: string) => void;
@@ -53,6 +59,7 @@ export function FileShelfItemRow({
   const text = t.fileShelf;
   const [copied, setCopied] = useState(false);
   const pressRef = useRef<{ x: number; y: number } | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const isAvailable = !item.missing && !item.unreachable;
 
   useEffect(() => {
@@ -76,6 +83,20 @@ export function FileShelfItemRow({
     onDragOut(item.id);
   };
   const copy = () => void onCopy(item.id).then((ok) => setCopied(ok));
+  const share = () => {
+    const rect = menuTriggerRef.current?.getBoundingClientRect();
+    const anchor = rect ? { x: rect.left + rect.width / 2, y: rect.bottom } : undefined;
+    onShare(item.id, anchor);
+  };
+  const menuItems: RowMenuItem[] = [
+    ...(supportsQuickLook
+      ? [{ key: "quick-look", label: text.quickLook, icon: <Eye size={14} strokeWidth={2} />, onSelect: () => onQuickLook(item.id) }]
+      : []),
+    { key: "open", label: text.open, icon: <ExternalLink size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onOpenFile(item.id) },
+    { key: "reveal", label: text.reveal, icon: <FolderOpen size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onReveal(item.id) },
+    { key: "share", label: text.share, icon: <Share2 size={14} strokeWidth={2} />, onSelect: share },
+    { key: "remove", label: text.removeItem, icon: <X size={14} strokeWidth={2.2} />, danger: true, onSelect: () => onRemove(item.id) },
+  ];
 
   const status = item.missing ? text.missing : item.unreachable ? text.unreachable : null;
   const className = [
@@ -132,6 +153,17 @@ export function FileShelfItemRow({
         >
           {item.pinned ? <PinOff size={14} strokeWidth={2.2} /> : <Pin size={14} strokeWidth={2.2} />}
         </button>
+        {supportsQuickLook && (
+          <button
+            className="island-list-icon-button"
+            type="button"
+            aria-label={text.quickLookHint}
+            title={text.quickLookHint}
+            onClick={() => onQuickLook(item.id)}
+          >
+            <Eye size={14} strokeWidth={2.2} />
+          </button>
+        )}
         {isAvailable && (
           <button className="island-list-icon-button" type="button" aria-label={copied ? text.copied : text.copyItem} title={text.copyItem} onClick={copy}>
             {copied ? <Check size={14} strokeWidth={2.6} /> : <Copy size={14} strokeWidth={2.2} />}
@@ -139,12 +171,9 @@ export function FileShelfItemRow({
         )}
         <RowMenu
           label={t.common.more}
+          triggerRef={menuTriggerRef}
           onOpenChange={onMenuOpenChange}
-          items={[
-            { key: "open", label: text.open, icon: <ExternalLink size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onOpenFile(item.id) },
-            { key: "reveal", label: text.reveal, icon: <FolderOpen size={14} strokeWidth={2} />, disabled: !isAvailable, onSelect: () => onReveal(item.id) },
-            { key: "remove", label: text.removeItem, icon: <X size={14} strokeWidth={2.2} />, danger: true, onSelect: () => onRemove(item.id) },
-          ]}
+          items={menuItems}
         />
       </span>
     </article>

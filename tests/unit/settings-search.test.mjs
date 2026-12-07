@@ -5,7 +5,7 @@ import "./settingsCategorySlot.mjs";
 import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, parentOf, subPagesOf } from "../../src/windows/settings/categories.ts";
 import { categorySlot } from "../../src/windows/settings/slots/categorySlot.ts";
 import { shortcutLabel } from "../../src/lib/shortcut/shortcut.ts";
-import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords } from "../../src/windows/settings/settingsSearch.ts";
+import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../src/windows/settings/settingsSearch.ts";
 import { zhCN as CATEGORY_TEXT } from "../../src/i18n/sections/settings/categories.ts";
 import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../scripts/settings-search-index.mjs";
 
@@ -241,4 +241,20 @@ test("AI services leads the AI Agent group, stays when translation or AI Agent i
   const describe = (page) => `${CATEGORY_TEXT[page] ?? ""} ${CATEGORY_TEXT.keywords[page] ?? ""}`;
   assert.ok(searchCategories("Ollama", describe).includes("aiServices"));
   assert.ok(searchCategories("翻译服务", describe).includes("translation"));
+});
+
+test("Mac-only hover haptic settings are visible in macOS search and hidden on Windows (G3)", () => {
+  const entries = [
+    row("behavior", { group: "开合动画", title: "动画速度" }, { group: "Open and close", title: "Animation speed" }),
+    row("behavior", { group: "开合动画", title: "鼠标进岛时触控板轻震" }, { group: "Open and close", title: "Trackpad haptic on island hover" }),
+    row("behavior", { group: "开合动画", title: "震动强度" }, { group: "Open and close", title: "Haptic strength" }),
+  ];
+  const macTitles = new Set(visibleSearchEntries(entries, { mac: true, topInset: false }).map((entry) => entry["zh-CN"].title));
+  const winTitles = new Set(visibleSearchEntries(entries, { mac: false, topInset: true }).map((entry) => entry["zh-CN"].title));
+  assert.ok(macTitles.has("动画速度"));
+  assert.ok(macTitles.has("鼠标进岛时触控板轻震"));
+  assert.ok(macTitles.has("震动强度"));
+  assert.ok(winTitles.has("动画速度"));
+  assert.ok(!winTitles.has("鼠标进岛时触控板轻震"));
+  assert.ok(!winTitles.has("震动强度"));
 });

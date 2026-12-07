@@ -7,7 +7,7 @@ use crate::system::windows_home_dir;
 use super::harness::{self, HookEnv};
 use super::snapshot::current_unix_millis;
 use super::{
-    install_agent_hook_scripts, may_change_hook_files, remote_setup, remove_legacy_hook_scripts,
+    install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
     reply_marker, write_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
@@ -191,7 +191,15 @@ pub(crate) fn restore_hooks_after_reinstall(
     app_dir: &Path,
     home_dir: &Path,
 ) -> Result<bool, String> {
-    if !may_change_hook_files() {
+    restore_hooks_after_reinstall_if(app_dir, home_dir, may_auto_change_hooks())
+}
+
+pub(super) fn restore_hooks_after_reinstall_if(
+    app_dir: &Path,
+    home_dir: &Path,
+    allow_auto: bool,
+) -> Result<bool, String> {
+    if !allow_auto {
         return Ok(false);
     }
     let marker_path = app_dir.join(UNINSTALLED_HOOKS_FILE_NAME);

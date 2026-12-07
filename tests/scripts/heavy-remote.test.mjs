@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { targetDir, TARGET_ROOT_ENV } from "../../scripts/build-dirs.mjs";
 import { run } from "../../scripts/heavy/heavy.mjs";
 import { followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, snapshotCommit } from "../../scripts/heavy/remote.mjs";
 
@@ -68,8 +69,17 @@ test("a host or root that could break out of the ssh or PowerShell command is re
 });
 
 test("only FUYU_ settings travel, and never the ones that would send the job on again", () => {
-  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
+  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", [TARGET_ROOT_ENV]: "/tmp/wt/src-tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
   assert.deepEqual(forwardedEnv(env), { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4" });
+});
+
+test("targetDir uses the checkout-local target root when FUYU_CARGO_TARGET_ROOT is set (F69)", () => {
+  const main = path.join("C:", "fuyu-runner", "repo");
+  const checkoutTarget = path.join("C:", "fuyu-runner", "wt", "2", "src-tauri", "target");
+  assert.equal(targetDir(main, "agents", {}), path.join(main, "src-tauri", "target", "agents"));
+  assert.equal(targetDir(main, "", { [TARGET_ROOT_ENV]: checkoutTarget }), checkoutTarget);
+  assert.equal(targetDir(main, "agents", { [TARGET_ROOT_ENV]: checkoutTarget }), path.join(checkoutTarget, "agents"));
+  assert.equal(targetDir(main, "release", { [TARGET_ROOT_ENV]: ` ${checkoutTarget} ` }), path.join(checkoutTarget, "release"));
 });
 
 test("job parameters are one PowerShell string literal, whatever quotes the command holds", () => {
