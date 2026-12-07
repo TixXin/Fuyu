@@ -11,8 +11,8 @@ use windows::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM},
         System::Power::{
             GetPwrCapabilities, GetSystemPowerStatus, RegisterPowerSettingNotification,
-            UnregisterPowerSettingNotification, GUID_POWER_SAVING_STATUS,
-            POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
+            UnregisterPowerSettingNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES,
+            SYSTEM_POWER_STATUS,
         },
         UI::WindowsAndMessaging::{
             PBT_APMPOWERSTATUSCHANGE, PBT_POWERSETTINGCHANGE, REGISTER_NOTIFICATION_FLAGS,
@@ -27,6 +27,7 @@ const CHARGING_FLAG: u8 = 8;
 const NO_SYSTEM_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
 const DEVICE_NOTIFY_WINDOW_HANDLE: REGISTER_NOTIFICATION_FLAGS = REGISTER_NOTIFICATION_FLAGS(0);
+const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
 
 static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
 static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
@@ -215,9 +216,8 @@ pub(crate) fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use windows::core::GUID;
-    use windows::Win32::System::Power::GUID_POWER_SAVING_STATUS;
 
-    use super::low_power_from_setting_data;
+    use super::{low_power_from_setting_data, GUID_POWER_SAVING_STATUS};
 
     #[test]
     fn parses_power_saving_status_guid_payload() {
