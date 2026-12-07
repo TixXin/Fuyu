@@ -2,13 +2,14 @@ import { act, StrictMode, useState, type CSSProperties, type ReactNode } from "r
 import { createRoot } from "react-dom/client";
 import { SelectControl } from "../../src/components/controls/SelectControl";
 import { AgentArrangeButton } from "../../src/features/agent-status/AgentArrangeButton";
+import { agentArrange } from "../../src/features/agent-status/plugin/islandState";
 import { ClipboardHistoryPanel } from "../../src/features/clipboard/ClipboardHistoryPanel";
 import { MailPanel, useMail } from "../../src/features/messages/mail/MailPanel";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";
 import type { IslandFeatures } from "../../src/windows/island/features";
 import { IslandShell } from "../../src/windows/island/IslandShell";
-import type { IslandMode } from "../../src/windows/island/types";
+import type { IslandMode, IslandPage } from "../../src/windows/island/types";
 import { animationsDone, until } from "./pollUntil";
 
 const noop = () => {};
@@ -16,6 +17,13 @@ const noop = () => {};
 function MailReaderFixture() {
   const controller = useMail(false);
   return <MailPanel controller={controller} navigation={null} />;
+}
+
+const ARRANGE_FIXTURE = { view: "focused" as const, sort: "status" as const, group: "computer" as const, onChange: noop };
+
+function ArrangeProviderFixture() {
+  agentArrange.useProvide(ARRANGE_FIXTURE);
+  return <div style={{ height: 120 }} />;
 }
 
 type CollapseOverlayContext = {
@@ -36,16 +44,22 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     return pressAt(spot.x, spot.y);
   };
   let setShellMode: ((mode: IslandMode) => void) | null = null;
+  let setShellPage: ((page: IslandPage) => void) | null = null;
+  let setShellWidth: ((width: number) => void) | null = null;
 
-  function CollapsibleFrame({ children }: { children: ReactNode }) {
+  function CollapsibleFrame({ children, shellFeatures = features }: { children: ReactNode; shellFeatures?: IslandFeatures }) {
     const [mode, setMode] = useState<IslandMode>("expanded");
+    const [page, setPage] = useState<IslandPage>("todo");
+    const [width, setWidth] = useState(560);
     setShellMode = setMode;
+    setShellPage = setPage;
+    setShellWidth = setWidth;
     return (
-      <div className={`stage stage--${mode}`} style={{ "--expanded-island-width": "560px" } as CSSProperties}>
+      <div className={`stage stage--${mode}`} style={{ "--expanded-island-width": `${width}px` } as CSSProperties}>
         <IslandShell
-          mode={mode} page="todo" isTucked={false} isDetached={true} showTitle={false}
-          showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={features}
-          onOpenPage={() => setMode("expanded")} onPageChange={noop} onWindowDragStart={noop} onCollapse={() => setMode("collapsed")}
+          mode={mode} page={page} isTucked={false} isDetached={true} showTitle={false}
+          showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={shellFeatures}
+          onOpenPage={() => setMode("expanded")} onPageChange={setPage} onWindowDragStart={noop} onCollapse={() => setMode("collapsed")}
           onResetPosition={noop} minimizesToTray onMinimize={noop} onOpenSettings={noop} onOpenTranslator={noop} onTuck={noop} onReveal={noop}
           pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
         >
@@ -58,9 +72,9 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
   let mountSeq = 0;
   const waitExpanded = (label: string) =>
     until(() => Boolean(find("#island-panel[aria-hidden='false']")) && animationsDone(root), 4000).then((ok) => check(ok, label));
-  const mount = async (view: ReactNode) => {
+  const mount = async (view: ReactNode, shellFeatures?: IslandFeatures) => {
     mountSeq += 1;
-    await act(async () => { reactRoot.render(<StrictMode><CollapsibleFrame key={mountSeq}>{view}</CollapsibleFrame></StrictMode>); });
+    await act(async () => { reactRoot.render(<StrictMode><CollapsibleFrame key={mountSeq} shellFeatures={shellFeatures}>{view}</CollapsibleFrame></StrictMode>); });
     await waitExpanded("收起联动检查：测试壳展开就绪");
   };
   const collapseByHoverLeave = () => act(async () => { setShellMode?.("collapsed"); });
@@ -98,15 +112,44 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     await collapseByHoverLeave();
     check(!document.querySelector(".todo-date-calendar[role='dialog']"), "收起联动检查：岛自动收起时输入栏日期选择弹窗同步关闭");
 
+    const menuFitsPanel = (menu: HTMLElement, panel: HTMLElement) => {
+      const m = menu.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      const cells = [...menu.querySelectorAll<HTMLElement>(".agent-arrange__title, .agent-arrange__option")];
+      return getComputedStyle(menu).visibility !== "hidden"
+        && m.width > 0
+        && m.left >= p.left - 0.5
+        && m.right <= p.right + 0.5
+        && m.bottom <= p.bottom + 0.5
+        && menu.scrollWidth <= menu.clientWidth + 0.5
+        && cells.length >= 12
+        && cells.every((cell) => {
+          const box = cell.getBoundingClientRect();
+          return box.left >= p.left - 0.5 && box.right <= p.right + 0.5;
+        });
+    };
+
+    const arrangePicked: string[] = [];
     await mount(
       <div style={{ padding: 12, display: "flex", gap: 12 }}>
-        <AgentArrangeButton view="split" sort="status" group="none" onChange={noop} />
+        <AgentArrangeButton view="split" sort="status" group="none" onChange={(patch) => arrangePicked.push(JSON.stringify(patch))} />
         <SelectControl value="auto" options={[{ value: "auto", label: "自动" }, { value: "en", label: "English" }]} ariaLabel="语言" onChange={noop} />
       </div>,
     );
     check(await until(() => Boolean(find(".agent-arrange button") && find(".select-control__trigger"))), "收起联动检查：排列按钮与下拉控件已渲染");
     await press(find(".agent-arrange button")!);
     check(await until(() => Boolean(find(".agent-arrange__menu[role='dialog']"))), "收起联动检查：Agent 排列弹窗已打开");
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：靠左的 Agent 排列按钮打开后菜单钳位在岛屿面板内，不超出左边界被裁切",
+    );
+    const firstOption = find<HTMLButtonElement>(".agent-arrange__menu .agent-arrange__option");
+    if (firstOption) await act(async () => { firstOption.click(); });
+    check(arrangePicked.length === 1 && find("#island-panel")?.getAttribute("aria-hidden") === "false", "FB-79：点 Agent 排列菜单内选项生效且不触发岛收起");
     await collapseByHoverLeave();
     check(!find(".agent-arrange__menu[role='dialog']"), "收起联动检查：岛收起时内联 Agent 排列弹窗立即重置");
     await expandAgain();
@@ -125,6 +168,43 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     await collapseByHoverLeave();
     check(!find(".select-control__menu[role='listbox']"), "收起联动检查：岛收起时 SelectControl 下拉列表同步关闭");
     check(getIslandMenuCloseCalls() > closesBefore, "收起联动检查：岛收起时同步通知关闭独立岛菜单窗口");
+
+    const headerFeatures: IslandFeatures = { ...features, agents: true, qq: true, translation: true };
+    await mount(<ArrangeProviderFixture />, headerFeatures);
+    const leadButton = () => find<HTMLElement>(".island__header .window-actions--lead .icon-button");
+    check(await until(() => Boolean(leadButton())), "FB-79：页头前置操作区含消息/翻译按钮");
+    const leadLeftBefore = leadButton()!.getBoundingClientRect().left;
+    await act(async () => { setShellPage?.("agents"); });
+    check(await until(() => Boolean(find(".island__header .agent-arrange button"))), "FB-79：切到 Agent 页后页头显示排列按钮");
+    const leadLeftAfter = leadButton()!.getBoundingClientRect().left;
+    check(
+      Boolean(find(".island__header > .window-actions:not(.window-actions--lead) .agent-arrange"))
+        && !find(".island__header .window-actions--lead .agent-arrange")
+        && Math.abs(leadLeftAfter - leadLeftBefore) < 0.5,
+      "FB-79：切到 Agent 页时排列按钮挂在右侧操作区（设置旁），不插进页签栏且不顶偏消息/翻译按钮",
+    );
+    await press(find(".island__header .agent-arrange button")!);
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：默认 560px 岛宽下点页头排列按钮，全部布局/排序/分组选项完整落在岛内",
+    );
+    await act(async () => {
+      setShellWidth?.(360);
+    });
+    await press(find(".island__header .agent-arrange button")!);
+    await press(find(".island__header .agent-arrange button")!);
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：窄岛宽 360px 下点页头排列按钮，选项自动换行且不溢出左右边界",
+    );
 
     await mount(
       <ClipboardHistoryPanel

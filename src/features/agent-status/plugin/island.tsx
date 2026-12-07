@@ -139,4 +139,4 @@ function ArrangeButton() {
   return arrange && <AgentArrangeButton view={arrange.view} sort={arrange.sort} group={arrange.group} onChange={arrange.onChange} />;
 }
 
-headerSlot.add({ id: "agent-arrange", order: 0, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);
+headerSlot.add({ id: "agent-arrange", order: 997, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);
