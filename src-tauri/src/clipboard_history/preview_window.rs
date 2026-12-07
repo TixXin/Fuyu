@@ -23,9 +23,56 @@ const EXIT: Duration = Duration::from_millis(150);
 const BLUR_SETTLE: Duration = Duration::from_millis(120);
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+#[cfg(windows)]
+static REFOCUS_GENERATION: AtomicU64 = AtomicU64::new(0);
 static EDITING: AtomicBool = AtomicBool::new(false);
 static RESTORE: Mutex<Option<PreviewSize>> = Mutex::new(None);
 static DRAG: Mutex<Option<Drag>> = Mutex::new(None);
+
+#[cfg(windows)]
+const REFOCUS_POLL: Duration = Duration::from_millis(25);
+#[cfg(windows)]
+const REFOCUS_SETTLE: Duration = Duration::from_millis(60);
+#[cfg(windows)]
+const REFOCUS_MAX_WAIT: Duration = Duration::from_secs(30);
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BlurFollowup {
+    KeepWaiting,
+    StopEditing,
+    RefocusPopup,
+    HidePopup,
+    Done,
+}
+
+#[cfg(any(windows, test))]
+fn decide_blur_followup(
+    editing: bool,
+    preview_visible: bool,
+    preview_foreground: bool,
+    popup_visible: bool,
+    popup_focused: bool,
+    mouse_down: bool,
+    timed_out: bool,
+) -> BlurFollowup {
+    if editing {
+        return BlurFollowup::StopEditing;
+    }
+    if !popup_visible || popup_focused {
+        return BlurFollowup::Done;
+    }
+    if !preview_visible {
+        return if preview_foreground { BlurFollowup::RefocusPopup } else { BlurFollowup::Done };
+    }
+    if !preview_foreground {
+        return BlurFollowup::HidePopup;
+    }
+    if mouse_down && !timed_out {
+        return BlurFollowup::KeepWaiting;
+    }
+    BlurFollowup::RefocusPopup
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -135,6 +182,7 @@ fn arrange(app: &AppHandle, preview: &WebviewWindow) -> Result<Layout, String> {
     let gap = (GAP * screen.scale).round() as i32;
     let (rect, side) = preview_size::frame(settings.size(), settings.custom(), screen.anchor, screen.area, screen.scale, gap);
     set_bounds(preview, rect);
+    keep_below_popup(app, preview);
     let layout = Layout { side, size: settings.size() };
     let _ = preview.emit_to(WINDOW_LABEL, LAYOUT_EVENT, layout);
     Ok(layout)
@@ -169,7 +217,14 @@ fn keep_below_popup(_app: &AppHandle, _preview: &WebviewWindow) {}
 #[cfg(windows)]
 fn show_without_focus(window: &WebviewWindow) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+    crate::win32::window::set_no_activate(hwnd, true);
     crate::win32::window::show_without_activating(hwnd);
+    let guard_target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(hwnd) = guard_target.hwnd() {
+            crate::win32::window::install_no_activate_guard(hwnd, &EDITING);
+        }
+    });
     Ok(())
 }
 
@@ -305,11 +360,98 @@ pub(super) fn forget() {
 }
 
 #[cfg(windows)]
+pub(crate) fn handle_popup_blur(app: &AppHandle) -> bool {
+    let Ok(preview) = preview_window(app) else { return false };
+    let Ok(hwnd) = preview.hwnd() else { return false };
+    if !crate::win32::window::is_visible(hwnd) || !crate::win32::window::foreground_belongs_to(hwnd) {
+        return false;
+    }
+    keep_below_popup(app, &preview);
+    let generation = REFOCUS_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    thread::spawn(move || {
+        let started = std::time::Instant::now();
+        loop {
+            if REFOCUS_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let Ok(preview) = preview_window(&app) else { return };
+            let Ok(hwnd) = preview.hwnd() else { return };
+            let popup = popup_window(&app).ok();
+            let popup_visible = popup.as_ref().and_then(|window| window.is_visible().ok()).unwrap_or(false);
+            let popup_focused = popup.as_ref().and_then(|window| window.is_focused().ok()).unwrap_or(false);
+            let decision = decide_blur_followup(
+                editing(),
+                crate::win32::window::is_visible(hwnd),
+                crate::win32::window::foreground_belongs_to(hwnd),
+                popup_visible,
+                popup_focused,
+                crate::win32::window::left_mouse_button_down(),
+                started.elapsed() >= REFOCUS_MAX_WAIT,
+            );
+            match decision {
+                BlurFollowup::KeepWaiting => thread::sleep(REFOCUS_POLL),
+                BlurFollowup::StopEditing | BlurFollowup::Done => return,
+                BlurFollowup::HidePopup => {
+                    let _ = super::hide_on_blur(&app);
+                    return;
+                }
+                BlurFollowup::RefocusPopup => {
+                    thread::sleep(REFOCUS_SETTLE);
+                    if REFOCUS_GENERATION.load(Ordering::SeqCst) != generation || editing() {
+                        return;
+                    }
+                    let still_popup_visible = popup_window(&app)
+                        .ok()
+                        .and_then(|window| window.is_visible().ok())
+                        .unwrap_or(false);
+                    if !still_popup_visible {
+                        return;
+                    }
+                    let preview_still_fg = preview_window(&app)
+                        .ok()
+                        .and_then(|window| window.hwnd().ok())
+                        .is_some_and(crate::win32::window::foreground_belongs_to);
+                    if preview_still_fg {
+                        super::refocus_popup(&app);
+                        if let Ok(preview) = preview_window(&app) {
+                            keep_below_popup(&app, &preview);
+                        }
+                    } else if !popup_window(&app).ok().and_then(|window| window.is_focused().ok()).unwrap_or(false) {
+                        let _ = super::hide_on_blur(&app);
+                    }
+                    return;
+                }
+            }
+        }
+    });
+    true
+}
+
+#[cfg(not(windows))]
+pub(crate) fn handle_popup_blur(_app: &AppHandle) -> bool {
+    false
+}
+
+#[cfg(windows)]
 fn take_keys(window: &WebviewWindow, on: bool) {
-    let _ = window.set_focusable(on);
-    if on {
-        if let Ok(hwnd) = window.hwnd() {
-            crate::win32::window::force_foreground(hwnd);
+    if let Ok(hwnd) = window.hwnd() {
+        crate::win32::window::set_no_activate(hwnd, !on);
+        if on {
+            if !crate::win32::window::is_visible(hwnd) {
+                crate::win32::window::show_window(hwnd);
+            }
+            let target = window.clone();
+            let _ = window.run_on_main_thread(move || {
+                if let Ok(hwnd) = target.hwnd() {
+                    crate::win32::window::set_no_activate(hwnd, false);
+                    if !crate::win32::window::is_visible(hwnd) {
+                        crate::win32::window::show_window(hwnd);
+                    }
+                    crate::win32::window::force_foreground(hwnd);
+                }
+                let _ = target.set_focus();
+            });
         }
     }
 }
@@ -423,5 +565,18 @@ mod tests {
         let narrow = Rect { left: 0, top: 0, right: 900, bottom: 1040 };
         assert_eq!(place_beside(anchor(200, 0), (420, 559), narrow, 8), (480, 0, Side::Right));
         assert_eq!(place_beside(anchor(320, 0), (420, 559), narrow, 8), (0, 0, Side::Left));
+    }
+
+    #[test]
+    fn popup_blur_followup_refocuses_after_preview_click_or_drag_and_respects_edit() {
+        use super::{decide_blur_followup, BlurFollowup};
+
+        assert_eq!(decide_blur_followup(true, true, true, true, false, false, false), BlurFollowup::StopEditing);
+        assert_eq!(decide_blur_followup(false, true, true, true, false, true, false), BlurFollowup::KeepWaiting);
+        assert_eq!(decide_blur_followup(false, true, true, true, false, true, true), BlurFollowup::RefocusPopup);
+        assert_eq!(decide_blur_followup(false, true, true, true, false, false, false), BlurFollowup::RefocusPopup);
+        assert_eq!(decide_blur_followup(false, true, false, true, false, false, false), BlurFollowup::HidePopup);
+        assert_eq!(decide_blur_followup(false, true, true, true, true, false, false), BlurFollowup::Done);
+        assert_eq!(decide_blur_followup(false, false, false, true, false, false, false), BlurFollowup::Done);
     }
 }
