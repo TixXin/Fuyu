@@ -1,4 +1,4 @@
-import { CLOSED_STATUSES, OPEN_STATUSES, claimText, compareIds, groupOf, sectionText } from "./taskFile.mjs";
+import { CLOSED_STATUSES, OPEN_STATUSES, claimText, compareIds, groupOf, isPlaceholderTask, sectionText } from "./taskFile.mjs";
 
 export function index(tasks) {
   const byId = new Map(tasks.map((task) => [task.fields.id, task]));
@@ -107,7 +107,7 @@ export function boardLines(tasks, { groups, stale, all = false }) {
 export function claimable(tasks, groups) {
   const { byId, children } = index(tasks);
   return tasks
-    .filter((task) => task.fields.status === "待做" && !forUser(task) && blockers(task, byId).length === 0)
+    .filter((task) => task.fields.status === "待做" && !isPlaceholderTask(task) && !forUser(task) && blockers(task, byId).length === 0)
     .filter((task) => !(children.get(task.fields.id) ?? []).some((child) => OPEN_STATUSES.includes(child.fields.status)))
     .sort(orderBy(groups));
 }
