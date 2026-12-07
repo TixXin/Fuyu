@@ -54,8 +54,6 @@ export type SettingsTodoText = {
   deadlineReminder: string;
   deadlineReminderHint: string;
   deadlineReminderOptions: Record<TodoDeadlineReminder, string>;
-  deadlineReminderEnabled: string;
-  deadlineReminderEnabledHint: string;
   deadlineApproaching: string;
   deadlineApproachingDays: (days: number) => string;
   deadlineOverdue: string;
@@ -169,14 +167,12 @@ export const zhCN: SettingsTodoText = {
     all: "全部",
   },
   deadlineReminder: "截止日提醒",
-  deadlineReminderHint: "设了截止日的未完成待办快到时在岛上提醒一次。",
+  deadlineReminderHint: "为设了截止日的未完成待办启用临期、当天与逾期提醒。",
   deadlineReminderOptions: {
     off: "不提醒",
     sameDay: "当天",
     dayBefore: "前一天",
   },
-  deadlineReminderEnabled: "截止日待办提醒",
-  deadlineReminderEnabledHint: "为设了截止日的未完成待办启用临期、当天与逾期提醒。",
   deadlineApproaching: "截止日临期时间",
   deadlineApproachingDays: (days) => `提前 ${days} 天`,
   deadlineOverdue: "截止日逾期时间",
@@ -309,14 +305,12 @@ export const en: SettingsTodoText = {
     all: "All",
   },
   deadlineReminder: "Deadline reminder",
-  deadlineReminderHint: "Shows one island reminder when an unfinished task with a deadline is coming due.",
+  deadlineReminderHint: "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline.",
   deadlineReminderOptions: {
     off: "Never",
     sameDay: "On the day",
     dayBefore: "Day before",
   },
-  deadlineReminderEnabled: "Deadline reminders",
-  deadlineReminderEnabledHint: "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline.",
   deadlineApproaching: "Deadline approaching window",
   deadlineApproachingDays: (days) => (days === 1 ? "1 day before" : `${days} days before`),
   deadlineOverdue: "Deadline overdue window",

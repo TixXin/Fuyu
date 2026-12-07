@@ -2523,15 +2523,15 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.14-beta.3",
       "zh-CN": {
         "group": "到点和到期",
-        "title": "截止日待办提醒",
+        "title": "截止日提醒",
         "description": "为设了截止日的未完成待办启用临期、当天与逾期提醒。"
       },
       "en": {
         "group": "Timed and due",
-        "title": "Deadline reminders",
+        "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
       }
     },

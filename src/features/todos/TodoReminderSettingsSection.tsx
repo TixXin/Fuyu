@@ -115,14 +115,19 @@ export function TodoReminderSettingsSection() {
           </>
         )}
         <SettingsToggleRow
-          title={text.deadlineReminderEnabled}
-          description={text.deadlineReminderEnabledHint}
+          title={text.deadlineReminder}
+          description={text.deadlineReminderHint}
           checked={prefs.deadlineReminderEnabled}
           onChange={(deadlineReminderEnabled) =>
             setPrefs((current) => ({
               ...current,
               deadlineReminderEnabled,
-              deadlineReminder: deadlineReminderEnabled ? "dayBefore" : "off",
+              deadlineApproachingBanner: false,
+              deadlineReminder: !deadlineReminderEnabled
+                ? "off"
+                : current.approachingAlertLevel === "strong"
+                  ? "dayBefore"
+                  : "sameDay",
             }))
           }
         />
@@ -186,7 +191,18 @@ export function TodoReminderSettingsSection() {
               value={prefs.approachingAlertLevel}
               options={alertLevelOptions}
               ariaLabel={text.approachingAlert}
-              onChange={(approachingAlertLevel) => setPrefs((current) => ({ ...current, approachingAlertLevel }))}
+              onChange={(approachingAlertLevel) =>
+                setPrefs((current) => ({
+                  ...current,
+                  approachingAlertLevel,
+                  deadlineApproachingBanner: false,
+                  deadlineReminder: !current.deadlineReminderEnabled
+                    ? "off"
+                    : approachingAlertLevel === "strong"
+                      ? "dayBefore"
+                      : "sameDay",
+                }))
+              }
             />
           }
         />

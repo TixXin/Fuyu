@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseLeadingTodoTime } from "./leadingTime.ts";
-import { nextTodoAlertBoundaryMs, type StagedReminderPrefs } from "./stagedReminders.ts";
+import {
+  nextLogicalDayBoundaryMs,
+  nextTodoAlertBoundaryMs,
+  type StagedReminderPrefs,
+} from "./stagedReminders.ts";
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 
@@ -13,20 +17,26 @@ export function useTodoAlertNow(
   granularity: "boundary" | "minute",
 ): { nowMs: number; includeTimed: boolean } {
   const [tick, setTick] = useState(() => Date.now());
-  const nowMs = tick;
-  const logicalToday = getLogicalTodoDate(new Date(nowMs), prefs.dayStartHour ?? 0);
-  const includeTimed = currentDate === logicalToday;
+  const dayStartHour = prefs.dayStartHour ?? 0;
+  const includeTimed = currentDate === getLogicalTodoDate(new Date(), dayStartHour);
 
-  const hasTimedTodos = useMemo(() => {
-    if (!includeTimed || !prefs.timedReminderEnabled) return false;
+  const timedSignature = useMemo(() => {
+    if (!includeTimed || !prefs.timedReminderEnabled) return "";
     if (
       prefs.approachingAlertLevel === "off" &&
       prefs.dueAlertLevel === "off" &&
       prefs.overdueAlertLevel === "off"
     ) {
-      return false;
+      return "";
     }
-    return todos.some((todo) => !todo.completed && parseLeadingTodoTime(todo.title) !== null);
+    const keys: string[] = [];
+    for (const todo of todos) {
+      if (todo.completed) continue;
+      const parsed = parseLeadingTodoTime(todo.title);
+      if (parsed) keys.push(parsed.timeKey);
+    }
+    keys.sort();
+    return keys.join(",");
   }, [
     includeTimed,
     prefs.approachingAlertLevel,
@@ -36,31 +46,55 @@ export function useTodoAlertNow(
     todos,
   ]);
 
+  const latestRef = useRef({ todos, currentDate, prefs, granularity });
+  latestRef.current = { todos, currentDate, prefs, granularity };
+
   useEffect(() => {
-    if (!hasTimedTodos) return;
     let timerId: number | null = null;
     const schedule = () => {
       const current = Date.now();
-      let delayMs: number | null = null;
-      if (granularity === "minute") {
-        delayMs = 60_000 - (current % 60_000) + 50;
-      } else {
-        const nextBoundary = nextTodoAlertBoundaryMs(todos, currentDate, current, prefs);
-        if (nextBoundary !== null) {
-          delayMs = Math.max(50, Math.min(MAX_TIMEOUT_MS, nextBoundary - current + 50));
+      setTick(current);
+      const latest = latestRef.current;
+      const hour = latest.prefs.dayStartHour ?? 0;
+      const dayBoundary = nextLogicalDayBoundaryMs(current, hour);
+      const liveIncludeTimed = latest.currentDate === getLogicalTodoDate(new Date(current), hour);
+      let wakeAt = dayBoundary;
+      if (liveIncludeTimed && timedSignature !== "") {
+        if (latest.granularity === "minute") {
+          const nextMinute = current - (current % 60_000) + 60_000;
+          wakeAt = Math.min(nextMinute, dayBoundary);
+        } else {
+          const nextBoundary = nextTodoAlertBoundaryMs(
+            latest.todos,
+            latest.currentDate,
+            current,
+            latest.prefs,
+          );
+          if (nextBoundary !== null) {
+            wakeAt = Math.min(nextBoundary, dayBoundary);
+          }
         }
       }
-      if (delayMs === null) return;
-      timerId = window.setTimeout(() => {
-        setTick(Date.now());
-        schedule();
-      }, delayMs);
+      const delayMs = Math.max(50, Math.min(MAX_TIMEOUT_MS, wakeAt - current + 50));
+      timerId = window.setTimeout(schedule, delayMs);
     };
     schedule();
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [currentDate, granularity, hasTimedTodos, prefs, todos]);
+  }, [
+    currentDate,
+    dayStartHour,
+    granularity,
+    includeTimed,
+    prefs.approachingAlertLevel,
+    prefs.dueAlertLevel,
+    prefs.overdueAlertLevel,
+    prefs.timedApproachingMinutes,
+    prefs.timedOverdueMinutes,
+    prefs.timedReminderEnabled,
+    timedSignature,
+  ]);
 
-  return { nowMs, includeTimed };
+  return { nowMs: tick, includeTimed };
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
@@ -292,4 +293,59 @@ test("strong alerts fire independently at approaching, due, and overdue while we
     },
   });
   assert.equal(dndNotified.length, 0);
+});
+
+test("legacy timedReminderLeadMinutes and deadlineReminder migrate without losing dayBefore banners or doubling timed alerts", () => {
+  const legacyLead = normalizeTodoPrefs({ timedReminderLeadMinutes: 10 });
+  assert.equal(legacyLead.approachingAlertLevel, "strong");
+  assert.equal(legacyLead.dueAlertLevel, "weak");
+  const timedSeen = new Set();
+  const call = { id: "call", title: "15:00 回电话", completed: false };
+  assert.equal(
+    collectStagedTimedReminders({ date: DATE, todos: [call], nowMs: at(14, 50), bootedAtMs: at(9), prefs: legacyLead, seen: timedSeen, text: TEXT }).length,
+    1,
+  );
+  assert.equal(
+    collectStagedTimedReminders({ date: DATE, todos: [call], nowMs: at(15, 0), bootedAtMs: at(9), prefs: legacyLead, seen: timedSeen, text: TEXT }).length,
+    0,
+  );
+
+  const legacyDayBefore = normalizeTodoPrefs(normalizeTodoPrefs({ deadlineReminder: "dayBefore" }));
+  const services = createWindowServices();
+  const banners = [];
+  const desktop = [];
+  services.provide(remindersV1, { push: (reminder) => { banners.push(reminder); return { shown: true }; } }, { owner: "timer" });
+  dispatchStagedTodoReminders({
+    services,
+    date: DATE,
+    todos: [call, { id: "tmr", title: "续费域名", completed: false, deadline: "2026-12-07" }],
+    nowMs: at(14, 50),
+    bootedAtMs: at(9),
+    prefs: legacyDayBefore,
+    timedSeen: new Set(),
+    deadlineSeen: new Set(),
+    text: TEXT,
+    notifyDesktop: (tag, title, body) => desktop.push({ tag, title, body }),
+  });
+  assert.equal(banners.length, 1);
+  assert.equal(banners[0].title, "待办明天截止");
+  assert.equal(desktop.length, 0);
+
+  const legacySameDayWithLead = normalizeTodoPrefs({ timedReminderLeadMinutes: 10, deadlineReminder: "sameDay" });
+  assert.equal(
+    collectStagedDeadlineReminders({
+      date: DATE,
+      todos: [{ id: "tmr", title: "续费域名", completed: false, deadline: "2026-12-07" }],
+      prefs: legacySameDayWithLead,
+      seen: new Set(),
+      text: TEXT,
+    }).length,
+    0,
+  );
+
+  const whatsNew = JSON.parse(readFileSync(new URL("../../src/windows/settings/whatsNewIndex.json", import.meta.url), "utf8"));
+  assert.equal(
+    whatsNew.entries.some((entry) => entry.page === "todosReminders" && entry.since === "0.3.14-beta.3" && entry["zh-CN"]?.title === "截止日提醒"),
+    true,
+  );
 });

@@ -57,11 +57,15 @@ export function useTodoStagedReminders({
   textRef.current = text;
   const hasComplete = Boolean(onCompleteTodo);
 
-  const hasStrongStage =
+  const hasPopupStage =
     prefs.approachingAlertLevel === "strong" ||
     prefs.dueAlertLevel === "strong" ||
-    prefs.overdueAlertLevel === "strong";
-  const active = hasStrongStage && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
+    prefs.overdueAlertLevel === "strong" ||
+    (prefs.deadlineReminderEnabled &&
+      prefs.approachingAlertLevel !== "off" &&
+      prefs.deadlineReminder !== "sameDay" &&
+      Boolean(prefs.deadlineApproachingBanner));
+  const active = hasPopupStage && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
   const doNotDisturb = useFullscreenQuiet(active && gameDoNotDisturb);
   const dndRef = useRef(doNotDisturb);
   dndRef.current = doNotDisturb;

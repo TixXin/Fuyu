@@ -8,6 +8,7 @@ import {
   alertLevelForStage,
   evaluateDeadlineAlert,
   highestTodoAlertStage,
+  nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
   resolveTodoAlertState,
   type StagedReminderPrefs,
@@ -25,6 +26,7 @@ import {
 export {
   alertLevelForStage,
   highestTodoAlertStage,
+  nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
   resolveTodoAlertState,
   type StagedReminderPrefs,
@@ -46,6 +48,7 @@ export type StagedReminderEntry = {
   reminder: Reminder;
   desktopTitle: string;
   desktopBody: string;
+  desktopNotify?: boolean;
 };
 
 export function todoNotificationTag(key: string): string {
@@ -173,7 +176,14 @@ export function collectStagedDeadlineReminders({
   const entries: StagedReminderEntry[] = [];
   for (const todo of todos) {
     const state = evaluateDeadlineAlert(todo, date, prefs);
-    if (!state || state.level !== "strong") continue;
+    if (!state) continue;
+    const legacyBannerOnly =
+      state.stage === "approaching" &&
+      state.level === "weak" &&
+      Boolean(prefs.deadlineApproachingBanner) &&
+      prefs.deadlineReminder !== "sameDay";
+    const blockedByLegacySameDay = state.stage === "approaching" && prefs.deadlineReminder === "sameDay";
+    if (blockedByLegacySameDay || (state.level !== "strong" && !legacyBannerOnly)) continue;
     const key = stagedDeadlineReminderKey(date, todo.id, state.deadline, state.stage);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -194,7 +204,13 @@ export function collectStagedDeadlineReminders({
       snoozable: true,
     };
     const reminder = withReminderComplete(base, onCompleteTodo ? () => onCompleteTodo(todo.id) : undefined);
-    entries.push({ stage: state.stage, reminder, desktopTitle: title, desktopBody: todo.title });
+    entries.push({
+      stage: state.stage,
+      reminder,
+      desktopTitle: title,
+      desktopBody: todo.title,
+      desktopNotify: !legacyBannerOnly,
+    });
   }
   return entries;
 }
@@ -248,7 +264,7 @@ export function dispatchStagedTodoReminders({
   const combined = [...timed, ...deadlines];
   for (const entry of combined) {
     void services.get(remindersV1).push(entry.reminder).catch(() => undefined);
-    if (!doNotDisturb && notifyDesktop) {
+    if (!doNotDisturb && entry.desktopNotify !== false && notifyDesktop) {
       notifyDesktop(todoNotificationTag(entry.reminder.id), entry.desktopTitle, entry.desktopBody);
     }
   }

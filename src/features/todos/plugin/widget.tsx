@@ -7,6 +7,7 @@ import { useTranslation } from "../../../i18n";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../plugin-kernel/slots";
 import { resolveTodoAlertState } from "../stagedReminders.ts";
+import type { TodoItem } from "../types";
 import { useTodoAlertNow } from "../useTodoAlertClock";
 import { useTodoComposerImages } from "../useTodoImageUpload";
 import { useTodoPrefs } from "../useTodoPrefs";
@@ -16,6 +17,7 @@ import "./widget.css";
 
 const ROW_PX = 24;
 const HEAD_PX = 22;
+const EMPTY_TODOS: readonly TodoItem[] = [];
 
 const widgetSlot = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1");
 
@@ -26,7 +28,7 @@ function TodosWidget({ height }: IslandWidgetProps) {
   const t = text.islandWidgets;
   const island = todosIsland.use();
   const props = island?.notebookProps;
-  const todos = props?.todos ?? [];
+  const todos = props?.todos ?? EMPTY_TODOS;
   const currentDate = props?.currentDate ?? "";
   const [prefs] = useTodoPrefs();
   const { nowMs, includeTimed } = useTodoAlertNow(todos, currentDate, prefs, "boundary");

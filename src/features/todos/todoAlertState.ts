@@ -16,7 +16,10 @@ export type StagedReminderPrefs = Pick<
   | "approachingAlertLevel"
   | "dueAlertLevel"
   | "overdueAlertLevel"
->;
+> & {
+  deadlineReminder?: TodoPrefs["deadlineReminder"];
+  deadlineApproachingBanner?: boolean;
+};
 
 export type TodoAlertState =
   | {
@@ -160,4 +163,13 @@ export function nextTodoAlertBoundaryMs(
     }
   }
   return nextMs;
+}
+
+export function nextLogicalDayBoundaryMs(nowMs: number, dayStartHour = 0): number {
+  const boundaryHour = Number.isFinite(dayStartHour) ? Math.max(0, Math.min(23, Math.trunc(dayStartHour))) : 0;
+  const now = new Date(nowMs);
+  const todayBoundary = new Date(now.getFullYear(), now.getMonth(), now.getDate(), boundaryHour, 0, 0, 0);
+  if (todayBoundary.getTime() > nowMs) return todayBoundary.getTime();
+  const tomorrowBoundary = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, boundaryHour, 0, 0, 0);
+  return Math.max(nowMs + 1_000, tomorrowBoundary.getTime());
 }

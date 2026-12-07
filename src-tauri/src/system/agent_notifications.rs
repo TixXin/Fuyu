@@ -16,7 +16,9 @@ use super::update_notifications::escape_xml;
 #[cfg(windows)]
 use crate::win32::com::WinRtApartment;
 
+#[cfg(any(windows, target_os = "macos", test))]
 const OPENED_EVENT: &str = "agent-notification-opened";
+#[cfg(any(windows, target_os = "macos", test))]
 const TODO_OPENED_EVENT: &str = "todo-notification-opened";
 const MAX_TAG: usize = 64;
 #[cfg(windows)]
@@ -24,6 +26,7 @@ const KEPT: usize = 8;
 #[cfg(windows)]
 static SHOWN: Mutex<Vec<ToastNotification>> = Mutex::new(Vec::new());
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn opened_event_for_tag(tag: &str) -> &'static str {
     if tag.starts_with("todo:") {
         TODO_OPENED_EVENT

@@ -5,6 +5,7 @@ import { TodoIslandRow } from "../../src/features/todos/island/TodoIslandRow";
 import "../../src/features/todos/plugin/CollapsedTodoAlert.css";
 import type { TodoItem, TodoPageProps } from "../../src/features/todos/types";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
+import { getLocalDateString } from "../../src/utils/date";
 
 type CheckFn = (condition: unknown, label: string) => void;
 
@@ -35,7 +36,7 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
     task("s-done", "已完成逾期项", { completed: true, deadline: "2026-11-01" }),
   ];
 
-  const makeProps = (): TodoPageProps => ({
+  const makeProps = (overrides: Partial<TodoPageProps> = {}): TodoPageProps => ({
     todos,
     dailyNote: "",
     draft: "",
@@ -70,6 +71,7 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
     onShowToday: noop,
     onDailyNoteChange: noop,
     onSelectArchive: noop,
+    ...overrides,
   });
 
   const writePrefs = async (prefs: Record<string, unknown>) => {
@@ -79,7 +81,7 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
     });
   };
 
-  const mount = async (options: { light?: boolean; locale?: "zh-CN" | "en" } = {}) => {
+  const mount = async (options: { light?: boolean; locale?: "zh-CN" | "en"; pageOverrides?: Partial<TodoPageProps> } = {}) => {
     if (options.locale) localStorage.setItem(LOCALE_STORAGE_KEY, options.locale);
     else localStorage.removeItem(LOCALE_STORAGE_KEY);
     const ink = options.light ? "24, 24, 30" : "241, 240, 246";
@@ -99,7 +101,7 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
           <div className={options.light ? "stage island-light" : "stage"}>
             <div className="island__surface" style={surfaceStyle}>
               <I18nProvider key={`${options.locale ?? "zh-CN"}-${options.light ? "light" : "dark"}`}>
-                <TodoIslandPage {...makeProps()} />
+                <TodoIslandPage {...makeProps(options.pageOverrides)} />
                 <div className="timed-stage-probe">
                   <TodoIslandRow
                     todo={task("t-soon", "15:00 评审产品稿")}
@@ -222,6 +224,27 @@ export async function runTodoStagedReminderChecks({ check }: { check: CheckFn })
         enOverBadge?.textContent === "+20m" &&
         lightCollapsedColor !== darkCollapsedColor,
       "浅色岛与英文界面下阶段徽章与收起条加重色正常切换",
+    );
+
+    const now = new Date();
+    const today = getLocalDateString(now);
+    const useSoon = now.getHours() < 23;
+    const target = new Date(now.getTime() + (useSoon ? 10 : -20) * 60_000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const liveTitle = `${pad(target.getHours())}:${pad(target.getMinutes())} 临时电话`;
+    await writePrefs({
+      timedReminderEnabled: true,
+      timedApproachingMinutes: 15,
+      timedOverdueMinutes: 15,
+      approachingAlertLevel: "weak",
+      dueAlertLevel: "weak",
+      overdueAlertLevel: "weak",
+    });
+    await mount({ pageOverrides: { currentDate: "2026-11-08", todos: [] } });
+    await mount({ pageOverrides: { currentDate: today, todos: [task("t-live", liveTitle)] } });
+    check(
+      rowAlert("t-live") === (useSoon ? "approaching" : "overdue"),
+      "跨天切换到今日并中途新增带时刻待办后立即标记对应弱提醒阶段",
     );
   } finally {
     if (previousPrefs === null) localStorage.removeItem(PREFS_KEY);

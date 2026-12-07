@@ -16,10 +16,7 @@ export function useCollapsedTodo(
   currentDate?: string,
 ) {
   const [prefs] = useTodoPrefs();
-  const effectiveDate = useMemo(
-    () => currentDate ?? getLogicalTodoDate(new Date(), prefs.dayStartHour),
-    [currentDate, prefs.dayStartHour],
-  );
+  const effectiveDate = currentDate ?? getLogicalTodoDate(new Date(), prefs.dayStartHour);
   const { nowMs, includeTimed } = useTodoAlertNow(todos, effectiveDate, prefs, "boundary");
 
   const pendingTodoIds = useMemo(
