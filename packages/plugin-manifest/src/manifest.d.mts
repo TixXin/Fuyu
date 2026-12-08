@@ -1,6 +1,8 @@
 export type LocalizedText = Record<string, string>;
 
-export type PluginPermission = "approvals:read" | "approvals:decide";
+export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "system:read" | SystemControlWritePermission;
 
 export interface PluginCommand {
   id: string;
@@ -90,6 +92,7 @@ export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
+export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const GENERATED_FIELDS: readonly ["nodeApis", "builtWith"];

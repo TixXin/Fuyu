@@ -9,7 +9,8 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const COMMAND_MENUS = ["island", "tray"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide"];
+export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
+export const PERMISSIONS = ["approvals:read", "approvals:decide", "system:read", ...SYSTEM_WRITE_PERMISSIONS];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -188,6 +189,13 @@ function checkApp(app, check, options) {
   strings(app.permissions, `${p}permissions`, (item) => PERMISSIONS.includes(item), `one of ${PERMISSIONS.join(", ")}`);
   if (Array.isArray(app.permissions) && app.permissions.includes("approvals:decide") && !app.permissions.includes("approvals:read")) {
     error(`${p}permissions`, "permission-requires", `${p}permissions: "approvals:decide" also requires "approvals:read"`);
+  }
+  if (Array.isArray(app.permissions) && !app.permissions.includes("system:read")) {
+    for (const perm of SYSTEM_WRITE_PERMISSIONS) {
+      if (app.permissions.includes(perm)) {
+        error(`${p}permissions`, "permission-requires", `${p}permissions: "${perm}" also requires "system:read"`);
+      }
+    }
   }
   checkCommands(app.commands, `${p}commands`, check);
   checkActivation(app, `${p}activation`, check);

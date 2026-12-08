@@ -39,10 +39,16 @@ function writeRulesFile(file, rules) {
   writeFileSync(file, `${JSON.stringify(rules, null, 2)}\n`);
 }
 
+function normalizeLayer(value, fallback = "normal") {
+  if (value === undefined) return fallback;
+  if (value === "normal" || value === "desktop") return value;
+  throw serviceError("bad-params", 'window layer must be "normal" or "desktop"');
+}
+
 function applyGuardrails(desired, rules) {
   return {
     ...desired,
-    alwaysOnTop: rules.disallowAlwaysOnTop ? false : Boolean(desired.alwaysOnTop),
+    alwaysOnTop: desired.layer === "desktop" || rules.disallowAlwaysOnTop ? false : Boolean(desired.alwaysOnTop),
     clickThrough: rules.disallowClickThrough ? false : Boolean(desired.clickThrough),
     visible: rules.hideAll ? false : Boolean(desired.visible),
   };
@@ -139,11 +145,16 @@ export class PluginWindows {
         throw serviceError("limit", `the plugin host already has ${MAX_WINDOWS_TOTAL} open plugin windows`);
       }
     }
+    const layer = normalizeLayer(spec.layer);
+    if (layer === "desktop" && Boolean(spec.alwaysOnTop)) {
+      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop');
+    }
     const desired = {
       pluginId: owner,
       id,
       title,
       kind: typeof spec.kind === "string" && spec.kind ? spec.kind : "overlay",
+      layer,
       width: typeof spec.width === "number" && spec.width > 0 ? spec.width : 360,
       height: typeof spec.height === "number" && spec.height > 0 ? spec.height : 280,
       x: typeof spec.x === "number" ? spec.x : null,
@@ -172,6 +183,7 @@ export class PluginWindows {
         windowId: id,
         title: state.title,
         kind: state.kind,
+        layer: state.layer,
         width: state.width,
         height: state.height,
         x: state.x,
@@ -196,23 +208,30 @@ export class PluginWindows {
 
   async update(ctx, id, patch = {}) {
     const { owner, record } = this.requireWindow(ctx, id);
+    const nextLayer = patch?.layer !== undefined ? normalizeLayer(patch.layer, record.desired.layer) : record.desired.layer;
+    const nextAlwaysOnTop = typeof patch?.alwaysOnTop === "boolean" ? patch.alwaysOnTop : nextLayer === "desktop" ? false : record.desired.alwaysOnTop;
+    if (nextLayer === "desktop" && nextAlwaysOnTop) {
+      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop');
+    }
     if (typeof patch?.title === "string") record.desired.title = patch.title;
+    if (patch?.layer !== undefined) record.desired.layer = nextLayer;
     if (typeof patch?.width === "number" && patch.width > 0) record.desired.width = patch.width;
     if (typeof patch?.height === "number" && patch.height > 0) record.desired.height = patch.height;
     if (patch?.x === null || typeof patch?.x === "number") record.desired.x = patch.x;
     if (patch?.y === null || typeof patch?.y === "number") record.desired.y = patch.y;
-    if (typeof patch?.alwaysOnTop === "boolean") record.desired.alwaysOnTop = patch.alwaysOnTop;
+    record.desired.alwaysOnTop = nextAlwaysOnTop;
     if (typeof patch?.clickThrough === "boolean") record.desired.clickThrough = patch.clickThrough;
     if (typeof patch?.resizable === "boolean") record.desired.resizable = patch.resizable;
     if (typeof patch?.visible === "boolean") record.desired.visible = patch.visible;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     const applied = {
       ...(typeof patch?.title === "string" ? { title: record.state.title } : {}),
+      ...(patch?.layer !== undefined ? { layer: record.state.layer } : {}),
       ...(typeof patch?.width === "number" ? { width: record.state.width } : {}),
       ...(typeof patch?.height === "number" ? { height: record.state.height } : {}),
       ...(patch?.x === null || typeof patch?.x === "number" ? { x: record.state.x } : {}),
       ...(patch?.y === null || typeof patch?.y === "number" ? { y: record.state.y } : {}),
-      ...(typeof patch?.alwaysOnTop === "boolean" ? { alwaysOnTop: record.state.alwaysOnTop } : {}),
+      ...(typeof patch?.alwaysOnTop === "boolean" || patch?.layer !== undefined ? { alwaysOnTop: record.state.alwaysOnTop } : {}),
       ...(typeof patch?.clickThrough === "boolean" ? { clickThrough: record.state.clickThrough } : {}),
       ...(typeof patch?.resizable === "boolean" ? { resizable: record.state.resizable } : {}),
       ...(typeof patch?.visible === "boolean" ? { visible: record.state.visible } : {}),

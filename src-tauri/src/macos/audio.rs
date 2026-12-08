@@ -221,6 +221,27 @@ pub(crate) fn set_volume(device: AudioObjectID, level: f32) -> bool {
     write_volume(device, kAudioObjectPropertyElementMain, level) || [LEFT, RIGHT].into_iter().map(|channel| write_volume(device, channel, level)).fold(false, |any, done| any | done)
 }
 
+pub(crate) fn set_muted(device: AudioObjectID, muted: bool) -> bool {
+    let value: u32 = u32::from(muted);
+    let mut address = AudioObjectPropertyAddress {
+        mSelector: kAudioDevicePropertyMute,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let size = u32::try_from(std::mem::size_of::<u32>()).unwrap_or(4);
+    let status = unsafe {
+        AudioObjectSetPropertyData(
+            device,
+            NonNull::from(&mut address),
+            0,
+            std::ptr::null(),
+            size,
+            NonNull::from(&value).cast::<c_void>(),
+        )
+    };
+    status == 0
+}
+
 pub(crate) fn set_default_output(device: AudioObjectID) -> bool {
     let Ok(system) = AudioObjectID::try_from(kAudioObjectSystemObject) else {
         return false;

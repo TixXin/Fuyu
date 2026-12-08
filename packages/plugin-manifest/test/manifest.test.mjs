@@ -96,17 +96,28 @@ test("the app section: lists, requires, commands, screenshots, network, platform
   assert.equal(validateManifest(withApp((app) => (app.network = ["*.example.com", "localhost"]))).ok, true);
 });
 
-test("fuyu.permissions validates known high-risk scopes and requires approvals:read with approvals:decide", () => {
+test("fuyu.permissions validates known high-risk scopes and requires read scopes alongside write scopes", () => {
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["approvals:read"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["approvals:read", "approvals:decide"]))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.permissions = ["system:read", "system:audio", "system:display", "system:power", "system:apps"]))).ok, true);
   fails(withApp((app) => (app.permissions = "approvals:read")), "fuyu.permissions:type");
   fails(withApp((app) => (app.permissions = ["approvals:admin"])), "fuyu.permissions[0]:type");
   fails(withApp((app) => (app.permissions = ["approvals:decide"])), "fuyu.permissions:permission-requires");
+  fails(withApp((app) => (app.permissions = ["system:audio"])), "fuyu.permissions:permission-requires");
+  fails(withApp((app) => (app.permissions = ["system:power"])), "fuyu.permissions:permission-requires");
   const duplicate = validateManifest(withApp((app) => (app.permissions = ["approvals:read", "approvals:read"])));
   assert.equal(duplicate.ok, true);
   assert.deepEqual(warningCodes(duplicate), ["fuyu.permissions:duplicate"]);
   const schema = manifestSchema();
-  assert.deepEqual(schema.properties.fuyu.properties.permissions.items.enum, ["approvals:read", "approvals:decide"]);
+  assert.deepEqual(schema.properties.fuyu.properties.permissions.items.enum, [
+    "approvals:read",
+    "approvals:decide",
+    "system:read",
+    "system:audio",
+    "system:display",
+    "system:power",
+    "system:apps",
+  ]);
 });
 
 test("experimental interfaces are refused when the caller says so", () => {

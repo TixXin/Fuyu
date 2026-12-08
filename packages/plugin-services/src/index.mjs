@@ -18,6 +18,7 @@ import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
+import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
@@ -50,6 +51,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  systemControlV1,
+  SYSTEM_CONTROL_SCOPES,
+  SYSTEM_CONTROL_WRITE_METHODS,
   systemContextV1,
   IDLE_AFTER_SECONDS,
   SYSTEM_CONTEXT_EVENTS,
@@ -81,6 +85,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  systemControlV1.name,
   systemContextV1.name,
   textActionsV1.name,
   timersV1.name,

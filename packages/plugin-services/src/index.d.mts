@@ -19,6 +19,7 @@ export * from "./services/pluginWindows.mjs";
 export * from "./services/reminders.mjs";
 export * from "./services/screenshotActions.mjs";
 export * from "./services/search.mjs";
+export * from "./services/systemControl.mjs";
 export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
 export * from "./services/textActions.mjs";
@@ -48,6 +49,7 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "system-control/v1",
   "system-context/v1",
   "text-actions/v1",
   "timers/v1",

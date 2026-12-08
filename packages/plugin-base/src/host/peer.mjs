@@ -134,6 +134,12 @@ export class PeerHub {
     if (method === "service.call") {
       if (!this.isRestricted(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
       if (params?.service === "approvals/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: "approvals/v1" });
+      if (
+        params?.service === "system-control/v1" &&
+        ["setVolume", "setMuted", "setAudioOutput", "setBrightness", "setKeepAwake", "launchApp", "trimMemoryApps"].includes(params?.method)
+      ) {
+        throw serviceError("forbidden", "a plugin installed by hand cannot write via system-control/v1; install it from the market or trust it on the plugins page", { service: "system-control/v1", method: params.method });
+      }
       return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
     }
     if (method === "service.on" || method === "service.off") {

@@ -430,6 +430,10 @@ impl OutputVolume {
         unsafe { self.0.SetMasterVolumeLevelScalar(level, std::ptr::null()) }
     }
 
+    pub(crate) fn set_muted(&self, muted: bool) -> Result<()> {
+        unsafe { self.0.SetMute(muted, std::ptr::null()) }
+    }
+
     pub(crate) fn subscribe<F>(&self, on_change: F) -> Result<VolumeSubscription>
     where
         F: Fn(u32, bool) + Send + Sync + 'static,
