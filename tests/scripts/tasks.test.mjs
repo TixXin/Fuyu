@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { boardLines, claimable, jsonRows, nextLines, relationLines } from "../../scripts/tasks/taskBoard.mjs";
 import {
   addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatTask, parseTask, placeholderTask,
@@ -10,7 +12,9 @@ import {
 } from "../../scripts/tasks/taskFile.mjs";
 import { doneProblems, placeholderProblems } from "../../scripts/tasks/taskLanding.mjs";
 import { checkEntries, commitRef, parseGroups } from "../../scripts/tasks/taskRules.mjs";
-import { checkTasks, staleReason } from "../../scripts/tasks/tasks.mjs";
+import { checkTasks, parseArgs, staleReason } from "../../scripts/tasks/tasks.mjs";
+
+const TASKS_SCRIPT = fileURLToPath(new URL("../../scripts/tasks/tasks.mjs", import.meta.url));
 
 const README = "# 任务\n\n## 分组\n\n| 分组 | 名称 | 放什么 |\n|---|---|---|\n| A | Agent 会话定位 | x |\n| F | 多会话协作 | y |\n\n## 头部字段\n\n| `id` | 和文件名一致 |\n";
 const GROUPS = parseGroups(README);
@@ -230,4 +234,61 @@ test("placeholder tasks are excluded from claimable and rejected by landing chec
   const problems = placeholderProblems([placeholder, real], new Set(["F9", "F10"]));
   assert.equal(problems.length, 1);
   assert.match(problems[0], /F9.*占位文件/);
+});
+
+test("parseArgs treats --commit as a boolean flag except for done where it collects commit subjects", () => {
+  assert.deepEqual(parseArgs(["F1", "--as", "s"], "claim"), { _: ["F1"], commit: false, as: "s" });
+  assert.deepEqual(parseArgs(["--commit", "F1", "--as", "s"], "claim"), { _: ["F1"], commit: true, as: "s" });
+  assert.deepEqual(parseArgs(["F1", "下一步", "--commit"], "note"), { _: ["F1", "下一步"], commit: true });
+  assert.deepEqual(parseArgs(["F1", "--commit", "feat: a", "--commit", "fix: b"], "done"), { _: ["F1"], commit: ["feat: a", "fix: b"] });
+});
+
+test("claim, add --claim and note skip standalone commits by default and commit only when --commit is passed", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "tasks-cli-"));
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
+    const cli = (...args) => execFileSync(process.execPath, [TASKS_SCRIPT, ...args], { cwd: root, encoding: "utf8", stdio: "pipe" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@t");
+    git("config", "user.name", "t");
+    git("config", "fuyu.machine", "test-host");
+    mkdirSync(path.join(root, "docs/tasks/F"), { recursive: true });
+    writeFileSync(path.join(root, "docs/tasks/README.md"), README);
+    writeFileSync(path.join(root, "docs/tasks/F/F1.md"), formatTask(task("F1")));
+    writeFileSync(path.join(root, "docs/tasks/F/F2.md"), formatTask(task("F2")));
+    git("add", ".");
+    git("commit", "-qm", "init");
+
+    const claimOut = cli("claim", "F1", "--as", "s", "--scope", "scripts/");
+    assert.match(claimOut, /未单独提交/);
+    assert.equal(git("rev-list", "--count", "HEAD"), "1");
+    assert.equal(parseTask(readFileSync(path.join(root, "docs/tasks/F/F1.md"), "utf8")).fields.status, "进行中");
+
+    const noteOut = cli("note", "F1", "做到一半");
+    assert.match(noteOut, /未单独提交/);
+    assert.equal(git("rev-list", "--count", "HEAD"), "1");
+    assert.match(readFileSync(path.join(root, "docs/tasks/F/F1.md"), "utf8"), /做到一半/);
+
+    cli("note", "F1", "需要跨机交接", "--commit");
+    assert.equal(git("rev-list", "--count", "HEAD"), "2");
+    assert.equal(git("log", "-1", "--format=%s"), "docs(tasks): s notes F1");
+
+    cli("claim", "F2", "--as", "s", "--commit");
+    assert.equal(git("rev-list", "--count", "HEAD"), "3");
+    assert.equal(git("log", "-1", "--format=%s"), "docs(tasks): s takes F2");
+
+    cli("add", "F3", "--title", "新任务", "--claim", "--as", "s");
+    assert.equal(git("rev-list", "--count", "HEAD"), "3");
+    assert.equal(parseTask(readFileSync(path.join(root, "docs/tasks/F/F3.md"), "utf8")).fields.owner, "s");
+
+    cli("add", "F4", "--title", "显式单提", "--claim", "--as", "s", "--commit");
+    assert.equal(git("rev-list", "--count", "HEAD"), "4");
+    assert.equal(git("log", "-1", "--format=%s"), "docs(tasks): s adds and takes F4");
+
+    cli("done", "F1", "--commit", "feat(tasks): finish F1");
+    assert.equal(existsSync(path.join(root, "docs/tasks/0-archive/F/F1.md")), true);
+    assert.match(readFileSync(path.join(root, "docs/tasks/0-archive/F/F1.md"), "utf8"), /`feat\(tasks\): finish F1`/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

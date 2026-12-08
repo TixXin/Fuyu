@@ -123,22 +123,37 @@ test("a failed fetch or gh only warns and falls back to what is already here", a
   }
 });
 
-test("single-branch clones still fetch nested origin/land/* branches and open land/* PR heads", async () => {
+test("single-branch clones fetch origin/main, origin/land/*-main, origin/try/* and open land/* PR heads", async () => {
   const { base, here, other } = machines();
   try {
     repo(here).run("config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
     const them = repo(other);
+    them.write("C230");
+    them.run("add", ".");
+    them.run("commit", "-qm", "C230");
+    them.run("push", "-q", "origin", "main");
+    them.write("C231");
+    them.run("add", ".");
+    them.run("commit", "-qm", "C231");
+    them.run("push", "-q", "origin", "HEAD:land/TixXin/win-main");
     them.write("C232");
     them.run("add", ".");
     them.run("commit", "-qm", "C232");
     them.run("push", "-q", "origin", "HEAD:land/TixXin/win-main-upto-c232");
-    const used = await usedIds(here, { gh: noIssues, warn: () => {} });
-    assert.equal(used.get("C232"), "origin/land/TixXin/win-main-upto-c232");
-    assert.equal(nextId("C", used), "C233");
-
     them.write("C233");
     them.run("add", ".");
     them.run("commit", "-qm", "C233");
+    them.run("push", "-q", "origin", "HEAD:try/TixXin/win-main");
+    const used = await usedIds(here, { gh: noIssues, warn: () => {} });
+    assert.equal(used.get("C230"), "origin/main");
+    assert.equal(used.get("C231"), "origin/land/TixXin/win-main");
+    assert.equal(used.get("C232"), "origin/land/TixXin/win-main-upto-c232");
+    assert.equal(used.get("C233"), "origin/try/TixXin/win-main");
+    assert.equal(nextId("C", used), "C234");
+
+    them.write("C234");
+    them.run("add", ".");
+    them.run("commit", "-qm", "C234");
     them.run("push", "-q", "origin", "HEAD:land/TixXin/late-pr");
     let bulkSkipped = false;
     const git = async (root, args) => {
@@ -153,8 +168,8 @@ test("single-branch clones still fetch nested origin/land/* branches and open la
       return [];
     };
     const usedLate = await usedIds(here, { git, gh, warn: () => {} });
-    assert.equal(usedLate.get("C233"), "origin/land/TixXin/late-pr");
-    assert.equal(nextId("C", usedLate), "C234");
+    assert.equal(usedLate.get("C234"), "origin/land/TixXin/late-pr");
+    assert.equal(nextId("C", usedLate), "C235");
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

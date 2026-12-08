@@ -80,10 +80,10 @@
 从看任务到关 issue 的先后顺序和每一步的坑排在 `.claude/skills/fuyu-task/SKILL.md` 里：Claude Code 会话认领前加载 `fuyu-task` skill，别的 agent 直接读那个文件。规则本体是这一节和下面几节。
 
 1. **挑**：`pnpm tasks next`，再 `pnpm tasks show <编号>` 读全文。
-2. **认领**：`pnpm task:claim <编号> --as <会话名> --scope <要改的目录/,文件>`。会话名用 ListAgents 里自己的名字，必须写。它先 `git fetch origin main`，本地或 `origin/main` 上已经有人认领就拒绝；否则写上会话名和机器名，在本地提交（只含任务文件），随下一批 PR 推上去（见 [workflow/tasks-and-machines.md](/docs/architecture/workflow/tasks-and-machines.md)「任务认领」）。会话名和机器名都对上才算「你的」，另一台机器上同名的会话不算（#153）。`--no-commit` 只改文件不提交。任务带 `issue` 时，**认领后、动手前先在 issue 下回复**：谁接手、核实的结果、打算怎么改，附任务文档链接（用户 2026-11-14 定，命令会提醒）。
-3. **新任务先建 issue 且标题写 `[编号]`，再建任务**（见下文「自己新建的任务」）：先用 `pnpm tasks id <分组字母>` 挑号并马上 `gh issue create`（标题写 `[<编号>] <任务标题>`），拿到 issue 编号后再建任务。马上要做：`pnpm tasks add <编号> --title .. --issue <N> --claim --as <会话名> --scope ..`，新建和认领在一个提交里。只是记下来以后做：`pnpm tasks add <编号> --title .. --issue <N>`，和别的改动一起提交。
+2. **认领**：`pnpm task:claim <编号> --as <会话名> --scope <要改的目录/,文件>`。会话名用 ListAgents 里自己的名字，必须写。它先 `git fetch origin main`，本地或 `origin/main` 上已经有人认领就拒绝；否则写上会话名和机器名，**默认只改任务文件、不单独提交**，随第一个功能提交一起带上（加 `--commit` 保留只含任务文件的单独提交，见 [workflow/tasks-and-machines.md](/docs/architecture/workflow/tasks-and-machines.md)「任务认领」）。会话名和机器名都对上才算「你的」，另一台机器上同名的会话不算（#153）。任务带 `issue` 时，**认领后、动手前先在 issue 下回复**：谁接手、核实的结果、打算怎么改，附任务文档链接（用户 2026-11-14 定，命令会提醒）。
+3. **新任务先建 issue 且标题写 `[编号]`，再建任务**（见下文「自己新建的任务」）：先用 `pnpm tasks id <分组字母>` 挑号并马上 `gh issue create`（标题写 `[<编号>] <任务标题>`），拿到 issue 编号后再建任务。马上要做：`pnpm tasks add <编号> --title .. --issue <N> --claim --as <会话名> --scope ..`，默认只写任务文件不单独提交，随第一个功能提交一起带上（需要单独提交时加 `--commit`）。只是记下来以后做：`pnpm tasks add <编号> --title .. --issue <N>`，和别的改动一起提交。
 4. **做的过程中**：开发中途和 land 前跑 `pnpm tasks conflicts`，看和 main、和别人声明的范围有没有冲突。大家都会改的热点文件（`platforms.md`、`contracts.md`、`Cargo.toml`、`lib.rs`、`searchIndex.json` 等，列表见 [workflow/shared-workspace.md](/docs/architecture/workflow/shared-workspace.md)「没提交的文件」）改完就单独提交，不等整个任务做完。
-5. **停下来**：`pnpm tasks note <编号> "<进度和下一步>"`，写清哪些没提交的文件是自己的，随下一次提交带上。不打算做完了：`pnpm tasks release <编号> --reason ".."`，放回待做并留交接。
+5. **停下来**：`pnpm tasks note <编号> "<进度和下一步>"`，写清哪些没提交的文件是自己的；默认只改任务文件、不单独提交，随下一次提交带上（需要单独提交交接时加 `--commit`）。不打算做完了：`pnpm tasks release <编号> --reason ".."`，放回待做并留交接。
 6. **做完**：`pnpm tasks done <编号> --commit "<功能提交的标题>"`（可以写多个，也可以写已有的提交号），和功能改动放在同一个提交里。本地 `main` 上有别的会话的提交，所以 `--commit` 必须写。父任务在最后一个子任务结束后 `done`。
 7. **不做**：`pnpm tasks drop <编号> --reason ".."`。
 8. **失效的认领**：`pnpm tasks` / `pnpm tasks stale` 标出认领后 24 小时任务文件没有新的交接或提交的认领（做得久的任务停下时 `tasks note` 留交接，也就续上了）。接手前给原会话发一条消息说明，不必等回复，`pnpm task:claim <编号> --takeover`。
@@ -122,7 +122,7 @@ land 时会自动检查（`scripts/land-check.mjs` 调 `pnpm tasks landing`）�
 
 会话自己发现、自己要记的任务也要有 issue（用户 2026-11-13 定），这样每项工作在 GitHub 上都看得到、能讨论。
 
-1. **先建 issue 且标题写 `[编号]`**：编号用 `pnpm tasks id <分组字母>`（子任务用 `pnpm tasks id <父编号>`）挑，不按本地看板自己数：它显式拉取 `origin/main` 和所有 `origin/land/*` 分支（并结合开着的 `land/*` PR 分支列表兜底），把本地、`origin/main`、所有 `origin/land/*` 上的任务文件（含 `0-archive/`），以及 GitHub 开着和最近 30 天内关闭的 issue 标题里的 `[X数字]` 都算作已用，取最大的加一，并用 `O_EXCL` 在本地原子创建占位任务文件防同工作区并发撞号；`gh` 或联网不可用时只打警告，按本地能看到的挑。两台机器只通过这些地方看到对方，所以挑好马上 `gh issue create --repo TixXin/fuyu`，标题必须写 `[<编号>] <任务标题>`，正文写清要做什么、为什么、怎样算做完，和任务文件的「说明」「验收」一致，并给出任务文档的链接。语言、署名和最后一行同上。
+1. **先建 issue 且标题写 `[编号]`**：编号用 `pnpm tasks id <分组字母>`（子任务用 `pnpm tasks id <父编号>`）挑，不按本地看板自己数：它显式拉取 `origin/main`、所有 `origin/land/*`（含各机器 `land/TixXin/*-main`）和 `origin/try/*` 分支（并结合开着的 `land/*` PR 分支列表兜底），把本地、`origin/main`、所有 `origin/land/*` 与 `origin/try/*` 上的任务文件（含 `0-archive/`），以及 GitHub 开着和最近 30 天内关闭的 issue 标题里的 `[X数字]` 都算作已用，取最大的加一，并用 `O_EXCL` 在本地原子创建占位任务文件防同工作区并发撞号；`gh` 或联网不可用时只打警告，按本地能看到的挑。两台机器只通过这些地方看到对方，所以挑好马上 `gh issue create --repo TixXin/fuyu`，标题必须写 `[<编号>] <任务标题>`，正文写清要做什么、为什么、怎样算做完，和任务文件的「说明」「验收」一致，并给出任务文档的链接。语言、署名和最后一行同上。
 2. **再建任务**：`pnpm tasks add <编号> --title .. --issue <N>`。它会先校验 issue `#N` 标题里的 `[编号]` 与要建的编号一致（不一致报错；不含 `[编号]` 的外部反馈或群反馈 issue 放行并警告提示），再按同一份清单复查编号是否被别处用掉，可以把刚才 `tasks id` 留下的本地占位文件直接覆写转正，若编号已被别处用掉就拒绝（`--issue` 那个 issue 自己的标题不算）；不提 issue 的任务可以写分组字母（`pnpm tasks add D --title ..`），让它原子挑号并建文件。未补全的占位文件会被 `pnpm tasks landing` 拦截。
 3. **认领时先在 issue 下回复**（用户 2026-11-14 定）：认领任务的会话动手前回复一条，说明谁接手、核实的结果和打算怎么改，链接任务文档；提 issue 时已经写了判断的，这条回复写核实结果和具体改法。有人在 issue 里评论时照常回复。
 4. **做完回复、关闭**：和上面的第 4、5 步一样。决定不做时回复原因，`gh issue close <N> --reason "not planned"`，任务 `drop`。

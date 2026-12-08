@@ -71,13 +71,18 @@ export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.
       "fetch", "-q", "--prune", "origin",
       "+refs/heads/main:refs/remotes/origin/main",
       "+refs/heads/land/*:refs/remotes/origin/land/*",
+      "+refs/heads/try/*:refs/remotes/origin/try/*",
     ]);
   } catch (error) {
     warn(`[tasks] git fetch 失败（${reason(error)}），远端分支按上次取到的算`);
   }
   let refs = [];
   try {
-    refs = lines(await git(root, ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/main", "refs/remotes/origin/land/"]));
+    refs = lines(await git(root, [
+      "for-each-ref", "--format=%(refname:short)",
+      "refs/remotes/origin/main", "refs/remotes/origin/land/", "refs/remotes/origin/try/",
+    ]));
+    refs.sort((a, b) => (a === "origin/main" ? -1 : b === "origin/main" ? 1 : a.localeCompare(b)));
   } catch (error) {
     warn(`[tasks] 列不出远端分支（${reason(error)}），只算本地的任务文件`);
   }
