@@ -177,40 +177,43 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
     {
       key: "priority",
       label: text.groups.priority,
+      selection: "radio",
       items: [
         ...TODO_PRIORITIES.map((priority) => ({
           key: `priority:${priority}`,
           label: text.priority[priority],
           icon: <Flag {...FLAG} className={`todo-tag-flag todo-tag-flag--${priority}`} />,
-          disabled: todo.priority === priority,
+          selected: todo.priority === priority,
           onSelect: () => onTag({ priority }),
         })),
-        ...(todo.priority ? [{ key: "priority:none", label: text.noPriority, onSelect: () => onTag({ priority: undefined }) }] : []),
+        ...(todo.priority ? [{ key: "priority:none", label: text.noPriority, role: "menuitem" as const, onSelect: () => onTag({ priority: undefined }) }] : []),
       ],
     },
     {
       key: "color",
       label: text.groups.color,
+      selection: "radio",
       items: [
         ...TODO_COLORS.map((color) => ({
           key: `color:${color}`,
           label: text.color[color],
           icon: <span className="todo-tag-dot" data-color={color} aria-hidden="true" />,
-          disabled: todo.color === color,
+          selected: todo.color === color,
           onSelect: () => onTag({ color }),
         })),
-        ...(todo.color ? [{ key: "color:none", label: text.noColor, onSelect: () => onTag({ color: undefined }) }] : []),
+        ...(todo.color ? [{ key: "color:none", label: text.noColor, role: "menuitem" as const, onSelect: () => onTag({ color: undefined }) }] : []),
       ],
     },
     {
       key: "recurrence",
       label: text.groups.recurrence,
+      selection: "radio",
       items: [
         ...TODO_RECURRENCE_KINDS.map((kind) => ({
           key: `recurrence:${kind}`,
           label: text.recurrence[kind],
           icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
-          disabled: todo.recurrence?.kind === kind && (todo.recurrence?.interval ?? 1) === 1,
+          selected: todo.recurrence?.kind === kind && (todo.recurrence?.interval ?? 1) === 1,
           onSelect: () => {
             const nextRecurrence: TodoRecurrence = {
               kind,
@@ -228,6 +231,7 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
             key: "recurrence:schedule",
             label: scheduleSummary ? text.changeRecurrenceSchedule(scheduleSummary) : text.recurrenceSchedule,
             icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
+            role: "menuitem" as const,
             onSelect: () => {
               setScheduleTarget(todo.recurrence ?? null);
               setPopover("recurrenceSchedule");
@@ -237,9 +241,10 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
             key: "recurrence:count",
             label: todo.recurrence.remaining !== undefined ? text.changeRecurrenceCount(todo.recurrence.remaining) : text.recurrenceCount,
             icon: <Repeat {...REPEAT} className="todo-tag-repeat" />,
+            role: "menuitem" as const,
             onSelect: () => setPopover("recurrenceCount"),
           },
-          { key: "recurrence:none", label: text.noRecurrence, onSelect: () => onTag({ recurrence: undefined }) },
+          { key: "recurrence:none", label: text.noRecurrence, role: "menuitem" as const, onSelect: () => onTag({ recurrence: undefined }) },
         ] : []),
       ],
     },

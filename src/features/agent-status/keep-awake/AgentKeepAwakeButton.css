@@ -1,7 +1,3 @@
-.agent-keep-awake {
-  position: relative;
-}
-
 .icon-button.agent-keep-awake__button--active {
   color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -13,19 +9,9 @@
 }
 
 .agent-keep-awake__menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
   gap: 6px;
   min-width: 248px;
   padding: 8px;
-  background: var(--popover-fill, var(--color-surface-dark));
-  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 .agent-keep-awake__status {
@@ -58,30 +44,14 @@
 }
 
 .agent-keep-awake__row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  flex-wrap: nowrap;
   white-space: nowrap;
 }
 
 .agent-keep-awake__option {
-  height: 26px;
   flex: 1 1 auto;
   padding: 0 7px;
-  color: var(--text-2);
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
   font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.agent-keep-awake__option:hover,
-.agent-keep-awake__option:focus-visible {
-  color: var(--text-1);
-  background: var(--color-white-a08);
-  outline: none;
 }
 
 .agent-keep-awake__option--on,
@@ -91,34 +61,19 @@
 }
 
 .agent-keep-awake__toggles {
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 2px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  margin-top: 0;
 }
 
 .agent-keep-awake__toggle {
-  display: flex;
-  align-items: center;
+  height: auto;
   justify-content: space-between;
   gap: 10px;
   padding: 5px 6px;
-  color: var(--text-2);
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  font: inherit;
-  font-size: 12px;
+  font-weight: 400;
   text-align: left;
-  cursor: pointer;
-}
-
-.agent-keep-awake__toggle:hover,
-.agent-keep-awake__toggle:focus-visible {
-  color: var(--text-1);
-  background: var(--color-white-a08);
-  outline: none;
 }
 
 .agent-keep-awake__pill {

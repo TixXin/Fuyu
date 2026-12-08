@@ -17,6 +17,7 @@ export type RowMenuItem = {
   disabled?: boolean;
   keepOpen?: boolean;
   confirming?: boolean;
+  dataMenuItem?: string;
   onSelect: () => void;
 };
 
@@ -36,6 +37,7 @@ type RowMenuProps = {
   onOpenChange?: (open: boolean) => void;
   buttonClassName?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  footer?: ReactNode;
   children?: ReactNode;
 } & (
   | { items: readonly RowMenuItem[]; groups?: undefined }
@@ -73,6 +75,7 @@ export function RowMenu({
   onOpenChange,
   buttonClassName,
   triggerRef,
+  footer,
   children,
 }: RowMenuProps) {
   const [open, setOpen] = useState(false);
@@ -201,6 +204,7 @@ export function RowMenu({
         aria-checked={selectable ? selected : undefined}
         disabled={item.disabled}
         data-confirm-control={item.confirming ? "true" : undefined}
+        data-menu-item={item.dataMenuItem}
         onClick={(event) => {
           item.onSelect();
           if (!stayOpen) {
@@ -281,6 +285,7 @@ export function RowMenu({
                 );
               })
             : items?.map((item) => renderItem(item, selection, undefined, flatHasCheckSlot))}
+          {footer}
         </div>,
         document.body,
       )}

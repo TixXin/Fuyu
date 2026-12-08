@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.5.0
+
+- 岛上「自选股」页顶栏新增常驻视图胶囊，可直接就地切换 5 套页面布局（左图右表 / 瓷砖网格 / 顶栏双列 / 终端表格 / 极简竖卡）与涨跌颜色（红涨绿跌 / 绿涨红跌），无需进设置窗口；支持非默认状态提示点、窄岛自动收起为图标 + 箭头、深浅色主题与完整键盘操作。
+
+- Added a persistent view pill in the Stocks island page header to switch all 5 layouts (Split chart, Tile grid, Strip & 2-col, Data table, Minimal cards) and up/down color schemes (Red up / Green up) right in place without opening Settings, with an active non-default dot, narrow-width icon collapse, dark/light theme tokens, and full keyboard navigation.
+
 ## 1.4.0
 
 - 支持添加到首页组件（`island.widget/v1`）：可在岛上自定义面板（「Fuyu」页面）与「设置 → 岛屿布局 → 展开的面板」中添加自选股小组件，支持 1×1（首只现价与涨跌幅）、2×1（首只行情 + 侧栏速览或分时曲线）、4×1（首只分时 + 多只行情卡）和 2×2（自选列表与涨跌统计）及自由缩放排版，遵循红涨绿跌 / 绿涨红跌与中英文切换，点击可打开自选股页。

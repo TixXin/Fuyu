@@ -157,7 +157,7 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     return groups.map((group) => {
       const labelId = group.getAttribute("aria-labelledby");
       const heading = labelId ? document.getElementById(labelId)?.textContent : null;
-      const items = [...group.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].map((item) => item.textContent);
+      const items = [...group.querySelectorAll<HTMLButtonElement>("[role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox']")].map((item) => item.textContent);
       return { heading, items, group };
     });
   };
@@ -227,7 +227,7 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
 
     plainTrigger.focus();
     await press(plainTrigger, "ArrowDown");
-    const enabledItems = () => [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)")];
+    const enabledItems = () => [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled), [role='menuitemradio']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)")];
     check(document.activeElement === enabledItems()[0], "按 ↓ 进入第一组第一项");
     await press(document.activeElement!, "ArrowDown");
     check(document.activeElement === enabledItems()[1] && document.activeElement?.textContent === "定在几点…", "继续按 ↓ 跨过分组分隔线进入第二组");
@@ -248,13 +248,14 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
         && fullGroups[4].items.slice(-1)[0] === "取消重复",
       "已设属性时清除与更改项准确归入各自所属分组末尾",
     );
-    const disabledLabels = [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']:disabled")].map((el) => el.textContent);
-    check(disabledLabels.join("|") === "中优先级|蓝色|每周重复", "已选的优先级、颜色和重复规则保持禁用标记");
-    const firstEnabled = [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)")];
+    const checkedLabels = [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitemradio'][aria-checked='true']")].map((el) => el.textContent);
+    const anyDisabledRadio = [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitemradio']:disabled")];
+    check(checkedLabels.join("|") === "中优先级|蓝色|每周重复" && anyDisabledRadio.length === 0, "已选的优先级、颜色和重复规则标为 menuitemradio 且未禁用");
+    const firstEnabled = enabledItems();
     const highItem = firstEnabled.find((item) => item.textContent === "高优先级")!;
     highItem.focus();
     await press(highItem, "ArrowDown");
-    check(document.activeElement?.textContent === "低优先级", "键盘 ↓ 自动跳过已禁用的当前选中项");
+    check(document.activeElement?.textContent === "中优先级", "键盘 ↓ 正常经过当前选中的单选项而不跳过");
 
     const clearDeadlineBtn = [...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((item) => item.textContent === "清除截止日")!;
     await click(clearDeadlineBtn);
@@ -281,7 +282,7 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
         && lightRatios.every((ratio) => ratio >= 3),
       `已安排列表浅色岛旗帜菜单同样分五组且标题对比度达标（最低 ${Math.min(...lightRatios).toFixed(2)}:1）`,
     );
-    await click([...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((item) => item.textContent === "高优先级")!);
+    await click([...menu()!.querySelectorAll<HTMLButtonElement>("[role='menuitem'], [role='menuitemradio']")].find((item) => item.textContent === "高优先级")!);
     check(calls.includes("sched:g-sched:{\"priority\":\"high\"}"), "已安排列表分组菜单点击选项回调载荷不变");
 
     await mountStage({ light: false, pageMode: "today", locale: "en" });

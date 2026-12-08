@@ -20,7 +20,7 @@ const DEFER_WHILE_HIDDEN = { deferWhileHidden: true };
 const reportError = (action: string) => (error: unknown) => console.error(`Failed to ${action}`, error);
 
 export function ClipboardWindow() {
-  const { clipboardHistory, toggleClipboardHistoryFavorite, reloadIfStale } = useClipboardHistory(NO_SHORTCUT, DEFER_WHILE_HIDDEN);
+  const { clipboardHistory, toggleClipboardHistoryFavorite, updateClipboardHistorySettings, reloadIfStale } = useClipboardHistory(NO_SHORTCUT, DEFER_WHILE_HIDDEN);
   const [openCount, setOpenCount] = useState(0);
   const openedAt = useRef<number | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -154,7 +154,15 @@ export function ClipboardWindow() {
   return (
     <div className={`clipboard-window${light ? " island-light" : ""}`}>
       <IconButtonTooltip scope="body" />
-      <ClipboardTitleBar pinned={pinned} expanded={expanded} onTogglePin={togglePin} onToggleExpanded={toggleExpanded} onClose={close} />
+      <ClipboardTitleBar
+        pinned={pinned}
+        expanded={expanded}
+        layout={clipboardHistory.settings.popupLayout === "wide" ? "wide" : "standard"}
+        onLayoutChange={(popupLayout) => void updateClipboardHistorySettings({ popupLayout })}
+        onTogglePin={togglePin}
+        onToggleExpanded={toggleExpanded}
+        onClose={close}
+      />
       {expanded ? (
         <ClipboardManager
           items={clipboardHistory.items}

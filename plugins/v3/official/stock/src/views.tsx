@@ -9,9 +9,11 @@ import {
   trendOf,
   type Quote,
   type StockItem,
+  type StockSettings,
   type StockState,
   type TrendSeries,
 } from "./model.ts";
+import { StockViewMenu } from "./StockViewMenu.tsx";
 import { clock, quoteClock, text } from "./text.ts";
 import "./views.css";
 
@@ -22,6 +24,7 @@ export interface ViewProps {
   gradId: string;
   onSelect: (id: string) => void;
   onRefresh: () => void;
+  onChangeView: (patch: Partial<Pick<StockSettings, "layout" | "colorScheme">>) => void;
   onOpenSettings: (() => unknown) | null;
 }
 
@@ -41,12 +44,14 @@ export function PanelHeader({
   showStatus,
   extra,
   onRefresh,
+  onChangeView,
   onOpenSettings,
 }: {
   state: StockState;
   showStatus: boolean;
   extra?: ReactNode;
   onRefresh: () => void;
+  onChangeView: (patch: Partial<Pick<StockSettings, "layout" | "colorScheme">>) => void;
   onOpenSettings: (() => unknown) | null;
 }) {
   const { settings } = state;
@@ -77,6 +82,7 @@ export function PanelHeader({
       </div>
       <div className="fuyu-stock__actions">
         {extra}
+        <StockViewMenu layout={settings.layout} colorScheme={settings.colorScheme} onChange={onChangeView} />
         <button
           type="button"
           className="fuyu-stock__icon-btn"
@@ -151,7 +157,7 @@ export function WatchRow({
   );
 }
 
-export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh, onOpenSettings }: ViewProps) {
+export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh, onChangeView, onOpenSettings }: ViewProps) {
   const quote = state.quotes[activeStock.id];
   const series = state.trends?.[activeStock.id];
   const trend = trendOf(quote);
@@ -203,7 +209,7 @@ export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh
         </div>
       </div>
       <div className="fuyu-stock__panel">
-        <PanelHeader state={state} showStatus={false} onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
+        <PanelHeader state={state} showStatus={false} onRefresh={onRefresh} onChangeView={onChangeView} onOpenSettings={onOpenSettings} />
         <ul className="fuyu-stock__list">
           {state.settings.stocks.map((stock) => (
             <WatchRow
@@ -222,10 +228,10 @@ export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh
   );
 }
 
-export function TilesView({ state, activeStock, gradId, onSelect, onRefresh, onOpenSettings }: ViewProps) {
+export function TilesView({ state, activeStock, gradId, onSelect, onRefresh, onChangeView, onOpenSettings }: ViewProps) {
   return (
     <div className="fuyu-stock__view">
-      <PanelHeader state={state} showStatus onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
+      <PanelHeader state={state} showStatus onRefresh={onRefresh} onChangeView={onChangeView} onOpenSettings={onOpenSettings} />
       <div className="fuyu-stock__tiles">
         {state.settings.stocks.map((stock, index) => {
           const quote = state.quotes[stock.id];

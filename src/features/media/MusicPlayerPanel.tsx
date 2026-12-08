@@ -1,5 +1,7 @@
-import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, SkipBack, SkipForward } from "lucide-react";
+import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, SkipBack, SkipForward, SlidersHorizontal } from "lucide-react";
 import { AudioOutputPicker } from "../../components/audio-outputs/AudioOutputPicker";
+import { RowMenu, type RowMenuGroup } from "../../components/list/RowMenu";
+import { ViewPillContent } from "../../components/list/ViewPill";
 import { useLocale, useTranslation } from "../../i18n";
 import { playerName } from "./playerNames.ts";
 import type { MediaState } from "./api";
@@ -11,9 +13,12 @@ import type { LyricsIntro } from "./lyrics/lyricsSettings";
 import { LyricsOffsetControl } from "./lyrics/LyricsOffsetControl";
 import { suggestsChineseSources } from "./lyrics/chineseHint";
 import { usePlayingLyrics, type PlayingLyrics } from "./lyrics/usePlayingLyrics";
+import type { LyricsViewPatch } from "./plugin/islandState";
+import { useTaskbarAvailable } from "./taskbar/useTaskbarAvailable";
 import "./MusicPlayerPanel.css";
 
 const NO_LYRICS = { lyricsFolder: "", lyricsOnline: false, lyricsOffsetMs: 0 };
+const LYRICS_INTROS: readonly LyricsIntro[] = ["todo", "song", "note"];
 const isNetEase = (sourceApp: string | null) => /cloudmusic|163music/i.test(sourceApp ?? "");
 
 export function MusicPlayerPanel({
@@ -27,6 +32,7 @@ export function MusicPlayerPanel({
   lyricsSettings = NO_LYRICS,
   lyrics: shared,
   onAlignLyrics,
+  onLyricsViewChange,
 }: {
   mediaState: MediaState;
   isTrackChanging: boolean;
@@ -35,12 +41,22 @@ export function MusicPlayerPanel({
   onPlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
-  lyricsSettings?: LyricsSettings & { lyricsOffsetMs: number; lyricsAdaptiveLead?: boolean; lyricsIntro?: LyricsIntro };
+  lyricsSettings?: LyricsSettings & {
+    lyricsOffsetMs: number;
+    lyricsAdaptiveLead?: boolean;
+    lyricsIntro?: LyricsIntro;
+    lyricsOnIsland?: boolean;
+    lyricsTaskbar?: boolean;
+    lyricsKaraoke?: boolean;
+    lyricsCoverColor?: boolean;
+  };
   lyrics?: PlayingLyrics;
   onAlignLyrics?: (positionMs: number) => void;
+  onLyricsViewChange?: (patch: LyricsViewPatch) => void;
 }) {
   const t = useTranslation();
   const { locale } = useLocale();
+  const taskbarAvailable = useTaskbarAvailable();
   const isPlaying = mediaState.playbackStatus === "playing";
   const hasTrack = Boolean(mediaState.title);
   const own = usePlayingLyrics(mediaState, lyricsSettings, !shared);
@@ -64,6 +80,39 @@ export function MusicPlayerPanel({
   const nextDisabled = mediaState.available && !mediaState.canNext;
 
   const meta = [hasTrack ? (mediaState.artist ?? t.music.unknownArtist) : null, hasTrack ? source : null].filter(Boolean).join(" · ");
+  const lyricsIntro = lyricsSettings.lyricsIntro ?? "todo";
+  const lyricsOnIsland = lyricsSettings.lyricsOnIsland !== false;
+  const lyricsTaskbar = lyricsSettings.lyricsTaskbar === true;
+  const lyricsKaraoke = lyricsSettings.lyricsKaraoke !== false;
+  const lyricsCoverColor = lyricsSettings.lyricsCoverColor === true;
+  const viewMenu = t.music.viewMenu;
+  const lyricsViewGroups: RowMenuGroup[] = [
+    {
+      key: "display",
+      label: viewMenu.displayGroup,
+      selection: "checkbox",
+      keepOpen: true,
+      items: [
+        { key: "on-island", label: viewMenu.onIsland, selected: lyricsOnIsland, onSelect: () => onLyricsViewChange?.({ lyricsOnIsland: !lyricsOnIsland }) },
+        ...(taskbarAvailable || lyricsTaskbar ? [{ key: "taskbar", label: viewMenu.taskbar, selected: lyricsTaskbar, onSelect: () => onLyricsViewChange?.({ lyricsTaskbar: !lyricsTaskbar }) }] : []),
+        { key: "karaoke", label: viewMenu.karaoke, selected: lyricsKaraoke, onSelect: () => onLyricsViewChange?.({ lyricsKaraoke: !lyricsKaraoke }) },
+        { key: "cover-color", label: viewMenu.coverColor, selected: lyricsCoverColor, onSelect: () => onLyricsViewChange?.({ lyricsCoverColor: !lyricsCoverColor }) },
+      ],
+    },
+    {
+      key: "intro",
+      label: viewMenu.introGroup,
+      selection: "radio",
+      keepOpen: true,
+      items: LYRICS_INTROS.map((mode) => ({
+        key: `intro:${mode}`,
+        label: viewMenu.intro[mode],
+        selected: lyricsIntro === mode,
+        onSelect: () => onLyricsViewChange?.({ lyricsIntro: mode }),
+      })),
+    },
+  ];
+  const hasCustomLyricsView = lyricsTaskbar || lyricsCoverColor || lyricsIntro !== "todo" || !lyricsOnIsland || !lyricsKaraoke;
 
   return (
     <section className={mediaState.available ? "music-player" : "music-player music-player--empty"} aria-label={t.music.playerLabel}>
@@ -89,6 +138,15 @@ export function MusicPlayerPanel({
               sourceName={source ?? mediaState.sourceApp}
               onSourceChange={sourceKey ? setSourceOffsetMs : undefined}
             />
+          )}
+          {onLyricsViewChange && (
+            <RowMenu label={viewMenu.label} groups={lyricsViewGroups} buttonClassName="island-view-pill music-player__view-pill">
+              <ViewPillContent
+                icon={<SlidersHorizontal size={12} strokeWidth={2} aria-hidden="true" />}
+                label={viewMenu.short}
+                activeDot={hasCustomLyricsView}
+              />
+            </RowMenu>
           )}
           <button className="music-icon-button" type="button" aria-label={t.music.openSettings} onClick={onOpenSettings}>
             <Settings size={15} strokeWidth={2.2} />

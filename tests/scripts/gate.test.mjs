@@ -92,6 +92,8 @@ test("writes under src/ and src-tauri/ hit their rows; build output and files ou
   assert.equal(touches(rule("fuyu-official-plugin"), edit("plugins/packages/dev.focusd.weather-1.0.0.zip"), ROOT), null);
   assert.equal(touches(rule("fuyu-view-controls"), edit("src/components/list/ViewPill.tsx"), ROOT), "src/components/list/ViewPill.tsx");
   assert.equal(touches(rule("fuyu-view-controls"), edit("src/features/todos/island/TodoIslandHeader.tsx"), ROOT), "src/features/todos/island/TodoIslandHeader.tsx");
+  assert.equal(touches(rule("fuyu-view-controls"), edit("src/features/clipboard/ClipboardPanelHeader.tsx"), ROOT), "src/features/clipboard/ClipboardPanelHeader.tsx");
+  assert.equal(touches(rule("fuyu-view-controls"), edit("src/features/media/MusicPlayerPanel.tsx"), ROOT), "src/features/media/MusicPlayerPanel.tsx");
   assert.equal(touches(rule("fuyu-view-controls"), edit("src/features/todos/island/TodoIslandRow.tsx"), ROOT), null);
 });
 

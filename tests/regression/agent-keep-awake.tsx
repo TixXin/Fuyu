@@ -153,7 +153,7 @@ async function runChecks() {
     check(trigger().getAttribute("aria-pressed") === "false" && status() === "未开启防休眠", "Agent 空闲且无手动锁后恢复允许休眠");
 
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
-    check(!menu(), "按 Esc 关闭防休眠弹窗");
+    check(!menu() && document.activeElement === trigger(), "按 Esc 关闭防休眠弹窗并还原焦点到按钮");
 
     const settingsIndefinite = [...document.querySelectorAll<HTMLButtonElement>(".settings-choice button")]
       .find((button) => button.textContent === "一直")!;

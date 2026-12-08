@@ -9,6 +9,7 @@ body,
   --pop-ink: var(--overlay-rgb, 241, 240, 246);
   --clipboard-window-fill: #111114;
   height: 100vh;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
 }

@@ -295,7 +295,8 @@ try {
   await click(menuItem("法定工作日重复"));
   check(calls.includes('tag:t4:{"recurrence":{"kind":"workdays"}}'), "选重复规则写入 recurrence");
   await openMenu(tagRows[0].querySelector<HTMLElement>(".todo-tag-button"));
-  check(menuItem("红色")?.hasAttribute("disabled") && menuItem("不设颜色") && menuItem("不设优先级"), "已选的那项不能再点，设了的可以清掉");
+  const redColorItem = menuItem("红色");
+  check(redColorItem?.getAttribute("role") === "menuitemradio" && redColorItem.getAttribute("aria-checked") === "true" && !redColorItem.hasAttribute("disabled") && menuItem("不设颜色") && menuItem("不设优先级"), "已选的那项以 radio 选中态标出且不禁灰，设了的可以清掉");
   await click(menuItem("不设颜色"));
   check(calls.includes('tag:t1:{"color":null}'), "清掉颜色");
   const scheduled = $$("tags-light", ".scheduled-list__item");

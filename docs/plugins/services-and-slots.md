@@ -490,6 +490,7 @@ function Settings({ city, setCity, rain, setRain }) {
 | `Spinner` | `label`、`size` | 加载中，`label` 给读屏读；系统开了「减少动态效果」时不转 |
 
 - 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
+- 若插件的展开岛页面需要就地切换布局、排序或展示方式，请遵循[岛内视图与风格切换控件规范](../design/view-controls.md)：顶栏右侧、动作按钮之前放至多 1 个常驻视图胶囊（`24px` 最小热区、`@container (max-width: 440px)` 折叠为 `图标 + ▾`、`role="menu"` + `menuitemradio`/`menuitemcheckbox` + `aria-checked`，禁止用 `disabled` 表示选中）。标准胶囊 CSS 模板可由 `fuyu-plugin/protocol`（仓内 `@fuyu/plugin-base/tokens`）的 `pluginViewPillCss(selector?)` 生成，官方示范见 `plugins/v3/official/stock`。
 - 属性和说明以 `fuyu-plugin/ui` 的类型为准，编辑器里悬停能看到。
 - 2026-12-04 起是正式接口：不用在 `fuyu.experimental` 里写 `"ui/v1"`，写了的 `fuyu-plugin check` 会提示删掉，市场照收。
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。

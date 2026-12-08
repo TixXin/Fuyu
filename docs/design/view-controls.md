@@ -133,14 +133,18 @@ flowchart TD
 
 | 面板 | 级别 | 触发器图标与文案 | 承载维度 |
 |---|---|---|---|
-| **AI Agent 会话区** | L2 (`DisplayPopover`) | `LayoutGrid` + 当前布局短名 + 非默认点 | 布局、排序、分组、动效、隐藏已完成 |
+| **AI Agent 会话区** | L2 (`DisplayPopover`) | `LayoutGrid` + 当前布局短名 + 非默认点 | 布局、排序、分组、动效、隐藏已完成 + 底部「恢复默认」 |
 | **AI Agent 额度栏** | L1 分组 `RowMenu` | `SlidersHorizontal` + 当前布局短名 | 分组：布局 / 展示形态 / 数据来源 / 显示项（含最紧迫、重置时间） |
-| **待办页** | L1 分组 `RowMenu` | `ArrowUpDown` + 当前排序短名 + 非默认点 | 分组：排序方式 / 已完成显示；`⋯` 仅留保存与清除 |
+| **AI Agent 防休眠** | L2 (`DisplayPopover`) | 咖啡图标按钮 | 实时状态摘要 + 防休眠开关 + 仅在运行中/连接电源开关 + 锁屏方式单选 |
+| **待办页** | L1 分组 `RowMenu` | `ArrowUpDown` + 当前排序短名 + 非默认点 | 分组：排序方式 / 已完成显示；`⋯` 仅留保存与清除；行内 `TodoTagMenu` 全部用 `selection: "radio"` 替代 `disabled` |
 | **消息页** | L1 单维 `RowMenu` | 当前布局图标 + 布局短名 | 6 种消息布局；`⋯` 仅留已读/刷新/写邮件/来源详情/清空 |
 | **计时器页** | L1 单维 `RowMenu` | 当前布局图标 + 布局短名 | 4 种计时器布局 |
+| **剪贴板岛内页** | L1 分组 `RowMenu` | `SlidersHorizontal` + `显示` + 非默认点 | 左侧保留分类与 `#标签` 芯片；`⋯` 前放 1 个胶囊承载敏感信息遮罩（单选）与置顶收藏（开关） |
+| **剪贴板独立窗** | L1 单维 `RowMenu` | `Columns2` / `PanelLeft` + `标准` / `宽屏` | 顶栏就地切换标准/宽屏布局，点选即关 |
+| **音乐 / 歌词页** | L1 分组 `RowMenu` | `SlidersHorizontal` + `歌词` + 非默认点 | 柔和常驻态（静置 `opacity: 0.72`，消除 `opacity: 0` 隐藏），收拢收起岛/任务栏歌词、逐字高亮、随封面配色与前奏显示 |
 
-### 后续面板方向（用户确认）
+### 官方与第三方 v3 插件约定
 
-- **剪贴板面板与独立窗**：岛内保留左侧「全部 / 收藏 / 图片 / 文件 / `#标签`」芯片，右侧在 `⋯` 前加 1 个 L1 `<ViewPill>` 承载敏感信息遮罩模式与置顶收藏偏好；独立窗顶/底栏放 1 个 `<ViewPill>` 切换标准/宽屏布局。
-- **音乐 / 歌词面板**：用户已确认将原悬停才现的歌词展示入口改为柔和常驻态的轻量 `<ViewPill>`（收拢岛内歌词 / 桌面歌词 / 任务栏歌词与歌词样式，不再 `opacity: 0` 隐藏），同时维持音乐页极简无卡片的整体观感。
-- **官方与第三方 v3 插件**：插件页若提供视图/布局/排序/筛选，按同一规范在内容区顶栏右侧放至多 1 个视图胶囊，颜色映射 `--fuyu-plugin-surface` / `--fuyu-plugin-border` / `--fuyu-plugin-text*`，不自造无字悬浮按钮或把视图选项塞进 `⋯`。
+- 插件页若提供视图/布局/排序/筛选，按同一规范在内容区顶栏右侧、动作按钮之前放至多 1 个常驻视图胶囊，容器显式声明 `container-type: inline-size`，颜色严格映射 `--fuyu-plugin-*` 令牌，不自造无字悬浮按钮或把视图选项塞进 `⋯`。
+- `@fuyu/plugin-base/tokens`（对外经 `fuyu-plugin/protocol` 导出）提供 `pluginViewPillCss(selector?)` 生成符合 24px 热区、`:focus-visible`、`@container (max-width: 440px)` 折叠与 `prefers-reduced-motion` 的标准胶囊样式模板。
+- **官方示范插件**：`@fuyu/stock`（`plugins/v3/official/stock` 1.5.0 起）已在岛页顶栏落地 L1 分组视图胶囊，就地切换 5 套行情布局与红涨/绿涨配色。

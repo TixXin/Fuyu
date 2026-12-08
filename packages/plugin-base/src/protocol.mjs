@@ -1,6 +1,6 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
-export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
 import { APP_INTERFACES } from "./app/interfaces.mjs";
 import { APP_CTX_MEMBERS } from "./app/protocol.mjs";
 

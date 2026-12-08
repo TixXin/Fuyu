@@ -1,6 +1,7 @@
 .music-player {
   position: relative;
   height: 100%;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -78,7 +79,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  opacity: 0;
+  opacity: 0.72;
   transition: opacity var(--motion-base) var(--motion-ease);
 }
 
