@@ -12,7 +12,7 @@ import {
 import { PACKAGES_SUBDIR } from "../../../../packages/plugin-cli/src/installer.mjs";
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
-import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginIcon, pluginKeywords, pluginScreenshots } from "./marketListing.mjs";
+import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
 
@@ -295,23 +295,6 @@ export function revocationView(revocations, name, version) {
   return rev ? { level: rev.level, reasons: rev.entries.map((entry) => entry.reason) } : null;
 }
 
-const PLUGIN_KINDS = new Set(["island", "desktop-widget", "hybrid"]);
-const DESKTOP_WIDGET_SIZES = new Set(["s", "m", "l", "w", "xl"]);
-
-function pluginKind(manifest) {
-  return typeof manifest.kind === "string" && PLUGIN_KINDS.has(manifest.kind) ? manifest.kind : undefined;
-}
-
-function pluginDesktopWidgets(manifest) {
-  if (!isObject(manifest.desktopWidgets)) return undefined;
-  const dw = manifest.desktopWidgets;
-  const out = {};
-  if (typeof dw.defaultSize === "string" && DESKTOP_WIDGET_SIZES.has(dw.defaultSize)) out.defaultSize = dw.defaultSize;
-  if (typeof dw.resizable === "boolean") out.resizable = dw.resizable;
-  if (typeof dw.supportsFrameless === "boolean") out.supportsFrameless = dw.supportsFrameless;
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now, lastSource = null }) {
   const state = readState(dataDir);
   const installedRaw = readInstalledPackages(pluginsDir);
@@ -340,6 +323,8 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
     const allRevoked = !inst && Array.isArray(plugin.versions) && plugin.versions.length > 0 && selected.skipped.length === plugin.versions.length && selected.skipped.some((item) => item.reason === "revoked");
     const kind = pluginKind(manifest);
     const desktopWidgets = pluginDesktopWidgets(manifest);
+    const curation = pluginCuration(plugin, official);
+    const stats = pluginStats(plugin);
     const slots = Array.isArray(manifest.slots) ? manifest.slots.filter((item) => typeof item === "string") : [];
     return {
       name: plugin.name,
@@ -347,6 +332,8 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       ...(kind ? { kind } : {}),
       ...(slots.length > 0 ? { slots } : {}),
       ...(desktopWidgets ? { desktopWidgets } : {}),
+      ...(curation ? { curation } : {}),
+      ...(stats ? { stats } : {}),
       publisher: { github: String(plugin.publisher?.github ?? ""), official },
       displayName: isObject(manifest.displayName) ? manifest.displayName : { "zh-CN": plugin.name, en: plugin.name },
       description: isObject(manifest.description) ? manifest.description : { "zh-CN": "", en: "" },

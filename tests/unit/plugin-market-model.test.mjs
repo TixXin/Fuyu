@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../src/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginSurfaceKind, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -210,4 +210,46 @@ test("surface classification separates island plugins, pure desktop widgets, and
 
   assert.deepEqual(filterPluginsBySurface(list, "island").map((item) => item.name), ["@fuyu/launcher", "@fuyu/weather", "@a/all-in-one"]);
   assert.deepEqual(filterPluginsBySurface(list, "desktop-widget").map((item) => item.name), ["@a/zen-clock", "@a/photo-frame", "@fuyu/weather", "@a/all-in-one"]);
+});
+
+test("maintainer curation tiers enter curated scope, rank official > recommended > verified > community, and format install counts", () => {
+  const desc = { "zh-CN": "有简介", en: "Has summary" };
+  const communityFresh = plugin("@a/new", { description: desc, install: candidate("1.0.0", { fresh: true }) });
+  const recommendedFresh = plugin("@a/pick", {
+    description: desc,
+    install: candidate("1.0.0", { fresh: true }),
+    curation: { tier: "recommended", reviewedBy: "TixXin", note: { "zh-CN": "推荐", en: "Recommended" } },
+    stats: { installs: 420 },
+  });
+  const verifiedLow = plugin("@a/ver-low", {
+    description: desc,
+    install: candidate("1.0.0", { fresh: true }),
+    curation: { tier: "verified" },
+    stats: { installs: 150 },
+  });
+  const verifiedHigh = plugin("@a/ver-high", {
+    description: desc,
+    curation: { tier: "verified" },
+    stats: { installs: 2400 },
+  });
+  const official = plugin("@fuyu/weather", { description: desc });
+
+  assert.equal(pluginCurationTier(official), "official");
+  assert.equal(pluginCurationTier(recommendedFresh), "recommended");
+  assert.equal(pluginCurationTier(verifiedLow), "verified");
+  assert.equal(pluginCurationTier(communityFresh), "community");
+
+  assert.equal(isCuratedPlugin(communityFresh), false);
+  assert.equal(isCuratedPlugin(recommendedFresh), true);
+  assert.equal(isCuratedPlugin(verifiedLow), true);
+
+  const sorted = sortPlugins([communityFresh, verifiedLow, recommendedFresh, verifiedHigh, official], "recommended");
+  assert.deepEqual(sorted.map((item) => item.name), ["@fuyu/weather", "@a/pick", "@a/ver-high", "@a/ver-low", "@a/new"]);
+
+  assert.equal(pluginInstalls(verifiedHigh), 2400);
+  assert.equal(pluginInstalls(communityFresh), null);
+  assert.equal(formatInstallCount(850, "zh-CN"), "850");
+  assert.equal(formatInstallCount(1250, "en"), "1.3k");
+  assert.equal(formatInstallCount(15200, "zh-CN"), "1.5万");
+  assert.equal(formatInstallCount(15200, "en"), "15.2k");
 });

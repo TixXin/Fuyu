@@ -68,9 +68,22 @@ export type Publisher = {
   readonly verified?: { readonly via: "github" } | { readonly via: "domain"; readonly domain: string };
 };
 
+export type CurationTier = "official" | "recommended" | "verified" | "community";
+export type PluginCuration = {
+  readonly tier: CurationTier;
+  readonly reviewedBy?: string;
+  readonly reviewedAt?: Time;
+  readonly note?: Localized;
+};
+export type PluginStats = {
+  readonly installs?: number;
+};
+
 export type PluginEntry = {
   readonly name: string;
   readonly publisher: Publisher;
+  readonly curation?: PluginCuration;
+  readonly stats?: PluginStats;
   readonly authorKeys: readonly AuthorKey[];
   readonly versions: readonly VersionEntry[];
 };
@@ -175,6 +188,7 @@ export declare function checkAuthor(input: { plugin: PluginEntry; entry: Version
 
 export declare const FORMAT: 3;
 export declare const PLATFORMS: readonly Platform[];
+export declare const CURATION_TIERS: readonly CurationTier[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MAX_KEYWORDS: number;
 export declare const MAX_DOCS: number;
