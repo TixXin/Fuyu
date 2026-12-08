@@ -1,5 +1,7 @@
 .island-view-pill {
   height: 24px;
+  min-height: 24px;
+  min-width: 24px;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -28,8 +30,22 @@
   text-overflow: ellipsis;
 }
 
+.island-view-pill__dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: var(--radius-circle);
+  background: var(--color-accent);
+}
+
 .island-view-pill__caret {
   opacity: 0.72;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+.island-view-pill--open .island-view-pill__caret,
+.island-view-pill[aria-expanded="true"] .island-view-pill__caret {
+  transform: rotate(180deg);
 }
 
 .island-view-pill:hover,

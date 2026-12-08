@@ -346,7 +346,7 @@ async function checkLayouts() {
   };
   const pickLayout = async (name: string) => {
     await openLayoutMenu();
-    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((entry) => entry.textContent?.includes(name)) ?? null;
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((entry) => entry.textContent?.includes(name)) ?? null;
     await click(item);
   };
 

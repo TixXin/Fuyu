@@ -94,6 +94,7 @@
 .agent-usage-box {
   position: relative;
   flex: none;
+  container-type: inline-size;
 }
 
 .agent-usage-box:has(> .agent-usage__menu) {

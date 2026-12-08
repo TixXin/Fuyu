@@ -16,7 +16,7 @@
     inset 0 0 0 1px rgba(var(--row-ink), 0.12);
   font-family: var(--font-ui);
   font-size: 12.5px;
-  animation: rowMenuIn var(--motion-fast) var(--motion-ease) both;
+  animation: rowMenuIn var(--motion-fast) var(--motion-ease-out) backwards;
 }
 
 .row-menu--grouped {
@@ -71,9 +71,32 @@
   min-width: 0;
 }
 
+.row-menu__check {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: rgba(var(--row-ink), 0.96);
+}
+
 .row-menu__item svg {
   flex: none;
   opacity: 0.8;
+}
+
+.row-menu__check svg {
+  opacity: 1;
+}
+
+.row-menu__item--selected {
+  color: rgba(var(--row-ink), 0.98);
+  font-weight: 600;
+  background: rgba(var(--row-ink), 0.06);
+}
+
+.row-menu__item--selected svg {
+  opacity: 1;
 }
 
 .row-menu__item span {
@@ -85,6 +108,10 @@
 
 .row-menu__item:hover:not(:disabled) {
   background: rgba(var(--row-ink), 0.08);
+}
+
+.row-menu__item--selected:hover:not(:disabled) {
+  background: rgba(var(--row-ink), 0.12);
 }
 
 .row-menu__item:focus-visible {

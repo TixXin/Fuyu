@@ -31,7 +31,7 @@ export async function checkUsageAllHidden({ root, sessions, usages, check }: Con
   };
   const pick = async (label: string) => {
     await act(async () => { document.querySelector<HTMLButtonElement>(".agent-usage__menu-button")?.click(); await wait(30); });
-    const item = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")].find((entry) => entry.textContent === label);
+    const item = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']")].find((entry) => entry.textContent === label);
     await act(async () => { item?.click(); await wait(30); });
     return Boolean(item && !item.disabled);
   };

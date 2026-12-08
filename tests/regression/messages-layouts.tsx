@@ -145,7 +145,9 @@ try {
     check(cardTitle().includes("阿杰"), "点右边「接下来」里的一条直接跳过去");
 
     await press($('button[aria-label^="消息页布局"]'));
-    await press([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent?.includes("时间轴")));
+    const activeItem = [...document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.getAttribute("aria-checked") === "true");
+    check(Boolean(activeItem?.textContent?.includes("一次一条")) && !(activeItem as HTMLButtonElement | undefined)?.disabled, "当前消息布局在菜单里标为已选中且不禁用");
+    await press([...document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent?.includes("时间轴")));
     await until(() => shell()?.dataset.layout === "timeline");
     check(calls.some((call) => call.command === "set_builtin_plugin_config" && call.args.key === "layout" && call.args.value === "timeline") && shell()?.dataset.layout === "timeline", "岛上换布局写进消息插件配置并立刻生效");
 
