@@ -39,7 +39,6 @@ pub struct PluginApprovalGrant {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(test), allow(dead_code))]
 pub enum PluginApprovalAuditOutcome {
     Allowed,
     Denied,
@@ -61,7 +60,6 @@ pub struct PluginApprovalAuditEntry {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum DecideCheckError {
     PermissionDenied,
     NotPermitted,
@@ -85,7 +83,6 @@ struct StoredFile {
 pub(crate) struct GrantStore {
     path: PathBuf,
     grants: BTreeMap<String, StoredGrant>,
-    #[cfg_attr(not(test), allow(dead_code))]
     calls: BTreeMap<String, VecDeque<i64>>,
     audit: VecDeque<PluginApprovalAuditEntry>,
 }
@@ -107,7 +104,6 @@ impl GrantStore {
             .collect()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn level_of(&self, plugin_id: &str) -> Option<ApprovalGrantLevel> {
         self.grants.get(plugin_id).map(|grant| grant.level)
     }
@@ -137,7 +133,6 @@ impl GrantStore {
         Ok(next)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn clear(&mut self, plugin_id: &str) -> Result<bool, String> {
         if self.grants.remove(plugin_id.trim()).is_none() {
             return Ok(false);
@@ -146,7 +141,6 @@ impl GrantStore {
         Ok(true)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn check_decide(
         &mut self,
         plugin_id: &str,
@@ -192,7 +186,6 @@ impl GrantStore {
         Ok(level)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn record_audit(&mut self, entry: PluginApprovalAuditEntry) {
         self.audit.push_front(entry);
         while self.audit.len() > AUDIT_LIMIT {

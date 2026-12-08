@@ -223,6 +223,26 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 用了 `accounts/v1` 却没写 `fuyu.network`（告警）。`accounts/v1` 只登录、只发请求到 `fuyu.network` 里的域名，把服务商的登录、换令牌和 API 的域名都写进去。
 
+### `permission-requires`
+
+`fuyu.permissions` 声明了 `"approvals:decide"`，但没同时声明 `"approvals:read"`。把 `"approvals:read"` 一起写进 `fuyu.permissions`。
+
+### `non-replaceable`
+
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"approvals/v1"`）。从 `fuyu.replaces` 中移除它。
+
+### `approvals-inject`
+
+源码用到了 `approvalsV1` / `"approvals/v1"`，但 `fuyu.inject` 里没声明。把 `"approvals/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `approvals-permission`
+
+注入或使用了 `approvals/v1`，但 `fuyu.permissions` 没声明 `"approvals:read"`。把 `"approvals:read"` 写进 `fuyu.permissions`。
+
+### `approvals-decide-permission`
+
+源码在使用 `approvals/v1` 的同时调用了 `decide()`，但 `fuyu.permissions` 没声明 `"approvals:decide"`（告警）。若插件需要代为裁决审批，把 `"approvals:decide"`（与 `"approvals:read"` 一起）写进 `fuyu.permissions`。
+
 ## 上架信息（`listing:`）
 
 只给告警，市场不会因此拒收；`check --strict` 把它们当错误。各条的判定方法见[命令行](cli.md#check)。

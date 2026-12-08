@@ -52,14 +52,26 @@ impl Shared {
         self.enabled.store(enabled, Ordering::Relaxed);
     }
 
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed) && !self.queue().is_shutting_down()
+    }
+
     pub fn decide(&self, id: u64, outcome: Outcome) -> Result<(), String> {
-        self.queue().decide(id, outcome).map_err(|error| error.to_string())?;
+        self.decide_typed(id, outcome).map_err(|error| error.to_string())
+    }
+
+    pub fn decide_typed(&self, id: u64, outcome: Outcome) -> Result<(), super::queue::DecideError> {
+        self.queue().decide(id, outcome)?;
         self.changed.notify_all();
         Ok(())
     }
 
     pub fn pending(&self) -> Vec<ApprovalRequest> {
         self.queue().shown()
+    }
+
+    pub fn find_shown(&self, id: u64) -> Option<(ApprovalRequest, bool)> {
+        self.queue().find_shown(id)
     }
 
     pub fn settle_elsewhere(&self, agent: Agent, activity: &Activity) -> Vec<u64> {
@@ -99,14 +111,9 @@ impl Shared {
             None => (None, None, None),
         };
         let plugin_decided = outcome.as_ref().is_some_and(|item| matches!(item.decided_by, DecidedBy::Plugin { .. }));
-        let (decision, decided_by, closed_request) = if plugin_decided {
-            (
-                outcome.as_ref().map(|item| item.decision),
-                outcome.map(|item| item.decided_by),
-                request,
-            )
-        } else {
-            (None, None, None)
+        let (decision, decided_by, closed_request) = match outcome {
+            Some(item) => (Some(item.decision), Some(item.decided_by), if plugin_decided { request } else { None }),
+            None => (None, None, None),
         };
         (self.notify)(ApprovalEvent::Closed { id, reason, decision, decided_by, request: closed_request });
         if let Some(next) = next {

@@ -8,6 +8,7 @@ export const BUILTINS_FORMAT = 1;
 export const BUILTIN_KINDS = ["essential", "builtin"];
 export const BUILTIN_PREFIX = "builtin";
 export const BUILTIN_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+export const NON_REPLACEABLE_SERVICES = Object.freeze(["approvals/v1"]);
 const FILE_KEYS = ["disabled", "config", "disabledServices"];
 
 function safeRelative(path) {
@@ -90,7 +91,10 @@ export function builtinMounts(catalog) {
 }
 
 export function essentialServices(plugins = []) {
-  return new Set(plugins.filter((plugin) => plugin.kind === "essential").flatMap((plugin) => plugin.provides ?? plugin.declared?.provides ?? []));
+  return new Set([
+    ...NON_REPLACEABLE_SERVICES,
+    ...plugins.filter((plugin) => plugin.kind === "essential").flatMap((plugin) => plugin.provides ?? plugin.declared?.provides ?? []),
+  ]);
 }
 
 function thirdParty(options, builtinIds, essential, warn, nested) {
