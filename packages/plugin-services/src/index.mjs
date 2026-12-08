@@ -9,6 +9,7 @@ import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
+import { fuyuWeatherV1 } from "./services/fuyuWeather.mjs";
 import { lyricsV1 } from "./services/lyrics.mjs";
 import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
@@ -41,6 +42,7 @@ export {
   clipboardActionsV1,
   commandsV1,
   fileShelfV1,
+  fuyuWeatherV1,
   lyricsV1,
   marketV1,
   mediaV1,
@@ -75,6 +77,7 @@ export const SERVICES = Object.freeze([
   clipboardActionsV1.name,
   commandsV1.name,
   fileShelfV1.name,
+  fuyuWeatherV1.name,
   lyricsV1.name,
   marketV1.name,
   mediaV1.name,

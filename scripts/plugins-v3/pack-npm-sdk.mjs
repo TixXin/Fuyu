@@ -252,7 +252,7 @@ function createFuyuPluginManifest(version) {
     engines: { node: ">=22.15" },
     bin: { "create-fuyu-plugin": "bin/create-fuyu-plugin.mjs" },
     exports: { ".": { default: "./dist/index.mjs" }, "./package.json": "./package.json" },
-    files: ["bin", "dist", "template", "README.md", "LICENSE"],
+    files: ["bin", "dist", "template", "template-desktop-widget", "README.md", "LICENSE"],
   };
 }
 
@@ -326,6 +326,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   writeText(join(createDir, "LICENSE"), MIT_LICENSE);
   writeText(join(createDir, "README.md"), CREATE_FUYU_PLUGIN_README);
   cpSync(join(ROOT, "packages", "create-plugin", "template"), join(createDir, "template"), { recursive: true });
+  cpSync(join(ROOT, "packages", "create-plugin", "template-desktop-widget"), join(createDir, "template-desktop-widget"), { recursive: true });
 
   const createBin = join(createDir, "bin", "create-fuyu-plugin.mjs");
   writeText(

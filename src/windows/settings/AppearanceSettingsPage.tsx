@@ -11,6 +11,7 @@ export type AppearanceTab = "appearance";
 type AppearanceSectionProps = {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
+  onOpenDesktopWidgetMarket?: () => void;
 };
 
 function PositionSection({ settings, onSettingsChange }: AppearanceSectionProps) {

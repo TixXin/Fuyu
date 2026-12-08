@@ -597,7 +597,29 @@ pub(crate) fn set_interactive(label: &str, interactive: bool) {
     }
 }
 
+const ALLOWED_ISLAND_PAGES: [&str; 8] = ["todo", "calendar", "timer", "agent", "music", "search", "notes", "file-shelf"];
+static LAST_OPEN_PAGE_AT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+
 pub(crate) fn open_island_page(app: &AppHandle, page: String) {
+    if !ALLOWED_ISLAND_PAGES.contains(&page.as_str()) {
+        return;
+    }
+    let now = Instant::now();
+    let allowed = LAST_OPEN_PAGE_AT
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .map(|mut guard| {
+            if guard.is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(500)) {
+                false
+            } else {
+                *guard = Some(now);
+                true
+            }
+        })
+        .unwrap_or(true);
+    if !allowed {
+        return;
+    }
     let _ = island::show_island(app);
     let _ = app.emit_to(island::WINDOW_LABEL, OPEN_PAGE_EVENT, page);
 }

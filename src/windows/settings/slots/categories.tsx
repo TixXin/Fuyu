@@ -1,5 +1,6 @@
 import type { ComponentProps, ComponentType } from "react";
 import { AppearanceSettingsPage } from "../AppearanceSettingsPage";
+import { requestMarketView } from "../pluginPageHandoff";
 import { BehaviorSettingsPage } from "../BehaviorSettingsPage";
 import { ThemeSettingsPage } from "../ThemeSettingsPage";
 import { GeneralSettingsPage } from "../GeneralSettingsPage";
@@ -41,8 +42,18 @@ const general = (tab: ComponentProps<typeof GeneralSettingsPage>["tab"]): Page =
   };
 
 const appearance = (tab: ComponentProps<typeof AppearanceSettingsPage>["tab"]): Page =>
-  function AppearancePage({ settings, onSettingsChange }) {
-    return <AppearanceSettingsPage tab={tab} settings={settings} onSettingsChange={onSettingsChange} />;
+  function AppearancePage({ settings, onSettingsChange, onShowPage }) {
+    return (
+      <AppearanceSettingsPage
+        tab={tab}
+        settings={settings}
+        onSettingsChange={onSettingsChange}
+        onOpenDesktopWidgetMarket={() => {
+          requestMarketView({ surface: "desktop-widget" });
+          onShowPage("pluginMarket");
+        }}
+      />
+    );
   };
 
 const theme = (tab: ComponentProps<typeof ThemeSettingsPage>["tab"]): Page =>

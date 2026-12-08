@@ -22,6 +22,7 @@
 | `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit? })`、`copyText({ text })`、`pasteText({ text, enter? })` | `captured` | 读取最近复制的文本记录（1–50 条）、写入剪贴板历史、向当前前台窗口粘贴文本；历史记下新的一条时发 `captured`：`{ id, kind, copiedAt, bytes, files, masked, source? }`，只说复制了什么类型、多大、从哪个程序，不带内容，要文字再调 `history`；无痕模式下的和同步过来的不发 |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态；清单里写了 `menus` 的命令，`list()` 的条目带 `menus` |
 | `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })`、`drag({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转，或从岛窗口直接发起原生系统文件拖出（返回 `{ dropped }`） |
+| `fuyu.weather/v1` | `fuyuWeatherV1` | `@fuyu/weather`（官方插件） | `current()`、`forecast()`、`location()` | `changed` | 只读复用用户在官方天气插件中配置好的城市、实时温度、空气质量与逐小时/每日预报；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
 | `lyrics/v1` | `lyricsV1` | `music` | `lookup(query)`、`sources()` | `changed` | 查询当前曲目的 LRC 同步歌词与双语翻译、列出已登记的歌词来源 |
 | `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installBundle({ id })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })`、`tryPackage({ name, version? })` | `changed`、`installProgress` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
@@ -94,7 +95,8 @@
 | `island.header/v1` | `island` | `list` | 1 | `enabled` | 悬浮岛展开态顶栏右侧操作按钮 |
 | `island.collapsed/v1` | `island` | `list` | 2 | `group`, `width`, `hideable`, `shown`, `opens`, `label` | 悬浮岛收起条左翼 / 右翼状态项；`label`（字符串或 `{ "zh-CN", en }`）是这一项在右键清单和 外观 →「收起条上的项目」里的名字，不写时用插件名，一个插件有两项时建议写 |
 | `island.collapsed-center/v1` | `island` | `single` | 1 | `width`, `shown` | 悬浮岛收起条正中央图案 / 宠物 |
-| `island.widget/v1` | `island` | `list` | 8 | `sizes`, `label`, `group`, `icon` | 自定义面板里的组件（C156.3，C156.4 起第三方插件也能加）：`sizes` 是 `"bar"`、`"s"`（1×1）、`"m"`（2×1）、`"l"`（2×2）、`"w"`（4×1）的子集，格子 120px、间距 8px，组件拿到 `{ size, width, height }`（像素）；`"bar"` 表示同 id 的 `island.collapsed/v1` 项就是它在收起条上的样子，没有组件的收起条项目宿主当成只有 `"bar"` 的组件。`label` 是名字（字符串或 `{ "zh-CN", en }`），`icon` 是只画一个 `<svg>`、用 `currentColor`、收 `size` 的组件：设置窗口不加载插件代码，岛把它画成 SVG 报给设置，设置的「可以添加」里按插件分组、标「插件」。面板「自己摆」时框可以比尺寸档大，排版看 `width`、`height`，不只看 `size`。示例：官方插件天气（`@fuyu/weather` 1.2.0） |
+| `island.widget/v1` | `island` | `list` | 8 | `sizes`, `label`, `group`, `icon` | 自定义面板里的组件（C156.3，C156.4 起第三方插件也能加）：`sizes` 是 `"bar"`、`"s"`（1×1）、`"m"`（2×1）、`"l"`（2×2）、`"w"`（4×1）的子集，格子 120px、间距 8px，组件拿到 `{ size, width, height }`（像素）；`"bar"` 表示同 id 的 `island.collapsed/v1` 项就是它在收起条上的样子，没有组件的收起条项目宿主当成只有 `"bar"` 的组件。`label` 是名字（字符串或 `{ "zh-CN", en }`），`icon` 是只画一个 `<svg>`、用 `currentColor`、收 `size` 的组件：设置窗口不加载插件代码，岛把它画成 SVG 报给设置，设置的「可以添加」里按插件分组、标「插件」。面板「自己摆」时框可以比尺寸档大，排版看 `width`、`height`，不只看 `size`。在桌面画布上渲染时额外传入可选 `{ surface: "desktop", visible, reducedMotion, powerMode }`。示例：官方插件天气（`@fuyu/weather` 1.8.0） |
+| `desktop.widget/v1` | `island`（渲染在桌面画布） | `list` | 8 | `label`, `description`, `icon`, `sizes`, `defaultSize`, `resizable`, `defaultChrome`, `allowCustomBackdrop`, `multipleInstances`, `configSchema` | 桌面组件专槽（E109，`0.3.17-beta.1` 起）：仅出现在桌面画布与「设置 → 外观 → 桌面组件」，不占岛展开页网格；支持同组件多实例、16px 网格自由拉伸、`"card" \| "glass" \| "frameless"` 外壳、宿主托管单卡透明度/真壁纸液态玻璃/单图与本地文件夹轮播背景、单卡 `configSchema` 配置与 `{ instanceId, width, height, size, surface: "desktop", visible, reducedMotion, powerMode, chrome, config, updateConfig }` 生命周期属性；桌面被遮挡时自动传 `visible: false` 并暂停卡片内 CSS 动画 |
 | `island.alert/v1` | `island` | `list` | 1 | `trailing`, `popup` | 刘海双翼提醒与收起态临时提示（音量、设备、额度等） |
 | `island.notice/v1` | `island` | `list` | 1 | `active`, `actions` | 收起态通知横条（计时到点、截图完成等） |
 | `island.line/v1` | `island` | `list` | 2 | 无 | 悬浮岛下方附加浮条（同步歌词行、选区翻译条等） |
@@ -332,6 +334,7 @@ export function apply(ctx) {
   - `not-found`：本插件没有叫这个 `id` 的页面。
   - `no-page`：本插件现在没有岛页面（没注册，或岛上的那部分还没加载完）。
   - `not-ready`：岛窗口还没连上宿主；`timeout`：岛 10 秒没回答；`bad-params`：`page` 不是非空字符串。
+- `openBuiltin(target)`（`0.3.17-beta.1` 起）：受控跳岛白名单接口，允许桌面组件和第三方插件在用户点击操作时唤出主岛并切到对应内置页；`target` 仅限 `"todo"`、`"calendar"`、`"timer"`、`"agent"`、`"music"`、`"search"`（其他值返回 `bad-params`），同一插件每秒最多调用 1 次（超限返回 `rate-limited`）。
 - `collapse()`：只给窗口代码。岛展开着、当前是本插件的页面时收起岛，返回 `true`；岛已经收起、或用户正在看别的页面时什么也不做，返回 `false`，不会关掉用户在看的东西。宿主代码里没有 `collapse`：宿主不知道用户此刻在不在看岛，收起应该跟着用户在插件界面上的操作走；确实需要时，宿主用 `ctx.clients.publish` 通知窗口部分，由窗口代码调。
 - 老版本的浮屿没有 `ctx.island`：窗口代码用 `ctx.island?.open` 判断接口在不在；宿主代码把 `island` 写成可选的：代码里 `export const inject = { commands: null, island: { required: false } }`，`package.json` 写进 `fuyu.inject.optional`，没有时 `ctx.island` 是 `undefined`，插件照常启动（官方插件「应用启动台」就是这样写的）。写成必需的（数组里写 `"island"`）时，插件在老版本上会一直停在「等待」。
 
@@ -585,6 +588,6 @@ export default function apply(ctx) {
 | 0.3.15-beta.3 | `actions/v1`、`ai/v1`、`ask/v1`、`clipboard.actions/v1`、`search/v1`、`text-actions/v1` | | `activities`、`mcp`、`search.sources` |
 | 0.3.16-beta.1 | `accounts/v1` | | |
 | 0.3.16-beta.2 | `system-context/v1`（0.3.16-beta.1 起是实验接口） | `plugin-window.view/v1`（0.3.11 起是实验接口） | `windows`（同左）、`ui/v1`（`fuyu-plugin/ui`，0.3.16-beta.1 起是实验接口） |
-| 0.3.17-beta.1 | `approvals/v1`、`system-control/v1` | | |
+| 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

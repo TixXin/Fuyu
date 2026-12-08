@@ -127,3 +127,17 @@ test("standalone npm mode depends on fuyu-plugin and rewrites @fuyu/* imports in
   assert.match(files.get("src/island.tsx"), /from "fuyu-plugin"/);
   assert.doesNotMatch(files.get("README.md"), /file:/);
 });
+
+test("desktop-widget template scaffolds a valid desktop widget manifest consuming fuyu.weather/v1 optionally", () => {
+  const options = normalizeOptions({ ...OPTIONS, template: "desktop-widget", dir: "dw" });
+  const files = projectFiles(options);
+  const pkg = JSON.parse(files.get("package.json"));
+  assert.equal(validateManifest(pkg, { stage: "source", allowExperimental: false }).ok, true);
+  assert.equal(pkg.fuyu.kind, "desktop-widget");
+  assert.deepEqual(pkg.fuyu.slots, ["desktop.widget/v1"]);
+  assert.deepEqual(pkg.fuyu.inject.optional, ["fuyu.weather/v1"]);
+  assert.equal(pkg.fuyu.desktopWidgets.supportsFrameless, true);
+  assert.equal(files.has("src/host.ts"), false);
+  assert.match(files.get("src/island.tsx"), /ctx\.slots\.add\("desktop\.widget\/v1"/);
+  assert.match(files.get("src/island.tsx"), /fuyuWeatherV1/);
+});

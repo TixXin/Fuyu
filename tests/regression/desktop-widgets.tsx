@@ -218,12 +218,26 @@ async function run() {
       "拖动卡片按 16px 网格吸附并切换拖动期交互态",
     );
 
-    const resizeBtn = card("todos")!.querySelector<HTMLButtonElement>(".desktop-widget-card__actions button:first-child")!;
+    const resizeBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='resize']")!;
     await act(async () => { resizeBtn.click(); });
     check(
       card("todos")?.dataset.size === "l" && stored().widgets.find((item) => item.id === "todos")?.size === "l",
       "支持在桌面卡片上循环切换尺寸档位（m -> l）",
     );
+
+    const appearBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='appearance']")!;
+    await act(async () => { appearBtn.click(); });
+    const glassChip = card("todos")!.querySelector<HTMLButtonElement>("[data-material='liquid-glass']")!;
+    await act(async () => { glassChip.click(); });
+    check(card("todos")?.dataset.material === "liquid-glass", "支持单卡外观弹层切换液态玻璃材质");
+    await act(async () => { card("todos")!.querySelector<HTMLButtonElement>("[data-material='solid']")!.click(); appearBtn.click(); });
+
+    const dupBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='duplicate']")!;
+    await act(async () => { dupBtn.click(); });
+    const todoInstances = stored().widgets.filter((item) => (item.widgetId ?? item.id) === "todos");
+    check(todoInstances.length === 2, "支持复制桌面卡片生成独立多实例");
+    const extraCard = [...stage.querySelectorAll<HTMLElement>(".desktop-widget-card[data-widget='todos']")].find((el) => el.dataset.instance !== "todos")!;
+    await act(async () => { extraCard.querySelector<HTMLButtonElement>("[data-action='remove']")!.click(); });
 
     const moveMonitorBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='move-monitor']");
     check(Boolean(moveMonitorBtn), "多屏环境下卡片工具栏显示移到下一块屏按钮");
@@ -280,7 +294,7 @@ async function run() {
     await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='close-memory-top']")!.click(); });
     check(Boolean(sysCard.querySelector("[data-action='open-memory-top']")), "返回按钮切回 CPU / 内存双环视图");
 
-    const lockBtn = card("todos")!.querySelectorAll<HTMLButtonElement>(".desktop-widget-card__btn")[1]!;
+    const lockBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='lock']")!;
     await act(async () => { lockBtn.click(); });
     check(
       stored().locked === true
@@ -288,7 +302,7 @@ async function run() {
         && !card("todos")?.querySelector(".desktop-widget-card__drag"),
       "锁定位置后隐藏拖动与移除手柄",
     );
-    const unlockBtn = card("todos")!.querySelector<HTMLButtonElement>(".desktop-widget-card__btn")!;
+    const unlockBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='lock']")!;
     await act(async () => { unlockBtn.click(); });
     check(
       stored().locked === false && Boolean(card("todos")?.querySelector(".desktop-widget-card__drag")),
@@ -321,7 +335,7 @@ async function run() {
       );
     }
 
-    const weatherRemoveBtn = card("weather")!.querySelectorAll<HTMLButtonElement>(".desktop-widget-card__btn")[1]!;
+    const weatherRemoveBtn = card("weather")!.querySelector<HTMLButtonElement>("[data-action='remove']")!;
     await act(async () => { weatherRemoveBtn.click(); });
     check(!card("weather") && !stored().widgets.some((item) => item.id === "weather"), "点击卡片移除按钮可从画布移除组件");
 

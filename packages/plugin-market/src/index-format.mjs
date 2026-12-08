@@ -32,6 +32,8 @@ export const DEFAULT_MARKET = Object.freeze({
 });
 
 const MANIFEST_LISTS = ["nodeApis", "network", "provides", "replaces", "slots"];
+const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
+const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 
 export { PLATFORMS, parseName };
 
@@ -82,6 +84,15 @@ function checkManifest(report, manifest, path) {
     });
   }
   if (manifest.categories !== undefined) report.check(isTextArray(manifest.categories), `${path}.categories`, "must be a list of strings");
+  if (manifest.kind !== undefined) report.check(PLUGIN_KINDS.includes(manifest.kind), `${path}.kind`, `must be one of ${PLUGIN_KINDS.join(", ")}`);
+  if (manifest.desktopWidgets !== undefined) {
+    if (report.check(isObject(manifest.desktopWidgets), `${path}.desktopWidgets`, "must be an object")) {
+      const dw = manifest.desktopWidgets;
+      if (dw.defaultSize !== undefined) report.check(DESKTOP_WIDGET_SIZES.includes(dw.defaultSize), `${path}.desktopWidgets.defaultSize`, `must be one of ${DESKTOP_WIDGET_SIZES.join(", ")}`);
+      if (dw.resizable !== undefined) report.check(typeof dw.resizable === "boolean", `${path}.desktopWidgets.resizable`, "must be true or false");
+      if (dw.supportsFrameless !== undefined) report.check(typeof dw.supportsFrameless === "boolean", `${path}.desktopWidgets.supportsFrameless`, "must be true or false");
+    }
+  }
   if (manifest.keywords !== undefined) {
     report.check(isTextArray(manifest.keywords) && manifest.keywords.length <= MAX_KEYWORDS, `${path}.keywords`, `must be a list of at most ${MAX_KEYWORDS} strings`);
   }

@@ -15,11 +15,21 @@ export type TryAsset = Asset & { readonly size: number };
 export type TryPackageEntry = { readonly page: TryAsset; readonly script: TryAsset; readonly style: TryAsset };
 export type Screenshot = Asset & { readonly caption?: Localized };
 
+export type PluginKind = "island" | "desktop-widget" | "hybrid";
+export type DesktopWidgetSizeName = "s" | "m" | "l" | "w" | "xl";
+export type DesktopWidgetsSummary = {
+  readonly defaultSize?: DesktopWidgetSizeName;
+  readonly resizable?: boolean;
+  readonly supportsFrameless?: boolean;
+};
+
 export type ManifestSummary = {
+  readonly kind?: PluginKind;
   readonly displayName: Localized;
   readonly description: Localized;
   readonly license: string;
   readonly categories?: readonly string[];
+  readonly desktopWidgets?: DesktopWidgetsSummary;
   readonly keywords?: readonly string[];
   readonly preview?: boolean;
   readonly requires?: Readonly<Record<string, string>>;

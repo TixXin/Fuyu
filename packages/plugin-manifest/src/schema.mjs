@@ -1,4 +1,4 @@
-import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, MANIFEST_VERSION, MAX_SCREENSHOTS, PERMISSIONS, PLATFORMS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_SCREENSHOTS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -16,6 +16,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
     required: ["manifest", "displayName", "description", "icon", "categories"],
     properties: {
       manifest: { const: MANIFEST_VERSION },
+      kind: { enum: PLUGIN_KINDS, description: "Primary plugin surface: island, desktop-widget, or hybrid" },
       displayName: localized,
       description: localized,
       icon: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:png|svg)$` },
@@ -45,6 +46,14 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       network: list({ type: "string", pattern: "^(?:\\*\\.)?[a-z0-9.-]+$" }),
       permissions: list({ enum: PERMISSIONS }),
       config: path,
+      desktopWidgets: {
+        type: "object",
+        properties: {
+          defaultSize: { enum: DESKTOP_WIDGET_SIZES },
+          resizable: { type: "boolean" },
+          supportsFrameless: { type: "boolean" },
+        },
+      },
       experimental: list(),
       activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh])$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
       nodeApis: { ...list(), description: "Written by the build: the Node modules the host part imports" },

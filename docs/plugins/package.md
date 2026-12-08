@@ -65,6 +65,7 @@
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `manifest` | 是 | 清单格式的版本，现在是 `1` |
+| `kind` | 否 | 插件形态：`"island"`（默认，岛插件）、`"desktop-widget"`（纯桌面组件，不占岛页头与收起条，市场归入「桌面组件」分栏并支持装完一键放到桌面）或 `"hybrid"`（同时包含岛扩展与桌面组件，两个分栏都显示）。老版本忽略此字段 |
 | `displayName`、`description` | 是 | 名字和一句话介绍，按语言写，要有 `zh-CN` 和 `en` |
 | `icon` | 是 | 包内的 `.png` 或 `.svg`。方形，至少 256 像素，深色和浅色的岛上都要看得清。`fuyu-plugin icon` 能按官方插件的样式生成一个（见[命令行](cli.md#icon)） |
 | `categories` | 是 | 市场分类，至少一个，从 `productivity`、`todos`、`developer`、`media`、`messages`、`information`、`utilities` 里选。**第一项是主分类**：市场的分类片按它计数和筛选，一个插件只算一次；搜索时所有分类都算 |
@@ -82,6 +83,7 @@
 | `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
 | `permissions` | 否 | 极少数需要显式门禁的高风险能力：Agent 审批类 `"approvals:read"`、`"approvals:decide"`（后者须含前者）；系统级控制类 `"system:read"`、`"system:audio"`、`"system:display"`、`"system:power"`、`"system:apps"`（写权限须同时含 `"system:read"`，且仅主宿主代码可调）。所有写权限与 `"approvals:decide"` 安装与更新后均默认关闭，需用户在插件详情显式授权并可随时撤销，卸载时自动清除；详见 [服务、接缝与插槽参考](services-and-slots.md) |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
+| `desktopWidgets` | 否 | 桌面组件摘要元数据（`{ defaultSize?, resizable?, supportsFrameless? }`），供市场卡片展示默认尺寸、是否支持自由拉伸与透明无框模式 |
 | `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。2026-12-04 起没有实验接口了：`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
 | `nodeApis` | 自动 | 宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……），构建时扫出来写入。市场和插件页的详情据此在「它会做什么」里写「会读写文件」「会运行程序」这类话（只是照清单列出，浮屿不按它限制插件）。作者不能自己填：源码的清单里写了会给告警，构建时被覆盖 |
 | `builtWith` | 自动 | 构建时写入的 SDK 版本 |

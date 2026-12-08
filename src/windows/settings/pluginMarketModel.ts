@@ -1,5 +1,5 @@
-import type { MarketCatalogBundle, MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
-import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
+import type { MarketCatalogBundle, MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketPluginKind, MarketVersionCandidate } from "@fuyu/plugin-services";
+import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, PluginMarketSurface, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
 
 export interface PluginCapabilities {
@@ -44,6 +44,45 @@ export function isCuratedPlugin(plugin: MarketCatalogPlugin, bundledNames: Reado
   if (plugin.official || plugin.installedVersion) return true;
   if (!hasPluginDescription(plugin)) return false;
   return !candidate?.fresh || bundledNames.has(plugin.name);
+}
+
+export function pluginSlots(plugin: MarketCatalogPlugin): readonly string[] {
+  if (Array.isArray(plugin.slots) && plugin.slots.length > 0) return plugin.slots;
+  const candidate = offeredCandidate(plugin);
+  return candidate?.confirmation?.slots ?? [];
+}
+
+export function pluginSurfaceKind(plugin: MarketCatalogPlugin): MarketPluginKind {
+  if (plugin.kind === "island" || plugin.kind === "desktop-widget" || plugin.kind === "hybrid") {
+    return plugin.kind;
+  }
+  const slots = pluginSlots(plugin);
+  const hasDesktopSlot = slots.includes("desktop.widget/v1");
+  const hasWidgetSlot = hasDesktopSlot || slots.includes("island.widget/v1");
+  const hasIslandOnlySlot = slots.some((slot) =>
+    slot === "island.page/v1" || slot === "island.collapsed/v1" || slot === "island.header/v1" || slot === "side-dock.action/v1",
+  );
+  if (hasDesktopSlot && !hasIslandOnlySlot) return "desktop-widget";
+  if (hasWidgetSlot) return "hybrid";
+  return "island";
+}
+
+export function isDesktopWidgetPlugin(plugin: MarketCatalogPlugin): boolean {
+  const kind = pluginSurfaceKind(plugin);
+  return kind === "desktop-widget" || kind === "hybrid";
+}
+
+export function isIslandMarketPlugin(plugin: MarketCatalogPlugin): boolean {
+  return pluginSurfaceKind(plugin) !== "desktop-widget";
+}
+
+export function filterPluginsBySurface(
+  plugins: readonly MarketCatalogPlugin[],
+  surface: PluginMarketSurface,
+): MarketCatalogPlugin[] {
+  if (surface === "desktop-widget") return plugins.filter(isDesktopWidgetPlugin);
+  if (surface === "island") return plugins.filter(isIslandMarketPlugin);
+  return [];
 }
 
 export function filterPluginsByScope(

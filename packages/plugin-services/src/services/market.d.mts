@@ -53,9 +53,20 @@ export type MarketRevocation = {
   reasons: MarketLocalizedText[];
 };
 
+export type MarketPluginKind = "island" | "desktop-widget" | "hybrid";
+
+export type MarketDesktopWidgetsMeta = {
+  defaultSize?: "s" | "m" | "l" | "w" | "xl";
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+};
+
 export type MarketCatalogPlugin = {
   name: string;
   official: boolean;
+  kind?: MarketPluginKind;
+  slots?: string[];
+  desktopWidgets?: MarketDesktopWidgetsMeta | null;
   publisher: { github: string; official: boolean };
   displayName: MarketLocalizedText;
   description: MarketLocalizedText;
