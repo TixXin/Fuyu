@@ -84,8 +84,10 @@ export function TodoIslandTasks({
   const { nowMs, includeTimed } = useTodoAlertNow(todos, currentDate, prefs, "minute");
   const deadlineApproachingDays =
     prefs.deadlineReminderEnabled && prefs.approachingAlertLevel !== "off" ? prefs.deadlineApproachingDays : 0;
+  const projects = editable ? [...new Set([...savedProjects, ...projectsOf(todos)])] : projectsOf(todos);
   const canReorder = editable && enableTodoReorder && prefs.sortBy !== "createdDesc";
-  const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo, onMoveTodoProject);
+  const canMoveProject = editable && enableTodoReorder && projects.length > 0 && Boolean(onMoveTodoProject);
+  const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo, onMoveTodoProject, canMoveProject);
   const pinnedSet = new Set(pinnedProjects ?? []);
   const [doneFolded, setDoneFolded] = useState(false);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -97,7 +99,6 @@ export function TodoIslandTasks({
       return next;
     });
   };
-  const projects = editable ? [...new Set([...savedProjects, ...projectsOf(todos)])] : projectsOf(todos);
   const [pickedProject, setPickedProject] = useState<string | null>(null);
   const filter = (editable && pickedProject === INBOX) || (pickedProject && projects.includes(pickedProject)) ? pickedProject : null;
   const shown = filter === null ? todos : todos.filter((todo) => (todo.project ?? INBOX) === filter);
@@ -137,7 +138,7 @@ export function TodoIslandTasks({
         deadlineApproachingDays={deadlineApproachingDays}
         editable={editable}
         isActive={editable && (todo.id === activeTodoId || isInProgress(todo)) && !todo.completed}
-        canReorder={canReorder}
+        canReorder={canReorder || canMoveProject}
         isDragging={editing.draggedTodoId === todo.id}
         isDragOver={editing.dragOverTodoId === todo.id}
         isEditing={editing.editingTodoId === todo.id}

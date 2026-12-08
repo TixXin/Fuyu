@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, Pin, Plus } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import "./TodoProjects.css";
@@ -31,6 +31,21 @@ export function TodoProjectFilter({
   const [dragOverChip, setDragOverChip] = useState<string | null>(null);
   const dragStartRef = useRef<{ name: string; x: number; y: number; active: boolean } | null>(null);
   const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+
+  const clearSuppressClick = () => {
+    suppressClickRef.current = false;
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+    }
+  }, []);
 
   const chipAtPoint = (clientX: number, clientY: number) => {
     const element = document.elementFromPoint(clientX, clientY)?.closest("[data-todo-project-chip]");
@@ -39,6 +54,7 @@ export function TodoProjectFilter({
 
   const handleChipPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, project: string) => {
     if (!onReorderProject || event.button !== 0) return;
+    clearSuppressClick();
     dragStartRef.current = { name: project, x: event.clientX, y: event.clientY, active: false };
   };
 
@@ -48,7 +64,11 @@ export function TodoProjectFilter({
     if (!state.active) {
       if (Math.hypot(event.clientX - state.x, event.clientY - state.y) < DRAG_THRESHOLD_PX) return;
       state.active = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        void 0;
+      }
       setDraggingChip(state.name);
     }
     event.preventDefault();
@@ -61,8 +81,15 @@ export function TodoProjectFilter({
     dragStartRef.current = null;
     if (!state?.active) return;
     event.preventDefault();
-    suppressClickRef.current = true;
-    const target = commit ? dragOverChip || chipAtPoint(event.clientX, event.clientY) : null;
+    if (commit) {
+      clearSuppressClick();
+      suppressClickRef.current = true;
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false;
+        suppressTimerRef.current = null;
+      }, 0);
+    }
+    const target = commit ? chipAtPoint(event.clientX, event.clientY) || dragOverChip : null;
     if (commit && target && target !== state.name) {
       onReorderProject?.(state.name, target);
     }
@@ -100,7 +127,7 @@ export function TodoProjectFilter({
         onPointerCancel={isDraggableProject ? (event) => endChipDrag(event, false) : undefined}
         onClick={() => {
           if (suppressClickRef.current) {
-            suppressClickRef.current = false;
+            clearSuppressClick();
             return;
           }
           onChange(project);
