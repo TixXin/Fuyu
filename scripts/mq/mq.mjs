@@ -4,6 +4,7 @@ import { checkCommit } from "./checkCommit.mjs";
 import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
 import { land, pendingCommits } from "./land.mjs";
+import { postmergeCheckCommand } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 import { sync } from "./sync.mjs";
 import { tryCi } from "./try.mjs";
@@ -41,7 +42,7 @@ export function listOption(args, name) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--unverified"];
+const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--unverified", "--skip-postmerge"];
 
 const HELP = [
   "用法：node scripts/mq/mq.mjs <命令> [参数]",
@@ -58,7 +59,9 @@ const HELP = [
   "      --upto <提交号>     只带本地 main 上到这个提交为止的提交，提交号不变，复用本机固定 land/ 分支更新同一个 PR",
   "      --only <提交号…> --urgent   紧急修复：只把这几个提交重新叠到 main 上；提交号会变，本地 main 之后要多合一次",
   "      --unverified        要合入的提交没经 mq:verify 验证完也照样推（只改了文档时不用加）",
+  "      --skip-postmerge    跳过推前合入整合检查（postmerge-check）",
   "      --wait              在前台等到合入",
+  "  postmerge-check [<基准>]  只对 基准..HEAD 改动影响范围跑轻量整合检查（行数/断链/插件/i18n/设置白名单/comctl32）",
   "  wait [PR 号] [--update]  等 PR 合入，把本地 main 跟上；--update 在它落后时更新分支",
   "  sync                    把 origin/main 合进本地 main；挡路的没提交文件能三方合并就照样跟上",
   "  try [--wait]            把本地 main（合上 origin/main）推到 try/ 分支只跑 CI，不开 PR，提前看 Windows 的结果；--wait 等到结果后删掉这个分支",
@@ -86,7 +89,7 @@ export function landRequest(args) {
   if (only && !args.includes("--urgent")) return { error: "--only 把提交重新做一份，提交号变了，本地 main 之后合 origin/main 会冲突。先合入前面的提交用 --upto <提交号>；确实是紧急修复再加 --urgent。" };
   if (only && upto !== null) return { error: "--only 和 --upto 只能用一个。" };
   if (upto === "") return { error: "--upto 后面要写提交号。" };
-  return { options: { wait: args.includes("--wait"), bodyFile: option(args, "--body"), title: option(args, "--title"), only, upto, unverified: args.includes("--unverified") } };
+  return { options: { wait: args.includes("--wait"), bodyFile: option(args, "--body"), title: option(args, "--title"), only, upto, unverified: args.includes("--unverified"), skipPostmerge: args.includes("--skip-postmerge") } };
 }
 
 function landTarget(upto) {
@@ -123,6 +126,7 @@ function commitPartCommand(args) {
 const COMMANDS = {
   land: landCommand,
   "commit-part": commitPartCommand,
+  "postmerge-check": (args) => postmergeCheckCommand(args),
   wait: (args) => waitCommand(args),
   sync: () => sync(),
   try: (args) => tryCi({ wait: args.includes("--wait"), clean: args.includes("--clean") }),

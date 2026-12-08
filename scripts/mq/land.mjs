@@ -9,6 +9,7 @@ import { pickOnto } from "./pick.mjs";
 import { mergedWith, uptoRev } from "./upto.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 import { landBusyNote, takeLandLock } from "./landLock.mjs";
+import { formatPostmergeReport, runPostmergeCheck } from "./postmergeCheck.mjs";
 import { waitFor } from "./wait.mjs";
 
 export function landRefusal(branch) {
@@ -154,7 +155,7 @@ function finish({ code, pr }, { wait, github, waitOptions }) {
 
 async function landOnce(options) {
   const fail = { code: 1 };
-  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null } = options;
+  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null, skipPostmerge = false, postmergeCheck = runPostmergeCheck } = options;
   const { host, aliases } = options.host ? { host: options.host, aliases: options.aliases ?? [] } : thisMachine();
   const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"]).out.trim();
   const refusal = landRefusal(branch);
@@ -177,6 +178,13 @@ async function landOnce(options) {
   if (!commits.length) {
     console.error(`[land] ${branch} 上没有 origin/${INTEGRATION_BRANCH} 之外的提交，没有要合入的。`);
     return fail;
+  }
+  if (!skipPostmerge) {
+    const checked = postmergeCheck({ base: `origin/${INTEGRATION_BRANCH}`, head: rev });
+    if (!checked.ok) {
+      console.error(formatPostmergeReport(checked, { forLand: true }));
+      return fail;
+    }
   }
   const login = github.login();
   const remoteBranch = `${landBranchName(login, host, branch)}${chosen?.suffix ?? ""}`;
