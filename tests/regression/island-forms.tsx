@@ -223,6 +223,21 @@ async function runChecks() {
       delete document.documentElement.dataset.islandTopTuckClipped;
     }
 
+    document.documentElement.dataset.islandEdge = "bottom";
+    document.documentElement.dataset.islandBottomTuckClipped = "true";
+    try {
+      await set({ tuckStyle: "edge", lipHeight: 0, dpr: 1 });
+      await settleTransitions();
+      const clippedBottomEdge = getComputedStyle(island());
+      check(Math.abs(box(island()).height - 10) < 0.5 && clippedBottomEdge.clipPath === "none" && Math.abs(radius("borderTopLeftRadius") - 10) < 0.2 && radius("borderBottomLeftRadius") === 0, `上下双屏底边原地裁剪露边：高 10px、顶角圆、底角直、无屏外裁切（实测 h=${box(island()).height.toFixed(1)}, clip=${clippedBottomEdge.clipPath}）`);
+      await set({ tuckStyle: "line" });
+      await settleTransitions();
+      check(Math.abs(box(island()).height - 4) < 0.5, `上下双屏底边原地裁剪细线：高 4px（实测 h=${box(island()).height.toFixed(1)}）`);
+    } finally {
+      delete document.documentElement.dataset.islandBottomTuckClipped;
+      document.documentElement.dataset.islandEdge = "top";
+    }
+
     await set({ tuckStyle: "edge", lipHeight: 7, dpr: 1.5 });
     await settleTransitions();
     const scaledRadius = radius("borderBottomLeftRadius");

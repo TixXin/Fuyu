@@ -7,28 +7,19 @@ import type { IslandMode, NativeGlassState } from "./types";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type GlassFallbackReason, type IslandGlassStatus } from "./glassStatus";
 
 export const TOP_ATTACHMENT_CHANGED_EVENT = "island-top-attachment-changed";
-
-export function getIslandTopAttachment(): Promise<boolean> {
-  return invoke<boolean>("get_island_top_attachment");
-}
-
-export function listenIslandTopAttachment(
-  handler: (attached: boolean) => void,
-): Promise<UnlistenFn> {
-  return listen<boolean>(TOP_ATTACHMENT_CHANGED_EVENT, ({ payload }) => handler(payload));
-}
+export const getIslandTopAttachment = (): Promise<boolean> => invoke<boolean>("get_island_top_attachment");
+export const listenIslandTopAttachment = (handler: (attached: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>(TOP_ATTACHMENT_CHANGED_EVENT, ({ payload }) => handler(payload));
 
 export const TOP_TUCK_CLIPPED_CHANGED_EVENT = "island-top-tuck-clipped-changed";
+export const getIslandTopTuckClipped = (): Promise<boolean> => invoke<boolean>("get_island_top_tuck_clipped");
+export const listenIslandTopTuckClipped = (handler: (clipped: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>(TOP_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
 
-export function getIslandTopTuckClipped(): Promise<boolean> {
-  return invoke<boolean>("get_island_top_tuck_clipped");
-}
-
-export function listenIslandTopTuckClipped(
-  handler: (clipped: boolean) => void,
-): Promise<UnlistenFn> {
-  return listen<boolean>(TOP_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
-}
+export const BOTTOM_TUCK_CLIPPED_CHANGED_EVENT = "island-bottom-tuck-clipped-changed";
+export const getIslandBottomTuckClipped = (): Promise<boolean> => invoke<boolean>("get_island_bottom_tuck_clipped");
+export const listenIslandBottomTuckClipped = (handler: (clipped: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>(BOTTOM_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
 
 export type IslandNotch = { width: number; height: number; simulated?: boolean };
 

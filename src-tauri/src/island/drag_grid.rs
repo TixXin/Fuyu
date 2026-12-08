@@ -215,6 +215,22 @@ mod tests {
     }
 
     #[test]
+    fn stacked_upper_monitor_bottom_edge_still_snaps_to_center() {
+        let upper = Screen {
+            full: (0, -1080, 1920, 1080),
+            work: (0, -1080, 1920, 1032),
+            scale: 1.0,
+            top: TopEdge { y: -1080, reach: -1080 },
+        };
+        let lower = SCREEN;
+        let screens = [upper, lower];
+        assert_eq!(
+            center_snap(rect(800.0, -86.0, 300.0, 38.0), &screens, 0, true),
+            Some(CenterSnap { edge: Edge::Bottom, offset: (10, 0) }),
+        );
+    }
+
+    #[test]
     fn the_scale_widens_the_reach_in_physical_pixels() {
         let screens = [Screen { scale: 2.0, ..SCREEN }];
         assert_eq!(center_snap(rect(786.0, 4.0, 300.0, 34.0), &screens, 0, true), Some(CenterSnap { edge: Edge::Top, offset: (24, 0) }));
