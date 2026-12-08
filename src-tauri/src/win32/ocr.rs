@@ -164,7 +164,7 @@ pub(crate) fn join_cjk(line: &str) -> String {
 
 fn rgba_to_bgra_on_white(rgba: &[u8]) -> Vec<u8> {
     let mut bgra = Vec::with_capacity(rgba.len());
-    for pixel in rgba.chunks_exact(4) {
+    for pixel in rgba.as_chunks::<4>().0 {
         let a = u32::from(pixel[3]);
         if a == 255 {
             bgra.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
