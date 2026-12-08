@@ -22,13 +22,13 @@ class FakeElement {
     this.setChildren(children);
   }
   setChildren(children) {
-    this.children = children;
     this.childNodes = children;
-    for (const child of children) child.parent = this;
+    this.children = children.filter((child) => child instanceof FakeElement);
+    for (const child of this.children) child.parent = this;
   }
   get firstElementChild() { return this.children[0] ?? null; }
   get childElementCount() { return this.children.length; }
-  get textContent() { return this.ownText + this.children.map((child) => child.textContent).join(""); }
+  get textContent() { return this.ownText + this.childNodes.map((child) => child.textContent ?? "").join(""); }
   get classList() { return { contains: (name) => this.classSet.has(name) }; }
   hasAttribute(name) { return this.attrs.has(name); }
   getAttribute(name) { return this.attrs.get(name) ?? null; }
@@ -115,7 +115,7 @@ function createOverflowHooks() {
       Element: FakeElement,
       HTMLElement: FakeElement,
       Node: { TEXT_NODE: 3 },
-      document: { createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ right: 0 }) }) },
+      document: { createRange: () => { let node = null; return { selectNodeContents(n) { node = n; }, getBoundingClientRect: () => ({ left: node?.left ?? 0, right: node?.right ?? 0 }) }; } },
     });
     return exports;
   };
@@ -369,4 +369,31 @@ test("usePillOverflow packs against widest capacity before hold settles and resp
   });
   assert.equal(nearState.fitting, false);
   assert.equal(nearState.shelved.size, 0);
+});
+
+const runPillWithText = (entries, textNode) => {
+  const { usePillOverflow, stats, run } = createOverflowHooks();
+  const bar = new FakeElement({ classes: ["island__collapsed"], width: 520, style: { columnGap: "8px", paddingLeft: "14px", paddingRight: "14px" } });
+  const state = run((current) => {
+    const shelved = current?.shelved ?? new Set();
+    const open = new FakeElement({ classes: ["island__open-button"], left: 209, width: 120, style: { paddingLeft: "8px" }, children: [textNode] });
+    const shown = entries.filter((e) => !shelved.has(e.unit.key)).map((e) => e.makeNode());
+    const chip = shelved.size > 0 ? [new FakeElement({ classes: ["island__more-chip"], width: 28 })] : [];
+    bar.setChildren([shown[0], open, ...shown.slice(1), ...chip, new FakeElement({ classes: ["island__quiet-button"], width: 12 })]);
+    return usePillOverflow(true, true, entries.map((e) => e.unit), { current: bar }, { auto: true, keepChip: false, hasText: true, cap: 520 });
+  });
+  return { state, stats };
+};
+
+test("usePillOverflow measures centered short lyric width by actual content span when .island__lyric--center is present", () => {
+  const lyric = new FakeElement({ classes: ["island__lyric", "island__lyric--center"], left: 320, width: 70, children: [{ nodeType: 3, textContent: "时光止步岁月停留", left: 320, right: 390 }] });
+  const { state, stats } = runPillWithText([fitUnit("pulse", 9), fitUnit("plugin-a", 170), fitUnit("plugin-b", 170)], lyric);
+  assert.deepEqual([state.fitting, state.shelved.size], [false, 0]);
+  assert.deepEqual(stats, { renders: 1, setStates: 0 });
+});
+
+test("usePillOverflow keeps right-minus-start width for non-centered text with leading spacing", () => {
+  const task = () => new FakeElement({ classes: ["island__active-task"], left: 257, width: 70, text: "剩余3个待办" });
+  assert.equal(runPillWithText([fitUnit("pulse", 9), fitUnit("plugin", 330)], task()).state.fitting, false);
+  assert.deepEqual([...runPillWithText([fitUnit("pulse", 9), fitUnit("plugin", 331)], task()).state.shelved], ["plugin"]);
 });

@@ -19,6 +19,8 @@ export type SettingsLyricsText = {
   sourceOffsetClear: (source: string) => string;
   onIsland: string;
   onIslandHint: string;
+  centerOnIsland: string;
+  centerOnIslandHint: string;
   styleNeedsIsland: string;
   onIslandNoSource: string;
   onIslandBlocked: Record<"textOff" | "hidden" | "notchOff" | "notchPanel", string>;
@@ -110,6 +112,8 @@ export const zhCN: SettingsLyricsText = {
   sourceOffsetClear: (source) => `清除 ${source} 的偏移`,
   onIsland: "在收起的岛上显示当前歌词",
   onIslandHint: "播放中、找到带时间轴的歌词时，收起的岛显示正在唱的那一句；暂停、间奏和没找到歌词时照常显示待办。",
+  centerOnIsland: "音乐信息居中",
+  centerOnIslandHint: "在收起的岛左右项目之间的空白处居中显示歌名或当前歌词；打开了显示标题，或长句超出可用宽度时仍从左端排起。",
   styleNeedsIsland: "歌词样式管的是收起的岛上那一句歌词。先在「岛上显示」里打开它。",
   onIslandNoSource: "还没有歌词来源：设置本地歌词文件夹，或打开「在线查找歌词」。",
   onIslandBlocked: {
@@ -206,6 +210,8 @@ export const en: SettingsLyricsText = {
   sourceOffsetClear: (source) => `Clear offset for ${source}`,
   onIsland: "Show the current line on the collapsed island",
   onIslandHint: "While a song plays and synced lyrics are found, the collapsed island shows the line being sung; paused, between verses or without lyrics it shows your todo as usual.",
+  centerOnIsland: "Center music info",
+  centerOnIslandHint: "Centers the song title or current lyric line in the space between left and right items on the collapsed island; falls back to left alignment when the app title is shown or a long line overflows.",
   styleNeedsIsland: "These styles apply to the lyric line on the collapsed island. Turn that on under On the island first.",
   onIslandNoSource: "No lyrics source yet: set a lyrics folder or turn on Find lyrics online.",
   onIslandBlocked: {

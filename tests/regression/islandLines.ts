@@ -32,6 +32,7 @@ type FixtureLines = {
   barText?: boolean;
   agentSession?: AgentSession | null;
   lyricLine?: CurrentLyric | null;
+  centerLyric?: boolean;
   todoTitle?: string | null;
   todoCount?: number | null;
   meeting?: CollapsedMeeting | null;
@@ -53,7 +54,7 @@ type FixtureLines = {
 const NO_DEVICES: DeviceUse = { camera: [], microphone: [] };
 const IDLE = { state: "idle", label: "" };
 
-export function useFixtureLines({ barText = true, agentSession = null, lyricLine = null, todoTitle = null, todoCount = null, meeting = null, translationPeek = null, agentIconWidth = 0, deviceAlert = null, quotaAlert = null, levelPopup = null, deviceUse = NO_DEVICES, media = null, sideCover = false, sideLyric = false, status = IDLE, agents = null, messages = null, shelfCount = null }: FixtureLines) {
+export function useFixtureLines({ barText = true, agentSession = null, lyricLine = null, centerLyric = false, todoTitle = null, todoCount = null, meeting = null, translationPeek = null, agentIconWidth = 0, deviceAlert = null, quotaAlert = null, levelPopup = null, deviceUse = NO_DEVICES, media = null, sideCover = false, sideLyric = false, status = IDLE, agents = null, messages = null, shelfCount = null }: FixtureLines) {
   const t = useTranslation();
   const ranks = useTextRanks("lyrics");
   useFixtureMessages(messages);
@@ -78,7 +79,7 @@ export function useFixtureLines({ barText = true, agentSession = null, lyricLine
   translationPeekState.useProvide(translationPeek);
   useIslandContributions("translation", "fixture.peek", translationPeek === null ? [] : [{ kind: "line", item: "translation.peek", priority: 70, always: true, bare: true, drop: true, action: "translation.open-peek", label: translationPeek }]);
   const lyric = agentSession ? null : lyricLine;
-  mediaIsland.useProvide(useMemo(() => ({ media: { mediaState: media ?? DEFAULT_MEDIA_STATE } as MediaController, lyricLine: lyric, sideCover, sideLyric }), [media, lyric, sideCover, sideLyric]));
+  mediaIsland.useProvide(useMemo(() => ({ media: { mediaState: media ?? DEFAULT_MEDIA_STATE } as MediaController, lyricLine: lyric, centerLyric, sideCover, sideLyric }), [media, lyric, centerLyric, sideCover, sideLyric]));
   const mediaList: IslandContribution[] = [];
   const line = lyricLineContribution(lyric, ranks.lyrics, t);
   if (line) mediaList.push(line);

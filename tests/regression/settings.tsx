@@ -55,7 +55,6 @@ if (automated) {
 localStorage.setItem("fuyu-save-directory", "");
 localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 
-
 const commandItems = [
   { pluginId: "dev.example.todo-sync", pluginName: { "zh-CN": "待办同步示例", en: "Todo sync example" }, id: "sync-now", title: { "zh-CN": "立即同步", en: "Sync now" }, defaultKeybinding: "Ctrl+Alt+S", keybinding: "Ctrl+Alt+S", active: true, conflicts: [] },
 ];
@@ -206,7 +205,7 @@ if (query.has("matrix")) {
       "The example reads the token from the config file and calls the health route; the page never shows the token");
     await checkLocalApiNotify(check);
 
-    const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean };
+    const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean; lyricsIslandCenter?: boolean };
     check(!document.querySelector(".appearance-reset"), "Reset appearance is not offered outside the theme page");
     await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
     await checkTopBarPlacement(check, openPage);
@@ -259,6 +258,8 @@ if (query.has("matrix")) {
     check(tuckedHover && tuckedHover.scrollWidth <= tuckedHover.clientWidth, "The tucked-hover choice fits its row");
     await act(async () => { holdChip("消息")!.click(); }); await act(async () => { holdChip("音乐")!.click(); }); await openPage("music");
     check(holdRow("音乐播放中不收起")?.checked === true && storedSettings().autoTuckHoldMusic === true && storedSettings().autoTuckHoldMessages === false, "The music page shows the same stay-out-while-playing switch as Behavior");
+    const prevLyricsOn = Boolean(holdRow("在收起的岛上显示当前歌词")?.checked), prevCenter = Boolean(storedSettings().lyricsIslandCenter);
+    if (!prevLyricsOn) await act(async () => { holdRow("在收起的岛上显示当前歌词")!.click(); }); check(holdRow("音乐信息居中")?.checked === false, "Center music info starts off under the island lyrics switch"); await act(async () => { holdRow("音乐信息居中")!.click(); }); check(storedSettings().lyricsIslandCenter === true, "Toggling Center music info persists lyricsIslandCenter"); if (holdRow("音乐信息居中")?.checked !== prevCenter) await act(async () => { holdRow("音乐信息居中")!.click(); }); if (holdRow("在收起的岛上显示当前歌词")?.checked !== prevLyricsOn) await act(async () => { holdRow("在收起的岛上显示当前歌词")!.click(); });
 
     const agentPolls = () => commands.filter(command => command === "get_agent_status").length;
     const pollsAway = agentPolls();

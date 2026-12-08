@@ -17,33 +17,52 @@ function inFlow(element: Element) {
 const SKIP_CONTENT = ".island__center-slot";
 const ATOMIC = "svg, img, canvas, video";
 
-function contentRight(element: Element, scale: number): number {
-  if (element.matches(SKIP_CONTENT) || element.getClientRects().length === 0) return -Infinity;
+function contentSpan(element: Element, scale: number): { left: number; right: number } {
+  if (element.matches(SKIP_CONTENT) || element.getClientRects().length === 0) return { left: Infinity, right: -Infinity };
   const box = element.getBoundingClientRect();
-  if (element.matches(ATOMIC)) return box.right / scale;
+  if (element.matches(ATOMIC)) return { left: box.left / scale, right: box.right / scale };
+  let left = Infinity;
   let right = -Infinity;
   let text = false;
   for (const child of element.childNodes) {
-    if (child instanceof Element) right = Math.max(right, contentRight(child, scale));
-    else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
+    if (child instanceof Element) {
+      const span = contentSpan(child, scale);
+      left = Math.min(left, span.left);
+      right = Math.max(right, span.right);
+    } else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
       text = true;
       const range = document.createRange();
       range.selectNodeContents(child);
-      right = Math.max(right, range.getBoundingClientRect().right / scale);
+      const rect = range.getBoundingClientRect();
+      left = Math.min(left, rect.left / scale);
+      right = Math.max(right, rect.right / scale);
     }
   }
-  if (text && element.scrollWidth > element.clientWidth + 1) right = Math.max(right, box.left / scale + element.scrollWidth);
-  if (right === -Infinity && element.childElementCount === 0 && box.width > 0) right = box.right / scale;
-  return right;
+  if (text && element.scrollWidth > element.clientWidth + 1) {
+    left = Math.min(left, box.left / scale);
+    right = Math.max(right, box.left / scale + element.scrollWidth);
+  }
+  if (right === -Infinity && element.childElementCount === 0 && box.width > 0) {
+    left = box.left / scale;
+    right = box.right / scale;
+  }
+  return { left, right };
 }
 
 function contentWidth(open: HTMLElement, pad: number) {
   const scale = open.offsetWidth > 0 ? open.getBoundingClientRect().width / open.offsetWidth : 1;
   const safe = scale > 0.01 ? scale : 1;
   const start = open.getBoundingClientRect().left / safe + pad;
+  const centered = open.querySelector(".island__lyric--center") !== null;
+  let left = Infinity;
   let right = -Infinity;
-  for (const child of open.children) right = Math.max(right, contentRight(child, safe));
-  return right === -Infinity ? 0 : Math.max(0, Math.ceil(right - start));
+  for (const child of open.children) {
+    const span = contentSpan(child, safe);
+    left = Math.min(left, span.left);
+    right = Math.max(right, span.right);
+  }
+  if (right === -Infinity) return 0;
+  return Math.max(0, Math.ceil(right - (centered ? Math.max(start, left) : start)));
 }
 
 function measureBar(bar: HTMLElement, cap: number | undefined) {
