@@ -41,7 +41,8 @@ description: >
    - **陷阱**：合入前别的 PR 先合入，这个 PR 会被更新到新的 `main` 上，那批提交就进了这一版，预构建也作废、`pnpm release` 要重编。所以 `pnpm release:open` 前，用 `gh pr list --repo TixXin/Fuyu --state open --json number,author,autoMergeRequest` 列出**所有**开着自动合并的 PR（协作者的也算，不只总控提的），逐个 `gh pr merge <号> --disable-auto`，告诉开它的会话或人；发版 PR 合入后逐个重新打开。
    - GitHub 的 Mac 机器不够时，任务排 15 分钟没排到会被取消（注释写 `not acquired by Runner`），不是代码问题。`pnpm mq:wait` 和 `pnpm release` 认得出，会自动重跑没过的任务（最多 2 次）；它们没在跑时，手动 `gh run rerun <运行号> --failed`，别等。
 7. 合入后在发版目录 `git fetch origin && git checkout --detach <合并提交>`，后台运行 `pnpm release`（本机已有一份在跑时它直接退出：同一段对话可能有两个副本在发，见到这个报错就去盯那一份的日志，不要重启），日志写到 scratchpad。它会：代码树和预构建一样时直接用预构建（日志里有 `Using the prebuild`），否则在 GitHub Actions 上编 Windows 和 Mac 版（约 6 分钟；正式版顺带打出未签名 `.msix` 放到主工作区 `src-tauri/target/msix/`，不上传 GitHub Release，测试版不打）；下载回来用本机私钥签名，上传草稿并核对 SHA-256，等 `release-smoke.yml` 冒烟测试（用了预构建时 Windows 一编完就开始测，否则测草稿，约 1 分钟），通过才公开；然后换主工作区的本机程序、刷新 beta 通道、读回两个通道、把这一版导入官网 fuyu.tix.xin 并读回、在 issue 下留言，关联任务都完成的 issue 顺手关掉。
-8. **看日志，不只看退出码**（管道到 `tail` 时退出码总是 0）。要看到 `✓ Published`、`✓ Channels read back` 和 `Uploaded to the QQ bot inbox`；最后一行缺了就是没推分享图，按日志末尾的提示补推。正式版还要确认日志末尾给出 `Microsoft Store package ready: …`，提醒用户将该 `.msix` 上传到 Partner Center 提交商店更新（见 `docs/features/microsoft-store.md`「已上架与后续发版更新」）。
+8. **看日志，不只看退出码**（管道到 `tail` 时退出码总是 0）。要看到 `✓ Published`、`✓ Channels read back` 和 `Uploaded to the QQ bot inbox`；最后一行缺了就是没推分享图，按日志末尾的提示补推。
+9. **检查官方插件自动上架（用户定）**：发版完成后跑 `pnpm plugin:publish-official --dry-run`，有未上架或版本落后的官方插件直接跑 `pnpm plugin:publish-official --yes` 发起 `TixXin/fuyu-plugins` 上架 PR，防止随主程序合入的新官方插件漏上架。正式版还要确认日志末尾给出 `Microsoft Store package ready: …`，提醒用户将该 `.msix` 上传到 Partner Center 提交商店更新（见 `docs/features/microsoft-store.md`「已上架与后续发版更新」）。
 
 ## 出问题
 

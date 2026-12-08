@@ -6,12 +6,12 @@ description: >
   Do NOT edit files in plugins/v3/official/ without loading this skill first. Do NOT invoke for
   built-in features under src/features/, frozen v2 market files under plugins/packages/, or
   plugin host/SDK work under packages/.
-  触发：开发官方插件、改天气插件、完善插件、加个官方插件、插件在 dev 没更新、热重载官方插件、插件截图、官方插件发版准备。
+  触发：开发官方插件、改天气插件、完善插件、加个官方插件、插件在 dev 没更新、热重载官方插件、插件截图、官方插件发版准备、上架官方插件、自动上架插件。
 ---
 
 # 开发与调试官方插件（`plugins/v3/official/`）
 
-做完的标准：代码在用户的 DEV 岛上已切到 `source: dev` 实时热重载生效，通过插件自检与官方插件套件测试，源码目录无构建残留，版本/文档/截图同步更新。质量标准见 `docs/plugins/official-quality.md`，平台服务与插槽见 `docs/plugins/services-and-slots.md`。
+做完的标准：代码在用户的 DEV 岛上已切到 `source: dev` 实时热重载生效，通过插件自检与官方插件套件测试，源码目录无构建残留，版本/文档/截图同步更新，合入 `main` 后自动发起市场同步上架。质量标准见 `docs/plugins/official-quality.md`，平台服务与插槽见 `docs/plugins/services-and-slots.md`。
 
 ## 第一步：开工即挂进 DEV 岛持续热重载（用户定）
 
@@ -53,3 +53,8 @@ pnpm plugin:dev <名>
    - 仓库根单测与行数：`node --test tests/unit/official-plugins-v3.test.mjs tests/unit/plugin-cli-lint.test.mjs <该插件单测>` + `pnpm check:size`
    - 提交前跑 `pnpm test:changed`；一个 ESLint 进程跨多个插件目录（如在仓库根 `eslint plugins/v3/official`）会报 `tsconfigRootDir` 冲突，以各插件目录内的 `pnpm lint` 为准。
 4. **确认 DEV 岛热重载输出**：核对后台 `pnpm plugin:dev <名>` 最近一次重编无报错，告知用户 DEV 岛已实时生效。
+5. **合入 `main` 后自动上架市场（用户定）**：新增官方插件或提升版本号的改动合入 `TixXin/fuyu` `main` 后，不再停下询问，直接运行：
+   ```bash
+   pnpm plugin:publish-official --yes
+   ```
+   脚本会对比 `origin/main` 与 `TixXin/fuyu-plugins`，自动在临时目录补齐/追加 `plugins/v3/fuyu/<名>.json`（有 `packages/` 变动时同步更新 `market/v3/tools.json`）、开上架 PR 并尝试开启自动合并；若当前环境限制 `gh pr merge`，把 PR 地址附在汇报里请用户点合并，合入后由 `fuyu-plugins` 的 `Publish v3` 自动打包、签名并更新 `index.v3.json`。
