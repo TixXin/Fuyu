@@ -17,9 +17,12 @@ const MAX_FILES: usize = 20;
 const DAY_MINUTES: i64 = 24 * 60;
 
 pub(super) fn codex_home(home_dir: &Path) -> PathBuf {
-    env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
+    super::config_dirs::override_for(super::codex::PROVIDER)
+        .or_else(|| {
+            env::var_os("CODEX_HOME")
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+        })
         .unwrap_or_else(|| home_dir.join(".codex"))
 }
 

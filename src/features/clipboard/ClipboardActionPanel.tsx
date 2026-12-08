@@ -117,7 +117,7 @@ export function ClipboardActionPanel({ item, items = [], actions, page, aiPrompt
   const preview = item ? (item.kind === "image" ? t.clipboard.imageLabel(item.image?.width ?? 0, item.image?.height ?? 0) : item.preview) : "";
 
   return (
-    <div className="clipboard-panel" role="dialog" aria-label={text.panelLabel} onKeyDown={onKeyDown}>
+    <div className="clipboard-panel" role="dialog" aria-modal="true" aria-label={text.panelLabel} onKeyDown={onKeyDown}>
       <div className="clipboard-panel__scrim" aria-hidden="true" onClick={onClose} />
       <div className="clipboard-panel__box">
         <div className="clipboard-panel__head">

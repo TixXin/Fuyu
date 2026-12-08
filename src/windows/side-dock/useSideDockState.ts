@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HIDE_TOOLTIP_EVENT } from "../../components/IconButtonTooltip";
-import { dismissIslandOverlays } from "../../lib/island-overlay/dismissOverlays";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCollapseOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import type { SideDockEdge, SideDocksSettings } from "../../lib/settings/sideDocks";
 import { MOTION_BASE_MS } from "../../lib/theme/motionTokens";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
@@ -238,16 +237,7 @@ export function useSideDockState({ edge, sideDocks, saveSideDocks, stripCount, i
   );
 
   const drawerActive = visualState === "drawer" && phase !== "closing" && drawerPhase !== "closing";
-  const wasDrawerActiveRef = useRef(drawerActive);
-  useLayoutEffect(() => {
-    const wasActive = wasDrawerActiveRef.current;
-    wasDrawerActiveRef.current = drawerActive;
-    if (!wasActive || drawerActive) return;
-    dismissIslandOverlays();
-    window.dispatchEvent(new Event(HIDE_TOOLTIP_EVENT));
-    const active = document.activeElement;
-    if (active instanceof HTMLSelectElement && active.closest(".side-dock-drawer")) active.blur();
-  }, [drawerActive]);
+  useCollapseOverlayDismiss(drawerActive, { containerSelector: ".side-dock-drawer" });
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 
@@ -296,22 +286,28 @@ export function useSideDockState({ edge, sideDocks, saveSideDocks, stripCount, i
     void listenSideDockOpenPage(edge, (pageId) => {
       setActivePage(pageId);
       revealTo("drawer");
-    }).then((dispose) => {
-      if (cancelled) dispose();
-      else disposeOpen = dispose;
-    });
-    void listenSideDockHover(edge, handleHoverChange).then((dispose) => {
-      if (cancelled) dispose();
-      else disposeHover = dispose;
-    });
+    })
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposeOpen = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock page opens", error));
+    void listenSideDockHover(edge, handleHoverChange)
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposeHover = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock hover", error));
     void listenSideDockPreview(edge, (open) => {
       setPreviewHold(open);
       if (open) revealTo("drawer");
       else if (!stateRef.current.sideConfig.pinned) collapseToHandle();
-    }).then((dispose) => {
-      if (cancelled) dispose();
-      else disposePreview = dispose;
-    });
+    })
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else disposePreview = dispose;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for side dock preview", error));
     return () => {
       cancelled = true;
       disposeOpen?.();

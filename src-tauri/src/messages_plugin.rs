@@ -23,6 +23,8 @@ pub(crate) const FEISHU: &str = "feishu";
 pub(crate) const DINGTALK: &str = "dingtalk";
 #[allow(dead_code)]
 pub(crate) const WECOM: &str = "wecom";
+#[allow(dead_code)]
+pub(crate) const LINE: &str = "line";
 
 pub(crate) fn source_on(config: &Map<String, Value>, source: &str) -> bool {
     matches!(config.get(source), Some(Value::Bool(true)))
@@ -174,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn all_ten_sources_are_the_background_listed_for_messages() {
+    fn all_eleven_sources_are_the_background_listed_for_messages() {
         let catalog = builtins::catalog();
         let plugin = catalog.iter().find(|plugin| plugin.id == PLUGIN_ID).expect("messages is a built-in plugin");
         assert_eq!(
@@ -191,6 +193,7 @@ mod tests {
                     FEISHU.to_owned(),
                     DINGTALK.to_owned(),
                     WECOM.to_owned(),
+                    LINE.to_owned(),
                 ][..]
             )
         );

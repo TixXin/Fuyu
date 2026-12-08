@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { NativeError } from "../../../i18n/nativeError";
+import type { IntegrationHealth } from "../../../lib/integration-health/health";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -46,6 +47,7 @@ export type MailSnapshot = {
   items: MailMessage[];
   lastSyncedAt: number | null;
   error: NativeError | string | null;
+  health?: IntegrationHealth;
 };
 
 export type MailEvent = { snapshot: MailSnapshot; newestId: string | null; windowVisible: boolean };

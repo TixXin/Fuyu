@@ -7,6 +7,7 @@ export const NODE_EVERY_MS = 1000;
 export interface PluginHostNode {
   node: HostNodeStatus | null;
   retry: () => void;
+  markChecking: () => void;
 }
 
 export function usePluginHostNode(watching: boolean): PluginHostNode {
@@ -34,5 +35,9 @@ export function usePluginHostNode(watching: boolean): PluginHostNode {
       .catch(() => false)
       .then(() => setRound((value) => value + 1));
   }, []);
-  return { node: watching ? node : null, retry };
+  const markChecking = useCallback(() => {
+    setNode({ state: "checking" });
+    setRound((value) => value + 1);
+  }, []);
+  return { node: watching ? node : null, retry, markChecking };
 }

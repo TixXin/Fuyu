@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import { detectAlerts, phasesOf, takeDueReminders, trackWaiting, type AgentAlert, type AgentAlertKinds, type SessionPhases, type WaitingReminders } from "./alerts";
+import { detectAlerts, phasesOf, takeDueReminders, trackWaiting, waitingAllowed, type AgentAlert, type AgentAlertKinds, type SessionPhases, type WaitingReminders } from "./alerts";
 import { agentSessionsInFront, type AgentSessionSummary } from "./api";
 import { clearlyInFront, frontQuery } from "./frontSessions";
 import { addNotices, hoverNotices, pruneNotices, sameNotices, sortNotices, type AlertedNotice, type NoticeDwell, type NoticeEntry } from "./noticeDwell";
@@ -141,12 +141,12 @@ export function useAgentAlerts({ sessions, kinds, dwell, canAlert, isOpenOnAgent
       });
   });
 
-  const { started, completed, failed, waiting } = kinds;
+  const { started, completed, failed, waiting, approval, question } = kinds;
   useEffect(() => {
-    const alerts = detectAlerts(phasesRef.current, sessions, { started, completed, failed, waiting });
+    const alerts = detectAlerts(phasesRef.current, sessions, { started, completed, failed, waiting, approval, question });
     phasesRef.current = phasesOf(sessions, phasesRef.current);
     if (alerts.length > 0 && latest.current.canAlert) popUpRef.current(alerts);
-  }, [sessions, started, completed, failed, waiting]);
+  }, [sessions, started, completed, failed, waiting, approval, question]);
 
   const remindersRef = useRef<WaitingReminders>({ since: new Map(), reminded: new Set() });
   useEffect(() => {
@@ -155,14 +155,15 @@ export function useAgentAlerts({ sessions, kinds, dwell, canAlert, isOpenOnAgent
   useEffect(() => {
     if (remindAfterMs <= 0 || !waiting) return;
     const check = () => {
-      const due = takeDueReminders(remindersRef.current, sessionsRef.current, Date.now(), remindAfterMs, latest.current.looked);
+      const due = takeDueReminders(remindersRef.current, sessionsRef.current, Date.now(), remindAfterMs, latest.current.looked)
+        .filter((session) => waitingAllowed(session, { waiting, approval, question }));
       if (due.length > 0 && latest.current.canAlert) {
         popUpRef.current(due.map((session) => ({ kind: "waiting", session })), (shown) => latest.current.onRemind?.(shown.map((alert) => alert.session)));
       }
     };
     check();
     return visibilityInterval(check, Math.min(REMIND_CHECK_MS, Math.max(50, remindAfterMs / 4)));
-  }, [remindAfterMs, waiting]);
+  }, [remindAfterMs, waiting, approval, question]);
 
   const openAgentPage = useCallback(() => {
     stopAuto();

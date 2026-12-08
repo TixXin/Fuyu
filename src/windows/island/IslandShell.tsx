@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useHoverGrow } from "./useHoverGrow";
 import { useShellMotionGuard } from "./useShellMotionGuard";
 import type { AppearanceMode, IslandBounce, IslandHover, TuckStyle } from "../../lib/settings/types";
+import { tuckLipHeight as resolveTuckLipHeight } from "../../lib/settings/tuckLip";
 import { useTranslation } from "../../i18n";
 import { labelLine, leadLine } from "../../features/plugin-kernel/islandContributions";
 import { runIslandAction, useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
@@ -56,8 +57,7 @@ export type IslandShellProps = {
   isDimmed?: boolean;
   hoverGrow?: IslandHover;
   hoverBounce?: IslandBounce;
-  tuckStyle?: TuckStyle;
-  tuckLipWidth?: number;
+  tuckStyle?: TuckStyle; tuckLipHeight?: number; tuckLipWidth?: number;
   tuckHint?: TuckHintSettings;
   isDetached: boolean;
   side?: IslandSide | null;
@@ -158,13 +158,8 @@ export function IslandShell({
   appearanceMode,
   nativeGlassState,
   glass,
-  isTucked,
-  isDimmed = false,
-  hoverGrow = "near",
-  hoverBounce = "regular",
-  tuckStyle = "edge",
-  tuckLipWidth = 0,
-  tuckHint,
+  isTucked, isDimmed = false, hoverGrow = "near", hoverBounce = "regular",
+  tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
   isDetached,
   side = null,
   sideHeight = null,
@@ -231,6 +226,8 @@ export function IslandShell({
   useShellMotionGuard(shellRef, mode);
   const preview = hoverPreview?.open === true;
   useHoverGrow(shellRef, !isExpanded && !preview && !side && !isTucked && !isDimmed && !(isLiquidGlass && nativeGlassState === "active"), hoverGrow, hoverBounce);
+  const visibleLipHeight = resolveTuckLipHeight(tuckStyle, tuckLipHeight);
+  const tuckEdge = isTucked && !side && !notch && !isExpanded && visibleLipHeight > 0;
   const narrowTuck = isTucked && !side && !notch && !isExpanded && tuckLipWidth > 0;
   const className = [
     "island",
@@ -242,6 +239,7 @@ export function IslandShell({
     isPreparing && !isExpanded ? "island--preparing" : "",
     isDetached ? "island--detached" : "island--docked",
     isTucked ? "island--tucked" : "",
+    tuckEdge ? "island--tuck-edge" : "",
     isTucked && tuckStyle === "hidden" ? "island--tucked-hidden" : "",
     narrowTuck ? "island--tuck-narrow" : "",
     isDimmed ? "island--dimmed" : "",
@@ -270,6 +268,7 @@ export function IslandShell({
         style={{
           ...ISLAND_OUTLINE_STYLE,
           ...(side ? { "--island-side-column-height": `${sideLayout.height}px` } : {}),
+          ...(tuckEdge ? { "--island-tuck-edge-height": `${visibleLipHeight}px` } : {}),
           ...(narrowTuck ? { "--island-tuck-width": `${tuckLipWidth}px` } : {}),
           ...(hoverPreview ? { "--preview-island-width": `${hoverPreview.width}px`, "--preview-island-height": `${hoverPreview.height}px` } : {}),
         } as CSSProperties}

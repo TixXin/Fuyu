@@ -1,6 +1,6 @@
 import type { ServiceDefinition } from "../define.mjs";
 
-export type ActionSurfaceName = "clipboard" | "selection" | "search" | "island" | "hotkey" | "settings";
+export type ActionSurfaceName = "clipboard" | "selection" | "search" | "island" | "hotkey" | "settings" | "schedule";
 export type ActionRiskLevel = "none" | "low" | "medium" | "high";
 export type ActionLocalized = { "zh-CN": string; en: string };
 
@@ -107,6 +107,47 @@ export type ActionRunParams = {
   trace?: boolean;
 };
 
+export type ActionScheduleTrigger =
+  | { kind: "once"; runAt: number }
+  | { kind: "interval"; everyMinutes: number; anchorAt?: number }
+  | { kind: "daily"; hour: number; minute: number; weekdays?: number[] }
+  | { kind: "cron"; expr: string };
+
+export type ActionScheduleLastRunState = "done" | "failed" | "canceled" | "blocked";
+
+export type ActionScheduleLastRun = {
+  at: number;
+  scheduledAt: number | null;
+  state: ActionScheduleLastRunState;
+  error: string | null;
+  catchUp: boolean;
+};
+
+export type ActionScheduleInput = {
+  id?: string;
+  actionId: string;
+  enabled?: boolean;
+  trigger: ActionScheduleTrigger;
+  catchUpMissed?: boolean;
+  notifyOnFailure?: boolean;
+  input?: string;
+};
+
+export type ActionScheduleEntry = {
+  id: string;
+  actionId: string;
+  enabled: boolean;
+  trigger: ActionScheduleTrigger;
+  catchUpMissed: boolean;
+  notifyOnFailure: boolean;
+  input?: string;
+  createdAt: number;
+  updatedAt: number;
+  lastRun: ActionScheduleLastRun | null;
+  nextRuns: number[];
+  actionAvailable: boolean;
+};
+
 export type ActionsMethods = {
   list(): { actions: ActionEntry[]; broken: ActionBroken[] };
   get(params: { id: string }): ActionEntry;
@@ -121,6 +162,10 @@ export type ActionsMethods = {
   secrets(params: { id: string }): { names: string[]; missing: string[] };
   setSecret(params: { id: string; name: string; value: string }): { names: string[]; missing: string[] };
   removeSecret(params: { id: string; name: string }): { names: string[]; missing: string[] };
+  listSchedules(): { schedules: ActionScheduleEntry[] };
+  saveSchedule(params: { schedule: ActionScheduleInput }): ActionScheduleEntry;
+  removeSchedule(params: { id: string }): { removed: boolean };
+  runSchedule(params: { id: string }): ActionRunResult;
 };
 
 export type ActionRunEvent = {
@@ -131,6 +176,8 @@ export type ActionRunEvent = {
   /** 1-based step that is running, while `state` is `running`. */
   step?: number;
   result?: ActionRunResult;
+  /** Present on `schedule` runs; `false` keeps failure notifications silent on the island. */
+  notifyOnFailure?: boolean;
 };
 
 export type ActionsEvents = {

@@ -6,7 +6,18 @@ export const TABLE_EVENTS = ["waiting", "done", "failed", "started", "ack", "com
 
 export type TableEvent = (typeof TABLE_EVENTS)[number];
 
-export type TableIsland = { kind: "switch"; key: PreviewSwitch } | { kind: "started" } | { kind: "quota" } | { kind: "follow" } | null;
+export type TableIslandTwin = {
+  name: "approval" | "question";
+  key: "agentAlertApproval" | "agentAlertQuestion";
+};
+
+export type TableIsland =
+  | { kind: "switch"; key: PreviewSwitch }
+  | { kind: "twins"; items: readonly TableIslandTwin[] }
+  | { kind: "started" }
+  | { kind: "quota" }
+  | { kind: "follow" }
+  | null;
 
 export type TableRow = {
   id: TableEvent;
@@ -17,7 +28,19 @@ export type TableRow = {
 };
 
 export const TABLE_ROWS: readonly TableRow[] = [
-  { id: "waiting", preview: "approval", island: { kind: "switch", key: "agentAlertWaiting" }, sounds: ["approval", "question"], push: "waiting" },
+  {
+    id: "waiting",
+    preview: "approval",
+    island: {
+      kind: "twins",
+      items: [
+        { name: "approval", key: "agentAlertApproval" },
+        { name: "question", key: "agentAlertQuestion" },
+      ],
+    },
+    sounds: ["approval", "question"],
+    push: "waiting",
+  },
   { id: "done", preview: "done", island: { kind: "switch", key: "agentAlertCompleted" }, sounds: ["complete"], push: "completed" },
   { id: "failed", preview: "failed", island: { kind: "switch", key: "agentAlertFailed" }, sounds: ["error"], push: "failed" },
   { id: "started", preview: "started", island: { kind: "started" }, sounds: ["start"], push: null },

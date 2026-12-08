@@ -1,0 +1,103 @@
+{
+  "name": "@fuyu/external-storage",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Spot USB drives and external disks on the island to browse, manage, drag out files, and safely eject.",
+  "keywords": [
+    "外部存储",
+    "U盘",
+    "优盘",
+    "移动硬盘",
+    "可移动磁盘",
+    "安全弹出",
+    "挂载",
+    "USB",
+    "external storage",
+    "removable drive",
+    "flash drive",
+    "eject",
+    "disk",
+    "volumes"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.16-beta.2"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "外部存储",
+      "en": "External storage"
+    },
+    "description": {
+      "zh-CN": "插入 U 盘或移动硬盘时上岛提醒，直接在岛内浏览、管理、拖出文件并安全弹出。",
+      "en": "Spot USB drives and external disks on the island to browse, manage, drag out files, and safely eject."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/page.png",
+        "caption": {
+          "zh-CN": "岛上页面：切换外接盘、浏览目录、管理并拖出文件与安全弹出",
+          "en": "Island page: switch drives, browse folders, manage or drag out files, and eject safely"
+        }
+      },
+      {
+        "path": "screenshots/bar.png",
+        "caption": {
+          "zh-CN": "收起条：显示已连接的外部存储数量并一键展开",
+          "en": "Collapsed bar: shows connected external drives and opens the page in one click"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "required": [
+        "commands",
+        "messages/v1"
+      ],
+      "optional": [
+        "island",
+        "settings",
+        "file-shelf/v1"
+      ]
+    },
+    "slots": [
+      "island.page/v1",
+      "island.collapsed/v1",
+      "settings.section/v1"
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": {
+          "zh-CN": "打开外部存储",
+          "en": "Open External storage"
+        }
+      }
+    ],
+    "network": []
+  }
+}

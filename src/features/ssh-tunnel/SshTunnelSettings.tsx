@@ -74,7 +74,14 @@ export function SshTunnelSettings() {
           description={proxyDescription}
           control={
             proxy ? (
-              <SettingsLinkButton onClick={() => void navigator.clipboard.writeText(`127.0.0.1:${proxy.port}`).then(() => flashCopied("proxy"))}>
+              <SettingsLinkButton
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(`127.0.0.1:${proxy.port}`)
+                    .then(() => flashCopied("proxy"))
+                    .catch((error: unknown) => console.error("Failed to copy proxy address", error))
+                }
+              >
                 {copied === "proxy" ? <Check size={12} strokeWidth={2.6} /> : <Copy size={12} strokeWidth={2.4} />}{" "}
                 {copied === "proxy" ? text.detail.copied : text.detail.copy}
               </SettingsLinkButton>

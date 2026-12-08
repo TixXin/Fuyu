@@ -24,6 +24,8 @@ pub struct ForegroundApp {
     process: String,
     name: String,
     on_island_monitor: bool,
+    maximized: bool,
+    is_browser: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -44,13 +46,27 @@ static TRACKER: Mutex<Tracker> = Mutex::new(Tracker { front: None, current: None
 struct Front {
     key: isize,
     pid: u32,
+    maximized: bool,
+}
+
+enum FrontWindow {
+    Own,
+    None,
+    Other(Front),
 }
 
 #[cfg(windows)]
-fn front() -> Option<Front> {
+fn front() -> FrontWindow {
     let window = crate::win32::window::foreground_window();
     let pid = crate::win32::window::process_id(window);
-    (pid != 0 && pid != std::process::id()).then_some(Front { key: window.0 as isize, pid })
+    if pid == 0 {
+        return FrontWindow::None;
+    }
+    if pid == std::process::id() {
+        return FrontWindow::Own;
+    }
+    let maximized = !crate::win32::window::is_minimized(window) && crate::win32::window::is_maximized(window);
+    FrontWindow::Other(Front { key: window.0 as isize, pid, maximized })
 }
 
 #[cfg(windows)]
@@ -66,9 +82,14 @@ fn display_name(_pid: u32, path: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-fn front() -> Option<Front> {
-    let pid = u32::try_from(crate::macos::apps::frontmost_pid()?).ok()?;
-    (pid != std::process::id()).then_some(Front { key: pid as isize, pid })
+fn front() -> FrontWindow {
+    let Some(pid) = crate::macos::apps::frontmost_pid().and_then(|pid| u32::try_from(pid).ok()) else {
+        return FrontWindow::None;
+    };
+    if pid == std::process::id() {
+        return FrontWindow::Own;
+    }
+    FrontWindow::Other(Front { key: pid as isize, pid, maximized: false })
 }
 
 #[cfg(target_os = "macos")]
@@ -98,11 +119,12 @@ fn stem(process: &str) -> String {
     }
 }
 
-fn identify(pid: u32) -> Option<(String, String)> {
+fn identify(pid: u32) -> Option<(String, String, bool)> {
     let path = crate::platform::process::image_path(pid)?;
     let process = file_name(&path)?;
     let name = display_name(pid, &path).unwrap_or_else(|| stem(&process));
-    Some((process, name))
+    let is_browser = super::browsers::is_browser(&path, &process);
+    Some((process, name, is_browser))
 }
 
 fn is_shell(process: &str) -> bool {
@@ -118,17 +140,60 @@ fn remember(recent: &mut Vec<RecentApp>, app: RecentApp) {
     recent.truncate(RECENT_LIMIT);
 }
 
-pub(crate) fn poll(app: &AppHandle) {
-    let Some(next) = front() else {
-        return;
+fn update_same_window(current: &mut Option<ForegroundApp>, maximized: bool, on_island_monitor: bool) -> bool {
+    let Some(app) = current.as_mut() else {
+        return false;
     };
-    {
-        let tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
-        if tracker.front == Some(next.key) {
+    if app.maximized == maximized && app.on_island_monitor == on_island_monitor {
+        return false;
+    }
+    app.maximized = maximized;
+    app.on_island_monitor = on_island_monitor;
+    true
+}
+
+pub(crate) fn poll(app: &AppHandle) {
+    let next = match front() {
+        FrontWindow::Own => return,
+        FrontWindow::None => {
+            let changed = {
+                let mut tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
+                tracker.front = None;
+                tracker.current.take().is_some()
+            };
+            if changed {
+                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
+            }
             return;
         }
+        FrontWindow::Other(next) => next,
+    };
+    let same_front = {
+        let tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
+        tracker.front == Some(next.key)
+    };
+    if same_front {
+        let monitor = on_island_monitor(app);
+        let updated = {
+            let mut tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
+            if tracker.front != Some(next.key) {
+                return;
+            }
+            if !update_same_window(&mut tracker.current, next.maximized, monitor) {
+                return;
+            }
+            tracker.current.clone()
+        };
+        let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, updated);
+        return;
     }
-    let current = identify(next.pid).map(|(process, name)| ForegroundApp { process, name, on_island_monitor: on_island_monitor(app) });
+    let current = identify(next.pid).map(|(process, name, is_browser)| ForegroundApp {
+        process,
+        name,
+        on_island_monitor: on_island_monitor(app),
+        maximized: next.maximized,
+        is_browser,
+    });
     let changed = {
         let mut tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
         tracker.front = Some(next.key);
@@ -181,5 +246,23 @@ mod tests {
         assert_eq!(file_name("/Applications/Steam.app/Contents/MacOS/steam_osx").as_deref(), Some("steam_osx"));
         assert_eq!(stem("Valorant-Win64-Shipping.EXE"), "Valorant-Win64-Shipping");
         assert_eq!(stem("Steam"), "Steam");
+    }
+
+    #[test]
+    fn same_window_updates_only_when_maximized_or_monitor_changes() {
+        let mut current = Some(ForegroundApp {
+            process: "chrome.exe".to_string(),
+            name: "Google Chrome".to_string(),
+            on_island_monitor: true,
+            maximized: false,
+            is_browser: true,
+        });
+        assert!(!update_same_window(&mut current, false, true));
+        assert!(update_same_window(&mut current, true, true));
+        assert_eq!(current.as_ref().map(|app| app.maximized), Some(true));
+        assert!(update_same_window(&mut current, true, false));
+        assert_eq!(current.as_ref().map(|app| app.on_island_monitor), Some(false));
+        let mut empty = None;
+        assert!(!update_same_window(&mut empty, true, true));
     }
 }

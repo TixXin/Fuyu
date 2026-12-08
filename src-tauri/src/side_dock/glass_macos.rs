@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 
 use super::geometry::SideDockEdge;
 use super::glass::SideDockGlassFrame;
-use crate::macos::island_glass::{sync_window_ptr, GlassCornerShape, GlassEdge, NativeGlassDecision, NativeGlassSpec};
+use crate::macos::island_glass::{sync_webview_window, GlassCornerShape, GlassEdge, NativeGlassDecision, NativeGlassSpec};
 
 const MAIN_THREAD_WAIT: Duration = Duration::from_millis(200);
 
@@ -64,15 +64,15 @@ pub(super) fn sync(app: &AppHandle, edge: SideDockEdge, frame: Option<SideDockGl
         .map(|(size, scale)| f64::from(size.height) / scale.max(0.1))
         .unwrap_or(0.0);
     let spec = spec_for(frame, stage_height);
-    let ptr = window.ns_window().map_err(|error| error.to_string())? as usize;
     let decision = match MainThreadMarker::new() {
-        Some(mtm) => sync_window_ptr(ptr, &spec, mtm),
+        Some(mtm) => sync_webview_window(&window, &spec, mtm),
         None => {
             let (sender, receiver) = mpsc::sync_channel(1);
+            let target = window.clone();
             window
                 .run_on_main_thread(move || {
                     if let Some(mtm) = MainThreadMarker::new() {
-                        let _ = sender.send(sync_window_ptr(ptr, &spec, mtm));
+                        let _ = sender.send(sync_webview_window(&target, &spec, mtm));
                     }
                 })
                 .map_err(|error| error.to_string())?;

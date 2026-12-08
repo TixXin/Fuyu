@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from "../../src/lib/settings/sett
 import { NOTCH_RIM_SETTING_KEYS, NOTCH_RIM_STYLES, notchRimLook, withNotchRimLook } from "../../src/lib/settings/notchRimSettings.ts";
 import { rimGeometry } from "../../src/windows/island/notch-rim/rimGeometry.ts";
 import { rimPlan, rimShown } from "../../src/windows/island/notch-rim/rimLook.ts";
+import { observeRimBox } from "../../src/windows/island/notch-rim/useRimBox.ts";
 
 const BOX = { width: 340, height: 32, fillet: 6, corner: 14, k: 0.5523 };
 const ACCENT = "#74d6ff";
@@ -107,4 +108,92 @@ test("the colour choice picks the accent, a fixed colour or the custom one", () 
   assert.equal(plan(islandLook({ style: "glow", color: "accent" })).color, ACCENT);
   assert.equal(plan(islandLook({ style: "glow", color: "mint" })).color, "#63e6be");
   assert.equal(plan(islandLook({ style: "glow", color: "custom", customColor: "#123456" })).color, "#123456");
+});
+
+test("observeRimBox re-measures corner changes on style mutation and transitioncancel even without resize", () => {
+  const saved = {
+    getComputedStyle: globalThis.getComputedStyle,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    ResizeObserver: globalThis.ResizeObserver,
+    MutationObserver: globalThis.MutationObserver,
+  };
+  let nextFrameId = 1;
+  const frames = new Map();
+  let mutateCallback = null;
+  let resizeCallback = null;
+  const listeners = new Map();
+  let corner = "30px";
+  const shell = {
+    offsetWidth: 420,
+    offsetHeight: 196,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+  const probe = {};
+  const flushFrames = () => {
+    const pending = [...frames.entries()];
+    frames.clear();
+    for (const [, fn] of pending) fn(0);
+  };
+  Object.assign(globalThis, {
+    getComputedStyle(target) {
+      if (target === probe) return { width: "8px" };
+      return {
+        getPropertyValue(name) {
+          if (name === "--island-shell-bottom-corner") return corner;
+          if (name === "--island-corner-k") return "0.5523";
+          return "";
+        },
+      };
+    },
+    requestAnimationFrame(fn) {
+      const id = nextFrameId++;
+      frames.set(id, fn);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      frames.delete(id);
+    },
+    ResizeObserver: class {
+      constructor(cb) { resizeCallback = cb; }
+      observe() {}
+      disconnect() {}
+    },
+    MutationObserver: class {
+      constructor(cb) { mutateCallback = cb; }
+      observe() {}
+      disconnect() {}
+    },
+  });
+  try {
+    const seen = [];
+    const stop = observeRimBox(shell, probe, (box) => seen.push(box));
+    flushFrames();
+    assert.equal(seen.at(-1).corner, 30);
+
+    corner = "14px";
+    resizeCallback([{ borderBoxSize: [{ inlineSize: 420, blockSize: 196 }] }]);
+    flushFrames();
+    assert.equal(seen.at(-1).corner, 14);
+
+    corner = "30px";
+    mutateCallback([]);
+    flushFrames();
+    assert.equal(seen.at(-1).corner, 30);
+
+    corner = "14px";
+    for (const fn of listeners.get("transitioncancel") ?? []) fn({ target: shell });
+    flushFrames();
+    assert.equal(seen.at(-1).corner, 14);
+
+    stop();
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });

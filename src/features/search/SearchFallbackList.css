@@ -1,0 +1,56 @@
+.search-fallback__heading {
+  padding: 6px 10px 3px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  list-style: none;
+}
+
+.search-fallback__action {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.search-panel__row:hover .search-fallback__action,
+.search-panel__row--selected .search-fallback__action,
+.search-fallback__action--active,
+.search-fallback__action:focus-visible {
+  opacity: 1;
+}
+
+.search-fallback__action:hover,
+.search-fallback__action:focus-visible {
+  background: rgba(var(--list-ink), 0.12);
+  color: var(--text-1);
+}
+
+.search-fallback__action--active {
+  color: var(--list-accent-text);
+}
+
+.search-fallback__restore {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid rgba(var(--list-ink), 0.16);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--list-accent-text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.search-fallback__restore:hover,
+.search-fallback__restore:focus-visible {
+  background: rgba(var(--list-ink), 0.08);
+}

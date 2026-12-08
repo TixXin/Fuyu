@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { thisMachine } from "../machine-name.mjs";
-import { closeSuperseded, remoteGit } from "./cleanup.mjs";
+import { closeSuperseded, ownBranch, remoteGit } from "./cleanup.mjs";
 import { github as realGitHub, landBranchName, prText } from "./github.mjs";
 import { pickOnto } from "./pick.mjs";
 import { mergedWith, uptoRev } from "./upto.mjs";
@@ -56,12 +56,38 @@ export function mergeMain() {
   return null;
 }
 
-function pushBranch(remoteBranch, rev) {
-  const ref = `refs/heads/${remoteBranch}`;
-  const current = tryGit(["ls-remote", "origin", ref]).out.split(/\s+/)[0] ?? "";
+export function safeLandBranchRef(remoteBranch, { login, host, branch }) {
+  if (!remoteBranch || remoteBranch === INTEGRATION_BRANCH || !remoteBranch.startsWith("land/")) {
+    return { error: `拒绝推送非 land/ 分支：${remoteBranch || "(空)"}` };
+  }
+  if (!ownBranch(remoteBranch, { login, hosts: [host], branch, kind: "land" })) {
+    return { error: `拒绝推送非本机 land/ 分支：${remoteBranch}` };
+  }
+  return { ref: `refs/heads/${remoteBranch}` };
+}
+
+export function pushBranch(remoteBranch, rev, { login, host, branch, git = remoteGit } = {}) {
+  const checked = safeLandBranchRef(remoteBranch, { login, host, branch });
+  if (checked.error) {
+    console.error(`[land] ${checked.error}`);
+    return false;
+  }
+  const { ref } = checked;
+  const readSha = git.remoteSha ?? remoteGit.remoteSha;
+  const doPush = git.pushLease ?? remoteGit.pushLease;
+  const current = readSha(ref) ?? "";
   console.log(`[land] 推送到 ${remoteBranch}（检查在 pre-push 钩子里跑）…`);
-  const push = spawnSync("git", ["push", `--force-with-lease=${ref}:${current}`, "origin", `${rev}:${ref}`], { stdio: "inherit" });
-  return push.status === 0;
+  return doPush(ref, current, rev);
+}
+
+export function ensureAutoMerge(github, number) {
+  try {
+    github.autoMerge(number);
+    return { ok: true, already: false };
+  } catch (error) {
+    if (/already enabled/i.test(`${error?.stderr ?? ""}\n${error?.message ?? ""}`)) return { ok: true, already: true };
+    throw error;
+  }
 }
 
 function readBody(file) {
@@ -99,12 +125,12 @@ function pickUpto(name) {
     return null;
   }
   console.log(`[land] 带上本地 ${INTEGRATION_BRANCH} 到 ${sha.slice(0, 8)} 为止的 ${carried} 个提交，提交号不变（${rev.slice(0, 8)}），工作区和本地 ${INTEGRATION_BRANCH} 都没动。`);
-  return { rev, suffix: `-upto-${sha.slice(0, 7)}` };
+  return { rev, suffix: "" };
 }
 
 export async function land(options = {}) {
-  const { github = realGitHub, wait = false, waitOptions = {}, only = null, upto = null, lock = takeLandLock } = options;
-  if (only || upto) return finish(await landOnce(options), { wait, github, waitOptions });
+  const { github = realGitHub, wait = false, waitOptions = {}, only = null, lock = takeLandLock } = options;
+  if (only) return finish(await landOnce(options), { wait, github, waitOptions });
   const held = lock();
   if (!held.ok) {
     console.log(landBusyNote(held.holder));
@@ -152,12 +178,13 @@ async function landOnce(options) {
   }
   const login = github.login();
   const remoteBranch = `${landBranchName(login, host, branch)}${chosen?.suffix ?? ""}`;
-  if (!pushBranch(remoteBranch, rev)) {
+  if (!pushBranch(remoteBranch, rev, { login, host, branch, git: remote })) {
     console.error(`\n[land] 推送 ${remoteBranch} 失败，见上面的输出。修好后重新 pnpm mq:land --yes。`);
     return fail;
   }
   const text = prText(commits, branch, { title, body, files: changedFiles(rev) });
   let pr = github.findPr(remoteBranch);
+  const reused = Boolean(pr);
   if (pr) {
     if (body || title) github.editPr({ number: pr.number, ...text });
     console.log(`[land] PR #${pr.number} 已更新${body || title ? "（标题和正文也换成了这次给的）" : ""}：${pr.url}`);
@@ -169,13 +196,13 @@ async function landOnce(options) {
   const mine = { login, hosts: [host, ...aliases], branch };
   closeSuperseded({ github, git: remote, pr: pr.number, head: rev, mine });
   try {
-    github.autoMerge(pr.number);
+    ensureAutoMerge(github, pr.number);
   } catch (error) {
     console.error(`[land] 没能开启自动合并：${`${error.stderr ?? error.message}`.trim()}`);
     console.error("仓库 Settings → General 里要打开 Allow auto-merge；也可以在 PR 页面上手动开启。");
     return fail;
   }
-  console.log(`✓ PR #${pr.number}（${commits.length} 个提交）已开启自动合并，CI 的 check 通过后 GitHub 自动合入 ${INTEGRATION_BRANCH}。`);
-  if (!wait) console.log(`  后台运行 pnpm mq:wait${chosen ? ` ${pr.number}` : ""} 等结果：合入后把本地 main 跟上；CI 失败或冲突时报告原因。`);
+  console.log(`✓ PR #${pr.number}（${commits.length} 个提交）${reused ? "已重新确认开启" : "已开启"}自动合并，CI 的 check 通过后 GitHub 自动合入 ${INTEGRATION_BRANCH}。`);
+  if (!wait) console.log(`  后台运行 pnpm mq:wait${only ? ` ${pr.number}` : ""} 等结果：合入后把本地 main 跟上；CI 失败或冲突时报告原因。`);
   return { code: 0, pr: pr.number };
 }

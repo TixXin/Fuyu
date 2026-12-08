@@ -157,6 +157,7 @@ fn pressed(id: usize) {
         return;
     };
     if let Some(app) = &state.app {
+        crate::webview_memory::wake(app, island::WINDOW_LABEL);
         let _ = app.emit_to(island::WINDOW_LABEL, HOTKEY_EVENT, json!({ "action": action }));
     }
 }

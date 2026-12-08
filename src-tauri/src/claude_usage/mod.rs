@@ -318,6 +318,7 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
         "dsh" => Ok(dsh::read(refresh).await),
         "openrouter" => Ok(relay::read(relay::RelayProvider::OpenRouter, refresh).await),
         "newapi" => Ok(relay::read(relay::RelayProvider::NewApi, refresh).await),
+        "sub2api" => Ok(relay::read(relay::RelayProvider::Sub2Api, refresh).await),
         _ => Err(format!("Unknown hover usage provider {provider}.")),
     }
 }
@@ -347,9 +348,14 @@ pub async fn get_plan_key(provider: String) -> Result<plan::PlanKeyState, crate:
 }
 
 #[tauri::command]
-pub async fn set_relay_key(provider: String, key: String, url: Option<String>) -> Result<bool, crate::user_error::UserError> {
+pub async fn set_relay_key(
+    provider: String,
+    key: String,
+    url: Option<String>,
+    refresh_token: Option<String>,
+) -> Result<bool, crate::user_error::UserError> {
     let provider = relay::RelayProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || relay::save_key(provider, &key, url.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || relay::save_key(provider, &key, url.as_deref(), refresh_token.as_deref()))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }

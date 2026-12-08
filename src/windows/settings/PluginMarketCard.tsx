@@ -65,7 +65,10 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
   const description = localized(plugin.description, locale, "");
   const candidate = offeredCandidate(plugin);
   const version = candidate?.version ?? plugin.installedVersion;
-  const sub = [plugin.official ? null : plugin.publisher.github, plugin.categories[0] ? categoryName(plugin.categories[0]) : null, version ? `v${version}` : null].filter(Boolean).join(" · ");
+  const publisher = plugin.official ? text.officialPublisher : plugin.publisher.github;
+  const sub = [publisher, version ? `v${version}` : null].filter(Boolean).join(" · ");
+  const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
+  const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   return (
     <article className="market-card" data-market-plugin={plugin.name} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>
       <PluginMarketCover plugin={plugin} title={title} />
@@ -87,11 +90,19 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
             ) : null}
           </div>
         </div>
-        {description ? <p className="market-card__desc">{description}</p> : null}
+        <p className={description ? "market-card__desc" : "market-card__desc market-card__desc--empty"}>
+          {description || text.noDescription}
+        </p>
       </div>
       <div className="market-card__foot">
-        <span className="market-card__facts">
-          {candidate ? (candidate.confirmation.network.length > 0 ? text.network : text.noNetwork) : null}
+        <span className="market-card__tags" data-market-tags>
+          {category ? <span className="market-tag" data-market-tag="category">{category}</span> : null}
+          {candidate ? (
+            <span className="market-tag market-card__facts" data-market-tag="network">
+              {candidate.confirmation.network.length > 0 ? text.network : text.noNetwork}
+            </span>
+          ) : null}
+          {showFreshTag ? <span className="market-tag market-tag--warn" data-market-tag="fresh">{text.freshTag}</span> : null}
         </span>
         <span className="market-card__action">
           <PluginMarketCardAction plugin={plugin} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} />

@@ -4,6 +4,7 @@ import { sessionKey } from "./unseen.ts";
 import { statusRank } from "./statusGroups.ts";
 import type { AgentSessionGroup, AgentSessionSort } from "./agentSettings";
 import { sessionProject } from "../../lib/agent-sessions/project.ts";
+import { pruneMapByKeys, touchBoundedMap } from "../../lib/boundedCache.ts";
 
 export { sessionProject };
 
@@ -87,13 +88,15 @@ export function modelLabel(model: string | null, effort: string | null) {
 
 const LIGHT_ORDER: Record<SessionLight, number> = { needs: 0, failed: 0, yourTurn: 1, working: 2, stale: 3, done: 4 };
 
+const FIRST_SEEN_LIMIT = 256;
 const firstSeenAt = new Map<string, number>();
 
 function firstSeen(session: AgentSessionSummary) {
   const key = sessionKey(session);
-  const seen = firstSeenAt.get(key) ?? session.updatedAt;
-  firstSeenAt.set(key, seen);
-  return seen;
+  const existing = touchBoundedMap(firstSeenAt, key);
+  if (existing !== undefined) return existing;
+  firstSeenAt.set(key, session.updatedAt);
+  return session.updatedAt;
 }
 
 export function arrangeSessions(sessions: AgentSessionSummary[], sort: AgentSessionSort, group: AgentSessionGroup, unseen: ReadonlySet<string> = new Set()) {
@@ -101,6 +104,9 @@ export function arrangeSessions(sessions: AgentSessionSummary[], sort: AgentSess
   const rank = group === "status" ? (session: AgentSessionSummary) => statusRank(session, unseen.has(sessionKey(session))) * 10 + byLight(session) : byLight;
   const time = sort === "firstSeen" ? firstSeen : (session: AgentSessionSummary) => session.updatedAt;
   const sorted = [...sessions].sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
+  if (sort === "firstSeen" && firstSeenAt.size > FIRST_SEEN_LIMIT) {
+    pruneMapByKeys(firstSeenAt, new Set(sessions.map(sessionKey)), FIRST_SEEN_LIMIT);
+  }
   const groups = new Map<string, { key: string; host: string | null; project: string | null; sessions: AgentSessionSummary[] }>();
   const local = JSON.stringify([null, null]);
   if (group === "computer") groups.set(local, { key: local, host: null, project: null, sessions: [] });

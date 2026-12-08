@@ -192,3 +192,53 @@ test("reminders: once per wait, after the delay, for sessions still waiting on t
   assert.equal(reminderSound({ ...session("a", "completed"), replyMarker: "yourTurn" }), "question");
   assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "Bash", detail: "ls" } }), "approval");
 });
+
+test("approval and question auto-expand switches filter waiting alerts independently and migrate legacy agentAlertWaiting", async () => {
+  const { alertKindsOf, waitingAllowed, waitingCategory } = await import("../../src/features/agent-status/alerts.ts");
+  const { normalizeAgentSettings } = await import("../../src/lib/settings/agentSettings.ts");
+
+  const approvalSession = { ...session("perm", "waiting"), currentTool: { name: "Bash", detail: "npm test" } };
+  const questionToolSession = { ...session("ask", "waiting"), currentTool: { name: "AskUserQuestion", detail: null } };
+  const yourTurnSession = { ...session("turn", "completed"), replyMarker: "yourTurn" };
+
+  assert.equal(waitingCategory(approvalSession), "approval");
+  assert.equal(waitingCategory(questionToolSession), "question");
+  assert.equal(waitingCategory(yourTurnSession), "question");
+
+  const before = [session("perm", "running"), session("ask", "running"), session("turn", "running")];
+  const after = [approvalSession, questionToolSession, yourTurnSession];
+
+  const approvalOnly = alertKindsOf({
+    agentAlertStarted: "off",
+    agentAlertCompleted: true,
+    agentAlertFailed: true,
+    agentAlertWaiting: true,
+    agentAlertApproval: true,
+    agentAlertQuestion: false,
+  });
+  assert.deepEqual(
+    detectAlerts(phasesOf(before), after, approvalOnly).map(({ session: s }) => s.sessionId),
+    ["perm"],
+  );
+  assert.equal(waitingAllowed(approvalSession, approvalOnly), true);
+  assert.equal(waitingAllowed(questionToolSession, approvalOnly), false);
+  assert.equal(waitingAllowed(yourTurnSession, approvalOnly), false);
+
+  const questionOnly = alertKindsOf({
+    agentAlertStarted: "off",
+    agentAlertCompleted: true,
+    agentAlertFailed: true,
+    agentAlertWaiting: true,
+    agentAlertApproval: false,
+    agentAlertQuestion: true,
+  });
+  assert.deepEqual(
+    detectAlerts(phasesOf(before), after, questionOnly).map(({ session: s }) => s.sessionId),
+    ["ask", "turn"],
+  );
+
+  const legacyOff = normalizeAgentSettings({ agentAlertWaiting: false });
+  assert.deepEqual([legacyOff.agentAlertApproval, legacyOff.agentAlertQuestion, legacyOff.agentAlertWaiting], [false, false, false]);
+  const split = normalizeAgentSettings({ agentAlertWaiting: false, agentAlertApproval: true, agentAlertQuestion: false });
+  assert.deepEqual([split.agentAlertApproval, split.agentAlertQuestion, split.agentAlertWaiting], [true, false, true]);
+});

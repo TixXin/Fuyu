@@ -90,7 +90,7 @@ button.island-more-panel__row:focus-visible {
   max-width: 100%;
   min-height: 28px;
   padding: 4px 8px;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 8px;
   color: var(--text-1);
   white-space: nowrap;

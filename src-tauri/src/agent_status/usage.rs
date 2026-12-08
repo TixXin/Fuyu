@@ -113,10 +113,7 @@ pub(super) fn parse_snapshot(text: &str) -> Option<AgentUsage> {
 }
 
 pub(super) fn claude_dir(home_dir: &Path) -> PathBuf {
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
-        .unwrap_or_else(|| home_dir.join(".claude"))
+    super::claude_code::config_dir(home_dir)
 }
 
 pub(super) fn read_usage(home_dir: &Path) -> Option<AgentUsage> {

@@ -153,6 +153,8 @@ export const HELPER_SCRIPT = [
   "    [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 6))",
   "    [Console]::Out.Flush()",
   "}",
+  "try { if ($null -ne $script:GpuReader) { $script:GpuReader.Shell.Stop() } } catch { }",
+  "[Environment]::Exit(0)",
 ].join("\n");
 
 export function encodeCommand(script: string): string {

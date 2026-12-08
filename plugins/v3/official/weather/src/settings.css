@@ -61,6 +61,7 @@
 
 .fuyu-weather-set__search {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   max-width: 100%;

@@ -37,6 +37,10 @@ const READERS: Record<UsageProviderId, (refresh: boolean) => Promise<Reading>> =
   cursor: async (refresh) => ({ usage: await getCursorUsage(refresh), agentsOff: false }),
 };
 
+export async function readProviderUsage(provider: UsageProviderId, refresh = false): Promise<Reading> {
+  return READERS[provider](refresh);
+}
+
 export function useClaudeUsage(provider: UsageProviderId = "claudeCode", enabled = true) {
   const [reading, setReading] = useState<Reading>({ usage: null, agentsOff: false });
   const [now, setNow] = useState(() => Date.now());

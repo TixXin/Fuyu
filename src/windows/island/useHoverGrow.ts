@@ -116,10 +116,12 @@ export function useHoverGrow(ref: RefObject<HTMLElement | null>, active: boolean
         if (settling()) return;
         pointer = point;
         wake();
-      }).then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      });
+      })
+        .then((stop) => {
+          if (disposed) stop();
+          else unlisten = stop;
+        })
+        .catch((error: unknown) => console.error("Failed to listen for island cursor", error));
     }
     wake();
 

@@ -23,8 +23,9 @@ export type IslandHeaderContext = {
   isPageShown: (target: IslandPage) => boolean;
 };
 
+export const AGENT_ARRANGE_ID = "agent-arrange";
 export const PANEL_LAYOUT_ID = "panel-layout";
-export const TRAILING_HEADER_IDS: ReadonlySet<string> = new Set([PANEL_LAYOUT_ID, "settings"]);
+export const TRAILING_HEADER_IDS: ReadonlySet<string> = new Set([AGENT_ARRANGE_ID, PANEL_LAYOUT_ID, "settings"]);
 
 export const headerSlot = defineSlot<IslandHeaderContext, IslandHeaderMeta<IslandHeaderContext>>("island.header/v1");
 

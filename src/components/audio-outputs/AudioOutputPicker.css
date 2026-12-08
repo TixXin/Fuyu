@@ -1,0 +1,179 @@
+.audio-output-picker__trigger--open {
+  color: var(--text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+}
+
+.audio-output-picker__trigger--widget {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--widget-text-2, rgba(var(--overlay-rgb, 255, 255, 255), 0.72));
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color var(--motion-base) var(--motion-ease), background var(--motion-base) var(--motion-ease);
+}
+
+.audio-output-picker__trigger--widget:hover,
+.audio-output-picker__trigger--widget.audio-output-picker__trigger--open {
+  color: var(--widget-text-1, rgba(var(--overlay-rgb, 255, 255, 255), 0.96));
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.18);
+}
+
+.audio-output-picker__trigger--widget:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.audio-output-picker__menu {
+  --picker-ink: var(--audio-picker-ink, 241, 240, 246);
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: rgba(var(--picker-ink), 0.92);
+  background: var(--audio-picker-fill, var(--island-background-color));
+  border-radius: 12px;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.36),
+    inset 0 0 0 1px rgba(var(--picker-ink), 0.12);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  animation: audioPickerIn var(--motion-fast) var(--motion-ease) both;
+}
+
+.audio-output-picker__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 4px;
+}
+
+.audio-output-picker__title {
+  color: rgba(var(--picker-ink), 0.56);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.audio-output-picker__status {
+  color: rgba(var(--picker-ink), 0.68);
+  font-size: 11px;
+}
+
+.audio-output-picker__error {
+  margin: 0 4px 2px;
+  padding: 4px 6px;
+  color: var(--error-text);
+  background: rgba(var(--picker-ink), 0.06);
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.audio-output-picker__empty {
+  margin: 0;
+  padding: 10px 8px;
+  color: rgba(var(--picker-ink), 0.58);
+  font-size: 12px;
+  text-align: center;
+}
+
+.audio-output-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.audio-output-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease);
+}
+
+.audio-output-picker__item:hover:not(:disabled),
+.audio-output-picker__item:focus-visible {
+  background: rgba(var(--picker-ink), 0.09);
+  outline: none;
+}
+
+.audio-output-picker__item--active {
+  background: rgba(var(--picker-ink), 0.12);
+}
+
+.audio-output-picker__item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.audio-output-picker__item-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: rgba(var(--picker-ink), 0.78);
+}
+
+.audio-output-picker__item--active .audio-output-picker__item-icon {
+  color: var(--color-accent);
+}
+
+.audio-output-picker__item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.audio-output-picker__item-name {
+  overflow: hidden;
+  color: rgba(var(--picker-ink), 0.95);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-output-picker__item-kind {
+  color: rgba(var(--picker-ink), 0.52);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.audio-output-picker__check {
+  flex: none;
+  color: var(--color-accent);
+}
+
+@keyframes audioPickerIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-output-picker__menu {
+    animation: none;
+  }
+}

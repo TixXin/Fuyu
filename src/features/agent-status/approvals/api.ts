@@ -2,9 +2,39 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SessionProvider } from "../api";
 import type { AgentAsk } from "../asks/askModel";
+import { APPROVAL_HOTKEYS } from "./approvalShortcutText";
+
+export { APPROVAL_HOTKEYS };
 
 export const AGENT_APPROVAL_REQUESTED_EVENT = "agent-approval-requested";
 export const AGENT_APPROVAL_CLOSED_EVENT = "agent-approval-closed";
+export const PLUGIN_APPROVAL_GRANTS_CHANGED_EVENT = "agent-approval-plugin-grants-changed";
+
+export type ApprovalGrantLevel = "deny-only" | "allow-and-deny";
+
+export type PluginApprovalGrant = {
+  pluginId: string;
+  level: ApprovalGrantLevel;
+  grantedAt: number;
+};
+
+export type PluginApprovalAuditOutcome = "allowed" | "denied" | "notPermitted" | "rateLimited" | "rejected";
+
+export type PluginApprovalAuditEntry = {
+  at: number;
+  pluginId: string;
+  approvalId: number;
+  agent: string;
+  toolName: string;
+  decision: AgentApprovalDecision;
+  outcome: PluginApprovalAuditOutcome;
+};
+
+export type AgentApprovalDecidedBy = {
+  kind: "plugin";
+  pluginId: string;
+  displayName: string;
+};
 
 export type AgentApprovalRequest = {
   id: number;
@@ -22,7 +52,13 @@ export type AgentApprovalRequest = {
 
 export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | "handedBack" | "shutdown" | "answeredElsewhere";
 
-export type AgentApprovalClosed = { id: number; reason: AgentApprovalCloseReason };
+export type AgentApprovalClosed = {
+  id: number;
+  reason: AgentApprovalCloseReason;
+  decision?: "allow" | "deny";
+  decidedBy?: AgentApprovalDecidedBy;
+  request?: AgentApprovalRequest;
+};
 
 export type AgentApprovalDecision = "allow" | "deny" | "allowAlways" | "acceptEdits" | "terminal" | "answer";
 
@@ -48,13 +84,23 @@ export function listenAgentApprovalClosed(onClosed: (closed: AgentApprovalClosed
   return listen<AgentApprovalClosed>(AGENT_APPROVAL_CLOSED_EVENT, (event) => onClosed(event.payload));
 }
 
-export const APPROVAL_HOTKEY_EVENT = "agent-approval-hotkey";
+export function getPluginApprovalGrants() {
+  return invoke<PluginApprovalGrant[]>("get_plugin_approval_grants");
+}
 
-export const APPROVAL_HOTKEYS: { action: AgentApprovalDecision; shortcut: string }[] = [
-  { action: "allow", shortcut: "Ctrl+Alt+Y" },
-  { action: "deny", shortcut: "Ctrl+Alt+N" },
-  { action: "terminal", shortcut: "Ctrl+Alt+T" },
-];
+export function setPluginApprovalGrant(pluginId: string, level: ApprovalGrantLevel | null) {
+  return invoke<PluginApprovalGrant | null>("set_plugin_approval_grant", { pluginId, level });
+}
+
+export function getPluginApprovalAudit() {
+  return invoke<PluginApprovalAuditEntry[]>("get_plugin_approval_audit");
+}
+
+export function listenPluginApprovalGrantsChanged(onChange: (grants: PluginApprovalGrant[]) => void): Promise<UnlistenFn> {
+  return listen<PluginApprovalGrant[]>(PLUGIN_APPROVAL_GRANTS_CHANGED_EVENT, (event) => onChange(event.payload));
+}
+
+export const APPROVAL_HOTKEY_EVENT = "agent-approval-hotkey";
 
 export function setAgentApprovalHotkeys(hotkeys: typeof APPROVAL_HOTKEYS) {
   return invoke<void>("set_agent_approval_hotkeys", { hotkeys });

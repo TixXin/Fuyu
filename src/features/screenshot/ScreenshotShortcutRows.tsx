@@ -53,6 +53,8 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
 
   const problemOf = (action: ShortcutAction, value: string) => {
     if (conflict?.action === action) return { message: conflict.message };
+    const duplicate = value ? takenBy(value, action) : null;
+    if (duplicate) return { message: t.settings.shortcuts.duplicate(shortcutLabel(value), duplicate) };
     const found = status.find((entry) => entry.action === action);
     if (!found) return {};
     if (found.problem === "taken") return { taken: value };

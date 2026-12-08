@@ -24,6 +24,17 @@ export type AiAskText = {
   listening: string;
   transcribing: string;
   heardNothing: string;
+  queuePlaceholder: string;
+  queueSend: string;
+  queuedTag: string;
+  queueFull: string;
+  editQueued: string;
+  cancelQueued: string;
+  sendQueued: string;
+  editQuestion: string;
+  resend: string;
+  save: string;
+  cancel: string;
 };
 
 export type AiActionsText = {
@@ -84,13 +95,24 @@ export const zhCN: AiText = {
     todosOff: "待办插件关着，存不了",
     notConfigured: "还没配置模型：在「设置 → AI 服务」里填好服务和密钥，或者检测本机模型",
     openSettings: "去 AI 服务设置",
-    aiOff: "快捷翻译插件关着，快问要用它的模型",
+    aiOff: "AI 服务当前不可用，请检查是否已启用",
     turnsTrimmed: "对话太长，最早的几轮没有发给模型",
     voice: "语音提问",
     voiceStop: "说完了",
     listening: "正在听，说完点一下",
     transcribing: "正在识别…",
     heardNothing: "没听清，再说一次",
+    queuePlaceholder: "回答中，回车加入追问队列",
+    queueSend: "加入追问队列",
+    queuedTag: "排队中",
+    queueFull: "追问队列已满",
+    editQueued: "编辑排队追问",
+    cancelQueued: "取消排队",
+    sendQueued: "立即发送",
+    editQuestion: "编辑并重发",
+    resend: "重发",
+    save: "保存",
+    cancel: "取消",
   },
   actions: {
     title: "划词",
@@ -112,7 +134,7 @@ export const zhCN: AiText = {
     todosOff: "待办插件关着，存不了",
     done: "已完成",
     pluginFailed: "这个动作没做成",
-    translationOff: "快捷翻译插件关着，这个动作要用它的模型",
+    translationOff: "AI 服务当前不可用",
     setupHint: "在「设置 → AI 服务」里配好模型后，可以解释、总结、改写",
     hint: "数字键选动作，Esc 收起",
   },
@@ -142,13 +164,24 @@ export const en: AiText = {
     todosOff: "The To-dos plugin is off, so this can't be saved",
     notConfigured: "No model yet: set a service and key in Settings → AI services, or detect a local model",
     openSettings: "Open AI services",
-    aiOff: "Quick ask uses the Quick translation plugin's model, which is off",
+    aiOff: "AI services is unavailable; check that it is turned on",
     turnsTrimmed: "The chat is long, so its first turns were not sent",
     voice: "Ask by voice",
     voiceStop: "Done",
     listening: "Listening, tap when done",
     transcribing: "Recognizing…",
     heardNothing: "Didn't catch that, try again",
+    queuePlaceholder: "Replying… Enter to queue a follow-up",
+    queueSend: "Queue follow-up",
+    queuedTag: "Queued",
+    queueFull: "Follow-up queue is full",
+    editQueued: "Edit queued follow-up",
+    cancelQueued: "Remove from queue",
+    sendQueued: "Send now",
+    editQuestion: "Edit and resend",
+    resend: "Resend",
+    save: "Save",
+    cancel: "Cancel",
   },
   actions: {
     title: "Selection",
@@ -170,7 +203,7 @@ export const en: AiText = {
     todosOff: "The To-dos plugin is off, so this can't be saved",
     done: "Done",
     pluginFailed: "That action didn't work",
-    translationOff: "This action uses the Quick translation plugin's model, which is off",
+    translationOff: "AI services is unavailable",
     setupHint: "Set up a model in Settings → AI services to explain, summarize and rewrite",
     hint: "Number keys pick an action, Esc collapses",
   },

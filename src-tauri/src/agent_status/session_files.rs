@@ -77,10 +77,26 @@ impl TreeListing {
 
 static LISTINGS: Mutex<Option<HashMap<PathBuf, HashMap<PathBuf, TreeListing>>>> = Mutex::new(None);
 
+pub(super) fn clear_cache() {
+    let mut listings = LISTINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(map) = listings.as_mut() {
+        map.clear();
+    }
+}
+
+#[cfg(test)]
 pub(super) fn recent_session_files(home_dir: &Path, now: i64, window_ms: i64) -> Vec<(&'static str, PathBuf, i64)> {
-    let mut roots: Vec<(&'static str, PathBuf, Lister)> = vec![("claudeCode", home_dir.join(".claude").join("projects"), project_files)];
-    roots.extend(workbuddy::data_dirs(home_dir).into_iter().map(|dir| (workbuddy::PROVIDER, dir.join("projects"), project_files as Lister)));
-    roots.push(("codex", home_dir.join(".codex").join("sessions"), codex_files));
+    recent_session_files_for(home_dir, true, now, window_ms)
+}
+
+pub(super) fn recent_session_files_for(home_dir: &Path, local: bool, now: i64, window_ms: i64) -> Vec<(&'static str, PathBuf, i64)> {
+    let claude_projects = if local { super::claude_code::config_dir(home_dir) } else { home_dir.join(".claude") }.join("projects");
+    let codex_sessions = if local { super::codex_usage::codex_home(home_dir) } else { home_dir.join(".codex") }.join("sessions");
+    let mut roots: Vec<(&'static str, PathBuf, Lister)> = vec![("claudeCode", claude_projects, project_files)];
+    if local {
+        roots.extend(workbuddy::data_dirs(home_dir).into_iter().map(|dir| (workbuddy::PROVIDER, dir.join("projects"), project_files as Lister)));
+    }
+    roots.push(("codex", codex_sessions, codex_files));
 
     let mut listings = LISTINGS.lock().unwrap_or_else(PoisonError::into_inner);
     let listings = listings.get_or_insert_with(HashMap::new);

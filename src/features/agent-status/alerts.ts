@@ -8,7 +8,15 @@ export type AgentAlertKind = "started" | "completed" | "failed" | "waiting";
 
 export type AgentAlert = { kind: AgentAlertKind; session: AgentSessionSummary };
 
-export type AgentAlertKinds = Record<Exclude<AgentAlertKind, "started">, boolean> & { started: AgentAlertStarted };
+export type AgentAlertKinds = Record<Exclude<AgentAlertKind, "started">, boolean> & {
+  started: AgentAlertStarted;
+  approval?: boolean;
+  question?: boolean;
+};
+
+export type WaitingCategory = "approval" | "question";
+
+const QUESTION_TOOL = "AskUserQuestion";
 
 type Phase = AgentSessionSummary["phase"];
 
@@ -40,8 +48,36 @@ export function phasesOf(sessions: AgentSessionSummary[], previous: SessionPhase
   return { phases: new Map(sessions.map((session) => [sessionKey(session), rememberedPhase(session)])), worked, turns };
 }
 
-export function alertKindsOf(settings: Pick<IslandSettings, "agentAlertStarted" | "agentAlertCompleted" | "agentAlertFailed" | "agentAlertWaiting">): AgentAlertKinds {
-  return { started: settings.agentAlertStarted, completed: settings.agentAlertCompleted, failed: settings.agentAlertFailed, waiting: settings.agentAlertWaiting };
+export function waitingCategory(
+  session: Pick<AgentSessionSummary, "phase" | "currentTool" | "replyMarker" | "replyAsks" | "backgroundTasks">,
+): WaitingCategory {
+  if (session.currentTool?.name === QUESTION_TOOL) return "question";
+  if (session.phase === "completed" && replyEnding(session) === "yourTurn") return "question";
+  return "approval";
+}
+
+export function waitingAllowed(
+  session: Pick<AgentSessionSummary, "phase" | "currentTool" | "replyMarker" | "replyAsks" | "backgroundTasks">,
+  kinds: Pick<AgentAlertKinds, "waiting" | "approval" | "question">,
+): boolean {
+  const allowed = waitingCategory(session) === "question" ? kinds.question : kinds.approval;
+  return allowed ?? kinds.waiting;
+}
+
+export function alertKindsOf(
+  settings: Pick<IslandSettings, "agentAlertStarted" | "agentAlertCompleted" | "agentAlertFailed" | "agentAlertWaiting"> &
+    Partial<Pick<IslandSettings, "agentAlertApproval" | "agentAlertQuestion">>,
+): AgentAlertKinds {
+  const approval = settings.agentAlertApproval ?? settings.agentAlertWaiting;
+  const question = settings.agentAlertQuestion ?? settings.agentAlertWaiting;
+  return {
+    started: settings.agentAlertStarted,
+    completed: settings.agentAlertCompleted,
+    failed: settings.agentAlertFailed,
+    waiting: approval || question,
+    approval,
+    question,
+  };
 }
 
 export function alertKind(before: Phase | undefined, after: Phase, marker: ReplyMarker | null = null): AgentAlertKind | null {
@@ -69,7 +105,9 @@ export function detectAlerts(
     if (!kind) return [];
     const on = kind === "started"
       ? kinds.started === "everyTurn" || (kinds.started === "newSession" && !previous?.worked.has(key))
-      : kinds[kind];
+      : kind === "waiting"
+        ? waitingAllowed(session, kinds)
+        : kinds[kind];
     return on ? [{ kind, session }] : [];
   });
 }

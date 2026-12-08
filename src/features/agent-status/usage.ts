@@ -15,9 +15,9 @@ export function tightestWindow(usage: AgentUsage): UsageWindow | null {
   return windows.reduce<UsageWindow | null>((tightest, window) => (tightest === null || window.used > tightest.used ? window : tightest), null);
 }
 
-export type CreditSource = "workbuddy" | "dsh" | "openrouter" | "newapi";
+export type CreditSource = "workbuddy" | "dsh" | "openrouter" | "newapi" | "sub2api";
 
-export const CREDIT_SOURCES: readonly CreditSource[] = ["workbuddy", "dsh", "openrouter", "newapi"];
+export const CREDIT_SOURCES: readonly CreditSource[] = ["workbuddy", "dsh", "openrouter", "newapi", "sub2api"];
 
 export function isCreditSource(source: AgentUsageSource): source is CreditSource {
   return (CREDIT_SOURCES as readonly string[]).includes(source);
@@ -46,6 +46,7 @@ export const USAGE_SOURCE_LABELS: Record<AgentUsageSource, string> = {
   dsh: "DeepSeek Harness",
   openrouter: "OpenRouter",
   newapi: "New API",
+  sub2api: "Sub2API",
 };
 
 export const USAGE_SOURCE_ICONS: Record<AgentUsageSource, string> = { ...Object.fromEntries(AGENT_USAGE_SOURCES.map((source) => [source, source])), glm: "zcode", kimi: "kimiCode" } as Record<AgentUsageSource, string>;

@@ -31,8 +31,12 @@ export function SavePathSettingsSection({ saveDirectoryDraft, savePathState, hig
   }, [highlightSavePath]);
 
   const choose = async () => {
-    const picked = await pickFolder(t.settings.save.title);
-    if (picked) onSaveDirectoryDraftChange(picked);
+    try {
+      const picked = await pickFolder(t.settings.save.title);
+      if (picked) onSaveDirectoryDraftChange(picked);
+    } catch (error) {
+      console.error("Failed to choose save folder", error);
+    }
   };
 
   const saved = savePathState === "saved";
@@ -53,7 +57,7 @@ export function SavePathSettingsSection({ saveDirectoryDraft, savePathState, hig
               )}
               <SettingsLinkButton onClick={() => void choose()}>{t.common.chooseFolder}</SettingsLinkButton>
               {saveDirectoryDraft.trim() ? (
-                <SettingsLinkButton onClick={() => void revealFolder(saveDirectoryDraft.trim())}>
+                <SettingsLinkButton onClick={() => void revealFolder(saveDirectoryDraft.trim()).catch((error: unknown) => console.error("Failed to open save folder", error))}>
                   <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
                   {isMacOS ? t.common.openFolderMac : t.common.openFolder}
                 </SettingsLinkButton>

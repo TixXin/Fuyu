@@ -219,3 +219,11 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+.source-row__contacts {
+  height: auto;
+  min-height: 68px;
+  padding: 8px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}

@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
+import { bindLocale, currentLocale } from "./locale.ts";
 import { isSessionTime, looksLikeHoliday, nextOpenAt, watchedMarkets } from "./market.ts";
 import {
   MAX_STOCKS,
   METHODS,
-  SAMPLE_STOCKS,
   SOFT_REFRESH_MS,
   TOPICS,
   initialSettings,
@@ -14,6 +14,7 @@ import {
   moveItem,
   normalizeSettings,
   normalizeStock,
+  sampleStocks,
   type AddResult,
   type FeedStatus,
   type Market,
@@ -79,12 +80,13 @@ function reportSetup(ctx: Context, state: PluginSetupState): void {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const fetcher: HttpFetch = (input, init) => {
     const httpFetch = (ctx as unknown as HttpApi).http?.fetch;
     return httpFetch ? httpFetch(input, init) : fetch(input, init);
   };
 
-  let settings: StockSettings = initialSettings(readJson(join(ctx.dataDir, CONFIG_FILE)));
+  let settings: StockSettings = initialSettings(readJson(join(ctx.dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
   const quotes = loadCache(readJson(join(ctx.dataDir, CACHE_FILE)));
   const trends = new Map<string, TrendSeries>();
   const pendingTrends = new Map<string, Promise<TrendSeries | null>>();
@@ -286,7 +288,7 @@ export function apply(ctx: Context) {
   });
 
   ctx.clients.handle(METHODS.restoreSample, async () => {
-    settings = { ...settings, stocks: SAMPLE_STOCKS.map((stock) => ({ ...stock })), sample: true };
+    settings = { ...settings, stocks: sampleStocks(currentLocale() === "zh-CN"), sample: true };
     persist();
     return refresh();
   });

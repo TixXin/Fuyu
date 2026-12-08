@@ -8,10 +8,15 @@ export type SettingsLyricsText = {
   onlineHint: string;
   chinese: string;
   chineseHint: string;
+  adaptiveLead: string;
+  adaptiveLeadHint: string;
   offset: string;
   offsetHint: string;
   offsetValue: (ms: number) => string;
   offsetReset: string;
+  sourceOffsets: string;
+  sourceOffsetsHint: string;
+  sourceOffsetClear: (source: string) => string;
   onIsland: string;
   onIslandHint: string;
   styleNeedsIsland: string;
@@ -94,10 +99,15 @@ export const zhCN: SettingsLyricsText = {
   onlineHint: "本地找不到时查 LRCLIB（lrclib.net，免费开源的歌词库），会把歌名、歌手、专辑和时长发过去。每首歌只查一次，结果存在本机。中文歌收录较少。",
   chinese: "也查酷狗、QQ 音乐和网易云",
   chineseHint: "中文歌收录多，有翻译，多数能逐字跟唱；几个来源里有逐字歌词的先用。这些是非官方接口，可能随时失效；会把歌名、歌手和时长发给它们。装了酷狗客户端时先读它本机缓存的歌词（只读）；装了网易云的 InfLink 插件时按歌曲直接查，更准。",
+  adaptiveLead: "按播放源补偿人声提前量",
+  adaptiveLeadHint: "浏览器播放源默认提前 0.38 秒、原生播放器默认提前 0.28 秒，抵消系统上报播放进度的滞后。也可以在音乐页右上角切到「此源」按播放器记住自己的微调。",
   offset: "歌词提前或推后",
   offsetHint: "歌词比歌声快就往右调，慢就往左调。",
   offsetValue: (ms) => (ms === 0 ? "0 秒" : `${ms > 0 ? "推后" : "提前"} ${Math.abs(ms) / 1000} 秒`),
   offsetReset: "恢复为 0",
+  sourceOffsets: "已记住的播放器偏移",
+  sourceOffsetsHint: "在音乐页按播放源微调过的偏移会叠加在全局偏移和提前量之上，点右侧按钮清除。",
+  sourceOffsetClear: (source) => `清除 ${source} 的偏移`,
   onIsland: "在收起的岛上显示当前歌词",
   onIslandHint: "播放中、找到带时间轴的歌词时，收起的岛显示正在唱的那一句；暂停、间奏和没找到歌词时照常显示待办。",
   styleNeedsIsland: "歌词样式管的是收起的岛上那一句歌词。先在「岛上显示」里打开它。",
@@ -185,10 +195,15 @@ export const en: SettingsLyricsText = {
   onlineHint: "When the folder has none, asks LRCLIB (lrclib.net, a free and open lyrics library), sending the title, artist, album and length. Each song is asked about once and the answer is kept on this computer.",
   chinese: "Also ask Kugou, QQ Music and NetEase",
   chineseHint: "Many more Chinese songs, with translations, mostly timed word by word; word-timed lyrics are preferred when any of them has some. These are unofficial interfaces that may stop working at any time; the title, artist and length are sent to them. With the Kugou app installed, its cached lyrics on this computer are read first (read only). With NetEase's InfLink plugin the song is looked up by its id, which is more exact.",
+  adaptiveLead: "Adaptive vocal lead by player",
+  adaptiveLeadHint: "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player.",
   offset: "Lyrics earlier or later",
   offsetHint: "Move right if the lyrics run ahead of the singing, left if they lag.",
   offsetValue: (ms) => (ms === 0 ? "0 s" : `${Math.abs(ms) / 1000} s ${ms > 0 ? "later" : "earlier"}`),
   offsetReset: "Reset to 0",
+  sourceOffsets: "Saved player offsets",
+  sourceOffsetsHint: "Per-player adjustments made on the music page stack with the global offset and adaptive lead.",
+  sourceOffsetClear: (source) => `Clear offset for ${source}`,
   onIsland: "Show the current line on the collapsed island",
   onIslandHint: "While a song plays and synced lyrics are found, the collapsed island shows the line being sung; paused, between verses or without lyrics it shows your todo as usual.",
   styleNeedsIsland: "These styles apply to the lyric line on the collapsed island. Turn that on under On the island first.",

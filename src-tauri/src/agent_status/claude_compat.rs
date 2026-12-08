@@ -164,6 +164,9 @@ fn claims(spec: &Compat, input: &Value, home_dir: Option<&Path>) -> bool {
 }
 
 pub(super) fn home_dirs(spec: &Compat, home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(spec.provider) {
+        return vec![custom];
+    }
     spec.homes
         .iter()
         .map(|home| {

@@ -63,7 +63,7 @@ pub fn ai_status(provider: Option<String>, base_url: Option<String>, model: Opti
 
 #[host_service("translator.askStatus")]
 async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
-    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
+    let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Ask, provider.as_deref(), model.as_deref());
     let base = readiness(Some(&choice.provider), None, choice.model.as_deref())?;
     Ok(HostReadiness {
         engine: base.engine,
@@ -106,7 +106,12 @@ pub async fn ask_ai(
 
 #[host_service("translator.ask", timeout_ms = 300_000)]
 async fn ask_for_host(messages: Vec<AskMessage>, system: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Answer, UserError> {
-    let choice = saved_settings::read().resolve_for_host(provider.as_deref(), model.as_deref());
+    let purpose = if messages.iter().any(|message| !message.images.is_empty()) {
+        saved_settings::AiPurpose::Vision
+    } else {
+        saved_settings::AiPurpose::Ask
+    };
+    let choice = saved_settings::read().resolve_for_host_purpose(purpose, provider.as_deref(), model.as_deref());
     let send = |piece: String| call.progress(json!({ "piece": piece }));
     ask(&messages, system.as_deref(), Some(&choice.provider), None, choice.model.as_deref(), choice.reasoning_effort.as_deref(), &send).await
 }

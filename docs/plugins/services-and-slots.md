@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|
 | `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
-| `ai/v1` | `aiV1` | `translation` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用「设置 › AI 服务」里的服务和模型；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`），不发请求 |
+| `ai/v1` | `aiV1` | `ai-services` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用「设置 › AI 服务」里的服务和模型；关闭快捷翻译不影响 `ai/v1`；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`），不发请求 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
 | `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
@@ -20,7 +20,7 @@
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
 | `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit? })`、`copyText({ text })`、`pasteText({ text, enter? })` | `captured` | 读取最近复制的文本记录（1–50 条）、写入剪贴板历史、向当前前台窗口粘贴文本；历史记下新的一条时发 `captured`：`{ id, kind, copiedAt, bytes, files, masked, source? }`，只说复制了什么类型、多大、从哪个程序，不带内容，要文字再调 `history`；无痕模式下的和同步过来的不发 |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态；清单里写了 `menus` 的命令，`list()` 的条目带 `menus` |
-| `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转 |
+| `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })`、`drag({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转，或从岛窗口直接发起原生系统文件拖出（返回 `{ dropped }`） |
 | `lyrics/v1` | `lyricsV1` | `music` | `lookup(query)`、`sources()` | `changed` | 查询当前曲目的 LRC 同步歌词与双语翻译、列出已登记的歌词来源 |
 | `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installBundle({ id })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })`、`tryPackage({ name, version? })` | `changed`、`installProgress` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
@@ -34,7 +34,7 @@
 | `system-context/v1` | `systemContextV1` | `device-events` | `snapshot()` | `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` | 前台应用（只有程序名）、空闲、锁屏、醒来、电源和电量、网络、显示器；有人订阅才开始看，载荷见表下 |
 | `timers/v1` | `timersV1` | `timer` | `list()`、`start({ kind, durationMs?, hidden? })`、`pause({ id })`、`resume({ id })`、`extend({ id, byMs? })`、`remove({ id })`、`dismissRinging()`、`adopt({ timers })` | `changed`、`due` | 倒计时、番茄钟与秒表的增删改查及到点事件。插件建的计时带 `owner`（宿主按调用方填，传了也不认；用户建的没有），不隐藏的在计时器页标出插件名；`hidden: true` 的不进计时器页和收起条，到点不响铃、不弹提醒，只发 `due`。插件只能 `pause`、`resume`、`extend`、`remove` 自己建的计时（`owner` 是它），别人的当作不存在：前三个报 `not-found`，`remove` 返回 `{ removed: false }`；插件调 `dismissRinging()` 只删它自己在响的计时（含隐藏的），用户关提醒时删在响且不隐藏的。`list()` 和事件照旧给全部计时；`adopt` 只加进新 id，已有的计时原样不动 |
 | `todos/v1` | `todosV1` | `todos` | `list({ date? })`、`days({ from, to })`、`add({ title, date?, project?, note? })`、`update({ id, title?, completed?, addFocusMinutes? })`、`remove({ id })`、`note({ date? })`、`setNote({ note } \| { append })` | `changed` | 今日待办、未来排期、历史归档与每日笔记读写 |
-| `translator/v1` | `translatorV1` | `translation` | `translate(params)`、`rewrite(params)`（流式 `progress`）、`engines()` | `changed` | 文本翻译、流式 AI 改写、查询已配置引擎列表（不含密钥与自定义地址） |
+| `translator/v1` | `translatorV1` | `ai-services` | `translate(params)`、`rewrite(params)`（流式 `progress`）、`engines()` | `changed` | 文本翻译、流式 AI 改写、查询已配置引擎列表（不含密钥与自定义地址）；关闭快捷翻译不影响 `translator/v1`；第三方声明 `replaces: ["translator/v1"]` 时 `ai-services` 仅让出此服务，`ai/v1` 照常提供 |
 
 数据目录里的 `config.json` 会跟着用户走：从市场装的插件，这个文件的内容进用户的设置备份和跨设备同步，换电脑后在插件页一键装回时带过去。所以设置放 `config.json`（用 `fuyu.config` 表单，或自己读写这个文件都行），别的数据放别的文件。三条要知道的：字段名含 `password`、`passwd`、`token`、`secret`、`authcode`、`apikey`、`credential` 的不带，密钥请起这样的名字；整份超过 16 KB 就不带；用户选了「用那边的设置」时，声明了 `fuyu.config` 的插件按字段收到 `ctx.config.onChange`，没声明的会在文件写好后被重启一次，所以启动时要重新读这个文件。
 
@@ -128,21 +128,41 @@ ctx.slots.add("island.page/v1", {
 
 ```tsx
 function WeatherWidget({ size, width, height }: { size: "s" | "m" | "l" | "w"; width: number; height: number }) {
-  return <div className="my-weather">{width >= 200 ? <Wide /> : <Small />}</div>;
+  const wide = width >= 200;
+  const extraWide = width >= 340;
+  const tall = height >= 190;
+  return (
+    <div className="my-weather" data-size={size}>
+      {tall ? <ForecastList width={width} height={height} /> : extraWide ? <HourlyStrip /> : wide ? <SummaryWithStats /> : <CompactTemp />}
+    </div>
+  );
 }
 
 ctx.slots.add("island.widget/v1", {
   id: "@me/weather",
-  sizes: ["bar", "s", "m", "l"],
+  sizes: ["bar", "s", "m", "l", "w"],
   label: { "zh-CN": "天气", en: "Weather" },
   icon: WeatherIcon,
   component: WeatherWidget,
 });
 ```
 
-- `sizes` 只写画得好的那几档；写了 `"bar"` 时，同 id 的 `island.collapsed/v1` 项就是它在收起条上的样子。
-- 面板可以「自己摆」：用户把框拉得比这一档的格子大，所以按 `width`、`height` 排版，不只看 `size`。
+#### 尺寸档与像素约定
+
+面板网格固定为单格 `120 × 120` px、格间距 `8` px（标准 4 列总宽 `504` px）。格子容器自带左右各 `12` px、上下各 `11` px 内边距，宿主传给组件的 `{ width, height }` 是**扣除内边距后的可用内容像素**：
+
+| `size` | 格数（列×行） | 网格外框（px） | 传入组件的 `{ width, height }`（px） | 建议内容 |
+|---|---|---|---|---|
+| `"bar"` | — | — | 不走本组件渲染（复用同 `id` 的 `island.collapsed/v1`） | 收起条芯片形态 |
+| `"s"` | `1 × 1` | `120 × 120` | `96 × 98` | 单指标、图标加主读数、紧凑状态卡 |
+| `"m"` | `2 × 1` | `248 × 120` | `224 × 98` | 横向主次信息（主读数 + 2–3 条副指标） |
+| `"l"` | `2 × 2` | `248 × 248` | `224 × 226` | 顶部摘要 + 多行列表或趋势条 |
+| `"w"` | `4 × 1` | `504 × 120` | `480 × 98` | 通栏横条（逐小时曲线、歌词、快捷操作行） |
+
+- `sizes` 只写画得好的那几档；写了 `"bar"` 时，同 `id` 的 `island.collapsed/v1` 项就是它在收起条上的样子。没有对应组件的收起条项目，宿主视作仅支持 `"bar"` 的组件。
+- **按 `width`、`height` 响应式排版，不只看 `size`**：面板支持「自己摆（自由摆放）」模式（按 `8` px 步进拉伸），用户可以把组件拉得比原档位更大或改变宽高比，后续复用同一插槽的桌面小组件形态也可能给出非基准像素。参考官方天气插件（`plugins/v3/official/weather/src/widget.tsx`），用像素断点切换布局（例如 `width >= 200` 展开副指标、`width >= 340` 展示横向时段、`height >= 190` 展开列表并按 `height` 计算可见行数），根容器写 `width: 100%; height: 100%; min-width: 0; overflow: hidden` 防溢出。
 - `icon` 要只画一个 `<svg>`、颜色用 `currentColor`、收 `size`：设置窗口不加载插件代码，岛把它画一次，把 SVG 文本报给设置。不写 `icon` 时设置里显示拼图块。
+- 缺配置或点击进入完整视图时，可直接调 `ctx.settings.open()` / `ctx.island.open()`。
 - 一个插件最多 8 个组件。旧版本的浮屿不收第三方组件，登记时会抛 `forbidden`，想兼容旧版本就包一层 `try`，官方插件天气就是这样写的（`plugins/v3/official/weather/src/island.tsx`）。
 
 ### 侧边翼快捷条的按钮（`side-dock.action/v1`）
@@ -168,15 +188,24 @@ ctx.slots.add("side-dock.action/v1", {
 
 ### 插槽主题变量（`SLOT_THEME`）
 
-第三方插件的界面包裹在主题容器中，请使用下列 CSS 变量以同时适配深色岛与浅色岛：
+插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 14 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
 
-- 文字：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
-- 表面与边框：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
-- 强调色：`--fuyu-plugin-accent`、`--fuyu-plugin-on-accent`
-- 状态色：`--fuyu-plugin-warning`（警告，深色岛是亮黄，浅色岛是深琥珀）、`--fuyu-plugin-danger`（危险、超限，深色岛是浅红，浅色岛是深红），都是能直接当文字色的深浅
-- 字体与圆角：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
+- **文字**：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
+- **表面与边框**：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
+- **强调色**：`--fuyu-plugin-accent`、`--fuyu-plugin-on-accent`
+- **状态色**（均按深浅底可读文字对比度调校，可直接作文字色或图标色）：
+  - `--fuyu-plugin-success`（成功、正常、完成：深色岛为柔和亮绿，浅色岛为深绿）
+  - `--fuyu-plugin-warning`（警告、临近阈值：深色岛为亮黄，浅色岛为深琥珀）
+  - `--fuyu-plugin-danger`（错误、危险、超限：深色岛为浅红，浅色岛为深红）
+  - `--fuyu-plugin-info`（信息、运行中提示：深色岛为亮蓝，浅色岛为深蓝）
+- **字体与圆角**：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
 
-主题容器还设了 `color-scheme`：深色岛是 `dark`，浅色岛是 `light`，插件的元素会继承它（容器是 `display: contents`，不影响布局，继承照常）。所以插件可以直接写 `light-dark(浅色岛的值, 深色岛的值)`，跟着岛的深浅变；岛上、设置窗口和插件独立窗口里都一样。
+主题容器 `.plugin-slot` 同时设置 `color-scheme`：深色岛为 `dark`，浅色岛（`.island-light` 或 `[data-theme="light"]`）为 `light`，插件内的元素会自动继承它（容器为 `display: contents`，不影响布局，继承照常）。因此：
+
+- 需要令牌以外的语义色时，直接写 `light-dark(浅色岛的值, 深色岛的值)`，或配套提供 `.island-light` / `[data-theme="light"]` 覆盖；不要写裸色值（`#hex`、`rgb()`、`hsl()`、`white`、`black`），也不要写两端相同的 `light-dark(a, a)` 或给 `--fuyu-plugin-*` 写单色回退（如 `var(--fuyu-plugin-text, #fff)`）。
+- 不要写 `@media (prefers-color-scheme: ...)` 或 `color-scheme: light dark`——它们会跟着操作系统主题走，而不是浮屿自己的深浅主题。
+- 不要引用浮屿宿主内部未公开的 CSS 变量；样式表里只用 `--fuyu-plugin-*` 和插件自己声明的局部 `--*` 变量。
+- 岛上、设置窗口、插件独立窗口，以及 `fuyu-plugin preview` / `shots` 的容器使用同一套令牌定义；仓内官方插件与脚手架模板由 `pnpm run check:plugins` 门禁强制校验（见[自动检查和代码规则](ci.md#官方插件与模板门禁checkplugins)）。
 
 ### 存密钥（`secrets/v1`）
 
@@ -296,13 +325,33 @@ export function apply(ctx) {
 
 ## 六、界面语言（`ctx.locale`）
 
-插件在宿主和各窗口都能通过 `ctx.locale` 读取浮屿设置里选择的界面语言（`"zh-CN"` 或 `"en"`），不用再猜 `navigator.language` 或 `Intl`，宿主在窗口连上之前也能拿到和设置一致的语言。
+插件在宿主和各窗口都能通过 `ctx.locale` 读取浮屿设置里选择的界面语言（`"zh-CN"` 或 `"en"`），不用再猜 `navigator.language` 或读 `localStorage["fuyu-locale"]`。用户在浮屿设置切换语言时，主岛、设置窗口和插件独立窗口会立即同步到 `ctx.locale`（内核经 `@fuyu/plugin-base/client` 的 `bindDocumentLocale()` 与 `createPluginLocaleClient()` 实时透传，即使宿主进程正在重连也不会丢失语言状态），宿主在窗口连上之前也能拿到一致的语言。
+
+```tsx
+// 窗口代码：推荐封装一个小的 React Hook 订阅 ctx.locale（脚手架模板 src/text.ts 自带）
+import { useCallback, useSyncExternalStore } from "react";
+import type { Context, LocaleId } from "fuyu-plugin";
+
+export function usePluginLocale(ctx: Context): LocaleId {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const off = ctx.locale?.onChange(() => notify());
+      return () => {
+        if (typeof off === "function") void off();
+      };
+    },
+    [ctx],
+  );
+  const read = useCallback((): LocaleId => (ctx.locale?.current === "en" ? "en" : "zh-CN"), [ctx]);
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+// 组件里按当前语言取文案（或直接 ctx.locale.pick(...)）
+const locale = usePluginLocale(ctx);
+const label = ctx.locale.pick({ "zh-CN": "开始倒计时", en: "Start countdown" });
+```
 
 ```ts
-// 窗口代码（直接使用）
-const label = ctx.locale.pick({ "zh-CN": "开始倒计时", en: "Start countdown" });
-ctx.locale.onChange((next) => setLocale(next));
-
 // 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "locale"（要兼容旧版本可写 optional）
 export const inject = ["clients", "locale"];
 export function apply(ctx) {
@@ -316,6 +365,8 @@ export function apply(ctx) {
 - `ctx.locale.current`：当前界面语言，固定为 `"zh-CN"` 或 `"en"`。
 - `ctx.locale.onChange(fn)`：监听设置切换语言；返回取消订阅函数，插件停用时也会自动解除。
 - `ctx.locale.pick(map)`：按当前语言从 `{ "zh-CN": "…", en: "…" }` 中选文案，缺哪种回退另一种，传入字符串时原样返回（去除首尾空白）。
+- **在仓内内置插件或直接使用 `@fuyu/plugin-base` 的 React 宿主里**：可直接从 `@fuyu/plugin-base/client/react` 导入现成的 `usePluginLocale(ctx, fallback?)`（以及从 `@fuyu/plugin-base/client` 导入 `bindDocumentLocale()`、`createPluginLocaleClient()`）。通过 `fuyu-plugin build` 打包的外部插件窗口代码只共享 `react`、`react/jsx-runtime` 和 `fuyu-plugin/ui`，照上面的 10 行 Hook 包装 `ctx.locale` 即可。
+- **避免反模式**：不要读取 `localStorage["fuyu-locale"]`，也不要在模块顶层按 `navigator.language` 计算静态 `export const text = ...`（否则用户切换浮屿语言后界面不会更新）；仓内门禁 `pnpm run check:plugins` 会拦截这两种写法。
 - 该接口为正式接口（非实验接口）。要兼容旧版本浮屿时，窗口代码可写 `ctx.locale?.current`，宿主代码把 `"locale"` 放进 `fuyu.inject.optional` 并写 `locale: { required: false }`。
 
 ---

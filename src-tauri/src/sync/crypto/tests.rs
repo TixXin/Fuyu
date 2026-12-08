@@ -362,3 +362,13 @@ fn keychain_test_store_saves_reads_and_deletes_data_key() {
     assert_eq!(keychain::read_data_key().expect("read deleted"), None);
     keychain::set_test_key_override(None);
 }
+
+#[test]
+fn from_hex_rejects_multibyte_utf8_with_matching_byte_length() {
+    let key = DataKey::generate().expect("key");
+    assert_eq!(DataKey::from_hex(&key.to_hex()), Some(key));
+
+    let multibyte = format!("{}a", "测".repeat(21));
+    assert_eq!(multibyte.len(), 64);
+    assert_eq!(DataKey::from_hex(&multibyte), None);
+}

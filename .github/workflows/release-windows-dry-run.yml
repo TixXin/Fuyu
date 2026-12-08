@@ -1,0 +1,130 @@
+name: Release Windows dry-run (SignPath prep)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag matching tauri.conf.json version (e.g. v0.3.16-beta.8)
+        required: true
+        type: string
+      ref:
+        description: Optional git ref or commit SHA to check out (defaults to tag)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build_unsigned:
+    name: Build and verify unsigned Windows artifacts
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - name: Check out target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || inputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Validate release tag and tauri.conf.json
+        id: validate
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: node scripts/release/dry-run-check.mjs validate-tag "$env:RELEASE_TAG"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare unsigned Windows release config
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+        run: node scripts/release/windows-build.mjs config "$env:VERSION"
+
+      - name: Build unsigned Windows bundles (NSIS and MSI)
+        run: pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --bundles nsis,msi
+
+      - name: Collect Windows artifacts
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+        run: node scripts/release/windows-build.mjs collect "$env:VERSION"
+
+      - name: Verify unsigned artifacts and write SHA256SUMS
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+        run: node scripts/release/dry-run-check.mjs verify out "$env:VERSION"
+
+      - name: Inspect Authenticode signature status
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targets = Get-ChildItem -Path out -Recurse -File | Where-Object { $_.Extension -in '.exe', '.msi' }
+          if (-not $targets) { throw "No .exe or .msi files found under out/" }
+          foreach ($file in $targets) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            Write-Output "$($file.Name): $($sig.Status)"
+          }
+
+      - name: Upload unsigned dry-run artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuyu-windows-dry-run-${{ steps.validate.outputs.version }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  signpath_and_updater_manifest:
+    name: SignPath signing and updater manifest (reserved)
+    needs: build_unsigned
+    if: false
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || inputs.tag }}
+
+      - name: Download unsigned Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: fuyu-windows-dry-run-${{ needs.build_unsigned.outputs.version }}
+          path: out
+
+      - name: Submit signing request to SignPath (enable after approval)
+        shell: pwsh
+        run: |
+          Write-Output "Reserved for signpath/github-action-submit-signing-request after SignPath Foundation approval."
+
+      - name: Sign returned installers with Tauri updater key and generate latest.json
+        env:
+          VERSION: ${{ needs.build_unsigned.outputs.version }}
+        shell: pwsh
+        run: |
+          Write-Output "After SignPath returns signed installers, generate .sig for NSIS and MSI, then run node scripts/release/make-latest-json.mjs --release-dir out."

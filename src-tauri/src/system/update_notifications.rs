@@ -69,6 +69,7 @@ fn show_notification(app: AppHandle, version: String, title: String, body: Strin
     toast.SetGroup(&HSTRING::from("application"))?;
     let app_for_click = app.clone();
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
+        crate::webview_memory::wake(&app_for_click, crate::island::WINDOW_LABEL);
         let _ = app_for_click.emit_to(crate::island::WINDOW_LABEL, OPEN_SETTINGS_EVENT, ());
         Ok(())
     }))?;

@@ -45,10 +45,12 @@ export function PluginMarketTry({ name, title, onClose }: { name: string; title:
     let live = true;
     void listenPluginTryWindowClosed((label) => {
       if (label === openLabel) closing.current();
-    }).then((unlisten) => {
-      if (live) stop = unlisten;
-      else unlisten();
-    });
+    })
+      .then((unlisten) => {
+        if (live) stop = unlisten;
+        else unlisten();
+      })
+      .catch((error: unknown) => console.error("Failed to listen for plugin try window close", error));
     return () => {
       live = false;
       stop?.();

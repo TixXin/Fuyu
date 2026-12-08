@@ -125,6 +125,12 @@
   color: var(--translation-text);
   background: var(--translation-control);
 }
+.translation-window button:focus-visible,
+.translation-window select:focus-visible,
+.translation-window textarea:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 
 .translation-window__toolbar {
   display: flex;

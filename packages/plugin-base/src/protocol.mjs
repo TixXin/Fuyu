@@ -1,5 +1,6 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
 import { APP_INTERFACES } from "./app/interfaces.mjs";
 import { APP_CTX_MEMBERS } from "./app/protocol.mjs";
 
@@ -28,21 +29,6 @@ export const CTX_MEMBERS = Object.freeze(["clients", "commands", "config", "http
 export const EXTENSION_POINTS = Object.freeze(["translator.engines", "lyrics.sources", "calendar.sources", "agents.sources", "clipboard.actions", "screenshot.actions", "messages.sources", "search.sources"]);
 export const INJECTABLE = Object.freeze([...CTX_MEMBERS, ...EXTENSION_POINTS]);
 export const PEER_WINDOW = "peer";
-
-export const SLOT_THEME = [
-  "--fuyu-plugin-text",
-  "--fuyu-plugin-text-secondary",
-  "--fuyu-plugin-text-muted",
-  "--fuyu-plugin-surface",
-  "--fuyu-plugin-surface-hover",
-  "--fuyu-plugin-border",
-  "--fuyu-plugin-accent",
-  "--fuyu-plugin-on-accent",
-  "--fuyu-plugin-warning",
-  "--fuyu-plugin-danger",
-  "--fuyu-plugin-font",
-  "--fuyu-plugin-radius",
-];
 
 export const SHARED_MODULES = {
   react: "__shared/react.js",

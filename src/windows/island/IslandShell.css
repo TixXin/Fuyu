@@ -112,7 +112,7 @@
 .island__surface {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   border-radius: inherit;
   corner-shape: var(--island-corner-shape, round);
 }
@@ -167,6 +167,7 @@
 
 .island__collapsed,
 .island__expanded {
+  box-sizing: border-box;
   position: absolute;
   top: 0;
   left: calc((round(nearest, (100cqw - var(--layer-width) * var(--layer-zoom)) / 2, var(--island-device-pixel, 1px)) - var(--island-shell-left) + 2 * var(--island-pixel-nudge, 0.001px)) / var(--layer-zoom));
@@ -198,6 +199,31 @@
 .island--dimmed {
   --island-opacity-duration: var(--motion-medium);
   pointer-events: none;
+}
+
+.island--collapsed.island--tuck-edge {
+  --island-tuck-corner-radius: round(down, min(var(--island-shell-radius-collapsed), var(--island-tuck-edge-height, 10px)), var(--island-device-pixel, 1px));
+  --island-shell-bottom-corner: var(--island-tuck-corner-radius);
+  filter: blur(0.4px);
+  clip-path: inset(max(0px, calc(100% - var(--island-tuck-edge-height, 10px))) -120px 0);
+  animation: island-tuck-edge-clip var(--motion-slow) steps(1, end) backwards;
+}
+
+:root[data-island-top-tuck-clipped="true"]:not([data-island-edge="bottom"]) .island--collapsed.island--tuck-edge {
+  --island-shell-height: var(--island-tuck-edge-height, 10px);
+  --island-shell-top-corner: 0px;
+  clip-path: none;
+  animation: none;
+}
+
+:root[data-island-top-tuck-clipped="true"][data-island-notch="simulated"] .island--collapsed.island--tucked {
+  --island-shell-height: 6px;
+}
+
+@keyframes island-tuck-edge-clip {
+  0% {
+    clip-path: inset(0 -120px 0);
+  }
 }
 
 .island--collapsed.island--tucked.island--tuck-narrow {
@@ -290,9 +316,17 @@
     --island-opacity-duration: var(--motion-base);
     transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
   }
+
+  .island--collapsed.island--tuck-edge {
+    animation: none;
+  }
 }
 
 html[data-power-motion="reduce"] .island {
   --island-opacity-duration: var(--motion-base);
   transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
+}
+
+html[data-power-motion="reduce"] .island--collapsed.island--tuck-edge {
+  animation: none;
 }

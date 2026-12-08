@@ -12,7 +12,7 @@ import "./NoticePreviewStage.css";
 
 const COMPACT_ON = 56;
 const COMPACT_OFF = 10;
-const HIDDEN_KEY = { agentAlertWaiting: "waiting", agentAlertCompleted: "completed", agentAlertFailed: "failed" } as const;
+const HIDDEN_KEY = { agentAlertApproval: "approval", agentAlertQuestion: "question", agentAlertCompleted: "completed", agentAlertFailed: "failed" } as const;
 
 export function NoticePreviewStage({
   settings,

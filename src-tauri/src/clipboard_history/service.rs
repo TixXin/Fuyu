@@ -1,6 +1,6 @@
 use image::RgbaImage;
 use std::{collections::HashSet, fs, path::Path, time::Duration};
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 use super::clipboard_io::{
     quoted_path, read_clipboard_capture, write_clipboard_file, write_clipboard_files,
@@ -622,10 +622,7 @@ impl ClipboardHistoryService {
             }
             return;
         }
-        if let Some(window) = self.app.get_webview_window(crate::island::WINDOW_LABEL) {
-            let _ = window.show();
-            crate::island::focus::focus_island_for_shortcut(&window);
-        }
+        crate::island::reveal_for_shortcut(&self.app);
 
         let _ = self.app.emit(HOTKEY_EVENT, ());
     }

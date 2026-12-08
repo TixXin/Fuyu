@@ -1,4 +1,4 @@
-import type { MarketPlugin, MarketSnapshot } from "../../../../src/features/plugins/api";
+import type { MarketPlugin, MarketSnapshot } from "../../app/world";
 
 type Entry = Pick<MarketPlugin, "id" | "name" | "description" | "version" | "author" | "publisher" | "categories" | "runtime"> & { verified?: boolean };
 

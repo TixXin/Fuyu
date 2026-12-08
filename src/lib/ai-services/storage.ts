@@ -1,14 +1,27 @@
 import {
   DEFAULT_TRANSLATION_PROVIDER,
   LEGACY_TRANSLATION_PROVIDER,
+  isBuiltinTranslationProvider,
   isTranslationProvider,
   type TranslationProvider,
 } from "./providers.ts";
+import {
+  normalizeCustomProfiles,
+  normalizeDisabledProviders,
+  type CustomAiProfile,
+} from "./profiles.ts";
 
 export type Direction = "auto" | "zh-en" | "en-zh";
 export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
 export type ReasoningEffortParam = Exclude<ReasoningEffort, "default">;
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ["default", "none", "low", "medium", "high"];
+export type AiPurpose = "translate" | "ask" | "vision";
+export const AI_PURPOSES: readonly AiPurpose[] = ["translate", "ask", "vision"];
+export type AiServiceOverride = {
+  provider: TranslationProvider;
+  model: string;
+};
+export type AiServiceOverrides = Partial<Record<AiPurpose, AiServiceOverride>>;
 export type TranslationSettings = {
   shortcut: string;
   selectionShortcut: string;
@@ -20,6 +33,10 @@ export type TranslationSettings = {
   autoTranslate: boolean;
   imageModels: string[];
   reasoningEfforts: Record<string, ReasoningEffortParam>;
+  overrides: AiServiceOverrides;
+  customProfiles: CustomAiProfile[];
+  activeCustomProfileId: string | null;
+  disabledProviders: TranslationProvider[];
 };
 export const STORAGE_KEY = "fuyu-translation-settings";
 const LEGACY_DEFAULT_SHORTCUTS = new Set(["Alt+Space", "Alt+C"]);
@@ -36,6 +53,10 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   autoTranslate: false,
   imageModels: [],
   reasoningEfforts: {},
+  overrides: {},
+  customProfiles: [],
+  activeCustomProfileId: null,
+  disabledProviders: [],
 };
 
 function normalizeModels(value: unknown): TranslationSettings["models"] {
@@ -50,9 +71,16 @@ function normalizeModels(value: unknown): TranslationSettings["models"] {
 
 const MAX_IMAGE_MODELS = 64;
 const MAX_IMAGE_MODEL_KEY = 300;
+const MAX_OVERRIDE_PROVIDER = 100;
 
 export function imageModelKey(provider: string, model: string | null | undefined): string {
   return `${provider}:${model?.trim() ?? ""}`;
+}
+
+export function parseImageModelKey(key: string): { provider: string; model: string } | null {
+  const colon = key.indexOf(":");
+  if (colon <= 0) return null;
+  return { provider: key.slice(0, colon), model: key.slice(colon + 1) };
 }
 
 export function canSeeImages(settings: TranslationSettings, provider: string, model: string | null | undefined): boolean {
@@ -112,11 +140,77 @@ function normalizeReasoningEfforts(value: Record<string, unknown>, provider: Tra
   return Object.fromEntries(entries.slice(-MAX_IMAGE_MODELS));
 }
 
+function normalizeOverrides(value: unknown): AiServiceOverrides {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const record = value as Record<string, unknown>;
+  const result: AiServiceOverrides = {};
+  for (const purpose of AI_PURPOSES) {
+    const raw = record[purpose];
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    const provider = typeof entry.provider === "string" ? entry.provider.trim() : "";
+    if (!provider || provider.length > MAX_OVERRIDE_PROVIDER) continue;
+    if (purpose !== "translate" && !isBuiltinTranslationProvider(provider)) continue;
+    const model = typeof entry.model === "string" ? entry.model.trim().slice(0, MAX_IMAGE_MODEL_KEY) : "";
+    result[purpose] = { provider: provider as TranslationProvider, model };
+  }
+  return result;
+}
+
+export function resolvePurposeEngine(
+  settings: TranslationSettings,
+  purpose: AiPurpose,
+): { provider: TranslationProvider; model: string | null } {
+  const override = settings.overrides[purpose];
+  if (override) {
+    const model = override.model.trim() || settings.models[override.provider]?.trim() || null;
+    return { provider: override.provider, model };
+  }
+  return { provider: settings.provider, model: settings.models[settings.provider]?.trim() || null };
+}
+
+export function withPurposeOverride(
+  settings: TranslationSettings,
+  purpose: AiPurpose,
+  override: AiServiceOverride | null,
+): TranslationSettings {
+  if (override === null) {
+    const rest = { ...settings.overrides };
+    delete rest[purpose];
+    return { ...settings, overrides: rest };
+  }
+  return {
+    ...settings,
+    overrides: {
+      ...settings.overrides,
+      [purpose]: { provider: override.provider, model: override.model },
+    },
+  };
+}
+
+export function purposeEngineChoice(
+  settings: TranslationSettings,
+  purpose: AiPurpose,
+): { engine: TranslationProvider; model: string | null } | undefined {
+  if (settings.overrides[purpose]) {
+    const chosen = resolvePurposeEngine(settings, purpose);
+    return { engine: chosen.provider, model: chosen.model };
+  }
+  if (purpose === "vision" && settings.overrides.ask) {
+    return { engine: settings.provider, model: settings.models[settings.provider]?.trim() || null };
+  }
+  return undefined;
+}
+
 export function normalizeTranslationSettings(stored: unknown): TranslationSettings {
   if (typeof stored !== "object" || stored === null) return DEFAULT_SETTINGS;
   const value = stored as Record<string, unknown>;
   const provider = isTranslationProvider(value.provider) ? value.provider : LEGACY_TRANSLATION_PROVIDER;
   const models = normalizeModels(value.models);
+  const customProfiles = normalizeCustomProfiles(value.customProfiles);
+  const rawActiveId = typeof value.activeCustomProfileId === "string" ? value.activeCustomProfileId.trim() : "";
+  const activeCustomProfileId =
+    rawActiveId && customProfiles.some((item) => item.id === rawActiveId && item.enabled) ? rawActiveId : null;
   return {
     shortcut: normalizeShortcut(value.shortcut, DEFAULT_SETTINGS.shortcut, LEGACY_DEFAULT_SHORTCUTS),
     direction: value.direction === "zh-en" || value.direction === "en-zh" ? value.direction : "auto",
@@ -128,6 +222,10 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     autoTranslate: value.autoTranslate === true,
     imageModels: normalizeImageModels(value.imageModels),
     reasoningEfforts: normalizeReasoningEfforts(value, provider, models),
+    overrides: normalizeOverrides(value.overrides),
+    customProfiles,
+    activeCustomProfileId,
+    disabledProviders: normalizeDisabledProviders(value.disabledProviders, provider),
   };
 }
 

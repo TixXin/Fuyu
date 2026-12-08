@@ -61,12 +61,14 @@ pub struct McpSetup {
 
 pub(super) fn config_path(client: McpClient, home: &Path) -> PathBuf {
     match client {
-        McpClient::ClaudeCode => match std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
+        McpClient::ClaudeCode => match super::config_dirs::override_for(claude_code::PROVIDER)
+            .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
+        {
             Some(dir) => dir.join(".claude.json"),
             None => home.join(".claude.json"),
         },
         McpClient::Codex => codex_home(home).join("config.toml"),
-        McpClient::Cursor => home.join(".cursor").join("mcp.json"),
+        McpClient::Cursor => super::cursor::home(home).join("mcp.json"),
     }
 }
 
@@ -75,7 +77,7 @@ fn detected(client: McpClient, home: &Path, path: &Path) -> bool {
         || match client {
             McpClient::ClaudeCode => claude_code::config_dir(home).is_dir(),
             McpClient::Codex => codex_home(home).is_dir(),
-            McpClient::Cursor => home.join(".cursor").is_dir(),
+            McpClient::Cursor => super::cursor::home(home).is_dir(),
         }
 }
 

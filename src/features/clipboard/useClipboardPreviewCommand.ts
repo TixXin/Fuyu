@@ -10,7 +10,9 @@ export function useClipboardPreviewCommand(handler: (command: ClipboardPreviewCo
     if (!enabled) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    void listenClipboardPreviewCommand((command) => handlerRef.current(command)).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    void listenClipboardPreviewCommand((command) => handlerRef.current(command))
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch((error: unknown) => console.error("Failed to listen for clipboard preview commands", error));
     return () => {
       cancelled = true;
       stop?.();

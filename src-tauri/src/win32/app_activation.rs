@@ -79,7 +79,7 @@ fn looks_like_windows_exe(path: &str) -> bool {
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
         && matches!(bytes[2], b'\\' | b'/')
-        && path[path.len() - 4..].eq_ignore_ascii_case(".exe")
+        && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".exe")
 }
 
 pub(crate) fn is_url_protocol_registered(scheme: &str) -> bool {
@@ -193,6 +193,8 @@ mod tests {
             Some(r"D:\Apps\WXWork\WXWork.exe")
         );
         assert_eq!(extract_command_executable(r"rundll32.exe url.dll"), None);
+        assert_eq!(extract_command_executable(r"C:\工具\中文 %1"), None);
+        assert_eq!(extract_command_executable(r#""C:\工具\中文" %1"#), None);
     }
 
     #[test]

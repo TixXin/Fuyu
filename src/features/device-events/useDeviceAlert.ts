@@ -12,6 +12,7 @@ export function useDeviceAlert(show: boolean): DeviceAlert | null {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     void listenDeviceAlerts((next) => {
+      if (next.kind === "batteryLow") return;
       if (showRef.current) setAlert(next);
     })
       .then((stop) => {

@@ -35,6 +35,11 @@
       "default": "./src/client/ui.mjs"
     },
     "./client/ui.css": "./src/client/ui.css",
+    "./client/tokens.css": "./src/client/tokens.css",
+    "./tokens": {
+      "types": "./src/tokens.d.mts",
+      "default": "./src/tokens.mjs"
+    },
     "./protocol": {
       "types": "./src/protocol.d.mts",
       "default": "./src/protocol.mjs"

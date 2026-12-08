@@ -142,6 +142,26 @@ export function removeNoteImageTag(note: string, targetPath: string): string {
     .trimEnd();
 }
 
+export function isExportedArchive(archive: { savedToDisk?: boolean; filePath?: string }): boolean {
+  return Boolean(archive.savedToDisk || (typeof archive.filePath === "string" && archive.filePath.trim()));
+}
+
+export function collectTodoImageReferences(sources: TodoImageReferenceSources): Set<string> {
+  const referenced = new Set<string>();
+  const collect = (text: string | undefined) => {
+    for (const path of noteImagePaths(text)) referenced.add(path);
+  };
+  for (const todo of sources.todos ?? []) collect(todo.note);
+  for (const todo of sources.scheduled ?? []) collect(todo.note);
+  collect(sources.dailyNote);
+  for (const note of sources.notes ?? []) collect(note.content);
+  for (const archive of sources.archives ?? []) {
+    collect(archive.dailyNote);
+    for (const todo of archive.todos) collect(todo.note);
+  }
+  return referenced;
+}
+
 export function unreferencedNoteImages(
   candidates: readonly string[],
   sources: TodoImageReferenceSources,
@@ -156,18 +176,7 @@ export function unreferencedNoteImages(
     }
   }
   if (unique.length === 0) return [];
-  const referenced = new Set<string>();
-  const collect = (text: string | undefined) => {
-    for (const path of noteImagePaths(text)) referenced.add(path);
-  };
-  for (const todo of sources.todos ?? []) collect(todo.note);
-  for (const todo of sources.scheduled ?? []) collect(todo.note);
-  collect(sources.dailyNote);
-  for (const note of sources.notes ?? []) collect(note.content);
-  for (const archive of sources.archives ?? []) {
-    collect(archive.dailyNote);
-    for (const todo of archive.todos) collect(todo.note);
-  }
+  const referenced = collectTodoImageReferences(sources);
   return unique.filter((path) => !referenced.has(path));
 }
 
@@ -189,7 +198,7 @@ export function droppedNoteImages(before: TodoImageReferenceSources, after: Todo
     const kept = new Set((after.archives ?? []).map((archive) => archive.date));
     for (const archive of before.archives ?? []) {
       const removed = !kept.has(archive.date);
-      if (removed && (archive.savedToDisk || archive.filePath)) continue;
+      if (removed && isExportedArchive(archive)) continue;
       collect(archive.todos);
       if (removed) candidates.push(...noteImagePaths(archive.dailyNote));
     }

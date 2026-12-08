@@ -3,7 +3,13 @@ import { useTranslation } from "../../../i18n";
 import { defineSlot, type IslandCollapsedMeta } from "../../plugin-kernel/slots";
 import { useBuiltinConfig } from "../../plugin-kernel/useBuiltinPlugins";
 import { ClaudeUsageGauge } from "../ClaudeUsageGauge";
+import { CompactUsageBar } from "../CompactUsageBar";
 import { HoverOnlyUsageGauge } from "../HoverOnlyUsageGauge";
+import {
+  COMPACT_USAGE_BAR_HINT,
+  COMPACT_USAGE_BAR_ITEM_ID,
+  COMPACT_USAGE_BAR_WIDTH,
+} from "../compactBar";
 import {
   CLAUDE_USAGE_GAUGE_WIDTH,
   HOVER_ONLY_HINT,
@@ -17,6 +23,7 @@ import {
 } from "../usageRing";
 import { useHoverUsages } from "../useHoverUsages";
 import { useUsageConfig } from "../useUsageConfig";
+import { compactUsageState } from "./compactState";
 import { OWNER } from "./owner.ts";
 
 type GaugeContext = {
@@ -74,6 +81,21 @@ function HoverOnlyGaugeSlot({ listenIslandHover }: GaugeContext) {
   return <HoverOnlyUsageGauge providers={hoverProviders} islandHovered={hovered} />;
 }
 
+function CompactUsageBarSlot({ listenIslandHover }: GaugeContext) {
+  const hovered = useHovered(listenIslandHover);
+  const snapshot = compactUsageState.use();
+  if (!snapshot) return null;
+  return (
+    <CompactUsageBar
+      reading={snapshot.reading}
+      now={snapshot.now}
+      islandHovered={hovered}
+      showRemaining={snapshot.remaining}
+      onRefresh={snapshot.refresh}
+    />
+  );
+}
+
 function usageGauge(provider: UsageProvider) {
   return function UsageGauge({ listenIslandHover }: GaugeContext) {
     return <UsageGaugeSlot provider={provider} listenIslandHover={listenIslandHover} />;
@@ -106,6 +128,20 @@ gaugeSlot.add(
     label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.hoverOnlyItemName),
     shown: ({ hints }) => hints.has(HOVER_ONLY_HINT),
     component: HoverOnlyGaugeSlot,
+  },
+  OWNER,
+);
+
+gaugeSlot.add(
+  {
+    id: COMPACT_USAGE_BAR_ITEM_ID,
+    order: 71,
+    group: "gauges",
+    width: COMPACT_USAGE_BAR_WIDTH,
+    hideable: true,
+    label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.compactBarItemName),
+    shown: ({ hints }) => hints.has(COMPACT_USAGE_BAR_HINT),
+    component: CompactUsageBarSlot,
   },
   OWNER,
 );

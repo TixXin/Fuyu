@@ -32,8 +32,8 @@ function fakeCordis() {
     emit(event, ...args) {
       for (const { fn } of listeners.get(event) ?? []) fn(...args);
     },
-    dispose() {
-      for (const fn of disposers.splice(0)) fn();
+    async dispose() {
+      await Promise.all(disposers.splice(0).map((fn) => fn()));
     },
   };
 }
@@ -95,7 +95,7 @@ async function withPlugin(run) {
     plugin.apply(cordis.ctx);
     await run(cordis, fuyuDir);
   } finally {
-    cordis.dispose();
+    await cordis.dispose();
     await rm(fuyuDir, { recursive: true, force: true });
   }
 }
@@ -172,7 +172,7 @@ test("turn end, session disposal and plugin disposal clear open question notes",
     await settled();
     await eventually(async () => (await notes(fuyuDir)).map((note) => note.body.session_id), ["dsh-session-1"]);
 
-    cordis.dispose();
+    await cordis.dispose();
     await settled();
     await eventually(() => notes(fuyuDir), []);
   });
@@ -206,7 +206,7 @@ test("the plugin writes no note when Fuyu's folder is gone or status is off", as
   assert.equal(await cordis.listener("user-questions/request").fn({ questions: [question], agent: { session } }, async () => answer), answer);
   await settled();
   await assert.rejects(readdir(fuyuDir), { code: "ENOENT" });
-  cordis.dispose();
+  await cordis.dispose();
 
   const previous = process.env.FUYU_AGENT_STATUS;
   process.env.FUYU_AGENT_STATUS = "off";

@@ -86,6 +86,37 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
   useEffect(() => {
     const off = actions.on("run", (event) => {
       if (event.surface === "settings") return;
+      if (event.surface === "schedule") {
+        if (event.state === "running") return;
+        const result = event.result;
+        if (!result) return;
+        if (result.state === "failed") {
+          if (event.notifyOnFailure === false) return;
+          const next = cardOf(result, titleFor(result.actionId), langRef.current);
+          if (next) showCard(next);
+          return;
+        }
+        if (result.state.startsWith("needs-")) {
+          if (event.notifyOnFailure === false) return;
+          showCard({
+            kind: "failed",
+            key: result.runId,
+            actionId: result.actionId,
+            title: titleFor(result.actionId),
+            step: 0,
+            type: "schedule",
+            code: result.state,
+            message: result.state === "needs-secrets" ? (result.secrets ?? []).join(", ") : result.state,
+            plugin: null,
+          });
+          return;
+        }
+        if (result.state === "done" && result.shown.length > 0) {
+          const next = cardOf(result, titleFor(result.actionId), langRef.current);
+          if (next) showCard(next);
+        }
+        return;
+      }
       if (event.state === "running") {
         if (QUIET_SURFACES.has(event.surface) && !own.current.has(event.runId)) return;
         const step = typeof event.step === "number" ? event.step : null;
@@ -100,7 +131,7 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
       settle(result, event.surface);
     });
     return () => void off();
-  }, [settle, titleFor]);
+  }, [settle, showCard, titleFor]);
 
   const rerun = useCallback((extra: Partial<ActionRunParams>) => {
     if (!prompt) return;

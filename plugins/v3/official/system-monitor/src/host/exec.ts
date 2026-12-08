@@ -30,7 +30,7 @@ export function isMissing(error: unknown): boolean {
 export const nodeExec: Exec = {
   run(file, args, options = {}) {
     return new Promise((resolve, reject) => {
-      execFile(
+      const child = execFile(
         file,
         args,
         { encoding: "utf8", timeout: options.timeoutMs ?? 5000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
@@ -42,10 +42,18 @@ export const nodeExec: Exec = {
           resolve(stdout);
         },
       );
+      child.unref();
+      (child.stdout as unknown as { unref?: () => void } | null)?.unref?.();
+      (child.stderr as unknown as { unref?: () => void } | null)?.unref?.();
     });
   },
   start(file, args) {
-    return spawn(file, args, { stdio: "pipe", windowsHide: true });
+    const child = spawn(file, args, { stdio: "pipe", windowsHide: true });
+    child.unref();
+    (child.stdin as unknown as { unref?: () => void } | null)?.unref?.();
+    (child.stdout as unknown as { unref?: () => void } | null)?.unref?.();
+    (child.stderr as unknown as { unref?: () => void } | null)?.unref?.();
+    return child;
   },
   launch(file, args) {
     return new Promise((resolve, reject) => {

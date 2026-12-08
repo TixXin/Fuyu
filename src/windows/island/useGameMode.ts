@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getForegroundApp, getForegroundFullscreen, listenForegroundApp, listenForegroundFullscreen } from "./api";
-import { gameModeEffects, type ForegroundAppState, type FullscreenState, type GameModeEffects, type GameModeSettings } from "./gameMode";
+import {
+  gameModeEffects,
+  INITIAL_GAME_TUCK_STATE,
+  nextGameTuckAction,
+  type ForegroundAppState,
+  type FullscreenState,
+  type GameModeEffects,
+  type GameModeSettings,
+  type GameTuckState,
+} from "./gameMode";
 import type { IslandMode } from "./types";
 
 const NOT_FULLSCREEN: FullscreenState = { active: false, onIslandMonitor: false };
@@ -36,6 +45,8 @@ function useWatched<T>(watching: boolean, read: () => Promise<T>, subscribe: (ha
 type GameModeActions = {
   mode: IslandMode;
   isTucked: boolean;
+  previewActive?: boolean;
+  onTaskbar?: boolean;
   collapseIsland: () => void;
   tuckIsland: () => void;
   revealIsland: () => void;
@@ -43,33 +54,42 @@ type GameModeActions = {
 
 export function useGameMode(
   settings: GameModeSettings,
-  { mode, isTucked, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
+  { mode, isTucked, previewActive = false, onTaskbar = false, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
 ): GameModeEffects {
-  const fullscreen = useWatched(settings.gameDoNotDisturb || settings.gameAutoTuck, getForegroundFullscreen, listenForegroundFullscreen, NOT_FULLSCREEN);
-  const app = useWatched<ForegroundAppState | null>((settings.gameModeApps?.length ?? 0) > 0, getForegroundApp, listenForegroundApp, null);
-  const effects = gameModeEffects(fullscreen, settings, app);
-  const tuckedByGameRef = useRef(false);
-  const stateRef = useRef({ mode, isTucked });
+  const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
+  const fullscreen = useWatched(
+    settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow,
+    getForegroundFullscreen,
+    listenForegroundFullscreen,
+    NOT_FULLSCREEN,
+  );
+  const app = useWatched<ForegroundAppState | null>(
+    (settings.gameModeApps?.length ?? 0) > 0 || watchWindow,
+    getForegroundApp,
+    listenForegroundApp,
+    null,
+  );
+  const effects = gameModeEffects(fullscreen, settings, app, { previewActive, onTaskbar });
+  const modeRef = useRef(mode);
+  const tuckStateRef = useRef<GameTuckState>(INITIAL_GAME_TUCK_STATE);
   useEffect(() => {
-    stateRef.current = { mode, isTucked };
-    if (!isTucked) tuckedByGameRef.current = false;
-  }, [isTucked, mode]);
+    modeRef.current = mode;
+  }, [mode]);
 
   useEffect(() => {
-    if (effects.quiet && stateRef.current.mode === "expanded") collapseIsland();
+    if (effects.quiet && modeRef.current === "expanded") collapseIsland();
   }, [collapseIsland, effects.quiet]);
 
   useEffect(() => {
-    if (effects.tuck) {
-      if (!stateRef.current.isTucked) {
-        tuckIsland();
-        tuckedByGameRef.current = true;
-      }
-    } else if (tuckedByGameRef.current) {
-      tuckedByGameRef.current = false;
-      if (stateRef.current.isTucked) revealIsland();
-    }
-  }, [effects.tuck, revealIsland, tuckIsland]);
+    const { action, state } = nextGameTuckAction(tuckStateRef.current, {
+      tuck: effects.tuck,
+      mode,
+      isTucked,
+    });
+    tuckStateRef.current = state;
+    if (action === "tuck") tuckIsland();
+    else if (action === "reveal") revealIsland();
+  }, [effects.tuck, isTucked, mode, revealIsland, tuckIsland]);
 
   return effects;
 }

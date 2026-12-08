@@ -18,7 +18,23 @@ export type CommonText = {
   showSecret: string;
   hideSecret: string;
   advanced: string;
-  crash: { island: string; islandRetried: string; window: string; detail: string; detailRetried: string; devHint: string; reload: string; reloading: string; restart: string; restarting: string; openLog: string };
+  audioOutput: {
+    title: string;
+    buttonLabel: (name: string | null) => string;
+    empty: string;
+    switching: string;
+    kinds: {
+      bluetooth: string;
+      headphones: string;
+      headset: string;
+      speaker: string;
+      monitor: string;
+      usb: string;
+      other: string;
+    };
+  };
+  quitConfirmHint: string;
+  crash: { island: string; islandRetried: string; window: string; detail: string; detailRetried: string; devHint: string; reload: string; reloading: string; restart: string; restarting: string; openLog: string; copySummary: string; copied: string; reportIssue: string };
 };
 
 export const zhCN: CommonText = {
@@ -41,7 +57,23 @@ export const zhCN: CommonText = {
   showSecret: "显示密钥",
   hideSecret: "隐藏密钥",
   advanced: "高级",
-  crash: { island: "浮屿出了点问题", islandRetried: "重新加载后仍然出错", window: "这个窗口出了点问题", detail: "错误已记到数据文件夹的 frontend-errors.log。重新加载通常就能恢复。", detailRetried: "重新加载后仍然出错。可以重启浮屿；问题还在的话，把日志发给我们。", devHint: "界面出错，改好代码后自动恢复", reload: "重新加载", reloading: "正在重新加载…", restart: "重启浮屿", restarting: "正在重启…", openLog: "查看日志" },
+  audioOutput: {
+    title: "音频输出",
+    buttonLabel: (name) => (name ? `切换音频输出（当前：${name}）` : "切换音频输出"),
+    empty: "没有可用的输出设备",
+    switching: "正在切换…",
+    kinds: {
+      bluetooth: "蓝牙",
+      headphones: "耳机",
+      headset: "耳麦",
+      speaker: "扬声器",
+      monitor: "显示器",
+      usb: "USB 音频",
+      other: "输出设备",
+    },
+  },
+  quitConfirmHint: "再按一次 ⌘Q 退出浮屿",
+  crash: { island: "浮屿出了点问题", islandRetried: "重新加载后仍然出错", window: "这个窗口出了点问题", detail: "错误已记到数据文件夹的 frontend-errors.log。重新加载通常就能恢复。", detailRetried: "重新加载后仍然出错。可以重启浮屿；问题还在的话，把日志发给我们。", devHint: "界面出错，改好代码后自动恢复", reload: "重新加载", reloading: "正在重新加载…", restart: "重启浮屿", restarting: "正在重启…", openLog: "查看日志", copySummary: "复制诊断摘要", copied: "已复制", reportIssue: "预填 Issue" },
 };
 
 export const en: CommonText = {
@@ -64,5 +96,21 @@ export const en: CommonText = {
   showSecret: "Show key",
   hideSecret: "Hide key",
   advanced: "Advanced",
-  crash: { island: "Fuyu ran into a problem", islandRetried: "Still failing after a reload", window: "This window ran into a problem", detail: "The error was saved to frontend-errors.log in the data folder. Reloading usually fixes it.", detailRetried: "Still failing after a reload. Restart Fuyu; if it keeps happening, send us the log.", devHint: "Render error; recovers once the code is fixed", reload: "Reload", reloading: "Reloading…", restart: "Restart Fuyu", restarting: "Restarting…", openLog: "Show log" },
+  audioOutput: {
+    title: "Audio output",
+    buttonLabel: (name) => (name ? `Switch audio output (current: ${name})` : "Switch audio output"),
+    empty: "No audio output devices",
+    switching: "Switching…",
+    kinds: {
+      bluetooth: "Bluetooth",
+      headphones: "Headphones",
+      headset: "Headset",
+      speaker: "Speaker",
+      monitor: "Display",
+      usb: "USB audio",
+      other: "Output",
+    },
+  },
+  quitConfirmHint: "Press ⌘Q again to quit Fuyu",
+  crash: { island: "Fuyu ran into a problem", islandRetried: "Still failing after a reload", window: "This window ran into a problem", detail: "The error was saved to frontend-errors.log in the data folder. Reloading usually fixes it.", detailRetried: "Still failing after a reload. Restart Fuyu; if it keeps happening, send us the log.", devHint: "Render error; recovers once the code is fixed", reload: "Reload", reloading: "Reloading…", restart: "Restart Fuyu", restarting: "Restarting…", openLog: "Show log", copySummary: "Copy summary", copied: "Copied", reportIssue: "Prefill issue" },
 };

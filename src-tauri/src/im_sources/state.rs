@@ -5,11 +5,18 @@ use serde::Serialize;
 
 use super::specs::ImSourceSpec;
 #[cfg(any(windows, test))]
+use crate::integration_health::redact_sensitive_text;
+use crate::integration_health::{
+    classify_error_code, HealthTracker, IntegrationHealth, IntegrationHealthStatus,
+};
+#[cfg(any(windows, test))]
 use crate::toast_notifications::{ToastItem, ToastPoll};
+use crate::user_error::UserError;
 
 pub(crate) const MAX_ITEMS: usize = 20;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) const FLASH_TOAST_WINDOW_MS: i64 = 2_000;
+const HEALTH_SAMPLE_INTERVAL_MS: i64 = 60_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +61,7 @@ pub struct ImSourceSnapshot {
     pub status: ImSourceStatus,
     pub items: Vec<ImNotificationItem>,
     pub error: Option<String>,
+    pub health: IntegrationHealth,
 }
 
 impl ImSourceSnapshot {
@@ -66,6 +74,7 @@ impl ImSourceSnapshot {
             status: ImSourceStatus::Disabled,
             items: Vec::new(),
             error: None,
+            health: IntegrationHealth::default(),
         }
     }
 }
@@ -102,6 +111,8 @@ pub(crate) struct SourceState {
     unread: u32,
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) last_packaged_aumid: Option<String>,
+    health: HealthTracker,
+    last_failure_recorded_at: Option<i64>,
 }
 
 impl SourceState {
@@ -118,7 +129,56 @@ impl SourceState {
             flash_pending: false,
             unread: 0,
             last_packaged_aumid: None,
+            health: HealthTracker::new(),
+            last_failure_recorded_at: None,
         }
+    }
+
+    fn record_healthy(&mut self, now_ms: i64) {
+        self.last_failure_recorded_at = None;
+        let current = self.health.snapshot();
+        let should_update = current.status != IntegrationHealthStatus::Ok
+            || current
+                .last_success_at
+                .is_none_or(|prev| now_ms.saturating_sub(prev) >= HEALTH_SAMPLE_INTERVAL_MS);
+        if should_update {
+            self.health.record_success(now_ms);
+            self.snapshot.health = self.health.snapshot();
+        }
+    }
+
+    fn record_problem(&mut self, now_ms: i64, error: &UserError) {
+        let code = error.code();
+        let status = classify_error_code(code);
+        let current = self.health.snapshot();
+        let status_changed = current.status != status || current.error_code.as_deref() != Some(code);
+        let interval_elapsed = self
+            .last_failure_recorded_at
+            .is_none_or(|prev| now_ms.saturating_sub(prev) >= HEALTH_SAMPLE_INTERVAL_MS);
+        if status_changed || interval_elapsed {
+            self.last_failure_recorded_at = Some(now_ms);
+            self.health.record_failure(now_ms, status, code);
+            self.snapshot.health = self.health.snapshot();
+        }
+    }
+
+    pub(crate) fn prepare_retry(&mut self) -> bool {
+        self.last_failure_recorded_at = None;
+        if !self.snapshot.enabled {
+            return false;
+        }
+        let mut changed = false;
+        if self.snapshot.status == ImSourceStatus::Error {
+            self.snapshot.status = ImSourceStatus::Waiting;
+            changed = true;
+        }
+        if self.snapshot.error.take().is_some() {
+            changed = true;
+        }
+        if changed {
+            self.snapshot.revision += 1;
+        }
+        changed
     }
 
     pub(crate) fn set_enabled(&mut self, enabled: bool) -> StateChange {
@@ -134,6 +194,8 @@ impl SourceState {
         self.last_flash_at = None;
         self.flash_pending = false;
         self.unread = 0;
+        self.last_failure_recorded_at = None;
+        self.health.reset_failures();
         self.snapshot.enabled = enabled;
         self.snapshot.status = if enabled {
             ImSourceStatus::Waiting
@@ -142,6 +204,7 @@ impl SourceState {
         };
         self.snapshot.items.clear();
         self.snapshot.error = None;
+        self.snapshot.health = self.health.snapshot();
         self.snapshot.revision += 1;
         StateChange {
             changed: true,
@@ -212,6 +275,7 @@ impl SourceState {
                 current.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
+                self.record_healthy(now_ms);
                 if let Some(previous) = &self.toast_baseline {
                     for item in &current {
                         if previous.get(&item.id) != Some(item) {
@@ -247,15 +311,30 @@ impl SourceState {
                 self.toast_baseline = None;
                 self.snapshot.status = ImSourceStatus::PermissionDenied;
                 self.snapshot.error = None;
+                let error = UserError::new(
+                    "im.permissionDenied",
+                    "Notification access was denied; allow it in system settings.",
+                );
+                self.record_problem(now_ms, &error);
             }
             ToastPoll::PermissionRequired => {
                 self.toast_baseline = None;
                 self.snapshot.status = ImSourceStatus::PermissionRequired;
                 self.snapshot.error = None;
+                let error = UserError::new(
+                    "im.permissionRequired",
+                    "Notification access has not been granted yet; grant access first.",
+                );
+                self.record_problem(now_ms, &error);
             }
             ToastPoll::Error(error) => {
                 self.snapshot.status = ImSourceStatus::Error;
-                self.snapshot.error = Some(error);
+                self.snapshot.error = Some(redact_sensitive_text(&error, &[]));
+                let user_error = UserError::new(
+                    "im.pollFailed",
+                    "Could not read message notifications; retry or check the system notification service.",
+                );
+                self.record_problem(now_ms, &user_error);
             }
         }
         if self.snapshot == before && newest_id.is_none() {
@@ -303,6 +382,7 @@ impl SourceState {
         if self.snapshot.status == ImSourceStatus::Waiting {
             self.snapshot.status = ImSourceStatus::Listening;
         }
+        self.record_healthy(now_ms);
         let id = format!("{}:flash:{now_ms}", self.spec.id);
         self.snapshot.items.insert(
             0,
@@ -335,16 +415,23 @@ impl SourceState {
             BadgeReading::NotAllowed => {
                 self.snapshot.status = ImSourceStatus::PermissionRequired;
                 self.snapshot.error = None;
+                let error = UserError::new(
+                    "im.permissionRequired",
+                    "Notification access has not been granted yet; grant access first.",
+                );
+                self.record_problem(now_ms, &error);
             }
             BadgeReading::NotInDock => {
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
                 self.unread = 0;
+                self.record_healthy(now_ms);
             }
             BadgeReading::Label(None) => {
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
                 self.unread = 0;
+                self.record_healthy(now_ms);
                 if self.auto_clear {
                     self.snapshot.items.retain(|item| item.created_at > now_ms);
                 }
@@ -353,6 +440,7 @@ impl SourceState {
                 let unread = parse_badge_unread(&label);
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
+                self.record_healthy(now_ms);
                 if unread > self.unread {
                     let id = format!("{}:badge:{now_ms}", self.spec.id);
                     self.snapshot.items.insert(

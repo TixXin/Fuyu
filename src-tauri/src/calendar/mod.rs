@@ -16,6 +16,7 @@ pub(crate) fn get_calendar_shortcut_problem() -> Option<&'static str> {
     shortcut::problem()
 }
 
+use crate::integration_health::{sanitize_user_error, IntegrationHealth};
 use crate::user_error::UserError;
 use plugin_base::host_service;
 use std::{collections::BTreeMap, time::Duration};
@@ -50,6 +51,8 @@ pub struct CalendarSnapshot {
     calendar_colors: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     synced: BTreeMap<String, i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    health: BTreeMap<String, IntegrationHealth>,
     refresh_every_ms: i64,
 }
 
@@ -149,7 +152,9 @@ pub(super) fn http_error(error: UserError, cause: reqwest::Error) -> UserError {
 async fn fetch_ics(link: &str) -> Result<String, UserError> {
     let url = sources::ics_url(link)?;
     let shown = url.to_string();
-    download(url).await.map_err(|error| error.redact(&shown).redact(link.trim()))
+    download(url)
+        .await
+        .map_err(|error| sanitize_user_error(error.redact(&shown).redact(link.trim()), &[&shown, link.trim()]))
 }
 
 async fn download(url: reqwest::Url) -> Result<String, UserError> {
@@ -162,6 +167,7 @@ async fn download(url: reqwest::Url) -> Result<String, UserError> {
     let response = client.get(url).send().await.map_err(|error| http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
     match response.status().as_u16() {
         401 | 403 | 404 => return Err(UserError::new("calendar.linkExpired", "The subscription link has expired, or does not allow access.")),
+        429 => return Err(UserError::new("calendar.rateLimited", "The calendar service is rate-limiting requests; try again later.")),
         status if !(200..300).contains(&status) => return Err(UserError::new("calendar.status", format!("The calendar answered {status}.")).arg("status", status)),
         _ => {}
     }
@@ -252,10 +258,16 @@ async fn read_source(
     to: DateTime<Utc>,
 ) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
     let feeds = match source.kind {
-        SourceKind::Ics => vec![caldav::CalendarFeed { displayname: None, color: None, texts: vec![fetch_ics(secret).await?] }],
+        SourceKind::Ics => vec![caldav::CalendarFeed {
+            displayname: None,
+            color: None,
+            texts: vec![fetch_ics(secret).await.map_err(|error| sanitize_user_error(error, &[secret]))?],
+        }],
         SourceKind::Caldav => {
             let account = caldav::Account { url: &source.url, username: &source.username, password: secret };
-            caldav::fetch(&account, from, to).await?
+            caldav::fetch(&account, from, to)
+                .await
+                .map_err(|error| sanitize_user_error(error, &[secret, &source.username, &source.url]))?
         }
     };
     let calendars = discovered_sub_calendars(source, &feeds);

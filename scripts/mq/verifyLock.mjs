@@ -88,15 +88,26 @@ export function verifyBusyNote(holder, { file, elapsed, at = Date.now() }) {
   ].join("\n");
 }
 
-export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, ...taker }) {
+export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, shouldSkip = null, ...taker }) {
   const start = now();
   let announced = null;
   let lastBeat = start;
   for (;;) {
     const taken = takeVerifyLock({ file, sha, now, ...taker });
     if (taken.ok) {
+      const skipNote = shouldSkip?.();
+      if (skipNote) {
+        taken.release();
+        log(skipNote);
+        return null;
+      }
       if (announced !== null) log(`[verify] 前面的验证结束了，排了 ${elapsed(now() - start)}，现在开始。`);
       return taken.release;
+    }
+    const skipNote = shouldSkip?.();
+    if (skipNote) {
+      log(skipNote);
+      return null;
     }
     const key = `${taken.holder?.pid}:${taken.holder?.since}`;
     if (key !== announced) {

@@ -35,6 +35,10 @@ export type FileShelfText = {
   noticeUnreachable: string;
   remove: string;
   copy: string;
+  convertTo: (format: string) => string;
+  packZip: string;
+  packZipItem: string;
+  packZipSelected: string;
 };
 
 export const zhCN: FileShelfText = {
@@ -74,6 +78,10 @@ export const zhCN: FileShelfText = {
   noticeUnreachable: "文件所在的磁盘或网络卷暂时无法访问",
   remove: "移除",
   copy: "复制",
+  convertTo: (format) => `转为 ${format}`,
+  packZip: "打包 ZIP",
+  packZipItem: "打包为 ZIP",
+  packZipSelected: "打包所选文件为 ZIP",
 };
 
 export const en: FileShelfText = {
@@ -113,4 +121,8 @@ export const en: FileShelfText = {
   noticeUnreachable: "The drive or network volume for this file is unavailable.",
   remove: "Remove",
   copy: "Copy",
+  convertTo: (format) => `Convert to ${format}`,
+  packZip: "ZIP",
+  packZipItem: "Compress as ZIP",
+  packZipSelected: "Compress selected files as ZIP",
 };

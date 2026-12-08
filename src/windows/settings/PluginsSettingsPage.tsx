@@ -143,6 +143,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         hostOff={hostOff}
         node={node}
         onRetryNode={watched.retry}
+        onImportedNode={watched.markChecking}
         entries={entries}
         onOpenDiagnostics={() => onOpenPage?.("pluginDiagnostics")}
         onOnlyAttention={() => setFilter("attention")}

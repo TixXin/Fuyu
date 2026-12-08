@@ -44,11 +44,15 @@ export function ClipboardWindow() {
         setOpenCount((count) => count + 1);
         setExpanded(false);
       });
-    }).then(keep);
+    })
+      .then(keep)
+      .catch(reportError("listen for clipboard open events"));
     void listenClipboardPopupBlur(() => {
       if (expandedRef.current) return;
       void hideClipboardPopup(true).catch((error: unknown) => console.error("Failed to hide the clipboard window", error));
-    }).then(keep);
+    })
+      .then(keep)
+      .catch(reportError("listen for clipboard blur events"));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());
@@ -83,7 +87,9 @@ export function ClipboardWindow() {
           if (peekOpen.current) return showClipboardPreview();
         })
         .catch(reportError("sync the clipboard preview"));
-    }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch(reportError("listen for clipboard preview reports"));
     return () => {
       cancelled = true;
       stop?.();
@@ -135,7 +141,9 @@ export function ClipboardWindow() {
       timer = window.setTimeout(() => {
         void setClipboardPopupPin().catch(reportError("remember the clipboard window position"));
       }, 400);
-    }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch(reportError("listen for clipboard window moves"));
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

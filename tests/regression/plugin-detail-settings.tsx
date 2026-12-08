@@ -25,9 +25,21 @@ window.addEventListener("beforeunload", () => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const invoked: { command: string; payload: unknown }[] = [];
+const approvalGrants = new Map<string, { pluginId: string; level: string; grantedAt: number }>();
 mockIPC((command, payload) => {
   invoked.push({ command, payload });
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
+  if (command === "get_plugin_approval_grants") return [...approvalGrants.values()];
+  if (command === "set_plugin_approval_grant") {
+    const { pluginId, level } = payload as { pluginId: string; level: string | null };
+    if (level) {
+      const next = { pluginId, level, grantedAt: 1000 };
+      approvalGrants.set(pluginId, next);
+      return next;
+    }
+    approvalGrants.delete(pluginId);
+    return null;
+  }
   return null;
 });
 
@@ -287,6 +299,26 @@ try {
   check(dialog.querySelector("[data-diagnosis-ok]")?.textContent === td.ok && dialog.textContent?.includes(td.usesNothing) && dialog.textContent.includes(td.usedByNobody), "A running plugin with nothing wrong says so");
   dialog = await show(clock, "diagnosis", true, undefined, links);
   check(dialog.querySelector("[data-diagnosis-offline]")?.textContent === td.offline, "With the plugin process not connected the diagnosis says it is not available");
+
+  const guardEntry = entry("@ann/approval-guard", "审批守卫", "running");
+  guardEntry.plugin.permissions = ["approvals:read", "approvals:decide"];
+  dialog = await show(guardEntry, "overview");
+  await until(() => Boolean(dialog.querySelector("[data-plugin-approval-grant='@ann/approval-guard']")), "the approval grant group");
+  check(dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "none", "Approval decide starts ungranted by default");
+  await click(dialog.querySelector("[data-action='open-approval-grant']"));
+  await until(() => Boolean(document.querySelector("[data-approval-grant-modal='@ann/approval-guard']")), "the approval grant modal");
+  const grantModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
+  check(
+    Boolean(grantModal.querySelector<HTMLInputElement>("input[value='deny-only']:checked"))
+      && Boolean(grantModal.querySelector("[data-approval-risk-warning]")?.textContent?.includes("等同于你本人放行")),
+    "The authorization modal defaults to deny-only and warns that plugin allow equals user allow",
+  );
+  await click(grantModal.querySelector("[data-action='confirm-approval-grant']"));
+  await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "deny-only", "the deny-only status");
+  check(approvalGrants.get("@ann/approval-guard")?.level === "deny-only", "Confirming saves the selected deny-only grant");
+  await click(dialog.querySelector("[data-action='revoke-approval-grant']"));
+  await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "none", "the revoked status");
+  check(!approvalGrants.has("@ann/approval-guard"), "Revoking removes the approval grant immediately");
 
   dialog = await show(clock, "settings");
   check(dialog.querySelector("[data-plugin-sections='@someone/clock']"), "Ends on the plugin's settings for the snapshot");

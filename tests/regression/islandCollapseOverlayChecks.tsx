@@ -2,8 +2,8 @@ import { act, StrictMode, useState, type CSSProperties, type ReactNode } from "r
 import { createRoot } from "react-dom/client";
 import { SelectControl } from "../../src/components/controls/SelectControl";
 import { AgentArrangeButton } from "../../src/features/agent-status/AgentArrangeButton";
-import type { AgentSettingValues } from "../../src/features/agent-status/agentSettings";
 import { agentArrange } from "../../src/features/agent-status/plugin/islandState";
+import { ClipboardHistoryPanel } from "../../src/features/clipboard/ClipboardHistoryPanel";
 import { MailPanel, useMail } from "../../src/features/messages/mail/MailPanel";
 import { useIslandContributions } from "../../src/features/plugin-kernel/useIslandContributions";
 import { screenshotIsland } from "../../src/features/screenshot/plugin/islandState";
@@ -22,40 +22,18 @@ function MailReaderFixture() {
   return <MailPanel controller={controller} navigation={null} />;
 }
 
-function AgentsHeaderFixture({ onArrange, onDelay }: { onArrange: (patch: Partial<AgentSettingValues>) => void; onDelay: (seconds: number) => void }) {
-  const [state, setState] = useState<Pick<AgentSettingValues, "agentSessionView" | "agentSessionSort" | "agentSessionGroup">>({
-    agentSessionView: "split",
-    agentSessionSort: "status",
-    agentSessionGroup: "none",
-  });
-  agentArrange.useProvide({
-    view: state.agentSessionView,
-    sort: state.agentSessionSort,
-    group: state.agentSessionGroup,
-    onChange: (patch) => {
-      onArrange(patch);
-      setState((prev) => ({ ...prev, ...patch }));
-    },
-  });
-  screenshotIsland.useProvide({
-    recording: null,
-    delay: null,
-    notice: null,
-    peek: null,
-    openHistory: null,
-    startDelayed: onDelay,
-  });
+const ARRANGE_FIXTURE = { view: "focused" as const, sort: "status" as const, group: "computer" as const, onChange: noop };
+
+function ScreenshotHeaderFixture({ onDelay }: { onDelay: (seconds: number) => void }) {
+  screenshotIsland.useProvide({ recording: null, delay: null, notice: null, peek: null, openHistory: null, startDelayed: onDelay });
   useIslandContributions("fuyu.screenshots", "test-header-delay", SCREENSHOT_HINT);
-  return <div style={{ padding: 12 }}>agents fixture</div>;
+  return <div style={{ padding: 12 }}>screenshot fixture</div>;
 }
 
-type FrameOptions = {
-  page?: IslandPage;
-  frameFeatures?: IslandFeatures;
-  width?: number;
-  scale?: number;
-  taskbarLight?: boolean;
-};
+function ArrangeProviderFixture() {
+  agentArrange.useProvide(ARRANGE_FIXTURE);
+  return <div style={{ height: 120 }} />;
+}
 
 type CollapseOverlayContext = {
   root: HTMLElement;
@@ -64,9 +42,10 @@ type CollapseOverlayContext = {
   check: (condition: unknown, label: string) => void;
   pressAt: (x: number, y: number) => Promise<Element>;
   centerSpot: (element: Element) => { x: number; y: number };
+  getIslandMenuCloseCalls: () => number;
 };
 
-export async function runCollapseOverlayChecks({ root, features, todoProps, check, pressAt, centerSpot }: CollapseOverlayContext) {
+export async function runCollapseOverlayChecks({ root, features, todoProps, check, pressAt, centerSpot, getIslandMenuCloseCalls }: CollapseOverlayContext) {
   const reactRoot = createRoot(root);
   const find = <T extends Element = HTMLElement>(selector: string) => root.querySelector<T>(selector);
   const press = (element: Element) => {
@@ -74,32 +53,27 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     return pressAt(spot.x, spot.y);
   };
   let setShellMode: ((mode: IslandMode) => void) | null = null;
-  let setFrameOptions: ((options: FrameOptions) => void) | null = null;
+  let setShellPage: ((page: IslandPage) => void) | null = null;
+  let setShellWidth: ((width: number) => void) | null = null;
 
-  function CollapsibleFrame({ children, initial }: { children: ReactNode; initial?: FrameOptions }) {
+  function CollapsibleFrame({ children, shellFeatures = features }: { children: ReactNode; shellFeatures?: IslandFeatures }) {
     const [mode, setMode] = useState<IslandMode>("expanded");
-    const [opts, setOpts] = useState<FrameOptions>(initial ?? {});
+    const [page, setPage] = useState<IslandPage>("todo");
+    const [width, setWidth] = useState(560);
     setShellMode = setMode;
-    setFrameOptions = setOpts;
-    const scale = opts.scale ?? 1;
-    const width = opts.width ?? 560;
-    const shell = (
-      <IslandShell
-        mode={mode} page={opts.page ?? "todo"} isTucked={false} isDetached={true} showTitle={false}
-        showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={opts.frameFeatures ?? features}
-        onOpenPage={() => setMode("expanded")} onPageChange={noop} onWindowDragStart={noop} onCollapse={() => setMode("collapsed")}
-        onResetPosition={noop} minimizesToTray onMinimize={noop} onOpenSettings={noop} onOpenTranslator={noop} onTuck={noop} onReveal={noop}
-        pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
-      >
-        {children}
-      </IslandShell>
-    );
+    setShellPage = setPage;
+    setShellWidth = setWidth;
     return (
-      <div
-        className={`stage stage--${mode}`}
-        style={{ "--expanded-island-width": `${width}px`, "--island-scale": scale, "--island-expanded-scale": scale } as CSSProperties}
-      >
-        <div className={opts.taskbarLight ? "island-light" : undefined} style={{ display: "contents" }}>{shell}</div>
+      <div className={`stage stage--${mode}`} style={{ "--expanded-island-width": `${width}px` } as CSSProperties}>
+        <IslandShell
+          mode={mode} page={page} isTucked={false} isDetached={true} showTitle={false}
+          showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={shellFeatures}
+          onOpenPage={() => setMode("expanded")} onPageChange={setPage} onWindowDragStart={noop} onCollapse={() => setMode("collapsed")}
+          onResetPosition={noop} minimizesToTray onMinimize={noop} onOpenSettings={noop} onOpenTranslator={noop} onTuck={noop} onReveal={noop}
+          pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
+        >
+          {children}
+        </IslandShell>
       </div>
     );
   }
@@ -107,22 +81,15 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
   let mountSeq = 0;
   const waitExpanded = (label: string) =>
     until(() => Boolean(find("#island-panel[aria-hidden='false']")) && animationsDone(root), 4000).then((ok) => check(ok, label));
-  const mount = async (view: ReactNode, initial?: FrameOptions) => {
+  const mount = async (view: ReactNode, shellFeatures?: IslandFeatures) => {
     mountSeq += 1;
-    await act(async () => { reactRoot.render(<StrictMode><CollapsibleFrame key={mountSeq} initial={initial}>{view}</CollapsibleFrame></StrictMode>); });
+    await act(async () => { reactRoot.render(<StrictMode><CollapsibleFrame key={mountSeq} shellFeatures={shellFeatures}>{view}</CollapsibleFrame></StrictMode>); });
     await waitExpanded("收起联动检查：测试壳展开就绪");
   };
   const collapseByHoverLeave = () => act(async () => { setShellMode?.("collapsed"); });
   const expandAgain = async () => {
     await act(async () => { setShellMode?.("expanded"); });
     await waitExpanded("收起联动检查：再次展开就绪");
-  };
-  const insidePanel = (menu: Element | null) => {
-    const panel = find("#island-panel");
-    if (!menu || !panel) return false;
-    const m = menu.getBoundingClientRect();
-    const p = panel.getBoundingClientRect();
-    return m.width > 0 && m.height > 0 && m.left >= p.left - 0.5 && m.right <= p.right + 0.5 && m.top >= p.top - 0.5 && m.bottom <= p.bottom + 0.5;
   };
 
   try {
@@ -154,15 +121,44 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     await collapseByHoverLeave();
     check(!document.querySelector(".todo-date-calendar[role='dialog']"), "收起联动检查：岛自动收起时输入栏日期选择弹窗同步关闭");
 
+    const menuFitsPanel = (menu: HTMLElement, panel: HTMLElement) => {
+      const m = menu.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      const cells = [...menu.querySelectorAll<HTMLElement>(".agent-arrange__title, .agent-arrange__option")];
+      return getComputedStyle(menu).visibility !== "hidden"
+        && m.width > 0
+        && m.left >= p.left - 0.5
+        && m.right <= p.right + 0.5
+        && m.bottom <= p.bottom + 0.5
+        && menu.scrollWidth <= menu.clientWidth + 0.5
+        && cells.length >= 12
+        && cells.every((cell) => {
+          const box = cell.getBoundingClientRect();
+          return box.left >= p.left - 0.5 && box.right <= p.right + 0.5;
+        });
+    };
+
+    const arrangePicked: string[] = [];
     await mount(
       <div style={{ padding: 12, display: "flex", gap: 12 }}>
-        <AgentArrangeButton view="split" sort="status" group="none" onChange={noop} />
+        <AgentArrangeButton view="split" sort="status" group="none" onChange={(patch) => arrangePicked.push(JSON.stringify(patch))} />
         <SelectControl value="auto" options={[{ value: "auto", label: "自动" }, { value: "en", label: "English" }]} ariaLabel="语言" onChange={noop} />
       </div>,
     );
     check(await until(() => Boolean(find(".agent-arrange button") && find(".select-control__trigger"))), "收起联动检查：排列按钮与下拉控件已渲染");
     await press(find(".agent-arrange button")!);
     check(await until(() => Boolean(find(".agent-arrange__menu[role='dialog']"))), "收起联动检查：Agent 排列弹窗已打开");
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：靠左的 Agent 排列按钮打开后菜单钳位在岛屿面板内，不超出左边界被裁切",
+    );
+    const firstOption = find<HTMLButtonElement>(".agent-arrange__menu .agent-arrange__option");
+    if (firstOption) await act(async () => { firstOption.click(); });
+    check(arrangePicked.length === 1 && find("#island-panel")?.getAttribute("aria-hidden") === "false", "FB-79：点 Agent 排列菜单内选项生效且不触发岛收起");
     await collapseByHoverLeave();
     check(!find(".agent-arrange__menu[role='dialog']"), "收起联动检查：岛收起时内联 Agent 排列弹窗立即重置");
     await expandAgain();
@@ -170,51 +166,123 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
 
     await act(async () => { find<HTMLButtonElement>(".select-control__trigger")!.click(); });
     check(await until(() => Boolean(find(".select-control__menu[role='listbox']"))), "收起联动检查：SelectControl 下拉列表已打开");
+    const panelRect = find("#island-panel")!.getBoundingClientRect();
+    await pressAt(Math.round(panelRect.right - 24), Math.round(panelRect.bottom - 24));
+    check(!find(".select-control__menu[role='listbox']"), "收起联动检查：SelectControl 打开时点岛内空白只关闭下拉");
+    check(find("#island-panel")?.getAttribute("aria-hidden") === "false", "收起联动检查：SelectControl 点空白关闭下拉后展开岛不收起");
+
+    await act(async () => { find<HTMLButtonElement>(".select-control__trigger")!.click(); });
+    check(await until(() => Boolean(find(".select-control__menu[role='listbox']"))), "收起联动检查：再次打开 SelectControl 下拉列表");
+    const closesBefore = getIslandMenuCloseCalls();
     await collapseByHoverLeave();
     check(!find(".select-control__menu[role='listbox']"), "收起联动检查：岛收起时 SelectControl 下拉列表同步关闭");
+    check(getIslandMenuCloseCalls() > closesBefore, "收起联动检查：岛收起时同步通知关闭独立岛菜单窗口");
 
-    const arrangePatches: Partial<AgentSettingValues>[] = [];
-    const delayedSeconds: number[] = [];
-    const agentFeatures: IslandFeatures = { ...features, agents: true, screenshots: true };
-    await mount(
-      <AgentsHeaderFixture onArrange={(patch) => arrangePatches.push(patch)} onDelay={(s) => delayedSeconds.push(s)} />,
-      { page: "agents", frameFeatures: agentFeatures, width: 560 },
+    const headerFeatures: IslandFeatures = { ...features, agents: true, qq: true, translation: true };
+    await mount(<ArrangeProviderFixture />, headerFeatures);
+    const leadButton = () => find<HTMLElement>(".island__header .window-actions--lead .icon-button");
+    check(await until(() => Boolean(leadButton())), "FB-79：页头前置操作区含消息/翻译按钮");
+    const leadLeftBefore = leadButton()!.getBoundingClientRect().left;
+    await act(async () => { setShellPage?.("agents"); });
+    check(await until(() => Boolean(find(".island__header .agent-arrange button"))), "FB-79：切到 Agent 页后页头显示排列按钮");
+    const leadLeftAfter = leadButton()!.getBoundingClientRect().left;
+    check(
+      Boolean(find(".island__header > .window-actions:not(.window-actions--lead) .agent-arrange"))
+        && !find(".island__header .window-actions--lead .agent-arrange")
+        && Math.abs(leadLeftAfter - leadLeftBefore) < 0.5,
+      "FB-79：切到 Agent 页时排列按钮挂在右侧操作区（设置旁），不插进页签栏且不顶偏消息/翻译按钮",
     );
-    check(await until(() => Boolean(find(".window-actions--lead .agent-arrange button") && find(".window-actions--lead .island-screenshot-button"))), "页头排列菜单检查：非刘海页头左侧操作区渲染排列与截图按钮");
-
-    await press(find(".window-actions--lead .agent-arrange button")!);
-    check(await until(() => {
-      const menu = find(".agent-arrange__menu[role='dialog']");
-      return Boolean(menu && !menu.closest(".island__surface") && insidePanel(menu));
-    }), "页头排列菜单检查：560px 非刘海页头打开排列菜单通过 Portal 挂载并完整落在面板边界内");
-
-    await press(find(".agent-arrange__menu button[role='radio'][aria-checked='false']")!);
-    check(arrangePatches.length === 1 && Boolean(find(".agent-arrange__menu[role='dialog']")) && find("#island-panel")?.getAttribute("aria-hidden") === "false", "页头排列菜单检查：点击菜单选项正常更新配置且不误收起菜单或岛屿");
-
-    await act(async () => { setFrameOptions?.({ page: "agents", frameFeatures: agentFeatures, width: 340 }); });
-    check(await until(() => insidePanel(find(".agent-arrange__menu[role='dialog']"))), "页头排列菜单检查：340px 窄宽面板下选项自动折行且完整落在面板边界内");
-
-    await act(async () => { setFrameOptions?.({ page: "agents", frameFeatures: agentFeatures, width: 560, scale: 1.4, taskbarLight: true }); });
-    check(await until(() => {
-      const menu = find(".agent-arrange__menu[role='dialog']");
-      const activeOption = menu?.querySelector<HTMLElement>(".agent-arrange__option--on");
-      return Boolean(menu?.classList.contains("island-light") && insidePanel(menu) && activeOption && getComputedStyle(activeOption).color !== "rgb(255, 255, 255)");
-    }), "页头排列菜单检查：1.4 倍展开缩放与浅色面板下排列菜单不越界且选中项深色可读");
-
-    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    check(!find(".agent-arrange__menu[role='dialog']"), "页头排列菜单检查：按 Esc 关闭排列菜单");
-
-    const shotBtn = find(".window-actions--lead .island-screenshot-button")!;
-    const shotSpot = centerSpot(shotBtn);
+    await press(find(".island__header .agent-arrange button")!);
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：默认 560px 岛宽下点页头排列按钮，全部布局/排序/分组选项完整落在岛内",
+    );
     await act(async () => {
-      shotBtn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: shotSpot.x, clientY: shotSpot.y }));
+      setShellWidth?.(360);
     });
-    check(await until(() => {
-      const delayMenu = find(".island-screenshot-delay-menu[role='menu']");
-      return Boolean(delayMenu && !delayMenu.closest(".island__surface") && insidePanel(delayMenu) && getComputedStyle(delayMenu).backgroundColor !== "rgba(0, 0, 0, 0)");
-    }), "页头排列菜单检查：同胞截图延时右键菜单通过 Portal 钳制在面板内且底色不透明");
+    await press(find(".island__header .agent-arrange button")!);
+    await press(find(".island__header .agent-arrange button")!);
+    check(
+      await until(() => {
+        const menu = find(".agent-arrange__menu[role='dialog']");
+        const panel = find("#island-panel");
+        return Boolean(menu && panel && menuFitsPanel(menu, panel));
+      }, 1500),
+      "FB-79：窄岛宽 360px 下点页头排列按钮，选项自动换行且不溢出左右边界",
+    );
+
+    await mount(
+      <ClipboardHistoryPanel
+        snapshot={{
+          items: [{ id: "c1", kind: "text", hash: "h1", createdAt: 1000, copiedAt: 1000, preview: "Hello Fuyu", text: "Hello Fuyu" }],
+          settings: {
+            enabled: true,
+            captureImages: true,
+            maxItems: 50,
+            shortcut: "Alt+V",
+            shortcutEnabled: true,
+            openIn: "island",
+            popupPosition: "cursor",
+            autoPaste: false,
+            terminalImagePath: false,
+            retentionDays: 7,
+            skipSensitive: true,
+            winV: false,
+            secrets: "mask",
+            excludedApps: [],
+            captureFiles: true,
+            captureHtml: true,
+            ocr: false,
+            forgetCleared: true,
+            secretExpiryMinutes: 15,
+            maxTextKb: 512,
+            recordRemote: false,
+          },
+        }}
+        onCopyItem={() => true}
+        onToggleFavorite={noop}
+        onUpdateNote={() => true}
+        onDeleteItem={noop}
+        onClear={noop}
+      />,
+    );
+    check(await until(() => Boolean(find("[role='listitem'] button[aria-haspopup='menu']"))), "收起联动检查：剪贴板页已渲染");
+    await act(async () => { find<HTMLButtonElement>("[role='listitem'] button[aria-haspopup='menu']")!.click(); });
+    check(await until(() => Boolean(document.querySelector(".row-menu[role='menu']"))), "收起联动检查：剪贴板行菜单已打开");
+    const transformItem = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitem']")].find((item) => /转换后复制|Copy transformed/.test(item.textContent ?? ""));
+    check(Boolean(transformItem), "收起联动检查：剪贴板行菜单含文本转换项");
+    await press(transformItem!);
+    check(await until(() => Boolean(find(".clipboard-panel[role='dialog']"))), "收起联动检查：剪贴板工具弹层已打开");
     await collapseByHoverLeave();
-    check(!find(".island-screenshot-delay-menu[role='menu']") && delayedSeconds.length === 0, "页头排列菜单检查：岛收起时截图延时菜单同步关闭");
+    check(!find(".clipboard-panel[role='dialog']"), "收起联动检查：岛自动收起时剪贴板工具弹层同步关闭");
+
+    const delayedSeconds: number[] = [];
+    await mount(<ScreenshotHeaderFixture onDelay={(s) => delayedSeconds.push(s)} />, { ...features, screenshots: true });
+    const shotButton = () => find<HTMLElement>(".island__header .island-screenshot-button");
+    check(await until(() => Boolean(shotButton())), "截图延时菜单检查：页头渲染截图按钮");
+    const delayMenuFits = () => {
+      const menu = find(".island-screenshot-delay-menu[role='menu']");
+      const panel = find("#island-panel");
+      if (!menu || !panel || menu.closest(".island__surface")) return false;
+      const m = menu.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      return m.width > 0 && m.height > 0 && m.left >= p.left - 0.5 && m.right <= p.right + 0.5 && m.bottom <= p.bottom + 0.5
+        && getComputedStyle(menu).backgroundColor !== "rgba(0, 0, 0, 0)";
+    };
+    const openDelayMenu = () => act(async () => {
+      const spot = centerSpot(shotButton()!);
+      shotButton()!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: spot.x, clientY: spot.y }));
+    });
+    await openDelayMenu();
+    check(await until(delayMenuFits, 1500), "截图延时菜单检查：右键截图按钮打开的延时菜单通过 Portal 钳制在面板内且底色不透明");
+    await act(async () => { setShellWidth?.(340); });
+    check(await until(delayMenuFits, 1500), "截图延时菜单检查：340px 窄岛宽下延时菜单仍完整落在面板内");
+    await collapseByHoverLeave();
+    check(!find(".island-screenshot-delay-menu[role='menu']") && delayedSeconds.length === 0, "截图延时菜单检查：岛收起时延时菜单同步关闭且不误触发延时截图");
 
     await mount(<MailReaderFixture />);
     check(await until(() => Boolean(find("button[data-mail-id='m1']"))), "收起联动检查：邮件列表已渲染");

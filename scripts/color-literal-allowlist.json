@@ -13,7 +13,6 @@
     "src/features/clipboard/ClipboardPopupPanels.css": 9,
     "src/features/device-use/DeviceUseIndicator.css": 6,
     "src/features/file-shelf/FileShelfPanel.css": 6,
-    "src/features/media/lyrics/LyricsSettingsSection.css": 1,
     "src/features/media/MusicSourceList.css": 5,
     "src/features/media/MusicWaveButton.css": 5,
     "src/features/messages/mail/MailPanel.css": 4,

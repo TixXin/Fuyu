@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "../../../i18n";
+import type { IntegrationHealthEntry } from "../../../lib/integration-health/health";
+import { useIntegrationHealthNotices } from "../../../lib/integration-health/useIntegrationHealthNotices";
+import { islandNoticesV1 } from "../../../lib/island-notices/service";
 import type { IslandContribution } from "../../plugin-kernel/islandContributions";
+import { windowServices } from "../../plugin-kernel/services";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
 import { useTextRanks } from "../../plugin-kernel/useTextRanks";
@@ -24,11 +28,13 @@ type RunnerProps = {
   barText: boolean;
   settings: { todoEnabled: boolean; calendarEnabled: boolean; calendarRemindMinutes: number; calendarShowTitle: boolean; lyricsIslandPriority: LyricsIslandPriority };
   openIslandPage: (page: "calendar") => void;
+  openSettings?: (section?: "calendar") => void;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
+const notices = windowServices.get(islandNoticesV1);
 
-function CalendarRunner({ barText, settings, openIslandPage }: RunnerProps) {
+function CalendarRunner({ barText, settings, openIslandPage, openSettings }: RunnerProps) {
   const t = useTranslation();
   const [prefs] = useCalendarPrefs();
   const link = useTodoLink(settings.todoEnabled);
@@ -40,6 +46,24 @@ function CalendarRunner({ barText, settings, openIslandPage }: RunnerProps) {
   );
   const calendar = useCalendar(settings.calendarEnabled, settings.calendarRemindMinutes, timedTodos, prefs);
   calendarState.useProvide(calendar);
+  const healthEntries = useMemo<IntegrationHealthEntry[]>(() => {
+    const map = calendar.snapshot.health;
+    if (!map) return [];
+    const names = new Map(calendar.snapshot.problems.map((problem) => [problem.sourceId, problem.name]));
+    return Object.entries(map).map(([sourceId, health]) => ({
+      sourceKey: `calendar:${sourceId}`,
+      label: names.get(sourceId) || t.island.calendar,
+      health,
+    }));
+  }, [calendar.snapshot.health, calendar.snapshot.problems, t.island.calendar]);
+  useIntegrationHealthNotices({
+    pluginId: OWNER,
+    section: "calendar",
+    entries: healthEntries,
+    notices,
+    onOpenSettings: () => openSettings?.("calendar"),
+    enabled: settings.calendarEnabled,
+  });
   useIslandAction(OPEN_CALENDAR_ACTION, settings.calendarEnabled ? (day) => {
     requestCalendarDay(typeof day === "number" ? day : null);
     openIslandPage("calendar");

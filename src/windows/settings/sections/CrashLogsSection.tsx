@@ -1,17 +1,26 @@
-import { useEffect, useState } from "react";
-import { FileText, FolderOpen } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, FileText, FolderOpen } from "lucide-react";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
-import { useTranslation } from "../../../i18n";
+import { useLocale, useTranslation } from "../../../i18n";
+import { copyDiagnosticSummary, openDiagnosticIssue } from "../../../lib/crash-report/crashReporter";
 import { isMacOS } from "../../../lib/platform";
 import { readCrashLogsHome, revealCrashLogPath, type CrashLogsHome } from "../api";
 import { crashLogTarget } from "./crashLogsModel";
+import "./CrashLogsSection.css";
 
 export function CrashLogsSection() {
+  const { locale } = useLocale();
   const text = useTranslation().settings.generalLogs;
   const [info, setInfo] = useState<CrashLogsHome | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,20 +40,44 @@ export function CrashLogsSection() {
     ? (isMacOS ? text.locateMac : text.locate)
     : (isMacOS ? text.openDirMac : text.openDir);
 
+  const handleCopy = () => {
+    void copyDiagnosticSummary().then((ok) => {
+      setCopyState(ok ? "copied" : "failed");
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopyState("idle"), 2000);
+    });
+  };
+
+  const copyLabel = copyState === "copied" ? text.copied : copyState === "failed" ? text.copyFailed : text.copySummary;
+
   return (
     <SettingsGroup footer={<SettingsFootnote text={isMacOS ? text.hintMac : text.hint} />}>
       <SettingsRow
         title={text.title}
         description={<span data-search="off">{target.fileName ? text.latest(target.fileName) : text.none}</span>}
         control={
-          <SettingsLinkButton onClick={() => void revealCrashLogPath(target.path)}>
-            {target.hasLog ? (
-              <FileText size={13} strokeWidth={2.2} aria-hidden="true" />
-            ) : (
-              <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
-            )}
-            {actionLabel}
-          </SettingsLinkButton>
+          <div className="crash-logs-actions">
+            <SettingsLinkButton onClick={handleCopy}>
+              {copyState === "copied" ? (
+                <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <Copy size={13} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {copyLabel}
+            </SettingsLinkButton>
+            <SettingsLinkButton onClick={() => void openDiagnosticIssue(locale)}>
+              <ExternalLink size={13} strokeWidth={2.2} aria-hidden="true" />
+              {text.reportIssue}
+            </SettingsLinkButton>
+            <SettingsLinkButton onClick={() => void revealCrashLogPath(target.path)}>
+              {target.hasLog ? (
+                <FileText size={13} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {actionLabel}
+            </SettingsLinkButton>
+          </div>
         }
       />
     </SettingsGroup>

@@ -32,7 +32,7 @@ export type AgentUsageError = { kind: AgentUsageErrorKind; message: string };
 
 export type HoverProviderId = "workbuddy" | "dsh";
 
-export type RelayProviderId = "openrouter" | "newapi";
+export type RelayProviderId = "openrouter" | "newapi" | "sub2api";
 
 export type WorkbuddyCredits = {
   today: number;
@@ -69,9 +69,23 @@ export type CostTotals = {
   unpriced: string[];
 };
 
+export type CostBreakdownItem = {
+  key: string;
+  label: string;
+  path?: string | null;
+  today: number;
+  week: number;
+};
+
+export type CostBreakdown = {
+  byProject: CostBreakdownItem[];
+  byModel: CostBreakdownItem[];
+};
+
 export type AgentCost = {
   claude: CostTotals;
   codex: CostTotals;
+  breakdown?: CostBreakdown;
   dayStart: number;
   weekStart: number;
   readAt: number;

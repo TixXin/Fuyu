@@ -15,6 +15,7 @@ import { checkRoster } from "./pluginPageRoster";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
+import { checkNodeImport } from "./pluginPageNodeImport";
 import type { PluginDetailRequest } from "../../src/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../src/windows/settings/PluginsSettingsPage");
@@ -67,6 +68,7 @@ const STAGES: Stage[] = [
   { key: "bar", title: "收起条占用 / Bar usage", view: open(ON_BAR), bar: BAR },
   { key: "bar-open", title: "岛展开着 / Island open", view: open(ON_BAR), bar: BAR_OPEN },
   { key: "narrow-bar", title: "窄窗口 / Narrow", view: open(ON_BAR), bar: BAR, narrow: true },
+  { key: "narrow-nodeFail", title: "窄窗口 / Narrow runtime failed", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "network", error: "Node 22.15 or newer was not found; all 3 download sources failed" }, narrow: true },
   ...devStages(open),
 ];
 
@@ -157,7 +159,7 @@ try {
   check(all("normal", ".plugin-row").length === 5 && !gallery.querySelector("[data-stage='normal'] .plugin-banner"), "Normal: five installed plugins and no banner");
   const titles = all("normal", ".plugin-row__name").map((element) => element.textContent!.trim());
   check(titles.join("|") === [...titles].sort((a, b) => a.localeCompare(b, locale)).join("|"), "Rows are sorted by name");
-  check(row("normal", "@fuyu/weather")?.querySelector("[data-official]") && row("normal", "@fuyu/weather")?.querySelector(".plugin-icon__img") && !row("normal", "@me/gadget")?.querySelector("[data-official]") && row("normal", "@me/gadget")?.querySelector(".plugin-badge--warn") && row("normal", "@me/gadget")?.classList.contains("plugin-row--off"), "Official plugins carry a check mark, file installs carry an unreviewed badge, and a switched-off plugin is dimmed");
+  check(row("normal", "@fuyu/weather")?.querySelector("[data-official]") && row("normal", "@fuyu/weather")?.querySelector(".plugin-icon__img") && !row("normal", "@me/gadget")?.querySelector("[data-official]") && row("normal", "@me/gadget")?.querySelector(".plugin-badge--warn[data-badge='unverified']")?.textContent === t.badges.unverified && row("normal", "@me/gadget")?.classList.contains("plugin-row--off"), "Official plugins carry a check mark, unsigned file installs carry an unverified badge, and a switched-off plugin is dimmed");
   check(!within("normal", ".plugin-page__toolbar") && !within("normal", ".plugin-search"), "Fewer than six plugins: no search box and no filter chips");
   check(!within("fewBad", ".plugin-search") && all("fewBad", "[data-filter]").map((item) => item.dataset.filter).join() === "attention", "With few plugins and a problem, only the attention chip shows");
   await click(within("fewBad", "[data-filter='attention']"));
@@ -193,7 +195,7 @@ try {
   await click(gadgetRow.querySelector(".plugin-row__name"));
   await settle();
   const gadgetDetail = dialog("@me/gadget")!;
-  check(gadgetDetail.querySelector("[data-newer-than-market]") && gadgetDetail.textContent!.includes(t.detail.facts.marketVersion) && gadgetDetail.textContent!.includes(t.versions.local("0.2.0")) && gadgetDetail.textContent!.includes(t.sources.manual) && !gadgetDetail.querySelector("[data-official]"), "The detail of a newer file install gives both versions, the source and why there is no check mark");
+  check(gadgetDetail.querySelector("[data-newer-than-market]") && gadgetDetail.querySelector("[data-badge='unverified']")?.textContent === t.badges.unverified && gadgetDetail.textContent!.includes(t.detail.facts.marketVersion) && gadgetDetail.textContent!.includes(t.detail.facts.signature) && gadgetDetail.textContent!.includes(t.detail.signature.unverifiedMissing) && gadgetDetail.textContent!.includes(t.versions.local("0.2.0")) && gadgetDetail.textContent!.includes(t.sources.manual) && !gadgetDetail.querySelector("[data-official]"), "The detail of an unsigned newer file install gives both versions, the source, the unverified signature status and why there is no check mark");
   await press(gadgetDetail, "Escape");
   await click(weatherRow.querySelector("button[data-place='settings']"));
   await settle();
@@ -328,12 +330,7 @@ try {
 
   await checkMigration({ check, click, within, opened, takeMarketViewRequest, text: t.migration });
 
-  check(within("nodeDl", "[data-banner='runtime-downloading'] [role='progressbar']")?.getAttribute("aria-valuenow") === "40" && within("nodeDl", ".plugin-row--skeleton"), "Runtime downloading: a banner shows the progress above the loading list");
-  check(within("nodeFail", "[data-banner='runtime-failed']")?.textContent!.includes("all 3 download sources failed") && !within("nodeFail", ".plugin-row--skeleton"), "Runtime failed: the banner says why and the loading list is gone");
-  check(within("nodeDisk", "[data-banner='runtime-failed']")?.textContent!.includes("os error 5") && within("nodeDisk", "[data-banner='runtime-failed'] .plugin-banner__title")?.textContent !== within("nodeFail", "[data-banner='runtime-failed'] .plugin-banner__title")?.textContent, "Runtime blocked on disk: its own title, not the network one, and the system's words stay visible");
-  await click(within("nodeFail", "[data-action='runtime-retry']"));
-  await settle();
-  check(ipc.calls.includes("retry-node"), "Retry asks Fuyu to look for the runtime again");
+  await checkNodeImport({ check, click, settle, within });
 
   check(within("safe", "[data-banner='safe-mode']")?.textContent!.includes(t.banners.safeFailures(2)) && row("safe", "@fuyu/weather")?.dataset.dot !== "ok", "Safe mode: the banner says why and held plugins are not shown as running");
   await click(within("safe", "[data-action='leave-safe-mode']"));

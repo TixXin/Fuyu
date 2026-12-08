@@ -10,37 +10,19 @@ import type { AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./ag
 type MenuPlace = {
   top: number;
   left: number | null;
+  maxWidth: number;
+  maxHeight: number;
   anchorRight: number;
   minLeft: number;
   maxRight: number;
-  maxWidth: number;
-  maxHeight: number | undefined;
-  light: boolean;
   root: Element;
 };
 
 const MENU_OFFSET = 6;
 const EDGE_INSET = 8;
-const MIN_MENU_WIDTH = 120;
-const MIN_MENU_HEIGHT = 44;
-
-function measureAnchor(trigger: HTMLElement): MenuPlace {
-  const anchor = trigger.getBoundingClientRect();
-  const panelEl = trigger.closest(".island__expanded") ?? trigger.closest(".island__surface") ?? trigger.closest(".island");
-  const panel = panelEl
-    ? panelEl.getBoundingClientRect()
-    : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-  const minLeft = panel.left + EDGE_INSET;
-  const maxRight = Math.max(minLeft, panel.right - EDGE_INSET);
-  const maxWidth = Math.max(MIN_MENU_WIDTH, Math.floor(maxRight - minLeft));
-  const top = anchor.bottom + MENU_OFFSET;
-  const maxHeight = panel.bottom > top + EDGE_INSET
-    ? Math.max(MIN_MENU_HEIGHT, Math.floor(panel.bottom - top - EDGE_INSET))
-    : undefined;
-  const root = trigger.closest(".stage") ?? document.body;
-  const light = trigger.closest(".island-light") !== null && root.closest(".island-light") === null;
-  return { top, left: null, anchorRight: anchor.right, minLeft, maxRight, maxWidth, maxHeight, light, root };
-}
+const DEFAULT_MAX_HEIGHT = 280;
+const MIN_MENU_WIDTH = 160;
+const MIN_MENU_HEIGHT = 80;
 
 export function AgentArrangeButton({
   view,
@@ -56,7 +38,7 @@ export function AgentArrangeButton({
   const t = useTranslation();
   const text = t.agent.sessions.arrange;
   const [place, setPlace] = useState<MenuPlace | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const open = place !== null;
 
@@ -64,66 +46,58 @@ export function AgentArrangeButton({
   useIslandOverlayDismiss(open, hide);
 
   const show = useCallback(() => {
-    const trigger = buttonRef.current;
+    const trigger = triggerRef.current;
     if (!trigger) return;
-    setPlace(measureAnchor(trigger));
-  }, []);
-
-  const syncPlace = useCallback(() => {
-    const trigger = buttonRef.current;
-    const menu = menuRef.current;
-    if (!trigger || !menu) return;
-    const base = measureAnchor(trigger);
-    menu.style.maxWidth = `${base.maxWidth}px`;
-    const width = menu.getBoundingClientRect().width;
-    const maxLeft = Math.max(base.minLeft, base.maxRight - width);
-    const left = Math.max(base.minLeft, Math.min(base.anchorRight - width, maxLeft));
-    setPlace((prev) => (
-      prev &&
-      prev.top === base.top &&
-      prev.left === left &&
-      prev.maxWidth === base.maxWidth &&
-      prev.maxHeight === base.maxHeight &&
-      prev.light === base.light &&
-      prev.root === base.root
-        ? prev
-        : { ...base, left }
-    ));
+    const anchor = trigger.getBoundingClientRect();
+    const panel = (trigger.closest(".island__expanded") ?? trigger.closest(".island") ?? document.documentElement).getBoundingClientRect();
+    const top = anchor.bottom + MENU_OFFSET;
+    const minLeft = panel.left + EDGE_INSET;
+    const maxRight = panel.right - EDGE_INSET;
+    setPlace({
+      top,
+      left: null,
+      maxWidth: Math.max(MIN_MENU_WIDTH, Math.floor(maxRight - minLeft)),
+      maxHeight: panel.bottom > top + EDGE_INSET ? Math.max(MIN_MENU_HEIGHT, Math.floor(panel.bottom - top - EDGE_INSET)) : DEFAULT_MAX_HEIGHT,
+      anchorRight: anchor.right,
+      minLeft,
+      maxRight,
+      root: trigger.closest(".island-taskbar-panel") ?? trigger.closest(".stage") ?? document.body,
+    });
   }, []);
 
   useLayoutEffect(() => {
-    if (open) syncPlace();
-  }, [open, place?.left, view, syncPlace]);
+    const menu = menuRef.current;
+    if (!place || !menu || place.left !== null) return;
+    const width = menu.getBoundingClientRect().width;
+    const maxLeft = Math.max(place.minLeft, place.maxRight - width);
+    const left = Math.max(place.minLeft, Math.min(place.anchorRight - width, maxLeft));
+    setPlace({ ...place, left });
+  }, [place]);
 
   useEffect(() => {
     if (!open) return;
-    const trigger = buttonRef.current;
-    const panelEl = trigger?.closest(".island__expanded") ?? trigger?.closest(".island__surface") ?? trigger?.closest(".island");
-    const observer = typeof ResizeObserver !== "undefined" && panelEl ? new ResizeObserver(syncPlace) : null;
-    if (panelEl) observer?.observe(panelEl);
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (target && (buttonRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
       hide();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       hide();
-      buttonRef.current?.focus();
+      triggerRef.current?.focus();
     };
     window.addEventListener("pointerdown", closeOutside, true);
     window.addEventListener("keydown", closeOnEscape, true);
     window.addEventListener("blur", hide);
-    window.addEventListener("resize", syncPlace);
+    window.addEventListener("resize", hide);
     return () => {
-      observer?.disconnect();
       window.removeEventListener("pointerdown", closeOutside, true);
       window.removeEventListener("keydown", closeOnEscape, true);
       window.removeEventListener("blur", hide);
-      window.removeEventListener("resize", syncPlace);
+      window.removeEventListener("resize", hide);
     };
-  }, [open, hide, syncPlace]);
+  }, [open, hide]);
 
   const row = <T extends string>(title: string, values: readonly T[], labels: Record<T, string>, value: T, pick: (value: T) => void) => (
     <div className="agent-arrange__row" role="radiogroup" aria-label={title}>
@@ -146,7 +120,7 @@ export function AgentArrangeButton({
   return (
     <div className="agent-arrange" data-window-drag="false">
       <button
-        ref={buttonRef}
+        ref={triggerRef}
         className={`icon-button${open ? " agent-arrange__button--open" : ""}`}
         type="button"
         aria-label={text.label}
@@ -165,10 +139,9 @@ export function AgentArrangeButton({
       {place && createPortal(
         <div
           ref={menuRef}
-          className={`agent-arrange__menu${place.light ? " island-light" : ""}`}
+          className="agent-arrange__menu"
           role="dialog"
           aria-label={text.label}
-          data-window-drag="false"
           style={{
             top: place.top,
             left: place.left ?? place.minLeft,

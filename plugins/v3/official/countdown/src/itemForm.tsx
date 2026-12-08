@@ -237,7 +237,7 @@ export function ItemForm({
             type="date"
             className="fuyu-countdown-set__input fuyu-countdown-set__date"
             value={draft.date}
-            aria-label={text.isZh ? "日期" : "Date"}
+            aria-label={text.dateLabel}
             disabled={disabled}
             onChange={(e) => patch({ date: e.target.value })}
           />
@@ -254,7 +254,7 @@ export function ItemForm({
           >
             {LUNAR_YEARS.map((year) => (
               <option key={year} value={year}>
-                {text.isZh ? `${year}年` : year}
+                {text.yearOption(year)}
               </option>
             ))}
           </select>

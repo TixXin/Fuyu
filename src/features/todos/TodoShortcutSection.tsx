@@ -61,7 +61,8 @@ export function TodoShortcutSection({
     apply(captured);
   };
 
-  const shown = conflict ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
+  const duplicate = enabled && shortcut ? takenBy(shortcut) : null;
+  const shown = conflict ?? (duplicate ? text.duplicate(shortcutLabel(shortcut), duplicate) : null) ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
   const groupTitle = title ?? text.featureTitle;
 
   return (

@@ -55,8 +55,12 @@ export function SettingsFolderRow({
 
   const choose = async () => {
     if (!onPick) return;
-    const picked = await pickFolder(browseTitle);
-    if (picked) onPick(picked);
+    try {
+      const picked = await pickFolder(browseTitle);
+      if (picked) onPick(picked);
+    } catch (error) {
+      console.error("Failed to choose folder", error);
+    }
   };
 
   return (
@@ -68,7 +72,7 @@ export function SettingsFolderRow({
       control={
         <>
           {revealPath ? (
-            <SettingsLinkButton onClick={() => void revealFolder(revealPath)}>
+            <SettingsLinkButton onClick={() => void revealFolder(revealPath).catch((error: unknown) => console.error("Failed to open folder", error))}>
               <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
               {openLabel}
             </SettingsLinkButton>

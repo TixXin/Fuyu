@@ -31,6 +31,15 @@ export const remoteGit = {
     const pushed = run(["push", "--quiet", "origin", "--delete", `refs/heads/${name}`]);
     return pushed.status === 0 ? null : `${pushed.stderr}`.trim() || "git push --delete 失败";
   },
+  remoteSha(ref) {
+    const listed = run(["ls-remote", "origin", ref]);
+    if (listed.status !== 0) return "";
+    return listed.stdout.split(/\s+/)[0] ?? "";
+  },
+  pushLease(ref, expectedSha, rev) {
+    const pushed = spawnSync("git", ["push", `--force-with-lease=${ref}:${expectedSha}`, "origin", `${rev}:${ref}`], { stdio: "inherit" });
+    return pushed.status === 0;
+  },
 };
 
 export function ownBranch(name, { login, hosts, branch, kind = "land" }) {

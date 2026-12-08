@@ -78,7 +78,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   const loadedBuiltins = useBuiltinPlugins();
   const builtins = givenBuiltins === undefined ? loadedBuiltins : givenBuiltins;
   const [showAll, setShowAll] = useState(false);
-  const { node, retry } = usePluginHostNode(!hostOff && view.connection !== "open");
+  const { node, retry, markChecking } = usePluginHostNode(!hostOff && view.connection !== "open");
   const live = view.connection === "open";
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const entries = installedEntries(view.plugins, builtinIds, null, { live, runtime: "ready", builtins }, locale);
@@ -114,7 +114,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
 
   return (
     <div className="plugin-page plugin-diag">
-      {hostOff ? null : <RuntimeBanner node={node} onRetry={retry} />}
+      {hostOff ? null : <RuntimeBanner node={node} onRetry={retry} onImported={markChecking} />}
       {live ? <SafeBanner view={view} onFindCulprit={() => document.querySelector("[data-bisect-phase]")?.scrollIntoView({ block: "center" })} /> : null}
       <AppUsageCard />
       <h3 className="plugin-page__heading">{text.process}<span className="plugin-page__heading-meta">{text.processNote}</span></h3>

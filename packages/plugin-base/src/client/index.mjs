@@ -7,4 +7,5 @@ export { createBridge, HostBridge } from "./bridge.mjs";
 export { createServiceProxy } from "./services.mjs";
 export { createWindowServices } from "./window-services.mjs";
 export { PluginLocale } from "./locale-service.mjs";
-export { createLocaleStore, DEFAULT_LOCALE, normalizeLocale, pickLocale } from "../locale.mjs";
+export { bindDocumentLocale, createLocaleStore, createPluginLocaleClient, DEFAULT_LOCALE, normalizeLocale, pickLocale } from "../locale.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "../tokens.mjs";

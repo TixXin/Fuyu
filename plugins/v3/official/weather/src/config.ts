@@ -5,6 +5,7 @@ export type BarStyle = "icon" | "text" | "temp";
 export type WeatherSourceId = "auto" | "nmc" | "open-meteo" | "open-meteo-cma" | "metno" | "wttr";
 
 export const HOUR_CHOICES = [6, 12, 24] as const;
+export const FORECAST_DAY_CHOICES = [7, 15] as const;
 export const REFRESH_CHOICES = [30, 60, 90, 120, 180] as const;
 export const LEAD_CHOICES = [30, 60, 120] as const;
 export const WEATHER_SOURCES: readonly WeatherSourceId[] = [
@@ -49,6 +50,7 @@ export interface WeatherConfig {
   showSunUv: boolean;
   showAqi: boolean;
   hours: number;
+  forecastDays: number;
   showOnBar: boolean;
   barStyle: BarStyle;
   rainAlert: boolean;
@@ -77,6 +79,7 @@ export const DEFAULT_CONFIG: WeatherConfig = {
   showSunUv: false,
   showAqi: false,
   hours: 6,
+  forecastDays: 7,
   showOnBar: false,
   barStyle: "icon",
   rainAlert: false,
@@ -267,6 +270,7 @@ export function normalizeConfig(raw: Raw, base: WeatherConfig = DEFAULT_CONFIG):
     showSunUv: flag(raw.showSunUv, base.showSunUv),
     showAqi: flag(raw.showAqi, base.showAqi),
     hours: choice(raw.hours, HOUR_CHOICES, base.hours),
+    forecastDays: choice(raw.forecastDays, FORECAST_DAY_CHOICES, base.forecastDays),
     showOnBar: flag(raw.showOnBar, base.showOnBar),
     barStyle: pick(raw.barStyle, ["icon", "text", "temp"], base.barStyle),
     rainAlert: flag(raw.rainAlert, base.rainAlert),

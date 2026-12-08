@@ -40,9 +40,10 @@ pub(crate) fn is_fingerprint(text: &str) -> bool {
 
 pub(crate) fn short(fingerprint: &str) -> String {
     let head: String = fingerprint.chars().take(8).collect::<String>().to_ascii_uppercase();
-    match head.len() {
-        8 => format!("{}-{}", &head[..4], &head[4..]),
-        _ => head,
+    if head.len() == 8 && head.is_ascii() {
+        format!("{}-{}", &head[..4], &head[4..])
+    } else {
+        head
     }
 }
 
@@ -113,5 +114,7 @@ mod tests {
         assert!(is_fingerprint(&fp));
         assert!(!is_fingerprint(&fp.to_ascii_uppercase()));
         assert!(!is_fingerprint("abc"));
+        assert_eq!(short("ab中文"), "AB中文");
+        assert_eq!(short("a中b文"), "A中B文");
     }
 }

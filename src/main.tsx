@@ -8,12 +8,22 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import { I18nProvider, loadLocale, preloadI18n, preloadScreenshotI18n } from "./i18n/runtime";
+import { QuitGuardToast } from "./components/quit-guard/QuitGuardToast";
 import { WindowCrashBoundary } from "./components/window-crash/WindowCrashBoundary";
-import { closeWindow, crashOutcome, handleCrash, installCrashReporting, openCrashLog, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
+import { closeWindow, copyDiagnosticSummary, crashOutcome, handleCrash, installCrashReporting, openCrashLog, openDiagnosticIssue, reloadWindow, restartFuyu, retryWindow } from "./lib/crash-report/crashReporter";
 import { summarizeError } from "./lib/crash-report/errorSummary";
-import { CRASH_RELOAD_WINDOW_MS, crashVariant, type CrashOutcome } from "./lib/crash-report/recovery";
+import { CRASH_RELOAD_WINDOW_MS, crashVariant, recoverStartupFailure, type CrashOutcome } from "./lib/crash-report/recovery";
 import { setPluginSettingsOpener } from "./features/plugin-kernel/settingsOpener";
 import { prefetchScreenshot } from "./features/screenshot/frame/api";
+import {
+  flushStartupTraceIfEnabled,
+  hasLocalSettingsSnapshot,
+  measureAsyncStage,
+  notifyIslandFirstFrame,
+  recordMilestone,
+  shouldDeferSettingsFileSync,
+  startupBuffer,
+} from "./lib/startupTrace";
 
 blockBrowserDefaults({ mac: isMacOS, dev: import.meta.env.DEV });
 installCrashReporting();
@@ -35,7 +45,14 @@ async function syncSettingsFile(): Promise<void> {
 }
 
 const windowKind = new URLSearchParams(window.location.search).get("window");
+const traceBuffer = startupBuffer();
+recordMilestone(traceBuffer, "script_start");
 if (windowKind === "screenshot") prefetchScreenshot();
+if (windowKind === null) {
+  void measureAsyncStage(traceBuffer, "prefetch_todos", () =>
+    import("./features/todos/todoMigration").then((module) => module.prepareTodoStore()),
+  );
+}
 setPluginSettingsOpener((plugin) =>
   import("./windows/settings/api").then((module) => module.openPluginSettingsWindow(plugin)),
 );
@@ -126,6 +143,17 @@ async function loadWindow(): Promise<ReactNode> {
         </TodosGate>
       );
     }
+    case "desktop-widgets": {
+      const [{ TodosGate }, { DesktopWidgetsApp }] = await Promise.all([
+        import("./features/todos/TodosGate"),
+        import("./windows/desktop-widgets/DesktopWidgetsApp"),
+      ]);
+      return (
+        <TodosGate>
+          <DesktopWidgetsApp />
+        </TodosGate>
+      );
+    }
     default: {
       const [{ TodosGate }, { IslandApp }] = await Promise.all([
         import("./features/todos/TodosGate"),
@@ -153,7 +181,15 @@ function onWindowCrash(error: unknown, componentStack: string | null) {
   return crashOutcome("render", error, componentStack);
 }
 
-const crashActions = { reload: retryWindow, autoReload: reloadWindow, restart: restartFuyu, openLog: openCrashLog, close: closeWindow };
+const crashActions = {
+  reload: retryWindow,
+  autoReload: reloadWindow,
+  restart: restartFuyu,
+  openLog: openCrashLog,
+  close: closeWindow,
+  copySummary: copyDiagnosticSummary,
+  reportIssue: (locale: "zh-CN" | "en", message: string) => void openDiagnosticIssue(locale, message),
+};
 
 function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: string }) {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement, rootOptions).render(
@@ -168,39 +204,60 @@ function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: st
           actions={crashActions}
         >
           {content}
+          {isMacOS && windowKind !== null && <QuitGuardToast />}
         </WindowCrashBoundary>
       </I18nProvider>
     </React.StrictMode>,
   );
 }
 
+const deferSettingsSync = shouldDeferSettingsFileSync(windowKind, hasLocalSettingsSnapshot());
+
 const startup =
   windowKind === "screenshot"
     ? Promise.all([loadWindow(), preloadScreenshotI18n(loadLocale())]).then(([content]) => ({ content, applyFont: null as (() => void) | null }))
     : Promise.all([
-        loadWindowServices(windowKind),
-        loadWindow(),
-        syncSettingsFile(),
-        preloadI18n(loadLocale(), windowKind),
-        import("./lib/theme/windowFont"),
+        measureAsyncStage(traceBuffer, "load_window_services", () => loadWindowServices(windowKind)),
+        measureAsyncStage(traceBuffer, "load_window", loadWindow),
+        deferSettingsSync ? Promise.resolve() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
+        measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
+        measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
       ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
 
 void startup.then(({ content, applyFont }) => {
   applyFont?.();
+  recordMilestone(traceBuffer, "react_render");
   renderWindow(content);
   markMounted();
+  if (windowKind === null) {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        recordMilestone(traceBuffer, "first_frame");
+        notifyIslandFirstFrame();
+        const postPaint = deferSettingsSync
+          ? measureAsyncStage(traceBuffer, "sync_settings_file_deferred", syncSettingsFile)
+          : Promise.resolve();
+        void postPaint.finally(() => {
+          recordMilestone(traceBuffer, "data_ready");
+          void flushStartupTraceIfEnabled(traceBuffer);
+        });
+      });
+    });
+  }
   if (windowKind === "screenshot") {
     window.setTimeout(() => {
-      void preloadI18n(loadLocale(), windowKind);
-      void installFont();
-      void loadWindowServices(windowKind);
-      void syncSettingsFile();
+      void preloadI18n(loadLocale(), windowKind).catch((error: unknown) => console.error("Failed to preload screenshot i18n", error));
+      void installFont().catch((error: unknown) => console.error("Failed to install window font", error));
+      void loadWindowServices(windowKind).catch((error: unknown) => console.error("Failed to load screenshot window services", error));
+      void syncSettingsFile().catch((error: unknown) => console.error("Failed to sync settings file", error));
     }, 250);
   }
 }).catch(async (error: unknown) => {
   console.error("Failed to start the window", error);
   const outcome = crashOutcome("startup", error);
-  if (outcome.step !== "fallback") return;
-  await preloadI18n(loadLocale(), windowKind);
-  renderWindow(null, { ...outcome, message: summarizeError(error).message });
+  await recoverStartupFailure({
+    outcome: { ...outcome, message: summarizeError(error).message },
+    preload: () => preloadI18n(loadLocale(), windowKind),
+    render: (failure) => renderWindow(null, failure),
+  });
 }).catch((error: unknown) => console.error("Failed to show the startup failure", error));

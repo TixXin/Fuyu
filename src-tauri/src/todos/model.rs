@@ -67,6 +67,12 @@ pub struct TodoItem {
     pub focus_minutes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focused_at: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_of_day: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +111,15 @@ pub struct ScheduledTodo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtasks: Vec<TodoSubtask>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_of_day: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +159,8 @@ pub struct TodoNote {
     pub pinned: bool,
     pub created_at: Number,
     pub modified_at: Number,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_date: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,20 +282,7 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
         check_todo(todo)?;
     }
     for todo in &data.scheduled {
-        check_item(&todo.id, &todo.title)?;
-        if !is_date(&todo.date) {
-            return Err(format!("Scheduled todo {} has the date \"{}\".", todo.id, todo.date));
-        }
-        if let Some(deadline) = &todo.deadline {
-            if !is_date(deadline) {
-                return Err(format!("Scheduled todo {} has the deadline \"{deadline}\".", todo.id));
-            }
-        }
-        if let Some(note) = &todo.note {
-            if note.chars().count() > MAX_NOTE_CHARS {
-                return Err(format!("Scheduled todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
-            }
-        }
+        check_scheduled(todo)?;
     }
     for archive in &data.archives {
         if archive.date.is_empty() {
@@ -293,9 +296,58 @@ pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
         if note.id.trim().is_empty() {
             return Err("A note has no id.".into());
         }
+        if let Some(daily_date) = &note.daily_date {
+            if !is_date(daily_date) {
+                return Err(format!("Note {} has the dailyDate \"{daily_date}\".", note.id));
+            }
+        }
     }
     if data.active_todo_id.as_deref() == Some("") {
         return Err("The active todo id is empty.".into());
+    }
+    Ok(())
+}
+
+fn check_subtasks(owner: &str, id: &str, subtasks: &[TodoSubtask]) -> Result<(), String> {
+    if subtasks.len() > MAX_SUBTASKS {
+        return Err(format!("{owner} {id} has more than {MAX_SUBTASKS} subtasks."));
+    }
+    for subtask in subtasks {
+        if subtask.id.trim().is_empty() {
+            return Err(format!("A subtask of {owner} {id} has no id."));
+        }
+        if subtask.title.trim().is_empty() {
+            return Err(format!("Subtask {} of {owner} {id} has an empty title.", subtask.id));
+        }
+    }
+    Ok(())
+}
+
+fn check_scheduled(todo: &ScheduledTodo) -> Result<(), String> {
+    check_item(&todo.id, &todo.title)?;
+    if !is_date(&todo.date) {
+        return Err(format!("Scheduled todo {} has the date \"{}\".", todo.id, todo.date));
+    }
+    if let Some(deadline) = &todo.deadline {
+        if !is_date(deadline) {
+            return Err(format!("Scheduled todo {} has the deadline \"{deadline}\".", todo.id));
+        }
+    }
+    if let Some(carried_from) = &todo.carried_from {
+        if !is_date(carried_from) {
+            return Err(format!("Scheduled todo {} has the carriedFrom date \"{carried_from}\".", todo.id));
+        }
+    }
+    if let Some(time) = &todo.time_of_day {
+        if !is_time_of_day(time) {
+            return Err(format!("Scheduled todo {} has the timeOfDay \"{time}\".", todo.id));
+        }
+    }
+    check_subtasks("Scheduled todo", &todo.id, &todo.subtasks)?;
+    if let Some(note) = &todo.note {
+        if note.chars().count() > MAX_NOTE_CHARS {
+            return Err(format!("Scheduled todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
+        }
     }
     Ok(())
 }
@@ -312,23 +364,27 @@ fn check_todo(todo: &TodoItem) -> Result<(), String> {
             return Err(format!("Todo {} has the carriedFrom date \"{carried_from}\".", todo.id));
         }
     }
-    if todo.subtasks.len() > MAX_SUBTASKS {
-        return Err(format!("Todo {} has more than {MAX_SUBTASKS} subtasks.", todo.id));
-    }
-    for subtask in &todo.subtasks {
-        if subtask.id.trim().is_empty() {
-            return Err(format!("A subtask of todo {} has no id.", todo.id));
-        }
-        if subtask.title.trim().is_empty() {
-            return Err(format!("Subtask {} of todo {} has an empty title.", subtask.id, todo.id));
+    if let Some(time) = &todo.time_of_day {
+        if !is_time_of_day(time) {
+            return Err(format!("Todo {} has the timeOfDay \"{time}\".", todo.id));
         }
     }
+    check_subtasks("Todo", &todo.id, &todo.subtasks)?;
     if let Some(note) = &todo.note {
         if note.chars().count() > MAX_NOTE_CHARS {
             return Err(format!("Todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
         }
     }
     Ok(())
+}
+
+pub(crate) fn is_time_of_day(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 5 || bytes[2] != b':' {
+        return false;
+    }
+    let part = |range: std::ops::Range<usize>| value.get(range).filter(|s| s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse::<u8>().ok());
+    matches!((part(0..2), part(3..5)), (Some(h), Some(m)) if h <= 23 && m <= 59)
 }
 
 fn check_item(id: &str, title: &str) -> Result<(), String> {

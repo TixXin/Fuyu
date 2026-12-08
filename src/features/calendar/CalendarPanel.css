@@ -7,6 +7,14 @@
   color: rgba(var(--calendar-ink), 0.94);
 }
 
+@media (max-width: 480px) {
+  .calendar-panel {
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+}
+
 .calendar-panel__list {
   flex: 1;
   min-width: 0;

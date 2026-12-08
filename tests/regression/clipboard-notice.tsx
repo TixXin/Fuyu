@@ -10,8 +10,14 @@ import { useClipboardCopyCard } from "../../src/features/clipboard/useClipboardC
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
+let failBookmark = false;
 const invoked: { cmd: string; args: unknown }[] = [];
-mockIPC((cmd, args) => { invoked.push({ cmd, args }); return null; }, { shouldMockEvents: true });
+mockIPC((cmd, args) => {
+  invoked.push({ cmd, args });
+  if (cmd === "get_clipboard_history") return { settings: { enabled: true, captureImages: true, maxItems: 100, shortcut: "Ctrl+X", shortcutEnabled: true, autoPaste: true }, items: [] };
+  if (cmd === "add_clipboard_link" && failBookmark) return Promise.reject(new Error("disk full"));
+  return null;
+}, { shouldMockEvents: true });
 mockWindows("main");
 
 function Harness() {
@@ -101,6 +107,41 @@ async function runChecks() {
     await act(async () => { document.querySelector<HTMLButtonElement>('.clipboard-copy-notice__actions button[aria-label="关闭"]')!.click(); });
     await pasted(TEXT, 0);
     check(!card(), "Nothing shows on paste when the card is turned off");
+
+    await act(async () => { await emit("clipboard-item-copied", { item: TEXT, seconds: 8, pasteBlocked: "accessibility" }); });
+    const copyOnlyButton = document.querySelectorAll<HTMLButtonElement>(".clipboard-copy-notice__actions button")[1];
+    check(Boolean(copyOnlyButton), "Accessibility-blocked notice also offers a copy-only button");
+    await act(async () => { copyOnlyButton.click(); });
+    await wait(30);
+    check(
+      invoked.some(({ cmd, args }) => cmd === "set_clipboard_history_settings" && ((args as { settings?: { autoPaste?: boolean } })?.settings?.autoPaste === false))
+        && !card(),
+      "Copy-only button disables auto paste and closes the card",
+    );
+
+    await act(async () => { await emit("clipboard-item-copied", { item: TEXT, seconds: 8, pasteBlocked: "elevated" }); });
+    check(
+      Boolean(card()?.textContent?.includes("管理员"))
+        && !document.querySelector('.clipboard-copy-notice__actions button[aria-label="打开辅助功能设置"]'),
+      "An elevated-window paste block explains why without offering Accessibility settings",
+    );
+
+    failBookmark = true;
+    await copied(LINK, 6);
+    const bookmarkButton = document.querySelector<HTMLButtonElement>('.clipboard-copy-notice__actions button[aria-label="加入书签"]');
+    check(Boolean(bookmarkButton), "A copied link shows the bookmark action button");
+    await act(async () => { bookmarkButton!.click(); });
+    await wait(30);
+    check(Boolean(card()?.textContent?.includes("没能")), "When saving a bookmark fails, the notice reports the failure");
+    failBookmark = false;
+
+    await copied(TEXT, 0.35);
+    await act(async () => { card()!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+    await wait(500);
+    check(Boolean(card()), "Hovering the notice pauses its auto-dismiss timer");
+    await act(async () => { card()!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+    await wait(500);
+    check(!card(), "Leaving the notice resumes the timer and dismisses it");
 
     await copied(TEXT, 1);
     await wait(1200);

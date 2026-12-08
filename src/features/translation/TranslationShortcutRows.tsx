@@ -78,6 +78,13 @@ export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }:
     ["selection", t.settings.translation.selectionShortcut, settings.selectionShortcut, DEFAULT_SETTINGS.selectionShortcut],
   ];
 
+  const problemOf = (target: TranslationShortcutTarget, value: string): RowProblem => {
+    const current = problems[target];
+    if (current.message || current.taken) return current;
+    const owner = value ? takenBy(value, target) : null;
+    return owner ? { message: t.settings.shortcuts.duplicate(shortcutLabel(value), owner) } : {};
+  };
+
   return rows.map(([target, label, value, fallback]) => (
     <div className="shortcut-row" key={target}>
       <div className="shortcut-control">
@@ -103,7 +110,7 @@ export function TranslationShortcutRows({ settings, onSettingsChange, takenBy }:
           </button>
         </div>
       </div>
-      <ShortcutProblemLine {...problems[target]} />
+      <ShortcutProblemLine {...problemOf(target, value)} />
     </div>
   ));
 }

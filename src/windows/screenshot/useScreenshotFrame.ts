@@ -42,7 +42,9 @@ export function useScreenshotFrame() {
         }
         return event.payload;
       });
-    }).then(keep);
+    })
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for screenshot session", getErrorMessage(error)));
     void listenScreenshotEnded(() => {
       resetPrefetchedScreenshot();
       readySentFor.current = null;
@@ -57,7 +59,9 @@ export function useScreenshotFrame() {
         canvas.width = 0;
         canvas.height = 0;
       }
-    }).then(keep);
+    })
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for screenshot end", getErrorMessage(error)));
     if (!hadInitialSession.current) {
       fetchScreenshotSession()
         .then((current) => { if (!cancelled && current) setSession(current); })
