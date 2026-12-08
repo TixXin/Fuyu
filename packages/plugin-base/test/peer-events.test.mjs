@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { PEER_WINDOW } from "../src/protocol.mjs";
 import { PeerLink } from "../src/host/peer.mjs";
 import { startHost } from "../src/host/kernel.mjs";
 import { openWindowSocket } from "../src/host/sockets.mjs";
@@ -131,7 +132,8 @@ test("service events from the main host reach a restricted plugin when no UI win
   const link = new PeerLink({ port: 1, token: "token" });
   const fakeWindows = { peerConnected: () => peerAlive, publish: (name, data) => link.event(name, data) };
   mainHost.peer.attach(fakeWindows, mainHost.restrictedIds);
-  mainHost.serviceHub.attachWindows({ connected: () => [], peerConnected: () => fakeWindows.peerConnected(), publish: (name, data) => fakeWindows.publish(name, data) });
+  // no UI window: only the restricted host's peer link is a live subscriber
+  mainHost.serviceHub.attachWindows({ connected: () => (peerAlive ? [PEER_WINDOW] : []), publish: (name, data) => fakeWindows.publish(name, data) });
   link.socket = {
     readyState: 1,
     send(raw) {
