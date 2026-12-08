@@ -40,7 +40,7 @@ function Fixture() {
   applySettings = (next) => { latest = next; setSettings(next); };
   latest = settings;
   const pageSize = islandPageSize(settings, "music");
-  const model = useIslandResize(settings, (next) => { latest = next; setSettings(next); }, "music", pageSize, notch);
+  const model = useIslandResize(settings, (action) => { setSettings((current) => { const next = typeof action === "function" ? action(current) : action; latest = next; return next; }); }, "music", pageSize, notch);
   return <div className="stage" style={{ "--collapsed-island-width": `${340 + settings.collapsedWidthExtra}px`, "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, "--expanded-island-width": `${pageSize.width}px`, "--expanded-island-height": `${pageSize.height}px`, "--island-top-fillet-size": 8 } as CSSProperties}>
     <IslandShell
       mode={expanded ? "expanded" : "collapsed"} page="music" isTucked={false}

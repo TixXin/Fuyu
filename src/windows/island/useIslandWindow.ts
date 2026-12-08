@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { DEFAULT_SETTINGS } from "../../lib/settings/settings";
 import { STORAGE_KEY, readSettingsText } from "../../lib/settings/storage";
 import type { IslandSettings } from "../../lib/settings/types";
@@ -54,7 +54,7 @@ type IslandWindowOptions = {
   isDimmed?: boolean;
   gamePassthrough?: boolean;
   settings: IslandSettings;
-  setSettings: (settings: IslandSettings) => void;
+  setSettings: Dispatch<SetStateAction<IslandSettings>>;
   backgroundColor?: string;
   expandedIslandHeight: number;
   expandedIslandWidth: number;
@@ -200,7 +200,7 @@ export function useIslandWindow({
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
-      setSettings(nextSettings);
+      setSettings((current) => ({ ...current, marginY: DEFAULT_SETTINGS.marginY }));
     } catch (error) {
       console.error("Failed to reset island position", error);
     }

@@ -107,16 +107,39 @@ pub fn convert_chinese_text(text: String, to: String) -> Result<String, String> 
 
 #[tauri::command]
 pub async fn read_clipboard_image_qr(id: String) -> Result<Option<String>, String> {
-    let path = service()?
-        .snapshot()?
-        .items
-        .into_iter()
-        .find(|item| item.id == id)
-        .and_then(|item| item.image.map(|image| image.original_path))
-        .ok_or_else(|| "Not an image entry.".to_string())?;
+    let path = service()?.image_path_for(&id)?;
     tauri::async_runtime::spawn_blocking(move || read_qr(&path))
         .await
         .map_err(|error| format!("Failed to join the QR task: {error}"))?
+}
+
+#[tauri::command]
+pub async fn read_clipboard_image_ocr(id: String) -> Result<String, String> {
+    let path = service()?.image_path_for(&id)?;
+    let text = tauri::async_runtime::spawn_blocking(move || {
+        Ok::<String, String>(super::service::read_image_text(&path).unwrap_or_default())
+    })
+    .await
+    .map_err(|error| format!("Failed to join the OCR task: {error}"))??;
+    if !text.trim().is_empty() {
+        service()?.set_ocr_text(&id, text.clone());
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+pub async fn read_clipboard_image_words(id: String) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
+    let path = service()?.image_path_for(&id)?;
+    let lines = tauri::async_runtime::spawn_blocking(move || super::service::read_image_words(&path))
+        .await
+        .map_err(|error| format!("Failed to join the OCR task: {error}"))??;
+    let laid = crate::screenshot::ocr_layout::lay_out(&lines);
+    if !laid.trim().is_empty() {
+        if let Ok(svc) = service() {
+            svc.set_ocr_text(&id, laid);
+        }
+    }
+    Ok(lines)
 }
 
 fn read_qr(path: &str) -> Result<Option<String>, String> {

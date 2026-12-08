@@ -46,3 +46,42 @@ test("holding space past the threshold makes the preview close on release", asyn
   assert.equal(releaseEndsPeek(PEEK_HOLD_MS - 1), false);
   assert.equal(releaseEndsPeek(PEEK_HOLD_MS), true);
 });
+
+test("image and single-image file entries always offer offline OCR and in-place translation", async () => {
+  const { popupActions } = await import("../../src/features/clipboard/popupActions.ts");
+  const { previewCommandForKey } = await import("../../src/features/clipboard/previewCommands.ts");
+  const { zhCN } = await import("../../src/i18n/sections/clipboardActions.ts");
+  const called = [];
+  const handlers = {
+    paste: (id, options) => called.push(["paste", id, options]),
+    pasteText: (text) => called.push(["pasteText", text]),
+    readOcr: (id) => called.push(["readOcr", id]),
+    translateImage: (id) => called.push(["translateImage", id]),
+    pasteQr: (id) => called.push(["pasteQr", id]),
+    edit: () => {},
+    toggleFavorite: () => {},
+    saveSnippet: () => {},
+    remove: () => {},
+    pause: () => {},
+    resume: () => {},
+    ignoreNext: () => {},
+  };
+  const fileImageItem = {
+    id: "file-img-1",
+    kind: "files",
+    hash: "h",
+    createdAt: 0,
+    copiedAt: 0,
+    preview: "a.png",
+    files: ["/tmp/a.png"],
+    fileImage: { width: 200, height: 100, byteSize: 1024, thumbnailDataUrl: "data:" },
+  };
+  const actions = popupActions(fileImageItem, undefined, handlers, zhCN);
+  assert.ok(actions.some((action) => action.id === "ocr"));
+  assert.ok(actions.some((action) => action.id === "translateImage"));
+  assert.ok(actions.some((action) => action.id === "qr"));
+  actions.find((action) => action.id === "ocr")?.run?.();
+  actions.find((action) => action.id === "translateImage")?.run?.();
+  assert.deepEqual(called, [["readOcr", "file-img-1"], ["translateImage", "file-img-1"]]);
+  assert.deepEqual(previewCommandForKey({ key: "t", ctrlKey: false, metaKey: false, altKey: false }), { type: "translate" });
+});

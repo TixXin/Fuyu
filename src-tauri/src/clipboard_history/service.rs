@@ -128,6 +128,10 @@ impl ClipboardHistoryService {
                     _ => write_clipboard_text(&text)?,
                 }
             }
+            (ClipboardHistoryItemKind::Image | ClipboardHistoryItemKind::Files, CopyAs::Text) => {
+                let text = item.ocr_text.clone().ok_or_else(|| "No text was read in this image.".to_string())?;
+                write_clipboard_text(&text)?;
+            }
             (ClipboardHistoryItemKind::Files, copy_as) => {
                 let files = item.files.clone().unwrap_or_default();
                 let by_path = copy_as == CopyAs::Plain || copy_as == CopyAs::Path;
@@ -144,10 +148,6 @@ impl ClipboardHistoryService {
                 } else {
                     write_clipboard_files(&files)?;
                 }
-            }
-            (ClipboardHistoryItemKind::Image, CopyAs::Text) => {
-                let text = item.ocr_text.clone().ok_or_else(|| "No text was read in this image.".to_string())?;
-                write_clipboard_text(&text)?;
             }
             (ClipboardHistoryItemKind::Image, copy_as) => {
                 let image = item
@@ -359,11 +359,17 @@ impl ClipboardHistoryService {
                 item.private = true;
             }
             let id = item.id.clone();
+            let ocr_job = (state.settings.ocr && item.ocr_text.is_none())
+                .then(|| super::file_image::item_image_path(&item).map(|path| (id.clone(), path.to_string())))
+                .flatten();
             state.items.insert(0, item);
             self.persist_locked(&state)?;
             drop(state);
             self.emit_changed();
             super::copy_notice::notify_captured(&id);
+            if let Some((id, path)) = ocr_job {
+                spawn_ocr_job(id, path);
+            }
             return Ok(());
         }
 
@@ -423,8 +429,10 @@ impl ClipboardHistoryService {
         };
 
         let file_image_job = super::file_image::single_image_file(&item).map(|_| item.id.clone());
-        let ocr_job = (state.settings.ocr)
-            .then(|| item.image.as_ref().map(|image| (item.id.clone(), image.original_path.clone())))
+        let ocr_job = state
+            .settings
+            .ocr
+            .then(|| super::file_image::item_image_path(&item).map(|path| (item.id.clone(), path.to_string())))
             .flatten();
         let id = item.id.clone();
         let captured = super::host::captured_event(&item);
@@ -440,15 +448,21 @@ impl ClipboardHistoryService {
             fill_file_images(file_image_job);
         }
         if let Some((id, path)) = ocr_job {
-            std::thread::spawn(move || {
-                if let Some(text) = read_image_text(&path) {
-                    if let Ok(service) = super::service() {
-                        service.set_ocr_text(&id, text);
-                    }
-                }
-            });
+            spawn_ocr_job(id, path);
         }
         Ok(())
+    }
+
+    pub(super) fn image_path_for(&self, id: &str) -> Result<String, String> {
+        let state = self.state.lock().map_err(|_| "Clipboard history is unavailable.".to_string())?;
+        let item = state
+            .items
+            .iter()
+            .find(|item| item.id == id)
+            .ok_or_else(|| "That clipboard entry is gone.".to_string())?;
+        super::file_image::item_image_path(item)
+            .map(str::to_string)
+            .ok_or_else(|| "Not an image entry.".to_string())
     }
 
     pub(super) fn drag_paths(&self, id: &str) -> Result<Vec<String>, String> {
@@ -482,7 +496,7 @@ impl ClipboardHistoryService {
         }
     }
 
-    fn set_ocr_text(&self, id: &str, text: String) {
+    pub(super) fn set_ocr_text(&self, id: &str, text: String) {
         let Ok(mut state) = self.state.lock() else {
             return;
         };
@@ -629,16 +643,55 @@ impl ClipboardHistoryService {
 }
 
 
-pub(super) fn read_image_text(path: &str) -> Option<String> {
-    const OCR_MAX_SIDE: u32 = 2600;
-    let image = image::open(path).ok()?;
-    let image = if image.width() > OCR_MAX_SIDE || image.height() > OCR_MAX_SIDE {
+fn spawn_ocr_job(id: String, path: String) {
+    std::thread::spawn(move || {
+        if let Some(text) = read_image_text(&path) {
+            if let Ok(service) = super::service() {
+                service.set_ocr_text(&id, text);
+            }
+        }
+    });
+}
+
+fn load_ocr_image(path: &str) -> Result<(image::RgbaImage, f32, f32), String> {
+    const OCR_MAX_SIDE: u32 = 4000;
+    let image = image::open(path).map_err(|error| format!("Failed to load the image: {error}"))?;
+    let (orig_w, orig_h) = (image.width().max(1), image.height().max(1));
+    let image = if orig_w > OCR_MAX_SIDE || orig_h > OCR_MAX_SIDE {
         image.resize(OCR_MAX_SIDE, OCR_MAX_SIDE, image::imageops::FilterType::Triangle)
     } else {
         image
     };
     let rgba = image.to_rgba8();
-    super::system::recognize_text(rgba.width(), rgba.height(), rgba.as_raw())
+    let (w, h) = (rgba.width().max(1), rgba.height().max(1));
+    Ok((rgba, orig_w as f32 / w as f32, orig_h as f32 / h as f32))
+}
+
+pub(super) fn read_image_words(path: &str) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
+    let (rgba, scale_x, scale_y) = load_ocr_image(path)?;
+    let mut lines = crate::platform::ocr::recognize_words(rgba.width(), rgba.height(), rgba.as_raw()).unwrap_or_default();
+    if (scale_x - 1.0).abs() > f32::EPSILON || (scale_y - 1.0).abs() > f32::EPSILON {
+        for line in &mut lines {
+            for word in line {
+                word.x *= scale_x;
+                word.y *= scale_y;
+                word.width *= scale_x;
+                word.height *= scale_y;
+            }
+        }
+    }
+    Ok(lines)
+}
+
+pub(super) fn read_image_text(path: &str) -> Option<String> {
+    let (rgba, _, _) = load_ocr_image(path).ok()?;
+    match crate::platform::ocr::recognize_words(rgba.width(), rgba.height(), rgba.as_raw()) {
+        Some(lines) => {
+            let text = crate::screenshot::ocr_layout::lay_out(&lines);
+            (!text.trim().is_empty()).then_some(text)
+        }
+        None => super::system::recognize_text(rgba.width(), rgba.height(), rgba.as_raw()),
+    }
 }
 
 pub(super) fn fill_file_images(only: Option<String>) {

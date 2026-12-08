@@ -9,6 +9,7 @@ const OWN_ACTION_SELECTOR = ".island__collapsed button:not(.island__open-button)
 type HoverExpandOptions = {
   expandOnHover: boolean;
   collapseOnLeave: boolean;
+  openedByHover?: boolean;
   delayMs: number;
   paused: boolean;
   collapseDelayMs: number;
@@ -32,7 +33,7 @@ export function hasTextSelection() {
   return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
 }
 
-export function useHoverExpand({ expandOnHover, collapseOnLeave, delayMs, paused, collapseDelayMs, mode, isTucked, onExpand, onCollapse }: HoverExpandOptions) {
+export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover = false, delayMs, paused, collapseDelayMs, mode, isTucked, onExpand, onCollapse }: HoverExpandOptions) {
   const [isHovering, setIsHovering] = useState(false);
   const isHoveringRef = useRef(false);
   const modeRef = useRef(mode);
@@ -92,10 +93,10 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, delayMs, paused
     if (mode === "collapsed") {
       enteredRef.current = false;
       if (isHoveringRef.current) armedRef.current = false;
-    } else if (isHoveringRef.current) {
+    } else if (isHoveringRef.current || openedByHover) {
       enteredRef.current = true;
     }
-  }, [mode]);
+  }, [mode, openedByHover]);
 
   const wasTuckedRef = useRef(isTucked);
   useEffect(() => {
@@ -120,6 +121,7 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, delayMs, paused
         return;
       }
       armedRef.current = false;
+      enteredRef.current = true;
       onExpand();
     };
 

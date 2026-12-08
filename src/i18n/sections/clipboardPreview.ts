@@ -20,6 +20,8 @@ export type ClipboardPreviewText = {
   };
   image: {
     edit: string;
+    translate: string;
+    translateKey: string;
     toolbar: string;
     crop: string;
     applyCrop: string;
@@ -54,6 +56,8 @@ export const zhCN: ClipboardPreviewText = {
   },
   image: {
     edit: "编辑图片",
+    translate: "原位翻译",
+    translateKey: "按 T 切换",
     toolbar: "图片编辑工具",
     crop: "裁剪",
     applyCrop: "应用裁剪",
@@ -88,6 +92,8 @@ export const en: ClipboardPreviewText = {
   },
   image: {
     edit: "Edit image",
+    translate: "Translate in place",
+    translateKey: "Press T",
     toolbar: "Image editing tools",
     crop: "Crop",
     applyCrop: "Apply crop",

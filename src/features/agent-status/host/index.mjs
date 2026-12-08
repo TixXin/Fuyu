@@ -1,5 +1,8 @@
 import { agentsV1 } from "@fuyu/plugin-services";
+import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
 import { createAgentSourceRegistry, normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
+
+export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed };
 
 export const name = "agents";
 export const inject = { commands: null };
@@ -10,6 +13,9 @@ const NEXT_WAITING_TITLE = Object.freeze({ "zh-CN": "跳到下一个等你的 Ag
 
 const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
 const FOCUS_FIELDS = new Set(["provider", "sessionId", "cwd", "title"]);
+
+let lastWatchSeq = 0;
+const nextWatchSeq = () => (lastWatchSeq = Math.max(lastWatchSeq + 1, Math.floor((performance.timeOrigin + performance.now()) * 1000)));
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
@@ -55,12 +61,10 @@ export function apply(ctx) {
     ctx.rust.call(`agents.${method}`, params).catch((error) => {
       throw fromRust(error);
     });
+  const readSessions = async () => registry.mergeSessions(await call("sessions", null));
 
   const provider = ctx.services.provide(agentsV1, {
-    sessions: async () => {
-      const base = await call("sessions", null);
-      return registry.mergeSessions(base);
-    },
+    sessions: () => readSessions(),
     usage: async () => {
       const base = await call("usage", null);
       return registry.mergeUsage(base);
@@ -74,13 +78,49 @@ export function apply(ctx) {
     remoteHosts: () => call("remoteHosts", null),
   });
 
+  const feed = createAgentsFeed({
+    read: readSessions,
+    emit: (event) => provider.emit("changed", event),
+  });
+  ctx.effect(() => feed.stop, "agents.changed.feed");
+
+  let lastWatching = false;
+  let watchSeq = 0;
+  let inFlight = 0;
+  const tellRust = (watching) => {
+    const seq = nextWatchSeq();
+    watchSeq = seq;
+    inFlight += 1;
+    return ctx.rust
+      .call("agents.watch", { watching, seq })
+      .catch(() => {
+        if (watchSeq === seq) lastWatching = null;
+      })
+      .finally(() => {
+        inFlight -= 1;
+      });
+  };
+  provider.onInterest?.((events) => {
+    const watching = events.includes("changed");
+    feed.setActive(watching);
+    if (watching === lastWatching) return;
+    lastWatching = watching;
+    void tellRust(watching);
+  });
+  ctx.effect(
+    () => async () => {
+      const shouldStop = lastWatching !== false || inFlight > 0;
+      lastWatching = false;
+      feed.stop();
+      if (shouldStop) await tellRust(false);
+    },
+    "agents.watch",
+  );
+  ctx.rust.on("agents.changed", () => feed.signal());
+
   ctx.commands.register(NEXT_WAITING_COMMAND, () => void provider.emit("nextWaiting", {}), { title: NEXT_WAITING_TITLE, keybinding: NEXT_WAITING_KEYBINDING });
 
-  const unsub = registry.subscribe(() => {
-    void registry
-      .mergeSessions({ sessions: [], others: [] })
-      .then((merged) => provider.emit("changed", { count: merged.sessions.length + merged.others.length }));
-  });
+  const unsub = registry.subscribe(() => feed.signal());
   ctx.effect(() => unsub, "agents.sources.watch");
   const stopAccessor = ctx.reflect.accessor("agentSources", {
     get() {

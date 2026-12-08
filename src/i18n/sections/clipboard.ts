@@ -29,6 +29,7 @@ export type ClipboardText = {
   copyBack: string;
   filterByTag: (tag: string) => string;
   copyOcrText: string;
+  readOcrText: string;
   popup: {
     title: string;
     search: string;
@@ -64,6 +65,12 @@ export type ClipboardText = {
       note: string;
       tags: string;
       ocr: string;
+      readOcr: string;
+      readingOcr: string;
+      rereadOcr: string;
+      copyOcr: string;
+      copiedOcr: string;
+      noOcr: string;
       none: string;
     };
   };
@@ -118,6 +125,7 @@ export const zhCN: ClipboardText = {
   copyBack: "复制回剪贴板",
   filterByTag: (tag) => `只看标签 #${tag}`,
   copyOcrText: "复制图片里识别出的文字",
+  readOcrText: "离线识别并复制图片文字",
   popup: {
     title: "剪贴板",
     search: "搜索，拼音首字母也行；/ 筛选",
@@ -154,6 +162,12 @@ export const zhCN: ClipboardText = {
       note: "备注",
       tags: "标签",
       ocr: "识别出的文字",
+      readOcr: "离线识别文字",
+      readingOcr: "正在离线识别…",
+      rereadOcr: "重新识别",
+      copyOcr: "复制文字",
+      copiedOcr: "已复制",
+      noOcr: "图片里没有识别到文字",
       none: "—",
     },
   },
@@ -208,6 +222,7 @@ export const en: ClipboardText = {
   copyBack: "Copy back to clipboard",
   filterByTag: (tag) => `Show only #${tag}`,
   copyOcrText: "Copy the text read in the image",
+  readOcrText: "Read and copy text from image (offline)",
   popup: {
     title: "Clipboard",
     search: "Search, or / to filter",
@@ -246,6 +261,12 @@ export const en: ClipboardText = {
       note: "Note",
       tags: "Tags",
       ocr: "Text in the image",
+      readOcr: "Read text (offline)",
+      readingOcr: "Reading text…",
+      rereadOcr: "Read again",
+      copyOcr: "Copy text",
+      copiedOcr: "Copied",
+      noOcr: "No text found in this image",
       none: "—",
     },
   },

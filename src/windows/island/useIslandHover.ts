@@ -33,6 +33,7 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
   useHoverExpand({
     expandOnHover: settings.expandTrigger === "hover" && !quiet,
     collapseOnLeave: (settings.expandTrigger === "hover" || settings.clickCollapseOnLeave || openedByHover) && !quiet,
+    openedByHover,
     delayMs: settings.hoverExpandDelayMs,
     paused: reveal.pauseHover,
     collapseDelayMs: settings.hoverCollapseDelayMs,

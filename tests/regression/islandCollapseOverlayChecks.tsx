@@ -5,6 +5,8 @@ import { AgentArrangeButton } from "../../src/features/agent-status/AgentArrange
 import { agentArrange } from "../../src/features/agent-status/plugin/islandState";
 import { ClipboardHistoryPanel } from "../../src/features/clipboard/ClipboardHistoryPanel";
 import { MailPanel, useMail } from "../../src/features/messages/mail/MailPanel";
+import { useIslandContributions } from "../../src/features/plugin-kernel/useIslandContributions";
+import { screenshotIsland } from "../../src/features/screenshot/plugin/islandState";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";
 import type { IslandFeatures } from "../../src/windows/island/features";
@@ -13,6 +15,7 @@ import type { IslandMode, IslandPage } from "../../src/windows/island/types";
 import { animationsDone, until } from "./pollUntil";
 
 const noop = () => {};
+const SCREENSHOT_HINT = [{ kind: "hint" as const, key: "screenshot.start" }];
 
 function MailReaderFixture() {
   const controller = useMail(false);
@@ -20,6 +23,12 @@ function MailReaderFixture() {
 }
 
 const ARRANGE_FIXTURE = { view: "focused" as const, sort: "status" as const, group: "computer" as const, onChange: noop };
+
+function ScreenshotHeaderFixture({ onDelay }: { onDelay: (seconds: number) => void }) {
+  screenshotIsland.useProvide({ recording: null, delay: null, notice: null, peek: null, openHistory: null, startDelayed: onDelay });
+  useIslandContributions("fuyu.screenshots", "test-header-delay", SCREENSHOT_HINT);
+  return <div style={{ padding: 12 }}>screenshot fixture</div>;
+}
 
 function ArrangeProviderFixture() {
   agentArrange.useProvide(ARRANGE_FIXTURE);
@@ -250,6 +259,30 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     check(await until(() => Boolean(find(".clipboard-panel[role='dialog']"))), "收起联动检查：剪贴板工具弹层已打开");
     await collapseByHoverLeave();
     check(!find(".clipboard-panel[role='dialog']"), "收起联动检查：岛自动收起时剪贴板工具弹层同步关闭");
+
+    const delayedSeconds: number[] = [];
+    await mount(<ScreenshotHeaderFixture onDelay={(s) => delayedSeconds.push(s)} />, { ...features, screenshots: true });
+    const shotButton = () => find<HTMLElement>(".island__header .island-screenshot-button");
+    check(await until(() => Boolean(shotButton())), "截图延时菜单检查：页头渲染截图按钮");
+    const delayMenuFits = () => {
+      const menu = find(".island-screenshot-delay-menu[role='menu']");
+      const panel = find("#island-panel");
+      if (!menu || !panel || menu.closest(".island__surface")) return false;
+      const m = menu.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      return m.width > 0 && m.height > 0 && m.left >= p.left - 0.5 && m.right <= p.right + 0.5 && m.bottom <= p.bottom + 0.5
+        && getComputedStyle(menu).backgroundColor !== "rgba(0, 0, 0, 0)";
+    };
+    const openDelayMenu = () => act(async () => {
+      const spot = centerSpot(shotButton()!);
+      shotButton()!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: spot.x, clientY: spot.y }));
+    });
+    await openDelayMenu();
+    check(await until(delayMenuFits, 1500), "截图延时菜单检查：右键截图按钮打开的延时菜单通过 Portal 钳制在面板内且底色不透明");
+    await act(async () => { setShellWidth?.(340); });
+    check(await until(delayMenuFits, 1500), "截图延时菜单检查：340px 窄岛宽下延时菜单仍完整落在面板内");
+    await collapseByHoverLeave();
+    check(!find(".island-screenshot-delay-menu[role='menu']") && delayedSeconds.length === 0, "截图延时菜单检查：岛收起时延时菜单同步关闭且不误触发延时截图");
 
     await mount(<MailReaderFixture />);
     check(await until(() => Boolean(find("button[data-mail-id='m1']"))), "收起联动检查：邮件列表已渲染");

@@ -28,13 +28,19 @@ impl Mode {
 
 pub(super) fn ask<T: DeserializeOwned>(mode: Mode, width: u32, height: u32, rgba: &[u8]) -> Option<T> {
     let exe = std::env::current_exe().ok()?;
-    let mut child = Command::new(exe)
+    let mut child = match Command::new(exe)
         .args([FLAG, mode.name(), &width.to_string(), &height.to_string()])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
-        .ok()?;
+    {
+        Ok(child) => child,
+        Err(error) => {
+            eprintln!("Failed to spawn OCR worker: {error}");
+            return None;
+        }
+    };
     let mut stdin = child.stdin.take()?;
     let output = std::thread::scope(|scope| {
         scope.spawn(move || {
@@ -44,6 +50,8 @@ pub(super) fn ask<T: DeserializeOwned>(mode: Mode, width: u32, height: u32, rgba
     })
     .ok()?;
     if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        eprintln!("OCR worker exited with {}: {}", output.status, stderr.trim());
         return None;
     }
     serde_json::from_slice(&output.stdout).ok()
@@ -74,7 +82,9 @@ fn serve(args: &[String]) -> Option<()> {
         Mode::Text => encode(&super::ocr::recognize_here(width, height, &rgba)),
         Mode::Words => encode(&super::ocr::recognize_words_here(width, height, &rgba)),
     }?;
-    std::io::stdout().write_all(&json).ok()
+    let mut stdout = std::io::stdout();
+    stdout.write_all(&json).ok()?;
+    stdout.flush().ok()
 }
 
 fn encode<T: Serialize>(value: &T) -> Option<Vec<u8>> {

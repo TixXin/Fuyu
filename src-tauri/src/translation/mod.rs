@@ -134,12 +134,43 @@ pub fn hide_translation_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn read_translation_clipboard() -> Result<Option<String>, UserError> {
+pub async fn read_translation_clipboard() -> Result<Option<String>, UserError> {
+    tauri::async_runtime::spawn_blocking(read_clipboard_text_or_image)
+        .await
+        .map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?
+}
+
+fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
     let mut clipboard = Clipboard::new().map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?;
-    match clipboard.get_text() {
-        Ok(text) if !text.trim().is_empty() => Ok(Some(text)),
-        _ => Ok(None),
+    if let Ok(text) = clipboard.get_text() {
+        if !text.trim().is_empty() {
+            return Ok(Some(text));
+        }
     }
+    let Ok(image) = clipboard.get_image() else {
+        return Ok(None);
+    };
+    let (width, height) = (u32::try_from(image.width).unwrap_or(0), u32::try_from(image.height).unwrap_or(0));
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+    const MAX_SIDE: u32 = 4000;
+    let lines = if width > MAX_SIDE || height > MAX_SIDE {
+        let Some(rgba) = image::RgbaImage::from_raw(width, height, image.bytes.into_owned()) else {
+            return Ok(None);
+        };
+        let resized = image::DynamicImage::ImageRgba8(rgba)
+            .resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle)
+            .to_rgba8();
+        crate::platform::ocr::recognize_words(resized.width(), resized.height(), resized.as_raw())
+    } else {
+        crate::platform::ocr::recognize_words(width, height, image.bytes.as_ref())
+    };
+    let Some(lines) = lines else {
+        return Ok(None);
+    };
+    let text = crate::screenshot::ocr_layout::lay_out(&lines);
+    Ok((!text.trim().is_empty()).then_some(text))
 }
 
 #[tauri::command]
