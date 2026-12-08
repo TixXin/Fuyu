@@ -48,7 +48,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
   const sessions = agentShell.use().sessions;
   if (!agents) return null;
   const usageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, agentsOff: settings.agentHiddenProviders, onChange };
-  const empty = (
+  const empty = (headerAction?: ReactNode) => (
     <AgentEmptyState
       style={settings.agentEmptyStyle}
       sessions={sessions}
@@ -56,6 +56,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
       showUsage={settings.agentShowUsage === true}
       usages={agents.usages}
       usageView={usageView}
+      headerAction={headerAction}
       onSettingsChange={onChange}
       onOpenConnect={() => onOpenSettings("agentConnect")}
     />
