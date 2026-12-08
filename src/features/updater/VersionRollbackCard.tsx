@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { RotateCcw } from "lucide-react";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
+import { useDevBuild } from "../../lib/platform";
 import type { UpdateBackup } from "../../lib/settings-backup/api";
 import { PROJECT_REPO_URL } from "./projectLinks";
 import { isPrerelease } from "./storage";
@@ -30,15 +31,18 @@ export function VersionRollbackCard({
   const text = t.settings.project.update.rollback;
   const updateText = t.settings.project.update;
   const state = useSyncExternalStore(subscribeToUpdate, getUpdateState);
+  const devBuild = useDevBuild();
   const downloadSource = useDownloadSource();
   const releasePage = useOpenInBrowser();
 
   const offerSwitchStable = state.channel === "beta" && !isPrerelease(targetVersion);
   const [restoreBackup, setRestoreBackup] = useState(matchingBackup !== null);
   const [switchToStable, setSwitchToStable] = useState(offerSwitchStable);
+  const [devBlocked, setDevBlocked] = useState(false);
 
   useEffect(() => {
     setRestoreBackup(matchingBackup !== null);
+    setDevBlocked(false);
   }, [matchingBackup, targetVersion]);
 
   useEffect(() => {
@@ -53,6 +57,11 @@ export function VersionRollbackCard({
     : "";
 
   const start = (skipBackup = false) => {
+    if (devBuild || state.stage === "disabled") {
+      setDevBlocked(true);
+      return;
+    }
+    setDevBlocked(false);
     void rollbackToVersion(targetVersion, {
       restoreBackupId: restoreBackup && matchingBackup ? matchingBackup.id : null,
       switchToStable: offerSwitchStable && switchToStable,
@@ -136,6 +145,9 @@ export function VersionRollbackCard({
             </div>
           )}
         </div>
+      )}
+      {devBlocked && (
+        <p className="version-rollback__error" role="status">{text.devNotice}</p>
       )}
       {state.commandError !== null && (
         <p className="version-rollback__error" role="alert">{errorText(state.commandError)}</p>

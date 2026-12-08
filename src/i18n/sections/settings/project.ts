@@ -169,6 +169,7 @@ export type SettingsProjectText = {
       switchStableHint: string;
       startAction: string;
       rollbackAnywayAction: string;
+      devNotice: string;
       portableHint: (version: string) => string;
       portableDownload: (version: string) => string;
       downloading: (percent: number) => string;
@@ -355,6 +356,7 @@ export const zhCN: SettingsProjectText = {
       switchStableHint: "避免退回正式版后继续收到其他测试版推送。",
       startAction: "开始回退",
       rollbackAnywayAction: "不备份，仍然回退",
+      devNotice: "这是开发版，不支持应用内回退。请在已安装的正式版或测试版中使用版本回退。",
       portableHint: (version) => `便携版不会自动覆盖程序：退出浮屿，下载 v${version} 便携压缩包并替换程序文件夹中的文件，data 文件夹不用动。`,
       portableDownload: (version) => `下载 v${version} 便携版`,
       downloading: (percent) => `正在下载回退版本 ${percent}%`,
@@ -541,6 +543,7 @@ export const en: SettingsProjectText = {
       switchStableHint: "Stops beta builds from being offered again after rolling back to a final release.",
       startAction: "Start rollback",
       rollbackAnywayAction: "Roll back without backup",
+      devNotice: "This is a development build and can't roll back in place. Use version rollback in an installed release or beta build.",
       portableHint: (version) => `The portable version doesn't replace itself: quit Fuyu, download the v${version} portable zip and copy over the program folder. Leave the data folder as it is.`,
       portableDownload: (version) => `Download v${version} portable`,
       downloading: (percent) => `Downloading rollback ${percent}%`,
