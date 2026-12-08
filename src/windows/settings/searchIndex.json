@@ -1051,7 +1051,7 @@
         "title": "Show widgets on desktop",
         "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "islandLayout",
@@ -1922,7 +1922,7 @@
         "title": "Tuck when the front window is maximized",
         "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "behavior",
@@ -1936,7 +1936,7 @@
         "title": "Tuck while a browser is in front",
         "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "behavior",
@@ -3338,7 +3338,7 @@
         "title": "Adaptive vocal lead by player",
         "description": "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "musicLyrics",
@@ -4546,7 +4546,7 @@
         "title": "Low battery alert",
         "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "behaviorAlerts",
@@ -4793,7 +4793,7 @@
         "group": "More chat apps",
         "title": "LINE"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "messagesIm",
@@ -4955,7 +4955,7 @@
         "title": "Translation",
         "description": "Quick translation, selection translation, widget, screenshot translation and host calls"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -4969,7 +4969,7 @@
         "title": "Ask and rewrite",
         "description": "Quick ask, selection AI actions, clipboard rewrite, note title generation and host ask calls"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -4983,7 +4983,7 @@
         "title": "Vision",
         "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider"
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "aiServices",
@@ -5075,7 +5075,7 @@
         "title": "Prevent sleep while an Agent is active",
         "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agents",
@@ -5089,7 +5089,7 @@
         "title": "Also keep display awake",
         "description": "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too."
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agents",
@@ -5117,7 +5117,7 @@
           "Always"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agentConnect",
@@ -5472,7 +5472,7 @@
           "Always"
         ]
       },
-      "since": "next"
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agentRings",
