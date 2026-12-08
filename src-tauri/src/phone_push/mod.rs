@@ -1,24 +1,65 @@
 use std::time::Duration;
 
-use keyring::{Entry, Error as KeyringError};
 use serde_json::{json, Value};
 
-use crate::user_error::{credential, UserError};
+use crate::user_error::UserError;
 
-const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.bark";
-const CREDENTIAL_USER: &str = "device-key";
 const DEFAULT_SERVER: &str = "https://api.day.app";
 const MAX_FIELD_CHARS: usize = 300;
 
-fn entry() -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), CREDENTIAL_USER).map_err(credential::open)
+#[cfg(not(test))]
+mod secret_store {
+    use keyring::{Entry, Error as KeyringError};
+
+    use crate::user_error::{credential, UserError};
+
+    const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.bark";
+    const CREDENTIAL_USER: &str = "device-key";
+
+    fn entry() -> Result<Entry, UserError> {
+        Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), CREDENTIAL_USER).map_err(credential::open)
+    }
+
+    pub(super) fn read() -> Result<Option<String>, UserError> {
+        match entry()?.get_password() {
+            Ok(key) => Ok(Some(key)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(credential::read(error)),
+        }
+    }
+
+    pub(super) fn write(key: &str) -> Result<(), UserError> {
+        entry()?.set_password(key).map_err(credential::save)
+    }
+
+    pub(super) fn delete() -> Result<(), UserError> {
+        match entry()?.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(credential::delete(error)),
+        }
+    }
 }
 
-fn read_key() -> Result<Option<String>, UserError> {
-    match entry()?.get_password() {
-        Ok(key) => Ok(Some(key)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(credential::read(error)),
+#[cfg(test)]
+mod secret_store {
+    use std::sync::{Mutex, PoisonError};
+
+    use crate::user_error::UserError;
+
+    static STORED: Mutex<Option<String>> = Mutex::new(None);
+
+    pub(super) fn read() -> Result<Option<String>, UserError> {
+        Ok(STORED.lock().unwrap_or_else(PoisonError::into_inner).clone())
+    }
+
+    pub(super) fn write(key: &str) -> Result<(), UserError> {
+        *STORED.lock().unwrap_or_else(PoisonError::into_inner) = Some(key.to_owned());
+        Ok(())
+    }
+
+    pub(super) fn delete() -> Result<(), UserError> {
+        *STORED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        Ok(())
     }
 }
 
@@ -50,29 +91,36 @@ pub(crate) fn normalize_key(input: &str) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn has_bark_key() -> Result<bool, UserError> {
-    Ok(read_key()?.is_some())
+pub async fn has_bark_key() -> Result<bool, UserError> {
+    let key = tauri::async_runtime::spawn_blocking(secret_store::read)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    Ok(key.is_some())
 }
 
 #[tauri::command]
-pub fn save_bark_key(key: String) -> Result<(), UserError> {
+pub async fn save_bark_key(key: String) -> Result<(), UserError> {
     let key = normalize_key(&key).ok_or_else(|| {
         UserError::new("bark.key", "That does not look like a Bark device key: copy the push URL in Bark, or the letters and digits in it.")
     })?;
-    entry()?.set_password(&key).map_err(credential::save)
+    tauri::async_runtime::spawn_blocking(move || secret_store::write(&key))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub fn delete_bark_key() -> Result<(), UserError> {
-    match entry()?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(credential::delete(error)),
-    }
+pub async fn delete_bark_key() -> Result<(), UserError> {
+    tauri::async_runtime::spawn_blocking(secret_store::delete)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
 pub async fn send_bark_push(server: String, title: String, body: String, group: String) -> Result<(), UserError> {
-    let key = read_key()?.ok_or_else(|| UserError::new("bark.noKey", "No Bark device key yet."))?;
+    let key = tauri::async_runtime::spawn_blocking(secret_store::read)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??
+        .ok_or_else(|| UserError::new("bark.noKey", "No Bark device key yet."))?;
     let url = push_url(&server)?;
     let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
@@ -148,5 +196,24 @@ mod tests {
         assert_eq!(body["title"].as_str().unwrap().chars().count(), MAX_FIELD_CHARS);
         assert_eq!(body["device_key"], "k");
         assert_eq!(body["group"], "fuyu");
+    }
+
+    #[test]
+    fn bark_key_commands_roundtrip_and_reject_invalid_input() {
+        tauri::async_runtime::block_on(async {
+            delete_bark_key().await.unwrap();
+            assert!(!has_bark_key().await.unwrap());
+            assert_eq!(save_bark_key("has space".into()).await.unwrap_err().code(), "bark.key");
+            assert!(!has_bark_key().await.unwrap());
+            save_bark_key("https://api.day.app/abcDEF123/test".into()).await.unwrap();
+            assert!(has_bark_key().await.unwrap());
+            assert_eq!(secret_store::read().unwrap().as_deref(), Some("abcDEF123"));
+            delete_bark_key().await.unwrap();
+            assert!(!has_bark_key().await.unwrap());
+            assert_eq!(
+                send_bark_push("".into(), "t".into(), "b".into(), "g".into()).await.unwrap_err().code(),
+                "bark.noKey"
+            );
+        });
     }
 }

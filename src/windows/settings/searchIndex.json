@@ -3160,6 +3160,19 @@
       "page": "music",
       "zh-CN": {
         "group": "歌词",
+        "title": "音乐信息居中",
+        "description": "在收起的岛左右项目之间的空白处居中显示歌名或当前歌词；打开了显示标题，或长句超出可用宽度时仍从左端排起。"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Center music info",
+        "description": "Centers the song title or current lyric line in the space between left and right items on the collapsed island; falls back to left alignment when the app title is shown or a long line overflows."
+      }
+    },
+    {
+      "page": "music",
+      "zh-CN": {
+        "group": "歌词",
         "title": "前奏时显示",
         "description": "第一句歌词开始之前，收起的岛和音乐页显示什么。第一句开始时切到歌词。",
         "options": [

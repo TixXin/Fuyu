@@ -78,6 +78,8 @@ pub(super) fn save(address: &str) -> Result<(), UserError> {
 }
 
 #[tauri::command]
-pub fn save_translation_custom_address(address: String) -> Result<(), UserError> {
-    save(&address)
+pub async fn save_translation_custom_address(address: String) -> Result<(), UserError> {
+    tauri::async_runtime::spawn_blocking(move || save(&address))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }

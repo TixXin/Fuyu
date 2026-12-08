@@ -47,19 +47,28 @@ export function LyricsSettingsSection({
           onChange={(lyricsOnIsland) => onSettingsChange({ ...settings, lyricsOnIsland })}
         />
         {settings.lyricsOnIsland && (
-          <SettingsRow
-            indent
-            title={text.intro}
-            description={text.introHint}
-            control={
-              <SettingsChoice<LyricsIntro>
-                value={settings.lyricsIntro}
-                ariaLabel={text.intro}
-                options={[{ value: "todo", label: text.introTodo }, { value: "song", label: text.introSong }, { value: "note", label: text.introNote }]}
-                onChange={(lyricsIntro) => onSettingsChange({ ...settings, lyricsIntro })}
-              />
-            }
-          />
+          <>
+            <SettingsToggleRow
+              indent
+              title={text.centerOnIsland}
+              description={text.centerOnIslandHint}
+              checked={settings.lyricsIslandCenter}
+              onChange={(lyricsIslandCenter) => onSettingsChange({ ...settings, lyricsIslandCenter })}
+            />
+            <SettingsRow
+              indent
+              title={text.intro}
+              description={text.introHint}
+              control={
+                <SettingsChoice<LyricsIntro>
+                  value={settings.lyricsIntro}
+                  ariaLabel={text.intro}
+                  options={[{ value: "todo", label: text.introTodo }, { value: "song", label: text.introSong }, { value: "note", label: text.introNote }]}
+                  onChange={(lyricsIntro) => onSettingsChange({ ...settings, lyricsIntro })}
+                />
+              }
+            />
+          </>
         )}
       </SettingsGroup>
     );

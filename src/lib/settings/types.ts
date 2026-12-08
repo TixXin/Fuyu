@@ -184,6 +184,7 @@ export type IslandSettings = CalendarSettingValues &
   lyricsAdaptiveLead: boolean;
   lyricsOffsetMs: number;
   lyricsOnIsland: boolean;
+  lyricsIslandCenter: boolean;
   lyricsIslandPriority: LyricsIslandPriority;
   lyricsIntro: LyricsIntro;
   lyricsKaraoke: boolean;

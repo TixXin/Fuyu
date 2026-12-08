@@ -64,6 +64,18 @@ export type FileShelfEntry = { missing: boolean, unreachable: boolean, id: strin
 
 export type FileShelfSnapshot = { items: Array<FileShelfEntry>, };
 
+export type HostApprovalDecideResult = { accepted: boolean, id: number, decision: string, };
+
+export type HostApprovalGrantClear = { cleared: boolean, };
+
+export type HostApprovalGrantStatus = { grant: string, };
+
+export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, };
+
+export type HostApprovalList = { approvals: Array<HostApprovalItem>, at: number, };
+
+export type HostApprovalWatch = { watching: boolean, };
+
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
@@ -113,6 +125,11 @@ export type RustMethods = {
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };
   "app.version": { params: Record<string, never> | null; result: AppVersion };
+  "approvals.clearGrant": { params: { pluginId: string }; result: HostApprovalGrantClear };
+  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null }; result: HostApprovalDecideResult };
+  "approvals.grantStatus": { params: { pluginId: string }; result: HostApprovalGrantStatus };
+  "approvals.list": { params: Record<string, never> | null; result: HostApprovalList };
+  "approvals.watch": { params: { watching: boolean; seq?: number | null }; result: HostApprovalWatch };
   "calendar.events": { params: { refresh?: boolean | null }; result: CalendarEvents };
   "calendar.sources": { params: Record<string, never> | null; result: CalendarSources };
   "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
@@ -161,4 +178,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];

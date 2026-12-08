@@ -31,6 +31,10 @@
   transform-origin: left center;
 }
 
+.island__summary-row:has(> .island__lyric--center:only-child) {
+  transform-origin: center;
+}
+
 .island__summary-row--animated {
   animation: islandSummaryEnter var(--summary-enter-duration) var(--summary-spring) backwards;
 }

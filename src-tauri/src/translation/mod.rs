@@ -256,8 +256,11 @@ fn read_secret(provider: &Provider) -> Result<Option<String>, UserError> {
 }
 
 #[tauri::command]
-pub fn has_translation_secret(provider: Option<String>) -> Result<bool, UserError> {
-    Ok(read_secret(find_provider(provider.as_deref())?)?.is_some())
+pub async fn has_translation_secret(provider: Option<String>) -> Result<bool, UserError> {
+    let provider = find_provider(provider.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || Ok(read_secret(provider)?.is_some()))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -300,18 +303,23 @@ fn engines_with(
 }
 
 #[tauri::command]
-pub fn save_translation_secret(secret: String, provider: Option<String>) -> Result<(), UserError> {
+pub async fn save_translation_secret(secret: String, provider: Option<String>) -> Result<(), UserError> {
     let provider = find_provider(provider.as_deref())?;
-    let secret = secret.trim();
+    let secret = secret.trim().to_string();
     if secret.is_empty() || secret.len() > 2_000 {
         return Err(UserError::new("translation.key", "Enter a valid API key."));
     }
-    secret_store::write(provider, secret)
+    tauri::async_runtime::spawn_blocking(move || secret_store::write(provider, &secret))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub fn delete_translation_secret(provider: Option<String>) -> Result<(), UserError> {
-    secret_store::delete(find_provider(provider.as_deref())?)
+pub async fn delete_translation_secret(provider: Option<String>) -> Result<(), UserError> {
+    let provider = find_provider(provider.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || secret_store::delete(provider))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]

@@ -11,10 +11,12 @@ type LineContext = {
 const lineSlot = defineSlot<LineContext>("island.line/v1");
 
 function LyricLine({ showTitle }: LineContext) {
-  const lyric = mediaIsland.use()?.lyricLine;
+  const island = mediaIsland.use();
+  const lyric = island?.lyricLine;
   if (!lyric?.text) return null;
+  const centered = Boolean(island?.centerLyric) && !showTitle;
   return (
-    <span className="island__agent-session island__lyric" key={`lyric:${lyric.index}`}>
+    <span className={`island__agent-session island__lyric${centered ? " island__lyric--center" : ""}`} key={`lyric:${lyric.index}`}>
       {showTitle && <span className="island__agent-session-separator">·</span>}
       <Music2 className="island__agent-session-bot" size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
       <span className="island__agent-session-title" aria-label={lyric.karaoke ? lyric.text ?? undefined : undefined}>

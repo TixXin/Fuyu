@@ -54,9 +54,10 @@ function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, 
   const coverColor = useCoverColor(mediaState.thumbnail, coverOn || glassCover);
   const sideCover = settings.sideMusicCover;
   const sideLyric = settings.sideHeightMode !== "content" && Boolean(lyricLine?.text);
+  const centerLyric = settings.lyricsIslandCenter;
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
   useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic: () => (openExternalPage ?? openIslandPage)("music") });
-  mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, sideCover, sideLyric }), [media, lyrics, lyricLine, sideCover, sideLyric]));
+  mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, centerLyric, sideCover, sideLyric }), [media, lyrics, lyricLine, centerLyric, sideCover, sideLyric]));
   useIslandAction("media.previous", () => void runMediaCommand("media_previous"));
   useIslandAction("media.play-pause", () => void runMediaCommand("media_play_pause"));
   useIslandAction("media.next", () => void runMediaCommand("media_next"));

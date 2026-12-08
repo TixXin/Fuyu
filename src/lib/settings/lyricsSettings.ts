@@ -9,6 +9,7 @@ export type LyricsSettingValues = {
   lyricsAdaptiveLead: boolean;
   lyricsOffsetMs: number;
   lyricsOnIsland: boolean;
+  lyricsIslandCenter: boolean;
   lyricsIslandPriority: LyricsIslandPriority;
   lyricsIntro: LyricsIntro;
   lyricsKaraoke: boolean;
@@ -53,6 +54,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettingValues = {
   lyricsAdaptiveLead: true,
   lyricsOffsetMs: 0,
   lyricsOnIsland: true,
+  lyricsIslandCenter: false,
   lyricsIslandPriority: "lyrics",
   lyricsIntro: "todo",
   lyricsKaraoke: true,
@@ -78,6 +80,7 @@ export function normalizeLyricsSettings(saved: Partial<Record<keyof LyricsSettin
     lyricsAppleMusic: saved?.lyricsAppleMusic === true,
     lyricsAdaptiveLead: saved?.lyricsAdaptiveLead !== false,
     lyricsOnIsland: saved?.lyricsOnIsland === true,
+    lyricsIslandCenter: saved?.lyricsIslandCenter === true,
     lyricsIslandPriority: saved?.lyricsIslandPriority === "agent" ? "agent" : "lyrics",
     lyricsIntro: saved?.lyricsIntro === "song" || saved?.lyricsIntro === "note" ? saved.lyricsIntro : "todo",
     lyricsKaraoke: saved?.lyricsKaraoke !== false,
