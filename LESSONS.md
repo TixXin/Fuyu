@@ -12,6 +12,7 @@
 
 ## 测试与物理证伪（Red Check）
 
+- **[pr/manual-check]** PR 的 Manual check 写成已验证，但没上真机，审查打回 → 把推断当实测 → 涉及焦点、窗口、任务栏等真机交互的改动，没上真机实测就写「待真机验证」，不得勾选为已通过 *(Seen 1×, 2026-12-08)*。
 - **[tests/snapshot]** 改动范围外的页面 DOM 快照数值变了（如岛边框圆角 30→14），两轮修复都没修好 → 没先区分是共享样式被牵连还是主分支已变 → 修第一轮前先 rebase 最新 `origin/main` 重跑该页，仍有差异再全仓搜旧值定位改动涉及的共享样式 *(Seen 1×, 2026-12-07)*。
 - **[tests/regression]** 改岛内图案、着色器或暂停/停渲染逻辑后，云端回归页 `track-notice.html` 报 querySelector 读 undefined 连挂两轮 → 只跑了单测，没跑依赖该 DOM 的回归页 → 改共享渲染组件前，全仓搜索引用其选择器的回归页，本地逐个跑通再推 *(Seen 2×, 2026-12-07)*。
 - **[rust/gate]** 改 `src-tauri` 后 CI 才报双端 clippy 告警或同模块既有单测失败 → 本地只跑前端检查，漏跑 Rust 门禁 → 推送前对改动模块跑 `cargo clippy --all-targets -- -D warnings` 与 `cargo test <模块… *(Seen 1×, 2026-12-05)*。
@@ -25,6 +26,7 @@
 
 ## 代码规范、契约与发布说明
 
+- **[ui/shared-helper]** 为修单一功能改了共用函数默认行为并顺手动了方案外文件，审查打回 → 未查其他调用方 → 改共用函数前全仓搜调用点，新行为只用可选参数让目标调用方开启，默认值不变，diff 不超出获批方案的文件 *(Seen 1×, 2026-12-08)*。
 - **[style]** 提交的代码或测试文件写了 `//` 或 `/* */` 注释导致门禁或审查打回 → 沿用外部项目写注释习惯 → 除 `AGENTS.md` 列出的工具指令与第三方插件 `.d.mts` 外，`src/`、`src-tauri/`、`scripts/`、`tests/`、`packages/` 一律零注释，「为什么这么改」写进提交说明 *(Seen 2×, 2026-12-04)*。
 - **[contracts]** 重构或修 Bug 时顺手改了 `localStorage` 键名、Tauri 命令参数名或窗口 label → 破坏用户存量配置与多窗口通信 → 涉及持久化键与跨端接口前先查 `docs/architecture/contracts.md`，未经明确要求严禁改名 *(Seen 1×, 2026-12-04)*。
 - **[release]** 自动合并后的提交漏写中英文 `Release note:` 或带了 Markdown 链接/HTML 导致晚间 `beta_train` 整班停发 → 多提交修复 CI 时冲掉说明或写了外链 → 用户可感知的修复必须同时携带纯文本单行 `Release note: ...` 与 `Release note (en): ...`（≤ 240 字，无链接、无 HTML、无 AI 署名行） *(Seen 2×, 2026-12-04)*。
