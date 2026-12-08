@@ -40,9 +40,9 @@ export async function checkUsageAllHidden({ root, sessions, usages, check }: Con
   await show({ hidden: ["fiveHour", "sevenDay"] });
   const box = hiddenBox();
   const menu = box?.querySelector<HTMLElement>(".agent-usage__menu");
-  check(box?.textContent === "额度都被隐藏了，点右边的按钮重新选" && !document.querySelector(".agent-usage") && menu && getComputedStyle(menu).opacity === "1",
-    `窗口只留各模型、哪家都没有分模型额度时，用量条不消失，写一行提示并露出调整按钮：${box?.textContent}`);
   const note = box?.querySelector<HTMLElement>(".agent-usage__all-hidden");
+  check(note?.textContent === "额度都被隐藏了，点右边的按钮重新选" && !document.querySelector(".agent-usage") && menu && getComputedStyle(menu).opacity === "1",
+    `窗口只留各模型、哪家都没有分模型额度时，用量条不消失，写一行提示并露出调整按钮：${note?.textContent}`);
   const words = document.createRange();
   if (note) words.selectNodeContents(note);
   check(note && note.scrollWidth <= note.clientWidth + 1 && words.getBoundingClientRect().right <= menu!.getBoundingClientRect().left + 1, `提示文字不压住调整按钮、不溢出：${words.getBoundingClientRect().right} / ${menu?.getBoundingClientRect().left}`);
