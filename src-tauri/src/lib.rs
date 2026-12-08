@@ -267,6 +267,10 @@ pub fn run() {
                     macos::island_panel::refresh_top_space(&window);
                     let stage = window.clone();
                     let sized = app.handle().run_on_main_thread(move || {
+                        #[cfg(windows)]
+                        if let Err(error) = island::position_guard::install(&stage) {
+                            eprintln!("failed to guard island window position: {error}");
+                        }
                         if let Err(error) = island::apply_stage_geometry(&stage, island::IslandWindowState::default(), false) {
                             eprintln!("failed to size and position island window: {error}");
                         }

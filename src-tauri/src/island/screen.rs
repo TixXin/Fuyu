@@ -42,6 +42,10 @@ pub(crate) fn window_scale(window: &WebviewWindow) -> Result<f64, String> {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn set_window_position(window: &WebviewWindow, position: PhysicalPosition<i32>) -> Result<(), String> {
+    #[cfg(windows)]
+    if window.label() == super::WINDOW_LABEL {
+        super::position_guard::record_intended(position);
+    }
     window.set_position(Position::Physical(position)).map_err(|error| error.to_string())
 }
 
