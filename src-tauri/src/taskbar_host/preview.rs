@@ -51,8 +51,7 @@ pub(crate) fn forget() {
 }
 
 pub(crate) fn over_bar(bar: Rect, (x, y): (i32, i32)) -> bool {
-    let reach = bar.bottom - bar.top;
-    x >= bar.left && x < bar.right && y >= bar.top - reach && y < bar.bottom + reach
+    bar.contains(x, y)
 }
 
 pub(crate) fn drop_at(point: (i32, i32), size: i32) -> Option<DropSpot> {
@@ -68,11 +67,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_island_counts_as_over_the_bar_from_one_bar_height_above_it() {
+    fn the_island_counts_as_over_the_bar_only_inside_its_bounds() {
         let bar = Rect::new(0, 2100, 3840, 2160);
+        assert!(over_bar(bar, (1000, 2100)));
         assert!(over_bar(bar, (1000, 2130)));
-        assert!(over_bar(bar, (1000, 2045)));
-        assert!(!over_bar(bar, (1000, 2030)));
+        assert!(over_bar(bar, (1000, 2159)));
+        assert!(!over_bar(bar, (1000, 2099)));
+        assert!(!over_bar(bar, (1000, 2045)));
+        assert!(!over_bar(bar, (1000, 2160)));
+        assert!(!over_bar(bar, (1000, 2180)));
         assert!(!over_bar(bar, (3900, 2130)));
     }
 }

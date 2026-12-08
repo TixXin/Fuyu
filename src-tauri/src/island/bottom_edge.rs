@@ -7,6 +7,7 @@ use super::screen;
 use super::side::{full_rect, is_outer, Rect};
 use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, IslandWindowState};
 
+pub(crate) const BOTTOM_TUCK_CLIPPED_CHANGED_EVENT: &str = "island-bottom-tuck-clipped-changed";
 const SNAP_DISTANCE: f64 = 16.0;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -25,6 +26,38 @@ pub(super) fn is_bottom(position: IslandPosition) -> bool {
 
 pub(super) fn stage_y((_, work_top, _, work_height): Rect, stage_height: i32, tuck_depth: i32) -> i32 {
     work_top + work_height - stage_height + tuck_depth
+}
+
+pub(crate) fn is_tuck_clipped() -> bool {
+    read_window_state().bottom_tuck_clipped
+}
+
+pub(super) fn is_outer_monitor(window: &WebviewWindow, monitor: &Monitor) -> bool {
+    let monitors: Vec<Rect> = window
+        .available_monitors()
+        .map(|list| list.iter().map(full_rect).collect())
+        .unwrap_or_default();
+    is_outer(Edge::Bottom, full_rect(monitor), &monitors)
+}
+
+pub(super) fn set_tuck_clipped(window: &WebviewWindow, clipped: bool) {
+    let mut previous = false;
+    mutate_window_state(|state| {
+        previous = state.bottom_tuck_clipped;
+        state.bottom_tuck_clipped = clipped;
+        *state
+    });
+    if previous != clipped {
+        let _ = window.emit(BOTTOM_TUCK_CLIPPED_CHANGED_EVENT, clipped);
+    }
+}
+
+pub(super) fn tuck_depth(is_tucked: bool, tucked_top_offset: i32, bottom_is_outer: bool) -> i32 {
+    if is_tucked && bottom_is_outer {
+        -tucked_top_offset
+    } else {
+        0
+    }
 }
 
 pub(super) fn near_bottom(island_bottom: f64, (_, work_top, _, work_height): Rect, snap: f64) -> bool {
@@ -51,11 +84,8 @@ pub(super) fn snap(window: &WebviewWindow, position: IslandPosition, state: Isla
     let center = ((rect.left + rect.width / 2.0).round() as i32, (rect.top + rect.height / 2.0).round() as i32);
     let monitor = monitor_at(window, center).ok().flatten()?;
     let work = screen::monitor_work_rect(&monitor);
-    if !near_bottom(rect.top + rect.height, work, SNAP_DISTANCE * screen::monitor_scale(&monitor)) {
-        return None;
-    }
-    let monitors: Vec<Rect> = window.available_monitors().ok()?.iter().map(full_rect).collect();
-    if !is_outer(Edge::Bottom, full_rect(&monitor), &monitors) {
+    let scale = screen::monitor_scale(&monitor);
+    if !near_bottom(rect.top + rect.height, work, SNAP_DISTANCE * scale) {
         return None;
     }
     let y = stage_y(work, height.round() as i32, 0);
@@ -66,13 +96,16 @@ pub(super) fn snap(window: &WebviewWindow, position: IslandPosition, state: Isla
         }
     }
     edge::set_attached(window, Some(Edge::Bottom));
-    Some(IslandPosition { x: position.x, y, edge: Some(Edge::Bottom), along: None, taskbar: false })
+    set_tuck_clipped(window, !is_outer_monitor(window, &monitor));
+    let nominal_y = stage_y(work, (STAGE_WINDOW_HEIGHT * scale).round() as i32, 0);
+    Some(IslandPosition { x: position.x, y: nominal_y, edge: Some(Edge::Bottom), along: None, taskbar: false })
 }
 
 pub(super) fn leave(window: &WebviewWindow, position: IslandPosition, state: IslandWindowState) -> IslandPosition {
     let size = screen::window_size(window).map_or((0.0, 0.0), |size| (f64::from(size.width), f64::from(size.height)));
     let y = island_rect(f64::from(position.x), f64::from(position.y), size.0, size.1, state).top.round() as i32;
     edge::set_attached(window, None);
+    set_tuck_clipped(window, false);
     if y != position.y {
         if let Err(error) = screen::set_window_position(window, PhysicalPosition::new(position.x, y)) {
             eprintln!("Failed to move island off the bottom edge: {error}");
@@ -136,6 +169,9 @@ mod tests {
         assert_eq!(stage_y((0, 48, 1920, 1032), 460, 0), 620);
         assert_eq!(stage_y(WORK, 460, 24), 604);
         assert_eq!(stage_y((-1920, -1080, 1920, 1032), 920, 0), -968);
+        assert_eq!(tuck_depth(true, -28, true), 28);
+        assert_eq!(tuck_depth(true, -28, false), 0);
+        assert_eq!(tuck_depth(false, -28, true), 0);
     }
 
     #[test]

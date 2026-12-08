@@ -5,7 +5,7 @@ use windows::{
         System::Variant::VARIANT,
         UI::Accessibility::{
             IUIAutomationCondition, IUIAutomationElement, IUIAutomationElementArray, TreeScope_Children,
-            UIA_AutomationIdPropertyId,
+            TreeScope_Descendants, UIA_AutomationIdPropertyId,
         },
     },
 };
@@ -50,8 +50,13 @@ fn read(taskbar: HWND) -> windows::core::Result<Option<Vec<TaskbarPart>>> {
             &VARIANT::from(BSTR::from(FRAME_ID)),
         )?;
         let everything = automation.CreateTrueCondition()?;
-        let Some((host, frame)) = find_frame(&root.FindAll(TreeScope_Children, &everything)?, &is_frame)? else {
-            return Ok(None);
+        let found = find_frame(&root.FindAll(TreeScope_Children, &everything)?, &is_frame)?;
+        let (host, frame) = match found {
+            Some((host, frame)) => (Some(host), frame),
+            None => match root.FindFirst(TreeScope_Descendants, &is_frame) {
+                Ok(frame) => (None, frame),
+                Err(_) => return Ok(None),
+            },
         };
         let mut parts = Vec::new();
         let buttons = frame.FindAll(TreeScope_Children, &everything)?;
@@ -61,18 +66,35 @@ fn read(taskbar: HWND) -> windows::core::Result<Option<Vec<TaskbarPart>>> {
                 parts.push(TaskbarPart { kind: frame_part_kind(&element), rect });
             }
         }
-        let siblings = host.FindAll(TreeScope_Children, &everything)?;
-        for index in 0..siblings.Length()? {
-            let element = siblings.GetElement(index)?;
-            let class = element.CurrentClassName().map(|name| name.to_string()).unwrap_or_default();
-            if class.starts_with(TRAY_CLASS_PREFIX) {
-                if let Some(rect) = visible_rect(&element) {
-                    parts.push(TaskbarPart { kind: PartKind::Tray, rect });
-                }
-            }
+        let mut has_tray = false;
+        if let Some(host) = host {
+            let siblings = host.FindAll(TreeScope_Children, &everything)?;
+            has_tray = collect_trays(&siblings, &mut parts)?;
+        }
+        if !has_tray {
+            let descendants = root.FindAll(TreeScope_Descendants, &everything)?;
+            let _ = collect_trays(&descendants, &mut parts)?;
         }
         Ok(Some(parts))
     }
+}
+
+unsafe fn collect_trays(
+    elements: &IUIAutomationElementArray,
+    parts: &mut Vec<TaskbarPart>,
+) -> windows::core::Result<bool> {
+    let mut found = false;
+    for index in 0..unsafe { elements.Length() }? {
+        let element = unsafe { elements.GetElement(index) }?;
+        let class = unsafe { element.CurrentClassName() }.map(|name| name.to_string()).unwrap_or_default();
+        if class.starts_with(TRAY_CLASS_PREFIX) {
+            if let Some(rect) = unsafe { visible_rect(&element) } {
+                parts.push(TaskbarPart { kind: PartKind::Tray, rect });
+                found = true;
+            }
+        }
+    }
+    Ok(found)
 }
 
 unsafe fn find_frame(

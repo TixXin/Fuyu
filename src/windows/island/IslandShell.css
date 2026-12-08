@@ -222,6 +222,14 @@ html.island-resizing .island {
   animation: none;
 }
 
+:root[data-island-edge="bottom"][data-island-bottom-tuck-clipped="true"] .island--collapsed.island--tuck-edge {
+  --island-shell-height: var(--island-tuck-edge-height, 10px);
+  --island-shell-top-corner: var(--island-tuck-corner-radius);
+  --island-shell-bottom-corner: 0px;
+  clip-path: none;
+  animation: none;
+}
+
 :root[data-island-top-tuck-clipped="true"][data-island-notch="simulated"] .island--collapsed.island--tucked {
   --island-shell-height: 6px;
 }
