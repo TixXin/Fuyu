@@ -24,9 +24,12 @@ export async function isPortableBuild() {
 
 export type UpdateInfo = { version: string; body: string | null };
 
+export type UpdateOperation = "upgrade" | "rollback";
+
 export type UpdateSnapshot = {
   revision: number;
   stage: "idle" | "checking" | "latest" | "available" | "downloading" | "ready" | "installing" | "done" | "error";
+  operation?: UpdateOperation;
   channel: UpdateChannel | null;
   nextVersion: string;
   notes: string;
@@ -71,6 +74,14 @@ export function downloadAndInstallUpdate(expectedVersion: string, expectedChanne
 
 export function downloadUpdate(expectedVersion: string, expectedChannel: UpdateChannel) {
   return invoke<void>("updater_download", { expectedVersion, expectedChannel });
+}
+
+export function prepareRollback(targetVersion: string) {
+  return invoke<void>("updater_rollback_prepare", { targetVersion });
+}
+
+export function installRollback(expectedVersion: string) {
+  return invoke<void>("updater_rollback_install", { expectedVersion });
 }
 
 export function isNetworkMetered() {

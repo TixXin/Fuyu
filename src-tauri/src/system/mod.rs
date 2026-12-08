@@ -20,6 +20,7 @@ pub(crate) mod startup_command;
 pub(crate) mod todo_export;
 pub(crate) mod update_backup;
 pub(crate) mod update_channel;
+pub(crate) mod update_rollback;
 pub(crate) mod update_runtime;
 pub(crate) mod update_notifications;
 pub(crate) mod updater;
@@ -102,6 +103,8 @@ macro_rules! tauri_commands {
             crate::system::update_channel::updater_check,
             crate::system::update_channel::updater_install,
             crate::system::update_channel::updater_download,
+            crate::system::update_rollback::updater_rollback_prepare,
+            crate::system::update_rollback::updater_rollback_install,
             crate::system::network_cost::updater_metered,
             crate::system::permissions::get_system_permissions,
             crate::system::permissions::get_pasteboard_access,

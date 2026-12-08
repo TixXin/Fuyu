@@ -8,12 +8,12 @@ use serde::Serialize;
 use tauri::{ipc::Channel, AppHandle, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const STABLE_MANIFEST: &str = "releases/latest/download/latest.json";
+pub(super) const STABLE_MANIFEST: &str = "releases/latest/download/latest.json";
 const BETA_MANIFEST: &str = "releases/download/beta-channel/latest.json";
 const SITE_STABLE_MANIFEST: &str = "/api/update/stable/latest.json";
 const SITE_BETA_MANIFEST: &str = "/api/update/beta/latest.json";
-const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Serialize)]
@@ -58,7 +58,7 @@ pub(crate) fn channel_endpoints(configured: &[Url], channel: &str) -> Result<Vec
     }
 }
 
-fn configured_endpoints(app: &AppHandle) -> Result<Vec<Url>, String> {
+pub(super) fn configured_endpoints(app: &AppHandle) -> Result<Vec<Url>, String> {
     if super::msix::is_packaged() {
         return Err("The Microsoft Store app is updated by the Store.".to_string());
     }
@@ -189,7 +189,7 @@ fn classify(error: &tauri_plugin_updater::Error) -> Failure {
     }
 }
 
-async fn download(app: &AppHandle, update: &mut Update, on_event: Option<&Channel<DownloadEvent>>) -> Result<Vec<u8>, String> {
+pub(super) async fn download(app: &AppHandle, update: &mut Update, on_event: Option<&Channel<DownloadEvent>>) -> Result<Vec<u8>, String> {
     let original = update.download_url.clone();
     let mut attempts = Vec::new();
     for source in download_mirrors::sources(original.as_str()) {
@@ -246,7 +246,7 @@ async fn download_from(app: &AppHandle, update: &Update, on_event: Option<&Chann
     ).await
 }
 
-fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> UserError {
+pub(super) fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> UserError {
     let detail = error.to_string();
     let _ = change(app, |runtime| { runtime.fail(&detail, false); Ok(()) });
     UserError::from(detail)
@@ -311,7 +311,7 @@ pub async fn updater_install(
     result.unwrap_or_else(|error| Err(join_error(&app, error)))
 }
 
-fn restart_after_install(app: &AppHandle) {
+pub(super) fn restart_after_install(app: &AppHandle) {
     const SETTLE: Duration = Duration::from_millis(1500);
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("update-restart".into()).spawn(move || {

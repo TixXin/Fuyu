@@ -13,15 +13,17 @@ The changes below are the betas' notes, newest beta first: merge duplicates, kee
 changed later, put the most important first. The commits listed came after the last beta.`;
 const DOWNLOADS ="https://github.com/TixXin/fuyu/releases/download";
 const MIRROR = "https://ghfast.top/";
+const MS_STORE = "https://apps.microsoft.com/detail/9NBVDB94KX37";
 
 export function downloadLinks(version) {
   const base = `${DOWNLOADS}/v${version}`;
   const windows = `${base}/Fuyu_${version}_x64-setup.exe`;
   const portable = `${base}/Fuyu_${version}_x64-portable.zip`;
   const mac = `${base}/Fuyu_${version}_aarch64.dmg`;
+  const store = isPrerelease(version) ? "" : ` · [Microsoft Store](${MS_STORE})`;
   return {
-    zh: `**下载**：[Windows](${windows}) · [Windows 便携版](${portable}) · [Mac（Apple 芯片）](${mac})　国内镜像：[Windows](${MIRROR}${windows}) · [便携版](${MIRROR}${portable}) · [Mac](${MIRROR}${mac})`,
-    en: `**Download**: [Windows](${windows}) · [Windows portable](${portable}) · [Mac (Apple silicon)](${mac})`,
+    zh: `**下载**：[Windows](${windows})${store} · [Windows 便携版](${portable}) · [Mac（Apple 芯片）](${mac})　国内镜像：[Windows](${MIRROR}${windows}) · [便携版](${MIRROR}${portable}) · [Mac](${MIRROR}${mac})`,
+    en: `**Download**: [Windows](${windows})${store} · [Windows portable](${portable}) · [Mac (Apple silicon)](${mac})`,
   };
 }
 
@@ -82,10 +84,10 @@ export function draftNotes(version, base, commits, merged = null, since = base) 
   const enInstall = `If Fuyu is installed, update it from Settings → About. To install by hand, run the Windows installer over your current version, or drag the new Fuyu into Applications on a Mac to replace the old one. Todos, notes, settings and connected mailboxes are kept. The first time you open the Mac app, click "Open Anyway" in System Settings → Privacy & Security ([steps, in Chinese](${MAC_GUIDE})).`;
   const zhAbout = beta
     ? `这是 ${core} 的${zhWhich}，只推送给在 设置 → 关于 → 版本 里选择了「测试版」通道的用户，以及到 Release 页面手动下载安装的用户；稳定版用户不会收到。选测试版的用户正式版本发布时也照常收到；切回稳定版不会降级。${zhInstall}`
-    : `${version} 正式版${base ? `，包含 ${base} 以来的全部改动` : ""}。${zhInstall}安装包没有代码签名，Windows SmartScreen 提示"未知发布者"时，点「更多信息 → 仍要运行」。`;
+    : `${version} 正式版${base ? `，包含 ${base} 以来的全部改动` : ""}。${zhInstall}也可从 [Microsoft Store](${MS_STORE}) 安装（微软签名、随商店自动更新、不弹 SmartScreen）；直接下载的安装包没有代码签名，Windows SmartScreen 提示"未知发布者"时，点「更多信息 → 仍要运行」。`;
   const enAbout = beta
     ? `This is ${enWhich} of ${core}. It reaches only users who chose the Beta channel under Settings → About → Version, or who install it by hand from the Releases page; users on the stable channel are not offered it. Beta users still get every final release, and switching back to Stable never downgrades. ${enInstall}`
-    : `The ${version} release${base ? `, with everything since ${base}` : ""}. ${enInstall} The Windows installers are not code-signed; if Windows SmartScreen says "Unknown publisher", choose "More info → Run anyway".`;
+    : `The ${version} release${base ? `, with everything since ${base}` : ""}. ${enInstall} Also available on [Microsoft Store](${MS_STORE}) (signed and updated by the Store, no SmartScreen prompt). The direct Windows installers are not code-signed; if Windows SmartScreen says "Unknown publisher", choose "More info → Run anyway".`;
   const links = downloadLinks(version);
   const listed = userFacingCommits(commits);
   const changes = listed.length > 0 ? listed.map(({ hash, subject }) => `- ${hash} ${commitPlatform(subject) ? `[${commitPlatform(subject)}] ` : ""}${subject}`).join("\n") : "- (no feat/fix/perf commits found)";
@@ -129,7 +131,7 @@ ${enChanges}
 
 ## Downloads
 
-- \`Fuyu_${version}_x64-setup.exe\`: Windows x64 EXE installer.
+- \`Fuyu_${version}_x64-setup.exe\`: Windows x64 EXE installer.${beta ? "" : `\n- [Microsoft Store](${MS_STORE}): Windows x64 signed MSIX package, updated automatically by the Store.`}
 - \`*.msi\`: Windows x64 MSI installer${beta ? " (its internal MSI version is numeric, because MSI versions must be)" : ""}.
 - \`Fuyu_${version}_x64-portable.zip\`: Windows x64 portable version: unzip it anywhere you can write to (another drive, a USB stick) and run \`fuyu.exe\`; data stays in the \`data\` folder next to it, and it does not update itself.
 - \`Fuyu_${version}_aarch64.dmg\`: macOS installer for Apple silicon, macOS 15 or later.

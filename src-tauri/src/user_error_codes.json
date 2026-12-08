@@ -434,6 +434,8 @@
   "updateBackup.failed",
   "updateBackup.notFound",
   "updater.busy",
+  "updater.rollbackInvalid",
+  "updater.rollbackUnavailable",
   "updater.targetChanged",
   "voiceInput.deleteFailed",
   "voiceInput.downloadBusy",

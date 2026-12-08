@@ -4,6 +4,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as storage from "../../src/features/updater/storage.ts";
 import { nextUpdateCheckAt } from "../../src/features/updater/checkSchedule.ts";
+import * as rollback from "../../src/features/updater/rollback.ts";
+import * as localSnapshot from "../../src/lib/settings-backup/localSnapshot.ts";
 import { isNativeError } from "../../src/i18n/nativeError.ts";
 
 const transpile = (path) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -12,13 +14,33 @@ const transpile = (path) => ts.transpileModule(readFileSync(new URL(path, import
 const source = transpile("../../src/features/updater/updaterController.ts");
 const apiSource = transpile("../../src/features/updater/api.ts");
 
-export function runtime({ check = async () => null, install = async () => {}, notify = async () => true, download = async () => {}, backup = async () => {}, metered = false, preferences = {} } = {}) {
+export function runtime({
+  check = async () => null,
+  install = async () => {},
+  notify = async () => true,
+  download = async () => {},
+  backup = async () => {},
+  restoreBackup = async () => ({}),
+  rollbackPrepare = async () => {},
+  rollbackInstall = async () => {},
+  metered = false,
+  preferences = {},
+  initialStorage = {},
+} = {}) {
   const subscribers = new Set();
   const windows = new Set();
   let prefs = storage.normalizeUpdatePreferences(preferences);
   let channel = null;
+  const store = new Map(Object.entries(initialStorage));
+  const localStorage = {
+    get length() { return store.size; },
+    key(index) { return [...store.keys()][index] ?? null; },
+    getItem(key) { return store.has(key) ? store.get(key) : null; },
+    setItem(key, value) { store.set(key, String(value)); },
+    removeItem(key) { store.delete(key); },
+  };
   let snapshot = {
-    revision: 0, stage: "idle", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
+    revision: 0, stage: "idle", operation: "upgrade", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
     detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now() - 30_000, checkFailures: 0,
   };
   const calls = [];
@@ -41,10 +63,10 @@ export function runtime({ check = async () => null, install = async () => {}, no
     }
     if (command === "updater_check") {
       if (["checking", "downloading", "installing"].includes(snapshot.stage)) throw { code: "updater.busy", message: "busy" };
-      emit({ stage: "checking", lastAttemptAt: Date.now() });
+      emit({ stage: "checking", operation: "upgrade", lastAttemptAt: Date.now() });
       try {
         const found = await check(args);
-        emit({ stage: found ? "available" : "latest", nextVersion: found?.version ?? "", notes: found?.body ?? "",
+        emit({ stage: found ? "available" : "latest", operation: "upgrade", nextVersion: found?.version ?? "", notes: found?.body ?? "",
           channel: args.channel, lastCheckedAt: Date.now(), checkFailures: 0, detail: "" });
         return found;
       } catch (error) {
@@ -53,12 +75,38 @@ export function runtime({ check = async () => null, install = async () => {}, no
       }
     }
     if (command === "updater_install") {
-      if (args.expectedVersion !== snapshot.nextVersion || args.expectedChannel !== snapshot.channel) {
+      if (snapshot.operation !== "upgrade" || args.expectedVersion !== snapshot.nextVersion || args.expectedChannel !== snapshot.channel) {
         throw { code: "updater.targetChanged", message: "target changed" };
       }
       emit({ stage: "downloading", downloaded: 0, total: 0 });
       try { await install(emit); emit({ stage: "done" }); }
       catch (error) { emit({ stage: "error", detail: String(error) }); throw error; }
+      return;
+    }
+    if (command === "updater_rollback_prepare") {
+      if (["checking", "downloading", "installing"].includes(snapshot.stage)) throw { code: "updater.busy", message: "busy" };
+      emit({ stage: "downloading", operation: "rollback", nextVersion: args.targetVersion, notes: "", downloaded: 0, total: 0, detail: "" });
+      try {
+        await rollbackPrepare(args, emit);
+        emit({ stage: "ready", operation: "rollback", nextVersion: args.targetVersion });
+      } catch (error) {
+        emit({ stage: "error", operation: "rollback", errorKind: "install", detail: String(error) });
+        throw error;
+      }
+      return;
+    }
+    if (command === "updater_rollback_install") {
+      if (snapshot.operation !== "rollback" || snapshot.stage !== "ready" || args.expectedVersion !== snapshot.nextVersion) {
+        throw { code: "updater.targetChanged", message: "target changed" };
+      }
+      emit({ stage: "installing", operation: "rollback" });
+      try {
+        await rollbackInstall(args, emit);
+        emit({ stage: "done", operation: "rollback" });
+      } catch (error) {
+        emit({ stage: "error", operation: "rollback", errorKind: "install", detail: String(error) });
+        throw error;
+      }
       return;
     }
     throw new Error(`Unexpected command ${command}`);
@@ -79,16 +127,47 @@ export function runtime({ check = async () => null, install = async () => {}, no
         subscribers.add(fn); return () => subscribers.delete(fn);
       } },
       "./storage": { ...storage,
-        loadUpdateChannel: (current) => storage.normalizeUpdateChannel(channel, current),
-        saveUpdateChannel: (next) => { channel = next; sync(); },
-        loadUpdatePreferences: () => prefs,
-        saveUpdatePreferences: (patch) => { prefs = { ...prefs, ...patch }; sync(); return prefs; },
+        loadUpdateChannel: (current) => {
+          const fromStore = localStorage.getItem(storage.CHANNEL_KEY);
+          return storage.normalizeUpdateChannel(fromStore ?? channel, current);
+        },
+        saveUpdateChannel: (next) => {
+          channel = next;
+          localStorage.setItem(storage.CHANNEL_KEY, next);
+          sync();
+        },
+        loadUpdatePreferences: () => {
+          const raw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
+          if (raw !== null) {
+            try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}
+          }
+          return prefs;
+        },
+        saveUpdatePreferences: (patch) => {
+          const currentRaw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
+          let base = prefs;
+          if (currentRaw !== null) {
+            try { base = storage.normalizeUpdatePreferences(JSON.parse(currentRaw)); } catch {}
+          }
+          prefs = { ...base, ...patch };
+          localStorage.setItem(storage.UPDATE_PREFERENCES_KEY, JSON.stringify(prefs));
+          sync();
+          return prefs;
+        },
       },
       "./checkSchedule": { nextUpdateCheckAt },
-      "../../lib/settings-backup/api": { backupBeforeUpdate: async (toVersion) => {
-        calls.push({ command: "update_backup_create", args: { toVersion } });
-        return backup(toVersion);
-      } },
+      "./rollback.ts": rollback,
+      "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
+      "../../lib/settings-backup/api": {
+        backupBeforeUpdate: async (toVersion) => {
+          calls.push({ command: "update_backup_create", args: { toVersion } });
+          return backup(toVersion);
+        },
+        prepareUpdateBackupRestore: async (id) => {
+          calls.push({ command: "update_backup_restore", args: { id } });
+          return restoreBackup(id);
+        },
+      },
       "../../i18n/nativeError.ts": { isNativeError },
     };
     const api = {};
@@ -97,6 +176,7 @@ export function runtime({ check = async () => null, install = async () => {}, no
     runInNewContext(source, {
       exports, require: (name) => { assert.ok(mocks[name], name); return mocks[name]; },
       console: { error() {} }, window: {
+        localStorage,
         addEventListener: (name, fn) => { handlers.set(name, fn); if (name === "storage") windows.add(fn); },
         removeEventListener: (name, fn) => { handlers.delete(name); if (name === "storage") windows.delete(fn); },
       },
@@ -104,6 +184,12 @@ export function runtime({ check = async () => null, install = async () => {}, no
     await new Promise(setImmediate);
     return Object.assign(exports, { close: () => handlers.get("pagehide")?.() });
   }
-  return { controller, emit, calls, prefs: () => prefs, snapshot: () => ({ ...snapshot }),
-    changePrefs: (patch) => { prefs = { ...prefs, ...patch }; sync(); }, listenerCount: () => subscribers.size };
+  return { controller, emit, calls, prefs: () => {
+    const raw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
+    if (raw !== null) {
+      try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}
+    }
+    return prefs;
+  }, channel: () => localStorage.getItem(storage.CHANNEL_KEY) ?? channel, storage: localStorage, snapshot: () => ({ ...snapshot }),
+    changePrefs: (patch) => { prefs = { ...prefs, ...patch }; localStorage.setItem(storage.UPDATE_PREFERENCES_KEY, JSON.stringify(prefs)); sync(); }, listenerCount: () => subscribers.size };
 }

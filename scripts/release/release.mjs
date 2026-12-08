@@ -11,7 +11,7 @@ import { msiNames, msiVersion } from "./msi-version.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
 import { smokeTest } from "./smoke-test.mjs";
 import { finishMacBuild, macFiles, startMacBuild } from "./mac-build.mjs";
-import { finishWindowsBuild, startWindowsBuild, windowsFiles, writeWindowsPortable } from "./windows-build.mjs";
+import { finishWindowsBuild, stageWindowsMsix, startWindowsBuild, windowsFiles, writeWindowsMsix, writeWindowsPortable } from "./windows-build.mjs";
 import { checkExe } from "./comctl32-check.mjs";
 import { forgetPrebuild, matchingPrebuild, readPrebuild } from "./prebuild.mjs";
 import { forgetPrefetch, PLATFORMS, prefetchSummary, readyPrefetch, smokeAhead, takePrefetched } from "./prefetch.mjs";
@@ -176,7 +176,7 @@ if (windowsBuild && !takeAhead("windows", RELEASE_DIR)) {
   const problem = finishWindowsBuild(run, { repo: REPO, version, since: windowsBuild.since, runId: windowsBuild.runId, releaseDir: RELEASE_DIR });
   if (problem) fail(`${problem}\nNothing was published. Fix it, or pass --local to build Windows on this machine${windowsBuild.runId ? ", or --no-prebuild to build again" : ""}.`);
 } else if (!windowsBuild) {
-  buildLocally();
+  await buildLocally();
   releaseClock.done("Windows local build", "Built Windows on this machine.");
 }
 
@@ -193,7 +193,7 @@ function takeAhead(platform, dest) {
   return true;
 }
 
-function buildLocally() {
+async function buildLocally() {
   run("node", ["scripts/release/prepare-release-config.mjs"]);
   const configs = ["--config", OVERLAY];
   let wixVersion;
@@ -213,6 +213,7 @@ function buildLocally() {
   const problems = checkExe(exe);
   if (problems.length) fail(`${exe}: ${problems.join("; ")}\nNothing was published.`);
   writeWindowsPortable(RELEASE_DIR, version);
+  await writeWindowsMsix(RELEASE_DIR, version);
 }
 
 if (macBuild && !takeAhead("mac", MAC_DIR)) {
@@ -286,6 +287,8 @@ forgetPrebuild();
 forgetPrefetch();
 const siteImport = toSite ? publishToSite({ main: mainCheckout(), tag, version }) : Promise.resolve([]);
 installLocally();
+const stagedMsix = stageWindowsMsix(RELEASE_DIR, version, targetDir(mainCheckout(), "msix"));
+if (stagedMsix) console.log(`Microsoft Store package ready: ${stagedMsix} (upload in Partner Center).`);
 
 updateBetaChannel(revision);
 verifyChannels();

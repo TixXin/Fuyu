@@ -1,11 +1,14 @@
 import { isNativeError } from "../../i18n/nativeError.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
-  checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, isNetworkMetered,
-  isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, type UpdateSnapshot,
+  checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, installRollback,
+  isNetworkMetered, isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, prepareRollback,
+  type UpdateOperation, type UpdateSnapshot,
 } from "./api";
-import { backupBeforeUpdate } from "../../lib/settings-backup/api";
+import { backupBeforeUpdate, prepareUpdateBackupRestore } from "../../lib/settings-backup/api";
+import { applySnapshot } from "../../lib/settings-backup/localSnapshot.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
+import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
   CHANNEL_KEY, UPDATE_PREFERENCES_KEY, loadUpdateChannel, loadUpdatePreferences,
   normalizeCheckInterval, saveUpdateChannel, saveUpdatePreferences,
@@ -13,8 +16,9 @@ import {
 } from "./storage";
 
 export type UpdateStage = UpdateSnapshot["stage"] | "disabled";
-export type UpdateState = Omit<UpdateSnapshot, "stage" | "channel"> & UpdatePreferences & {
+export type UpdateState = Omit<UpdateSnapshot, "stage" | "channel" | "operation"> & UpdatePreferences & {
   stage: UpdateStage;
+  operation: UpdateOperation;
   version: string;
   portable: boolean;
   channel: UpdateChannel;
@@ -25,7 +29,7 @@ export type UpdateState = Omit<UpdateSnapshot, "stage" | "channel"> & UpdatePref
 };
 
 let state: UpdateState = {
-  ...loadUpdatePreferences(), revision: -1, stage: "idle", version: "", portable: false, channel: "stable",
+  ...loadUpdatePreferences(), revision: -1, stage: "idle", operation: "upgrade", version: "", portable: false, channel: "stable",
   nextVersion: "", notes: "", downloaded: 0, total: 0, detail: "",
   lastAttemptAt: null, startedAt: 0, checkFailures: 0, nextCheckAt: null,
   notificationUnavailable: false, commandError: null, backupFailed: null,
@@ -49,7 +53,7 @@ export function subscribeToUpdate(listener: () => void) {
 export function getUpdateState() { return state; }
 
 export function reminderVersion(current: UpdateState) {
-  return current.nextVersion && current.nextVersion !== current.skippedVersion
+  return current.operation !== "rollback" && current.nextVersion && current.nextVersion !== current.skippedVersion
     && !["downloading", "installing", "done", "disabled"].includes(current.stage)
     ? current.nextVersion : null;
 }
@@ -66,6 +70,7 @@ export function applyUpdateSnapshot(snapshot: UpdateSnapshot) {
   }
   setState({
     ...snapshot,
+    operation: snapshot.operation ?? "upgrade",
     channel: snapshot.channel ?? loadUpdateChannel(state.version),
     lastCheckedAt: snapshot.lastCheckedAt ?? preferences.lastCheckedAt,
     commandError: null,
@@ -179,7 +184,7 @@ async function downloadOnce() {
   reloadPreferences();
   const version = state.nextVersion;
   const key = `${state.channel}:${version}`;
-  if (state.portable || state.autoUpdate === "off" || state.stage !== "available" || !version || version === state.skippedVersion
+  if (state.portable || state.operation === "rollback" || state.autoUpdate === "off" || state.stage !== "available" || !version || version === state.skippedVersion
     || commandRunning || downloadTried.has(key)) return false;
   if (await isNetworkMetered().catch(() => false)) return false;
   downloadTried.add(key);
@@ -203,7 +208,7 @@ export async function notifyAvailableUpdate(title: string, body: (version: strin
 
 export async function installUpdate(expectedVersion?: string, expectedChannel?: UpdateChannel, options: { skipBackup?: boolean } = {}) {
   await initialize();
-  if (state.portable || !state.nextVersion || busy(state.stage) || commandRunning || state.stage === "done") return;
+  if (state.portable || state.operation === "rollback" || !state.nextVersion || busy(state.stage) || commandRunning || state.stage === "done") return;
   commandRunning = true;
   const nextVersion = expectedVersion ?? state.nextVersion;
   const channel = expectedChannel ?? state.channel;
@@ -223,6 +228,57 @@ export async function installUpdate(expectedVersion?: string, expectedChannel?: 
   catch (error) { failure ??= error; }
   commandRunning = false;
   if (failure && !busy(state.stage) && !isBusyError(failure)) setState({ commandError: failure });
+}
+
+export type RollbackOptions = {
+  restoreBackupId?: string | null;
+  switchToStable?: boolean;
+  skipBackup?: boolean;
+};
+
+export async function rollbackToVersion(targetVersion: string, options: RollbackOptions = {}) {
+  await initialize();
+  if (state.portable || state.stage === "disabled" || state.stage === "done" || busy(state.stage) || commandRunning) return false;
+  if (!canRollbackTo(targetVersion, state.version)) return false;
+  commandRunning = true;
+  const currentVersion = state.version;
+  setState({ commandError: null, backupFailed: null });
+  if (!options.skipBackup) {
+    try {
+      await backupBeforeUpdate(targetVersion);
+    } catch (error) {
+      commandRunning = false;
+      setState({ commandError: error, backupFailed: targetVersion });
+      return false;
+    }
+  }
+  let failure: unknown = null;
+  let succeeded = false;
+  try {
+    await prepareRollback(targetVersion);
+    const switchToStable = options.switchToStable === true;
+    if (options.restoreBackupId) {
+      const snapshot = await prepareUpdateBackupRestore(options.restoreBackupId);
+      const merged = mergeRollbackPreferences(snapshot, { skipVersion: currentVersion, switchToStable });
+      applySnapshot(window.localStorage, merged);
+    } else {
+      saveUpdatePreferences({ skippedVersion: currentVersion });
+      if (switchToStable) saveUpdateChannel("stable");
+    }
+    reloadPreferences();
+    await installRollback(targetVersion);
+    succeeded = true;
+  } catch (error) {
+    failure = error;
+  }
+  try {
+    applyUpdateSnapshot(await getNativeUpdateState());
+  } catch (error) {
+    failure ??= error;
+  }
+  commandRunning = false;
+  if (failure && !busy(state.stage) && !isBusyError(failure)) setState({ commandError: failure });
+  return succeeded;
 }
 
 function syncPreferences(event: StorageEvent) {

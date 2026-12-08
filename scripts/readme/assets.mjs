@@ -26,6 +26,7 @@ const ISLANDS = {
 };
 const DOWNLOADS = {
   "download-windows.svg": { label: "Download for Windows (x64)", name: "Windows", nameWidth: 68, tag: "x64", tagWidth: 20 },
+  "download-msstore.svg": { label: "Get it from Microsoft Store (x64)", name: "MS Store", nameWidth: 68, tag: "x64", tagWidth: 20 },
   "download-macos.svg": { label: "Download for macOS (Apple silicon, arm64)", name: "macOS", nameWidth: 52, tag: "arm64", tagWidth: 33 },
 };
 

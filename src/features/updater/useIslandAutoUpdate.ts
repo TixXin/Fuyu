@@ -25,7 +25,7 @@ export function useIslandAutoUpdate({ mode, agentsBusy }: { mode: string; agents
     let running = false;
     const tryInstall = async () => {
       const state = getUpdateState();
-      if (running || state.stage !== "ready" || state.autoUpdate !== "install" || state.nextVersion === state.skippedVersion) return;
+      if (running || state.operation === "rollback" || state.stage !== "ready" || state.autoUpdate !== "install" || state.nextVersion === state.skippedVersion) return;
       if (state.backupFailed === state.nextVersion) return;
       const { mode: islandMode, agentsBusy: busy } = latest.current;
       if (islandMode === "expanded" || busy) return;
