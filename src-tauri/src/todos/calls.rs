@@ -1,7 +1,10 @@
-use serde_json::{json, Number, Value};
+use serde_json::{json, Map, Number, Value};
 
 use super::history;
-use super::model::{is_date, latest_started, ScheduledTodo, TodoItem, TodoNote, TodosData};
+use super::model::{
+    is_date, is_external_id, is_source, latest_started, ScheduledTodo, TodoItem, TodoNote, TodosData,
+};
+use super::rollover;
 
 const MAX_TITLE_LENGTH: usize = 500;
 const MAX_PROJECT_LENGTH: usize = 20;
@@ -18,7 +21,10 @@ pub(crate) struct CallOutcome {
 pub(crate) type CallError = (u16, String);
 
 pub(crate) fn is_todo_call(method: &str) -> bool {
-    matches!(method, "todos.list" | "todos.days" | "todos.add" | "todos.update" | "todos.remove" | "note.get" | "note.set")
+    matches!(
+        method,
+        "todos.list" | "todos.get" | "todos.days" | "todos.add" | "todos.update" | "todos.remove" | "note.get" | "note.set"
+    )
 }
 
 fn bad(message: impl Into<String>) -> CallError {
@@ -80,6 +86,211 @@ fn read_title(value: Option<&Value>) -> Option<String> {
     (!title.is_empty() && title.encode_utf16().count() <= MAX_TITLE_LENGTH).then(|| title.to_string())
 }
 
+fn read_source(value: Option<&Value>) -> Result<Option<String>, CallError> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(source)) if is_source(source) => Ok(Some(source.clone())),
+        Some(_) => Err(bad("\"source\" must be 1 to 32 lowercase letters, digits, or '-'.")),
+    }
+}
+
+fn read_external_id(value: Option<&Value>) -> Result<Option<String>, CallError> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(external_id)) if is_external_id(external_id) => Ok(Some(external_id.clone())),
+        Some(_) => Err(bad("\"externalId\" must be 1 to 128 non-whitespace characters.")),
+    }
+}
+
+fn read_external_ref(input: &Map<String, Value>) -> Result<Option<(String, String)>, CallError> {
+    let source = read_source(input.get("source"))?;
+    let external_id = read_external_id(input.get("externalId"))?;
+    match (source, external_id) {
+        (None, None) => Ok(None),
+        (Some(source), Some(external_id)) => Ok(Some((source, external_id))),
+        _ => Err(bad("\"source\" and \"externalId\" must be provided together.")),
+    }
+}
+
+fn read_list_filter(input: &Map<String, Value>) -> Result<(Option<String>, Option<String>), CallError> {
+    let source = read_source(input.get("source"))?;
+    let external_id = read_external_id(input.get("externalId"))?;
+    if external_id.is_some() && source.is_none() {
+        return Err(bad("\"externalId\" requires \"source\"."));
+    }
+    Ok((source, external_id))
+}
+
+fn filter_list_result(mut result: Value, source: Option<&str>, external_id: Option<&str>) -> Value {
+    let Some(source) = source else {
+        return result;
+    };
+    let matches = |item: &Value| {
+        item.get("source").and_then(Value::as_str) == Some(source)
+            && external_id.is_none_or(|target| item.get("externalId").and_then(Value::as_str) == Some(target))
+    };
+    if let Some(map) = result.as_object_mut() {
+        for field in ["todos", "scheduled"] {
+            if let Some(items) = map.get_mut(field).and_then(Value::as_array_mut) {
+                items.retain(matches);
+            }
+        }
+    }
+    result
+}
+
+fn read_target_date(value: Option<&Value>, min_date: &str) -> Result<Option<String>, CallError> {
+    match value {
+        None => Ok(None),
+        Some(Value::String(date)) if is_date(date) => {
+            if date.as_str() < min_date {
+                return Err(bad(format!("\"date\" cannot be before the list's day ({min_date}).")));
+            }
+            Ok(Some(date.clone()))
+        }
+        Some(_) => Err(bad("\"date\" must look like YYYY-MM-DD.")),
+    }
+}
+
+fn read_completed(value: Option<&Value>) -> Result<Option<bool>, CallError> {
+    match value {
+        None => Ok(None),
+        Some(Value::Bool(completed)) => Ok(Some(*completed)),
+        Some(_) => Err(bad("\"completed\" must be true or false.")),
+    }
+}
+
+fn read_focus_minutes(value: Option<&Value>) -> Result<Option<u64>, CallError> {
+    match value {
+        None => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|minutes| (1..=MAX_FOCUS_CREDIT_MINUTES).contains(minutes))
+            .map(Some)
+            .ok_or_else(|| bad(format!("\"addFocusMinutes\" must be a whole number from 1 to {MAX_FOCUS_CREDIT_MINUTES}."))),
+    }
+}
+
+fn find_by_external(data: &TodosData, source: &str, external_id: &str) -> Option<String> {
+    data.todos
+        .iter()
+        .find(|todo| todo.source.as_deref() == Some(source) && todo.external_id.as_deref() == Some(external_id))
+        .map(|todo| todo.id.clone())
+        .or_else(|| {
+            data.scheduled
+                .iter()
+                .find(|todo| todo.source.as_deref() == Some(source) && todo.external_id.as_deref() == Some(external_id))
+                .map(|todo| todo.id.clone())
+        })
+}
+
+fn update_todo(input: &Map<String, Value>, data: &TodosData, now: u64) -> Result<CallOutcome, CallError> {
+    let target_id = input.get("id").and_then(Value::as_str);
+    let target_date = if input.contains_key("date") {
+        read_target_date(input.get("date"), &data.date)?
+    } else {
+        None
+    };
+
+    if let Some(index) = target_id.and_then(|target| data.todos.iter().position(|todo| todo.id == target)) {
+        let mut todo = data.todos[index].clone();
+        if input.contains_key("title") {
+            todo.title = read_title(input.get("title")).ok_or_else(title_error)?;
+        }
+        if input.contains_key("project") {
+            todo.project = read_project(input.get("project"))?;
+        }
+        if input.contains_key("note") {
+            todo.note = read_note(input.get("note"))?;
+        }
+        if input.contains_key("deadline") {
+            todo.deadline = read_deadline(input.get("deadline"))?;
+        }
+        let completed_arg = read_completed(input.get("completed"))?;
+        let focus_minutes = read_focus_minutes(input.get("addFocusMinutes"))?;
+
+        if let Some(date) = target_date.filter(|date| date.as_str() > data.date.as_str()) {
+            if completed_arg == Some(true) || (completed_arg.is_none() && todo.completed) {
+                return Err(bad("A completed todo cannot be moved to a later date."));
+            }
+            if focus_minutes.is_some() {
+                return Err(bad("Focus minutes can only be added to a todo on today's list."));
+            }
+            let scheduled = rollover::todo_item_to_scheduled(&todo, date);
+            let mut next = data.clone();
+            next.todos.remove(index);
+            if next.active_todo_id.as_deref() == Some(scheduled.id.as_str()) {
+                next.active_todo_id = latest_started(&next.todos);
+            }
+            next.scheduled.push(scheduled.clone());
+            sort_scheduled(&mut next.scheduled);
+            return Ok(CallOutcome { result: json!(scheduled), next: Some(next) });
+        }
+
+        if let Some(completed) = completed_arg {
+            todo.completed = completed;
+            if todo.completed {
+                todo.started_at = None;
+            }
+        }
+        if let Some(minutes) = focus_minutes {
+            add_focus_minutes(&mut todo, minutes, now);
+        }
+        let mut next = data.clone();
+        next.todos[index] = todo.clone();
+        if todo.completed && next.active_todo_id.as_deref() == Some(todo.id.as_str()) {
+            next.active_todo_id = latest_started(&next.todos);
+        }
+        return Ok(CallOutcome { result: json!(todo), next: Some(next) });
+    }
+
+    if let Some(index) = target_id.and_then(|target| data.scheduled.iter().position(|todo| todo.id == target)) {
+        let mut scheduled = data.scheduled[index].clone();
+        if input.contains_key("title") {
+            scheduled.title = read_title(input.get("title")).ok_or_else(title_error)?;
+        }
+        if input.contains_key("project") {
+            scheduled.project = read_project(input.get("project"))?;
+        }
+        if input.contains_key("note") {
+            scheduled.note = read_note(input.get("note"))?;
+        }
+        if input.contains_key("deadline") {
+            scheduled.deadline = read_deadline(input.get("deadline"))?;
+        }
+
+        if target_date.as_deref() == Some(data.date.as_str()) {
+            let mut todo = rollover::scheduled_to_todo_item(&scheduled);
+            if let Some(completed) = read_completed(input.get("completed"))? {
+                todo.completed = completed;
+            }
+            if let Some(minutes) = read_focus_minutes(input.get("addFocusMinutes"))? {
+                add_focus_minutes(&mut todo, minutes, now);
+            }
+            let mut next = data.clone();
+            next.scheduled.remove(index);
+            next.todos.insert(0, todo.clone());
+            return Ok(CallOutcome { result: json!(todo), next: Some(next) });
+        }
+
+        if input.contains_key("completed") {
+            return Err(bad("Scheduled todos cannot be marked completed directly; set \"date\" to today first or delete it."));
+        }
+        if input.contains_key("addFocusMinutes") {
+            return Err(bad("Focus minutes can only be added to a todo on today's list."));
+        }
+        if let Some(date) = target_date {
+            scheduled.date = date;
+        }
+        let mut next = data.clone();
+        next.scheduled[index] = scheduled.clone();
+        sort_scheduled(&mut next.scheduled);
+        return Ok(CallOutcome { result: json!(scheduled), next: Some(next) });
+    }
+
+    Err((404, "Todo not found.".to_string()))
+}
+
 pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now: u64) -> Result<CallOutcome, CallError> {
     let input = params.as_object().cloned().unwrap_or_default();
     let unchanged = |result: Value| Ok(CallOutcome { result, next: None });
@@ -87,30 +298,65 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
     let target_id = input.get("id").and_then(Value::as_str);
 
     match method {
-        "todos.list" if input.contains_key("date") => match history::list(&input, data)? {
-            Some(day) => unchanged(day),
-            None => run("todos.list", &Value::Null, data, id, now),
-        },
+        "todos.list" => {
+            let (source, external_id) = read_list_filter(&input)?;
+            let base = if input.contains_key("date") {
+                match history::list(&input, data)? {
+                    Some(day) => day,
+                    None => json!({
+                        "date": data.date,
+                        "todos": data.todos,
+                        "scheduled": data.scheduled,
+                        "activeTodoId": data.active_todo_id,
+                    }),
+                }
+            } else {
+                json!({
+                    "date": data.date,
+                    "todos": data.todos,
+                    "scheduled": data.scheduled,
+                    "activeTodoId": data.active_todo_id,
+                })
+            };
+            unchanged(filter_list_result(base, source.as_deref(), external_id.as_deref()))
+        }
+        "todos.get" => {
+            let target = target_id.ok_or((404, "Todo not found.".to_string()))?;
+            if let Some(todo) = data.todos.iter().find(|todo| todo.id == target) {
+                return unchanged(json!(todo));
+            }
+            if let Some(todo) = data.scheduled.iter().find(|todo| todo.id == target) {
+                return unchanged(json!(todo));
+            }
+            Err((404, "Todo not found.".to_string()))
+        }
         "todos.days" => unchanged(history::days(&input, data)?),
-        "todos.list" => unchanged(json!({
-            "date": data.date,
-            "todos": data.todos,
-            "scheduled": data.scheduled,
-            "activeTodoId": data.active_todo_id,
-        })),
         "todos.add" => {
             let title = read_title(input.get("title")).ok_or_else(title_error)?;
             let project = read_project(input.get("project"))?;
             let note = read_note(input.get("note"))?;
             let deadline = read_deadline(input.get("deadline"))?;
-            let date = match input.get("date") {
-                None => None,
-                Some(Value::String(date)) if is_date(date) => Some(date.clone()),
-                Some(_) => return Err(bad("\"date\" must look like YYYY-MM-DD.")),
+            let date = read_target_date(input.get("date"), &data.date)?;
+            let external = read_external_ref(&input)?;
+            if let Some((ref source, ref external_id)) = external {
+                if let Some(existing_id) = find_by_external(data, source, external_id) {
+                    let mut patch = Map::new();
+                    patch.insert("id".into(), Value::String(existing_id));
+                    patch.insert("title".into(), Value::String(title));
+                    for field in ["project", "note", "deadline", "date"] {
+                        if let Some(value) = input.get(field) {
+                            patch.insert(field.into(), value.clone());
+                        }
+                    }
+                    return update_todo(&patch, data, now);
+                }
+            }
+            let (source, external_id) = match external {
+                Some((source, external_id)) => (Some(source), Some(external_id)),
+                None => (None, None),
             };
             let mut next = data.clone();
             match date {
-                Some(date) if date < data.date => Err(bad(format!("\"date\" cannot be before the list's day ({}).", data.date))),
                 Some(date) if date > data.date => {
                     let todo = ScheduledTodo {
                         id: id.to_string(),
@@ -127,6 +373,8 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
                         note,
                         series_id: None,
                         time_of_day: None,
+                        source,
+                        external_id,
                         updated_at: None,
                         device_id: None,
                         extra: Default::default(),
@@ -155,6 +403,8 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
                         entity_id: None,
                         series_id: None,
                         time_of_day: None,
+                        source,
+                        external_id,
                         updated_at: None,
                         device_id: None,
                         extra: Default::default(),
@@ -164,51 +414,23 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
                 }
             }
         }
-        "todos.update" => {
-            let index = target_id
-                .and_then(|target| data.todos.iter().position(|todo| todo.id == target))
-                .ok_or((404, "Todo not found.".to_string()))?;
-            let mut todo = data.todos[index].clone();
-            if input.contains_key("title") {
-                todo.title = read_title(input.get("title")).ok_or_else(title_error)?;
-            }
-            if input.contains_key("deadline") {
-                todo.deadline = read_deadline(input.get("deadline"))?;
-            }
-            match input.get("completed") {
-                None => {}
-                Some(Value::Bool(completed)) => {
-                    todo.completed = *completed;
-                    if todo.completed {
-                        todo.started_at = None;
-                    }
-                }
-                Some(_) => return Err(bad("\"completed\" must be true or false.")),
-            }
-            if let Some(value) = input.get("addFocusMinutes") {
-                let minutes = value
-                    .as_u64()
-                    .filter(|minutes| (1..=MAX_FOCUS_CREDIT_MINUTES).contains(minutes))
-                    .ok_or_else(|| bad(format!("\"addFocusMinutes\" must be a whole number from 1 to {MAX_FOCUS_CREDIT_MINUTES}.")))?;
-                add_focus_minutes(&mut todo, minutes, now);
-            }
-            let mut next = data.clone();
-            next.todos[index] = todo.clone();
-            if todo.completed && next.active_todo_id.as_deref() == Some(todo.id.as_str()) {
-                next.active_todo_id = latest_started(&next.todos);
-            }
-            changed(json!(todo), next)
-        }
+        "todos.update" => update_todo(&input, data, now),
         "todos.remove" => {
-            let target = target_id
-                .filter(|target| data.todos.iter().any(|todo| todo.id == *target))
-                .ok_or((404, "Todo not found.".to_string()))?;
-            let mut next = data.clone();
-            next.todos.retain(|todo| todo.id != target);
-            if next.active_todo_id.as_deref() == Some(target) {
-                next.active_todo_id = latest_started(&next.todos);
+            let target = target_id.ok_or((404, "Todo not found.".to_string()))?;
+            if data.todos.iter().any(|todo| todo.id == target) {
+                let mut next = data.clone();
+                next.todos.retain(|todo| todo.id != target);
+                if next.active_todo_id.as_deref() == Some(target) {
+                    next.active_todo_id = latest_started(&next.todos);
+                }
+                return changed(json!({ "id": target }), next);
             }
-            changed(json!({ "id": target }), next)
+            if data.scheduled.iter().any(|todo| todo.id == target) {
+                let mut next = data.clone();
+                next.scheduled.retain(|todo| todo.id != target);
+                return changed(json!({ "id": target }), next);
+            }
+            Err((404, "Todo not found.".to_string()))
         }
         "note.get" => match history::note(&input, data)? {
             Some(day) => unchanged(day),
@@ -326,7 +548,11 @@ pub(crate) fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static 
 pub(crate) fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
     new.todos
         .iter()
-        .filter(|todo| todo.completed && old.todos.iter().any(|before| before.id == todo.id && !before.completed))
+        .filter(|todo| {
+            todo.completed
+                && (old.todos.iter().any(|before| before.id == todo.id && !before.completed)
+                    || old.scheduled.iter().any(|before| before.id == todo.id))
+        })
         .map(|todo| todo.id.clone())
         .collect()
 }

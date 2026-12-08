@@ -76,7 +76,13 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
 
     match (method, segments.as_slice()) {
         ("GET", ["v1", "health"]) => Ok(call("health", Value::Null, false)),
-        ("GET", ["v1", "todos"]) => Ok(call("todos.list", Value::Null, false)),
+        ("GET", ["v1", "todos"]) => Ok(call("todos.list", query_object(url, &["date", "source", "externalId"]), false)),
+        ("GET", ["v1", "todos", "days"]) => Ok(call("todos.days", query_object(url, &["from", "to"]), false)),
+        ("GET", ["v1", "todos", id]) => {
+            let mut params = Map::new();
+            params.insert("id".into(), Value::String(todo_id(id)?));
+            Ok(call("todos.get", Value::Object(params), false))
+        }
         ("POST", ["v1", "todos"]) => Ok(call("todos.add", body_object(body)?, true)),
         ("PATCH", ["v1", "todos", id]) => {
             let mut params = body_map(body)?;
@@ -88,7 +94,7 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
             params.insert("id".into(), Value::String(todo_id(id)?));
             Ok(call("todos.remove", Value::Object(params), true))
         }
-        ("GET", ["v1", "note"]) => Ok(call("note.get", Value::Null, false)),
+        ("GET", ["v1", "note"]) => Ok(call("note.get", query_object(url, &["date"]), false)),
         ("GET", ["v1", "clipboard"]) => Ok(call("clipboard.list", json!({ "limit": query_number(url, "limit") }), false)),
         ("POST", ["v1", "clipboard", id]) => {
             let mut params = body_map(body)?;
@@ -124,14 +130,59 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
 }
 
 fn query_number(url: &str, name: &str) -> u64 {
-    url.split_once('?')
-        .map(|(_, query)| query)
-        .unwrap_or("")
+    query_param(url, name)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
+fn query_param(url: &str, name: &str) -> Option<String> {
+    let query = url.split('#').next().unwrap_or("").split_once('?')?.1;
+    query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
         .find(|(key, _)| *key == name)
-        .and_then(|(_, value)| value.parse().ok())
-        .unwrap_or(0)
+        .map(|(_, value)| percent_decode(value))
+}
+
+fn query_object(url: &str, names: &[&str]) -> Value {
+    let mut params = Map::new();
+    for name in names {
+        if let Some(value) = query_param(url, name) {
+            params.insert((*name).to_string(), Value::String(value));
+        }
+    }
+    if params.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(params)
+    }
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_nibble(bytes[index + 1]), hex_nibble(bytes[index + 2])) {
+                out.push((high << 4) | low);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_string())
 }
 
 pub(super) fn body_object(body: &[u8]) -> Result<Value, ApiError> {

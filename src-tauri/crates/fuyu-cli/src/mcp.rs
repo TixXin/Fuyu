@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "fuyu";
-const INSTRUCTIONS: &str = "Tools for the Fuyu floating island on this computer: show a message on the island, show a long task as a live activity with progress and buttons, ask the user a question and wait for the answer, add a todo, append to today's note, read recent clipboard text and, once the user allows it on the island, put back, star or delete a clipboard entry. Tools named <plugin>__<tool> come from Fuyu plugins the user installed. Each tool goes through Fuyu's local API, so the user decides in Fuyu > Settings > Local API what is allowed; when a tool says it is turned off, tell the user which switch to turn on instead of retrying.";
+const INSTRUCTIONS: &str = "Tools for the Fuyu floating island on this computer: show a message on the island, show a long task as a live activity with progress and buttons, ask the user a question and wait for the answer, list/add/update/delete todos (today and later scheduled), append to today's note, read recent clipboard text and, once the user allows it on the island, put back, star or delete a clipboard entry. Tools named <plugin>__<tool> come from Fuyu plugins the user installed. Each tool goes through Fuyu's local API, so the user decides in Fuyu > Settings > Local API what is allowed; when a tool says it is turned off, tell the user which switch to turn on instead of retrying.";
 
 fn reply(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
@@ -154,7 +154,7 @@ mod tests {
         let names: Vec<&str> = answer["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
         assert_eq!(names.first(), Some(&"notify"));
         assert_eq!(names.last(), Some(&"fuyu_weather__forecast"));
-        assert_eq!(names.len(), 8);
+        assert_eq!(names.len(), 11);
     }
 
     #[test]
@@ -192,7 +192,7 @@ mod tests {
         let answers: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
         assert_eq!(answers.len(), 4);
         assert_eq!(answers[1]["error"]["code"], -32700);
-        assert_eq!(answers[2]["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(answers[2]["result"]["tools"].as_array().unwrap().len(), 10);
         assert_eq!(answers[3]["result"]["isError"], true);
         assert!(answers[3]["result"]["content"][0]["text"].as_str().unwrap().contains("Settings > Local API"));
     }

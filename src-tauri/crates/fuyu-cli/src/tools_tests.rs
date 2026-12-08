@@ -19,7 +19,21 @@ fn caller_comes_from_client_info() {
 #[test]
 fn tool_names_are_the_contract() {
     let names: Vec<String> = list().as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard", "activity", "ask_user", "change_clipboard"]);
+    assert_eq!(
+        names,
+        [
+            "notify",
+            "list_todos",
+            "add_todo",
+            "update_todo",
+            "delete_todo",
+            "append_note",
+            "read_clipboard",
+            "activity",
+            "ask_user",
+            "change_clipboard"
+        ]
+    );
 }
 
 #[test]
@@ -39,6 +53,12 @@ fn bad_arguments_are_rejected_before_any_request() {
     assert!(matches!(request_for("notify", &args(json!({ "title": "x".repeat(121) })), &caller), Err(ToolError::Invalid(_))));
     assert!(matches!(request_for("notify", &args(json!({ "title": "x", "durationMs": 10 })), &caller), Err(ToolError::Invalid(_))));
     assert!(matches!(request_for("add_todo", &args(json!({ "title": 3 })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("add_todo", &args(json!({ "title": "x", "source": "ticktick" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("list_todos", &args(json!({ "externalId": "abc" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("list_todos", &args(json!({ "date": "2026/12/09" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("update_todo", &args(json!({ "id": "abc" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("update_todo", &args(json!({ "id": "../x", "title": "y" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("delete_todo", &args(json!({ "id": "" })), &caller), Err(ToolError::Invalid(_))));
     assert!(matches!(request_for("read_clipboard", &args(json!({ "limit": 0 })), &caller), Err(ToolError::Invalid(_))));
     assert!(matches!(request_for("nope", &args(json!({})), &caller), Err(ToolError::Invalid(_))));
 }
@@ -46,9 +66,39 @@ fn bad_arguments_are_rejected_before_any_request() {
 #[test]
 fn todo_note_and_clipboard_requests() {
     let caller = Caller::default();
-    let todo = request_for("add_todo", &args(json!({ "title": "写周报", "date": "2026-12-01" })), &caller).unwrap();
+    let list_all = request_for("list_todos", &args(json!({})), &caller).unwrap();
+    assert_eq!((list_all.method, list_all.path.as_str(), list_all.needs), ("GET", "/v1/todos", Needs::Nothing));
+    let list_filtered = request_for(
+        "list_todos",
+        &args(json!({ "date": "2026-12-09", "source": "ticktick", "externalId": "a:b/c" })),
+        &caller,
+    )
+    .unwrap();
+    assert_eq!(list_filtered.path, "/v1/todos?date=2026-12-09&source=ticktick&externalId=a%3Ab%2Fc");
+    let todo = request_for(
+        "add_todo",
+        &args(json!({ "title": "写周报", "date": "2026-12-01", "note": "摘要", "deadline": "2026-12-05", "source": "ticktick", "externalId": "t-1" })),
+        &caller,
+    )
+    .unwrap();
     assert_eq!((todo.method, todo.path.as_str(), todo.needs), ("POST", "/v1/todos", Needs::Write));
-    assert_eq!(todo.body.unwrap(), json!({ "title": "写周报", "date": "2026-12-01" }));
+    assert_eq!(
+        todo.body.unwrap(),
+        json!({ "title": "写周报", "date": "2026-12-01", "note": "摘要", "deadline": "2026-12-05", "source": "ticktick", "externalId": "t-1" })
+    );
+    let updated = request_for(
+        "update_todo",
+        &args(json!({ "id": "abc-1", "title": "新标题", "date": "2026-12-10", "project": null, "completed": true })),
+        &caller,
+    )
+    .unwrap();
+    assert_eq!((updated.method, updated.path.as_str(), updated.needs), ("PATCH", "/v1/todos/abc-1", Needs::Write));
+    assert_eq!(
+        updated.body.unwrap(),
+        json!({ "title": "新标题", "date": "2026-12-10", "project": null, "completed": true })
+    );
+    let deleted = request_for("delete_todo", &args(json!({ "id": "abc-1" })), &caller).unwrap();
+    assert_eq!((deleted.method, deleted.path.as_str(), deleted.needs), ("DELETE", "/v1/todos/abc-1", Needs::Write));
     let note = request_for("append_note", &args(json!({ "text": "10:30 开会" })), &caller).unwrap();
     assert_eq!((note.method, note.body.unwrap()), ("PUT", json!({ "append": "10:30 开会" })));
     let clipboard = request_for("read_clipboard", &args(json!({ "limit": 2 })), &caller).unwrap();
