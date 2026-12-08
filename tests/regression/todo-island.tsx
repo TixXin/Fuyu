@@ -221,11 +221,13 @@ try {
     && $("light", ".todo-date-picker__button--later"), "选了以后的日子：提示写日期，日期按钮变紫");
   check(!$("today", ".todo-island__save") && $("today", ".todo-island__progress")?.textContent === "今天完成 1/3", "平时右上角是今天的进度，不放保存按钮");
   const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>(".row-menu__item")].find((item) => item.textContent?.includes(label)) ?? null;
-  await openMenu($("today", 'button[aria-haspopup="menu"]'));
-  check(Boolean(menuItem("排序：创建时间（新 → 旧）")), "「⋯」菜单可直接切换创建时间排序");
+  await openMenu($("today", ".todo-island__view-pill"));
+  check(Boolean(menuItem("排序：创建时间（新 → 旧）")) && Boolean(menuItem("已完成：留在原位")), "视图胶囊可直接切换排序与已完成显示方式");
+  await click($("today", ".todo-island__view-pill"));
+  await openMenu($("today", '.island-list-icon-button[aria-haspopup="menu"]'));
   await click(menuItem("保存今天的清单"));
   check(calls.includes("save"), "「⋯」里保存今天");
-  await openMenu($("today", 'button[aria-haspopup="menu"]'));
+  await openMenu($("today", '.island-list-icon-button[aria-haspopup="menu"]'));
   await click(menuItem("清除已完成（1 件）"));
   check(menuOpen() && Boolean(menuItem("确认清除（1 件）")) && !calls.includes("delete:c"), "「⋯」里清除已完成首次点击进入原位确认并保持菜单打开");
   await click(menuItem("确认清除（1 件）"));
