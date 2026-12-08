@@ -400,8 +400,7 @@ pub(crate) fn is_source(value: &str) -> bool {
 
 pub(crate) fn is_external_id(value: &str) -> bool {
     let count = value.chars().count();
-    count >= 1
-        && count <= MAX_EXTERNAL_ID_CHARS
+    (1..=MAX_EXTERNAL_ID_CHARS).contains(&count)
         && value.chars().all(|ch| !ch.is_control() && !ch.is_whitespace())
 }
 
