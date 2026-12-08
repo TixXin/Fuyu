@@ -40,6 +40,8 @@ pub(crate) mod resize;
 pub(crate) mod outside_click;
 #[cfg_attr(target_os = "macos", path = "passthrough_macos.rs")]
 pub(crate) mod passthrough;
+#[cfg(windows)]
+pub(crate) mod position_guard;
 pub(crate) mod screen;
 #[cfg(target_os = "macos")]
 mod screen_watch;
@@ -434,6 +436,8 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
                 state.is_dragging = false;
                 if let Some(position) = final_position {
                     state.custom_position = Some(position);
+                    #[cfg(windows)]
+                    position_guard::record_intended(tauri::PhysicalPosition::new(position.x, position.y));
                 }
                 true
             }
