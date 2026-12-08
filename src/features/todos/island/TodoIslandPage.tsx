@@ -62,8 +62,11 @@ export function TodoIslandPage(props: TodoPageProps) {
       onDraftDateChange={props.onDraftDateChange}
       onAddTodo={props.onAddTodo}
       projects={props.projects}
+      pinnedProjects={props.pinnedProjects}
       defaultProject={props.defaultProject}
       onCreateProject={props.canCreateProject ? props.onCreateProject : undefined}
+      onTogglePinProject={props.onTogglePinProject}
+      onReorderProject={props.onReorderProject}
       onToggleTodo={props.onToggleTodo}
       onUpdateTodo={props.onUpdateTodo}
       onTagTodo={props.onTagTodo}
@@ -72,6 +75,7 @@ export function TodoIslandPage(props: TodoPageProps) {
       confirmDeleteId={deleteConfirm.confirmTodoId}
       onCancelConfirmDelete={deleteConfirm.cancelConfirm}
       onReorderTodo={props.onReorderTodo}
+      onMoveTodoProject={props.onMoveTodoProject}
       onAddSubtask={props.onAddSubtask}
       onToggleSubtask={props.onToggleSubtask}
       onDeleteSubtask={props.onDeleteSubtask}

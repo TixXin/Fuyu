@@ -121,9 +121,12 @@ export type TodoPageProps = {
   onDraftDateChange: (date: string | null) => void;
   onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
+  pinnedProjects?: readonly string[];
   defaultProject?: string;
   canCreateProject: boolean;
   onCreateProject: (name: string) => string | undefined;
+  onTogglePinProject?: (name: string) => void;
+  onReorderProject?: (sourceName: string, targetName: string) => void;
   onShowUpcoming: () => void;
   onDeleteScheduledTodo: (id: string) => void;
   onTagScheduledTodo: (id: string, tags: TodoTags) => void;
@@ -133,6 +136,7 @@ export type TodoPageProps = {
   onStartTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
   onReorderTodo: (sourceId: string, targetId: string) => void;
+  onMoveTodoProject?: (todoId: string, project: string | undefined) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;

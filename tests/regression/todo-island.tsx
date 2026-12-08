@@ -16,6 +16,7 @@ import { runTodoTagHoverChecks } from "./todoTagHoverChecks";
 import { runTodoIslandRecurrenceCountChecks } from "./todoIslandRecurrenceCountChecks";
 import { runTodoIslandRecurrenceScheduleChecks } from "./todoIslandRecurrenceScheduleChecks";
 import { runTodoIslandDeleteConfirmChecks } from "./todoIslandDeleteConfirmChecks";
+import { runTodoProjectPinDragChecks } from "./todoProjectPinDragChecks";
 import { runTodoStagedReminderChecks } from "./todoStagedReminderChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -377,6 +378,7 @@ try {
   await runTodoTagMenuGroupChecks({ check });
   await runTodoTagHoverChecks({ check });
   await runTodoIslandDeleteConfirmChecks({ check });
+  await runTodoProjectPinDragChecks({ check });
   await runTodoStagedReminderChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

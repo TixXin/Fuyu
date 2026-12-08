@@ -100,6 +100,27 @@ async function checkEmptyStates({ usages, sessions, check }: { usages: AgentUsag
   check(host.querySelector(".agent-tide") && host.querySelector(".agent-empty--tide")?.textContent?.includes("今天的潮汐"), "今日潮汐画出当天的波浪");
   await show(empty("minimal"));
   check(host.querySelector(".agent-empty--minimal")?.textContent === "风平浪静，没有 Agent 在跑", "极简水平线只有一行字");
+  const arrangePatches: Partial<AgentSettingValues>[] = [];
+  await show(
+    <AgentSessionsPanel
+      sort="recent"
+      sessions={[]}
+      hostDisplay="both"
+      showUsage
+      usages={usages}
+      hideFinished
+      onArrangeChange={(patch) => arrangePatches.push(patch)}
+      empty={(headerAction) => <AgentEmptyState style="sleep" sessions={[]} sessionHours={24} showUsage usages={usages} usageView={DEFAULT_USAGE_VIEW} headerAction={headerAction} />}
+    />,
+  );
+  const arrangeBtn = host.querySelector<HTMLButtonElement>(".agent-arrange .island-view-pill");
+  check(Boolean(arrangeBtn), "隐藏已完成导致空状态时仍保留布局切换胶囊");
+  await act(async () => { arrangeBtn?.click(); await wait(20); });
+  const hideToggle = document.querySelector<HTMLButtonElement>(".agent-arrange__toggle[role='switch']");
+  check(hideToggle?.getAttribute("aria-checked") === "true", "空状态点开布局胶囊后「隐藏已完成」开关保持开启");
+  await act(async () => { hideToggle?.click(); await wait(20); });
+  check(JSON.stringify(arrangePatches) === JSON.stringify([{ agentHideFinished: false }]), "空状态在布局胶囊里可直接关掉「隐藏已完成」");
+  await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
   await act(async () => root.unmount());
   host.remove();
 }

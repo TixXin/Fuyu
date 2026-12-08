@@ -110,7 +110,7 @@ export function AgentSessionsPanel({
   showUsage?: boolean;
   usages?: AgentUsages;
   usageView?: UsageView & { onChange?: UsageViewChange };
-  empty?: ReactNode;
+  empty?: ReactNode | ((headerAction?: ReactNode) => ReactNode);
   approvals?: AgentApprovals;
   notice?: AgentNoticeOptions;
   onOpenAgentPage?: () => void;
@@ -287,11 +287,22 @@ export function AgentSessionsPanel({
     <AgentRecentNotices items={recentNotices} now={now} onRecall={onRecallRecent} onDismiss={onDismissRecent} onClear={onClearRecent} />
   ) : null;
 
+  const headerAction = !reveal && onArrangeChange ? (
+    <AgentArrangeButton view={view} sort={sort} group={group} cardEffects={cardEffects} hideFinished={hideFinished} onChange={onArrangeChange} />
+  ) : undefined;
+
   if (sessions.length === 0) {
+    const emptyContent = typeof empty === "function" ? empty(headerAction) : empty;
     return (
       <section className="agent-sessions" aria-label={t.agent.sessions.title}>
         {recentBar}
-        {empty ?? <>{showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}<div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div></>}
+        {emptyContent ?? (
+          <>
+            {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}
+            {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
+            <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
+          </>
+        )}
         {removedNotice}
       </section>
     );
@@ -327,16 +338,6 @@ export function AgentSessionsPanel({
     heading,
     items: members.flatMap((root) => [root, ...shownChildren(sessionKey(root)).map((child) => child.session)]).map((session) => buildSessionItem(session, itemContext)),
   }));
-  const headerAction = !reveal && onArrangeChange ? (
-    <AgentArrangeButton
-      view={view}
-      sort={sort}
-      group={group}
-      cardEffects={cardEffects}
-      hideFinished={hideFinished}
-      onChange={onArrangeChange}
-    />
-  ) : undefined;
   const viewProps: SessionViewProps = {
     groups: viewGroups,
     byStatus: group === "status",
