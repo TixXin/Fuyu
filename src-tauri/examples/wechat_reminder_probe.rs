@@ -8,6 +8,7 @@ mod wechat_reminder_source;
 mod win32_message_window;
 #[cfg(windows)]
 #[path = "../src/win32/process.rs"]
+#[allow(dead_code)]
 mod win32_process;
 #[cfg(windows)]
 #[path = "../src/win32/registry.rs"]

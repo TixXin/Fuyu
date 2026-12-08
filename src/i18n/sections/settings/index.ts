@@ -3,6 +3,7 @@ import type { SettingsScreenshotText } from "./screenshot";
 import type { SettingsModulesText } from "./modules";
 import type { SettingsOverviewText } from "./overview";
 import type { SettingsMessageSourcesText } from "./messageSources";
+import type { SettingsIntegrationHealthText } from "./integrationHealth";
 import type { SettingsCollapsedItemsText } from "./collapsedItems";
 import type { SettingsIslandPagesText } from "./islandPages";
 import type { SettingsThemeMarketText } from "./themeMarket";
@@ -30,6 +31,7 @@ import type { SettingsBackupText } from "./backup";
 import type { SettingsDataHomeText } from "./dataHome";
 import type { SettingsGeneralLogsText } from "./general";
 import type { SettingsNetworkProxyText } from "./networkProxy";
+import type { SettingsGithubMirrorsText } from "./githubMirrors";
 import type { SettingsPermissionsText } from "./permissions";
 import type { SettingsShortcutsText } from "./shortcuts";
 import type { SettingsPageShortcutsText } from "./pageShortcuts";
@@ -56,6 +58,7 @@ import * as plugins from "./plugins.ts";
 import * as modules from "./modules.ts";
 import * as overview from "./overview.ts";
 import * as messageSources from "./messageSources.ts";
+import * as integrationHealth from "./integrationHealth.ts";
 import * as collapsedItems from "./collapsedItems.ts";
 import * as islandPages from "./islandPages.ts";
 import * as themeMarket from "./themeMarket.ts";
@@ -83,6 +86,7 @@ import * as backup from "./backup.ts";
 import * as dataHome from "./dataHome.ts";
 import * as generalLogs from "./general.ts";
 import * as networkProxy from "./networkProxy.ts";
+import * as githubMirrors from "./githubMirrors.ts";
 import * as permissions from "./permissions.ts";
 import * as shortcuts from "./shortcuts.ts";
 import * as pageShortcuts from "./pageShortcuts.ts";
@@ -107,6 +111,7 @@ export type SettingsText = {
   fileShelf: SettingsFileShelfText;
   screenshot: SettingsScreenshotText;
   messageSources: SettingsMessageSourcesText;
+  integrationHealth: SettingsIntegrationHealthText;
   collapsedItems: SettingsCollapsedItemsText;
   islandPages: SettingsIslandPagesText;
   themeMarket: SettingsThemeMarketText;
@@ -144,6 +149,7 @@ export type SettingsText = {
   dataHome: SettingsDataHomeText;
   generalLogs: SettingsGeneralLogsText;
   networkProxy: SettingsNetworkProxyText;
+  githubMirrors: SettingsGithubMirrorsText;
   permissions: SettingsPermissionsText;
 
   shortcuts: SettingsShortcutsText;
@@ -183,6 +189,7 @@ export const zhCN: SettingsText = {
   fileShelf: fileShelf.zhCN,
   screenshot: screenshot.zhCN,
   messageSources: messageSources.zhCN,
+  integrationHealth: integrationHealth.zhCN,
   collapsedItems: collapsedItems.zhCN,
   islandPages: islandPages.zhCN,
   themeMarket: themeMarket.zhCN,
@@ -220,6 +227,7 @@ export const zhCN: SettingsText = {
   dataHome: dataHome.zhCN,
   generalLogs: generalLogs.zhCN,
   networkProxy: networkProxy.zhCN,
+  githubMirrors: githubMirrors.zhCN,
   permissions: permissions.zhCN,
 
   shortcuts: shortcuts.zhCN,
@@ -259,6 +267,7 @@ export const en: SettingsText = {
   fileShelf: fileShelf.en,
   screenshot: screenshot.en,
   messageSources: messageSources.en,
+  integrationHealth: integrationHealth.en,
   collapsedItems: collapsedItems.en,
   islandPages: islandPages.en,
   themeMarket: themeMarket.en,
@@ -296,6 +305,7 @@ export const en: SettingsText = {
   dataHome: dataHome.en,
   generalLogs: generalLogs.en,
   networkProxy: networkProxy.en,
+  githubMirrors: githubMirrors.en,
   permissions: permissions.en,
 
   shortcuts: shortcuts.en,

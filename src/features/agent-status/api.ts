@@ -289,10 +289,10 @@ export function getHoverUsage(provider: HoverProviderId | RelayProviderId) {
 
 export type RelayProvider = RelayProviderId;
 
-export type RelayKeyState = { saved: boolean; url: string | null };
+export type RelayKeyState = { saved: boolean; url: string | null; hasRefresh?: boolean };
 
-export function setRelayKey(provider: RelayProvider, key: string, url: string | null) {
-  return invoke<boolean>("set_relay_key", { provider, key, url });
+export function setRelayKey(provider: RelayProvider, key: string, url: string | null, refreshToken: string | null = null) {
+  return invoke<boolean>("set_relay_key", { provider, key, url, refreshToken });
 }
 
 export function getRelayKey(provider: RelayProvider) {

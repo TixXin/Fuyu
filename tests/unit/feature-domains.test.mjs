@@ -21,7 +21,9 @@ function apiSources(dir = SRC, found = {}) {
 test("commands and events go to the built-in plugin whose api.ts alone names them", () => {
   const domains = ipcDomains(apiSources(), catalog.plugins);
   const translation = namesOf(domains, "translation");
-  assert.ok(translation.commands.includes("translate_text") && translation.commands.includes("set_translation_shortcut"), translation.commands.join(", "));
+  const aiServices = namesOf(domains, "ai-services");
+  assert.ok(translation.commands.includes("set_translation_shortcut") && !translation.commands.includes("translate_text"), translation.commands.join(", "));
+  assert.ok(aiServices.commands.includes("translate_text") && aiServices.commands.includes("has_translation_secret"), aiServices.commands.join(", "));
   assert.ok(translation.events.length >= 3, translation.events.join(", "));
   assert.ok(!domains.commands.has("is_session_locked") && !domains.events.has("foreground-fullscreen-changed"), "the timer shares these with the island and the agent push");
 });

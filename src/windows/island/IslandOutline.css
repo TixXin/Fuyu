@@ -8,7 +8,7 @@
     --island-outline-rim: var(--island-outline-rim-free);
     --island-edge-lines: 0 0 transparent;
     --island-outline-body: none;
-    --island-surface-overflow: hidden;
+    --island-surface-overflow: clip;
     --island-glass-bleed: 0;
     --island-refraction-visibility: visible;
   }

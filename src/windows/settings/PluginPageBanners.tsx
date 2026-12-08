@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, AlertCircle, CircleCheck, Download, ExternalLink, LoaderCircle, Power, RefreshCw, ShieldAlert, Unplug } from "lucide-react";
+import { Activity, AlertCircle, CircleCheck, Download, ExternalLink, FolderOpen, LoaderCircle, Power, RefreshCw, ShieldAlert, Unplug } from "lucide-react";
 import type { MarketAutoUpdatedPlugin } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
@@ -10,6 +10,7 @@ import { marketClient, openHttpUrl, openPluginDocs } from "./pluginMarketActions
 import { formatMarketTime, localized } from "./pluginMarketModel";
 import type { PluginHostView } from "./usePluginHostStatus";
 import { PluginRosterBanners } from "./PluginRosterBanners";
+import { RuntimeOfflineGuide, useRuntimeOfflineImport } from "./RuntimeOfflineImport";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 
 export type BannerTone = "info" | "warn" | "bad";
@@ -38,8 +39,10 @@ function megabytes(bytes: number) {
   return (bytes / 1024 / 1024).toFixed(1);
 }
 
-export function RuntimeBanner({ node, onRetry }: { node: HostNodeStatus | null; onRetry: () => void }) {
+export function RuntimeBanner({ node, onRetry, onImported }: { node: HostNodeStatus | null; onRetry: () => void; onImported?: () => void }) {
   const text = useTranslation().settings.pluginHost.page.banners;
+  const failed = node?.state === "failed";
+  const offline = useRuntimeOfflineImport(failed, onImported);
   if (node?.state === "downloading") {
     const percent = node.total ? Math.min(100, Math.round((node.downloaded / node.total) * 100)) : null;
     return (
@@ -64,7 +67,7 @@ export function RuntimeBanner({ node, onRetry }: { node: HostNodeStatus | null; 
       </PluginBanner>
     );
   }
-  if (node?.state === "failed") {
+  if (failed) {
     const disk = node.cause === "disk";
     const body = disk ? text.runtimeDiskFailedBody : node.cause === "other" ? text.runtimeOtherFailedBody : text.runtimeFailedBody;
     return (
@@ -73,11 +76,18 @@ export function RuntimeBanner({ node, onRetry }: { node: HostNodeStatus | null; 
         tone="bad"
         icon={<AlertCircle size={16} strokeWidth={2.2} />}
         title={disk ? text.runtimeDiskFailed : text.runtimeFailed}
+        extra={<RuntimeOfflineGuide archive={offline.archive} importError={offline.importError} />}
         actions={
-          <button className="plugin-btn plugin-btn--primary" type="button" data-action="runtime-retry" onClick={onRetry}>
-            <RefreshCw size={13} strokeWidth={2.2} aria-hidden="true" />
-            {text.retry}
-          </button>
+          <>
+            <button className="plugin-btn plugin-btn--primary" type="button" data-action="runtime-retry" disabled={offline.importing} onClick={onRetry}>
+              <RefreshCw size={13} strokeWidth={2.2} aria-hidden="true" />
+              {text.retry}
+            </button>
+            <button className="plugin-btn" type="button" data-action="runtime-import" disabled={offline.importing} onClick={() => void offline.pickAndImport()}>
+              {offline.importing ? <LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" /> : <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />}
+              {offline.importing ? text.runtimeOffline.importing : text.runtimeOffline.importButton}
+            </button>
+          </>
         }
       >
         {body} <span className="plugin-banner__error">{node.error}</span>
@@ -191,11 +201,12 @@ export function AutoUpdatedBanner() {
   );
 }
 
-export function PluginPageBanners({ view, hostOff, node, onRetryNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket }: {
+export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImportedNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket }: {
   view: PluginHostView;
   hostOff: boolean;
   node: HostNodeStatus | null;
   onRetryNode: () => void;
+  onImportedNode?: () => void;
   entries: readonly InstalledEntry[];
   onOpenDiagnostics: () => void;
   onOnlyAttention: () => void;
@@ -242,7 +253,7 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, entries, o
       </PluginBanner>,
     );
   }
-  banners.push(<RuntimeBanner key="runtime" node={node} onRetry={onRetryNode} />);
+  banners.push(<RuntimeBanner key="runtime" node={node} onRetry={onRetryNode} onImported={onImportedNode} />);
   if (connection === "open") banners.push(<SafeBanner key="safe" view={view} onFindCulprit={onOpenDiagnostics} />);
   const live = connection === "open";
   const broken = live ? entries.filter((entry) => entry.status.dot === "bad") : [];

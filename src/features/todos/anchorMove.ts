@@ -1,5 +1,5 @@
 import { alignToRecurrenceAnchor, sameRecurrenceAnchor } from "./recurrence.ts";
-import { normalizeTodoNote } from "./schedule.ts";
+import { normalizeOptionalToken, normalizeTimeOfDay, normalizeTodoNote, normalizeTodoSubtasks } from "./schedule.ts";
 import { readTags, withTags, type TodoTags } from "./tags.ts";
 import type { ScheduledTodo, TodoItem, TodoRecurrence } from "./types.ts";
 
@@ -14,7 +14,12 @@ export function anchorShiftedDate(
 }
 
 function belongsToToday(todo: TodoItem): boolean {
-  return todo.completed || todo.startedAt !== undefined || Boolean(todo.subtasks?.length) || Boolean(todo.focusMinutes);
+  return (
+    todo.completed ||
+    todo.startedAt !== undefined ||
+    Boolean(todo.focusMinutes) ||
+    Boolean(todo.subtasks?.some((subtask) => subtask.completed))
+  );
 }
 
 export function rescheduleTaggedTodo(todo: TodoItem, tags: TodoTags, today: string): ScheduledTodo | null {
@@ -22,13 +27,17 @@ export function rescheduleTaggedTodo(todo: TodoItem, tags: TodoTags, today: stri
   const tagged = withTags(todo, tags);
   const date = anchorShiftedDate(todo.recurrence, tagged.recurrence, today);
   if (!date) return null;
+  const seriesId = normalizeOptionalToken(tagged.seriesId);
   return {
     id: tagged.id,
     title: tagged.title,
     date,
     createdAt: tagged.createdAt,
     ...(tagged.project ? { project: tagged.project } : {}),
+    ...normalizeTodoSubtasks(tagged.subtasks),
     ...normalizeTodoNote(tagged.note),
+    ...(seriesId ? { seriesId } : {}),
+    ...normalizeTimeOfDay(tagged.timeOfDay),
     ...readTags(tagged),
   };
 }

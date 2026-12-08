@@ -1,6 +1,8 @@
 pub(crate) mod commands;
+pub(crate) mod diagnostics;
 pub(crate) mod frontend_log;
 mod lock;
+pub(crate) mod log_redact;
 mod migration;
 pub(crate) mod panic_log;
 
@@ -218,6 +220,7 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::home_dir::commands::get_data_home,
             crate::home_dir::commands::set_data_home,
+            crate::home_dir::diagnostics::collect_diagnostic_summary,
             crate::home_dir::frontend_log::report_frontend_error,
         ] $($rest)*)
     };

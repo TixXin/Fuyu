@@ -142,7 +142,7 @@
 }
 
 .fuyu-countdown-set__hint.is-warn {
-  color: var(--fuyu-plugin-warning, #d97706);
+  color: var(--fuyu-plugin-warning);
 }
 
 .fuyu-countdown-set__items {

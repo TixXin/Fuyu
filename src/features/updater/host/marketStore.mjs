@@ -13,6 +13,7 @@ import { PACKAGES_SUBDIR } from "../../../../packages/plugin-cli/src/installer.m
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginIcon, pluginKeywords, pluginScreenshots } from "./marketListing.mjs";
+import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
 
 export { STATE_FILE, normalizeTrustedAuthors, readState, writeState } from "./marketState.mjs";
@@ -345,17 +346,21 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
         : null,
     };
   });
-  const installed = installedRaw.map(({ id, version, source, enabled, displayName, description, icon, reach }) => ({
-    id,
-    version,
-    source,
-    enabled,
-    revocation: revocationView(state.revocations, id, version),
-    ...(displayName !== undefined ? { displayName } : {}),
-    ...(description !== undefined ? { description } : {}),
-    ...(icon !== undefined ? { icon } : {}),
-    ...(reach !== undefined ? { reach } : {}),
-  }));
+  const installed = installedRaw.map(({ id, version, source, enabled, displayName, description, icon, reach }) => {
+    const signature = installedSignatureView(state.manualSignatures, id, version, source);
+    return {
+      id,
+      version,
+      source,
+      enabled,
+      revocation: revocationView(state.revocations, id, version),
+      ...(displayName !== undefined ? { displayName } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(icon !== undefined ? { icon } : {}),
+      ...(reach !== undefined ? { reach } : {}),
+      ...(signature ? { signature } : {}),
+    };
+  });
   return {
     plugins,
     bundles: bundleViews(doc, plugins),

@@ -6,6 +6,7 @@ import { I18nProvider } from "../../src/i18n";
 import type { CalendarEvent, CalendarSnapshot } from "../../src/features/calendar/api";
 import { CalendarPanel } from "../../src/features/calendar/CalendarPanel";
 import { MeetingLine } from "../../src/features/calendar/MeetingLine";
+import { runMeetingBannerChecks, runWeekViewChecks } from "./calendarExtraChecks";
 import { CalendarSourcesSection } from "../../src/features/calendar/CalendarSourcesSection";
 import { CalendarFilterSection } from "../../src/features/calendar/CalendarFilterSection";
 import { CalendarDemoSection } from "../../src/features/calendar/CalendarDemoSection";
@@ -43,7 +44,15 @@ mockIPC((command, payload) => {
   calls.push({ command, payload: args });
   if (command === "list_calendar_sources") return sources;
   if (command === "get_calendar_events") {
-    return { ...SNAPSHOT, events: [], sourceCount: sources.length, problems: [{ sourceId: "cal-1", message: { code: "calendar.status", message: "The calendar answered 400.", args: { status: 400 } } }], synced: { "cal-1": now - 3_600_000, "cal-ok": now }, refreshEveryMs: 900_000 };
+    return {
+      ...SNAPSHOT,
+      events: [],
+      sourceCount: sources.length,
+      problems: [{ sourceId: "cal-1", message: { code: "calendar.status", message: "The calendar answered 400.", args: { status: 400 } } }],
+      synced: { "cal-1": now - 3_600_000, "cal-ok": now },
+      health: { "cal-1": { status: "networkFailed", lastSuccessAt: now - 3_600_000, firstFailureAt: now - 1_800_000, consecutiveFailures: 3, errorCode: "calendar.status" } },
+      refreshEveryMs: 900_000,
+    };
   }
   if (command === "remove_calendar_source") {
     sources = sources.filter((source) => source.id !== args.id);
@@ -122,6 +131,7 @@ try {
   check(monthTitle() !== shownMonth, "可以翻到下个月");
   await act(async () => { document.querySelector<HTMLButtonElement>(".calendar-month__today")!.click(); });
   check(monthTitle() === shownMonth && document.querySelectorAll(".calendar-day").length === 2, "回到今天：月份和今天、明天两组都回来");
+  await runWeekViewChecks({ calls, check });
 
   const dateOf = (offset: number) => { const day = new Date(at(offset, 0)); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
   const addedTodos: string[] = [];
@@ -241,6 +251,8 @@ try {
   sources = sources.filter((source) => source.host !== "calendars.icloud.com");
 
   const line = createRoot(document.getElementById("line")!);
+  await runMeetingBannerChecks({ line, calls, check });
+
   const upcoming = { event: EVENTS[2], minutes: 8 };
   await act(async () => { line.render(<I18nProvider><MeetingLine meeting={upcoming} showTitle /></I18nProvider>); });
   const lineTitle = document.querySelector<HTMLElement>(".island-meeting__title")!;
@@ -257,6 +269,15 @@ try {
   const lastOkText = `${String(lastOk.getHours()).padStart(2, "0")}:${String(lastOk.getMinutes()).padStart(2, "0")}`;
   check(document.querySelector(".calendar-source__sync--failed")?.textContent?.startsWith("同步失败：日历返回 400。") && document.querySelector(".calendar-source__sync--failed")?.textContent?.includes(lastOkText),
     "设置里每个日历写出同步失败的原因和上次成功的时间");
+  const calBadge = document.querySelector(".calendar-source__row-controls .integration-health-badge");
+  const calRetry = [...document.querySelectorAll<HTMLButtonElement>(".calendar-source__row-controls .settings-link-button")].find((button) => button.textContent === "重试");
+  check(calBadge?.textContent === "网络失败" && calBadge.getAttribute("data-status") === "networkFailed" && Boolean(calRetry),
+    "失败的日历源旁显示统一健康状态徽章与重试按钮");
+  const beforeRetryCalls = calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length;
+  await act(async () => { calRetry?.click(); });
+  await until(() => calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length > beforeRetryCalls);
+  check(calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length > beforeRetryCalls,
+    "点击日历源重试按钮触发立即刷新");
   check(document.body.textContent?.includes("后台每 15 分钟自动同步一次"), "设置里写出自动同步的间隔");
   const expandSub = document.querySelector<HTMLButtonElement>(".calendar-source__expand")!;
   check(expandSub.textContent === "2 个子日历", "有子日历的账号显示子日历数量");

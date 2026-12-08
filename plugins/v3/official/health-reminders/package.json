@@ -1,0 +1,131 @@
+{
+  "name": "@fuyu/health-reminders",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Stand-up, hydration, and non-blocking eye-care reminders on the island, with idle reset and automatic quiet pause.",
+  "keywords": [
+    "健康提醒",
+    "健康",
+    "久坐",
+    "久坐提醒",
+    "起身",
+    "喝水",
+    "喝水提醒",
+    "饮水",
+    "护眼",
+    "护眼提醒",
+    "休息",
+    "health",
+    "health reminders",
+    "sedentary",
+    "stand up",
+    "posture",
+    "water",
+    "hydration",
+    "drink",
+    "eye care",
+    "break",
+    "20-20-20"
+  ],
+  "author": "TixXin",
+  "license": "MIT",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.11"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev",
+    "build": "fuyu-plugin build",
+    "check": "fuyu-plugin check --market",
+    "package": "fuyu-plugin pack",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "健康提醒",
+      "en": "Health Reminders"
+    },
+    "description": {
+      "zh-CN": "久坐起身、定时喝水和护眼休息三合一提醒，空闲自动重置，全屏或勿扰时自动暂停。",
+      "en": "Stand-up, hydration, and non-blocking eye-care reminders on the island, with idle reset and automatic quiet pause."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/page.png",
+        "caption": {
+          "zh-CN": "岛上页面：久坐、喝水与护眼不锁屏提醒和一键记录",
+          "en": "Island page: stand-up, hydration, and non-blocking eye-care reminders with quick actions"
+        }
+      },
+      {
+        "path": "screenshots/bar.png",
+        "caption": {
+          "zh-CN": "收起条：可选显示饮水进度或下一次提醒倒计时",
+          "en": "Collapsed bar: optionally show water progress or the next reminder"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "required": [
+        "commands",
+        "messages/v1"
+      ],
+      "optional": [
+        "system-context/v1",
+        "locale"
+      ]
+    },
+    "slots": [
+      "island.page/v1",
+      "island.collapsed/v1",
+      "island.runner/v1",
+      "settings.section/v1"
+    ],
+    "commands": [
+      {
+        "id": "drink",
+        "title": {
+          "zh-CN": "记录喝水 +1 杯",
+          "en": "Log +1 cup of water"
+        }
+      },
+      {
+        "id": "stand",
+        "title": {
+          "zh-CN": "标记已起身",
+          "en": "Mark stood up"
+        }
+      },
+      {
+        "id": "eyeRestDone",
+        "title": {
+          "zh-CN": "护眼休息完成",
+          "en": "Finish eye rest"
+        }
+      },
+      {
+        "id": "togglePause",
+        "title": {
+          "zh-CN": "暂停 / 继续健康提醒",
+          "en": "Pause or resume health reminders"
+        }
+      }
+    ]
+  }
+}

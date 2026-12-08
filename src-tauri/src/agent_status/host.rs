@@ -370,7 +370,7 @@ fn current_interval_ms(now: i64) -> i64 {
 }
 
 fn run_watcher(stop: &AtomicBool) {
-    let mut status_last: Option<serde_json::Value> = None;
+    let mut status_last: Option<super::snapshot::AgentStatusSnapshot> = None;
     let mut last_session_check_ms = 0_i64;
     while !stop.load(Ordering::SeqCst) {
         if !background::switched_on() {
@@ -383,8 +383,8 @@ fn run_watcher(stop: &AtomicBool) {
             if !super::status_watch::is_running() {
                 let snapshot = super::read_agent_status_in(&agent_dir);
                 let had_baseline = status_last.is_some();
-                if let Some(next) = super::status_watch::changed(status_last.as_ref(), &snapshot) {
-                    status_last = Some(next);
+                if super::status_watch::snapshot_changed(status_last.as_ref(), &snapshot) {
+                    status_last = Some(snapshot);
                     if had_baseline {
                         last_session_check_ms = 0;
                         notify_changed();

@@ -177,7 +177,7 @@ struct Attendee {
 
 fn strip_mailto(text: &str) -> &str {
     let trimmed = text.trim();
-    if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("mailto:") {
+    if trimmed.as_bytes().get(..7).is_some_and(|head| head.eq_ignore_ascii_case(b"mailto:")) {
         trimmed[7..].trim()
     } else {
         trimmed

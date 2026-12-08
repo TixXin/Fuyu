@@ -8,6 +8,7 @@ import {
   reportClipboardPreview, setClipboardPreviewSize, type ClipboardPreviewPayload, type ClipboardPreviewSide,
 } from "../../features/clipboard/api";
 import type { ClipboardPreviewReport, ClipboardPreviewSize, ClipboardPreviewSizeRequest } from "../../features/clipboard/previewCommands";
+import { addBoundedSet } from "../../lib/boundedCache";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { ClipboardPreviewBar } from "./ClipboardPreviewBar";
@@ -16,12 +17,16 @@ import { ClipboardImageEditor } from "./ClipboardImageEditor";
 import "../../features/clipboard/ClipboardPopup.css";
 import "./ClipboardPreviewWindow.css";
 
+const PREFETCHED_LIMIT = 256;
 const prefetched = new Set<string>();
 
 function prefetch(ids: readonly string[]) {
   for (const id of ids) {
-    if (prefetched.has(id)) continue;
-    prefetched.add(id);
+    if (prefetched.has(id)) {
+      addBoundedSet(prefetched, id, PREFETCHED_LIMIT);
+      continue;
+    }
+    addBoundedSet(prefetched, id, PREFETCHED_LIMIT);
     const image = new Image();
     image.decoding = "async";
     image.src = clipboardImageUrl(id);
@@ -66,7 +71,7 @@ export function ClipboardPreviewWindow() {
       listenClipboardPreviewClosing(() => setClosing(true)).then(keep),
     ]).then(() => {
       if (!cancelled) report({ type: "ready" });
-    });
+    }).catch((error: unknown) => console.error("Failed to listen for clipboard preview events", error));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());

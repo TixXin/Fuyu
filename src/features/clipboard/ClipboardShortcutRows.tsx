@@ -29,7 +29,8 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
       .then((error) => { if (!didCancel) setRegisterError(error ?? ""); })
       .catch(() => {});
     void listenClipboardShortcutStatus((error) => setRegisterError(error ?? ""))
-      .then((nextUnlisten) => { if (didCancel) nextUnlisten(); else unlisten = nextUnlisten; });
+      .then((nextUnlisten) => { if (didCancel) nextUnlisten(); else unlisten = nextUnlisten; })
+      .catch((error: unknown) => console.error("Failed to listen for clipboard shortcut status", error));
     return () => { didCancel = true; unlisten?.(); };
   }, []);
 
@@ -55,8 +56,19 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
     if (!owner) onClipboardSettingsChange({ ...clipboardSettings, shortcut: next });
   };
 
+  const duplicate = clipboardSettings.shortcutEnabled && shortcut ? takenBy(shortcut) : null;
   const invalid = registerError === "invalid" ? (isMacOS ? t.settings.shortcuts.shortcutInvalidMac : t.settings.shortcuts.shortcutInvalid) : null;
-  const problem = !clipboardSettings.shortcutEnabled ? {} : conflict ? { message: conflict } : invalid ? { message: invalid } : registerError ? { taken: shortcut } : {};
+  const problem = !clipboardSettings.shortcutEnabled
+    ? {}
+    : conflict
+      ? { message: conflict }
+      : duplicate
+        ? { message: t.settings.shortcuts.duplicate(shortcutLabel(shortcut), duplicate) }
+        : invalid
+          ? { message: invalid }
+          : registerError
+            ? { taken: shortcut }
+            : {};
 
   const winV = !isMacOS && clipboardSettings.winV;
   const neither = !clipboardSettings.shortcutEnabled && !winV;

@@ -4,7 +4,7 @@
 
 ## 用法
 
-1. 设置 → AI 服务 →「用到 AI 的功能」里打开「岛上快问」（**默认关**）。用的是同一页「默认服务」里配置的服务、模型和密钥，也可以点「本机模型 › 检测」改用这台电脑上的 Ollama / LM Studio。
+1. 设置 → AI 服务 →「用到 AI 的功能」里打开「岛上快问」（**默认关**）。默认用同一页「默认服务」里配置的服务、模型和密钥（也可在「按用途指定 › 问答与改写」单独指定模型，或点「本机模型 › 检测」改用这台电脑上的 Ollama / LM Studio）。
 2. 按 `Alt+Shift+A`（Mac 上是 Option+Shift+A）：岛展开到「快问」页，光标在输入条里。再按一次收起。快捷键在设置 → 快捷键里改，和其他快捷键一起做冲突检查。
 3. 输入问题回车，回答逐字出现在下面；输入条变成「接着问」，追问时会带上前面答完的几轮。
 4. 最后一轮回答下面三个按钮：存为待办（回答第一行做标题，全文进备注，最多 1000 字）、存为今日笔记（问题和回答追加到今天的每日笔记）、复制。
@@ -29,9 +29,9 @@
 | 内置插件 `ask`（`defaultOff`）：命令 `open`、服务 `ask/v1` | `src/features/ask/host/index.mjs`、`packages/plugin-services/src/services/ask.mjs` |
 | 岛上的快问页（`onDemand`，不进页头和 Alt+数字） | `src/features/ask/AskPanel.tsx`、`AskTurnView.tsx`、`plugin/` |
 | 拼对话、裁剪、出错归类、待办标题 | `src/features/ask/conversation.ts` |
-| 问答本身、是否配好和是否本机 | 服务 `ai/v1` 的 `ask` / `status`（翻译插件提供，见 [translation.md](translation.md)「AI 问答」） |
+| 问答本身、是否配好和是否本机 | 服务 `ai/v1` 的 `ask` / `status`（内置插件 `ai-services` 提供，关闭快捷翻译不影响快问，见 [translation.md](translation.md)「AI 问答」） |
 | 语音：录音带用途 `ask` | `src-tauri/src/voice_input/session.rs`（`Purpose`）、`src/features/ask/useAskVoice.ts` |
-| 设置里的开关 | `src/features/translation/AiPluginRow.tsx`（切内置插件 `ask` 的开关） |
+| 设置里的开关 | `src/features/ai-services/AiPluginRow.tsx`（切内置插件 `ask` 的开关） |
 | 按快捷键时先给岛焦点 | `src-tauri/src/plugin_kernel/keybindings.rs` 的 `FOCUSES_ISLAND` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.2 那条。

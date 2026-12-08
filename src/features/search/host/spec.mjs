@@ -15,6 +15,7 @@ export const ICONS = Object.freeze([
   "music",
   "calendar",
   "wand",
+  "store",
 ]);
 
 export const LIMITS = Object.freeze({

@@ -37,8 +37,15 @@ test("a wrapped message grows the bar to its text and scrolls past the ceiling",
   const wrapped = { ...INITIAL_FIT, extra: 180, wrap: true, rounds: 1 };
   const twoLines = stepFit(wrapped, { ...fits, chrome: 18, content: 36.4 });
   assert.equal(twoLines.height, 55);
+  assert.equal(twoLines.scroll, false);
   assert.equal(stepFit(twoLines, { ...fits, chrome: 18, content: 36.4 }), twoLines);
-  assert.equal(stepFit(wrapped, { ...fits, chrome: 18, content: 400 }).height, MAX_GROWN_HEIGHT);
+  const exactCeiling = stepFit(wrapped, { ...fits, chrome: 18, content: MAX_GROWN_HEIGHT - 18 });
+  assert.equal(exactCeiling.height, MAX_GROWN_HEIGHT);
+  assert.equal(exactCeiling.scroll, false);
+  const overflow = stepFit(wrapped, { ...fits, chrome: 18, content: 400 });
+  assert.equal(overflow.height, MAX_GROWN_HEIGHT);
+  assert.equal(overflow.scroll, true);
+  assert.equal(stepFit(overflow, { ...fits, chrome: 18, content: 36.4 }).scroll, false);
   assert.equal(stepFit(wrapped, { ...fits, chrome: 18, content: 10 }), wrapped);
 });
 

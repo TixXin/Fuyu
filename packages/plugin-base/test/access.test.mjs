@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, globalAgent } from "node:http";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { createInterface } from "node:readline";
@@ -39,7 +39,7 @@ export function apply(ctx) {
 export const name = "c";
 export function apply() {
   globalThis.accessTest.c = new Promise((resolve, reject) => {
-    http.get(globalThis.accessTest.url.replace("127.0.0.1", "localhost"), (res) => {
+    http.get(globalThis.accessTest.url.replace("127.0.0.1", "localhost"), { agent: false }, (res) => {
       res.resume();
       res.on("end", resolve);
     }).on("error", reject);
@@ -51,7 +51,7 @@ export const name = "d";
 export function apply() {
   globalThis.accessTest.d = new Promise((resolve, reject) => {
     const socket = net.connect({ port: globalThis.accessTest.port, host: "localhost" }, () => {
-      socket.end();
+      socket.destroy();
       resolve();
     });
     socket.on("error", reject);
@@ -170,10 +170,17 @@ test("the record survives a save and a load, keeping at most two versions", () =
 });
 
 test("the host records services by caller and network by the plugin that really connected", async () => {
-  const server = createServer((_req, res) => res.end("ok"));
+  const server = createServer((_req, res) => {
+    res.setHeader("Connection", "close");
+    res.end("ok");
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  cleanup.push(() => new Promise((resolve) => server.close(resolve)));
+  cleanup.push(() => new Promise((resolve) => {
+    globalAgent.destroy();
+    server.closeAllConnections?.();
+    server.close(() => resolve());
+  }));
   const { port } = server.address();
   globalThis.accessTest = { port, url: `http://127.0.0.1:${port}/` };
   const ids = ["a", "b", "c", "d"];
@@ -203,13 +210,40 @@ const AUDIT = process.allowedNodeEnvironmentFlags.has("--permission-audit");
 
 function child(dir, mode, env) {
   const script = fileURLToPath(new URL("./access-child.mjs", import.meta.url));
-  const proc = spawn(process.execPath, ["--permission-audit", script, dir, mode], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] });
-  const lines = createInterface({ input: proc.stdout });
-  const first = new Promise((resolve, reject) => {
-    lines.once("line", (line) => resolve(JSON.parse(line)));
-    proc.once("exit", (code) => reject(new Error(`the child exited with ${code} before it answered`)));
+  const proc = spawn(process.execPath, ["--permission-audit", script, dir, mode], {
+    env: { ...process.env, ...env },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
   });
-  return { proc, first };
+  let stderr = "";
+  proc.stderr.setEncoding("utf8");
+  proc.stderr.on("data", (chunk) => {
+    stderr += chunk;
+  });
+  const lines = createInterface({ input: proc.stdout });
+  const closed = new Promise((resolve) => {
+    proc.once("close", resolve);
+    proc.once("error", resolve);
+  });
+  const stop = async () => {
+    lines.close();
+    proc.stdin?.end();
+    proc.stdin?.destroy();
+    if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+    proc.stdout?.destroy();
+    proc.stderr?.destroy();
+    await closed;
+  };
+  cleanup.push(stop);
+  const first = new Promise((resolve, reject) => {
+    lines.once("line", (line) => {
+      lines.close();
+      resolve(JSON.parse(line));
+    });
+    proc.once("error", reject);
+    proc.once("exit", (code) => reject(new Error(`the child exited with ${code} before it answered${stderr ? `: ${stderr.trim()}` : ""}`)));
+  });
+  return { proc, first, closed, stop };
 }
 
 test("with --permission-audit the host records files outside the plugin's folders and programs, and the record outlives a killed host", { skip: !AUDIT && "this Node has no --permission-audit" }, async () => {
@@ -230,7 +264,7 @@ export function apply(ctx) {
     readFileSync(process.env.ACCESS_OUTSIDE);
     mkdirSync(ctx.dataDir, { recursive: true });
     writeFileSync(join(ctx.dataDir, "own.txt"), "mine");
-    execFileSync(process.execPath, ["-e", "0"]);
+    execFileSync(process.execPath, ["-e", "0"], { stdio: "ignore", windowsHide: true });
   })();
 }
 `,
@@ -238,8 +272,7 @@ export function apply(ctx) {
   cleanup.push(space.remove);
   const running = child(space.dir, "run", { ACCESS_OUTSIDE: outside });
   const live = await running.first;
-  running.proc.kill("SIGKILL");
-  await once(running.proc, "exit");
+  await running.stop();
   assert.deepEqual(live.recording, { services: true, network: true, files: true, programs: true });
   assert.equal(live.kinds.files.length, 1, JSON.stringify(live.kinds.files));
   assert.ok(live.kinds.files[0].name.endsWith("outside.txt"));
@@ -247,7 +280,7 @@ export function apply(ctx) {
   assert.ok(live.kinds.programs.some((entry) => entry.name.includes("node")), JSON.stringify(live.kinds.programs));
   const reread = child(space.dir, "report", {});
   const after = await reread.first;
-  await once(reread.proc, "exit");
+  await reread.closed;
   assert.deepEqual(names(after, "files"), names(live, "files"));
   assert.deepEqual(names(after, "programs"), names(live, "programs"));
 });

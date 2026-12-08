@@ -121,7 +121,7 @@ test("a step that hangs runs into the action's time limit, and cancelling stops 
   assert.deepEqual([canceled.error.step, canceled.error.type], [2, "copy"]);
 });
 
-test("an ai step says AI is not set up when the model is missing or the translation plugin is off", async () => {
+test("an ai step says AI is not set up when the model is missing or AI services is unavailable", async () => {
   const doc = { steps: [{ type: "ai", prompt: "Explain {{input}}", text: "{{input}}" }] };
   for (const status of [async () => ({ ready: false, local: false }), async () => Promise.reject(Object.assign(new Error("gone"), { code: "not-ready" }))]) {
     const { steps, calls } = setup({ services: { ai: { status } } });

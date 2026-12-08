@@ -1,5 +1,6 @@
-import { BatteryCharging, Camera, Volume2 } from "lucide-react";
+import { BatteryCharging, Camera } from "lucide-react";
 import { CapsLockSettings } from "../../features/caps-lock/CapsLockSettings";
+import { SystemLevelsSettings } from "../../features/system-levels/SystemLevelsSettings";
 import { SettingsIconTitle } from "../../components/settings/SettingsIconTitle";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
@@ -10,7 +11,7 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { PeripheralBatteryRows } from "./PeripheralBatteryRows";
 
-export function SystemAlertsGroup({ settings }: { settings: IslandSettings; onSettingsChange?: (settings: IslandSettings) => void }) {
+export function SystemAlertsGroup({ settings, onSettingsChange }: { settings: IslandSettings; onSettingsChange?: (settings: IslandSettings) => void }) {
   const text = useTranslation().settings;
   const plugins = useBuiltinPlugins();
   const toggle = (id: string, on: boolean) => {
@@ -20,19 +21,14 @@ export function SystemAlertsGroup({ settings }: { settings: IslandSettings; onSe
 
   return (
     <SettingsGroup title={text.expand.alertsTitle}>
-      <SettingsToggleRow
-        title={<SettingsIconTitle icon={<Volume2 {...icon} />}>{text.levelPopup.title}</SettingsIconTitle>}
-        description={isMacOS ? text.levelPopup.popupHintMac : text.levelPopup.popupHint}
-        checked={isBuiltinEnabled(plugins, "system-levels", settings.levelPopup)}
-        onChange={(on) => toggle("system-levels", on)}
-      />
+      <SystemLevelsSettings settings={settings} />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<BatteryCharging {...icon} />}>{text.deviceAlerts.title}</SettingsIconTitle>}
         description={isMacOS ? text.deviceAlerts.alertsHintMac : text.deviceAlerts.alertsHint}
         checked={isBuiltinEnabled(plugins, "device-events", settings.deviceAlerts)}
         onChange={(on) => toggle("device-events", on)}
       />
-      <PeripheralBatteryRows />
+      <PeripheralBatteryRows settings={settings} onSettingsChange={onSettingsChange} />
       <CapsLockSettings />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Camera {...icon} />}>{text.deviceUse.indicator}</SettingsIconTitle>}

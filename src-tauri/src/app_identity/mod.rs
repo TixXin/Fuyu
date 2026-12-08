@@ -1,12 +1,17 @@
 mod menu;
+mod quit_guard;
 
-use std::sync::{Mutex, PoisonError};
+use std::{
+    sync::{Mutex, PoisonError},
+    time::Instant,
+};
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{macos, settings_window, tray::TrayLanguage};
 
 static LANGUAGE: Mutex<TrayLanguage> = Mutex::new(TrayLanguage::Chinese);
+static QUIT_GUARD: Mutex<quit_guard::QuitGuard> = Mutex::new(quit_guard::QuitGuard::new());
 
 fn language() -> TrayLanguage {
     *LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -31,6 +36,48 @@ pub(crate) fn settings_title(language: TrayLanguage) -> &'static str {
 pub(crate) fn init(app: &AppHandle) {
     apply_menu(app, language());
     apply_display_name(app);
+}
+
+pub(crate) fn handle_menu_event(app: &AppHandle, id: &str) {
+    if id != menu::QUIT_MENU_ID {
+        return;
+    }
+    match macos::quit_event::current_trigger() {
+        macos::quit_event::QuitTrigger::MenuClick => {
+            QUIT_GUARD.lock().unwrap_or_else(PoisonError::into_inner).reset();
+            settings_window::remember_bounds(app);
+            app.exit(0);
+        }
+        macos::quit_event::QuitTrigger::Keyboard { repeat } => {
+            let action = QUIT_GUARD
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .on_press(Instant::now(), repeat);
+            match action {
+                quit_guard::QuitAction::Quit => {
+                    settings_window::remember_bounds(app);
+                    app.exit(0);
+                }
+                quit_guard::QuitAction::Prompt => emit_quit_confirm(app),
+                quit_guard::QuitAction::Ignore => {}
+            }
+        }
+    }
+}
+
+fn target_window_label(app: &AppHandle) -> String {
+    for (label, window) in app.webview_windows() {
+        if window.is_focused().unwrap_or(false) {
+            return label;
+        }
+    }
+    crate::island::WINDOW_LABEL.to_string()
+}
+
+fn emit_quit_confirm(app: &AppHandle) {
+    let label = target_window_label(app);
+    let duration_ms = quit_guard::DOUBLE_PRESS_WINDOW.as_millis() as u64;
+    let _ = app.emit_to(label, quit_guard::QUIT_CONFIRM_EVENT, duration_ms);
 }
 
 pub(crate) fn set_language(app: &AppHandle, next: TrayLanguage) {

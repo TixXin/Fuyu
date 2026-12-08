@@ -11,6 +11,12 @@
   --island-shell-bottom-corner: 0px;
 }
 
+:root[data-island-edge="bottom"] .island--collapsed.island--tuck-edge {
+  --island-shell-top-corner: var(--island-tuck-corner-radius);
+  --island-shell-bottom-corner: 0px;
+  clip-path: inset(0 -120px max(0px, calc(100% - var(--island-tuck-edge-height, 10px))));
+}
+
 :root[data-island-edge="bottom"] .island__collapsed,
 :root[data-island-edge="bottom"] .island__expanded {
   top: auto;

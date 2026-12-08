@@ -5,9 +5,9 @@ export type ArchiveText = {
 };
 
 export const zhCN: ArchiveText = {
-  noSavedLists: "No saved lists yet",
-  eyebrow: "TODAY",
-  noTasks: "No tasks",
+  noSavedLists: "还没有保存的清单",
+  eyebrow: "今日",
+  noTasks: "暂无任务",
 };
 
 export const en: ArchiveText = {

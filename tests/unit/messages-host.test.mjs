@@ -73,9 +73,10 @@ const ALL_BUILTIN_IDS = [
   "feishu",
   "dingtalk",
   "wecom",
+  "line",
 ];
 
-test("the messages plugin provides messages/v1 with 10 built-in sources and keeps the 7 new IM sources off by default", async () => {
+test("the messages plugin provides messages/v1 with 11 built-in sources and keeps the 8 new IM sources off by default", async () => {
   const { host, messages } = await open();
   assert.equal(host.status().find((plugin) => plugin.id === "messages").state, "running");
   const { sources } = await messages.sources();
@@ -92,6 +93,7 @@ test("the messages plugin provides messages/v1 with 10 built-in sources and keep
       { id: "feishu", builtin: true, enabled: false, unreadCount: 0 },
       { id: "dingtalk", builtin: true, enabled: false, unreadCount: 0 },
       { id: "wecom", builtin: true, enabled: false, unreadCount: 0 },
+      { id: "line", builtin: true, enabled: false, unreadCount: 0 },
     ],
   );
   await assert.rejects(messages.notify({ source: "", title: "t", body: "b" }), { code: "bad-params" });

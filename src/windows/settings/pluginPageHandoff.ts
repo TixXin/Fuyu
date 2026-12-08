@@ -16,6 +16,7 @@ export interface PluginDetailRequest {
 export interface MarketViewRequest {
   detail?: string;
   query?: string;
+  category?: string;
   bundle?: string;
 }
 

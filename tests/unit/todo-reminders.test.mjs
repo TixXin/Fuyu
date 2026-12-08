@@ -163,3 +163,17 @@ test("the wrap-up reminder reaches the island with the open count in its title",
 
   assert.deepEqual(pushed, [{ id: "todo-wrap-up:2026-11-18", source: "todo-wrap-up", icon: "bell", title: "2 open", snoozable: true }]);
 });
+
+test("the wrap-up reminder schedules early-morning times on the next calendar date when dayStartHour > 0", () => {
+  const nextDayAt = (hours, minutes = 0) => scheduledTodoTimeMs("2026-11-19", hours, minutes);
+  const seen = new Set();
+  const todos = [{ completed: false }];
+  const input = { date: DATE, time: "01:30", dayStartHour: 4, todos, armedAtMs: at(22, 0), seen };
+
+  assert.equal(dueWrapUpReminder({ ...input, nowMs: nextDayAt(1, 29) }), null);
+  assert.deepEqual(dueWrapUpReminder({ ...input, nowMs: nextDayAt(1, 30) }), {
+    id: "todo-wrap-up:2026-11-18",
+    openCount: 1,
+  });
+  assert.equal(dueWrapUpReminder({ ...input, nowMs: nextDayAt(1, 35) }), null);
+});

@@ -1,0 +1,97 @@
+{
+  "name": "@fuyu/off-work-countdown",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Counts down to lunch, clock-out, payday and holidays with big/small week schedules and optional daily earnings.",
+  "keywords": [
+    "下班倒计时",
+    "下班",
+    "倒计时",
+    "午休",
+    "发薪日",
+    "工资",
+    "大小周",
+    "节假日",
+    "调休",
+    "摸鱼",
+    "今日已赚",
+    "off work",
+    "countdown",
+    "workday",
+    "lunch break",
+    "payday",
+    "holiday",
+    "earnings"
+  ],
+  "author": "TixXin",
+  "license": "MIT",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.16-beta.2"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "下班倒计时",
+      "en": "Off-Work Countdown"
+    },
+    "description": {
+      "zh-CN": "实时倒数午休、下班、周末节假日与发薪日，支持大小周、调休和今日已赚。",
+      "en": "Counts down to lunch, clock-out, payday and holidays with big/small week schedules and optional daily earnings."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/page.png",
+        "caption": {
+          "zh-CN": "岛上页面：实时下班倒计时、工作进度、发薪日与今日已赚",
+          "en": "Island page: live clock-out countdown, work progress, payday and daily earnings"
+        }
+      },
+      {
+        "path": "screenshots/bar.png",
+        "caption": {
+          "zh-CN": "收起条：一眼看到距离午休或下班还有多久",
+          "en": "Collapsed bar: time left until lunch or clock-out at a glance"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "optional": [
+        "http",
+        "settings"
+      ]
+    },
+    "slots": [
+      "island.page/v1",
+      "island.collapsed/v1",
+      "settings.section/v1"
+    ],
+    "network": [
+      "cdn.jsdelivr.net",
+      "fastly.jsdelivr.net",
+      "raw.githubusercontent.com"
+    ]
+  }
+}

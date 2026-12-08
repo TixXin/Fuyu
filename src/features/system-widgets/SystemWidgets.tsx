@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { Activity, Cpu } from "lucide-react";
 import { WidgetFrame } from "../../components/island-widget/WidgetFrame";
 import { useTranslation } from "../../i18n";
+import type { IslandWidgetProps } from "../plugin-kernel/slots";
+import { MemoryTopApps } from "./MemoryTopApps";
 import { useSystemStats } from "./statsStore";
 export { BatteryWidget } from "./BatteryWidget";
 
@@ -13,9 +16,9 @@ function rateText(bytesPerSecond: number): string {
   return `${(bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`;
 }
 
-function Ring({ share, label, kind }: { share: number | null; label: string; kind: "cpu" | "memory" }) {
-  return (
-    <div className="sys-ring" data-kind={kind}>
+function Ring({ share, label, kind, onClick, title }: { share: number | null; label: string; kind: "cpu" | "memory"; onClick?: () => void; title?: string }) {
+  const inner = (
+    <>
       <div className="sys-ring__circle">
         <svg viewBox="0 0 42 42" aria-hidden="true">
           <circle className="sys-ring__track" cx="21" cy="21" r={RING_R} />
@@ -24,20 +27,47 @@ function Ring({ share, label, kind }: { share: number | null; label: string; kin
         <span>{share === null ? "–" : Math.round(share * 100)}</span>
       </div>
       <span className="sys-ring__label">{label}</span>
+    </>
+  );
+  if (onClick) {
+    return (
+      <button className="sys-ring sys-ring--button" type="button" data-kind={kind} data-action="open-memory-top" title={title} aria-label={title} onClick={onClick}>
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <div className="sys-ring" data-kind={kind}>
+      {inner}
     </div>
   );
 }
 
-export function SystemStatusWidget() {
+export function SystemStatusWidget({ size }: Partial<IslandWidgetProps> = {}) {
   const t = useTranslation().islandWidgets;
   const { stats } = useSystemStats();
+  const [showTop, setShowTop] = useState(false);
   const memory = stats?.memory ? stats.memory.used / stats.memory.total : null;
+  const detailed = size === "m";
+
   return (
-    <WidgetFrame icon={Cpu} title={t.widgets.systemStatus} className="sys-status">
-      <div className="sys-status__rings">
-        <Ring share={stats?.cpu ?? null} label={t.content.cpu} kind="cpu" />
-        <Ring share={memory} label={t.content.memory} kind="memory" />
-      </div>
+    <WidgetFrame icon={Cpu} title={t.widgets.systemStatus} className={`sys-status${detailed ? " sys-status--detailed" : ""}`}>
+      {detailed ? (
+        <div className="sys-status__layout">
+          <div className="sys-status__rings">
+            <Ring share={stats?.cpu ?? null} label={t.content.cpu} kind="cpu" />
+            <Ring share={memory} label={t.content.memory} kind="memory" />
+          </div>
+          <MemoryTopApps />
+        </div>
+      ) : showTop ? (
+        <MemoryTopApps onBack={() => setShowTop(false)} />
+      ) : (
+        <div className="sys-status__rings">
+          <Ring share={stats?.cpu ?? null} label={t.content.cpu} kind="cpu" />
+          <Ring share={memory} label={t.content.memory} kind="memory" title={t.system.memoryTop.openHint} onClick={() => setShowTop(true)} />
+        </div>
+      )}
     </WidgetFrame>
   );
 }

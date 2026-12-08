@@ -119,7 +119,7 @@ function freePort() {
 async function startVite() {
   const port = await freePort();
   const vite = path.resolve(root, "..", "node_modules", "vite", "bin", "vite.js");
-  const child = spawn(process.execPath, [vite, "--config", path.join(root, "vite.config.ts"), "--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: root, stdio: "ignore" });
+  const child = spawn(process.execPath, [vite, "--config", path.join(root, "vite.config.ts"), "--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: root, stdio: "ignore", env: { ...process.env, VIDEO_CAPTURE: "1" } });
   const url = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {

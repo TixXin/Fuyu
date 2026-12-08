@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { ISLAND_MIRROR_FRAME, ISLAND_MIRROR_REQUEST, readMirrorFrame, type MirrorFrame } from "./barMirror.ts";
 import { PLUGIN_BAR_USAGE_REPORT, PLUGIN_BAR_USAGE_REQUEST, readBarUsageReport, type BarUsageReport } from "./barUsage.ts";
 import { ISLAND_PLUGIN_PAGE_EVENT, islandPluginPageRequest, readIslandPluginPageRequest, type IslandPluginPageRequest } from "./islandPageRequest.ts";
@@ -57,8 +58,34 @@ export function exitPluginSafeMode(): Promise<boolean> {
   return invoke<boolean>("exit_plugin_safe_mode");
 }
 
+export interface HostNodeArchiveGuide {
+  version: string;
+  fileName: string;
+  extension: "zip" | "tar.xz";
+  sha256: string;
+  urls: string[];
+}
+
 export function retryPluginHostNode(): Promise<boolean> {
   return invoke<boolean>("retry_plugin_host_node");
+}
+
+export function getPluginHostNodeArchive(): Promise<HostNodeArchiveGuide> {
+  return invoke<HostNodeArchiveGuide>("get_plugin_host_node_archive");
+}
+
+export function importPluginHostNode(path: string): Promise<boolean> {
+  return invoke<boolean>("import_plugin_host_node", { path });
+}
+
+export async function pickNodeArchiveFile(title?: string): Promise<string | null> {
+  const picked = await open({
+    multiple: false,
+    directory: false,
+    title,
+    filters: [{ name: "Node.js", extensions: ["zip", "xz", "gz"] }],
+  });
+  return typeof picked === "string" ? picked : null;
 }
 
 export type BuiltinPluginKind = "essential" | "builtin";

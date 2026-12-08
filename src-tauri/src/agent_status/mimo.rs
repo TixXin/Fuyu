@@ -48,10 +48,18 @@ fn base_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>, kind: &str
 }
 
 fn data_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        let nested = custom.join("data");
+        return if nested.join("mimocode.db").is_file() || nested.is_dir() { nested } else { custom };
+    }
     base_dir(home_dir, env, "data", "XDG_DATA_HOME", &[".local", "share"])
 }
 
 fn config_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        let nested = custom.join("config");
+        return if nested.is_dir() { nested } else { custom };
+    }
     base_dir(home_dir, env, "config", "XDG_CONFIG_HOME", &[".config"])
 }
 

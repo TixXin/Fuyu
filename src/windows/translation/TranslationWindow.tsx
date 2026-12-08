@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
-import { type Direction } from "../../features/translation/storage";
+import { type Direction, resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
-import { useTranslationSettings } from "../../features/translation/useTranslationSettings";
-import { useTranslatorEngines } from "../../features/translation/useTranslatorEngines";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
+import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
+import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEngines";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { openSettingsWindow } from "../settings/api";
@@ -20,6 +21,7 @@ export function TranslationWindow() {
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
+  useAiServiceSync(settings.customBaseUrl);
   useWindowAccent();
   const light = useWindowLight();
   const [input, setInput] = useState("");
@@ -35,14 +37,17 @@ export function TranslationWindow() {
   const clipboardRequestId = useRef(0);
   const pasteOnOpenRef = useRef(settings.pasteClipboardOnOpen);
   const skipAutoSource = useRef<string | null>(null);
+  const clipboardPreviewRef = useRef(clipboardPreview);
   pasteOnOpenRef.current = settings.pasteClipboardOnOpen;
+  clipboardPreviewRef.current = clipboardPreview;
   const inputLength = Array.from(input).length;
   const targetLanguage = settings.direction === "zh-en"
     ? t.translator.english
     : settings.direction === "en-zh"
       ? t.translator.chinese
       : t.translator.bilingual;
-  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(settings.provider, true, secretCheck, settings.customBaseUrl);
+  const effective = resolvePurposeEngine(settings, "translate");
+  const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(effective.provider, true, secretCheck, settings.customBaseUrl);
 
   useEffect(() => {
     if (engineError) setError(engineError);
@@ -102,19 +107,26 @@ export function TranslationWindow() {
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let didCancel = false;
-    void listenTranslationWindowOpened(handleOpened).then((nextUnlisten) => {
-      if (didCancel) nextUnlisten();
-      else unlisten = nextUnlisten;
-    });
-    void getCurrentWindow().isVisible().then((visible) => {
-      if (!didCancel && visible) handleOpened();
-    });
+    void listenTranslationWindowOpened(handleOpened)
+      .then((nextUnlisten) => {
+        if (didCancel) nextUnlisten();
+        else unlisten = nextUnlisten;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for translation window open", error));
+    void getCurrentWindow()
+      .isVisible()
+      .then((visible) => {
+        if (!didCancel && visible) handleOpened();
+      })
+      .catch((error: unknown) => console.error("Failed to check translation window visibility", error));
     return () => { didCancel = true; unlisten?.(); };
   }, [handleOpened]);
 
   useEffect(() => {
     const handleTab = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab" || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.activeElement !== inputRef.current) return;
+      if (inputRef.current?.value || !clipboardPreviewRef.current) return;
       event.preventDefault();
       event.stopPropagation();
       void pasteLatestClipboard();
@@ -139,9 +151,9 @@ export function TranslationWindow() {
     setDidCopy,
     onStart: noteAutoSource,
   });
-  const model = settings.models[settings.provider]?.trim() || defaultModel;
+  const model = effective.model || defaultModel;
   const providerLabel = model ? `${providerTitle} · ${model}` : providerTitle;
-  const autoTranslateKey = `${settings.direction}\0${settings.provider}\0${settings.customBaseUrl}\0${settings.models[settings.provider] ?? ""}`;
+  const autoTranslateKey = `${settings.direction}\0${effective.provider}\0${settings.customBaseUrl}\0${effective.model ?? ""}`;
   useAutoTranslate(settings.autoTranslate && hasSecret && !isLoading, input, autoTranslateKey, skipAutoSource, submit);
 
   const openSettings = () => openSettingsWindow("translation");
@@ -175,8 +187,8 @@ export function TranslationWindow() {
           <div className="translation-window__heading"><h1>{t.translator.title}</h1></div>
           {settings.shortcut && <kbd className="translation-window__shortcut">{shortcutLabel(settings.shortcut)}</kbd>}
           <div className="translation-window__actions">
-            <button type="button" aria-label={t.translator.settings} onClick={openSettings}><Settings2 size={18} /></button>
-            <button type="button" aria-label={t.translator.closeLabel} onClick={close}><X size={18} /></button>
+            <button type="button" aria-label={t.translator.settings} onClick={openSettings}><Settings2 size={18} aria-hidden="true" /></button>
+            <button type="button" aria-label={t.translator.closeLabel} onClick={close}><X size={18} aria-hidden="true" /></button>
           </div>
         </header>
 
@@ -196,20 +208,20 @@ export function TranslationWindow() {
               <h2 id="translation-source-label">{t.translator.source}</h2>
               <div className="translation-window__source-actions">
                 <span className={inputLength > 5000 ? "translation-window__error" : ""}>{inputLength.toLocaleString()} / 5,000</span>
-                {input && <button type="button" className="translation-window__icon-button" onClick={clearSource} aria-label={t.translator.clearSource}><X size={14} /></button>}
+                {input && <button type="button" className="translation-window__icon-button" onClick={clearSource} aria-label={t.translator.clearSource}><X size={14} aria-hidden="true" /></button>}
               </div>
             </div>
             <textarea id="translation-input" aria-labelledby="translation-source-label" ref={inputRef} value={input} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} onKeyDown={handleInputKeyDown} placeholder={t.translator.placeholder} />
-            {!input && clipboardPreview && <button type="button" className="translation-window__clipboard" onClick={() => void pasteLatestClipboard()}><Clipboard size={14} /><span>{t.translator.clipboard(clipboardPreview.slice(0, 120))}</span><kbd>Tab</kbd></button>}
+            {!input && clipboardPreview && <button type="button" className="translation-window__clipboard" onClick={() => void pasteLatestClipboard()}><Clipboard size={14} aria-hidden="true" /><span>{t.translator.clipboard(clipboardPreview.slice(0, 120))}</span><kbd>Tab</kbd></button>}
           </section>
           <section className="translation-window__panel translation-window__target" aria-busy={isLoading} aria-labelledby="translation-result-label">
-            <div className="translation-window__panel-heading"><h2 id="translation-result-label">{t.translator.result}</h2><button type="button" className="translation-window__copy" onClick={() => void copyResult()} disabled={!output} aria-label={t.translator.copy}>{didCopy ? <><Check size={14} /><span>{t.translator.copied}</span></> : <Copy size={15} />}</button></div>
+            <div className="translation-window__panel-heading"><h2 id="translation-result-label">{t.translator.result}</h2><button type="button" className="translation-window__copy" onClick={() => void copyResult()} disabled={!output} aria-label={t.translator.copy}>{didCopy ? <><Check size={14} aria-hidden="true" /><span>{t.translator.copied}</span></> : <Copy size={15} aria-hidden="true" />}</button></div>
             <div className={`translation-window__result ${output ? "translation-window__result--filled" : ""}`} aria-live="polite">{output || <span className="translation-window__empty-result">{isLoading && <LoaderCircle className="translation-window__spinner" size={16} aria-hidden="true" />}{isLoading ? t.translator.loading : t.translator.emptyResult}</span>}</div>
           </section>
         </div>
         <footer className="translation-window__footer">
           <div className="translation-window__footer-info">{error || shortcutError ? <span className="translation-window__error" role="alert">{error || shortcutError}</span> : !hasSecret ? <button type="button" className="translation-window__setup" onClick={() => openSettingsWindow("aiServices")}>{t.translator.configureSecret}</button> : <span>{t.translator.enterHint}</span>}</div>
-          <button type="button" className="translation-window__primary translation-window__translate" onClick={() => void submit()} disabled={isLoading}>{isLoading ? t.translator.loading : t.translator.translate} {!isLoading && <ArrowRight size={15} />}</button>
+          <button type="button" className="translation-window__primary translation-window__translate" onClick={() => void submit()} disabled={isLoading}>{isLoading ? t.translator.loading : t.translator.translate} {!isLoading && <ArrowRight size={15} aria-hidden="true" />}</button>
         </footer>
         <div className="translation-window__resize translation-window__resize--east" onPointerDown={(event) => startResize(event, "East")} aria-hidden="true" />
         <div className="translation-window__resize translation-window__resize--south" onPointerDown={(event) => startResize(event, "South")} aria-hidden="true" />

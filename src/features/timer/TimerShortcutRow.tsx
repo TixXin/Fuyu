@@ -48,7 +48,8 @@ export function TimerShortcutRow({ shortcut, onChange, takenBy }: {
     apply(captured);
   };
 
-  const shown = conflict ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
+  const duplicate = shortcut ? takenBy(shortcut) : null;
+  const shown = conflict ?? (duplicate ? t.settings.shortcuts.duplicate(shortcutLabel(shortcut), duplicate) : null) ?? (problem === "invalid" ? (isMacOS ? text.shortcutInvalidMac : text.shortcutInvalid) : null);
 
   return (
     <div className="shortcut-row">

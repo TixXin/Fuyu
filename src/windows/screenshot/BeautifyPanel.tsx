@@ -71,12 +71,12 @@ export function BeautifyPanel({ style, onChange, picture, selection, windowShado
         </div>
         <label className="screenshot-beautify__row">
           <span className="screenshot-beautify__name">{t.padding}</span>
-          <input type="range" min={0} max={MAX_PADDING} step={4} value={style.padding} onChange={(event) => set({ padding: Number(event.target.value) })} />
+          <input type="range" aria-label={t.padding} aria-valuenow={style.padding} min={0} max={MAX_PADDING} step={4} value={style.padding} onChange={(event) => set({ padding: Number(event.target.value) })} />
           <span className="screenshot-beautify__value">{style.padding}</span>
         </label>
         <label className="screenshot-beautify__row">
           <span className="screenshot-beautify__name">{t.radius}</span>
-          <input type="range" min={0} max={MAX_RADIUS} step={2} value={style.radius} disabled={windowShadow} onChange={(event) => set({ radius: Number(event.target.value) })} />
+          <input type="range" aria-label={t.radius} aria-valuenow={style.radius} min={0} max={MAX_RADIUS} step={2} value={style.radius} disabled={windowShadow} onChange={(event) => set({ radius: Number(event.target.value) })} />
           <span className="screenshot-beautify__value">{style.radius}</span>
         </label>
         <div className="screenshot-beautify__row">

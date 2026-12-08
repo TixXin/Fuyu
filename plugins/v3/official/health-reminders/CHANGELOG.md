@@ -1,0 +1,17 @@
+# 更新记录 · Changelog
+
+## 1.0.0
+
+首个版本：久坐、喝水与护眼不锁屏三合一健康提醒。
+
+- **久坐提醒**：连续工作达到间隔后在岛上弹出提醒，支持「已起身」与稍后推迟；结合系统无键鼠空闲、锁屏与休眠信号自动判定已离开并重置计时。
+- **喝水提醒**：定间隔提醒与每日杯数目标，岛上与通知条支持一键 `+1 杯` 记账与进度显示，达标后默认当日免打扰，次日自动清零。
+- **护眼通知模式**：到点不锁屏、不抢前台焦点，在岛上展示「休息时间到」与温和远眺倒计时，支持推迟与休息完成。
+- **全屏与勿扰联动**：全屏游戏或勿扰模式下自动暂停计时与通知，支持在设置中独立开关三项提醒与收起条显示。
+
+First release: three-in-one stand-up, hydration, and non-blocking eye-care reminders.
+
+- **Stand-Up Reminder**: notifies on the island after continuous work with "Stood up" and snooze actions; auto-resets after idle, lock, or sleep.
+- **Hydration Reminder**: scheduled water reminders with daily cup goal, one-click "+1 cup" logging, automatic quiet after goal, and midnight reset.
+- **Eye Care (Non-Blocking)**: shows "Time to rest your eyes" on the island without locking the screen or stealing focus, with optional rest countdown, done, and delay actions.
+- **Quiet Pause**: automatically pauses during fullscreen games or Fuyu quiet mode, with independent toggles and optional collapsed bar display.

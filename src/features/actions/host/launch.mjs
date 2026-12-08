@@ -5,7 +5,7 @@ import { actionError } from "./store.mjs";
 import { stepError } from "./transform.mjs";
 
 const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
-export const SURFACE_NAMES = new Set(["clipboard", "selection", "search", "island", "hotkey", "settings"]);
+export const SURFACE_NAMES = new Set(["clipboard", "selection", "search", "island", "hotkey", "settings", "schedule"]);
 
 export function createLauncher({ records, steps, secrets, state, emit, log, now = () => new Date(), clock = performance, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const runs = new Map();
@@ -23,8 +23,9 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     const { doc, summary } = record;
     const input = summary.input === "text" ? (typeof options.input === "string" ? options.input : "") : "";
     const base = { runId, actionId: id, output: null, shown: [], ai: null, error: null };
+    const notifyOnFailure = typeof options.notifyOnFailure === "boolean" ? options.notifyOnFailure : undefined;
     const finish = (result) => {
-      emit({ runId, actionId: id, surface, state: result.state, result });
+      emit({ runId, actionId: id, surface, state: result.state, result, ...(notifyOnFailure === undefined ? {} : { notifyOnFailure }) });
       return result;
     };
     const waiting = (fields) => finish({ ...base, ...fields, ...(summary.input === "text" ? { input } : {}) });

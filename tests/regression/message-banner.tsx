@@ -252,7 +252,43 @@ async function runChecks() {
     await waitFor(() => commands.some((entry) => entry.command === "open_im_source" && entry.args.source === "telegram"), "点 Telegram 横幅唤起 Telegram");
     check(!banner(), "点 Telegram 横幅后收回");
 
+    await update(async () => {
+      deliverNotice({
+        pluginId: "app-notices",
+        pluginName: null,
+        title: "Windows PowerShell · 构建通知",
+        body: "任务已经完成，请回到窗口查看最新输出并确认两行通知文案旁边不会出现竖向滚动条。",
+        durationMs: 6_000,
+        actions: [{ id: "open:powershell", title: "打开" }],
+      });
+    });
+    const toastBody = banner()?.querySelector<HTMLElement>(".message-banner__body");
+    check(Boolean(toastBody) && getComputedStyle(toastBody!).overflowY === "hidden" && toastBody!.offsetWidth === toastBody!.clientWidth,
+      "其他应用两行横幅通知不出现竖向滚动条");
+    await act(async () => banner()!.querySelector<HTMLButtonElement>(".message-banner__close")!.click());
+    check(!banner(), "关闭其他应用通知横幅");
+
     await act(async () => changeNotice("line"));
+    await update(async () => {
+      deliverNotice({
+        pluginId: "app-notices",
+        pluginName: null,
+        title: "Windows PowerShell · 构建通知",
+        body: "任务已经完成，请回到窗口查看最新输出并确认两行通知文案旁边不会出现竖向滚动条。",
+        durationMs: 6_000,
+        actions: [{ id: "open:powershell", title: "打开" }],
+      });
+    });
+    const collapsedBar = () => document.querySelector<HTMLElement>(".island__collapsed")!.getBoundingClientRect();
+    const wrappedLine = () => summary().querySelector<HTMLElement>(".island-message-preview--wrap .island-message-preview__text");
+    await waitFor(() => Boolean(wrappedLine()) && collapsedBar().height > 38, "两行通知在收起条换行长高");
+    const toastLine = wrappedLine()!;
+    check(collapsedBar().height < 92 && !toastLine.closest(".island-message-preview--scroll")
+      && getComputedStyle(toastLine).overflowY === "hidden" && toastLine.offsetWidth === toastLine.clientWidth,
+      "收起条两行通知文案旁边不出现竖向滚动条");
+    await act(async () => document.querySelector<HTMLButtonElement>(".island__open-button")!.click());
+    await waitFor(() => Math.round(collapsedBar().width) === 300 && Math.round(collapsedBar().height) === 38, "两行通知关闭后恢复收起条尺寸");
+
     await notify("qq", "小张");
     check(!banner(), "一行预览模式不弹横幅");
     await waitFor(() => Boolean(summary().querySelector(".island-message-preview__sender")?.textContent === "小张"), "一行预览");

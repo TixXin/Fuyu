@@ -104,7 +104,7 @@ impl AudioDevices {
     }
 }
 
-pub(crate) struct AudioOutput(IMMDevice);
+pub(crate) struct AudioOutput(pub(super) IMMDevice);
 
 impl AudioOutput {
     fn activate<T: Interface>(&self) -> Result<T> {

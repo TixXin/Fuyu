@@ -314,6 +314,7 @@ fn schedule_idle_destroy(app: &AppHandle) {
                 return;
             }
             let Some(window) = card_window(&handle) else { return };
+            crate::webview_memory::forget(WINDOW_LABEL);
             #[cfg(target_os = "macos")]
             crate::macos::island_panel::forget_panel(&handle, WINDOW_LABEL);
             let _ = window.destroy();
@@ -337,6 +338,7 @@ fn hide_window(window: &WebviewWindow) {
 pub(crate) fn hide(app: &AppHandle) {
     GENERATION.fetch_add(1, Ordering::SeqCst);
     lock_trace().take();
+    super::island_menu::forget();
     *ANCHOR.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let Some(window) = card_window(app) else { return };
     if window.is_visible().unwrap_or(false) {

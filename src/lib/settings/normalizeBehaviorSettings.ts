@@ -4,6 +4,7 @@ import { normalizeLyricsSettings } from "./lyricsSettings.ts";
 import { normalizeCalendarSettings } from "./calendarSettings.ts";
 import { normalizeGameModeApps } from "./gameModeApps.ts";
 import { normalizeHoverPreviewSettings } from "./hoverPreviewSettings.ts";
+import { normalizePeripheralBatterySettings } from "./peripheralBatterySettings.ts";
 import { normalizeTodoProjects } from "../todo-projects/prefix.ts";
 import { DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT, normalizePageCycleShortcut, normalizePageDigitModifiers } from "./pageShortcuts.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
@@ -65,6 +66,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     expandTrigger: settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : "click",
     previewAutoExpandMs: settings?.previewAutoExpandMs === 1000 || settings?.previewAutoExpandMs === 1500 || settings?.previewAutoExpandMs === 2500 ? settings.previewAutoExpandMs : 0,
     ...normalizeHoverPreviewSettings(settings),
+    ...normalizePeripheralBatterySettings(settings),
     clickCollapseOnLeave: settings?.clickCollapseOnLeave === true,
     hoverExpandDelayMs: typeof settings?.hoverExpandDelayMs === "number" && Number.isFinite(settings.hoverExpandDelayMs)
       ? clamp(Math.round(settings.hoverExpandDelayMs), MIN_HOVER_EXPAND_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS)
@@ -133,6 +135,8 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     mailEnabled: settings?.mailEnabled !== false,
     gameDoNotDisturb: typeof settings?.gameDoNotDisturb === "boolean" ? settings.gameDoNotDisturb : DEFAULT_SETTINGS.gameDoNotDisturb,
     gameAutoTuck: typeof settings?.gameAutoTuck === "boolean" ? settings.gameAutoTuck : DEFAULT_SETTINGS.gameAutoTuck,
+    maximizedAutoTuck: settings?.maximizedAutoTuck === true,
+    browserAutoTuck: settings?.browserAutoTuck === true,
     gameModeApps: normalizeGameModeApps(settings?.gameModeApps),
     powerMode: oneOf(POWER_MODES, settings?.powerMode, DEFAULT_SETTINGS.powerMode),
     hoverTakesKeyboard: settings?.hoverTakesKeyboard === true,

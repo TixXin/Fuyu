@@ -553,7 +553,7 @@ pub async fn hide_clipboard_popup(app: AppHandle, blurred: Option<bool>) -> Resu
     if blurred != Some(true) {
         return popup::hide(&app);
     }
-    if preview_window::editing() {
+    if preview_window::editing() || preview_window::handle_popup_blur(&app) {
         return Ok(());
     }
     hide_on_blur(&app)

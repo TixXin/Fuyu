@@ -52,6 +52,12 @@ export function weekdayOf(date: string): number {
   return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
 }
 
+export function shortDate(date: string): string {
+  const match = /^\d{4}-(\d{2})-(\d{2})/.exec(date);
+  if (!match) return date;
+  return `${Number(match[1])}/${Number(match[2])}`;
+}
+
 export function beaufort(kmh: number): number {
   let level = 0;
   for (const limit of BEAUFORT_KMH) {
@@ -132,6 +138,22 @@ export function tempRangeBar(min: number, max: number, weekMin: number, weekMax:
   const left = Math.max(0, Math.min(92, rawLeft));
   const width = Math.max(8, Math.min(100 - left, rawRight - left));
   return { left: Math.round(left * 10) / 10, width: Math.round(width * 10) / 10 };
+}
+
+export function tempDotPosition(
+  temp: number,
+  dayMin: number,
+  dayMax: number,
+  weekMin: number,
+  weekMax: number,
+): number | null {
+  if (!Number.isFinite(temp)) return null;
+  const span = weekMax - weekMin;
+  if (!Number.isFinite(span) || span <= 0.1) return 50;
+  const bar = tempRangeBar(dayMin, dayMax, weekMin, weekMax);
+  const raw = ((temp - weekMin) / span) * 100;
+  const clamped = Math.max(bar.left, Math.min(bar.left + bar.width, raw));
+  return Math.round(clamped * 10) / 10;
 }
 
 function minutesOf(hhmm: string): number {

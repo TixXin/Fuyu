@@ -1,6 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit, WeatherSourceId } from "./config.ts";
-import { fetchOpenMeteo, fetchOpenMeteoCma } from "./openMeteo.ts";
+import { FORECAST_DAYS, fetchOpenMeteo, fetchOpenMeteoCma } from "./openMeteo.ts";
 import { fetchMetNo } from "./providerMetNo.ts";
 import { fetchNmc } from "./providerNmc.ts";
 import { fetchWttr } from "./providerWttr.ts";
@@ -57,12 +57,13 @@ async function fetchOne(
   units: TemperatureUnit,
   fetcher: HttpFetch,
   enrichNmcHourly: boolean,
+  days: number,
 ): Promise<{ forecast: WeatherForecast; nmcStationId?: string; nmcAqi?: WeatherAirQuality | null }> {
   if (source === "open-meteo") {
-    return { forecast: await fetchOpenMeteo(place, units, "best_match", fetcher) };
+    return { forecast: await fetchOpenMeteo(place, units, "best_match", fetcher, days) };
   }
   if (source === "open-meteo-cma") {
-    return { forecast: await fetchOpenMeteoCma(place, units, fetcher) };
+    return { forecast: await fetchOpenMeteoCma(place, units, fetcher, days) };
   }
   if (source === "metno") {
     return { forecast: await fetchMetNo(place, units, fetcher) };
@@ -72,26 +73,31 @@ async function fetchOne(
   }
   const nmc = await fetchNmc(place, units, fetcher);
   let forecast = nmc.forecast;
-  if (enrichNmcHourly && forecast.hourly.length === 0) {
+  if (enrichNmcHourly && (forecast.hourly.length === 0 || forecast.daily.length < days)) {
     try {
-      const aux = await fetchOpenMeteoCma(place, units, fetcher);
+      const aux = await fetchOpenMeteoCma(place, units, fetcher, days);
       const auxDays = new Map(aux.daily.map((day) => [day.date, day]));
+      const ownDates = new Set(forecast.daily.map((day) => day.date));
+      const today = forecast.daily[0]?.date ?? aux.daily[0]?.date ?? "";
       forecast = {
         ...forecast,
-        hourly: aux.hourly,
-        soon: aux.soon,
+        hourly: forecast.hourly.length > 0 ? forecast.hourly : aux.hourly,
+        soon: forecast.soon.length > 0 ? forecast.soon : aux.soon,
         current: {
           ...forecast.current,
           ...(aux.current.uv !== undefined ? { uv: aux.current.uv } : {}),
         },
-        daily: forecast.daily.map((day) => {
-          const extra = auxDays.get(day.date);
-          return {
-            ...day,
-            pop: day.pop || extra?.pop || 0,
-            ...(extra?.uvMax !== undefined ? { uvMax: extra.uvMax } : {}),
-          };
-        }),
+        daily: [
+          ...forecast.daily.map((day) => {
+            const extra = auxDays.get(day.date);
+            return {
+              ...day,
+              pop: day.pop || extra?.pop || 0,
+              ...(extra?.uvMax !== undefined ? { uvMax: extra.uvMax } : {}),
+            };
+          }),
+          ...aux.daily.filter((day) => !ownDates.has(day.date) && day.date >= today),
+        ].sort((a, b) => a.date.localeCompare(b.date)),
       };
     } catch {
       forecast = nmc.forecast;
@@ -106,6 +112,7 @@ export async function fetchWeatherWithFallback(
   preferred: WeatherSourceId,
   autoFallback: boolean,
   fetcher: HttpFetch,
+  days: number = FORECAST_DAYS,
 ): Promise<MultiSourceResult> {
   const chain = sourceChain(preferred, place, autoFallback);
   const errors: string[] = [];
@@ -113,7 +120,7 @@ export async function fetchWeatherWithFallback(
     const source = chain[i];
     try {
       const enrich = source === "nmc" && (preferred === "auto" || autoFallback);
-      const res = await fetchOne(source, place, units, fetcher, enrich);
+      const res = await fetchOne(source, place, units, fetcher, enrich, days);
       const fallbackFrom = preferred !== "auto" && source !== preferred ? preferred : null;
       return {
         forecast: res.forecast,

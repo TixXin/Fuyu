@@ -26,7 +26,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
+            scripts/ci/windows-release-smoke.ps1
             scripts/release/smoke-test.ps1
+            scripts/release/v2-upgrade-smoke.mjs
             scripts/plugins-v3/release-resources.mjs
           sparse-checkout-cone-mode: false
 

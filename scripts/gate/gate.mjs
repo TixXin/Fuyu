@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasRead, skillLoaded } from "./evidence.mjs";
+import { emitHookResult, normalizeHookInput } from "./protocol.mjs";
 import { RULES } from "./rules.mjs";
 import { locate, normalizeMsysPath, shellCommands } from "./shell.mjs";
 import { writeTargets } from "./shellWrites.mjs";
@@ -91,15 +92,21 @@ export function touches(rule, input, root, exists = existsSync) {
   return inShell ? (shell(input, root).written.find((path) => covers(when, path)) ?? null) : null;
 }
 
-function message(blocked, agent) {
+function message(blocked, agent, protocol = "claude") {
   const scope = agent ? "这个子代理" : "这次会话";
   const lead = ({ rule, target }) => rule.hint.replaceAll("{target}", target);
-  const step = ({ rule }) => (rule.require.skill ? `用 Skill 工具加载 ${rule.require.skill}，照里面写的做` : `把 ${rule.require.read} 读一遍`);
+  const step = ({ rule }) => {
+    if (!rule.require.skill) return `把 ${rule.require.read} 读一遍`;
+    return protocol === "antigravity"
+      ? `读一遍 .claude/skills/${rule.require.skill}/SKILL.md（加载 ${rule.require.skill} skill）`
+      : `用 Skill 工具加载 ${rule.require.skill}，照里面写的做`;
+  };
   if (blocked.length === 1) return `${lead(blocked[0])}。先${step(blocked[0])}，再重做这次操作（${scope}只拦一次）。`;
   return [`这次操作碰到 ${blocked.length} 条规则，都补上再重做（每条${scope}只拦一次）：`, ...blocked.map((hit) => `- ${lead(hit)}：先${step(hit)}。`)].join("\n");
 }
 
-export function gate(input, { root, exists = existsSync, rules = RULES, readTranscript, marked, mark, settle = () => {}, home }) {
+export function gate(rawInput, { root, exists = existsSync, rules = RULES, readTranscript, marked, mark, settle = () => {}, home }) {
+  const input = normalizeHookInput(rawInput);
   const hits = rules.map((rule) => ({ rule, target: touches(rule, input, root, exists) })).filter((hit) => hit.target && !marked(hit.rule.id));
   if (!hits.length) return null;
   let transcript = null;
@@ -113,7 +120,7 @@ export function gate(input, { root, exists = existsSync, rules = RULES, readTran
       blocked.push(hit);
     }
   }
-  return blocked.length ? message(blocked, Boolean(input.agent_id)) : null;
+  return blocked.length ? message(blocked, Boolean(input.agent_id), input.protocol) : null;
 }
 
 export function activeRules(root, exists = existsSync) {
@@ -130,9 +137,10 @@ export function markerDir(input, temp = tmpdir()) {
   return join(temp, "fuyu-gate", safe(input.session_id, "unknown"), safe(input.agent_id, "main"));
 }
 
-export function run(input, { root, temp = tmpdir(), env = process.env } = {}) {
+export function run(rawInput, { root, temp = tmpdir(), env = process.env } = {}) {
   if (env.FUYU_GATE === "off") return null;
   try {
+    const input = normalizeHookInput(rawInput);
     const dir = markerDir(input, temp);
     const record = (state) => (id) => {
       mkdirSync(dir, { recursive: true });
@@ -166,9 +174,7 @@ export function main() {
     return;
   }
   const text = run(input ?? {}, { root: resolve(dirname(fileURLToPath(import.meta.url)), "..", "..") });
-  if (!text) return;
-  process.stderr.write(`${text}\n`);
-  process.exitCode = 2;
+  emitHookResult(input, text);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

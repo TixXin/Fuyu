@@ -123,13 +123,13 @@ test("explainWaitingFor, explainReplacedServices and detectServiceConflicts cove
     ["lyrics/v1", "translator/v1"],
     [
       { id: "music", kind: "builtin", enabled: true, background: [], config: {} },
-      { id: "translation", kind: "builtin", enabled: true, background: [], config: {} },
+      { id: "ai-services", kind: "builtin", enabled: true, background: [], config: {} },
     ],
     [],
   );
   assert.deepEqual(conflicts, [
     { service: "lyrics/v1", existingPluginId: "music", canYieldOnlyService: true },
-    { service: "translator/v1", existingPluginId: "translation", canYieldOnlyService: true },
+    { service: "translator/v1", existingPluginId: "ai-services", canYieldOnlyService: true },
   ]);
 });
 

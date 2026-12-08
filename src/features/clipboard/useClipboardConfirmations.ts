@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import type { ClipboardHistoryItem } from "./api";
 
 export function useClipboardConfirmations(
@@ -111,7 +112,10 @@ export function useClipboardConfirmations(
 
   const dismissConfirmations = useCallback(() => {
     setConfirmDeleteId(null);
+    setIsConfirmingClear(false);
   }, []);
+
+  useIslandOverlayDismiss(confirmDeleteId !== null || isConfirmingClear, dismissConfirmations);
 
   const handleDeleteItem = useCallback(
     (id: string) => {

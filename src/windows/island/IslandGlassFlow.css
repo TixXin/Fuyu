@@ -44,7 +44,7 @@
 
 .island__glass-flow {
   display: block;
-  overflow: hidden;
+  overflow: clip;
   opacity: calc((0.35 + var(--glass-intensity, 0.72) * 0.35) * min(1, var(--glass-color-strength, 0.7) / 0.7));
 }
 
@@ -113,7 +113,7 @@
 
 .island--glass-sheen .island__glass-sheen {
   display: block;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .island--glass-sheen .island__glass-sheen::before {

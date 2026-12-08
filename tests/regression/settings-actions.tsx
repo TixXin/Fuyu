@@ -1,7 +1,8 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { actionsV1, commandsV1, type ActionEntry, type ActionRunParams, type ActionRunResult, type ActionSummaryInfo, type CommandItem } from "@fuyu/plugin-services";
+import { actionsV1, commandsV1, type ActionEntry, type ActionRunParams, type ActionRunResult, type ActionScheduleEntry, type ActionScheduleInput, type ActionSummaryInfo, type CommandItem } from "@fuyu/plugin-services";
+import { nextOccurrences } from "../../src/features/actions/schedule.ts";
 import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
@@ -34,6 +35,9 @@ const enabled = new Map<string, boolean>();
 const saves: Doc[] = [];
 const runs: ActionRunParams[] = [];
 const toggles: { id: string; enabled: boolean }[] = [];
+const schedules = new Map<string, ActionScheduleEntry>();
+const scheduleRuns: string[] = [];
+let nextScheduleSeq = 1;
 
 const entryOf = (doc: Doc): ActionEntry => {
   const check = checkAction(doc);
@@ -85,6 +89,43 @@ const provider = windowServices.provide(actionsV1, {
   secrets: () => ({ names: [], missing: [] }),
   setSecret: () => ({ names: [], missing: [] }),
   removeSecret: () => ({ names: [], missing: [] }),
+  listSchedules: () => ({ schedules: [...schedules.values()] }),
+  saveSchedule: ({ schedule }: { schedule: ActionScheduleInput }) => {
+    const id = schedule.id ?? `sch_${nextScheduleSeq++}`;
+    const existing = schedules.get(id);
+    const now = Date.now();
+    const entry: ActionScheduleEntry = {
+      id,
+      actionId: schedule.actionId,
+      enabled: schedule.enabled ?? true,
+      trigger: schedule.trigger,
+      catchUpMissed: schedule.catchUpMissed ?? false,
+      notifyOnFailure: schedule.notifyOnFailure ?? true,
+      ...(schedule.input ? { input: schedule.input } : {}),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      lastRun: existing?.lastRun ?? null,
+      nextRuns: (schedule.enabled ?? true) ? nextOccurrences(schedule.trigger, now, 3) : [],
+      actionAvailable: docs.has(schedule.actionId) && (enabled.get(schedule.actionId) ?? true),
+    };
+    schedules.set(id, entry);
+    queueMicrotask(() => provider.emit("changed", { ids: [schedule.actionId] }));
+    return entry;
+  },
+  removeSchedule: ({ id }) => {
+    const removed = schedules.delete(id);
+    queueMicrotask(() => provider.emit("changed", { ids: [] }));
+    return { removed };
+  },
+  runSchedule: ({ id }) => {
+    scheduleRuns.push(id);
+    const current = schedules.get(id);
+    if (current) {
+      schedules.set(id, { ...current, lastRun: { at: Date.now(), scheduledAt: null, state: "done", error: null, catchUp: false } });
+      queueMicrotask(() => provider.emit("changed", { ids: [current.actionId] }));
+    }
+    return { runId: "sch-run", actionId: current?.actionId ?? id, state: "done" as const, output: "ok", shown: [], ai: null, error: null };
+  },
 });
 
 const messages: string[] = [];
@@ -151,6 +192,27 @@ try {
   await until(() => toggles.length === 1, "setEnabled");
   check(toggles[0].id === "local/aisumm01" && toggles[0].enabled === true, "Its switch calls setEnabled");
   await until(() => list.element.querySelector("[data-action-id='local/aisumm01']")?.getAttribute("data-enabled") === "true", "the row to turn on");
+
+  const addScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent?.includes(t.schedule.add));
+  await click(addScheduleButton);
+  await until(() => list.element.querySelector("[data-schedule-editor='true']"), "the schedule editor");
+  const cronTab = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-editor='true'] button")].find((button) => button.textContent === t.schedule.kinds.cron);
+  await click(cronTab);
+  const cronInput = list.element.querySelector<HTMLInputElement>("[data-schedule-cron='true']")!;
+  await setValue(cronInput, "bad cron");
+  check(list.element.querySelector("[data-schedule-editor='true'] [role='alert']") && list.element.querySelector<HTMLButtonElement>("[data-action='save-schedule']")!.disabled, "Schedule: invalid Cron shows an error and locks Save");
+  await setValue(cronInput, "0 9 * * 1-5");
+  check(list.element.querySelectorAll("[data-schedule-preview='true'] li").length === 3, "Schedule: valid Cron previews the next 3 runs");
+  await click(list.element.querySelector("[data-action='save-schedule']"));
+  await until(() => list.element.querySelector("[data-schedule-id]"), "the saved schedule row");
+  await click(list.element.querySelector("[data-action='run-schedule']"));
+  await until(() => scheduleRuns.length === 1, "runSchedule");
+  check(list.element.querySelector("[data-schedule-id]")?.textContent?.includes(t.schedule.states.done), "Schedule: running now updates the last-run state");
+  const removeScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-link-button")].find((button) => button.textContent?.includes(t.schedule.remove));
+  await click(removeScheduleButton);
+  const confirmRemoveButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-inline-confirm .settings-link-button")].find((button) => button.textContent === t.schedule.removeConfirm);
+  await click(confirmRemoveButton);
+  await until(() => !list.element.querySelector("[data-schedule-id]"), "schedule removal");
 
   const narrow = stage("list-narrow", true);
   await narrow.render();

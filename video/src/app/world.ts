@@ -9,9 +9,45 @@ import type { MailContent, MailSnapshot } from "../../../src/features/messages/m
 import type { QQNotificationSnapshot } from "../../../src/features/messages/qq-notifications/api";
 import type { ReminderSnapshot } from "../../../src/features/messages/wechat/api";
 import type { BuiltinPlugin } from "../../../src/features/plugin-kernel/api";
-import type { MarketSnapshot } from "../../../src/features/plugins/api";
-import type { PluginViewsSnapshot } from "../../../src/features/plugin-views/api";
 import type { TodosData } from "../../../src/features/todos/api";
+
+export type MarketPlugin = {
+  id: string;
+  name: Record<string, string>;
+  description: Record<string, string>;
+  version: string;
+  author: string;
+  publisher: string | null;
+  categories: string[];
+  runtime: string;
+  apiVersion: number;
+  minAppVersion: string | null;
+  homepage: string;
+  permissions: string[];
+  download: { url: string; sha256: string; size: number };
+  repo: string | null;
+  installedVersion: string | null;
+  incompatible: string | null;
+  revoked: string | null;
+  signedBy: string | null;
+  signingKeyChanged: boolean;
+  verified?: { via: "github" };
+};
+
+export type MarketSnapshot = {
+  indexUrl: string;
+  nodeAvailable: boolean;
+  powershellAvailable: boolean;
+  trustedPublishers: string[];
+  officialPublisher: string;
+  plugins: MarketPlugin[];
+};
+
+export type PluginViewsSnapshot = {
+  views: unknown[];
+  status: unknown[];
+  statusItems: unknown[];
+};
 
 export type World = {
   todos: TodosData;
@@ -33,6 +69,7 @@ export type World = {
   calendar: CalendarEvent[];
   translations: Record<string, string>;
   settings: Record<string, unknown>;
+  initialPage: string | null;
   plugins: PluginViewsSnapshot;
   wallpaper: string | null;
   market: MarketSnapshot | null;
@@ -77,6 +114,7 @@ export function createWorld(): World {
     calendar: [],
     translations: {},
     settings: {},
+    initialPage: null,
     plugins: { views: [], status: [], statusItems: [] },
     wallpaper: null,
     market: null,

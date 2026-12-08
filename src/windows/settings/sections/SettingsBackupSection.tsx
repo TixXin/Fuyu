@@ -27,7 +27,11 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
       {status.kind === "saved" && (
         <p className="settings-backup__status" role="status">
           <span>{text.saved(status.path)}</span>
-          <button className="settings-backup__link" type="button" onClick={() => void revealBackup(status.path)}>
+          <button
+            className="settings-backup__link"
+            type="button"
+            onClick={() => void revealBackup(status.path).catch((error: unknown) => console.error("Failed to reveal backup file", error))}
+          >
             <FolderOpen size={12} strokeWidth={2.2} aria-hidden="true" />
             {isMacOS ? text.revealMac : text.reveal}
           </button>
@@ -36,7 +40,11 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
       {status.kind === "restored" && (
         <p className="settings-backup__status" role="status">
           <span>{text.restored(status.count)}</span>
-          <button className="settings-backup__link" type="button" onClick={() => void restartIsland()}>
+          <button
+            className="settings-backup__link"
+            type="button"
+            onClick={() => void restartIsland().catch((error: unknown) => console.error("Failed to restart after restoring settings", error))}
+          >
             <RotateCw size={12} strokeWidth={2.2} aria-hidden="true" />
             {text.restart}
           </button>
@@ -60,13 +68,18 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    const parsed = parseBackup(await file.text());
-    if ("problem" in parsed) {
+    try {
+      const parsed = parseBackup(await file.text());
+      if ("problem" in parsed) {
+        setPendingKeys(null);
+        setStatus({ kind: "error", message: text.problems[parsed.problem] });
+        return;
+      }
+      setPendingKeys(parsed.keys);
+    } catch (error) {
       setPendingKeys(null);
-      setStatus({ kind: "error", message: text.problems[parsed.problem] });
-      return;
+      setStatus({ kind: "error", message: errorText(error) });
     }
-    setPendingKeys(parsed.keys);
   };
 
   const applyPendingRestore = () => {

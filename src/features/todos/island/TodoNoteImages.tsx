@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { ImageOff, LoaderCircle, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { setBoundedMap, touchBoundedMap } from "../../../lib/boundedCache";
 import { pinNoteImage, readNoteImage } from "../api";
 import { noteImagePaths } from "../noteImages.ts";
 import "./TodoNoteImages.css";
 
+const NOTE_IMAGE_CACHE_LIMIT = 120;
 const cache = new Map<string, string | null>();
 
 export function primeNoteImageCache(path: string, thumbnail: string | null) {
-  if (path) cache.set(path, thumbnail);
+  if (path) setBoundedMap(cache, path, thumbnail, NOTE_IMAGE_CACHE_LIMIT);
 }
 
 export function forgetNoteImageCache(path: string) {
@@ -17,17 +19,17 @@ export function forgetNoteImageCache(path: string) {
 
 function NoteImage({ path, onRemove }: { path: string; onRemove?: (path: string) => void }) {
   const t = useTranslation().todoIsland;
-  const [src, setSrc] = useState<string | null | undefined>(() => cache.get(path));
+  const [src, setSrc] = useState<string | null | undefined>(() => touchBoundedMap(cache, path));
 
   useEffect(() => {
     if (cache.has(path)) {
-      setSrc(cache.get(path));
+      setSrc(touchBoundedMap(cache, path));
       return;
     }
     let live = true;
     readNoteImage(path).then(
       (image) => {
-        cache.set(path, image);
+        setBoundedMap(cache, path, image, NOTE_IMAGE_CACHE_LIMIT);
         if (live) setSrc(image);
       },
       () => live && setSrc(null),

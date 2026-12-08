@@ -53,7 +53,7 @@ const snapshot = (): ClipboardHistorySnapshot => ({
 let shelfSupportsQuickLook = false;
 let shelfNotice: "missing" | "unreachable" | null = null;
 const shelf = (list: FileShelfItem[]): FileShelfController => ({
-  items: list, error: null, notice: shelfNotice, recentDrop: null,
+  items: list, error: null, busy: false, notice: shelfNotice, recentDrop: null,
   refresh: async () => {}, addPaths: async () => {}, startDrag: async () => {}, isDraggingOut: () => false,
   remove: async (ids: string[]) => { calls.push(`remove:${ids.join()}`); },
   togglePin: async (id: string) => { calls.push(`pin:${id}`); },
@@ -61,6 +61,8 @@ const shelf = (list: FileShelfItem[]): FileShelfController => ({
   copy: async (ids: string[]) => { calls.push(`shelf-copy:${ids.join()}`); return true; },
   open: async (id: string) => { calls.push(`open:${id}`); },
   reveal: async (id: string) => { calls.push(`reveal:${id}`); },
+  convertImage: async (id: string, format: string) => { calls.push(`convert:${id}:${format}`); return true; },
+  packZip: async (ids: string[]) => { calls.push(`zip:${ids.join()}`); return true; },
   quickLook: async (id: string) => {
     calls.push(`quick-look:${id}`);
     const entry = list.find((item) => item.id === id);
@@ -245,12 +247,27 @@ async function runChecks() {
     await click($(".island-list-row__hit", desk));
     check(desk.classList.contains("island-list-row--selected"), "点文件选中它");
     await click($('button[aria-haspopup="menu"]', desk));
+    check(Boolean(menuItem("打包为 ZIP")) && !menuItem("转为"), "非图片文件的「⋯」提供打包为 ZIP，不显示图片格式转换");
     check(Boolean(menuItem("分享…")) && !menuItem("快速查看"), "Windows 形态「⋯」里有「分享…」，不显示「快速查看」");
     await click(menuItem("分享…"));
     check(calls.includes("share:s2"), "点「分享…」触发系统分享");
     await click($('button[aria-haspopup="menu"]', desk));
     await click(menuItem("打开"));
     check(calls.includes("open:s2"), "「⋯」里的「打开」打开文件");
+    const gifRow = row(shelfPage, "s4")!;
+    await click($('button[aria-haspopup="menu"]', gifRow));
+    check(Boolean(menuItem("转为 PNG")) && Boolean(menuItem("转为 JPG")) && Boolean(menuItem("转为 WebP")) && Boolean(menuItem("打包为 ZIP")), "图片的「⋯」列出 PNG/JPG/WebP 转换与打包为 ZIP");
+    await click(menuItem("转为 WebP"));
+    check(calls.includes("convert:s4:webp") && !$(".row-menu"), "点图片格式转换触发转换并关闭菜单");
+    await click($(".island-list-row__hit", row(shelfPage, "s1")!));
+    await act(async () => {
+      $(".island-list-row__hit", desk)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+    });
+    const selBar = $(".shelf-selection-bar", shelfPage);
+    const zipBtn = selBar ? $$("button", selBar).find((button) => button.textContent?.includes("打包 ZIP")) : undefined;
+    check(Boolean(selBar) && Boolean(zipBtn) && selBar!.scrollWidth <= selBar!.clientWidth + 1, "多选工具栏显示「打包 ZIP」按钮且不溢出");
+    await click(zipBtn);
+    check(calls.includes("zip:s1,s2") && !$(".shelf-selection-bar", shelfPage), "点击「打包 ZIP」触发多选打包并退出多选态");
 
     await click($('button[aria-haspopup="menu"]', row(shelfPage, "s5")!));
     await click(menuItem("分享…"));
@@ -279,7 +296,6 @@ async function runChecks() {
     shelfSupportsQuickLook = false;
     shelfNotice = null;
     await act(async () => renderAll());
-
     await click(chip(shelfPage, "置顶"));
     check($$(".island-list-row", shelfPage).length === 1, "「置顶」只列置顶的文件");
     const empty = document.getElementById("shelf-empty")!;

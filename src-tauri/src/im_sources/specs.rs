@@ -1,4 +1,4 @@
-use crate::messages_plugin::{DINGTALK, DISCORD, FEISHU, TELEGRAM, TIM, WECOM, WHATSAPP};
+use crate::messages_plugin::{DINGTALK, DISCORD, FEISHU, LINE, TELEGRAM, TIM, WECOM, WHATSAPP};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -80,7 +80,7 @@ impl ImSourceSpec {
     }
 }
 
-pub const SOURCES: [ImSourceSpec; 7] = [
+pub const SOURCES: [ImSourceSpec; 8] = [
     ImSourceSpec {
         id: TELEGRAM,
         display_name: "Telegram",
@@ -223,6 +223,27 @@ pub const SOURCES: [ImSourceSpec; 7] = [
         uninstall_keys: &["WXWork", "企业微信", "WeCom"],
         tencent_keys: &["WXWork"],
         macos_bundle_ids: &["com.tencent.WeWorkMac"],
+    },
+    ImSourceSpec {
+        id: LINE,
+        display_name: "LINE",
+        toast_rules: &[
+            MatchRule::AumidPrefix("NAVER.WIN32_LINE"),
+            MatchRule::AumidPrefix("NAVER.LINE"),
+            MatchRule::AumidPrefix("jp.naver.line"),
+            MatchRule::AumidExact("LINE"),
+            MatchRule::AumidPrefix("LINE."),
+            MatchRule::AumidContains("\\LINE\\"),
+            MatchRule::AumidContains("/LINE/"),
+            MatchRule::DisplayNameExact("LINE"),
+        ],
+        executables: &["LINE.exe"],
+        protocols: &["line"],
+        package_prefixes: &["NAVER.WIN32_LINE", "NAVER.LINE", "jp.naver.line"],
+        fallback_aumids: &["NAVER.WIN32_LINEwin8_8ptj331gd3tyt!LINE"],
+        uninstall_keys: &["LINE"],
+        tencent_keys: &[],
+        macos_bundle_ids: &["jp.naver.line.mac"],
     },
 ];
 

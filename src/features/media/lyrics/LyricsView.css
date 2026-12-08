@@ -88,6 +88,19 @@
   background: transparent;
 }
 
+.lyrics-offset__scope {
+  white-space: nowrap;
+}
+
+.lyrics-offset__scope--source {
+  color: var(--text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+}
+
+.lyrics-offset__scope--saved:not(.lyrics-offset__scope--source) {
+  color: var(--color-accent);
+}
+
 .lyrics-view__pick {
   padding: 0 6px;
   font: inherit;

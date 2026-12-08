@@ -3,7 +3,7 @@ use std::path::Path;
 use super::hooks_state::HookInstallState;
 use super::sessions::AgentSessionSummary;
 use super::notifications::{is_waiting, saved_notifications, NOTIFICATIONS_DIR};
-use super::{antigravity, claude_code, codebuddy, codex, copilot, cursor, droid, dsh, grok, kimi_code, mimo, opencode, pi, qoder, qwen, third_party, trae, workbuddy, zcode};
+use super::{antigravity, claude_code, codebuddy, codex, copilot, cursor, doubao, droid, dsh, grok, hermes, kimi_code, mimo, opencode, pi, qoder, qwen, third_party, trae, workbuddy, zcode};
 
 pub(super) const HARNESSES: &[Harness] = &[
     codex::HARNESS,
@@ -25,6 +25,8 @@ pub(super) const HARNESSES: &[Harness] = &[
     droid::HARNESS,
     pi::HARNESS,
     cursor::HARNESS,
+    doubao::HARNESS,
+    hermes::HARNESS,
 ];
 
 pub(super) struct Harness {

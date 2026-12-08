@@ -1,14 +1,20 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 use std::thread;
 use std::time::Duration;
 
-use serde_json::Value;
 use tauri::{AppHandle, Emitter};
+
+use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
 use super::snapshot::AgentStatusSnapshot;
 
 const STATUS_CHANGED_EVENT: &str = "agent-status-changed";
-const CHECK_EVERY: Duration = Duration::from_millis(200);
+const ACTIVE_CHECK: Duration = Duration::from_millis(200);
+const SMART_IDLE_CHECK: Duration = Duration::from_millis(500);
+const SAVER_IDLE_CHECK: Duration = Duration::from_millis(1000);
 const SWITCHED_OFF_CHECK: Duration = Duration::from_secs(1);
 
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -28,34 +34,58 @@ pub(super) fn ensure_started(app: &AppHandle) {
     }
 }
 
+pub(super) fn has_active_agent(snapshot: &AgentStatusSnapshot) -> bool {
+    snapshot.agents.values().any(|status| matches!(status.phase.as_str(), "running" | "waiting"))
+        || snapshot.others.iter().any(|status| matches!(status.phase.as_str(), "running" | "waiting"))
+}
+
+pub(super) fn watch_interval(active_agent: bool, state: PowerRuntimeState) -> Duration {
+    if active_agent {
+        return ACTIVE_CHECK;
+    }
+    match (state.mode, state.active) {
+        (PowerMode::Normal, _) | (PowerMode::Smart, true) => ACTIVE_CHECK,
+        (PowerMode::Smart, false) | (PowerMode::Saver, true) => SMART_IDLE_CHECK,
+        (PowerMode::Saver, false) => SAVER_IDLE_CHECK,
+    }
+}
+
+pub(super) fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
+    match last {
+        None => true,
+        Some(prev) => prev.agents != next.agents || prev.status_path != next.status_path || prev.others != next.others,
+    }
+}
+
 fn watch(app: AppHandle) {
-    let mut last = None;
+    let (wake_tx, wake_rx) = mpsc::channel::<()>();
+    let _power_wake = power_mode::on_change(move || {
+        let _ = wake_tx.send(());
+    });
+    let mut last: Option<AgentStatusSnapshot> = None;
     loop {
         if !super::background::switched_on() {
             last = None;
-            thread::sleep(SWITCHED_OFF_CHECK);
+            let _ = wake_rx.recv_timeout(SWITCHED_OFF_CHECK);
+            while wake_rx.try_recv().is_ok() {}
             continue;
         }
-        if let Ok(snapshot) = super::read_agent_status(app.clone()) {
-            let had_baseline = last.is_some();
-            if let Some(next) = changed(last.as_ref(), &snapshot) {
+        let mut active_agent = false;
+        if let Ok(snapshot) = super::read_agent_status_for_watch(app.clone()) {
+            active_agent = has_active_agent(&snapshot);
+            if snapshot_changed(last.as_ref(), &snapshot) {
+                let had_baseline = last.is_some();
                 let _ = app.emit(STATUS_CHANGED_EVENT, &snapshot);
                 if had_baseline {
                     super::host::notify_changed();
                 }
-                last = Some(next);
+                last = Some(snapshot);
             }
         }
-        thread::sleep(CHECK_EVERY);
+        let wait = watch_interval(active_agent, power_mode::runtime_state());
+        let _ = wake_rx.recv_timeout(wait);
+        while wake_rx.try_recv().is_ok() {}
     }
-}
-
-pub(super) fn changed(last: Option<&Value>, snapshot: &AgentStatusSnapshot) -> Option<Value> {
-    let mut value = serde_json::to_value(snapshot).ok()?;
-    if let Some(object) = value.as_object_mut() {
-        object.remove("updatedAt");
-    }
-    (last != Some(&value)).then_some(value)
 }
 
 #[cfg(test)]
@@ -66,10 +96,24 @@ mod tests {
     #[test]
     fn only_a_real_change_is_reported() {
         let mut snapshot = default_agent_status_snapshot("status.json".into());
-        let first = changed(None, &snapshot).expect("the first read is reported");
+        assert!(snapshot_changed(None, &snapshot));
+        let first = snapshot.clone();
         snapshot.updated_at += 1_000;
-        assert!(changed(Some(&first), &snapshot).is_none());
+        assert!(!snapshot_changed(Some(&first), &snapshot));
         snapshot.status_path = "other.json".into();
-        assert!(changed(Some(&first), &snapshot).is_some());
+        assert!(snapshot_changed(Some(&first), &snapshot));
+    }
+
+    #[test]
+    fn idle_collapsed_poll_slows_with_power_mode_while_active_agents_stay_fast() {
+        let collapsed_smart = PowerRuntimeState { mode: PowerMode::Smart, active: false };
+        let expanded_smart = PowerRuntimeState { mode: PowerMode::Smart, active: true };
+        let collapsed_saver = PowerRuntimeState { mode: PowerMode::Saver, active: false };
+        let collapsed_normal = PowerRuntimeState { mode: PowerMode::Normal, active: false };
+        assert_eq!(watch_interval(true, collapsed_saver), ACTIVE_CHECK);
+        assert_eq!(watch_interval(false, collapsed_normal), ACTIVE_CHECK);
+        assert_eq!(watch_interval(false, expanded_smart), ACTIVE_CHECK);
+        assert_eq!(watch_interval(false, collapsed_smart), SMART_IDLE_CHECK);
+        assert_eq!(watch_interval(false, collapsed_saver), SAVER_IDLE_CHECK);
     }
 }

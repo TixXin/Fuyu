@@ -7,7 +7,7 @@ use serde_json::Value;
 const HARNESS_DIR: &str = "src/agent_status/harnesses";
 
 fn main() {
-    embed_windows_manifest();
+    link_common_controls();
     generate_compat_harnesses();
     let attributes = tauri_build::Attributes::new()
         .windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
@@ -17,7 +17,7 @@ fn main() {
     }
 }
 
-fn embed_windows_manifest() {
+fn link_common_controls() {
     println!("cargo:rerun-if-changed=windows-app-manifest.xml");
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
@@ -28,6 +28,9 @@ fn embed_windows_manifest() {
         .join("windows-app-manifest.xml");
     println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+    println!("cargo:rustc-link-arg=/DELAYLOAD:comctl32.dll");
+    println!("cargo:rustc-link-arg=delayimp.lib");
+    println!("cargo:rustc-link-arg=/IGNORE:4199");
 }
 
 fn generate_compat_harnesses() {

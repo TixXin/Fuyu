@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { compareVersions, selectVersions } from "../../../../packages/plugin-market/src/index.mjs";
 import { DATA_DIR, dataDirOf } from "../../../../packages/plugin-base/src/host/data.mjs";
-import { applyRevocationsToDir, inspectPackage as inspectFuyuPackage, installPackage, removeInstalledFromYml, uninstallPackage, writeInstalledToYml } from "../../../../packages/plugin-cli/src/installer.mjs";
+import { applyRevocationsToDir, removeInstalledFromYml, uninstallPackage, writeInstalledToYml } from "../../../../packages/plugin-cli/src/installer.mjs";
 import { actionsV1 } from "../../../../packages/plugin-services/src/services/actions.mjs";
 import { marketV1 } from "../../../../packages/plugin-services/src/services/market.mjs";
 import { createMarketActions } from "./marketActions.mjs";
@@ -12,12 +12,13 @@ import { createBundleInstaller } from "./marketBundles.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
 import { createMarketInstaller } from "./marketInstall.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
+import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
 import { refreshRevocations } from "./marketRevocations.mjs";
-import { createMarketDownloader } from "./marketSources.mjs";
+import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
-  INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, decodeBase64, detectTrustChange, isObject,
+  INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
   marketError, parseAppVersionFromArgv, planRequiredDependencies, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
   resolvePinnedAuthor, revocationView, toTimestamp, writeState,
 } from "./marketStore.mjs";
@@ -51,7 +52,8 @@ export function createMarketService(options = {}) {
   const notifyChanged = () => {
     for (const fn of [...listeners]) fn({});
   };
-  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()) });
+  const mirrorsFile = options.mirrorsFile ?? join(dirname(pluginsDir), MIRRORS_FILE_NAME);
+  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()), mirrorsFile, policy: options.mirrorPolicy ?? null });
   const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
   const tryPackages = createMarketTry({ dataDir, downloader, context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, appVersion, platform, now: nowFn(), revocations: readState(dataDir).revocations }) });
@@ -67,6 +69,7 @@ export function createMarketService(options = {}) {
     if (onConfigChanged) await onConfigChanged();
     notifyChanged();
   };
+  const manualHandler = createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
 
   const installOne = async (params, { announce = true } = {}) => {
     if (!isObject(params) || typeof params.name !== "string" || !params.name) {
@@ -98,8 +101,12 @@ export function createMarketService(options = {}) {
     const onProgress = (progress) => notifyProgress({ name: pluginEntry.name, ...progress });
     const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors, null, { onProgress, starting: announce });
     const nextRevokedDisabled = { ...state.revokedDisabled };
-    for (const step of steps) delete nextRevokedDisabled[step.pluginEntry.name];
-    writeState(dataDir, { ...state, trustedAuthors, revokedDisabled: nextRevokedDisabled });
+    const nextManualSignatures = { ...state.manualSignatures };
+    for (const step of steps) {
+      delete nextRevokedDisabled[step.pluginEntry.name];
+      delete nextManualSignatures[step.pluginEntry.name];
+    }
+    writeState(dataDir, { ...state, trustedAuthors, manualSignatures: nextManualSignatures, revokedDisabled: nextRevokedDisabled });
     if (announce) await announceInstalled();
     return {
       id: lastInstalled.id,
@@ -237,53 +244,13 @@ export function createMarketService(options = {}) {
       return withActions(next);
     },
 
-    inspectPackage: async (params) => {
-      if (!isObject(params)) throw marketError("bad-params", "inspectPackage expects { base64 }");
-      const buf = decodeBase64(params.base64);
-      const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion });
-      const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
-      return {
-        id: inspected.id,
-        version: inspected.version,
-        sha256: inspected.sha256,
-        confirmation: { ...inspected.confirmation, official: false, network: Array.isArray(fuyu.network) ? [...fuyu.network] : [] },
-      };
-    },
+    inspectPackage: (params) => manualHandler.inspectPackage(params),
 
     installMarket: (params) => installOne(params),
 
     installBundle,
 
-    installFile: async (params) => {
-      if (!isObject(params)) throw marketError("bad-params", "installFile expects { base64, expectedSha256? }");
-      const state = readState(dataDir);
-      if (state.manualAllowed !== true) throw marketError("manual-disabled", "Manual .fuyu package installation is turned off");
-      const buf = decodeBase64(params.base64);
-      const installed = installPackage(buf, {
-        dir: pluginsDir,
-        source: "manual",
-        allowManual: true,
-        appVersion,
-        expectedSha256: typeof params.expectedSha256 === "string" ? params.expectedSha256 : undefined,
-        revocations: state.revocations,
-      });
-      let network = [];
-      try {
-        const pkg = JSON.parse(readFileSync(join(installed.root, "package.json"), "utf8"));
-        if (Array.isArray(pkg?.fuyu?.network)) network = [...pkg.fuyu.network];
-      } catch {
-        network = [];
-      }
-      if (onConfigChanged) await onConfigChanged();
-      notifyChanged();
-      return {
-        id: installed.id,
-        version: installed.version,
-        source: "manual",
-        sha256: installed.sha256,
-        confirmation: { ...installed.confirmation, official: false, network },
-      };
-    },
+    installFile: (params) => manualHandler.installFile(params),
 
     dismissAutoUpdated: async (params) => {
       if (!isObject(params) || typeof params.at !== "number") throw marketError("bad-params", "dismissAutoUpdated expects { at: number }");
@@ -346,10 +313,12 @@ export function createMarketService(options = {}) {
         uninstallPackage(pluginsDir, found.id, { removeData: params.removeData === true });
       }
       const state = readState(dataDir);
-      if (Object.hasOwn(state.revokedDisabled, params.id)) {
+      if (Object.hasOwn(state.revokedDisabled, params.id) || Object.hasOwn(state.manualSignatures, params.id)) {
         const nextRevokedDisabled = { ...state.revokedDisabled };
+        const nextManualSignatures = { ...state.manualSignatures };
         delete nextRevokedDisabled[params.id];
-        writeState(dataDir, { ...state, revokedDisabled: nextRevokedDisabled });
+        delete nextManualSignatures[params.id];
+        writeState(dataDir, { ...state, revokedDisabled: nextRevokedDisabled, manualSignatures: nextManualSignatures });
       }
       if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
       if (onConfigChanged) await onConfigChanged();

@@ -1,5 +1,6 @@
-import { commandsV1, searchV1 } from "@fuyu/plugin-services";
+import { commandsV1, marketV1, searchV1 } from "@fuyu/plugin-services";
 import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
+import { MARKET_SOURCE, marketSource } from "./marketSource.mjs";
 import { createSearchRegistry } from "./registry.mjs";
 import { openParamsOf, queryParamsOf, runParamsOf } from "./spec.mjs";
 
@@ -57,6 +58,15 @@ export function apply(ctx) {
   const commands = ctx.services.get(commandsV1);
   ctx.effect(() => registry.register(commandSource(commands)), "search.commands");
   commands.on("changed", () => registry.changed(COMMANDS_SOURCE));
+
+  let market = null;
+  try {
+    market = ctx.services.get(marketV1);
+  } catch {
+    market = null;
+  }
+  ctx.effect(() => registry.register(marketSource(market)), "search.market");
+  market?.on("changed", () => registry.changed(MARKET_SOURCE));
 
   ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", { query: "" }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
 }

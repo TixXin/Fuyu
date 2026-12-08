@@ -58,5 +58,6 @@ export function apply(ctx) {
   ctx.services.provide(fileShelfV1, {
     list: async () => serviceItems(await call("list", null)),
     add: async (params) => serviceItems(await call("add", { paths: pathsOf(params) })),
+    drag: async (params) => ({ dropped: (await call("drag", { paths: pathsOf(params) }))?.dropped === true }),
   });
 }

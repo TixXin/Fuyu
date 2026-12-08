@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -65,6 +65,11 @@ async function setUp(t) {
   const hooks = await plugin.server({ client, directory: "/work/app" });
   const emit = (type, properties) => hooks.event({ event: { type, properties } });
   t.after(async () => {
+    await emit("session.deleted", { sessionID: QUESTION.sessionID });
+    await until(
+      async () => (await readdir(join(fuyuDir, "agent-notifications")).catch(() => [])).length === 0,
+      "all waiting notes to be removed",
+    );
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     await rm(fuyuDir, { recursive: true, force: true });
@@ -113,7 +118,7 @@ test("a question answered in opencode first takes the island's card away and is 
 });
 
 test("a hand-back or answers that do not fit leave the question to opencode", async (t) => {
-  const { requests, replies, emit } = await setUp(t);
+  const { fuyuDir, requests, replies, emit } = await setUp(t);
   const two = { ...QUESTION, id: "que_2", questions: [...QUESTION.questions, { ...QUESTION.questions[0], question: "Why?" }] };
   await emit("question.asked", { ...QUESTION, id: "que_0" });
   await emit("question.asked", two);
@@ -127,4 +132,5 @@ test("a hand-back or answers that do not fit leave the question to opencode", as
   answer(requests[2], { answers: [["Postgres"]] });
   await until(() => replies.length === 1, "the reply to opencode");
   assert.deepEqual(replies[0].path, { requestID: "que_1" });
+  await until(async () => (await readNote(fuyuDir, "que_1")) === null, "the waiting note to go");
 });

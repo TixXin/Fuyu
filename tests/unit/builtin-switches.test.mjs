@@ -27,9 +27,9 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-test("the built-in list names all 28 plugins, each with a host entry, and only the updater is essential", () => {
-  assert.equal(ids.length, 28);
-  assert.equal(new Set(ids).size, 28);
+test("the built-in list names all 29 plugins, each with a host entry, and only the updater is essential", () => {
+  assert.equal(ids.length, 29);
+  assert.equal(new Set(ids).size, 29);
   for (const plugin of catalog.plugins) {
     assert.ok(existsSync(join(BUILTINS, plugin.root, plugin.host)), `${plugin.id} has no host entry at ${plugin.root}/${plugin.host}`);
     if (plugin.background !== undefined) assert.ok(Array.isArray(plugin.background) && plugin.background.every((name) => typeof name === "string"), plugin.id);
@@ -78,6 +78,7 @@ test("the host switches built-in plugins off and on from the plugins.yml Rust wr
   const timer = host.status().find((plugin) => plugin.id === "timer");
   assert.equal(timer.usage?.timers ?? 0, 0);
   assert.equal(state("clipboard"), "running");
+  assert.equal(state("ai-services"), "running");
   writeFileSync(join(dir, "plugins.yml"), RUST_WRITES([]));
   assert.ok(await until(() => state("timer") === "running" && state("translation") === "running"), `timer ${state("timer")}, translation ${state("translation")}`);
 });

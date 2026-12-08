@@ -109,8 +109,12 @@ function holdIndexLock(main, ms) {
   writeFileSync(lock, "");
   if (!ms) return () => rmSync(lock, { force: true });
   const holder = spawn(process.execPath, ["-e", `setTimeout(() => require("fs").rmSync(${JSON.stringify(lock)}, { force: true }), ${ms})`], { stdio: "ignore" });
-  const exited = new Promise((resolve) => holder.on("exit", resolve));
-  return () => exited;
+  const closed = new Promise((resolve) => holder.once("close", resolve));
+  return async ({ abort = false } = {}) => {
+    if (abort && holder.exitCode === null && holder.signalCode === null) holder.kill();
+    await closed;
+    rmSync(lock, { force: true });
+  };
 }
 
 async function withMoveTxt({ main, other, commit }) {
@@ -160,8 +164,13 @@ test("sync waits out another process's index.lock and merges around a staged ren
   const look = anotherSessionsEdits(main);
   const before = look();
   const released = holdIndexLock(main, 800);
-  await quietly(() => sync(main));
-  await released();
+  let synced = false;
+  try {
+    await quietly(() => sync(main));
+    synced = true;
+  } finally {
+    await released({ abort: !synced });
+  }
   assert.equal(git(["rev-list", "--count", "HEAD..origin/main"], main), "0", "local main has everything from origin");
   assert.equal(git(["log", "-1", "--format=%s", "HEAD^1"], main), "local work", "and keeps its own commit under a merge");
   assert.deepEqual(look(), before, "the other session's edit and staged rename are untouched");
@@ -194,7 +203,7 @@ test("land --upto carries local main up to a commit with the same commit ids, an
   const head = git(["rev-parse", "HEAD"], main);
   const created = [];
   const gh = { login: () => "tester", findPr: () => null, createPr: (pr) => (created.push(pr), { number: 9, url: "u" }), editPr: () => {}, autoMerge: () => {} };
-  const branch = `land/tester/test-pc-main-upto-${mine.slice(0, 7)}`;
+  const branch = "land/tester/test-pc-main";
   await quietly(async () => assert.equal(await land({ github: gh, host: "Test-PC", upto: mine.slice(0, 8) }), 0));
   for (const sha of [theirs, mine]) assert.doesNotThrow(() => git(["merge-base", "--is-ancestor", sha, branch], remote), "the same commits, not copies");
   assert.equal(git(["log", "--format=%s", branch], remote).includes("not ready yet"), false);

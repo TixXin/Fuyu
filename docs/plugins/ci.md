@@ -69,3 +69,16 @@ ESLint 本身仍是你项目的开发依赖，`fuyu-plugin` 不依赖它。老�
 ## 规则和审核用同一份名单
 
 什么算违规写在一处：浮屿仓库的 `packages/plugin-review/src/rules.mjs`。审核扫描（`fuyu-plugin check`、`fuyu-plugin review`、市场 CI）和 `fuyu-plugin/eslint` 都从这里取名单和说法，改一处两边一起变，不会出现「本地 lint 过了、审核却标黄」的情况。
+
+## 官方插件与模板门禁（`check:plugins`）
+
+在浮屿仓库内开发官方插件（`plugins/v3/official/*`）或改动脚手架模板（`packages/create-plugin/template`）时，`pnpm check` 会自动运行 `pnpm run check:plugins`（`scripts/check-plugins.mjs`），在静态阶段拦住深浅色主题和多语言退化；第三方插件同样建议照这份清单自查：
+
+| 检查项 | 规则与报错原因 |
+|---|---|
+| **令牌契约同步** | `@fuyu/plugin-base/tokens`（`tokens.mjs`）、`client/tokens.css`、宿主 `PluginSlot.css` 与 `shots/harness.mjs` 声明的 14 个 `--fuyu-plugin-*` 令牌和 `.plugin-slot` `color-scheme` 必须完全一致 |
+| **样式必须使用设计令牌** | 有窗口界面的插件样式表必须消费至少一个 `--fuyu-plugin-*` 变量（见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)） |
+| **禁止裸色值与假双色** | 禁止在 `light-dark()` 或 `.island-light` / `[data-theme="light"]` 覆盖之外写 `#hex`、`rgb()`、`hsl()`、`white`、`black`；禁止两端完全相同的 `light-dark(a, a)`；禁止 `var(--fuyu-plugin-*, <硬编码单色>)` 回退 |
+| **禁止依赖宿主私有变量与系统主题** | 样式表只允许引用 `--fuyu-plugin-*` 和本插件自己定义的 `--*` 局部变量；禁止 `@media (prefers-color-scheme: ...)`、`color-scheme: light dark`，以及只写 `color-scheme: dark` 却不配浅色覆盖 |
+| **中英文元数据齐全** | `package.json` 的 `fuyu.displayName` 与 `fuyu.description` 必须同时具备非空的 `zh-CN` 和 `en` |
+| **响应浮屿界面语言** | 有窗口界面的插件源码必须读取 `ctx.locale`（或 `usePluginLocale` / `createPluginLocaleClient`）；禁止直接读取 `localStorage["fuyu-locale"]`，禁止在模块顶层用 `navigator.language` 冻结静态文案对象 |

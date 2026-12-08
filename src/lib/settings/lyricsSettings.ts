@@ -6,6 +6,7 @@ export type LyricsSettingValues = {
   lyricsOnline: boolean;
   lyricsChinese: boolean;
   lyricsAppleMusic: boolean;
+  lyricsAdaptiveLead: boolean;
   lyricsOffsetMs: number;
   lyricsOnIsland: boolean;
   lyricsIslandPriority: LyricsIslandPriority;
@@ -49,6 +50,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettingValues = {
   lyricsOnline: true,
   lyricsChinese: chineseLyricsByDefault(systemLanguages()),
   lyricsAppleMusic: false,
+  lyricsAdaptiveLead: true,
   lyricsOffsetMs: 0,
   lyricsOnIsland: true,
   lyricsIslandPriority: "lyrics",
@@ -74,6 +76,7 @@ export function normalizeLyricsSettings(saved: Partial<Record<keyof LyricsSettin
     lyricsOnline: saved?.lyricsOnline === true,
     lyricsChinese: typeof saved?.lyricsChinese === "boolean" ? saved.lyricsChinese : DEFAULT_LYRICS_SETTINGS.lyricsChinese,
     lyricsAppleMusic: saved?.lyricsAppleMusic === true,
+    lyricsAdaptiveLead: saved?.lyricsAdaptiveLead !== false,
     lyricsOnIsland: saved?.lyricsOnIsland === true,
     lyricsIslandPriority: saved?.lyricsIslandPriority === "agent" ? "agent" : "lyrics",
     lyricsIntro: saved?.lyricsIntro === "song" || saved?.lyricsIntro === "note" ? saved.lyricsIntro : "todo",

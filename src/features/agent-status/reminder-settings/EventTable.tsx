@@ -79,6 +79,30 @@ export function EventTable({
       const key = row.island.key;
       return <SettingsSwitch id={`agent-reminder-${key}`} checked={settings[key]} ariaLabel={`${title} · ${table.columns.island}`} onChange={(checked) => onUpdate({ [key]: checked })} />;
     }
+    if (row.island.kind === "twins") {
+      return (
+        <span className="agent-event-table__sounds">
+          {row.island.items.map(({ name, key }) => {
+            const twin = table.twin[name];
+            return (
+              <span key={key} className="agent-event-table__sound">
+                <span className="agent-event-table__twin">{twin}</span>
+                <SettingsSwitch
+                  id={`agent-reminder-${key}`}
+                  checked={settings[key]}
+                  ariaLabel={`${twin} · ${table.columns.island}`}
+                  onChange={(checked) => {
+                    const nextApproval = key === "agentAlertApproval" ? checked : settings.agentAlertApproval;
+                    const nextQuestion = key === "agentAlertQuestion" ? checked : settings.agentAlertQuestion;
+                    onUpdate({ [key]: checked, agentAlertWaiting: nextApproval || nextQuestion });
+                  }}
+                />
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
     if (row.island.kind === "started") {
       return (
         <SettingsSelect

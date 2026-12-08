@@ -22,15 +22,27 @@ impl Tokens {
 pub(super) struct Entry {
     pub(super) at_ms: i64,
     pub(super) model: String,
+    pub(super) cwd: Option<String>,
     pub(super) tokens: Tokens,
     pub(super) fast: bool,
     pub(super) cost_usd: Option<f64>,
     pub(super) key: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct ClaudeState {
+    cwd: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ClaudeCwdOnly {
+    cwd: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct ClaudeLine {
     timestamp: Option<String>,
+    cwd: Option<String>,
     message: Option<ClaudeMessage>,
     #[serde(rename = "costUSD")]
     cost_usd: Option<f64>,
@@ -60,11 +72,24 @@ struct CacheCreation {
     ephemeral_1h_input_tokens: Option<u64>,
 }
 
-pub(super) fn claude_entry(line: &str) -> Option<Entry> {
+fn clean_cwd(value: Option<&str>) -> Option<String> {
+    value.map(str::trim).filter(|cwd| !cwd.is_empty()).map(str::to_string)
+}
+
+pub(super) fn claude_entry(state: &mut ClaudeState, line: &str) -> Option<Entry> {
     if !line.contains("\"usage\"") || !line.contains("\"output_tokens\"") {
+        if state.cwd.is_none() && line.contains("\"cwd\"") {
+            if let Ok(parsed) = serde_json::from_str::<ClaudeCwdOnly>(line) {
+                state.cwd = clean_cwd(parsed.cwd.as_deref());
+            }
+        }
         return None;
     }
     let line = serde_json::from_str::<ClaudeLine>(line).ok()?;
+    let found_cwd = clean_cwd(line.cwd.as_deref());
+    if let Some(cwd) = &found_cwd {
+        state.cwd = Some(cwd.clone());
+    }
     let message = line.message?;
     let usage = message.usage?;
     let (input, output) = (usage.input_tokens?, usage.output_tokens?);
@@ -78,6 +103,7 @@ pub(super) fn claude_entry(line: &str) -> Option<Entry> {
     Some(Entry {
         at_ms,
         model: message.model.unwrap_or_default(),
+        cwd: found_cwd.or_else(|| state.cwd.clone()),
         tokens: Tokens { input, output, cache_write: written - hour, cache_write_hour: hour, cache_read: usage.cache_read_input_tokens.unwrap_or(0) },
         fast: usage.speed.as_deref() == Some("fast"),
         cost_usd: line.cost_usd.filter(|cost| cost.is_finite() && *cost >= 0.0),
@@ -115,6 +141,7 @@ impl CodexTotals {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct CodexState {
     model: Option<String>,
+    cwd: Option<String>,
     totals: Option<CodexTotals>,
 }
 
@@ -126,16 +153,26 @@ fn head_has(line: &str, needle: &str) -> bool {
 }
 
 pub(super) fn codex_entry(state: &mut CodexState, line: &str) -> Option<Entry> {
+    let session_meta = head_has(line, "\"session_meta\"");
     let turn = head_has(line, "\"turn_context\"");
-    if !turn && !(head_has(line, "\"event_msg\"") && line.contains("\"token_count\"")) {
+    if !session_meta && !turn && !(head_has(line, "\"event_msg\"") && line.contains("\"token_count\"")) {
         return None;
     }
     let value = serde_json::from_str::<Value>(line).ok()?;
     let payload = &value["payload"];
-    let model = |value: &Value| value.as_str().map(str::trim).filter(|model| !model.is_empty()).map(str::to_string);
+    let text = |value: &Value| value.as_str().map(str::trim).filter(|item| !item.is_empty()).map(str::to_string);
+    if value["type"] == "session_meta" {
+        if let Some(cwd) = text(&payload["cwd"]) {
+            state.cwd = Some(cwd);
+        }
+        return None;
+    }
     if value["type"] == "turn_context" {
-        if let Some(found) = model(&payload["model"]) {
+        if let Some(found) = text(&payload["model"]) {
             state.model = Some(found);
+        }
+        if let Some(cwd) = text(&payload["cwd"]) {
+            state.cwd = Some(cwd);
         }
         return None;
     }
@@ -159,13 +196,14 @@ pub(super) fn codex_entry(state: &mut CodexState, line: &str) -> Option<Entry> {
     if tokens.is_empty() {
         return None;
     }
-    let found = model(&info["model"]).or_else(|| model(&payload["model"]));
+    let found = text(&info["model"]).or_else(|| text(&payload["model"]));
     if let Some(found) = &found {
         state.model = Some(found.clone());
     }
     Some(Entry {
         at_ms,
         model: found.or_else(|| state.model.clone()).unwrap_or_else(|| CODEX_FALLBACK_MODEL.to_string()),
+        cwd: state.cwd.clone(),
         tokens,
         fast: false,
         cost_usd: None,

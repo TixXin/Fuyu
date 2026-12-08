@@ -42,12 +42,15 @@ fn devices() -> Vec<u32> {
     if ids.is_empty() {
         return ids;
     }
+    let capacity = (ids.len() * item) as u32;
     let mut used: u32 = 0;
-    let status = unsafe { CMIOObjectGetPropertyData(SYSTEM_OBJECT, &address, 0, std::ptr::null(), size, &mut used, ids.as_mut_ptr().cast()) };
+    let status = unsafe {
+        CMIOObjectGetPropertyData(SYSTEM_OBJECT, &address, 0, std::ptr::null(), capacity, &mut used, ids.as_mut_ptr().cast())
+    };
     if status != 0 {
         return Vec::new();
     }
-    ids.truncate(used as usize / item);
+    ids.truncate((used as usize).min(capacity as usize) / item);
     ids
 }
 

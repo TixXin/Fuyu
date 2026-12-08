@@ -11,7 +11,7 @@ import {
   sourceSwitch,
 } from "../../src/features/messages/plugin/sourceSwitches.ts";
 
-test("all ten message sources are unified under messages.config", () => {
+test("all eleven message sources are unified under messages.config", () => {
   assert.deepEqual(MESSAGE_SOURCES, [
     "qq",
     "wechat",
@@ -23,10 +23,11 @@ test("all ten message sources are unified under messages.config", () => {
     "feishu",
     "dingtalk",
     "wecom",
+    "line",
   ]);
 });
 
-test("legacy sources migrate once while the 7 new IM sources stay off on fresh installs and upgrades", () => {
+test("legacy sources migrate once while the 8 new IM sources stay off on fresh installs and upgrades", () => {
   const write = migrateSources({ qq: false, wechat: true, mail: false }, {});
   assert.deepEqual(write, [["qq", false], ["wechat", true], ["mail", false]]);
   for (const id of IM_SOURCE_IDS) {

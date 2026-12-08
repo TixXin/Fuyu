@@ -116,7 +116,8 @@ export function PluginShortcutSection({
         const key = rowKey(item);
         const changed = item.keybinding !== item.defaultKeybinding;
         const hasConflict = Boolean(item.keybinding && (item.conflicts.includes(item.keybinding) || item.conflicts.length > 0));
-        const error = errors[key] || null;
+        const duplicate = item.keybinding ? takenBy(item.keybinding, key) : null;
+        const error = errors[key] || (duplicate && item.keybinding ? text.duplicate(shortcutLabel(item.keybinding), duplicate) : null);
         return (
           <div className="shortcut-row" key={key}>
             <div className="shortcut-control">

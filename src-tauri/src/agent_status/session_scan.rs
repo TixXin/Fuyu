@@ -37,6 +37,11 @@ const HEAD_BYTES: u64 = 4 * 1024 * 1024;
 
 static SESSION_CACHE: Mutex<SessionCache> = Mutex::new(SessionCache::new());
 
+pub(super) fn clear_cache() {
+    let mut cache = SESSION_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    cache.sessions = None;
+}
+
 pub(super) fn list_sessions(
     home_dir: &Path,
     app_dir: Option<&Path>,
@@ -67,7 +72,9 @@ fn scan(
     let now = current_unix_millis();
     let mut sessions = Vec::new();
 
-    let codex_home = home_dir.join(".codex");
+    let local = app_dir.is_some();
+    let codex_home = if local { super::codex_usage::codex_home(home_dir) } else { home_dir.join(".codex") };
+    let claude_home = if local { super::claude_code::config_dir(home_dir) } else { home_dir.join(".claude") };
     let codex_index = read_tail(&codex_home.join("session_index.jsonl"));
     let threads = codex_threads::recent_threads(&codex_home, now - window_ms).unwrap_or_default();
     let desktop = claude_desktop::sessions(home_dir, now - window_ms);
@@ -75,7 +82,7 @@ fn scan(
     let mut live_claude = registry;
     let mut live_workbuddy = None;
     let mut workbuddy_running = None;
-    let files = recent_session_files(home_dir, now, window_ms, &threads);
+    let files = recent_session_files(home_dir, local, now, window_ms, &threads);
     let scanned: HashSet<PathBuf> = files.iter().map(|(_, path, _)| path.clone()).collect();
     {
         let mut cache = SESSION_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -100,7 +107,7 @@ fn scan(
                 let asked_user = is_waiting(waiting, &summary.session_id, summary.updated_at);
                 let ended = has_ended(app_dir, &summary.session_id);
                 summary.closed = ended.unwrap_or_else(|| match summary.provider {
-                    "claudeCode" => left_registry(&[home_dir.join(".claude")], &summary, now, &mut live_claude),
+                    "claudeCode" => left_registry(std::slice::from_ref(&claude_home), &summary, now, &mut live_claude),
                     workbuddy::PROVIDER => {
                         left_registry(&workbuddy::data_dirs(home_dir), &summary, now, &mut live_workbuddy)
                             && !*workbuddy_running.get_or_insert_with(workbuddy::app_running)
@@ -213,8 +220,8 @@ fn left_registry(
 
 type SessionFile = (&'static str, PathBuf, i64);
 
-fn recent_session_files(home_dir: &Path, now: i64, window_ms: i64, threads: &[Thread]) -> Vec<SessionFile> {
-    let mut files = session_files::recent_session_files(home_dir, now, window_ms);
+fn recent_session_files(home_dir: &Path, local: bool, now: i64, window_ms: i64, threads: &[Thread]) -> Vec<SessionFile> {
+    let mut files = session_files::recent_session_files_for(home_dir, local, now, window_ms);
     let mut seen: HashSet<PathBuf> = files.iter().map(|(_, path, _)| path.clone()).collect();
     for path in threads.iter().filter_map(|thread| thread.rollout.clone()) {
         if !seen.insert(path.clone()) {

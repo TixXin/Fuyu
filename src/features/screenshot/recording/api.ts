@@ -40,6 +40,27 @@ export type RecordingState = {
 
 export type RecordingFinished = { summary: RecordingSummary | null; error: unknown };
 
+export type RecordingExportRequest = {
+  sourcePath: string;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
+  destinationPath?: string;
+};
+
+export type RecordingExportResult = {
+  path: string;
+  reusedSource: boolean;
+  seconds: number;
+};
+
+export type RecordingPreviewRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 export function startRecording(request: RecordingRequest) {
   return invoke<string>("screen_recording_start", { request });
 }
@@ -54,6 +75,30 @@ export function stopRecording() {
 
 export function getRecordingStatus() {
   return invoke<RecordingState>("screen_recording_status");
+}
+
+export function copyRecordingFile(path: string) {
+  return invoke<void>("screen_recording_copy_file", { path });
+}
+
+export function readRecordingPreview(path: string) {
+  return invoke<ArrayBuffer>("screen_recording_read_preview", { path });
+}
+
+export function exportRecordingMp4(request: RecordingExportRequest) {
+  return invoke<RecordingExportResult>("screen_recording_export_mp4", { request });
+}
+
+export function exportRecordingGif(request: RecordingExportRequest) {
+  return invoke<RecordingExportResult>("screen_recording_export_gif", { request });
+}
+
+export function discardRecording(path: string) {
+  return invoke<number>("screen_recording_discard", { path });
+}
+
+export function setRecordingPreviewRect(rect: RecordingPreviewRect | null) {
+  return invoke<void>("set_island_overflow_rect", { rect });
 }
 
 export function listenRecordingState(handler: EventCallback<RecordingState>) {

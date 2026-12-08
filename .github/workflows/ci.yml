@@ -29,6 +29,10 @@ jobs:
       pull-requests: read
     outputs:
       docs: ${{ steps.scope.outputs.docs }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      regression: ${{ steps.scope.outputs.regression }}
+      rust: ${{ steps.scope.outputs.rust }}
+      rust_macos: ${{ steps.scope.outputs.rust_macos }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,21 +40,26 @@ jobs:
         with:
           node-version: 26
 
-      - name: Docs-only pull request?
+      - name: Classify changed paths
         id: scope
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+          MERGE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          docs=false
+          changed="$RUNNER_TEMP/changed.txt"
+          : > "$changed"
           if [ "$EVENT" = pull_request ]; then
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"
-            docs=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { docsOnly } from "./scripts/land-check.mjs"; console.log(docsOnly(readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)))' "$RUNNER_TEMP/changed.txt")
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' > "$changed"
+          elif [ "$EVENT" = merge_group ] && [ -n "$MERGE_BASE" ] && [ -n "$MERGE_HEAD" ]; then
+            if ! gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_BASE...$MERGE_HEAD" --jq '.files[] | .filename, (.previous_filename // empty)' > "$changed"; then
+              : > "$changed"
+            fi
           fi
-          echo "docs=$docs"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          node scripts/ci/scope.mjs --event "$EVENT" --files "$changed" | tee -a "$GITHUB_OUTPUT"
 
   docs:
     needs: scope
@@ -66,13 +75,17 @@ jobs:
       - name: Task files
         run: node scripts/tasks/tasks.mjs check
 
+      - name: Doc links
+        run: node scripts/check-doc-links.mjs
+
       - name: Contributor avatars SVG
         run: node --test tests/scripts/readme-contributors.test.mjs
 
   frontend:
     needs: scope
-    if: needs.scope.outputs.docs != 'true'
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -96,7 +109,7 @@ jobs:
 
   regression:
     needs: scope
-    if: needs.scope.outputs.docs != 'true'
+    if: needs.scope.outputs.regression == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -124,7 +137,7 @@ jobs:
 
   rust:
     needs: scope
-    if: needs.scope.outputs.docs != 'true'
+    if: needs.scope.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -142,10 +155,15 @@ jobs:
       # tauri.conf.json points frontendDist at ../dist; this job does not build the frontend.
       - name: Placeholder frontend
         shell: bash
-        run: mkdir -p dist
+        run: |
+          mkdir -p dist
+          printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > dist/index.html
 
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: comctl32 imports
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
 
       # 结构重构后 clippy 为 0 告警（AGENTS.md），新告警直接让检查失败。
       - name: Clippy
@@ -156,7 +174,7 @@ jobs:
   # pnpm verify (with the Rust tests) passed on that Mac, so this job would repeat it and wait for a scarce macOS runner.
   rust-macos:
     needs: scope
-    if: needs.scope.outputs.docs != 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')
+    if: needs.scope.outputs.rust_macos == 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -188,7 +206,11 @@ jobs:
       - name: All jobs passed
         env:
           SCOPE: ${{ needs.scope.result }}
-          DOCS_ONLY: ${{ needs.scope.outputs.docs }}
+          RUN_DOCS: ${{ needs.scope.outputs.docs }}
+          RUN_FRONTEND: ${{ needs.scope.outputs.frontend }}
+          RUN_REGRESSION: ${{ needs.scope.outputs.regression }}
+          RUN_RUST: ${{ needs.scope.outputs.rust }}
+          RUN_RUST_MACOS: ${{ needs.scope.outputs.rust_macos }}
           DOCS: ${{ needs.docs.result }}
           FRONTEND: ${{ needs.frontend.result }}
           REGRESSION: ${{ needs.regression.result }}
@@ -196,10 +218,22 @@ jobs:
           RUST_MACOS: ${{ needs.rust-macos.result }}
           MAC_VERIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'mac-verified') }}
         run: |
-          echo "scope=$SCOPE docs-only=$DOCS_ONLY docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS"
+          echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST run-rust-macos=$RUN_RUST_MACOS mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS"
           [ "$SCOPE" = success ] || exit 1
-          if [ "$DOCS_ONLY" = true ]; then
-            [ "$DOCS" = success ]
+          need_ok() {
+            local want="$1" actual="$2"
+            if [ "$want" = true ]; then
+              [ "$actual" = success ]
+            else
+              [ "$actual" = skipped ] || [ "$actual" = success ]
+            fi
+          }
+          need_ok "$RUN_DOCS" "$DOCS" || exit 1
+          need_ok "$RUN_FRONTEND" "$FRONTEND" || exit 1
+          need_ok "$RUN_REGRESSION" "$REGRESSION" || exit 1
+          need_ok "$RUN_RUST" "$RUST" || exit 1
+          if [ "$RUN_RUST_MACOS" = true ] && [ "$MAC_VERIFIED" != true ]; then
+            [ "$RUST_MACOS" = success ] || exit 1
           else
-            [ "$FRONTEND" = success ] && [ "$REGRESSION" = success ] && [ "$RUST" = success ] && { [ "$RUST_MACOS" = success ] || { [ "$RUST_MACOS" = skipped ] && [ "$MAC_VERIFIED" = true ]; }; }
+            [ "$RUST_MACOS" = skipped ] || [ "$RUST_MACOS" = success ] || exit 1
           fi

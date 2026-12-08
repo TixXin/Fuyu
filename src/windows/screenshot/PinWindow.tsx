@@ -47,7 +47,7 @@ export function PinWindow() {
   const report = useCallback((error: unknown) => setNotice(errorText(error)), [errorText]);
   const close = useCallback(() => {
     setClosing(true);
-    window.setTimeout(() => void closePin(), MOTION_BASE_MS);
+    window.setTimeout(() => void closePin().catch((error: unknown) => console.error("Failed to close the pin", getErrorMessage(error))), MOTION_BASE_MS);
   }, []);
   const edit = usePinEditing(info, frameRef, pictureRef, report);
   const actions = usePinActions(setNotice, report, close, edit.start);

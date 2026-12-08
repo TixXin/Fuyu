@@ -6,8 +6,8 @@ import { useIslandContributed } from "../../features/plugin-kernel/useIslandCont
 import { PluginIcon } from "../../features/plugin-kernel/PluginIcon";
 import { useTranslation } from "../../i18n";
 import { shortcutLabel } from "../../lib/shortcut/shortcut";
-import { headerDotPages, isPageEnabled, isPageShown, pageShortcutLabel, pageShortcutOrder, type IslandFeatures } from "./features";
-import { createWheelPageSwitchTracker, normalizeWheelDelta, stepPageIndex } from "./wheelPageSwitch";
+import { headerDotPages, headerPageOrder, isPageEnabled, isPageShown, pageShortcutLabel, pageShortcutOrder, type IslandFeatures } from "./features";
+import { createWheelPageSwitchTracker, handleHeaderWheelSwitch } from "./wheelPageSwitch";
 import { headerSlot, TRAILING_HEADER_IDS, withShortcut, type IslandHeaderContext } from "./slots/header";
 import { pageSlot } from "./slots/pageSlot";
 import "./slots/builtins";
@@ -239,18 +239,17 @@ export function IslandHeader({
 
   const hasStaticNotchTitle = !agentsShown || showTitle;
 
+  const wheelPages = headerPageOrder(features, onOpenTranslator !== null);
   const handleHeaderWheel = (event: WheelEvent<HTMLElement>) => {
-    if (!wheelSwitchPage || !isExpanded || editing || shortcutOrder.length <= 1) return;
-    const step = wheelTrackerRef.current?.feed(normalizeWheelDelta(event.deltaY, event.deltaX, event.deltaMode), performance.now()) ?? 0;
-    if (step === 0) return;
-    const currentIndex = shortcutOrder.indexOf(page);
-    if (currentIndex < 0) return;
-    const nextIndex = stepPageIndex(currentIndex, step, shortcutOrder.length);
-    if (nextIndex !== currentIndex) {
-      event.preventDefault();
-      event.stopPropagation();
-      onPageChange(shortcutOrder[nextIndex]);
-    }
+    if (!wheelTrackerRef.current) return;
+    handleHeaderWheelSwitch(event, {
+      enabled: wheelSwitchPage && isExpanded && !editing,
+      pages: wheelPages,
+      currentPage: page,
+      tracker: wheelTrackerRef.current,
+      now: performance.now(),
+      onPageChange,
+    });
   };
 
   return (

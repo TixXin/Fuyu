@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { Calculator, Check, Folder, Pencil, Plus, Settings2, SquareTerminal, X } from "lucide-react";
 import { clickOnly } from "../../components/island-widget/clickOnly";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import type { IslandWidgetProps } from "../plugin-kernel/slots";
 import { launchQuickApp, launchQuickAppPath, pickQuickApp, quickAppInfo } from "./api";
 import { rememberAppInfo, useAppInfo } from "./appInfoCache";
@@ -27,6 +28,7 @@ function AppFace({ item, size }: { item: LauncherItem; size: number }) {
 
 function useEditing(root: RefObject<HTMLDivElement | null>) {
   const [editing, setEditing] = useState(false);
+  useIslandOverlayDismiss(editing, () => setEditing(false));
   useEffect(() => {
     if (!editing) return;
     const away = (event: globalThis.PointerEvent) => {

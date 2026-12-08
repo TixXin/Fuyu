@@ -39,6 +39,8 @@ pub struct ReminderSnapshot {
     expose_ui: bool,
     expose_status: Option<UserError>,
     hide_taskbar_button: bool,
+    watch_contacts: Vec<String>,
+    watch_allow_mentions: bool,
 }
 
 impl Default for ReminderSnapshot {
@@ -55,6 +57,8 @@ impl Default for ReminderSnapshot {
             expose_ui: false,
             expose_status: None,
             hide_taskbar_button: false,
+            watch_contacts: Vec::new(),
+            watch_allow_mentions: true,
         }
     }
 }
@@ -290,6 +294,15 @@ pub fn set_wechat_auto_clear(enabled: bool) -> Result<ReminderSnapshot, UserErro
 }
 
 #[tauri::command]
+pub fn set_wechat_watch_filter(
+    contacts: Vec<String>,
+    allow_mentions: bool,
+) -> Result<ReminderSnapshot, UserError> {
+    let _ = (contacts, allow_mentions);
+    update(|_| false)
+}
+
+#[tauri::command]
 pub fn clear_wechat_reminders() -> Result<ReminderSnapshot, UserError> {
     update(|state| {
         let had = !state.snapshot.items.is_empty() || state.snapshot.pending;
@@ -325,6 +338,7 @@ macro_rules! tauri_commands {
             crate::wechat_reminders::set_wechat_hide_taskbar_button,
             crate::wechat_reminders::clear_wechat_reminders,
             crate::wechat_reminders::set_wechat_auto_clear,
+            crate::wechat_reminders::set_wechat_watch_filter,
         ] $($rest)*)
     };
 }

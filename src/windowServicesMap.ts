@@ -1,5 +1,6 @@
 const ALL_SERVICE_FEATURES = [
   "agent-status",
+  "ai-services",
   "calendar",
   "cc-connect",
   "clipboard",
@@ -8,34 +9,39 @@ const ALL_SERVICE_FEATURES = [
   "messages",
   "timer",
   "todos",
-  "translation",
 ] as const;
 
 export type ServiceFeature = (typeof ALL_SERVICE_FEATURES)[number];
 
 const SETTINGS_SERVICE_FEATURES: readonly ServiceFeature[] = [
   "agent-status",
+  "ai-services",
   "calendar",
   "cc-connect",
   "clipboard",
   "file-shelf",
   "media",
-  "translation",
 ];
 
 const SCREENSHOT_SERVICE_FEATURES: readonly ServiceFeature[] = [
   "agent-status",
+  "ai-services",
   "file-shelf",
-  "translation",
 ];
 
 const CLIPBOARD_SERVICE_FEATURES: readonly ServiceFeature[] = [
+  "ai-services",
   "clipboard",
-  "translation",
 ];
 
 const TRANSLATION_SERVICE_FEATURES: readonly ServiceFeature[] = [
-  "translation",
+  "ai-services",
+];
+
+const DESKTOP_WIDGETS_SERVICE_FEATURES: readonly ServiceFeature[] = [
+  "calendar",
+  "timer",
+  "todos",
 ];
 
 const NO_SERVICE_FEATURES: readonly ServiceFeature[] = [];
@@ -53,6 +59,8 @@ export function serviceFeaturesForWindow(windowKind: string | null): readonly Se
       return CLIPBOARD_SERVICE_FEATURES;
     case "translation":
       return TRANSLATION_SERVICE_FEATURES;
+    case "desktop-widgets":
+      return DESKTOP_WIDGETS_SERVICE_FEATURES;
     case "pin":
     case "drag-grid":
     case "clipboard-preview":

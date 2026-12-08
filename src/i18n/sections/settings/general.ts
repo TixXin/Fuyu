@@ -6,6 +6,15 @@ export type SettingsGeneralLogsText = {
   locateMac: string;
   openDir: string;
   openDirMac: string;
+  copySummary: string;
+  copied: string;
+  copyFailed: string;
+  reportIssue: string;
+  recentNotice: {
+    title: string;
+    body: (fileName: string | null) => string;
+    dismiss: string;
+  };
   hint: string;
   hintMac: string;
   graphics: {
@@ -29,8 +38,19 @@ export const zhCN: SettingsGeneralLogsText = {
   locateMac: "在访达中定位",
   openDir: "打开日志目录",
   openDirMac: "在访达中打开",
-  hint: "遇到原生闪退或睡眠唤醒后 WebView 渲染/GPU 进程异常退出时，时间、位置与脱敏摘要会自动写入数据文件夹下的 crash.log 与 webview-crashes.log；界面出错时的错误摘要写入 frontend-errors.log（各保留最近 64 KB，不含环境变量或个人数据）。",
-  hintMac: "遇到原生闪退时，时间、位置与脱敏摘要会自动写入数据文件夹下的 crash.log；界面出错时的错误摘要写入 frontend-errors.log（各保留最近 64 KB，不含环境变量或个人数据）。",
+  copySummary: "复制诊断摘要",
+  copied: "已复制摘要",
+  copyFailed: "复制失败",
+  reportIssue: "预填 Issue",
+  recentNotice: {
+    title: "检测到新的崩溃或异常日志",
+    body: (fileName) => fileName
+      ? `最新记录在 ${fileName}。可以一键复制脱敏诊断摘要或打开预填 Issue 反馈（不会自动上传任何数据）。`
+      : "可以一键复制脱敏诊断摘要或打开预填 Issue 反馈（不会自动上传任何数据）。",
+    dismiss: "忽略此次提醒",
+  },
+  hint: "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱，仅在您点击时复制到剪贴板或打开预填 Issue 页面，不会自动上传。",
+  hintMac: "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱，仅在您点击时复制到剪贴板或打开预填 Issue 页面，不会自动上传。",
   graphics: {
     compatTitle: "兼容软渲染模式（WARP）",
     compatHint: "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。",
@@ -54,8 +74,19 @@ export const en: SettingsGeneralLogsText = {
   locateMac: "Reveal in Finder",
   openDir: "Open log folder",
   openDirMac: "Open in Finder",
-  hint: "When a native crash or WebView renderer/GPU exit occurs (such as after waking from sleep), the time, location and sanitized summary are written to crash.log and webview-crashes.log in the data folder; when the interface hits an error, a summary goes to frontend-errors.log (capped at 64 KB each, without environment variables or personal data).",
-  hintMac: "When a native crash occurs, the time, location and sanitized summary are written to crash.log in the data folder; when the interface hits an error, a summary goes to frontend-errors.log (capped at 64 KB each, without environment variables or personal data).",
+  copySummary: "Copy summary",
+  copied: "Copied",
+  copyFailed: "Copy failed",
+  reportIssue: "Prefill issue",
+  recentNotice: {
+    title: "New crash or error log detected",
+    body: (fileName) => fileName
+      ? `Latest record in ${fileName}. Copy a sanitized diagnostic summary or open a prefilled GitHub issue (nothing is uploaded automatically).`
+      : "Copy a sanitized diagnostic summary or open a prefilled GitHub issue (nothing is uploaded automatically).",
+    dismiss: "Dismiss notice",
+  },
+  hint: "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails; they are only copied to your clipboard or opened in a prefilled GitHub issue page when you click, never uploaded automatically.",
+  hintMac: "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails; they are only copied to your clipboard or opened in a prefilled GitHub issue page when you click, never uploaded automatically.",
   graphics: {
     compatTitle: "Compatibility software rendering (WARP)",
     compatHint: "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software.",

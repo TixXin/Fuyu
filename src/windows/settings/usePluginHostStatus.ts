@@ -35,6 +35,7 @@ export interface PluginStatus {
   unreachableClients?: string[];
   waitingFor?: string[];
   provides?: string[];
+  permissions?: string[];
   disabledServices?: string[];
   replacedServices?: { service: string; by: string }[];
   error?: string;

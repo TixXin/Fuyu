@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureOf, MAX_QUESTION, MAX_SENT_CHARACTERS, MAX_SENT_TURNS, messagesFor, noteFrom, questionOf, todoFrom } from "../../src/features/ask/conversation.ts";
+import {
+  enqueueQuestion,
+  failureOf,
+  MAX_QUEUED,
+  MAX_QUESTION,
+  MAX_SENT_CHARACTERS,
+  MAX_SENT_TURNS,
+  messagesFor,
+  noteFrom,
+  questionOf,
+  removeQueuedQuestion,
+  shiftQueuedQuestion,
+  todoFrom,
+  truncateForEdit,
+  updateQueuedQuestion,
+} from "../../src/features/ask/conversation.ts";
 import { voiceViewOf } from "../../src/features/ask/voiceView.ts";
 
 const done = (id, question, answer) => ({ id, question, answer, state: "done", failure: null });
@@ -80,4 +95,36 @@ test("only recordings started by quick ask reach it, and an empty one asks to tr
   assert.deepEqual(voiceViewOf({ phase: "result", text: "  ", purpose: "ask" }), { kind: "empty" });
   const error = { code: "voiceInput.noModel", message: "x" };
   assert.deepEqual(voiceViewOf({ phase: "failed", error, purpose: "ask" }), { kind: "error", error });
+});
+
+test("follow-up queue enqueues, edits, removes, shifts in order, and respects MAX_QUEUED", () => {
+  let queue = [];
+  assert.equal(enqueueQuestion(queue, "   ", 1).added, false);
+  for (let i = 1; i <= MAX_QUEUED; i += 1) {
+    const res = enqueueQuestion(queue, ` 追问 ${i} `, i);
+    assert.equal(res.added, true);
+    queue = res.queue;
+  }
+  assert.equal(queue.length, MAX_QUEUED);
+  assert.equal(enqueueQuestion(queue, "超出上限", 99).added, false);
+
+  queue = updateQueuedQuestion(queue, 2, " 修改后的追问 2 ");
+  assert.equal(queue.find((item) => item.id === 2)?.text, "修改后的追问 2");
+  queue = updateQueuedQuestion(queue, 3, "   ");
+  assert.equal(queue.some((item) => item.id === 3), false);
+
+  queue = removeQueuedQuestion(queue, 4);
+  assert.deepEqual(queue.map((item) => item.id), [1, 2, 5]);
+
+  const first = shiftQueuedQuestion(queue);
+  assert.deepEqual(first.next, { id: 1, text: "追问 1" });
+  assert.deepEqual(first.rest.map((item) => item.id), [2, 5]);
+  assert.deepEqual(shiftQueuedQuestion([]), { next: null, rest: [] });
+});
+
+test("truncateForEdit keeps turns before the edited turn and drops the edited turn and later ones", () => {
+  const turns = [done(10, "第一问", "第一答"), done(11, "第二问", "第二答"), done(12, "第三问", "第三答")];
+  assert.deepEqual(truncateForEdit(turns, 11).map((turn) => turn.id), [10]);
+  assert.deepEqual(truncateForEdit(turns, 10), []);
+  assert.deepEqual(truncateForEdit(turns, 999).map((turn) => turn.id), [10, 11, 12]);
 });

@@ -13,21 +13,6 @@ export function hideSessionFolder(path: string) {
   window.dispatchEvent(new StorageEvent("storage", { key: SESSION_FILTERS_STORAGE_KEY }));
 }
 
-function moveInMenu(event: KeyboardEvent) {
-  const items = [...document.querySelectorAll<HTMLButtonElement>(MENU_ITEMS)];
-  const at = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (items.length === 0) return;
-  const next =
-    event.key === "ArrowDown" ? (at + 1) % items.length
-    : event.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1)
-    : event.key === "Home" ? 0
-    : event.key === "End" ? items.length - 1
-    : null;
-  if (next === null) return;
-  event.preventDefault();
-  items[next].focus();
-}
-
 export function AgentSessionRowMenu({
   session,
   title,
@@ -53,14 +38,9 @@ export function AgentSessionRowMenu({
   useEffect(() => {
     if (!open) return;
     const anchor = anchorRef.current;
-    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(MENU_ITEMS)?.focus());
-    const onKey = (event: KeyboardEvent) => {
-      if (document.activeElement?.closest(".row-menu")) moveInMenu(event);
-    };
-    document.addEventListener("keydown", onKey);
+    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(MENU_ITEMS)?.focus({ preventScroll: true }));
     return () => {
       window.cancelAnimationFrame(frame);
-      document.removeEventListener("keydown", onKey);
       const row = anchor?.closest("li")?.querySelector<HTMLElement>(".agent-session, .agent-card");
       if (row && (!document.activeElement || document.activeElement === document.body)) row.focus({ preventScroll: true });
     };

@@ -35,7 +35,16 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
     openIslandPage("agents");
   };
   const [approvalSettings] = useAgentApprovalSettings();
-  const approvals = useAgentApprovals({ enabled: enabled && approvalSettings.onIsland, whenInFront: approvalSettings.whenInFront, sessions, isOpenOnAgents, onOpen, onClose: collapseIsland });
+  const approvals = useAgentApprovals({
+    enabled: enabled && approvalSettings.onIsland,
+    whenInFront: approvalSettings.whenInFront,
+    autoExpandApproval: settings.agentAlertApproval,
+    autoExpandQuestion: settings.agentAlertQuestion,
+    sessions,
+    isOpenOnAgents,
+    onOpen,
+    onClose: collapseIsland,
+  });
   const waiting = approvals.current !== null;
   const waitingRef = useRef(waiting);
   useLayoutEffect(() => {

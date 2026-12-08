@@ -413,7 +413,7 @@ fn read_annotation(
         }
     }
     if let Some(home) = home_dir {
-        let gemini = home.join(".gemini");
+        let gemini = if local { gemini_dir(home) } else { home.join(".gemini") };
         for name in DATA_DIRS {
             let dir = gemini.join(name);
             if !dirs.contains(&dir) {
@@ -668,20 +668,24 @@ fn text(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.is_empty()).map(str::to_string)
 }
 
+fn gemini_dir(home_dir: &Path) -> PathBuf {
+    super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(".gemini"))
+}
+
 fn hooks_path(home_dir: &Path) -> PathBuf {
-    home_dir.join(".gemini").join("config").join("hooks.json")
+    gemini_dir(home_dir).join("config").join("hooks.json")
 }
 
 pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
     if lives_here(home_dir) {
-        vec![home_dir.join(".gemini").join("GEMINI.md")]
+        vec![gemini_dir(home_dir).join("GEMINI.md")]
     } else {
         Vec::new()
     }
 }
 
 fn lives_here(home_dir: &Path) -> bool {
-    let gemini = home_dir.join(".gemini");
+    let gemini = gemini_dir(home_dir);
     DATA_DIRS.iter().any(|dir| gemini.join(dir).is_dir())
 }
 

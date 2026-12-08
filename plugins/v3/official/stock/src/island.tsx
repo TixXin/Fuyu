@@ -14,16 +14,24 @@ import { PAGE_TITLE, text } from "./text.ts";
 import { useStocks } from "./useStocks.ts";
 import { SplitView, TilesView, type ViewProps } from "./views.tsx";
 import { CardsView, DualView, TableView } from "./viewsMore.tsx";
+import { StockWidget } from "./widget.tsx";
 import "./styles.css";
 
 const PAGE_ID = "@fuyu/stock";
 
 type SettingsOpener = { settings?: { open?: () => unknown } };
+type IslandOpener = { island?: { open?: (page?: string) => unknown } };
 
-function settingsOpener(ctx: Context): (() => unknown) | null {
+function settingsOpener(ctx: Context): (() => void) | null {
   const holder = (ctx as unknown as SettingsOpener).settings;
   const open = holder?.open;
-  return typeof open === "function" ? () => open.call(holder) : null;
+  return typeof open === "function" ? () => void open.call(holder) : null;
+}
+
+function islandOpener(ctx: Context): (() => void) | null {
+  const holder = (ctx as unknown as IslandOpener).island;
+  const open = holder?.open;
+  return typeof open === "function" ? () => void open.call(holder, PAGE_ID) : null;
 }
 
 function schemeClass(scheme: ColorScheme): string {
@@ -33,6 +41,7 @@ function schemeClass(scheme: ColorScheme): string {
 export default function apply(ctx: Context) {
   bindLocale(ctx);
   const openSettings = settingsOpener(ctx);
+  const openPage = islandOpener(ctx);
 
   function StockPage() {
     useSyncExternalStore(onLocaleChange, currentLocale);
@@ -144,6 +153,29 @@ export default function apply(ctx: Context) {
     );
   }
 
+  function StockWidgetSlot({ width, height }: { width: number; height: number }) {
+    useSyncExternalStore(onLocaleChange, currentLocale);
+    const { state, ready, invoke } = useStocks(ctx);
+    const leadId = state.settings.stocks[0]?.id ?? "";
+
+    useEffect(() => {
+      if (!ready || !leadId) return;
+      if (!state.trends?.[leadId]) {
+        invoke(METHODS.getTrend, { id: leadId });
+      }
+    }, [ready, leadId, state.trends, invoke]);
+
+    return (
+      <StockWidget
+        state={state}
+        width={width}
+        height={height}
+        onOpenPage={openPage}
+        onOpenSettings={openSettings}
+      />
+    );
+  }
+
   ctx.slots.add("island.page/v1", { id: PAGE_ID, title: PAGE_TITLE, component: StockPage, icon: StockIcon });
   ctx.slots.add("island.collapsed/v1", {
     id: "stock-bar",
@@ -152,4 +184,16 @@ export default function apply(ctx: Context) {
     label: PAGE_TITLE,
     component: StockCollapsed,
   });
+
+  try {
+    ctx.slots.add("island.widget/v1", {
+      id: PAGE_ID,
+      sizes: ["s", "m", "l", "w"],
+      label: PAGE_TITLE,
+      icon: StockIcon,
+      component: StockWidgetSlot,
+    });
+  } catch (error) {
+    console.info("[stock] this Fuyu cannot take panel widgets yet", error);
+  }
 }

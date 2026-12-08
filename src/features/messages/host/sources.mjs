@@ -13,6 +13,7 @@ export const BUILTIN_MESSAGE_SOURCES = Object.freeze([
   Object.freeze({ id: "feishu", label: Object.freeze({ zh: "飞书", en: "Feishu" }), builtin: true, enabled: false, order: 60 }),
   Object.freeze({ id: "dingtalk", label: Object.freeze({ zh: "钉钉", en: "DingTalk" }), builtin: true, enabled: false, order: 65 }),
   Object.freeze({ id: "wecom", label: Object.freeze({ zh: "企业微信", en: "WeCom" }), builtin: true, enabled: false, order: 70 }),
+  Object.freeze({ id: "line", label: Object.freeze({ zh: "LINE", en: "LINE" }), builtin: true, enabled: false, order: 75 }),
 ]);
 
 function messagesError(code, message) {

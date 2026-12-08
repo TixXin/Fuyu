@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import type { DiagnosticSummary } from "./diagnostics";
 
 export type FrontendErrorKind = "render" | "uncaught" | "startup" | "error" | "rejection" | "slot" | "island-frames";
 
@@ -21,4 +22,12 @@ export function restartApp() {
 export async function revealCrashLog() {
   const info = await invoke<DataHome>("get_data_home");
   return revealItemInDir(info.crashLog?.trim() || info.home);
+}
+
+export function collectDiagnosticSummary() {
+  return invoke<DiagnosticSummary>("collect_diagnostic_summary");
+}
+
+export function openExternalUrl(url: string) {
+  return openUrl(url);
 }

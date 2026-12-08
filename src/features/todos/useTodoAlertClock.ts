@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import {
   nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
@@ -11,7 +11,7 @@ import type { TodoItem } from "./types.ts";
 const MAX_CHECK_DELAY_MS = 60_000;
 
 export function useTodoAlertNow(
-  todos: readonly Pick<TodoItem, "title" | "completed">[],
+  todos: readonly Pick<TodoItem, "title" | "completed" | "timeOfDay">[],
   currentDate: string,
   prefs: StagedReminderPrefs & { dayStartHour?: number },
   granularity: "boundary" | "minute",
@@ -32,7 +32,7 @@ export function useTodoAlertNow(
     const keys: string[] = [];
     for (const todo of todos) {
       if (todo.completed) continue;
-      const parsed = parseLeadingTodoTime(todo.title);
+      const parsed = resolveTodoTime(todo);
       if (parsed) keys.push(parsed.timeKey);
     }
     keys.sort();
@@ -53,8 +53,12 @@ export function useTodoAlertNow(
     let timerId: number | null = null;
     let wakeAt = 0;
     const arm = (current: number) => {
+      if (timerId !== null) window.clearTimeout(timerId);
       const delayMs = Math.max(50, Math.min(MAX_CHECK_DELAY_MS, wakeAt - current + 50));
-      timerId = window.setTimeout(check, delayMs);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        check();
+      }, delayMs);
     };
     const check = () => {
       const current = Date.now();
@@ -87,9 +91,17 @@ export function useTodoAlertNow(
       }
       arm(current);
     };
+    const onWake = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      check();
+    };
     schedule();
+    window.addEventListener?.("focus", onWake);
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", onWake);
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener?.("focus", onWake);
+      if (typeof document !== "undefined") document.removeEventListener?.("visibilitychange", onWake);
     };
   }, [
     currentDate,
