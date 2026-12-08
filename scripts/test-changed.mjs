@@ -186,7 +186,7 @@ function runPlan({ lint, tests, pages, rust }) {
     const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
     code ||= status;
   }
-  if (tests.length) code ||= spawnSync(process.execPath, ["--test", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
+  if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   return code;

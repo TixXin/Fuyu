@@ -20,6 +20,7 @@ jobs:
   refresh:
     if: github.repository == 'TixXin/fuyu'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +45,7 @@ jobs:
             exit 0
           fi
 
-          node --test tests/scripts/readme-contributors.test.mjs
+          node --test --test-timeout=120000 tests/scripts/readme-contributors.test.mjs
 
           if [ -z "$GH_TOKEN" ]; then
             echo "PR_UPDATER_TOKEN is not configured; cannot open an auto-merge PR that triggers CI." >&2

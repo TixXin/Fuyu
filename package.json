@@ -25,7 +25,7 @@
     "plugin:publish-official": "node scripts/plugins-v3/publish-official.mjs",
     "tauri": "tauri",
     "dev:app": "tauri dev --no-watch",
-    "test": "node --test \"tests/**/*.test.mjs\" \"packages/*/test/**/*.test.mjs\"",
+    "test": "node --test --test-timeout=120000 \"tests/**/*.test.mjs\" \"packages/*/test/**/*.test.mjs\"",
     "check:size": "node scripts/check-file-size.mjs",
     "check:colors": "node scripts/check-colors.mjs",
     "check:plugins": "node scripts/check-plugins.mjs",
@@ -63,7 +63,8 @@
     "mq:try": "node scripts/mq/mq.mjs try",
     "mq:pending": "node scripts/mq/mq.mjs pending",
     "mq:verify": "node scripts/mq/mq.mjs verify",
-    "mq:commit-part": "node scripts/mq/mq.mjs commit-part"
+    "mq:commit-part": "node scripts/mq/mq.mjs commit-part",
+    "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check"
   },
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",

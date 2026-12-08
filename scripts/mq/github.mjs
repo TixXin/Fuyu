@@ -46,10 +46,10 @@ export function landBranchName(login, host, branch) {
   return `land/${login}/${machineSlug(host)}-${slug(branch)}`;
 }
 
-export function prText(commits, branch, { title = null, body = null, files = [] } = {}) {
+export function prText(commits, branch, { title = null, body = null, files = [], closes = [] } = {}) {
   return {
     title: title?.trim() || commits[0].subject,
-    body: body?.trim() ? writtenBody(body, branch) : skeletonBody({ commits, files, branch }),
+    body: body?.trim() ? writtenBody(body, branch, closes) : skeletonBody({ commits, files, branch, closes }),
   };
 }
 

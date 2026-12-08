@@ -2,11 +2,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { thisMachine } from "../machine-name.mjs";
 import { closeSuperseded, ownBranch, remoteGit } from "./cleanup.mjs";
+import { closingIssues } from "./closingIssues.mjs";
 import { github as realGitHub, landBranchName, prText } from "./github.mjs";
+import { appendClosesToPrBody } from "./prBody.mjs";
 import { pickOnto } from "./pick.mjs";
 import { mergedWith, uptoRev } from "./upto.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 import { landBusyNote, takeLandLock } from "./landLock.mjs";
+import { formatPostmergeReport, runPostmergeCheck } from "./postmergeCheck.mjs";
 import { waitFor } from "./wait.mjs";
 
 export function landRefusal(branch) {
@@ -152,7 +155,7 @@ function finish({ code, pr }, { wait, github, waitOptions }) {
 
 async function landOnce(options) {
   const fail = { code: 1 };
-  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null } = options;
+  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null, skipPostmerge = false, postmergeCheck = runPostmergeCheck } = options;
   const { host, aliases } = options.host ? { host: options.host, aliases: options.aliases ?? [] } : thisMachine();
   const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"]).out.trim();
   const refusal = landRefusal(branch);
@@ -176,18 +179,36 @@ async function landOnce(options) {
     console.error(`[land] ${branch} 上没有 origin/${INTEGRATION_BRANCH} 之外的提交，没有要合入的。`);
     return fail;
   }
+  if (!skipPostmerge) {
+    const checked = postmergeCheck({ base: `origin/${INTEGRATION_BRANCH}`, head: rev });
+    if (!checked.ok) {
+      console.error(formatPostmergeReport(checked, { forLand: true }));
+      return fail;
+    }
+  }
   const login = github.login();
   const remoteBranch = `${landBranchName(login, host, branch)}${chosen?.suffix ?? ""}`;
   if (!pushBranch(remoteBranch, rev, { login, host, branch, git: remote })) {
     console.error(`\n[land] 推送 ${remoteBranch} 失败，见上面的输出。修好后重新 pnpm mq:land --yes。`);
     return fail;
   }
-  const text = prText(commits, branch, { title, body, files: changedFiles(rev) });
+  const closes = closingIssues(rev);
+  const text = prText(commits, branch, { title, body, files: changedFiles(rev), closes });
   let pr = github.findPr(remoteBranch);
   const reused = Boolean(pr);
   if (pr) {
-    if (body || title) github.editPr({ number: pr.number, ...text });
-    console.log(`[land] PR #${pr.number} 已更新${body || title ? "（标题和正文也换成了这次给的）" : ""}：${pr.url}`);
+    if (body || title) {
+      github.editPr({ number: pr.number, ...text });
+      console.log(`[land] PR #${pr.number} 已更新（标题和正文也换成了这次给的）：${pr.url}`);
+    } else if (closes.length && github.prBody && github.setBody) {
+      const currentBody = github.prBody(pr.number);
+      const updatedBody = appendClosesToPrBody(currentBody, closes);
+      const appended = updatedBody !== currentBody;
+      if (appended) github.setBody(pr.number, updatedBody);
+      console.log(`[land] PR #${pr.number} 已更新${appended ? "（正文已补齐关单引用）" : ""}：${pr.url}`);
+    } else {
+      console.log(`[land] PR #${pr.number} 已更新：${pr.url}`);
+    }
   } else {
     pr = github.createPr({ head: remoteBranch, base: INTEGRATION_BRANCH, ...text });
     console.log(`[land] 开了 PR #${pr.number}：${pr.url}`);
