@@ -245,6 +245,8 @@ mockIPC((command, payload) => {
     case "updater_install":
     case "updater_notify":
     case "updater_download":
+    case "updater_rollback_prepare":
+    case "updater_rollback_install":
     case "updater_metered":
     case "updater_diagnostics": return updateRuntimeMock(command, args, demoUpdate);
     case "get_cached_plugin_market": return null;

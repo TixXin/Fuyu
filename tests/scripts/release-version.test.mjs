@@ -65,6 +65,12 @@ test("both halves of the notes open with links to the Windows and Mac installers
   assert.ok(links.en.includes(`(${base}/Fuyu_0.3.4-beta.2_x64-setup.exe)`) && !links.en.includes("ghfast"));
   const notes = draftNotes("0.3.4-beta.2", "v0.3.4-beta.1", []);
   assert.ok(notes.includes(`## 关于这个版本\n\n${links.zh}\n\n`) && notes.includes(`## About this release\n\n${links.en}\n\n`));
+  assert.ok(!links.zh.includes("apps.microsoft.com") && !links.en.includes("apps.microsoft.com"));
+  const stableLinks = downloadLinks("0.3.16");
+  assert.ok(stableLinks.zh.includes("https://apps.microsoft.com/detail/9NBVDB94KX37"));
+  assert.ok(stableLinks.en.includes("https://apps.microsoft.com/detail/9NBVDB94KX37"));
+  const stableNotes = draftNotes("0.3.16", "v0.3.15", []);
+  assert.ok(stableNotes.includes(`## 关于这个版本\n\n${stableLinks.zh}\n\n`) && stableNotes.includes(`## About this release\n\n${stableLinks.en}\n\n`));
 });
 
 test("after a release both channels must offer what they should", () => {

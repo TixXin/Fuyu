@@ -1,11 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { downloadCiBuild, signUpdate, startCiBuild } from "./ci-build.mjs";
+import { isPrerelease } from "./channel.mjs";
 import { releaseClock } from "./timing.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
 import { prepareReleaseResources, releaseResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, withCli } from "../fuyu-cli/bundle.mjs";
+import { packMsix } from "../msix/package.mjs";
 import { portableName, writePortableZip } from "./portable-zip.mjs";
 import { checkExe } from "./comctl32-check.mjs";
 
@@ -29,12 +31,15 @@ export function windowsOverlay(config, version) {
 export function windowsFiles(releaseDir, version) {
   const nsis = join(releaseDir, "bundle", "nsis");
   const msiDir = join(releaseDir, "bundle", "msi");
+  const msixDir = join(releaseDir, "bundle", "msix");
   const msi = existsSync(msiDir) ? readdirSync(msiDir).find((name) => msiNames(version).some((suffix) => name.endsWith(suffix))) : undefined;
+  const msix = existsSync(msixDir) ? readdirSync(msixDir).find((name) => name.endsWith(".msix")) : undefined;
   return {
     installer: join(nsis, `Fuyu_${version}_x64-setup.exe`),
     msi: msi ? join(msiDir, msi) : null,
     exe: join(releaseDir, "fuyu.exe"),
     portable: join(releaseDir, "bundle", "portable", portableName(version)),
+    msix: msix ? join(msixDir, msix) : null,
   };
 }
 
@@ -47,18 +52,38 @@ export function writeWindowsPortable(releaseDir, version, tauriDir = "src-tauri"
   return writePortableZip({ exe: files.exe, resources: portableResources(), tauriDir, out: files.portable });
 }
 
+export async function writeWindowsMsix(releaseDir, version, cwd = process.cwd()) {
+  if (isPrerelease(version)) return null;
+  const files = windowsFiles(releaseDir, version);
+  return packMsix({ exe: files.exe, out: join(releaseDir, "bundle", "msix"), cwd });
+}
+
+export function stageWindowsMsix(releaseDir, version, outDir) {
+  if (isPrerelease(version)) return null;
+  const msix = windowsFiles(releaseDir, version).msix;
+  if (!msix || !existsSync(msix)) return null;
+  mkdirSync(outDir, { recursive: true });
+  const dest = join(outDir, basename(msix));
+  copyFileSync(msix, dest);
+  if (existsSync(`${msix}.sha256`)) copyFileSync(`${msix}.sha256`, `${dest}.sha256`);
+  return dest;
+}
+
 export function startWindowsBuild(run, { repo, revision, version }) {
   return startCiBuild(run, { workflow: WINDOWS_WORKFLOW, repo, revision, version });
 }
 
 export function finishWindowsBuild(run, { repo, version, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
-  for (const dir of ["nsis", "msi", "portable"]) rmSync(join(releaseDir, "bundle", dir), { recursive: true, force: true });
+  for (const dir of ["nsis", "msi", "portable", "msix"]) rmSync(join(releaseDir, "bundle", dir), { recursive: true, force: true });
   rmSync(join(releaseDir, "fuyu.exe"), { force: true });
   const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, dir: releaseDir, clock, onBuilt });
   if (problem) return problem;
   const files = windowsFiles(releaseDir, version);
   for (const path of [files.installer, files.msi, files.exe, files.portable]) {
     if (!path || !existsSync(path)) return `the Windows build has no ${path ?? "MSI installer"}`;
+  }
+  if (!isPrerelease(version) && (!files.msix || !existsSync(files.msix))) {
+    return "the Windows build has no MSIX package";
   }
   for (const path of [files.installer, files.msi]) {
     if (!signUpdate(path) || !existsSync(`${path}.sig`)) return `could not sign ${path} with the updater key`;
@@ -67,7 +92,7 @@ export function finishWindowsBuild(run, { repo, version, since, runId, releaseDi
   return null;
 }
 
-function collect(version) {
+async function collect(version) {
   const built = windowsFiles("src-tauri/target/release", version);
   const problems = checkExe(built.exe);
   if (problems.length) throw new Error(`${built.exe}: ${problems.join("; ")}`);
@@ -83,6 +108,10 @@ function collect(version) {
     mkdirSync(dest, { recursive: true });
     copyFileSync(path, join(dest, path.split(/[\\/]/).pop()));
   }
+  if (!isPrerelease(version)) {
+    const msix = await packMsix({ exe: built.exe, out: join(out, "bundle", "msix"), cwd: process.cwd() });
+    console.log(`msix: ${msix.packagePath}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -94,7 +123,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       await prepareReleaseResources();
       buildCli({ platform: "win32" });
     } else if (command === "collect") {
-      collect(version);
+      await collect(version);
     } else {
       throw new Error("usage: node scripts/release/windows-build.mjs config|collect <version>");
     }

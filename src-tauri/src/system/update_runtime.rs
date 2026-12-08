@@ -29,11 +29,19 @@ pub(super) enum ErrorKind {
     Install,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum OperationKind {
+    Upgrade,
+    Rollback,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSnapshot {
     pub revision: u64,
     pub(super) stage: Stage,
+    pub(super) operation: OperationKind,
     pub next_version: String,
     pub notes: String,
     pub downloaded: usize,
@@ -58,11 +66,12 @@ pub(super) struct Runtime<T> {
 }
 
 impl<T> Runtime<T> {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             snapshot: UpdateSnapshot {
                 revision: 0,
                 stage: Stage::Idle,
+                operation: OperationKind::Upgrade,
                 next_version: String::new(),
                 notes: String::new(),
                 downloaded: 0,
@@ -96,6 +105,15 @@ impl<T> Runtime<T> {
 
     pub fn begin_check(&mut self, channel: &str) -> Result<(), UserError> {
         self.ensure_idle()?;
+        if self.snapshot.operation == OperationKind::Rollback {
+            self.pending = None;
+            self.pending_channel = None;
+            self.ready = None;
+            self.snapshot.next_version.clear();
+            self.snapshot.notes.clear();
+            self.snapshot.download_source = None;
+        }
+        self.snapshot.operation = OperationKind::Upgrade;
         self.snapshot.stage = Stage::Checking;
         self.checking_channel = Some(channel.to_owned());
         self.snapshot.last_attempt_at = Some(now());
@@ -153,6 +171,9 @@ impl<T> Runtime<T> {
 
     pub fn begin_download(&mut self, version: &str, channel: &str) -> Result<T, UserError> {
         self.ensure_idle()?;
+        if self.snapshot.operation != OperationKind::Upgrade {
+            return Err(UserError::new("updater.targetChanged", "The update target changed. Check the version and try again"));
+        }
         self.check_target(Some(version), Some(channel))?;
         if self.ready.is_some() {
             return Err(UserError::new("updater.busy", "The update is already downloaded"));
@@ -180,6 +201,9 @@ impl<T> Runtime<T> {
 
     pub fn begin_install(&mut self, version: Option<&str>, channel: Option<&str>) -> Result<(T, Option<Vec<u8>>), UserError> {
         self.ensure_idle()?;
+        if self.snapshot.operation != OperationKind::Upgrade {
+            return Err(UserError::new("updater.targetChanged", "The update target changed. Check the version and try again"));
+        }
         self.check_target(version, channel)?;
         let update = self.pending.take().ok_or("No update to install")?;
         let bytes = self.ready.take();
@@ -189,6 +213,44 @@ impl<T> Runtime<T> {
             self.snapshot.downloaded = 0;
             self.snapshot.total = 0;
         }
+        self.snapshot.detail.clear();
+        self.snapshot.error_kind = None;
+        Ok((update, bytes))
+    }
+
+    pub fn begin_rollback_prepare(&mut self, target_version: &str) -> Result<(), UserError> {
+        self.ensure_idle()?;
+        self.pending = None;
+        self.pending_channel = None;
+        self.ready = None;
+        self.snapshot.operation = OperationKind::Rollback;
+        self.snapshot.stage = Stage::Downloading;
+        self.snapshot.next_version = target_version.to_owned();
+        self.snapshot.notes.clear();
+        self.snapshot.downloaded = 0;
+        self.snapshot.total = 0;
+        self.snapshot.download_source = None;
+        self.snapshot.detail.clear();
+        self.snapshot.error_kind = None;
+        Ok(())
+    }
+
+    pub fn finish_rollback_prepare(&mut self, update: T, bytes: Vec<u8>) {
+        self.pending = Some(update);
+        self.pending_channel = None;
+        self.ready = Some(bytes);
+        self.snapshot.operation = OperationKind::Rollback;
+        self.snapshot.stage = Stage::Ready;
+    }
+
+    pub fn begin_rollback_install(&mut self, expected_version: &str) -> Result<(T, Vec<u8>), UserError> {
+        self.ensure_idle()?;
+        if self.snapshot.operation != OperationKind::Rollback || expected_version != self.snapshot.next_version {
+            return Err(UserError::new("updater.targetChanged", "The update target changed. Check the version and try again"));
+        }
+        let update = self.pending.take().ok_or("No rollback package is ready to install")?;
+        let bytes = self.ready.take().ok_or("No rollback package is ready to install")?;
+        self.snapshot.stage = Stage::Installing;
         self.snapshot.detail.clear();
         self.snapshot.error_kind = None;
         Ok((update, bytes))

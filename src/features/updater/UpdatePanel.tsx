@@ -46,7 +46,7 @@ export function UpdatePanel() {
   const storePackage = useStorePackage();
   const hero = t.settings.project.hero;
   const errorText = useErrorText();
-  const { stage, version, portable, channel, nextVersion, downloaded, total, detail, errorKind, skippedVersion, commandError, autoUpdate } = useSyncExternalStore(
+  const { stage, operation, version, portable, channel, nextVersion, downloaded, total, detail, errorKind, skippedVersion, commandError, autoUpdate } = useSyncExternalStore(
     subscribeToUpdate,
     getUpdateState,
   );
@@ -90,6 +90,8 @@ export function UpdatePanel() {
     );
   }
 
+  const isRollback = operation === "rollback";
+  const rollbackText = text.rollback;
   const percent = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : null;
   const skipped = nextVersion !== "" && skippedVersion === nextVersion;
   const current = version ? text.versionLabel(version) : "";
@@ -101,14 +103,20 @@ export function UpdatePanel() {
   if (stage === "checking") { headline = text.checking; sub = current; }
   else if (stage === "latest") { headline = text.upToDate; sub = current; }
   else if (stage === "available") { headline = text.available(nextVersion); sub = skipped ? text.skipped(nextVersion) : portable ? text.portableHint : current; }
-  else if (stage === "downloading") { headline = percent === null ? text.downloadingUnknown : text.downloading(percent); sub = step; }
+  else if (stage === "downloading") {
+    headline = isRollback
+      ? (percent === null ? rollbackText.downloadingUnknown : rollbackText.downloading(percent))
+      : (percent === null ? text.downloadingUnknown : text.downloading(percent));
+    sub = step;
+  }
+  else if (stage === "ready" && isRollback) { headline = rollbackText.installing; sub = step; }
   else if (stage === "ready") { headline = hero.ready(nextVersion); sub = skipped ? text.skipped(nextVersion) : autoUpdate === "install" ? text.readyIdleHint : text.readyHint; }
-  else if (stage === "installing") { headline = text.installing; sub = `${step} · ${text.readyHint}`; }
-  else if (stage === "done" && restartStalled) { headline = text.restartStalled; sub = text.restartStalledHint; }
-  else if (stage === "done") { headline = text.done; sub = current; }
-  else if (stage === "error") { headline = installFailed ? hero.installError : hero.error; sub = detail ? text.errorDetail(detail) : text.error; }
+  else if (stage === "installing") { headline = isRollback ? rollbackText.installing : text.installing; sub = `${step} · ${text.readyHint}`; }
+  else if (stage === "done" && restartStalled) { headline = isRollback ? rollbackText.restartStalled : text.restartStalled; sub = isRollback ? rollbackText.restartStalledHint : text.restartStalledHint; }
+  else if (stage === "done") { headline = isRollback ? rollbackText.done : text.done; sub = current; }
+  else if (stage === "error") { headline = isRollback ? rollbackText.error : installFailed ? hero.installError : hero.error; sub = detail ? text.errorDetail(detail) : text.error; }
 
-  const offersUpdate = stage === "available" || stage === "ready";
+  const offersUpdate = !isRollback && (stage === "available" || stage === "ready");
   const showsSource = downloadSource !== null && (stage === "downloading" || stage === "ready" || stage === "installing" || stage === "done");
   const primary = offersUpdate && portable ? (
     <a className="update-status__button update-status__button--primary" href={`${PROJECT_REPO_URL}/releases/tag/v${nextVersion}`}

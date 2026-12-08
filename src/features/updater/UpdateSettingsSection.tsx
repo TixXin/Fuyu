@@ -8,6 +8,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import { CHECK_INTERVAL_HOURS } from "./storage";
 import { getUpdateState, installUpdate, setAutoCheck, setAutoUpdate, setCheckInterval, setReminderMode, subscribeToUpdate } from "./updaterController";
 import { UpdateChannelRow } from "./UpdateChannelRow";
+import { VersionRollbackRow } from "./VersionRollbackRow";
 
 export function UpdateSettingsSection() {
   const t = useTranslation();
@@ -71,6 +72,7 @@ export function UpdateSettingsSection() {
             ]} ariaLabel={text.autoUpdate} onChange={setAutoUpdate} />
           } />}
         </>}
+        <VersionRollbackRow />
       </>
     </SettingsGroup>
   );

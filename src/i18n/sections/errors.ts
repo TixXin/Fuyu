@@ -6,6 +6,8 @@ type Wording = string | ((args: ErrorArgs) => string);
 export type ErrorCode =
   | "internal"
   | "updater.busy"
+  | "updater.rollbackInvalid"
+  | "updater.rollbackUnavailable"
   | "updater.targetChanged"
   | "platform.unsupported"
   | "credential.open"
@@ -479,6 +481,8 @@ export const zhCN: ErrorsText = {
   codes: {
     internal: "岛屿内部出错。",
     "updater.busy": "正在检查、下载或安装更新，请稍后再试。",
+    "updater.rollbackInvalid": (args) => `无法从当前版本回退到 v${args.version ?? ""}。`,
+    "updater.rollbackUnavailable": (args) => `未找到 v${args.version ?? ""} 适用于当前平台的签名安装包。`,
     "updater.targetChanged": "可用的更新版本已变化，请确认新版本后再安装。",
     "platform.unsupported": "这个平台暂不支持该功能。",
     "credential.open": isMacOS ? "无法访问钥匙串。" : "无法访问 Windows 凭据管理器。",
@@ -949,6 +953,8 @@ export const en: ErrorsText = {
   codes: {
     internal: "Something went wrong inside the island.",
     "updater.busy": "An update is being checked, downloaded or installed; try again in a moment.",
+    "updater.rollbackInvalid": (args) => `Can't roll back to v${args.version ?? ""} from the current version.`,
+    "updater.rollbackUnavailable": (args) => `No signed installer for this platform was found for v${args.version ?? ""}.`,
     "updater.targetChanged": "The available update changed; look at the new version before installing.",
     "platform.unsupported": "Not available on this platform yet.",
     "credential.open": isMacOS ? "Could not open the keychain." : "Could not open Windows Credential Manager.",

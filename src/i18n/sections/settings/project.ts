@@ -151,6 +151,35 @@ export type SettingsProjectText = {
     lastChecked: (time: string) => string;
     neverChecked: string;
     islandReminder: (version: string) => string;
+    rollback: {
+      rowTitle: string;
+      rowHintPrevious: (version: string, time: string) => string;
+      rowHintGeneric: string;
+      quickAction: (version: string) => string;
+      otherVersions: string;
+      hideVersions: string;
+      pickVersion: string;
+      pickAction: string;
+      rollbackTo: (version: string) => string;
+      confirmTitle: (from: string, to: string) => string;
+      skipNotice: (version: string) => string;
+      restoreBackup: (time: string) => string;
+      restoreBackupHint: string;
+      switchStable: string;
+      switchStableHint: string;
+      startAction: string;
+      rollbackAnywayAction: string;
+      portableHint: (version: string) => string;
+      portableDownload: (version: string) => string;
+      downloading: (percent: number) => string;
+      downloadingUnknown: string;
+      installing: string;
+      done: string;
+      restartStalled: string;
+      restartStalledHint: string;
+      error: string;
+      stableSuffix: string;
+    };
   };
 };
 
@@ -308,6 +337,35 @@ export const zhCN: SettingsProjectText = {
     lastChecked: (time) => `上次成功检查：${time}`,
     neverChecked: "还没有检查过",
     islandReminder: (version) => `发现新版本 v${version}，点击查看`,
+    rollback: {
+      rowTitle: "版本回退",
+      rowHintPrevious: (version, time) => `上次从 v${version} 升级（${time}），可一键退回并按需恢复当时的备份。`,
+      rowHintGeneric: "如果当前版本遇到问题，可退回到最近的稳定版或测试版。",
+      quickAction: (version) => `一键回退到 v${version}`,
+      otherVersions: "其他版本",
+      hideVersions: "收起",
+      pickVersion: "选择要回退的版本",
+      pickAction: "回退",
+      rollbackTo: (version) => `回退到 v${version}`,
+      confirmTitle: (from, to) => `将小岛从 v${from} 回退到 v${to}`,
+      skipNotice: (version) => `回退后会自动跳过 v${version}，不再反复提醒更新，直到发布更新的版本。`,
+      restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
+      restoreBackupHint: "会还原升级后改动过的设置、待办和本地数据；不勾选则保留当前数据，仅回退程序。",
+      switchStable: "同时切换回稳定版通道",
+      switchStableHint: "避免退回正式版后继续收到其他测试版推送。",
+      startAction: "开始回退",
+      rollbackAnywayAction: "不备份，仍然回退",
+      portableHint: (version) => `便携版不会自动覆盖程序：退出浮屿，下载 v${version} 便携压缩包并替换程序文件夹中的文件，data 文件夹不用动。`,
+      portableDownload: (version) => `下载 v${version} 便携版`,
+      downloading: (percent) => `正在下载回退版本 ${percent}%`,
+      downloadingUnknown: "正在下载回退版本…",
+      installing: "正在安装回退版本…",
+      done: "回退完成，小岛正在重启…",
+      restartStalled: "回退已装好，但小岛没有自动重启",
+      restartStalledHint: "请手动重启小岛，重启后回到所选版本",
+      error: "版本回退失败",
+      stableSuffix: "（正式版）",
+    },
   },
 };
 
@@ -465,5 +523,34 @@ export const en: SettingsProjectText = {
     lastChecked: (time) => `Last successful check: ${time}`,
     neverChecked: "Not checked yet",
     islandReminder: (version) => `Version v${version} is available. Click to see it`,
+    rollback: {
+      rowTitle: "Version rollback",
+      rowHintPrevious: (version, time) => `Last updated from v${version} (${time}). Roll back in one click and optionally restore that backup.`,
+      rowHintGeneric: "If this version causes trouble, roll back to a recent stable or beta build.",
+      quickAction: (version) => `Roll back to v${version}`,
+      otherVersions: "Other versions",
+      hideVersions: "Hide",
+      pickVersion: "Choose a version to roll back to",
+      pickAction: "Roll back",
+      rollbackTo: (version) => `Roll back to v${version}`,
+      confirmTitle: (from, to) => `Roll Fuyu back from v${from} to v${to}`,
+      skipNotice: (version) => `v${version} will be skipped automatically so you won't be nudged to install it again until a newer version comes out.`,
+      restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
+      restoreBackupHint: "Reverts settings, todos and local data changed since the update. Uncheck to keep your current data and only roll back the app.",
+      switchStable: "Also switch back to the Stable channel",
+      switchStableHint: "Stops beta builds from being offered again after rolling back to a final release.",
+      startAction: "Start rollback",
+      rollbackAnywayAction: "Roll back without backup",
+      portableHint: (version) => `The portable version doesn't replace itself: quit Fuyu, download the v${version} portable zip and copy over the program folder. Leave the data folder as it is.`,
+      portableDownload: (version) => `Download v${version} portable`,
+      downloading: (percent) => `Downloading rollback ${percent}%`,
+      downloadingUnknown: "Downloading rollback…",
+      installing: "Installing rollback…",
+      done: "Rollback installed, restarting…",
+      restartStalled: "Rollback installed, but the island didn't restart",
+      restartStalledHint: "Restart the island to finish rolling back",
+      error: "Version rollback failed",
+      stableSuffix: " (Release)",
+    },
   },
 };
