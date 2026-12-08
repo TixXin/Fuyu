@@ -50,10 +50,12 @@ export function useRevealOnRequest(onReveal: () => void) {
   useEffect(() => {
     let didCancel = false;
     let unlisten: (() => void) | null = null;
-    void listenIslandRevealRequested(() => onReveal()).then((next) => {
-      if (didCancel) next();
-      else unlisten = next;
-    });
+    void listenIslandRevealRequested(() => onReveal())
+      .then((next) => {
+        if (didCancel) next();
+        else unlisten = next;
+      })
+      .catch((error: unknown) => console.error("Failed to listen for island reveal requests", error));
     return () => {
       didCancel = true;
       unlisten?.();

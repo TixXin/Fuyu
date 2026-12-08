@@ -232,8 +232,10 @@ async function runChecks() {
     await press($("light", "input")!, { key: "ArrowLeft" });
     check(selectedChip("light") === "全部", "← 切回上一个分类");
     await press($("light", "input")!, { key: "k", ctrlKey: true });
+    check($("light", ".clipboard-panel")?.getAttribute("aria-modal") === "true" && document.activeElement === $("light", ".clipboard-panel input"), "Ctrl+K 打开操作弹层时标注 aria-modal 且焦点进入弹层搜索框");
     await press($("light", ".clipboard-panel input")!, { key: "ArrowLeft" });
-    check(!$("light", ".clipboard-panel"), "Ctrl+K 面板里搜索框为空时 ← 返回列表");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    check(!$("light", ".clipboard-panel") && document.activeElement === $("light", "input"), "Ctrl+K 面板关闭后焦点自动回到列表搜索框");
     check($$("light", ".clipboard-popup__delete").length === 1 && $("light", ".clipboard-popup__item--selected .clipboard-popup__delete"), "选中的那行有删除按钮");
     await act(async () => { $("light", ".clipboard-popup__delete")!.click(); });
     check(rows("light").length === ITEMS.length - 1 && $("light", ".clipboard-popup__undo"), "点删除按钮：这条消失，底栏可以撤销");

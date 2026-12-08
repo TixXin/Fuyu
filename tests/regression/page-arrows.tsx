@@ -9,7 +9,7 @@ import { IslandPageArrows } from "../../src/windows/island/IslandPageArrows";
 import { usePageArrowKeys } from "../../src/windows/island/usePageArrowKeys";
 import { usePageSwipe } from "../../src/windows/island/usePageSwipe";
 import { useIslandKeyboard } from "../../src/windows/island/useIslandKeyboard";
-import { pageShortcutOrder, type IslandFeatures } from "../../src/windows/island/features";
+import { headerPageOrder, type IslandFeatures } from "../../src/windows/island/features";
 import type { IslandMode, IslandPage } from "../../src/windows/island/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -21,9 +21,11 @@ const automated = new URLSearchParams(location.search).has("test");
 const ALL = { todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as unknown as IslandFeatures;
 const ONLY_TODO = { todo: true } as unknown as IslandFeatures;
 const counts = { collapse: 0 };
+let jumpTo: ((page: IslandPage) => void) | null = null;
 
 function Fixture({ features, side, wheelSwitchPage = false }: { features: IslandFeatures; side: boolean; wheelSwitchPage?: boolean }) {
   const [page, setPage] = useState<IslandPage>("todo");
+  jumpTo = setPage;
   const [mode, setMode] = useState<IslandMode>("expanded");
   const collapse = () => {
     counts.collapse += 1;
@@ -144,12 +146,12 @@ async function runChecks() {
     check(counts.collapse === 2, "没有菜单时 Esc 照常收起");
 
     await render(ALL, false, true);
-    const order = pageShortcutOrder(ALL);
+    const order = headerPageOrder(ALL, true);
     const firstPage = order[0];
     const secondPage = order[1];
     const lastPage = order[order.length - 1];
-    await press("ArrowLeft");
-    check(shownPage() === firstPage, "切到第一页准备测试页头滚轮循环");
+    await act(async () => { jumpTo?.(firstPage); await settle(); });
+    check(shownPage() === firstPage, "切到页头第一页准备测试页头滚轮循环（按页头显示顺序）");
     await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
     const header = document.querySelector<HTMLElement>(".island__header")!;
     const wheelHeader = (deltaY: number) => act(async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./SelectControl.css";
@@ -19,12 +19,29 @@ export function SelectControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   const listId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const optionId = (index: number) => `${listId}-${index}`;
 
   useIslandOverlayDismiss(isOpen, () => setIsOpen(false));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && rootRef.current?.contains(target)) return;
+      setIsOpen(false);
+    };
+    const close = () => setIsOpen(false);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: "nearest" });
@@ -65,7 +82,7 @@ export function SelectControl<T extends string>({
   };
 
   return (
-    <div className={`select-control${isOpen ? " select-control--open" : ""}`}>
+    <div ref={rootRef} className={`select-control${isOpen ? " select-control--open" : ""}`}>
       <button
         type="button"
         className="select-control__trigger"

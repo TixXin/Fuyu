@@ -112,7 +112,17 @@ pub(super) fn clear_markers(app_dir: &Path, id: &str) {
     remove_agent_marker_files(app_dir, &running, &hold, &[]);
 }
 
+#[cfg(test)]
 pub(super) fn apply_running_markers(app_dir: &Path, snapshot: &mut AgentStatusSnapshot, now: i64) {
+    apply_running_markers_with_present(app_dir, snapshot, now, None);
+}
+
+pub(super) fn apply_running_markers_with_present(
+    app_dir: &Path,
+    snapshot: &mut AgentStatusSnapshot,
+    now: i64,
+    present: Option<&HashSet<String>>,
+) {
     let mut ids: BTreeMap<String, usize> = snapshot
         .others
         .iter()
@@ -121,7 +131,16 @@ pub(super) fn apply_running_markers(app_dir: &Path, snapshot: &mut AgentStatusSn
         .map(|(index, item)| (item.id.clone(), index))
         .collect();
 
-    if let Ok(entries) = fs::read_dir(app_dir) {
+    if let Some(names) = present {
+        for name in names {
+            let id = name
+                .strip_prefix("agent-")
+                .and_then(|rest| rest.strip_suffix("-running.flag").or_else(|| rest.strip_suffix("-running-hold.flag")));
+            if let Some(id) = id.filter(|id| is_third_party_id(id)) {
+                ids.entry(id.to_string()).or_insert(usize::MAX);
+            }
+        }
+    } else if let Ok(entries) = fs::read_dir(app_dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let id = name
@@ -135,6 +154,11 @@ pub(super) fn apply_running_markers(app_dir: &Path, snapshot: &mut AgentStatusSn
 
     for (id, index) in ids {
         let (running_name, hold_name) = marker_names(&id);
+        if let Some(names) = present {
+            if !names.contains(&running_name) && !names.contains(&hold_name) {
+                continue;
+            }
+        }
         let current = if index < snapshot.others.len() {
             AgentTaskStatus {
                 phase: snapshot.others[index].phase.clone(),

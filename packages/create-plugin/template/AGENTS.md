@@ -139,7 +139,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `island.header/v1` | island | a button on the right of the open island's header |
 | `island.collapsed/v1` | island | an item on the collapsed bar, a few characters wide (2 per plugin); `opens: "<page id>"` opens your page on a click, `label` names it in the bar settings, `group` and `width` can be left out |
 | `island.collapsed-center/v1` | island | the picture in the middle of the collapsed bar |
-| `island.widget/v1` | island | a widget on the user's custom panel, in sizes `bar`, `s`, `m`, `l`, `w` |
+| `island.widget/v1` | island | a widget on the user's custom panel, in sizes `bar`, `s` (1×1), `m` (2×1), `l` (2×2), `w` (4×1) on a 120 px grid with 8 px gaps; lay out by `{ width, height }` in pixels rather than `size` alone |
 | `island.alert/v1` | island | a short alert on the collapsed island (volume, device, quota) |
 | `island.notice/v1` | island | a notice strip on the collapsed island (timer done, screenshot saved) |
 | `island.line/v1` | island | a thin strip under the island (a lyric line, a translation) |
@@ -209,13 +209,14 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
 
 ## Interface
 
-- Every visible string in Chinese and English, the way `src/text.ts` does it. Titles in the manifest and in slots
-  take `{ "zh-CN": "…", "en": "…" }`.
-- Colors, font and radius come from the slot's variables (`--fuyu-plugin-text`, `--fuyu-plugin-text-secondary`,
+- Every visible string in Chinese and English, following `ctx.locale` reactively via `usePluginLocale(ctx)` as in `src/text.ts` (never read `localStorage["fuyu-locale"]` or freeze `navigator.language` at module top level). Titles in the manifest and in slots take `{ "zh-CN": "…", "en": "…" }`.
+- Colors, font and radius come from the 14 slot variables (`--fuyu-plugin-text`, `--fuyu-plugin-text-secondary`,
   `--fuyu-plugin-text-muted`, `--fuyu-plugin-surface`, `--fuyu-plugin-surface-hover`, `--fuyu-plugin-border`,
-  `--fuyu-plugin-accent`, `--fuyu-plugin-on-accent`, `--fuyu-plugin-warning`, `--fuyu-plugin-danger`,
-  `--fuyu-plugin-font`, `--fuyu-plugin-radius`), so the plugin fits both the dark and the light island. No
-  hard-coded colors.
+  `--fuyu-plugin-accent`, `--fuyu-plugin-on-accent`, `--fuyu-plugin-success`, `--fuyu-plugin-warning`,
+  `--fuyu-plugin-danger`, `--fuyu-plugin-info`, `--fuyu-plugin-font`, `--fuyu-plugin-radius`), so the plugin fits
+  both the dark and the light island. For extra semantic colors, use `light-dark(light, dark)` (inheriting
+  `.plugin-slot`'s `color-scheme`); no bare color literals, no `@media (prefers-color-scheme)` and no
+  `color-scheme: light dark`.
 - The island is small. A page is a compact panel (752 × 274 points), an item on the collapsed bar is a few
   characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
   collapsed-bar item.

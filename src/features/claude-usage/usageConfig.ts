@@ -1,3 +1,9 @@
+import {
+  DEFAULT_COLLAPSED_USAGE_BAR_THRESHOLD,
+  normalizeCollapsedUsageBarMode,
+  normalizeCollapsedUsageBarThreshold,
+  type CollapsedUsageBarMode,
+} from "./compactBar.ts";
 import { shownHoverProviders, shownUsageProviders, type AllUsageProviderId } from "./usageRing.ts";
 
 export type UsageShow = "used" | "remaining";
@@ -14,6 +20,8 @@ export const USAGE_CONFIG_DEFAULTS = {
   workbuddy: false,
   dsh: false,
   show: "used",
+  collapsedBar: "off",
+  collapsedBarThreshold: DEFAULT_COLLAPSED_USAGE_BAR_THRESHOLD,
   askAnthropic: false,
   askWhenStale: true,
   proxy: "",
@@ -25,6 +33,8 @@ export type UsageConfigKey = keyof typeof USAGE_CONFIG_DEFAULTS;
 export type UsageConfig = {
   providers: Record<AllUsageProviderId, boolean>;
   show: UsageShow;
+  collapsedBar: CollapsedUsageBarMode;
+  collapsedBarThreshold: number;
   askAnthropic: boolean;
   askWhenStale: boolean;
   proxy: string;
@@ -49,6 +59,8 @@ export function usageConfig(raw: Readonly<Record<string, unknown>>): UsageConfig
       dsh: shown.has("dsh"),
     },
     show: raw.show === "remaining" ? "remaining" : "used",
+    collapsedBar: normalizeCollapsedUsageBarMode(raw.collapsedBar),
+    collapsedBarThreshold: normalizeCollapsedUsageBarThreshold(raw.collapsedBarThreshold),
     askAnthropic: raw.askAnthropic === true,
     askWhenStale: raw.askWhenStale !== false,
     proxy: typeof raw.proxy === "string" ? raw.proxy : "",

@@ -133,7 +133,10 @@ try {
 
   await click(option("预览和修改哪一边", "展开时"));
   await act(async () => { one<HTMLDetailsElement>(".settings-advanced").open = false; });
-  await until(() => preview().querySelector(".notch-rim__svg")?.getAttribute("height") === "236", "展开动画停稳后外框量到最终大小");
+  await until(() => {
+    const svg = preview().querySelector(".notch-rim__svg");
+    return svg?.getAttribute("height") === "236" && svg.querySelector("path")?.getAttribute("d")?.includes("L8 166");
+  }, "展开动画停稳后外框量到最终大小和底角");
   await until(steady(() => document.getElementById("root")!.innerHTML, () => animationsDone(document)), "细调收起、预览停稳后页面不再变化");
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
 } catch (error) {

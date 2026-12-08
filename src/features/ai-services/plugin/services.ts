@@ -3,14 +3,14 @@ import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, type TranslationService } from "../api";
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../../../lib/ai-services/providers";
-import { canSeeImages, loadSettings, reasoningEffortFor } from "../../../lib/ai-services/storage";
+import { canSeeImages, loadSettings, reasoningEffortFor, resolvePurposeEngine, type AiPurpose } from "../../../lib/ai-services/storage";
 import { fromRust } from "../../../utils/aiErrors.mjs";
 import { OWNER } from "./owner.ts";
 
-function chosenEngine(engine: EngineChoice | undefined): { id: TranslationEngine; model: string | null } {
+function chosenEngine(engine: EngineChoice | undefined, purpose: AiPurpose): { id: TranslationEngine; model: string | null } {
   if (engine) return { id: engine.engine, model: engine.model?.trim() || null };
-  const settings = loadSettings();
-  return { id: settings.provider, model: settings.models[settings.provider]?.trim() || null };
+  const chosen = resolvePurposeEngine(loadSettings(), purpose);
+  return { id: chosen.provider, model: chosen.model };
 }
 
 function builtinService(id: BuiltinTranslationProvider, model: string | null): TranslationService {
@@ -34,7 +34,7 @@ function failed(error: unknown): never {
 
 const provider = windowServices.provide(translatorV1, {
   translate: async ({ text, direction, engine }) => {
-    const chosen = chosenEngine(engine);
+    const chosen = chosenEngine(engine, "translate");
     const custom = translationEngines.get(chosen.id);
     const resolvedDirection = direction ?? loadSettings().direction;
     if (custom) {
@@ -47,7 +47,7 @@ const provider = windowServices.provide(translatorV1, {
     return { text: await translateText(text, resolvedDirection, service).catch(failed), engine: service.provider };
   },
   rewrite: async ({ text, task, prompt, engine }, caller) => {
-    const chosen = chosenEngine(engine);
+    const chosen = chosenEngine(engine, "ask");
     const custom = translationEngines.get(chosen.id);
     if (custom) {
       if (!custom.rewrite) {
@@ -77,7 +77,8 @@ const provider = windowServices.provide(translatorV1, {
 
 windowServices.provide(aiV1, {
   ask: async ({ messages, system, engine }, caller) => {
-    const chosen = chosenEngine(engine);
+    const hasImages = messages.some((message) => Array.isArray(message.images) && message.images.length > 0);
+    const chosen = chosenEngine(engine, hasImages ? "vision" : "ask");
     if (translationEngines.get(chosen.id)) {
       throw Object.assign(new Error(`translation engine ${chosen.id} does not support ask`), { code: "unsupported" });
     }
@@ -90,7 +91,7 @@ windowServices.provide(aiV1, {
     return askAi(turns, service, { system, onChunk }).catch(failed);
   },
   status: async ({ engine }) => {
-    const chosen = chosenEngine(engine);
+    const chosen = chosenEngine(engine, "ask");
     if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false, images: false };
     if (!isBuiltinTranslationProvider(chosen.id)) {
       throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });

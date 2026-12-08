@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIslandBack } from "../../lib/island-back/useIslandBack";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { keepValidConfirmTarget, stepConfirmTarget, type TodoConfirmTarget } from "./todoDeleteConfirm.ts";
 import type { ScheduledTodo, TodoItem, TodoPageMode } from "./types";
 
@@ -38,6 +39,8 @@ export function useTodoDeleteConfirm({
     activeRef.current = null;
     setRawTarget(null);
   }, []);
+
+  useIslandOverlayDismiss(activeTarget !== null, cancelConfirm);
 
   const cancelClearConfirm = useCallback(() => {
     if (activeRef.current?.kind === "clearDone") cancelConfirm();

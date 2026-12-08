@@ -5,6 +5,13 @@
   gap: 14px;
 }
 
+.levels-widget__output {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+}
+
 .levels-widget__slider {
   position: relative;
   width: 26px;

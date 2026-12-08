@@ -74,8 +74,10 @@ export function useHoverFocus(mode: IslandMode, blocked: boolean) {
   }, [blocked, isHovering, mode, selecting]);
 
   useEffect(() => {
+    let focusOutTimer = 0;
     const handleFocusOut = () => {
-      window.setTimeout(() => {
+      window.clearTimeout(focusOutTimer);
+      focusOutTimer = window.setTimeout(() => {
         const { mode: currentMode, isHovering: hovering } = stateRef.current;
         if (currentMode === "expanded" && !hovering && !isEditingText() && !hasTextSelection()) {
           void releaseIslandHoverFocus().catch(logFocusError);
@@ -83,6 +85,9 @@ export function useHoverFocus(mode: IslandMode, blocked: boolean) {
       }, 0);
     };
     window.addEventListener("focusout", handleFocusOut);
-    return () => window.removeEventListener("focusout", handleFocusOut);
+    return () => {
+      window.clearTimeout(focusOutTimer);
+      window.removeEventListener("focusout", handleFocusOut);
+    };
   }, []);
 }

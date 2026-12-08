@@ -1,3 +1,4 @@
+import type { IntegrationHealth, IntegrationHealthStatus } from "../../../lib/integration-health/health";
 import type { MailSnapshot } from "./api";
 
 export type MailAccountSettings = { email: string; host: string; enabled: boolean };
@@ -63,4 +64,31 @@ export function rememberMailbox(saved: MailAccountSettings[], next: MailSnapshot
 
 export function totalUnread(snapshots: MailSnapshot[]) {
   return snapshots.reduce((sum, snapshot) => sum + (snapshot.enabled ? snapshot.unreadCount ?? 0 : 0), 0);
+}
+
+function fallbackMailStatus(code: string | null, status: MailSnapshot["status"]): IntegrationHealthStatus {
+  if (status === "authRequired") return "authFailed";
+  if (code === "mail.rateLimited") return "rateLimited";
+  if (code === "mail.imapRefused" || code === "mail.smtpRefused" || code === "mail.codeMissing" || code === "mail.readCode" || code === "mail.needCode") return "authFailed";
+  if (code === "mail.address" || code === "mail.imapServer" || code === "mail.connect" || code === "mail.connectAndEnable") return "configError";
+  return "networkFailed";
+}
+
+export function mailboxHealth(mailbox: MailSnapshot): IntegrationHealth | null {
+  if (mailbox.health && (mailbox.health.status !== "ok" || mailbox.status === "connected")) {
+    return mailbox.health;
+  }
+  if (mailbox.status === "connected") {
+    return { status: "ok", lastSuccessAt: mailbox.lastSyncedAt, consecutiveFailures: 0 };
+  }
+  if (mailbox.status === "authRequired" || mailbox.status === "error") {
+    const code = mailbox.error && typeof mailbox.error === "object" ? mailbox.error.code : null;
+    return {
+      status: fallbackMailStatus(code, mailbox.status),
+      lastSuccessAt: mailbox.lastSyncedAt,
+      consecutiveFailures: 1,
+      errorCode: code,
+    };
+  }
+  return null;
 }

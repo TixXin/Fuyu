@@ -99,6 +99,28 @@ export type TranslatorText = {
   noSecretBodyMac: string;
   openSettings: string;
   retry: string;
+  customProfiles: {
+    title: string;
+    hint: string;
+    namePlaceholder: string;
+    saveCurrent: string;
+    saved: string;
+    duplicated: string;
+    copySuffix: string;
+    fallbackName: string;
+    active: string;
+    use: string;
+    duplicate: string;
+    remove: string;
+    toggleLabel: (name: string) => string;
+    empty: string;
+  };
+  providerSwitches: {
+    title: string;
+    hint: string;
+    toggleLabel: (name: string) => string;
+    keepOneHint: string;
+  };
 };
 
 export const zhCN: TranslatorText = {
@@ -202,6 +224,28 @@ export const zhCN: TranslatorText = {
   noSecretBodyMac: "密钥保存在钥匙串里，只用来请求翻译。",
   openSettings: "去设置",
   retry: "重试",
+  customProfiles: {
+    title: "自定义端点配置",
+    hint: "保存多份中转站或本地接口配置，支持一键复制快速改模型名、单条启停与切换",
+    namePlaceholder: "配置名称（留空自动命名）",
+    saveCurrent: "保存当前",
+    saved: "配置已保存",
+    duplicated: "已复制配置并切换",
+    copySuffix: "副本",
+    fallbackName: "自定义配置",
+    active: "当前",
+    use: "使用",
+    duplicate: "复制",
+    remove: "删除",
+    toggleLabel: (name) => `启用配置 ${name}`,
+    empty: "在上方填写自定义接口地址或模型后，点击「保存当前」即可保存多份配置",
+  },
+  providerSwitches: {
+    title: "服务商快捷启停",
+    hint: "停用的服务商将从上方下拉列表中隐藏，已存模型和密钥不受影响",
+    toggleLabel: (name) => `启用服务商 ${name}`,
+    keepOneHint: "至少保留一家已启用的服务商",
+  },
 };
 
 export const en: TranslatorText = {
@@ -305,4 +349,26 @@ export const en: TranslatorText = {
   noSecretBodyMac: "The key is kept in the keychain and only used for translation requests.",
   openSettings: "Open settings",
   retry: "Retry",
+  customProfiles: {
+    title: "Custom endpoint profiles",
+    hint: "Save multiple relay or local endpoint setups, duplicate with one click to tweak models, and toggle each profile on or off",
+    namePlaceholder: "Profile name (optional)",
+    saveCurrent: "Save current",
+    saved: "Profile saved",
+    duplicated: "Profile duplicated and applied",
+    copySuffix: "Copy",
+    fallbackName: "Custom profile",
+    active: "Active",
+    use: "Use",
+    duplicate: "Duplicate",
+    remove: "Delete",
+    toggleLabel: (name) => `Enable profile ${name}`,
+    empty: "Fill in a custom base URL or model above, then click Save current to store multiple profiles",
+  },
+  providerSwitches: {
+    title: "Provider quick toggles",
+    hint: "Disabled providers are hidden from the selector above while keeping their saved models and API keys",
+    toggleLabel: (name) => `Enable provider ${name}`,
+    keepOneHint: "Keep at least one provider enabled",
+  },
 };

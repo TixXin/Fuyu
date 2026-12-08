@@ -41,9 +41,11 @@ export function NumberControl({
         <input
           id={inputId}
           type="text"
+          role="spinbutton"
           inputMode="numeric"
           aria-valuemin={min}
           aria-valuemax={max}
+          aria-valuenow={value}
           value={draft ?? String(value)}
           onChange={(event) => setDraft(event.currentTarget.value.replace(/[^\d-]/g, ""))}
           onBlur={(event) => commit(event.currentTarget.value)}

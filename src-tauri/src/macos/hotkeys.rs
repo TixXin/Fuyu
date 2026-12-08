@@ -46,6 +46,7 @@ fn dispatch(event: GlobalHotKeyEvent) {
 }
 
 fn with_manager(action: impl FnOnce(&GlobalHotKeyManager) -> Result<(), HotkeyError>) -> Result<(), HotkeyError> {
+    debug_assert!(objc2::MainThreadMarker::new().is_some());
     MANAGER.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {

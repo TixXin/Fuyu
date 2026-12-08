@@ -54,6 +54,10 @@ jobs:
       - name: Collect
         run: node scripts/release/windows-build.mjs collect "$env:VERSION"
 
+      - name: Release manifest and startup smoke
+        shell: pwsh
+        run: ./scripts/ci/windows-release-smoke.ps1 -Exe out/fuyu.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: fuyu-windows-${{ inputs.version }}

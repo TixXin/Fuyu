@@ -2,7 +2,7 @@ import type { WindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1, type Reminder } from "@fuyu/plugin-services";
 import { withReminderComplete } from "../../lib/reminderComplete.ts";
 import { DEADLINE_REMINDER_SOURCE } from "./deadline.ts";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import { isDateString } from "./schedule.ts";
 import {
   alertLevelForStage,
@@ -70,6 +70,10 @@ export function stagedTimedReminderKey(
   return `${TIMED_TODO_REMINDER_SOURCE}:${date}:${todoId}:${timeKey}:${stage}`;
 }
 
+export function todoTimedCorrelationKey(logicalDate: string, entityId: string, timeKey: string): string {
+  return `todo-timed:${logicalDate}:${entityId}:${timeKey}`;
+}
+
 export function stagedDeadlineReminderKey(
   today: string,
   todoId: string,
@@ -90,11 +94,11 @@ export function collectStagedTimedReminders({
   onCompleteTodo,
 }: {
   date: string;
-  todos: readonly Pick<TodoItem, "id" | "title" | "completed">[];
+  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "timeOfDay">[];
   nowMs: number;
   bootedAtMs: number;
   prefs: StagedReminderPrefs;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
 }): StagedReminderEntry[] {
@@ -104,7 +108,7 @@ export function collectStagedTimedReminders({
 
   for (const todo of todos) {
     if (todo.completed) continue;
-    const parsed = parseLeadingTodoTime(todo.title);
+    const parsed = resolveTodoTime(todo);
     if (!parsed) continue;
     const scheduledMs = logicalTodoTimeMs(date, parsed.hours, parsed.minutes, prefs.dayStartHour);
     if (scheduledMs === null) continue;
@@ -167,7 +171,7 @@ export function collectStagedDeadlineReminders({
   date: string;
   todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline">[];
   prefs: StagedReminderPrefs;
-  seen: Set<string>;
+  seen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
 }): StagedReminderEntry[] {
@@ -212,18 +216,20 @@ export function dispatchStagedTodoReminders({
   deadlineSeen,
   text,
   onCompleteTodo,
+  doNotDisturb = false,
   notifyDesktop,
 }: {
   services: Pick<WindowServices, "get" | "has">;
   date: string;
-  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline">[];
+  todos: readonly Pick<TodoItem, "id" | "title" | "completed" | "deadline" | "timeOfDay">[];
   nowMs?: number;
   bootedAtMs: number;
   prefs: StagedReminderPrefs;
-  timedSeen: Set<string>;
-  deadlineSeen: Set<string>;
+  timedSeen: { has(key: string): boolean; add(key: string): unknown };
+  deadlineSeen: { has(key: string): boolean; add(key: string): unknown };
   text: StagedReminderText;
   onCompleteTodo?: (todoId: string) => void;
+  doNotDisturb?: boolean;
   notifyDesktop?: (tag: string, title: string, body: string) => void;
 }): StagedReminderEntry[] {
   if (!services.has(remindersV1.name)) return [];
@@ -248,7 +254,9 @@ export function dispatchStagedTodoReminders({
   const combined = [...timed, ...deadlines];
   for (const entry of combined) {
     void services.get(remindersV1).push(entry.reminder).catch(() => undefined);
-    notifyDesktop?.(todoNotificationTag(entry.reminder.id), entry.desktopTitle, entry.desktopBody);
+    if (!doNotDisturb && notifyDesktop) {
+      notifyDesktop(todoNotificationTag(entry.reminder.id), entry.desktopTitle, entry.desktopBody);
+    }
   }
   return combined;
 }

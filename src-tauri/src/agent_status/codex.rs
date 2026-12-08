@@ -45,7 +45,7 @@ pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
 }
 
 fn config_path(home_dir: &Path) -> PathBuf {
-    home_dir.join(".codex").join("config.toml")
+    super::codex_usage::codex_home(home_dir).join("config.toml")
 }
 
 fn install(env: &HookEnv) -> Result<(), String> {

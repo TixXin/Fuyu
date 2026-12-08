@@ -19,6 +19,7 @@ import { zhCN as actions } from "../sections/actions.ts";
 import { zhCN as ai } from "../sections/ai.ts";
 import { zhCN as island } from "../sections/island.ts";
 import { zhCN as islandWidgets } from "../sections/islandWidgets.ts";
+import { zhCN as desktopWidgets } from "../sections/desktopWidgets.ts";
 import { zhCN as mail } from "../sections/mail.ts";
 import { zhCN as messages } from "../sections/messages.ts";
 import { zhCN as music } from "../sections/music.ts";
@@ -60,6 +61,7 @@ export const coreZhCN: Translations = {
   translator,
   island,
   islandWidgets,
+  desktopWidgets,
   agent,
   agentNotice,
   agentNoticeStack,

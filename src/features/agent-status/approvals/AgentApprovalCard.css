@@ -7,6 +7,25 @@
   text-overflow: ellipsis;
 }
 
+.agent-approval__receipt {
+  margin: 0 0 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.agent-approval__receipt--allow {
+  color: var(--mint-text, var(--notice-working));
+  background: rgba(var(--agent-ink), 0.1);
+}
+
+.agent-approval__receipt--deny {
+  color: var(--error-text, var(--notice-failed));
+  background: rgba(var(--agent-ink), 0.1);
+}
+
 .agent-approval__preview {
   display: -webkit-box;
   -webkit-box-orient: vertical;

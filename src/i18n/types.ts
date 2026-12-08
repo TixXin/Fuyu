@@ -33,6 +33,7 @@ import type { ActivitiesText } from "./sections/activities";
 import type { TrayMenuText } from "./sections/trayMenu";
 import type { SyncText } from "./sections/sync";
 import type { IslandWidgetsText } from "./sections/islandWidgets";
+import type { DesktopWidgetsText } from "./sections/desktopWidgets";
 
 export type LocaleCode = "zh-CN" | "en";
 
@@ -49,6 +50,7 @@ export type Translations = {
 
   island: IslandText;
   islandWidgets: IslandWidgetsText;
+  desktopWidgets: DesktopWidgetsText;
 
   agent: AgentText;
   agentNotice: AgentNoticeText;

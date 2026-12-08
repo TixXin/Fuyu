@@ -12,7 +12,7 @@ use std::{
 use super::{
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
-    queue::{ApprovalRequest, CloseReason, Outcome, Queue},
+    queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue},
 };
 use crate::agent_status::claimed_elsewhere;
 use crate::system::windows_home_dir;
@@ -24,7 +24,13 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ApprovalEvent {
     Requested(ApprovalRequest),
-    Closed { id: u64, reason: CloseReason },
+    Closed {
+        id: u64,
+        reason: CloseReason,
+        decision: Option<Decision>,
+        decided_by: Option<DecidedBy>,
+        request: Option<ApprovalRequest>,
+    },
 }
 
 pub(super) type Notify = Arc<dyn Fn(ApprovalEvent) + Send + Sync>;
@@ -47,7 +53,7 @@ impl Shared {
     }
 
     pub fn decide(&self, id: u64, outcome: Outcome) -> Result<(), String> {
-        self.queue().decide(id, outcome)?;
+        self.queue().decide(id, outcome).map_err(|error| error.to_string())?;
         self.changed.notify_all();
         Ok(())
     }
@@ -86,9 +92,23 @@ impl Shared {
     }
 
     pub fn close(&self, id: u64, reason: CloseReason) {
-        let next = self.queue().remove(id);
+        let removed = self.queue().remove(id);
         self.changed.notify_all();
-        (self.notify)(ApprovalEvent::Closed { id, reason });
+        let (request, outcome, next) = match removed {
+            Some((request, outcome, next)) => (Some(request), outcome, next),
+            None => (None, None, None),
+        };
+        let plugin_decided = outcome.as_ref().is_some_and(|item| matches!(item.decided_by, DecidedBy::Plugin { .. }));
+        let (decision, decided_by, closed_request) = if plugin_decided {
+            (
+                outcome.as_ref().map(|item| item.decision),
+                outcome.map(|item| item.decided_by),
+                request,
+            )
+        } else {
+            (None, None, None)
+        };
+        (self.notify)(ApprovalEvent::Closed { id, reason, decision, decided_by, request: closed_request });
         if let Some(next) = next {
             (self.notify)(ApprovalEvent::Requested(next));
         }

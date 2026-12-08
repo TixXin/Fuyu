@@ -135,8 +135,10 @@ pub(crate) fn open(app: &AppHandle, path: PathBuf, cold_start: bool) {
         }
         let focus_script = r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "pluginsV3", requestedAt: Date.now() }))"#;
         if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
+            crate::webview_memory::wake_window(&settings);
             let _ = settings.eval(focus_script);
         } else if let Ok(window) = crate::island::main_window(&app) {
+            crate::webview_memory::wake_window(&window);
             if let Err(error) = window.eval(focus_script) {
                 eprintln!("failed to ask settings for the pluginsV3 page: {error}");
             }

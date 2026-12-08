@@ -138,10 +138,15 @@ fn classic_device(device: &AnyObject) -> Option<ClassicBattery> {
     Some(ClassicBattery { key, name, kind: classic_kind(class_of_device), battery })
 }
 
+#[cfg(test)]
 pub(crate) fn classic_batteries() -> Vec<ClassicBattery> {
     if !allowed() {
         return Vec::new();
     }
+    classic_batteries_when_allowed()
+}
+
+pub(crate) fn classic_batteries_when_allowed() -> Vec<ClassicBattery> {
     autoreleasepool(|_| {
         let Some(class) = AnyClass::get(c"IOBluetoothDevice") else { return Vec::new() };
         let devices: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![class, pairedDevices] };

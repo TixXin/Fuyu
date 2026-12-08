@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
+import { setBoundedMap, touchBoundedMap } from "../../lib/boundedCache";
 import { getAgentHostIcon } from "./api";
 
+const ICON_CACHE_LIMIT = 64;
 const icons = new Map<string, Promise<string | null>>();
 
 function loadIcon(exe: string) {
-  let icon = icons.get(exe);
+  let icon = touchBoundedMap(icons, exe);
   if (!icon) {
     icon = getAgentHostIcon(exe).catch((error: unknown) => {
       console.error("Failed to load a session host icon", error);
       return null;
     });
-    icons.set(exe, icon);
+    setBoundedMap(icons, exe, icon, ICON_CACHE_LIMIT);
   }
   return icon;
 }

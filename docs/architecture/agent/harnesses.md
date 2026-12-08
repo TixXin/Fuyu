@@ -1,6 +1,6 @@
 # 各家 AI 代理的接入现状
 
-岛接了十九家 AI 代理（harness）：Claude Code、Codex、WorkBuddy（国内版和 WorkBuddy AI）、Antigravity、DeepSeek Harness（DSH）、opencode，钩子照抄 Claude Code 的三家 Qoder、CodeBuddy Code、Qwen Code（B48），TRAE、TRAE CN（B29），ZCode（B53）、Kimi Code（B52）、MiMo Code（B54）、Grok CLI（B57）、GitHub Copilot CLI（B55）、Droid（B58）、pi（B71）和 Cursor（编辑器 Agent），另支持通用的第三方代理文件与会话目录接入（`third_party.rs`，B71）。除 Claude Code 和 Codex 外，各家与通用第三方各有一节在后面。这张表记每家有哪些形态、数据在哪，以及每项功能做到哪一步。改了哪家的哪一项，就在同一个提交里改这里。接入新的一家或给已有功能扩一家，按 `.claude/skills/fuyu-agent-harness/SKILL.md` 的清单走。
+岛接了二十一家 AI 代理（harness）：Claude Code、Codex、WorkBuddy（国内版和 WorkBuddy AI）、Antigravity、DeepSeek Harness（DSH）、opencode，钩子照抄 Claude Code 的三家 Qoder、CodeBuddy Code、Qwen Code（B48），TRAE、TRAE CN（B29），ZCode（B53）、Kimi Code（B52）、MiMo Code（B54）、Grok CLI（B57）、GitHub Copilot CLI（B55）、Droid（B58）、pi（B71）、Cursor（编辑器 Agent）、豆包桌面端（B109）和 Hermes（B109），另支持通用的第三方代理文件与会话目录接入（`third_party.rs`，B71）。除 Claude Code 和 Codex 外，各家与通用第三方各有一节在后面。这张表记每家有哪些形态、数据在哪，以及每项功能做到哪一步。改了哪家的哪一项，就在同一个提交里改这里。接入新的一家或给已有功能扩一家，按 `.claude/skills/fuyu-agent-harness/SKILL.md` 的清单走。
 
 各家要声明哪些东西、以后怎么改成描述文件，见 [Agent 接入协议](harness-protocol.md)（B76）。Qoder、CodeBuddy、Qwen Code 已经只有描述文件 `src-tauri/src/agent_status/harnesses/<id>.json`，由 `build.rs` 生成模块（B77）。
 
@@ -76,6 +76,8 @@
 | Droid | `$FACTORY_HOME/AGENTS.md`（默认 `~/.factory`） | ✗ |
 | pi | `$PI_CODING_AGENT_DIR/AGENTS.md`（默认 `~/.pi/agent`） | ✗ |
 | Cursor | ✗ 没有确认过可以独占、又不会盖住用户规则的用户级规则文件 | — |
+| 豆包桌面端 | ✗ 桌面端无公开用户级规则文件 | — |
+| Hermes | ✗ 无约定用户级规则文件 | — |
 
 文件里其他内容不动；软链顺着写进目标，几家指向同一份文件时只写一段，悬空链接报错不动。各家读会话时在最后一条回复末尾认这个字符：各家的转录或会话文件（Claude Code、Codex、WorkBuddy、兼容层三家、Grok、Copilot、Droid、pi、Kimi Code、Cursor、TRAE）、Antigravity 钩子指出的转录、DSH 的 `turnOutline`、opencode 的库（ZCode、MiMo 复用同一读取器）。Claude Code、Codex 以外各家还没在真机上核对过标记的写入和识别（#179）。
 
@@ -340,6 +342,28 @@ Cursor 的 Agent（Composer），id `cursor`。代码在 `cursor.rs`。本机编
 | 用量环 | ◐ 默认关（B78）：只读 `state.vscdb` 的 `ItemTable` 里 `cursorAuth/accessToken` 和 `cursorAuth/stripeMembershipType`，新版 Cursor 在 macOS 上把 Token 存成 `cursor-safe-storage:v1:` 加 Chromium Safe Storage 密文，用钥匙串里 `Cursor Safe Storage`（账户 `Cursor Key` 或 `Cursor`）的密码解密（PBKDF2-SHA1 + AES-128-CBC，第一次系统会问是否允许）；用 Bearer 向 `api2.cursor.sh` 的 `DashboardService/GetCurrentPeriodUsage` 查本计费周期已用比例（不用 checksum），内环是本月，悬停附带 Auto 和指定模型的比例；这是未公开接口，最多 5 分钟一次。没装、没登录或解不开时环不出现。macOS 2026-11-19 用真账号实测通过；Windows 上同样加密，用 `%APPDATA%\Cursor\Local State` 的 `os_crypt.encrypted_key`（`DPAPI` 前缀，`CryptUnprotectData` 解封）做 AES-256-GCM 解密（`v10` + 12 字节 nonce + 密文 + 16 字节标签，B86），存法已在 Windows 真机核对，岛上显示待实测（#896、#1013）。做法的出处见 [cursor-usage-api.md](../../research/cursor-usage-api.md) |
 | SSH 远程、cc-connect | ✗ Remote-SSH 的钩子在远端执行，CLI 会话格式未核实 / — |
 | 不读 | `state.vscdb` 里 `composerData` 和用量环那两个 `cursorAuth/` 键以外的键（`agentKv` 这类大块）、超过 1MB 的 `composerData`、`hasBlockingPendingActions`（进行中的会话也会是 true，不能当成等你）、`~/.cursor/chats/**/store.db`（CLI，本机没有样本） |
+
+## 豆包桌面端（B109）
+
+字节跳动豆包桌面客户端，id `doubao`。代码在 `doubao.rs`。无公开 hook 且本地 DB 加密，仅通过 Windows 顶层窗口标题识别当前单窗口对话，待真机实测（#1665）。
+
+| 层 | 豆包桌面端 |
+|---|---|
+| 进程与防误识别 | 优先取进程镜像路径，受保护进程 `OpenProcess` 失败时通过 `TH32CS_SNAPPROCESS`（`win32::process::process_names_by_pid`）回退按 PID 查进程文件名；经 `system::browsers::is_browser` 排除全部已知/注册浏览器并限定 `Doubao.exe` / `doubao`，避免把标题含「- 豆包」的浏览器标签页误识别为桌面端 |
+| 会话与三态 | 解析单窗口标题 `会话名 - 豆包` / `会话名 — 豆包` / `会话名 - Doubao`（忽略裸「豆包」页）；区分可见/最小化、托盘隐藏（无可见窗口但进程仍在跑，保留上次对话且 `closed: false`）与已关闭（进程不在时标 `closed: true` 并在时间窗内保留） |
+| 钩子、状态灯、审批、回复标记、SSH 远程 | ✗（仅会话记录） |
+| 点会话跳过去 | ✓ 在 Windows 上通过同一套 `TH32CS_SNAPPROCESS` 兜底定位可见或隐藏主窗口并恢复置顶；托盘隐藏无窗口时重唤 `Doubao.exe` 并轮询等待窗口出现，未找到时提示未运行或收在托盘 |
+
+## Hermes（B109）
+
+Hermes CLI / 多 profile 会话，id `hermes`。代码在 `hermes.rs`。只读本地 SQLite，待真机实测（#1665）。
+
+| 层 | Hermes |
+|---|---|
+| 数据目录 | 按顺序去重扫描 `HERMES_HOME`、`%LOCALAPPDATA%\hermes`、`%LOCALAPPDATA%\.hermes`、`~/.hermes`；每个根目录下同时读取根 `state.db` 与 `profiles/*/state.db` |
+| 会话 | 只读打开 `sessions` 表（`SQLITE_OPEN_READ_ONLY` + 文件/WAL 时间戳缓存），过滤 `parent_session_id IS NULL`、`archived = 0`、`hidden = 0`；兼容秒/毫秒/ISO 时间戳及精简表结构；来自子 profile 的会话以 `<profile>:<id>` 去重并在标题前缀 `[<profile>]`；未结束（`ended_at IS NULL`）算运行中（超时转 `stale`），已结束算完成 |
+| 钩子、状态灯、审批、回复标记、SSH 远程 | ✗（仅会话记录） |
+| 点会话跳过去 | ◐ 走通用的终端 / 编辑器目录与标题匹配 |
 
 ## 通用第三方代理接入（B71）
 

@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
-import { fromRust, serviceCode } from "../../src/features/translation/host/index.mjs";
+import { fromRust, serviceCode } from "../../src/features/ai-services/host/index.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
 
@@ -76,14 +76,15 @@ const strayHooks = (host, prefix) => {
 };
 const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
 
-test("the translation plugin provides translator/v1 and hands the engine choice to Rust", async () => {
+test("the ai-services plugin provides translator/v1 and hands the engine choice to Rust", async () => {
   const { host, rust, translator } = await open({
     "translator.translate": (params) => ({ text: "Hello", engine: params.provider ?? "deepseek", extra: "dropped" }),
   });
-  const status = host.status().find((plugin) => plugin.id === "translation");
+  const status = host.status().find((plugin) => plugin.id === "ai-services");
   assert.equal(status.state, "running");
   assert.equal(status.kind, "builtin");
-  assert.ok(host.services().some((service) => service.name === "translator/v1"));
+  assert.equal(host.services().find((service) => service.name === "translator/v1")?.plugin, "ai-services");
+  assert.equal(host.services().find((service) => service.name === "ai/v1")?.plugin, "ai-services");
   assert.deepEqual(await translator.translate({ text: "你好", direction: "auto" }), { text: "Hello", engine: "deepseek" });
   assert.deepEqual(await translator.translate({ text: "你好", direction: "zh-en", engine: { engine: "openai", model: "gpt" } }), { text: "Hello", engine: "openai" });
   for (const engine of [{ engine: "custom", baseUrl: "http://127.0.0.1:8080" }, { engine: "deepseek", baseUrl: "http://127.0.0.1:8080" }, { engine: "openai", baseUrl: null }, { engine: "openai", model: "gpt", secret: "x" }]) {
@@ -231,20 +232,20 @@ test("engines lists each engine with only whether it has a secret", async () => 
   assert.deepEqual(rust.asked("translator.engines"), [null]);
 });
 
-test("turning the translation plugin off fails its waiting calls, cancels them in Rust and leaves nothing behind", async () => {
+test("turning the ai-services plugin off fails its waiting calls, cancels them in Rust and leaves nothing behind", async () => {
   const { host, rust, translator } = await open({ "translator.translate": () => undefined });
   const waiting = translator.translate({ text: "slow", direction: "auto" });
   assert.ok(await until(() => rust.asked("translator.translate").length === 1));
-  const entry = [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "translation");
+  const entry = [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "ai-services");
   entry.update({ disabled: true });
   await assert.rejects(waiting, { code: "peer-gone" });
   const asked = rust.seen.find((message) => message.method === "translator.translate");
   assert.ok(await until(() => rust.seen.some((message) => message.method === "cancel" && message.params.id === asked.id)));
-  assert.ok(await until(() => host.status().find((plugin) => plugin.id === "translation")?.state !== "running"));
+  assert.ok(await until(() => host.status().find((plugin) => plugin.id === "ai-services")?.state !== "running"));
   assert.ok(!host.services().some((service) => service.name === "translator/v1"));
   await assert.rejects(translator.translate({ text: "again", direction: "auto" }), { code: "not-ready" });
   assert.equal(strayHooks(host, "service:"), 0);
-  assert.equal(host.rustListeners().translation, undefined);
+  assert.equal(host.rustListeners()["ai-services"], undefined);
   assert.equal(liveTimers(host), 0);
 });
 
@@ -313,9 +314,9 @@ test("a plugin registers a custom translation engine on translator.engines, and 
   await offChanged();
 });
 
-test("when the built-in translation plugin is disabled, another plugin can replace translator/v1", async () => {
+test("when the built-in ai-services plugin is disabled, another plugin can replace translator/v1", async () => {
   const { host, translator } = await open({});
-  const entry = [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "translation");
+  const entry = [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "ai-services");
   entry.update({ disabled: true });
   assert.ok(await until(() => !host.services().some((service) => service.name === "translator/v1")));
   const replacement = await host.ctx.plugin({

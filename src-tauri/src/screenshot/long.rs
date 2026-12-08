@@ -154,6 +154,9 @@ fn scroll(centre: (i32, i32), delta: i32, sideways: bool) {
 fn preview(stitcher: &Stitcher, sideways: bool) -> Option<String> {
     use base64::Engine;
     let (width, height, rgba) = stitcher.tail_preview(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+    if width == 0 || height == 0 {
+        return None;
+    }
     let (width, height, rgba) = if sideways { (height, width, transpose(width, height, &rgba)) } else { (width, height, rgba) };
     let png = output::encode_png(&Picture { width, height, rgba }).ok()?;
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
@@ -200,7 +203,7 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
     let (x, y, width, height) = area;
     thread::sleep(START_DELAY);
     let mut stream = capture::AreaCapture::open(area, density);
-    let Some((width_px, height_px, first)) = stream.grab() else {
+    let Some((width_px, height_px, first)) = stream.grab().filter(|(w, h, rgba)| super::pixels_fit(rgba.len(), *w, *h)) else {
         return (Ending::Cancel, Picture { width: 1, height: 1, rgba: vec![0; 4] });
     };
     let centre = (x + (width / 2) as i32, y + (height / 2) as i32);
@@ -253,7 +256,10 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
             emit(state, frames, &stitcher, false, sideways);
         }
         thread::sleep(TICK);
-        let Some((_, _, frame)) = stream.grab() else { continue };
+        let Some((frame_w, frame_h, frame)) = stream.grab() else { continue };
+        if frame_w != width_px || frame_h != height_px || !super::pixels_fit(frame.len(), frame_w, frame_h) {
+            continue;
+        }
         if frame != previous {
             previous = frame;
             tried = false;

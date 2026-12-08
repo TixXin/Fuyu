@@ -37,11 +37,19 @@ export function seed(world: World, lang: Lang) {
     codex: { phase: "running", updatedAt: now, title: copy.sessionTitles[1] },
     updatedAt: now,
   };
-  world.settings = { agentTitleMode: "running", agentAlertStarted: "off" };
+  world.initialPage = "agents";
+  world.settings = { agentTitleMode: "running", agentAlertStarted: "off", expandTrigger: "click", rememberLastPage: true };
+  world.builtins = [{ id: "claude-usage", kind: "builtin", enabled: true, background: [], config: { claudeCode: true, codex: true } }];
   world.usage = {
     updatedAt: now, plan: "Max 20x", source: "api",
     fiveHour: { name: "", used: 27, resetsAt: now + 3 * 60 * minute },
     sevenDay: { name: "", used: 62, resetsAt: now + 5 * 24 * 60 * minute },
+    models: [],
+  };
+  world.codexUsage = {
+    updatedAt: now, plan: "Pro", source: "api",
+    fiveHour: { name: "", used: 19, resetsAt: now + 2 * 60 * minute },
+    sevenDay: { name: "", used: 41, resetsAt: now + 4 * 24 * 60 * minute },
     models: [],
   };
 }

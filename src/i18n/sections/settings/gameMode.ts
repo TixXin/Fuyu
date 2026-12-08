@@ -7,6 +7,14 @@ export type SettingsGameModeText = {
   doNotDisturbHint: string;
   autoTuck: string;
   autoTuckHint: string;
+  windowTuck: {
+    title: string;
+    hint: string;
+    maximized: string;
+    maximizedHint: string;
+    browser: string;
+    browserHint: string;
+  };
   apps: {
     title: string;
     hint: string;
@@ -32,6 +40,14 @@ export const zhCN: SettingsGameModeText = {
   doNotDisturbHint: "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。",
   autoTuck: "游戏时贴边隐藏",
   autoTuckHint: "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。",
+  windowTuck: {
+    title: "窗口自动贴边",
+    hint: "仅贴边避让、不开启勿扰，移到顶边仍可悬停查看；有消息预览或已手动贴边时不会抢占。",
+    maximized: "前台窗口最大化时自动贴边",
+    maximizedHint: "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。",
+    browser: "浏览器在前台时自动贴边",
+    browserHint: "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。",
+  },
   apps: {
     title: "按应用",
     hint: "名单里的应用在前台时生效，不用全屏；切到别的应用后恢复。和上面的全屏规则同时生效。",
@@ -57,6 +73,14 @@ export const en: SettingsGameModeText = {
   doNotDisturbHint: "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive.",
   autoTuck: "Tuck away during games",
   autoTuckHint: "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards.",
+  windowTuck: {
+    title: "Window auto-tuck",
+    hint: "Tucks without do-not-disturb so top-edge hover still peeks; yields to full-screen games, message previews and manual tucking.",
+    maximized: "Tuck when the front window is maximized",
+    maximizedHint: "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards.",
+    browser: "Tuck while a browser is in front",
+    browserHint: "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away.",
+  },
   apps: {
     title: "By app",
     hint: "Applies while an app on the list is in front, full screen or not, and stops when you switch away. Works alongside the full-screen rules above.",

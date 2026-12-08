@@ -2,10 +2,10 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { encodedCommand, followJob, jobScript, SSH } from "./remote.mjs";
+import { DEFAULT_IDLE_TIMEOUT_SEC, encodedCommand, followJob, jobScript, SSH } from "./remote.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const { host, root, id } = JSON.parse(process.argv[2]);
+const { host, root, id, idleTimeoutSec = DEFAULT_IDLE_TIMEOUT_SEC } = JSON.parse(process.argv[2]);
 const body = readFileSync(path.join(HERE, "remote-job.ps1"), "utf8");
 let child = null;
 let stop = false;
@@ -34,7 +34,7 @@ process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 
 const code = await followJob({
-  follow: (offset) => call("follow", { offset }, true),
+  follow: (offset) => call("follow", { offset, idleTimeoutSec }, true),
   status: async () => {
     const result = await call("status");
     if (result.code !== 0) return null;
@@ -49,5 +49,6 @@ const code = await followJob({
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   host,
   where: `${host}:${root}/out/${id}.log`,
+  idleTimeout: idleTimeoutSec * 1000,
 });
 process.exit(code);

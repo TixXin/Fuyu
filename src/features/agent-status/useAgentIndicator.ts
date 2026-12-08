@@ -10,12 +10,17 @@ export function useAgentIndicator(
   settings: IslandSettings,
   activeAgentSessionCount: number,
   t: ReturnType<typeof useTranslation>,
+  pendingAttention = false,
 ) {
   const shownAgentStatus = useMemo(
     () => withoutHiddenProviders(agentStatus, shownProviders(settings.agentHiddenProviders)),
     [agentStatus, settings.agentHiddenProviders],
   );
-  const agentVisualState = useMemo(() => (settings.agentStatusEnabled ? getAgentVisualState(shownAgentStatus, activeAgentSessionCount) : "idle"), [shownAgentStatus, activeAgentSessionCount, settings.agentStatusEnabled]);
+  const agentVisualState = useMemo(() => {
+    if (!settings.agentStatusEnabled) return "idle";
+    if (pendingAttention) return "attention";
+    return getAgentVisualState(shownAgentStatus, activeAgentSessionCount);
+  }, [shownAgentStatus, activeAgentSessionCount, settings.agentStatusEnabled, pendingAttention]);
   const agentStatusLabel = useMemo(() => getAgentStatusLabel(shownAgentStatus, t, activeAgentSessionCount), [shownAgentStatus, activeAgentSessionCount, t]);
   return { agentVisualState, agentStatusLabel };
 }

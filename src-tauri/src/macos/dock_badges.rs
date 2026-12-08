@@ -18,13 +18,13 @@ use super::{
 };
 use crate::plugin_kernel::{
     builtins::Background,
-    worker::{Stop, Worker},
+    worker::{Stop, Waker, Worker},
 };
 
 const DOCK: &str = "com.apple.dock";
 const POLL: Duration = Duration::from_secs(3);
 const TICK: Duration = Duration::from_secs(1);
-const WAIT_SLICE: Duration = Duration::from_millis(200);
+const PATH_REFRESH: Duration = Duration::from_secs(30);
 const PRIVACY_PAGE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
@@ -245,6 +245,7 @@ fn read_dock_entries() -> Option<Vec<DockEntry>> {
 struct DockWatcher {
     state: Mutex<DockPollState>,
     dirty: AtomicBool,
+    waker: Mutex<Option<Waker>>,
     worker: Worker,
 }
 
@@ -253,6 +254,7 @@ impl DockWatcher {
         Self {
             state: Mutex::new(DockPollState::default()),
             dirty: AtomicBool::new(false),
+            waker: Mutex::new(None),
             worker: Worker::new("dock-badges", run),
         }
     }
@@ -276,6 +278,10 @@ impl DockWatcher {
             }
             if let Err(error) = self.worker.start() {
                 eprintln!("failed to start dock-badges worker: {error}");
+            } else if newly_enabled {
+                if let Some(waker) = self.waker.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+                    waker.wake();
+                }
             }
         } else {
             self.worker.stop();
@@ -298,37 +304,69 @@ fn watcher() -> &'static DockWatcher {
     WATCHER.get_or_init(|| DockWatcher::new(run_loop))
 }
 
+fn should_refresh_paths(last_paths_at: Option<Instant>, now: Instant, forced: bool) -> bool {
+    forced || last_paths_at.is_none_or(|at| now.saturating_duration_since(at) >= PATH_REFRESH)
+}
+
+fn next_wait(now: Instant, last_tick: Option<Instant>, last_poll: Option<Instant>) -> Duration {
+    let until_tick = last_tick.map_or(Duration::ZERO, |at| {
+        TICK.saturating_sub(now.saturating_duration_since(at))
+    });
+    let until_poll = last_poll.map_or(Duration::ZERO, |at| {
+        POLL.saturating_sub(now.saturating_duration_since(at))
+    });
+    until_tick.min(until_poll)
+}
+
 fn run_loop(stop: Stop) {
+    *watcher().waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.waker());
     let mut last_poll: Option<Instant> = None;
     let mut last_tick: Option<Instant> = None;
+    let mut last_paths_at: Option<Instant> = None;
+    let mut cached_paths: HashMap<&'static str, Vec<String>> = HashMap::new();
     loop {
         let forced = watcher().dirty.swap(false, Ordering::AcqRel);
-        let due_poll = forced || last_poll.is_none_or(|at| at.elapsed() >= POLL);
-        let due_tick = due_poll || last_tick.is_none_or(|at| at.elapsed() >= TICK);
+        let now = Instant::now();
+        let due_poll = forced || last_poll.is_none_or(|at| now.saturating_duration_since(at) >= POLL);
+        let due_tick = due_poll || last_tick.is_none_or(|at| now.saturating_duration_since(at) >= TICK);
         if due_tick {
-            autoreleasepool(|_| step_watcher(watcher(), due_poll));
-            let now = Instant::now();
-            if due_poll {
-                last_poll = Some(now);
+            let refresh_paths = should_refresh_paths(last_paths_at, now, forced);
+            autoreleasepool(|_| step_watcher(watcher(), due_poll, refresh_paths, &mut cached_paths));
+            let done = Instant::now();
+            if refresh_paths {
+                last_paths_at = Some(done);
             }
-            last_tick = Some(now);
+            if due_poll {
+                last_poll = Some(done);
+            }
+            last_tick = Some(done);
         }
-        if stop.wait(WAIT_SLICE) {
+        let wait = next_wait(Instant::now(), last_tick, last_poll);
+        if stop.wait(wait) {
+            *watcher().waker.lock().unwrap_or_else(PoisonError::into_inner) = None;
             return;
         }
     }
 }
 
-fn step_watcher(watcher: &DockWatcher, poll_dock: bool) {
+fn step_watcher(
+    watcher: &DockWatcher,
+    poll_dock: bool,
+    refresh_paths: bool,
+    cached_paths: &mut HashMap<&'static str, Vec<String>>,
+) {
     let sources = watcher
         .state
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .enabled_sources();
     if sources.is_empty() {
+        cached_paths.clear();
         return;
     }
-    let paths_by_source = resolve_source_paths(&sources);
+    if refresh_paths || sources.iter().any(|(source, _)| !cached_paths.contains_key(source)) {
+        *cached_paths = resolve_source_paths(&sources);
+    }
     if poll_dock {
         let trusted = accessibility::is_trusted();
         let dock = trusted.then(read_dock_entries).flatten();
@@ -336,7 +374,7 @@ fn step_watcher(watcher: &DockWatcher, poll_dock: bool) {
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .apply_badges(trusted, dock.as_deref(), &paths_by_source);
+            .apply_badges(trusted, dock.as_deref(), cached_paths);
         for (callback, badge) in updates {
             callback(badge);
         }
@@ -346,7 +384,7 @@ fn step_watcher(watcher: &DockWatcher, poll_dock: bool) {
         .state
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .apply_frontmost(frontmost.as_deref(), &paths_by_source);
+        .apply_frontmost(frontmost.as_deref(), cached_paths);
     for callback in activations {
         callback();
     }
@@ -416,6 +454,17 @@ mod tests {
         assert_eq!(unread("99+"), 99);
         assert_eq!(unread("•"), 1);
         assert!(same_path("/Applications/WeChat.app/", "/Applications/WeChat.app"));
+    }
+
+    #[test]
+    fn wait_and_path_refresh_schedule_avoid_short_busy_slices() {
+        let base = Instant::now();
+        assert_eq!(next_wait(base, Some(base), Some(base)), TICK);
+        assert_eq!(next_wait(base + Duration::from_millis(400), Some(base), Some(base)), Duration::from_millis(600));
+        assert!(should_refresh_paths(None, base, false));
+        assert!(!should_refresh_paths(Some(base), base + Duration::from_secs(10), false));
+        assert!(should_refresh_paths(Some(base), base + Duration::from_secs(10), true));
+        assert!(should_refresh_paths(Some(base), base + PATH_REFRESH, false));
     }
 
     #[test]

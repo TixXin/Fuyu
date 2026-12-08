@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+import { IDLE_SWIPE, swipeStep } from "../../src/windows/island/pageSwipe.ts";
+import * as wheelPageSwitch from "../../src/windows/island/wheelPageSwitch.ts";
+const {
   createWheelPageSwitchTracker,
   normalizeWheelDelta,
   stepPageIndex,
@@ -8,7 +10,7 @@ import {
   WHEEL_IDLE_RESET_MS,
   WHEEL_LINE_PX,
   WHEEL_SETTLE_MS,
-} from "../../src/windows/island/wheelPageSwitch.ts";
+} = wheelPageSwitch;
 
 test("normalizeWheelDelta converts lines and picks the dominant axis", () => {
   assert.equal(normalizeWheelDelta(120, 0, 0), 120);
@@ -133,4 +135,91 @@ test("wheel tracker falls back to 450ms lock with 150ms extensions on rapid 16ms
     scaledSteps.push(scaledStream.feed(100 / 1.5, frame * 16, 0, 1.5));
   }
   assert.deepEqual(scaledSteps.filter((step) => step !== 0), [1]);
+});
+
+test("handleHeaderWheelSwitch steps along visual header pages, loops at both ends, and stops wheel events from leaking to pageSwipe", () => {
+  assert.equal(typeof wheelPageSwitch.handleHeaderWheelSwitch, "function");
+  const pages = ["panel:fuyu", "todo", "agents", "battery", "qq", "translation"];
+  const tracker = createWheelPageSwitchTracker();
+  let currentPage = "agents";
+  const visited = [];
+  let swipeState = IDLE_SWIPE;
+  let leakedSwipes = 0;
+
+  const dispatchWheel = (deltaX, deltaY, now, enabled = true, list = pages) => {
+    let prevented = false;
+    let stopped = false;
+    const switched = wheelPageSwitch.handleHeaderWheelSwitch(
+      {
+        deltaX,
+        deltaY,
+        deltaMode: 0,
+        preventDefault: () => { prevented = true; },
+        stopPropagation: () => { stopped = true; },
+      },
+      {
+        enabled,
+        pages: list,
+        currentPage,
+        tracker,
+        now,
+        onPageChange: (next) => {
+          currentPage = next;
+          visited.push(next);
+        },
+      },
+    );
+    if (!stopped) {
+      const step = swipeStep(swipeState, deltaX, deltaY, now);
+      swipeState = step.state;
+      if (step.turn !== null) leakedSwipes += 1;
+    }
+    return { switched, prevented, stopped };
+  };
+
+  for (let i = 0; i < 6; i += 1) {
+    const result = dispatchWheel(25, 0, 1000 + i * 16);
+    assert.equal(result.stopped, true);
+  }
+  assert.deepEqual(visited, ["battery"]);
+  assert.equal(leakedSwipes, 0);
+
+  let now = 2000;
+  for (const expected of ["qq", "translation"]) {
+    const result = dispatchWheel(0, 60, now);
+    assert.equal(result.switched, true);
+    assert.equal(result.prevented, true);
+    assert.equal(result.stopped, true);
+    assert.equal(currentPage, expected);
+    now += WHEEL_SETTLE_MS + 50;
+  }
+
+  const atEnd = dispatchWheel(60, 0, now);
+  assert.equal(atEnd.switched, true);
+  assert.equal(atEnd.prevented, true);
+  assert.equal(atEnd.stopped, true);
+  assert.equal(currentPage, "panel:fuyu");
+  assert.equal(leakedSwipes, 0);
+
+  now += WHEEL_SETTLE_MS + 50;
+  const backSequence = ["translation", "qq", "battery", "agents", "todo", "panel:fuyu"];
+  for (const expected of backSequence) {
+    const result = dispatchWheel(0, -60, now);
+    assert.equal(result.switched, true);
+    assert.equal(currentPage, expected);
+    now += WHEEL_SETTLE_MS + 50;
+  }
+
+  const atStart = dispatchWheel(-60, 0, now);
+  assert.equal(atStart.switched, true);
+  assert.equal(atStart.stopped, true);
+  assert.equal(currentPage, "translation");
+
+  const disabled = dispatchWheel(60, 0, now + 1000, false);
+  assert.equal(disabled.switched, false);
+  assert.equal(disabled.stopped, false);
+
+  const singlePage = dispatchWheel(60, 0, now + 2000, true, ["todo"]);
+  assert.equal(singlePage.switched, false);
+  assert.equal(singlePage.stopped, false);
 });

@@ -200,6 +200,7 @@ async fn follow<T: Transport>(transport: &T, method: &str, url: &Url, depth: &st
 fn checked(answer: Answer) -> Result<Answer, UserError> {
     match answer.status {
         401 | 403 => Err(UserError::new("calendar.login", "The calendar account or password is wrong.")),
+        429 => Err(UserError::new("calendar.rateLimited", "The calendar service is rate-limiting requests; try again later.")),
         status if !(200..300).contains(&status) => Err(UserError::new("calendar.status", format!("The calendar answered {status}.")).arg("status", status)),
         _ => Ok(answer),
     }
@@ -262,7 +263,7 @@ async fn probe<T: Transport>(transport: &T, url: &Url) -> Result<Probe, UserErro
                 Probe::Missed(None)
             }
         }
-        Err(error) if matches!(status, 401 | 403) => Probe::Refused(error),
+        Err(error) if matches!(status, 401 | 403 | 429) => Probe::Refused(error),
         Err(error) => Probe::Missed(Some(error)),
     })
 }

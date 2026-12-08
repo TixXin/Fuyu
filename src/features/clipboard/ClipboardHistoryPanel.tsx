@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ClipboardList } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { useIslandBack } from "../../lib/island-back/useIslandBack";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import type { ClipboardCopyAs, ClipboardHistoryItem, ClipboardHistorySnapshot } from "./api";
 import { ClipboardActionPanel } from "./ClipboardActionPanel";
@@ -160,6 +162,17 @@ export function ClipboardHistoryPanel({
   const bookmarkedUrls = useMemo(() => new Set(links.links.links.map((link) => link.url)), [links.links.links]);
 
   useEffect(() => visibilityInterval(() => setNow(Date.now()), CLOCK_MS), []);
+
+  useIslandOverlayDismiss(tools !== null, () => setTools(null));
+  useIslandBack(
+    tools !== null,
+    () => {
+      if (tools === null) return false;
+      setTools(null);
+      return true;
+    },
+    2,
+  );
 
   const showTag = useCallback((tag: string) => {
     setExtra(null);

@@ -25,8 +25,16 @@ pub(crate) struct Stitcher {
 }
 
 fn rows(rgba: &[u8], width: u32, height: u32) -> Vec<Row> {
+    let Some(row_bytes) = (width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+        return Vec::new();
+    };
+    let Some(expected) = row_bytes.checked_mul(height as usize) else {
+        return Vec::new();
+    };
+    if height == 0 || rgba.len() < expected {
+        return Vec::new();
+    }
     let skip = if width > EDGE * 4 { EDGE } else { 0 };
-    let row_bytes = width as usize * 4;
     (0..height as usize)
         .map(|y| {
             let line = &rgba[y * row_bytes + skip as usize * 4..(y + 1) * row_bytes - skip as usize * 4];
@@ -86,7 +94,13 @@ fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u3
 
 pub(crate) fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let (width, height) = (width as usize, height as usize);
-    let mut out = vec![0; rgba.len()];
+    let Some(expected) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
+        return Vec::new();
+    };
+    if width == 0 || height == 0 || rgba.len() < expected {
+        return Vec::new();
+    }
+    let mut out = vec![0; expected];
     for y in 0..height {
         for x in 0..width {
             let from = (y * width + x) * 4;
@@ -103,13 +117,16 @@ impl Stitcher {
     }
 
     pub(crate) fn height(&self) -> u32 {
+        let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+            return 0;
+        };
         let footer = self.fixed.map_or(0, |(_, bottom)| bottom);
-        let body = (self.body.len() / (self.width as usize * 4)) as u32;
+        let body = (self.body.len() / row_bytes) as u32;
         if self.body.is_empty() { self.height } else { body + footer }
     }
 
     pub(crate) fn push(&mut self, frame: Vec<u8>) -> Step {
-        if frame.len() != self.last.len() {
+        if !super::pixels_fit(frame.len(), self.width, self.height) || frame.len() != self.last.len() {
             return Step::Lost;
         }
         let next = rows(&frame, self.width, self.height);
@@ -126,7 +143,9 @@ impl Stitcher {
         let Some(shift) = find_shift(&self.rows, &next, top, bottom) else {
             return Step::Lost;
         };
-        let row_bytes = self.width as usize * 4;
+        let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+            return Step::Lost;
+        };
         if self.fixed.is_none() {
             self.fixed = Some((top, bottom));
             self.body.extend_from_slice(&self.last[..(self.height - bottom) as usize * row_bytes]);
@@ -144,18 +163,25 @@ impl Stitcher {
     }
 
     fn row(&self, y: u32) -> &[u8] {
-        let row_bytes = self.width as usize * 4;
+        let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+            return &[];
+        };
         let body_rows = (self.body.len() / row_bytes) as u32;
         let (source, at) = match self.fixed {
-            Some((_, bottom)) if y >= body_rows => (&self.last, (self.height - bottom + y - body_rows) as usize),
+            Some((_, bottom)) if y >= body_rows => (&self.last, (self.height.saturating_sub(bottom) + y - body_rows) as usize),
             Some(_) => (&self.body, y as usize),
             None => (&self.last, y as usize),
         };
-        &source[at * row_bytes..(at + 1) * row_bytes]
+        at.checked_mul(row_bytes)
+            .and_then(|start| start.checked_add(row_bytes).and_then(|end| source.get(start..end)))
+            .unwrap_or_default()
     }
 
     pub(crate) fn tail_preview(&self, width: u32, max_height: u32) -> (u32, u32, Vec<u8>) {
         let total = self.height();
+        if self.width == 0 || total == 0 {
+            return (0, 0, Vec::new());
+        }
         let width = width.clamp(1, self.width);
         let scale = f64::from(width) / f64::from(self.width);
         let height = ((f64::from(total) * scale).round() as u32).clamp(1, max_height.max(1));
@@ -166,19 +192,24 @@ impl Stitcher {
             let row = self.row(source_y);
             for x in 0..width {
                 let source_x = (((f64::from(x) + 0.5) / scale) as usize).min(self.width as usize - 1);
-                out.extend_from_slice(&row[source_x * 4..source_x * 4 + 4]);
+                let pixel = row.get(source_x * 4..source_x * 4 + 4).unwrap_or(&[0, 0, 0, 0]);
+                out.extend_from_slice(pixel);
             }
         }
         (width, height, out)
     }
 
     pub(crate) fn finish(self) -> (u32, u32, Vec<u8>) {
+        let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
+            return (0, 0, Vec::new());
+        };
         let Some((_, bottom)) = self.fixed else {
             return (self.width, self.height, self.last);
         };
-        let row_bytes = self.width as usize * 4;
         let mut out = self.body;
-        out.extend_from_slice(&self.last[(self.height - bottom) as usize * row_bytes..]);
+        if let Some(tail) = (self.height.saturating_sub(bottom) as usize).checked_mul(row_bytes).and_then(|start| self.last.get(start..)) {
+            out.extend_from_slice(tail);
+        }
         let height = (out.len() / row_bytes) as u32;
         (self.width, height, out)
     }

@@ -4,7 +4,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import "../../src/windows/settings/SettingsWindow.css";
-import { HOST, PLUGIN, held, market } from "./pluginPageMocks";
+import { configCalls, HOST, ipc, PLUGIN, held, market } from "./pluginPageMocks";
 import { I18nProvider } from "../../src/i18n";
 import type { PluginHostView, PluginStatus } from "../../src/windows/settings/usePluginHostStatus";
 
@@ -43,7 +43,13 @@ const type = async (input: HTMLInputElement, value: string) => {
 };
 const results = document.getElementById("results")!;
 
+const roots = new Map<string, ReturnType<typeof createRoot>>();
 async function mount(item: Stage) {
+  const existing = gallery.querySelector<HTMLElement>(`[data-stage='${item.key}']`);
+  if (existing) {
+    await act(async () => { roots.get(item.key)?.unmount(); });
+    existing.remove();
+  }
   const host = document.createElement("section");
   host.className = `gallery__stage settings-stage${item.narrow ? " gallery__stage--narrow" : ""}`;
   host.dataset.stage = item.key;
@@ -53,8 +59,10 @@ async function mount(item: Stage) {
   const body = document.createElement("div");
   host.append(title, body);
   gallery.append(host);
+  const root = createRoot(body);
+  roots.set(item.key, root);
   await act(async () => {
-    createRoot(body).render(
+    root.render(
       <StrictMode>
         <I18nProvider>
           <PluginSettingsHubView view={item.view} hostOff={item.hostOff} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />
@@ -75,6 +83,14 @@ try {
   check(item("wide", "@fuyu/weather")?.getAttribute("aria-current") === "true" && within("wide", ".plugin-hub__detail")?.dataset.plugin === "@fuyu/weather", "The plugin waiting for setup is shown first");
   check(shown(within("wide", ".plugin-hub__list")) && shown(within("wide", ".plugin-hub__detail")) && !shown(within("wide", ".plugin-hub__back")), "Wide: list and settings show side by side without a back button");
   check(within("wide", ".plugin-hub__detail [data-note='setup']") && within("wide", "[data-schema-field='autoRefresh']"), "The settings pane shows the setup hint and the plugin's own form");
+  const hubSwitch = within("wide", "[data-schema-field='autoRefresh'] input[role='switch']") as HTMLInputElement | null;
+  check(Boolean(hubSwitch) && hubSwitch!.checked === true, "Wide: weather plugin setting switch starts checked");
+  await click(hubSwitch);
+  await settle();
+  check(hubSwitch!.checked === false && configCalls.includes('set:@fuyu/weather:{"autoRefresh":false}'), "Wide: toggling a setting in the hub saves via pluginConfigV1.set");
+  await click(hubSwitch);
+  await settle();
+  check(hubSwitch!.checked === true, "Wide: toggling the setting back restores its original state");
 
   await click(item("wide", "@me/gadget"));
   await settle();
@@ -92,7 +108,10 @@ try {
 
   await type(within("wide", ".plugin-hub__list input")! as HTMLInputElement, "pomodoro");
   check(stage("wide").querySelectorAll(".plugin-hub__item").length === 1 && item("wide", "@fuyu/pomodoro"), "Search narrows the list");
+  await type(within("wide", ".plugin-hub__list input")! as HTMLInputElement, "zzqx-no-match");
+  check(stage("wide").querySelectorAll(".plugin-hub__item").length === 0, "Unmatched search empties the plugin list");
   await type(within("wide", ".plugin-hub__list input")! as HTMLInputElement, "");
+  check(stage("wide").querySelectorAll(".plugin-hub__item").length === 5, "Clearing search restores all installed plugins");
 
   check(shown(within("narrow", ".plugin-hub__list")) && !shown(within("narrow", ".plugin-hub__detail")), "Narrow: the list shows first");
   await click(item("narrow", "@fuyu/weather"));
@@ -105,9 +124,26 @@ try {
 
   check(within("safe", "[data-banner='safe-mode'] [data-action='leave-safe-mode']"), "Safe mode: the page says why plugins did not start and offers to leave safe mode");
   check(within("safe", ".plugin-hub__detail [data-hub-safe]") && !within("safe", ".plugin-hub__detail [data-settings-off]")?.offsetParent, "and a held plugin explains its settings page opens once safe mode is left");
+  const safeStage = STAGES.find((entry) => entry.key === "safe")!;
+  await click(within("safe", "[data-banner='safe-mode'] [data-action='leave-safe-mode']"));
+  await settle();
+  check(
+    ipc.calls.includes("leave-safe")
+      && (within("safe", "[data-banner='safe-mode'] [data-action='leave-safe-mode']") as HTMLButtonElement | null)?.disabled === true,
+    "Safe mode: clicking leave safe mode invokes exit_plugin_safe_mode and disables the button while pending",
+  );
+  const beforeSafe = stage("safe").nextSibling;
+  await mount(safeStage);
+  if (beforeSafe) gallery.insertBefore(stage("safe"), beforeSafe);
 
   check(within("empty", "[data-hub='empty']"), "With no plugins installed the page points to the market");
+  const emptyCta = within("empty", "[data-hub='empty'] button");
+  if (emptyCta) await click(emptyCta);
+  check(opened.some((entry) => entry.startsWith("empty:")), "Empty state CTA navigates to the plugin market");
   check(within("hostOff", "[data-hub='off']"), "With plugins off the page says why and links to the Plugins page");
+  const hostOffCta = within("hostOff", "[data-hub='off'] button");
+  if (hostOffCta) await click(hostOffCta);
+  check(opened.includes("hostOff:pluginsV3"), "Host-off CTA navigates to the Plugins page");
 
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

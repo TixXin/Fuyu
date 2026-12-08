@@ -8,16 +8,20 @@ const SMART_COLLAPSED_MS = 180_000;
 const SAVER_ACTIVE_MS = 120_000;
 const SAVER_COLLAPSED_MS = 300_000;
 
-export type PeripheralBatteries = { list: readonly PeripheralBattery[]; loaded: boolean };
+export type PeripheralBatteries = { list: readonly PeripheralBattery[]; loaded: boolean; revision: number };
 
-let snapshot: PeripheralBatteries = { list: [], loaded: false };
+let snapshot: PeripheralBatteries = { list: [], loaded: false, revision: 0 };
 const listeners = new Set<() => void>();
 let stop: (() => void) | null = null;
 
 function set(list: readonly PeripheralBattery[]) {
-  snapshot = { list, loaded: true };
+  snapshot = { list, loaded: true, revision: snapshot.revision + 1 };
   refreshScheduler.markRan(TASK_ID);
   for (const listener of listeners) listener();
+}
+
+export function getPeripheralBatteryRevision() {
+  return snapshot.revision;
 }
 
 export function refreshPeripheralBatteries() {
@@ -66,6 +70,7 @@ function subscribe(listener: () => void) {
     if (listeners.size === 0) {
       stop?.();
       stop = null;
+      snapshot = { list: [], loaded: false, revision: snapshot.revision };
     }
   };
 }

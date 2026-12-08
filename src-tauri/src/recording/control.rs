@@ -208,7 +208,10 @@ pub(crate) fn stop(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     restore_own_windows(app);
     set(app, State::default());
     let finished = match &result {
-        Ok(summary) => Finished { summary: Some(summary.clone()), error: None },
+        Ok(summary) => {
+            super::delivery::track_recording(std::path::Path::new(&summary.path));
+            Finished { summary: Some(summary.clone()), error: None }
+        }
         Err(error) => Finished { summary: None, error: Some(error.clone()) },
     };
     let _ = app.emit_to(crate::island::WINDOW_LABEL, FINISHED_EVENT, finished);

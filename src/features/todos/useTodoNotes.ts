@@ -4,7 +4,9 @@ import {
   createTodoNote,
   deleteTodoNote,
   normalizeTodoNotes,
+  projectDailyNoteFromNotes,
   seedNotesFromLegacy,
+  syncDailyNoteIntoNotes,
   toggleTodoNotePin,
   updateTodoNoteContent,
   updateTodoNoteTitle,
@@ -20,6 +22,7 @@ type TodoNotesOptions = {
   archives: readonly TodoArchive[];
   noteTemplate: string;
   latestSourcesRef: MutableRefObject<TodoImageReferenceSources>;
+  onDailyNoteProjected?: (content: string) => void;
 };
 
 export function useTodoNotes({
@@ -28,6 +31,7 @@ export function useTodoNotes({
   archives,
   noteTemplate,
   latestSourcesRef,
+  onDailyNoteProjected,
 }: TodoNotesOptions) {
   const [notes, setNotes] = useState<TodoNote[]>(() => {
     const stored = loadTodoNotes();
@@ -59,13 +63,34 @@ export function useTodoNotes({
     return created;
   }, []);
 
+  const syncDailyNote = useCallback(
+    (content: string) => {
+      setNotes((current) => {
+        const next = syncDailyNoteIntoNotes(current, currentDate, content, { noteTemplate });
+        latestSourcesRef.current = { ...latestSourcesRef.current, notes: next };
+        return next;
+      });
+    },
+    [currentDate, latestSourcesRef, noteTemplate],
+  );
+
   const updateNote = useCallback((id: string, content: string) => {
     setNotes((current) => {
       const next = updateTodoNoteContent(current, id, content);
       latestSourcesRef.current = { ...latestSourcesRef.current, notes: next };
+      const projected = projectDailyNoteFromNotes(
+        current,
+        next,
+        currentDate,
+        latestSourcesRef.current.dailyNote ?? "",
+      );
+      if (projected !== null) {
+        latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: projected };
+        onDailyNoteProjected?.(projected);
+      }
       return next;
     });
-  }, [latestSourcesRef]);
+  }, [currentDate, latestSourcesRef, onDailyNoteProjected]);
 
   const updateNoteTitle = useCallback((id: string, title: string) => {
     setNotes((current) => updateTodoNoteTitle(current, id, title));
@@ -76,8 +101,21 @@ export function useTodoNotes({
   }, []);
 
   const deleteNote = useCallback((id: string) => {
-    setNotes((current) => deleteTodoNote(current, id));
-  }, []);
+    setNotes((current) => {
+      const next = deleteTodoNote(current, id);
+      const projected = projectDailyNoteFromNotes(
+        current,
+        next,
+        currentDate,
+        latestSourcesRef.current.dailyNote ?? "",
+      );
+      if (projected !== null) {
+        latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: projected };
+        onDailyNoteProjected?.(projected);
+      }
+      return next;
+    });
+  }, [currentDate, latestSourcesRef, onDailyNoteProjected]);
 
   const removeNoteImage = useCallback((id: string, targetPath: string) => {
     setNotes((current) => {
@@ -86,10 +124,20 @@ export function useTodoNotes({
       const nextContent = removeNoteImageTag(target.content, targetPath);
       const next = updateTodoNoteContent(current, id, nextContent);
       latestSourcesRef.current = { ...latestSourcesRef.current, notes: next };
+      const projected = projectDailyNoteFromNotes(
+        current,
+        next,
+        currentDate,
+        latestSourcesRef.current.dailyNote ?? "",
+      );
+      if (projected !== null) {
+        latestSourcesRef.current = { ...latestSourcesRef.current, dailyNote: projected };
+        onDailyNoteProjected?.(projected);
+      }
       discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
       return next;
     });
-  }, [latestSourcesRef]);
+  }, [currentDate, latestSourcesRef, onDailyNoteProjected]);
 
   return {
     notes,
@@ -99,5 +147,6 @@ export function useTodoNotes({
     togglePinNote,
     deleteNote,
     removeNoteImage,
+    syncDailyNote,
   };
 }

@@ -94,7 +94,9 @@ export function IslandApp() {
   useMigrateLegacySwitches(storedSettings);
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
   useTrayMark(settings.jellyfishStyle);
-  const game = useGameMode(settings, { mode, isTucked, collapseIsland, tuckIsland, revealIsland });
+  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
+  const onTaskbar = useIslandOnTaskbar();
+  const game = useGameMode(settings, { mode, isTucked, previewActive: !isTucked && contributedPreview !== null, onTaskbar: onTaskbar.placed, collapseIsland, tuckIsland, revealIsland });
   const director = useMemo(
     () => ({ openIslandPage, collapseIsland, tuckIsland, revealIsland }),
     [openIslandPage, collapseIsland, tuckIsland, revealIsland],
@@ -126,9 +128,7 @@ export function IslandApp() {
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
   const grow = mode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
-  const onTaskbar = useIslandOnTaskbar();
   const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
   const textWidth = useCollapsedWidth({
     barText,
@@ -314,9 +314,9 @@ export function IslandApp() {
     hoverGrow: settings.islandHover,
     hoverBounce: settings.islandBounce,
     glass: { ...glass, nativeState: nativeGlassState },
-    isTucked,
-    isDimmed,
+    isTucked, isDimmed,
     tuckStyle: settings.tuckStyle,
+    tuckLipHeight: settings.tuckLipHeight,
     tuckLipWidth: settings.tuckLipWidth,
     tuckHint: settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,

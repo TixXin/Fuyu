@@ -91,6 +91,26 @@
   -webkit-line-clamp: 2;
 }
 
+.window-crash__diag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.window-crash__button--diag {
+  height: 24px;
+  padding: 0 10px;
+  background: var(--color-white-a08);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.window-crash__button--diag:hover {
+  background: var(--color-white-a12);
+  color: var(--text-1);
+}
+
 .window-crash__actions {
   display: flex;
   align-items: center;

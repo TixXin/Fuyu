@@ -1,15 +1,15 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { calendarV1, type CalendarEvents } from "@fuyu/plugin-services";
 import { isNativeError, type NativeError } from "../../i18n/nativeError";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { windowServices } from "../plugin-kernel/services";
-import type { CalendarEvent, CalendarSnapshot } from "./api";
+import { getCalendarEvents, type CalendarEvent, type CalendarSnapshot } from "./api";
 import { DEFAULT_CALENDAR_PREFS, prepareCalendarEvents, type CalendarPrefs } from "./calendarPrefs";
 import { subscribeCalendarSources } from "./plugin/services";
-import { CALENDAR_REFRESH_KEY } from "./storage";
+import { CALENDAR_REFRESH_KEY, CALENDAR_REFRESH_SPEC } from "./storage";
 import { nextChangeAt, upcomingMeeting, type UpcomingMeeting } from "./upcoming";
 
-const POLL_MS = 60_000;
 const calendar = windowServices.get(calendarV1);
 
 const NO_EVENTS: readonly CalendarEvent[] = [];
@@ -77,8 +77,14 @@ export function useCalendar(
 
   const load = useCallback(async (refresh: boolean) => {
     try {
-      const next = await namedProblems(toSnapshot(await calendar.events({ refresh })));
-      setSnapshot(next);
+      const base = await namedProblems(toSnapshot(await calendar.events({ refresh })));
+      let health = base.health;
+      if (isTauri() && base.sourceCount > 0) {
+        const nativeSnapshot = await getCalendarEvents(false).catch(() => null);
+        if (nativeSnapshot?.health) health = nativeSnapshot.health;
+      }
+      refreshScheduler.markRan(CALENDAR_REFRESH_SPEC.id);
+      setSnapshot(health ? { ...base, health } : base);
       setFailure(null);
       setNow(Date.now());
     } catch (error) {
@@ -93,8 +99,13 @@ export function useCalendar(
       setFailure(null);
       return;
     }
-    void load(false);
-    const offTimer = visibilityInterval(() => void load(false), POLL_MS);
+    const offTimer = refreshScheduler.register(
+      CALENDAR_REFRESH_SPEC,
+      () => {
+        void load(false);
+      },
+      { runImmediately: true },
+    );
     const offChanged = calendar.on("changed", () => void load(false));
     const offSources = subscribeCalendarSources(() => void load(false));
     const offWatch = windowServices.watch(() => void load(false));

@@ -7,6 +7,7 @@ import timIcon from "../../assets/brands/tim.png";
 import feishuIcon from "../../assets/brands/feishu.svg";
 import dingtalkIcon from "../../assets/brands/dingtalk.png";
 import wecomIcon from "../../assets/brands/wecom.png";
+import lineIcon from "../../assets/brands/line.svg";
 import mailIcon from "../../assets/brands/mail.png";
 import qqMailIcon from "../../assets/brands/mail-qq.png";
 import neteaseMailIcon from "../../assets/brands/mail-netease.png";
@@ -28,6 +29,7 @@ const SOURCE_ICONS: Record<MessageSource, string> = {
   feishu: feishuIcon,
   dingtalk: dingtalkIcon,
   wecom: wecomIcon,
+  line: lineIcon,
 };
 
 const MAIL_PROVIDER_ICONS: Record<MailProvider, string> = {

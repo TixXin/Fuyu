@@ -1,14 +1,17 @@
 use std::{
     path::Path,
     ptr::NonNull,
-    sync::{mpsc, Mutex, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex, OnceLock, PoisonError,
+    },
     time::Duration,
 };
 
 use block2::{Block, RcBlock};
 use objc2::{
     define_class, msg_send,
-    rc::Retained,
+    rc::{autoreleasepool, Retained},
     runtime::{AnyClass, AnyObject, Bool},
     AllocAnyThread,
 };
@@ -31,6 +34,7 @@ type OpenCallback = Box<dyn Fn(String) + Send + Sync>;
 
 static ON_OPEN: Mutex<Option<OpenCallback>> = Mutex::new(None);
 static DELEGATE: OnceLock<DelegateSlot> = OnceLock::new();
+static DELEGATE_ATTACHED: AtomicBool = AtomicBool::new(false);
 
 struct DelegateSlot(Retained<NotificationDelegate>);
 
@@ -135,6 +139,9 @@ fn current_center() -> Option<Retained<AnyObject>> {
 }
 
 fn attach_delegate(center: &AnyObject) {
+    if DELEGATE_ATTACHED.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let slot = DELEGATE.get_or_init(|| DelegateSlot(NotificationDelegate::new()));
     let delegate: &NotificationDelegate = &slot.0;
     unsafe {
@@ -143,10 +150,12 @@ fn attach_delegate(center: &AnyObject) {
 }
 
 pub(crate) fn install_delegate(on_open: impl Fn(String) + Send + Sync + 'static) {
-    *ON_OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(on_open));
-    if let Some(center) = current_center() {
-        attach_delegate(&center);
-    }
+    autoreleasepool(|_| {
+        *ON_OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(on_open));
+        if let Some(center) = current_center() {
+            attach_delegate(&center);
+        }
+    });
 }
 
 fn authorization_status(center: &AnyObject) -> Option<isize> {
@@ -188,57 +197,59 @@ fn ensure_authorized(center: &AnyObject) -> bool {
 }
 
 pub(crate) fn notify(tag: &str, title: &str, body: &str, on_open: impl Fn(String) + Send + Sync + 'static) -> bool {
-    *ON_OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(on_open));
-    let Some(center) = current_center() else {
-        return false;
-    };
-    attach_delegate(&center);
-    if !ensure_authorized(&center) {
-        return false;
-    }
-    let Some(content_cls) = AnyClass::get(c"UNMutableNotificationContent") else {
-        return false;
-    };
-    let Some(request_cls) = AnyClass::get(c"UNNotificationRequest") else {
-        return false;
-    };
-    let content: Option<Retained<AnyObject>> = unsafe { msg_send![content_cls, new] };
-    let Some(content) = content else {
-        return false;
-    };
-    let ns_title = NSString::from_str(title);
-    let ns_body = NSString::from_str(body);
-    let ns_tag = NSString::from_str(tag);
-    unsafe {
-        let _: () = msg_send![&*content, setTitle: &*ns_title];
-        let _: () = msg_send![&*content, setBody: &*ns_body];
-        if let Some(sound_cls) = AnyClass::get(c"UNNotificationSound") {
-            let sound: Option<Retained<AnyObject>> = msg_send![sound_cls, defaultSound];
-            if let Some(sound) = sound {
-                let _: () = msg_send![&*content, setSound: &*sound];
+    autoreleasepool(|_| {
+        *ON_OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(on_open));
+        let Some(center) = current_center() else {
+            return false;
+        };
+        attach_delegate(&center);
+        if !ensure_authorized(&center) {
+            return false;
+        }
+        let Some(content_cls) = AnyClass::get(c"UNMutableNotificationContent") else {
+            return false;
+        };
+        let Some(request_cls) = AnyClass::get(c"UNNotificationRequest") else {
+            return false;
+        };
+        let content: Option<Retained<AnyObject>> = unsafe { msg_send![content_cls, new] };
+        let Some(content) = content else {
+            return false;
+        };
+        let ns_title = NSString::from_str(title);
+        let ns_body = NSString::from_str(body);
+        let ns_tag = NSString::from_str(tag);
+        unsafe {
+            let _: () = msg_send![&*content, setTitle: &*ns_title];
+            let _: () = msg_send![&*content, setBody: &*ns_body];
+            if let Some(sound_cls) = AnyClass::get(c"UNNotificationSound") {
+                let sound: Option<Retained<AnyObject>> = msg_send![sound_cls, defaultSound];
+                if let Some(sound) = sound {
+                    let _: () = msg_send![&*content, setSound: &*sound];
+                }
             }
         }
-    }
-    let null_trigger: *const AnyObject = std::ptr::null();
-    let request: Option<Retained<AnyObject>> = unsafe {
-        msg_send![
-            request_cls,
-            requestWithIdentifier: &*ns_tag,
-            content: &*content,
-            trigger: null_trigger
-        ]
-    };
-    let Some(request) = request else {
-        return false;
-    };
-    let (sender, receiver) = mpsc::channel();
-    let handler = RcBlock::new(move |error: *mut AnyObject| {
-        let _ = sender.send(error.is_null());
-    });
-    unsafe {
-        let _: () = msg_send![&*center, addNotificationRequest: &*request, withCompletionHandler: &*handler];
-    }
-    receiver.recv_timeout(SEND_WAIT).unwrap_or(false)
+        let null_trigger: *const AnyObject = std::ptr::null();
+        let request: Option<Retained<AnyObject>> = unsafe {
+            msg_send![
+                request_cls,
+                requestWithIdentifier: &*ns_tag,
+                content: &*content,
+                trigger: null_trigger
+            ]
+        };
+        let Some(request) = request else {
+            return false;
+        };
+        let (sender, receiver) = mpsc::channel();
+        let handler = RcBlock::new(move |error: *mut AnyObject| {
+            let _ = sender.send(error.is_null());
+        });
+        unsafe {
+            let _: () = msg_send![&*center, addNotificationRequest: &*request, withCompletionHandler: &*handler];
+        }
+        receiver.recv_timeout(SEND_WAIT).unwrap_or(false)
+    })
 }
 
 #[cfg(test)]

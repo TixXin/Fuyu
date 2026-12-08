@@ -92,19 +92,16 @@ impl Gpu {
         unsafe { self.context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }?;
         let (width, height) = (described.Width as usize, described.Height as usize);
         let pitch = mapped.RowPitch as usize;
-        let mut rgba = Vec::with_capacity(width * height * 4);
-        if !mapped.pData.is_null() {
-            let bytes = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), pitch * height) };
-            for row in bytes.chunks(pitch).take(height) {
-                for pixel in row[..width * 4].as_chunks::<4>().0 {
-                    rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
-                }
-            }
-        }
+        let rgba = if mapped.pData.is_null() {
+            None
+        } else {
+            pitch.checked_mul(height).and_then(|len| {
+                let bytes = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), len) };
+                bgra_pitch_to_rgba(bytes, width, height, pitch)
+            })
+        };
         unsafe { self.context.Unmap(&staging, 0) };
-        if rgba.len() != width * height * 4 {
-            return Err(E_FAIL.into());
-        }
+        let rgba = rgba.ok_or_else(|| windows::core::Error::from(E_FAIL))?;
         Ok((described.Width, described.Height, rgba))
     }
 
@@ -251,7 +248,7 @@ impl MonitorArea {
 }
 
 pub(crate) fn monitor_area(x: i32, y: i32, width: u32, height: u32) -> Option<MonitorArea> {
-    let centre = POINT { x: x.saturating_add((width / 2) as i32), y: y.saturating_add((height / 2) as i32) };
+    let centre = POINT { x: x.saturating_add_unsigned(width / 2), y: y.saturating_add_unsigned(height / 2) };
     let monitor = unsafe { MonitorFromPoint(centre, MONITOR_DEFAULTTONULL) };
     if monitor.is_invalid() {
         return None;
@@ -261,17 +258,52 @@ pub(crate) fn monitor_area(x: i32, y: i32, width: u32, height: u32) -> Option<Mo
         return None;
     }
     let RECT { left, top, right, bottom } = info.rcMonitor;
-    let start_x = x.clamp(left, right);
-    let start_y = y.clamp(top, bottom);
-    let end_x = x.saturating_add(width as i32).clamp(left, right);
-    let end_y = y.saturating_add(height as i32).clamp(top, bottom);
+    let (area_x, area_y, area_w, area_h) = clamp_monitor_rect(x, y, width, height, (left, top, right, bottom))?;
     Some(MonitorArea {
         monitor: monitor.0 as isize,
-        x: (start_x - left) as u32,
-        y: (start_y - top) as u32,
-        width: (end_x - start_x) as u32,
-        height: (end_y - start_y) as u32,
+        x: area_x,
+        y: area_y,
+        width: area_w,
+        height: area_h,
     })
+}
+
+fn bgra_pitch_to_rgba(bytes: &[u8], width: usize, height: usize, pitch: usize) -> Option<Vec<u8>> {
+    let row_bytes = width.checked_mul(4)?;
+    let needed = pitch.checked_mul(height)?;
+    let out_len = row_bytes.checked_mul(height)?;
+    if width == 0 || height == 0 || pitch < row_bytes || bytes.len() < needed {
+        return None;
+    }
+    let mut rgba = Vec::with_capacity(out_len);
+    for row in bytes.chunks_exact(pitch).take(height) {
+        for pixel in row[..row_bytes].as_chunks::<4>().0 {
+            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+    }
+    (rgba.len() == out_len).then_some(rgba)
+}
+
+fn clamp_monitor_rect(
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    (left, top, right, bottom): (i32, i32, i32, i32),
+) -> Option<(u32, u32, u32, u32)> {
+    if left > right || top > bottom {
+        return None;
+    }
+    let start_x = x.clamp(left, right);
+    let start_y = y.clamp(top, bottom);
+    let end_x = x.saturating_add_unsigned(width).clamp(left, right);
+    let end_y = y.saturating_add_unsigned(height).clamp(top, bottom);
+    Some((
+        start_x.abs_diff(left),
+        start_y.abs_diff(top),
+        end_x.saturating_sub(start_x).max(0) as u32,
+        end_y.saturating_sub(start_y).max(0) as u32,
+    ))
 }
 
 pub(crate) fn now() -> i64 {
@@ -594,5 +626,23 @@ impl Drop for MonitorCapture {
         let _ = self.pool.RemoveFrameArrived(self.token);
         let _ = self.session.Close();
         let _ = self.pool.Close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bgra_pitch_to_rgba_rejects_zero_or_narrow_pitch_without_panicking() {
+        assert_eq!(bgra_pitch_to_rgba(&[], 0, 0, 0), None);
+        assert_eq!(bgra_pitch_to_rgba(&[0u8; 8], 4, 1, 8), None);
+        assert_eq!(bgra_pitch_to_rgba(&[10, 20, 30, 0, 99, 99], 1, 1, 6), Some(vec![30, 20, 10, 255]));
+    }
+
+    #[test]
+    fn clamp_monitor_rect_handles_huge_dimensions_and_inverted_bounds_without_panicking() {
+        assert_eq!(clamp_monitor_rect(100, 50, u32::MAX, u32::MAX, (0, 0, 1920, 1080)), Some((100, 50, 1820, 1030)));
+        assert_eq!(clamp_monitor_rect(100, 50, 200, 200, (1920, 0, 0, 1080)), None);
     }
 }

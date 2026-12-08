@@ -1,5 +1,5 @@
-import type { MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
-import type { PluginCapabilityKind, PluginMarketSort, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
+import type { MarketCatalogBundle, MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
+import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
 
 export interface PluginCapabilities {
@@ -20,6 +20,40 @@ export interface CategoryCount {
 }
 
 export const MAX_MARKET_SCREENSHOTS = 6;
+const EMPTY_NAMES: ReadonlySet<string> = new Set();
+
+export function bundledPluginNames(bundles: readonly MarketCatalogBundle[] | null | undefined): ReadonlySet<string> {
+  if (!bundles || bundles.length === 0) return EMPTY_NAMES;
+  const names = new Set<string>();
+  for (const bundle of bundles) {
+    for (const member of bundle.members) names.add(member.name);
+  }
+  return names;
+}
+
+export function hasPluginDescription(plugin: MarketCatalogPlugin): boolean {
+  return Boolean(plugin.description?.["zh-CN"]?.trim() || plugin.description?.en?.trim());
+}
+
+export function isCuratedPlugin(plugin: MarketCatalogPlugin, bundledNames: ReadonlySet<string> = EMPTY_NAMES): boolean {
+  if (plugin.blocked || plugin.revoked) return false;
+  const action = marketActionCandidate(plugin);
+  if (!plugin.installedVersion && !action) return false;
+  const candidate = action?.candidate ?? offeredCandidate(plugin);
+  if (candidate && (candidate.warned || candidate.confirmation.unreviewed)) return false;
+  if (plugin.official || plugin.installedVersion) return true;
+  if (!hasPluginDescription(plugin)) return false;
+  return !candidate?.fresh || bundledNames.has(plugin.name);
+}
+
+export function filterPluginsByScope(
+  plugins: readonly MarketCatalogPlugin[],
+  scope: PluginMarketScope,
+  bundledNames: ReadonlySet<string> = EMPTY_NAMES,
+): MarketCatalogPlugin[] {
+  if (scope === "all") return [...plugins];
+  return plugins.filter((plugin) => isCuratedPlugin(plugin, bundledNames));
+}
 
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 

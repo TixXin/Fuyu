@@ -141,13 +141,27 @@ fn record(service: &ReminderService, running: Vec<Running>) {
 }
 
 fn deliver(service: &ReminderService, generation: u64, account: Option<String>, flash: Flash) {
+    let filter = service
+        .state
+        .lock()
+        .map(|state| state.contact_filter.clone())
+        .unwrap_or_default();
     match flash {
-        Flash::Plain(reason) => update(service, |state| {
-            state.remind(generation, now_ms(), reason, account)
-        }),
+        Flash::Plain(reason) => {
+            if !filter.allows_plain() {
+                return;
+            }
+            update(service, |state| {
+                state.remind(generation, now_ms(), reason, account)
+            });
+        }
         Flash::Messages(fresh) => {
             let at = now_ms();
-            for (index, chat) in fresh.into_iter().enumerate() {
+            for (index, chat) in fresh
+                .into_iter()
+                .filter(|chat| filter.matches_session(&chat.contact, chat.mentioned))
+                .enumerate()
+            {
                 let message = ChatMessage {
                     chat: chat.key,
                     contact: chat.contact,

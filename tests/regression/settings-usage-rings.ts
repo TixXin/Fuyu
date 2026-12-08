@@ -31,4 +31,23 @@ export async function checkUsageRingsRecovery(check: (condition: unknown, messag
   await act(async () => {
     for (const id of ids) await setBuiltinConfig("claude-usage", id, null);
   });
+
+  const barOption = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(".settings-choice[aria-label='收起条紧凑额度微条'] .settings-choice__option")]
+      .find((option) => option.textContent === label);
+  const thresholdCombo = () =>
+    document.querySelector<HTMLButtonElement>(".editor-panel button[role='combobox'][aria-label='高水位显示阈值']");
+
+  check(barOption("关闭")?.getAttribute("aria-pressed") === "true" && !thresholdCombo(), "收起条紧凑额度微条默认关闭，不显示阈值选择");
+  await act(async () => { barOption("仅高水位")?.click(); });
+  check(await until(() => config().collapsedBar === "high" && thresholdCombo()?.textContent === "达到 75%"),
+    "切到仅高水位后写入配置，并展开默认 75% 的阈值选择");
+  await act(async () => { thresholdCombo()?.click(); });
+  await act(async () => { document.querySelector<HTMLElement>("[role='option'][data-value='80']")?.click(); });
+  check(await until(() => config().collapsedBarThreshold === 80 && thresholdCombo()?.textContent === "达到 80%"),
+    "高水位阈值修改会存进插件配置");
+  await act(async () => { barOption("关闭")?.click(); });
+  check(await until(() => config().collapsedBar == null && !thresholdCombo()),
+    "切回关闭后清理配置并收起阈值行");
+  await act(async () => { await setBuiltinConfig("claude-usage", "collapsedBarThreshold", null); });
 }

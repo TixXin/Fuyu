@@ -925,3 +925,29 @@ fn a_press_dropped_while_the_last_screenshot_was_closing_is_replayed_only_when_i
         "an Esc cancelled the screenshot while its windows were still being built, so a press made then opens the next one once they are"
     );
 }
+
+#[test]
+fn transpose_rejects_short_buffers_without_panicking() {
+    assert!(super::stitch::transpose(4, 4, &[0u8; 8]).is_empty());
+}
+
+#[test]
+fn stitcher_handles_zero_dimensions_without_panicking() {
+    let stitcher = super::stitch::Stitcher::new(0, 0, Vec::new());
+    assert_eq!(stitcher.height(), 0);
+    assert_eq!(stitcher.tail_preview(120, 360), (0, 0, Vec::new()));
+    assert_eq!(stitcher.finish(), (0, 0, Vec::new()));
+}
+
+#[test]
+fn screenshot_output_guards_zero_and_short_pictures_without_panicking() {
+    use super::output::{dib, lay_over, thumbnail, Picture};
+    use super::session::PixelRect;
+
+    let zero_wide = Picture { width: 0, height: 10, rgba: Vec::new() };
+    assert_eq!(thumbnail(&zero_wide), None);
+    assert!(dib(&zero_wide).is_empty());
+
+    let mut short_canvas = Picture { width: 4, height: 4, rgba: vec![0; 4] };
+    assert!(!lay_over(&mut short_canvas, PixelRect { x: 0, y: 0, width: 2, height: 2 }, &[1u8; 16]));
+}

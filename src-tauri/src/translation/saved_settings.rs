@@ -4,12 +4,37 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::provider::DEFAULT_PROVIDER_ID;
+use super::provider::{find_provider, DEFAULT_PROVIDER_ID};
 use super::request::normalize_reasoning_effort;
 use crate::user_error::UserError;
 
 const STORAGE_KEY: &str = "fuyu-translation-settings";
 const MAX_SETTINGS_BYTES: usize = 4 * 1024 * 1024;
+const MAX_OVERRIDE_PROVIDER: usize = 100;
+const MAX_OVERRIDE_MODEL: usize = 300;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AiPurpose {
+    Translate,
+    Ask,
+    Vision,
+}
+
+impl AiPurpose {
+    fn as_key(self) -> &'static str {
+        match self {
+            Self::Translate => "translate",
+            Self::Ask => "ask",
+            Self::Vision => "vision",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PurposeOverride {
+    pub(super) provider: String,
+    pub(super) model: Option<String>,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SavedSettings {
@@ -18,6 +43,7 @@ pub(super) struct SavedSettings {
     pub(super) image_models: Vec<String>,
     pub(super) reasoning_efforts: HashMap<String, String>,
     pub(super) legacy_reasoning_effort: Option<String>,
+    pub(super) overrides: HashMap<String, PurposeOverride>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,12 +133,51 @@ impl SavedSettings {
                 normalize_reasoning_effort(map.get("reasoningEffort").and_then(Value::as_str)),
             ),
         };
+        let overrides = map
+            .get("overrides")
+            .and_then(Value::as_object)
+            .map(|entries| {
+                let mut parsed = HashMap::new();
+                for purpose in [AiPurpose::Translate, AiPurpose::Ask, AiPurpose::Vision] {
+                    let key = purpose.as_key();
+                    let Some(entry) = entries.get(key).and_then(Value::as_object) else {
+                        continue;
+                    };
+                    let Some(provider) = entry
+                        .get("provider")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty() && value.chars().count() <= MAX_OVERRIDE_PROVIDER)
+                    else {
+                        continue;
+                    };
+                    if purpose != AiPurpose::Translate && find_provider(Some(provider)).is_err() {
+                        continue;
+                    }
+                    let model = entry
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(|value| value.chars().take(MAX_OVERRIDE_MODEL).collect::<String>());
+                    parsed.insert(
+                        key.to_owned(),
+                        PurposeOverride {
+                            provider: provider.to_owned(),
+                            model,
+                        },
+                    );
+                }
+                parsed
+            })
+            .unwrap_or_default();
         Self {
             provider,
             models,
             image_models,
             reasoning_efforts,
             legacy_reasoning_effort,
+            overrides,
         }
     }
 
@@ -146,17 +211,30 @@ impl SavedSettings {
         (key == model_key(saved_provider, saved_model)).then(|| legacy.to_owned())
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn resolve_for_host(&self, provider: Option<&str>, model: Option<&str>) -> HostChoice {
+        self.resolve_for_host_purpose(AiPurpose::Ask, provider, model)
+    }
+
+    pub(super) fn resolve_for_host_purpose(&self, purpose: AiPurpose, provider: Option<&str>, model: Option<&str>) -> HostChoice {
         let explicit_provider = provider.map(str::trim).filter(|value| !value.is_empty());
         let explicit_model = model.map(str::trim).filter(|value| !value.is_empty());
         let (chosen_provider, chosen_model) = match explicit_provider {
             Some(provider) => (provider.to_owned(), explicit_model.map(str::to_owned)),
             None => {
-                let provider = self.provider.as_deref().unwrap_or(DEFAULT_PROVIDER_ID).to_owned();
-                let model = explicit_model
-                    .map(str::to_owned)
-                    .or_else(|| self.models.get(&provider).cloned());
-                (provider, model)
+                if let Some(ov) = self.overrides.get(purpose.as_key()) {
+                    let chosen_model = explicit_model
+                        .map(str::to_owned)
+                        .or_else(|| ov.model.clone())
+                        .or_else(|| self.models.get(&ov.provider).cloned());
+                    (ov.provider.clone(), chosen_model)
+                } else {
+                    let provider = self.provider.as_deref().unwrap_or(DEFAULT_PROVIDER_ID).to_owned();
+                    let model = explicit_model
+                        .map(str::to_owned)
+                        .or_else(|| self.models.get(&provider).cloned());
+                    (provider, model)
+                }
             }
         };
         let reasoning_effort = self.reasoning_effort_for(&chosen_provider, chosen_model.as_deref());

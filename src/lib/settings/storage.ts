@@ -90,6 +90,7 @@ export function loadSettingPresets(t: Translations): IslandPreset[] {
     }
 
     const presets = parsed
+      .filter((preset): preset is Partial<IslandPreset> => typeof preset === "object" && preset !== null)
       .map((preset, index) => ({
         id:
           typeof preset.id === "string" && preset.id

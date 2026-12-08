@@ -11,6 +11,7 @@ const GLOW_COLORS: Record<PreviewSource, string> = {
   feishu: "#3370ff",
   dingtalk: "#1677ff",
   wecom: "#2b7cff",
+  line: "#06c755",
   plugin: "#64d2ff",
 };
 

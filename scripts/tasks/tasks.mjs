@@ -1,17 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { boardLines, blockers, index, jsonRows, nextLines, relationLines } from "./taskBoard.mjs";
 import {
-  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isTaskId,
-  scopeOverlap, splitList, unclaimed,
+  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isPlaceholderTask,
+  isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
 import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { thisMachine } from "../machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
-import { nextId, usedIds } from "./taskIds.mjs";
+import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
 import { hostReminders, landingProblems } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
@@ -76,6 +76,7 @@ async function claim(root, options, added = []) {
   const taking = [];
   for (const id of ids) {
     const task = load(root, id);
+    if (!added.length && isPlaceholderTask(task)) throw new Error(`${id} 还是占位文件，先用 pnpm tasks add ${id} --title ... 补全`);
     if (CLOSED_STATUSES.includes(task.fields.status)) throw new Error(`${id} 的状态是「${task.fields.status}」，不能认领`);
     if ((children.get(id) ?? []).length) throw new Error(`${id} 有子任务，认领其中一项：pnpm tasks show ${id}`);
     const current = claimOf(root, task);
@@ -118,26 +119,79 @@ async function pickId(root, options) {
   checkPrefix(root, prefix);
   const used = await usedIds(root);
   if (prefix.length > 1 && !used.has(prefix)) throw new Error(`没有任务 ${prefix}，不能给它挑子任务编号`);
-  console.log(nextId(prefix, used));
+  const { id } = reserveNextId(root, prefix, used);
+  console.log(id);
   return 0;
+}
+
+function isLocalPlaceholder(file) {
+  try {
+    return isPlaceholderTask(parseTask(readFileSync(file, "utf8")));
+  } catch {
+    return false;
+  }
 }
 
 async function add(root, options) {
   let [id = ""] = options._;
   if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim]");
-  if (findTask(root, id)) throw new Error(`${id} 已经存在`);
   checkPrefix(root, id);
-  const used = await usedIds(root, { skipIssue: Number(options.issue) || undefined });
-  if (id.length === 1) id = nextId(id, used);
-  else if (used.has(id)) throw new Error(`${id} 已经在 ${used.get(id)} 用掉了；换一个：pnpm tasks id ${id[0]}`);
-  options._[0] = id;
   if (options.parent && !findTask(root, options.parent)) throw new Error(`没有父任务 ${options.parent}`);
   const depends = splitList(options.depends);
   for (const other of depends) if (!findTask(root, other)) throw new Error(`没有任务 ${other}`);
   const status = options.status ?? "待做";
   if (!OPEN_STATUSES.includes(status)) throw new Error(`新任务的状态只能是 ${OPEN_STATUSES.join(" / ")}`);
-  const fields = { id, title: options.title, status, scope: [], depends, parent: options.parent, needs: options.needs, issue: options.issue };
-  save(root, { fields, body: options.body ? `## 说明\n\n${options.body}` : "" });
+  const existing = id.length > 1 ? findTask(root, id) : null;
+  const reusingPlaceholder = Boolean(existing && isLocalPlaceholder(existing));
+  if (existing && !reusingPlaceholder) throw new Error(`${id} 已经存在`);
+  if (id.length > 1 && options.issue) await verifyIssueTitleId(id, options.issue);
+  const used = await usedIds(root, {
+    skipIssue: Number(options.issue) || undefined,
+    skipLocalId: reusingPlaceholder ? id : undefined,
+  });
+  const baseFields = { title: options.title, status, scope: [], depends, parent: options.parent, needs: options.needs, issue: options.issue };
+  const body = options.body ? `## 说明\n\n${options.body}` : "";
+  if (id.length === 1) {
+    const reserved = reserveNextId(root, id, used, {
+      content: (picked) => formatTask({ fields: { id: picked, ...baseFields }, body }),
+    });
+    id = reserved.id;
+    if (options.issue) {
+      try {
+        await verifyIssueTitleId(id, options.issue);
+      } catch (error) {
+        try {
+          unlinkSync(path.join(root, reserved.file));
+        } catch (cleanupError) {
+          if (cleanupError?.code !== "ENOENT") throw cleanupError;
+        }
+        throw error;
+      }
+    }
+  } else {
+    if (used.has(id)) {
+      if (reusingPlaceholder && existing && tryGit(["-C", root, "ls-files", "--error-unmatch", taskPath(id, false)]) === null) {
+        try {
+          unlinkSync(existing);
+        } catch (error) {
+          if (error?.code !== "ENOENT") throw error;
+        }
+      }
+      throw new Error(`${id} 已经在 ${used.get(id)} 用掉了；换一个：pnpm tasks id ${id[0]}`);
+    }
+    const task = { fields: { id, ...baseFields }, body };
+    if (reusingPlaceholder) {
+      save(root, task);
+    } else {
+      try {
+        createFileExclusive(path.join(root, taskPath(id, false)), formatTask(task));
+      } catch (error) {
+        if (error?.code === "EEXIST") throw new Error(`${id} 已经存在`);
+        throw error;
+      }
+    }
+  }
+  options._[0] = id;
   if (options.claim) return claim(root, { ...options, _: [id] }, [id]);
   console.log(`已建 ${taskPath(id, false)}；和其他改动一起提交（马上要做就用 --claim，建好、认领并提交）`);
   return 0;

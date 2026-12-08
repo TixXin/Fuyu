@@ -1,11 +1,12 @@
 import type { Context } from "@fuyu/plugin-base";
-import { text } from "./text.ts";
+import { textFor, usePluginLocale } from "./text.ts";
 import { METHODS, isTicking } from "./timers.ts";
 import { useTimers } from "./useTimers.ts";
 import "./styles.css";
 
 export default function apply(ctx: Context) {
   function Section() {
+    const text = textFor(usePluginLocale(ctx));
     const { list, error, call } = useTimers(ctx);
     const running = list.timers.filter((timer) => isTicking(timer, list.at)).length;
     const ringing = list.timers.filter((timer) => timer.alerted).length;
@@ -16,7 +17,7 @@ export default function apply(ctx: Context) {
         <button type="button" className="{{css}}__button" disabled={ringing === 0} onClick={() => call(METHODS.dismiss)}>
           {text.dismiss(ringing)}
         </button>
-        {error && <p className="{{css}}__note">{error}</p>}
+        {error && <p className="{{css}}__error">{error}</p>}
       </section>
     );
   }

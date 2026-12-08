@@ -7,10 +7,12 @@ mod builtins_file;
 mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
+pub(crate) mod host_log;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
 mod methods;
+pub(crate) mod node_import;
 mod node_status;
 pub(crate) mod package_open;
 pub(crate) mod plugin_windows;
@@ -324,6 +326,8 @@ fn track(event: &Event) {
         }
         Event::State(HostState::Ready { generation, .. }) => {
             let generation = *generation;
+            crate::startup_trace::mark("plugin_host.ready", Some(format!("gen={generation}")));
+            crate::startup_trace::flush();
             let _ = std::thread::Builder::new().name("plugin-host-bisect".into()).spawn(move || resend_bisect(generation));
             let _ = std::thread::Builder::new().name("plugin-host-proxy".into()).spawn(move || resend_proxy(generation));
             let _ = std::thread::Builder::new().name("plugin-host-locale".into()).spawn(move || resend_locale(generation));
@@ -521,13 +525,15 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
         }
     };
     restricted::configure(restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) });
-    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), |event| {
+    let log_home = home.clone();
+    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
         restricted::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
             system_context::stop();
         }
+        host_log::observe(&log_home, &event);
         track(&event);
         report(event);
     })?;
@@ -687,6 +693,8 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::open_plugins_folder,
             crate::plugin_kernel::exit_plugin_safe_mode,
             crate::plugin_kernel::retry_plugin_host_node,
+            crate::plugin_kernel::node_import::get_plugin_host_node_archive,
+            crate::plugin_kernel::node_import::import_plugin_host_node,
             crate::plugin_kernel::builtins::get_builtin_plugins,
             crate::plugin_kernel::builtins::set_builtin_plugin_enabled,
             crate::plugin_kernel::restricted::set_plugin_trusted,

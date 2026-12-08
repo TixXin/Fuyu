@@ -7,7 +7,7 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
-import { findShortcutOwnerRow, type ShortcutOwner } from "../../lib/shortcut/conflicts";
+import { findShortcutOwners, type ShortcutOwner } from "../../lib/shortcut/conflicts";
 
 export function ShortcutFinder({ owners, onOpenPage }: {
   owners: readonly ShortcutOwner[];
@@ -17,7 +17,10 @@ export function ShortcutFinder({ owners, onOpenPage }: {
   const text = t.settings.shortcuts;
   const [recording, setRecording] = useState(false);
   const [pressed, setPressed] = useState<string | null>(null);
-  const owner = pressed ? findShortcutOwnerRow(pressed, owners, "") : undefined;
+  const matches = pressed
+    ? findShortcutOwners(pressed, owners).filter((candidate, index, list) => list.findIndex((item) => item.id === candidate.id) === index)
+    : [];
+  const owner = matches[0];
 
   useShortcutCapture(recording, (shortcut) => {
     setRecording(false);
@@ -36,7 +39,15 @@ export function ShortcutFinder({ owners, onOpenPage }: {
   };
 
   const home = owner?.home as SettingsCategory | undefined;
-  const result = !pressed ? null : owner ? (
+  const conflictHomes = [...new Set(matches.map((match) => match.home).filter((page): page is SettingsCategory => Boolean(page)))];
+  const result = !pressed ? null : matches.length > 1 ? (
+    <span className="shortcut-finder__result shortcut-control__error" role="alert">
+      {text.finderConflict(shortcutLabel(pressed), matches.map((match) => match.label).join(text.conflictSeparator))}
+      {conflictHomes.map((page) => (
+        <SettingsLinkButton key={page} onClick={() => onOpenPage(page)}>{t.settings.categories[page]}</SettingsLinkButton>
+      ))}
+    </span>
+  ) : owner ? (
     <span className="shortcut-finder__result" role="status">
       {text.finderUsed(shortcutLabel(pressed), owner.label, home ? t.settings.categories[home] : text.featureTitle)}
       {home ? <SettingsLinkButton onClick={() => onOpenPage(home)}>{text.finderOpen}</SettingsLinkButton> : null}

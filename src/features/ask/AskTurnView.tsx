@@ -1,4 +1,5 @@
-import { Copy, NotebookPen, SquareCheck } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+import { Copy, NotebookPen, Pencil, SquareCheck } from "lucide-react";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useErrorText, useTranslation } from "../../i18n";
 import { openAnswerLink } from "./api.ts";
@@ -10,6 +11,7 @@ export type AnswerActions = {
   saveTodo: (turn: AskTurn) => void;
   saveNote: (turn: AskTurn) => void;
   copy: (turn: AskTurn) => void;
+  edit: (turnId: number, text: string) => void;
 };
 
 export function AskFailureView({ failure, openTranslationSettings }: { failure: AskFailure; openTranslationSettings: () => void }) {
@@ -34,9 +36,65 @@ export function AskTurnView({ turn, last, actions, openTranslationSettings }: {
   openTranslationSettings: () => void;
 }) {
   const t = useTranslation().ai.ask;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(turn.question);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    setEditing(false);
+    actions.edit(turn.id, trimmed);
+  };
+
+  const onEditKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setEditing(false);
+    }
+  };
+
   return (
     <section className="ask-panel__turn" data-state={turn.state}>
-      <p className="ask-panel__question">{turn.question}</p>
+      {editing ? (
+        <div className="ask-panel__edit ask-panel__edit--turn">
+          <input
+            className="ask-panel__edit-input"
+            type="text"
+            value={draft}
+            aria-label={t.editQuestion}
+            autoFocus
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onEditKey}
+          />
+          <button type="button" className="ask-panel__edit-btn ask-panel__edit-btn--primary" disabled={!draft.trim()} onClick={commit}>
+            {t.resend}
+          </button>
+          <button type="button" className="ask-panel__edit-btn" onClick={() => setEditing(false)}>
+            {t.cancel}
+          </button>
+        </div>
+      ) : (
+        <div className="ask-panel__question-row">
+          <button
+            type="button"
+            className="ask-panel__mini-btn ask-panel__question-edit"
+            aria-label={t.editQuestion}
+            title={t.editQuestion}
+            onClick={() => {
+              setDraft(turn.question);
+              setEditing(true);
+            }}
+          >
+            <Pencil size={12} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+          <p className="ask-panel__question">{turn.question}</p>
+        </div>
+      )}
       {turn.state === "failed" && turn.failure ? (
         <AskFailureView failure={turn.failure} openTranslationSettings={openTranslationSettings} />
       ) : turn.answer ? (

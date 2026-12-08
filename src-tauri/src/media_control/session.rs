@@ -26,6 +26,7 @@ use super::audio_fallback::{
 use super::cache::{FallbackCache, FallbackQuery, MetadataCache};
 pub(super) use super::players::friendly_app_label;
 use super::players::{custom_players_snapshot, normalize_metadata_track, CustomMediaPlayer};
+use super::reconnect::{ManagerSlot, MediaCallError};
 use super::service::*;
 pub(super) use super::state::{current_unix_millis, MediaSessionInfo};
 use super::timeline_clock::{self, track_key, Published};
@@ -33,7 +34,6 @@ use crate::win32::{self, audio::CachedRenderAudio};
 
 pub(super) const MAX_THUMBNAIL_BYTES: u64 = 4_000_000;
 pub(super) const WINDOWS_EPOCH_OFFSET_TICKS: i64 = 116_444_736_000_000_000;
-const MANAGER_RETRY_COOLDOWN: Duration = Duration::from_secs(3);
 
 pub(super) type CachedThumbnail = (String, Option<String>);
 
@@ -43,38 +43,30 @@ const MEDIA_CALL_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub(super) struct MediaWorkerState {
-    manager: Option<MediaSessionManager>,
-    manager_retry_at: Option<Instant>,
+    manager: ManagerSlot<MediaSessionManager>,
     metadata_cache: MetadataCache<Metadata>,
     fallback_cache: FallbackCache<FallbackMediaSession, Vec<CustomMediaPlayer>>,
     pub(super) audio: Option<CachedRenderAudio>,
 }
 
 impl MediaWorkerState {
-    pub(super) fn manager(&mut self) -> Result<MediaSessionManager, String> {
-        if let Some(existing) = self.manager.as_ref() {
-            return Ok(existing.clone());
-        }
-        if let Some(until) = self.manager_retry_at {
-            if Instant::now() < until {
-                return Err("Windows media session manager is retrying.".to_string());
-            }
-        }
-        match request_manager() {
-            Ok(manager) => {
-                self.manager_retry_at = None;
-                self.manager = Some(manager.clone());
-                Ok(manager)
-            }
-            Err(error) => {
-                self.manager_retry_at = Some(Instant::now() + MANAGER_RETRY_COOLDOWN);
-                Err(error)
-            }
-        }
+    pub(super) fn manager(&mut self) -> Result<MediaSessionManager, MediaCallError> {
+        self.manager.get_or_connect(
+            Instant::now(),
+            || MediaCallError::plain("Windows media session manager is retrying."),
+            request_manager,
+        )
     }
 
-    pub(super) fn invalidate_manager(&mut self) {
-        self.manager = None;
+    pub(super) fn invalidate_manager(&mut self) -> bool {
+        self.metadata_cache.clear();
+        self.manager.invalidate(Instant::now())
+    }
+
+    pub(super) fn invalidate_on_disconnect(&mut self, error: &MediaCallError) {
+        if error.disconnected {
+            self.invalidate_manager();
+        }
     }
 }
 
@@ -143,18 +135,19 @@ where
     }
 }
 
-pub(super) fn request_manager() -> Result<MediaSessionManager, String> {
+pub(super) fn request_manager() -> Result<MediaSessionManager, MediaCallError> {
     let operation = MediaSessionManager::RequestAsync().map_err(|error| {
-        media_error("Failed to request the Windows media session manager", error)
+        MediaCallError::from_win("Failed to request the Windows media session manager", error)
     })?;
-    pollster::block_on(operation)
-        .map_err(|error| media_error("Failed to open the Windows media session manager", error))
+    pollster::block_on(operation).map_err(|error| {
+        MediaCallError::from_win("Failed to open the Windows media session manager", error)
+    })
 }
 
 pub(super) fn resolve_session(
     manager: &MediaSessionManager,
     target: Option<&str>,
-) -> Result<Option<MediaSession>, String> {
+) -> Result<Option<MediaSession>, MediaCallError> {
     if let Some(id) = target.filter(|id| !id.is_empty()) {
         if let Some(session) = session_by_id(manager, id)? {
             return Ok(Some(session));
@@ -166,18 +159,17 @@ pub(super) fn resolve_session(
 pub(super) fn session_by_id(
     manager: &MediaSessionManager,
     id: &str,
-) -> Result<Option<MediaSession>, String> {
-    let sessions = manager
-        .GetSessions()
-        .map_err(|error| media_error("Failed to enumerate Windows media sessions", error))?;
+) -> Result<Option<MediaSession>, MediaCallError> {
+    let sessions = manager.GetSessions().map_err(|error| {
+        MediaCallError::from_win("Failed to enumerate Windows media sessions", error)
+    })?;
 
-    for index in 0..sessions
-        .Size()
-        .map_err(|error| media_error("Failed to count Windows media sessions", error))?
-    {
-        let session = sessions
-            .GetAt(index)
-            .map_err(|error| media_error("Failed to read a Windows media session", error))?;
+    for index in 0..sessions.Size().map_err(|error| {
+        MediaCallError::from_win("Failed to count Windows media sessions", error)
+    })? {
+        let session = sessions.GetAt(index).map_err(|error| {
+            MediaCallError::from_win("Failed to read a Windows media session", error)
+        })?;
         if session_id(&session).as_deref() == Some(id) {
             return Ok(Some(session));
         }
@@ -188,25 +180,24 @@ pub(super) fn session_by_id(
 
 pub(super) fn target_session(
     manager: &MediaSessionManager,
-) -> Result<Option<MediaSession>, String> {
+) -> Result<Option<MediaSession>, MediaCallError> {
     let current_session = manager.GetCurrentSession().ok();
 
     if current_session.as_ref().is_some_and(is_playing) {
         return Ok(current_session);
     }
 
-    let sessions = manager
-        .GetSessions()
-        .map_err(|error| media_error("Failed to enumerate Windows media sessions", error))?;
+    let sessions = manager.GetSessions().map_err(|error| {
+        MediaCallError::from_win("Failed to enumerate Windows media sessions", error)
+    })?;
     let mut first_session = None;
 
-    for index in 0..sessions
-        .Size()
-        .map_err(|error| media_error("Failed to count Windows media sessions", error))?
-    {
-        let session = sessions
-            .GetAt(index)
-            .map_err(|error| media_error("Failed to read a Windows media session", error))?;
+    for index in 0..sessions.Size().map_err(|error| {
+        MediaCallError::from_win("Failed to count Windows media sessions", error)
+    })? {
+        let session = sessions.GetAt(index).map_err(|error| {
+            MediaCallError::from_win("Failed to read a Windows media session", error)
+        })?;
 
         if first_session.is_none() {
             first_session = Some(session.clone());
@@ -267,26 +258,30 @@ pub(super) fn is_playing(session: &MediaSession) -> bool {
         .is_ok_and(|status| status == PlaybackStatus::Playing)
 }
 
-pub(super) fn run_play_pause(session: &MediaSession) -> Result<bool, String> {
+pub(super) fn run_play_pause(session: &MediaSession) -> Result<bool, MediaCallError> {
     let status = session
         .GetPlaybackInfo()
         .and_then(|info| info.PlaybackStatus())
-        .map_err(|error| media_error("Failed to read the active media playback state", error))?;
+        .map_err(|error| {
+            MediaCallError::from_win("Failed to read the active media playback state", error)
+        })?;
 
     if status == PlaybackStatus::Playing {
         let operation = session
             .TryPauseAsync()
-            .map_err(|error| media_error("Failed to request media pause", error))?;
-        pollster::block_on(operation).map_err(|error| media_error("Failed to pause media", error))
+            .map_err(|error| MediaCallError::from_win("Failed to request media pause", error))?;
+        pollster::block_on(operation)
+            .map_err(|error| MediaCallError::from_win("Failed to pause media", error))
     } else {
         let operation = session
             .TryPlayAsync()
-            .map_err(|error| media_error("Failed to request media playback", error))?;
-        pollster::block_on(operation).map_err(|error| media_error("Failed to play media", error))
+            .map_err(|error| MediaCallError::from_win("Failed to request media playback", error))?;
+        pollster::block_on(operation)
+            .map_err(|error| MediaCallError::from_win("Failed to play media", error))
     }
 }
 
-pub(super) fn run_toggle_shuffle(session: &MediaSession) -> Result<bool, String> {
+pub(super) fn run_toggle_shuffle(session: &MediaSession) -> Result<bool, MediaCallError> {
     let current = session
         .GetPlaybackInfo()
         .ok()
@@ -295,11 +290,12 @@ pub(super) fn run_toggle_shuffle(session: &MediaSession) -> Result<bool, String>
         .unwrap_or(false);
     let operation = session
         .TryChangeShuffleActiveAsync(!current)
-        .map_err(|error| media_error("Failed to request shuffle", error))?;
-    pollster::block_on(operation).map_err(|error| media_error("Failed to change shuffle", error))
+        .map_err(|error| MediaCallError::from_win("Failed to request shuffle", error))?;
+    pollster::block_on(operation)
+        .map_err(|error| MediaCallError::from_win("Failed to change shuffle", error))
 }
 
-pub(super) fn run_cycle_repeat(session: &MediaSession) -> Result<bool, String> {
+pub(super) fn run_cycle_repeat(session: &MediaSession) -> Result<bool, MediaCallError> {
     let current = session
         .GetPlaybackInfo()
         .ok()
@@ -313,29 +309,29 @@ pub(super) fn run_cycle_repeat(session: &MediaSession) -> Result<bool, String> {
     };
     let operation = session
         .TryChangeAutoRepeatModeAsync(next)
-        .map_err(|error| media_error("Failed to request repeat mode", error))?;
+        .map_err(|error| MediaCallError::from_win("Failed to request repeat mode", error))?;
     pollster::block_on(operation)
-        .map_err(|error| media_error("Failed to change repeat mode", error))
+        .map_err(|error| MediaCallError::from_win("Failed to change repeat mode", error))
 }
 
 pub(super) fn run_session_command(
     session: &MediaSession,
     command: MediaCommand,
-) -> Result<bool, String> {
+) -> Result<bool, MediaCallError> {
     match command {
         MediaCommand::PlayPause => run_play_pause(session),
         MediaCommand::Next => pollster::block_on(
             session
                 .TrySkipNextAsync()
-                .map_err(|error| media_error("Failed to request the next track", error))?,
+                .map_err(|error| MediaCallError::from_win("Failed to request the next track", error))?,
         )
-        .map_err(|error| media_error("Failed to change to the next track", error)),
+        .map_err(|error| MediaCallError::from_win("Failed to change to the next track", error)),
         MediaCommand::Previous => pollster::block_on(
-            session
-                .TrySkipPreviousAsync()
-                .map_err(|error| media_error("Failed to request the previous track", error))?,
+            session.TrySkipPreviousAsync().map_err(|error| {
+                MediaCallError::from_win("Failed to request the previous track", error)
+            })?,
         )
-        .map_err(|error| media_error("Failed to change to the previous track", error)),
+        .map_err(|error| MediaCallError::from_win("Failed to change to the previous track", error)),
         MediaCommand::ToggleShuffle => run_toggle_shuffle(session),
         MediaCommand::CycleRepeat => run_cycle_repeat(session),
     }
@@ -357,12 +353,16 @@ pub(super) fn read_media_state(
     };
     match read_media_state_from_manager(state, &manager, target) {
         Ok(media_state) => Ok(media_state),
-        Err(_) => {
-            state.invalidate_manager();
-            match state.manager() {
-                Ok(fresh) => read_media_state_from_manager(state, &fresh, target),
-                Err(_) => read_media_state_without_session(state),
+        Err(error) => {
+            if let Some(Ok(fresh)) = (error.disconnected && state.invalidate_manager())
+                .then(|| state.manager())
+            {
+                match read_media_state_from_manager(state, &fresh, target) {
+                    Ok(media_state) => return Ok(media_state),
+                    Err(retry_error) => state.invalidate_on_disconnect(&retry_error),
+                }
             }
+            read_media_state_without_session(state)
         }
     }
 }
@@ -371,7 +371,7 @@ pub(super) fn read_media_state_from_manager(
     state: &mut MediaWorkerState,
     manager: &MediaSessionManager,
     target: Option<&str>,
-) -> Result<MediaState, String> {
+) -> Result<MediaState, MediaCallError> {
     let now_ms = current_unix_millis();
     let audio_peak = read_system_audio_peak(&mut state.audio).unwrap_or(0.0);
     let audio_active = audio_peak > AUDIO_ACTIVE_THRESHOLD;
@@ -439,12 +439,12 @@ pub(super) fn read_media_state_from_manager(
     };
 
     let source_app = session_id(&session);
-    let playback_info = session
-        .GetPlaybackInfo()
-        .map_err(|error| media_error("Failed to read Windows media playback information", error))?;
-    let playback_status = playback_info
-        .PlaybackStatus()
-        .map_err(|error| media_error("Failed to read Windows media playback status", error))?;
+    let playback_info = session.GetPlaybackInfo().map_err(|error| {
+        MediaCallError::from_win("Failed to read Windows media playback information", error)
+    })?;
+    let playback_status = playback_info.PlaybackStatus().map_err(|error| {
+        MediaCallError::from_win("Failed to read Windows media playback status", error)
+    })?;
     let is_playing = playback_status == PlaybackStatus::Playing;
 
     let controls = playback_info.Controls().ok();

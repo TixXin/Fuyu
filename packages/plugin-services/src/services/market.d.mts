@@ -82,6 +82,24 @@ export type InstalledPluginReach = {
   config: boolean;
 };
 
+export type MarketPackageSignatureStatus = "verified-market" | "verified-author" | "missing" | "mismatch";
+
+export type MarketPackageSignature = {
+  status: MarketPackageSignatureStatus;
+  role: "market" | "author" | null;
+  keyId: string | null;
+  officialScope: boolean;
+  blocked: boolean;
+  problems: string[];
+};
+
+export type InstalledPluginSignature = {
+  status: "verified-market" | "verified-author" | "unverified";
+  role?: "market" | "author" | null;
+  keyId?: string | null;
+  reason?: "missing" | "mismatch" | null;
+};
+
 export type InstalledMarketPlugin = {
   id: string;
   version: string;
@@ -92,6 +110,7 @@ export type InstalledMarketPlugin = {
   description?: MarketLocalizedText | string;
   icon?: string;
   reach?: InstalledPluginReach;
+  signature?: InstalledPluginSignature | null;
 };
 
 export type MarketRevocationWarning = "network" | "bad-signature" | "bad-trust" | "invalid" | "older-serial" | "expired" | "behind";
@@ -187,6 +206,7 @@ export type MarketInspectedPackage = {
   id: string;
   version: string;
   sha256: string;
+  signature?: MarketPackageSignature;
   confirmation: PluginInstallConfirmation;
 };
 
@@ -195,6 +215,7 @@ export type MarketInstallResult = {
   version: string;
   source: "market" | "manual";
   sha256: string;
+  signature?: MarketPackageSignature;
   confirmation: PluginInstallConfirmation;
 };
 

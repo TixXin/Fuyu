@@ -10,15 +10,19 @@ import { useFlash } from "../../components/settings/useFlash";
 import { useErrorText, useTranslation } from "../../i18n";
 import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
 import { LocalModelDetect } from "./LocalModelDetect";
+import { AiCustomProfilesRow } from "./AiCustomProfilesRow";
+import { AiProviderTogglesRow } from "./AiProviderTogglesRow";
+import { filterEnabledProviderOptions, syncActiveCustomProfile } from "../../lib/ai-services/profiles";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
 import { canSeeImages, REASONING_EFFORTS, reasoningEffortFor, reasoningEffortOf, withImageModel, withReasoningEffort, type TranslationSettings } from "../../lib/ai-services/storage";
 import { useTranslatorEngines } from "./useTranslatorEngines";
 import "./AiServiceGroup.css";
 import { isMacOS } from "../../lib/platform";
 
-export function AiServiceGroup({ settings, setSettings }: {
+export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
   settings: TranslationSettings;
   setSettings: Dispatch<SetStateAction<TranslationSettings>>;
+  onSecretChange?: () => void;
 }) {
   const t = useTranslation();
   const errorText = useErrorText();
@@ -28,7 +32,12 @@ export function AiServiceGroup({ settings, setSettings }: {
   const [secretNotice, flashSecret] = useFlash<string>();
   const provider = settings.provider;
   const { options, hasStoredSecret, setHasSecret, error: serviceError, setError: setServiceError, isBuiltin, defaultModel } = useTranslatorEngines(provider, true, 0, settings.customBaseUrl);
+  const enabledOptions = filterEnabledProviderOptions(options, settings);
   const optionalLocalSecret = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
+  const clearDraft = () => {
+    setSecretDraft("");
+    setServiceError("");
+  };
 
   const saveSecret = async () => {
     if (!secretDraft.trim()) return;
@@ -39,6 +48,7 @@ export function AiServiceGroup({ settings, setSettings }: {
       setHasSecret(true);
       setServiceError("");
       flashSecret(t.translator.secretSaved);
+      onSecretChange?.();
     } catch (failure) { setServiceError(errorText(failure)); }
     finally { setSavingSecret(false); }
   };
@@ -49,6 +59,7 @@ export function AiServiceGroup({ settings, setSettings }: {
       setHasSecret(false);
       setSecretDraft("");
       flashSecret(t.translator.secretDeleted);
+      onSecretChange?.();
     } catch (failure) { setServiceError(errorText(failure)); }
   };
 
@@ -61,6 +72,7 @@ export function AiServiceGroup({ settings, setSettings }: {
         await saveTranslationSecret(secretDraft, provider);
         setSecretDraft("");
         setHasSecret(true);
+        onSecretChange?.();
       }
       await translateText("Hello", "en-zh", {
         provider,
@@ -90,30 +102,39 @@ export function AiServiceGroup({ settings, setSettings }: {
         control={
           <SettingsSelect
             value={provider}
-            options={options}
+            options={enabledOptions}
             ariaLabel={t.translator.provider}
             onChange={(next) => {
-              setSecretDraft("");
-              setServiceError("");
-              setSettings((current) => ({ ...current, provider: next }));
+              clearDraft();
+              setSettings((current) => ({
+                ...current,
+                provider: next,
+                activeCustomProfileId: next === "custom" ? current.activeCustomProfileId : null,
+              }));
             }}
           />
         }
       />
       <LocalModelDetect
         onPick={(customBaseUrl, model) => {
-          setSecretDraft("");
-          setServiceError("");
-          setSettings((current) => ({ ...current, provider: "custom", customBaseUrl, models: { ...current.models, custom: model } }));
+          clearDraft();
+          setSettings((current) => ({
+            ...current,
+            provider: "custom",
+            customBaseUrl,
+            models: { ...current.models, custom: model },
+            activeCustomProfileId: null,
+            disabledProviders: current.disabledProviders.filter((item) => item !== "custom"),
+          }));
         }}
       />
       {provider === "custom" && (
         <SettingsRow since="off" title={t.translator.baseUrl} description={t.translator.baseUrlHint}>
-          <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => ({ ...current, customBaseUrl })); }} />
+          <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, customBaseUrl })); }} />
         </SettingsRow>
       )}
       <SettingsRow since="off" title={t.translator.model}>
-        <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => ({ ...current, models: { ...current.models, [provider]: model } })); }} />
+        <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: model } })); }} />
       </SettingsRow>
       <SettingsRow
         title={t.translator.reasoningEffort}
@@ -126,11 +147,11 @@ export function AiServiceGroup({ settings, setSettings }: {
               label: t.translator.reasoningEfforts[effort],
             }))}
             ariaLabel={t.translator.reasoningEffort}
-            onChange={(effort) => setSettings((current) => withReasoningEffort(current, provider, current.models[provider], effort))}
+            onChange={(effort) => setSettings((current) => syncActiveCustomProfile(withReasoningEffort(current, provider, current.models[provider], effort)))}
           />
         }
       />
-      <SettingsToggleRow since="off" title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => withImageModel(current, provider, current.models[provider], images))} />
+      <SettingsToggleRow since="off" title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => syncActiveCustomProfile(withImageModel(current, provider, current.models[provider], images)))} />
       {isBuiltin && (
         <SettingsSecretRow
           since="off"
@@ -151,6 +172,8 @@ export function AiServiceGroup({ settings, setSettings }: {
           onTest={hasStoredSecret || optionalLocalSecret || Boolean(secretDraft.trim()) ? () => void testSecret() : undefined}
         />
       )}
+      <AiCustomProfilesRow settings={settings} setSettings={setSettings} onApplied={clearDraft} />
+      <AiProviderTogglesRow options={options} settings={settings} setSettings={setSettings} onChanged={clearDraft} />
     </SettingsGroup>
   );
 }

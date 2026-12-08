@@ -35,6 +35,7 @@ import { settingsRunners } from "../../features/plugin-kernel/settingsSlots";
 import { focusSection } from "../../lib/settings/sectionFocus";
 import { PluginMarketHeaderActions } from "./PluginMarketHeaderActions";
 import { PluginPageActions } from "./PluginPageActions";
+import { RecentCrashBanner } from "./RecentCrashBanner";
 import { requestMarketView, requestPluginDetail } from "./pluginPageHandoff";
 import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
@@ -79,7 +80,14 @@ export function SettingsWindow() {
     const request = takeFocusRequest();
     const section = request?.section ?? null;
     if (request?.plugin) requestPluginDetail(request.plugin, "settings");
-    if (request?.bundle) requestMarketView({ bundle: request.bundle });
+    if (request?.section === "pluginMarket" && (request.bundle || request.marketQuery || request.marketDetail || request.marketCategory)) {
+      requestMarketView({
+        ...(request.bundle ? { bundle: request.bundle } : {}),
+        ...(request.marketQuery ? { query: request.marketQuery } : {}),
+        ...(request.marketDetail ? { detail: request.marketDetail } : {}),
+        ...(request.marketCategory ? { category: request.marketCategory } : {}),
+      });
+    }
     if (section === "savePath") {
       setCategory("todosArchive");
       focusSection(section);
@@ -178,6 +186,7 @@ export function SettingsWindow() {
       : null;
   const content = (
     <>
+      <RecentCrashBanner />
       {offFeature && (
         <FeatureOffPage
           feature={offFeature}

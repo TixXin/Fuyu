@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
+import { pruneExpiredMap, setBoundedMap, touchBoundedMap } from "../../../lib/boundedCache";
 import { useVisibilityInterval } from "../../../lib/useVisibilityInterval";
 import { getAgentSessionGitState, type AgentGitState } from "./api";
 
 const SHARE_MS = 4_000;
 const PENDING_MS = 60_000;
 const SHOWN_MS = 300_000;
+const SHARED_LIMIT = 64;
 
 type Shared = { at: number; since: number; promise: Promise<AgentGitState | null> };
 const shared = new Map<string, Shared>();
 
 function load(cwd: string, since: number) {
-  const known = shared.get(cwd);
-  if (known && known.since >= since && Date.now() - known.at < SHARE_MS) return known.promise;
+  const now = Date.now();
+  const known = touchBoundedMap(shared, cwd);
+  if (known && known.since >= since && now - known.at < SHARE_MS) return known.promise;
+  pruneExpiredMap(shared, (entry) => now - entry.at >= SHARE_MS);
   const promise = getAgentSessionGitState(cwd, since).then((state) => state ?? null, () => null);
-  shared.set(cwd, { at: Date.now(), since, promise });
+  setBoundedMap(shared, cwd, { at: now, since, promise }, SHARED_LIMIT);
   return promise;
 }
 

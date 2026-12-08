@@ -40,6 +40,15 @@ pub(crate) struct AudioOutput {
     pub(crate) has_input: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AudioOutputDetail {
+    pub(crate) id: AudioObjectID,
+    pub(crate) uid: String,
+    pub(crate) name: String,
+    pub(crate) transport_code: u32,
+    pub(crate) has_input: bool,
+}
+
 fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress { mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain }
 }
@@ -54,18 +63,20 @@ fn data_size(object: AudioObjectID, selector: u32, scope: u32) -> Option<u32> {
 fn system_list(selector: u32) -> Option<Vec<AudioObjectID>> {
     let system = AudioObjectID::try_from(kAudioObjectSystemObject).ok()?;
     let item = std::mem::size_of::<AudioObjectID>();
-    let mut size = data_size(system, selector, kAudioObjectPropertyScopeGlobal)?;
-    let mut ids: Vec<AudioObjectID> = vec![0; size as usize / item];
+    let reported = data_size(system, selector, kAudioObjectPropertyScopeGlobal)?;
+    let mut ids: Vec<AudioObjectID> = vec![0; reported as usize / item];
     if ids.is_empty() {
         return Some(ids);
     }
+    let capacity = (ids.len() * item) as u32;
+    let mut size = capacity;
     let buffer = NonNull::new(ids.as_mut_ptr().cast::<c_void>())?;
     let mut address = address(selector, kAudioObjectPropertyScopeGlobal);
     let status = unsafe { AudioObjectGetPropertyData(system, NonNull::from(&mut address), 0, std::ptr::null(), NonNull::from(&mut size), buffer) };
     if status != 0 {
         return None;
     }
-    ids.truncate(size as usize / item);
+    ids.truncate((size as usize).min(capacity as usize) / item);
     Some(ids)
 }
 
@@ -117,17 +128,45 @@ fn text(device: AudioObjectID, selector: u32) -> Option<String> {
     Some(value.to_string())
 }
 
-pub(crate) fn outputs() -> Vec<AudioOutput> {
+pub(crate) fn output_details() -> Vec<AudioOutputDetail> {
     devices()
         .into_iter()
         .filter(|&device| has_streams(device, kAudioObjectPropertyScopeOutput))
         .filter_map(|device| {
             let uid = text(device, kAudioDevicePropertyDeviceUID)?;
             let name = text(device, kAudioObjectPropertyName).unwrap_or_else(|| uid.clone());
-            let transport = global_u32(device, kAudioDevicePropertyTransportType).map_or(Transport::Other, Transport::from_code);
-            Some(AudioOutput { uid, name, transport, has_input: has_streams(device, kAudioObjectPropertyScopeInput) })
+            let transport_code = global_u32(device, kAudioDevicePropertyTransportType).unwrap_or(0);
+            Some(AudioOutputDetail {
+                id: device,
+                uid,
+                name,
+                transport_code,
+                has_input: has_streams(device, kAudioObjectPropertyScopeInput),
+            })
         })
         .collect()
+}
+
+pub(crate) fn outputs() -> Vec<AudioOutput> {
+    output_details()
+        .into_iter()
+        .map(|detail| AudioOutput {
+            uid: detail.uid,
+            name: detail.name,
+            transport: Transport::from_code(detail.transport_code),
+            has_input: detail.has_input,
+        })
+        .collect()
+}
+
+pub(crate) fn set_default_output_by_uid(uid: &str) -> bool {
+    if uid.is_empty() {
+        return false;
+    }
+    output_details()
+        .into_iter()
+        .find(|detail| detail.uid == uid)
+        .is_some_and(|detail| super::audio::set_default_output(detail.id))
 }
 
 #[cfg(test)]

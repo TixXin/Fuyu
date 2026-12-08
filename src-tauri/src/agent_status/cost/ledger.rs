@@ -8,7 +8,7 @@ use std::{
 
 use ruzstd::decoding::StreamingDecoder;
 
-use super::entries::{claude_entry, codex_entry, CodexState, Entry};
+use super::entries::{claude_entry, codex_entry, ClaudeState, CodexState, Entry};
 
 const MAX_DEPTH: usize = 8;
 
@@ -22,6 +22,7 @@ pub(super) enum Kind {
 struct FileLedger {
     offset: u64,
     entries: Vec<Entry>,
+    claude: ClaudeState,
     codex: CodexState,
 }
 
@@ -80,7 +81,7 @@ fn read_lines(mut reader: impl BufRead, kind: Kind, ledger: &mut FileLedger, tak
         consumed += read as u64;
         let line = String::from_utf8_lossy(&bytes);
         let entry = match kind {
-            Kind::Claude => claude_entry(&line),
+            Kind::Claude => claude_entry(&mut ledger.claude, &line),
             Kind::Codex => codex_entry(&mut ledger.codex, &line),
         };
         ledger.entries.extend(entry);

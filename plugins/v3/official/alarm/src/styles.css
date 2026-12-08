@@ -383,7 +383,7 @@
 
 .fuyu-alarm__toggle.is-on .fuyu-alarm__toggle-thumb {
   margin-left: auto;
-  background: light-dark(#ffffff, #ffffff);
+  background: var(--fuyu-plugin-on-accent);
 }
 
 .fuyu-alarm__empty {

@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -12,7 +12,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{
     calls::{self, todos_reason, CallError},
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
-    model::{keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile},
+    model::{is_date, keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile},
+    recurrence::{self, HolidayMark, RecurrenceConfig},
+    rollover::{self, RolloverTodosRequest, RolloverTodosResult},
     stamps,
     store::{self, LoadError},
 };
@@ -26,6 +28,7 @@ static ANNOUNCE: OnceLock<Announce> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct OutsideChanges {
+    pub date: u64,
     pub todos: u64,
     pub scheduled: u64,
     pub archives: u64,
@@ -38,6 +41,7 @@ impl OutsideChanges {
     pub(crate) fn record(&mut self, fields: &[&str], revision: u64) {
         for field in fields {
             match *field {
+                "date" => self.date = revision,
                 "todos" => self.todos = revision,
                 "scheduled" => self.scheduled = revision,
                 "archives" => self.archives = revision,
@@ -65,9 +69,9 @@ pub(crate) fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static s
     .collect()
 }
 
-struct Loaded {
-    file: TodosFile,
-    outside: OutsideChanges,
+pub(crate) struct Loaded {
+    pub(crate) file: TodosFile,
+    pub(crate) outside: OutsideChanges,
 }
 
 enum Source {
@@ -80,6 +84,7 @@ struct TodosHost {
     dir: PathBuf,
     app_version: String,
     source: Mutex<Source>,
+    recurrence: Mutex<RecurrenceConfig>,
     decided: Condvar,
 }
 
@@ -96,9 +101,23 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
         dir,
         app_version: app.package_info().version.to_string(),
         source: Mutex::new(Source::Pending),
+        recurrence: Mutex::new(RecurrenceConfig::default()),
         decided: Condvar::new(),
     });
     Ok(())
+}
+
+pub(crate) fn set_holiday_marks(marks: HashMap<String, HolidayMark>, holiday_aware: bool) -> Result<(), String> {
+    let host = host()?;
+    let cleaned: HashMap<String, HolidayMark> = marks.into_iter().filter(|(date, _)| is_date(date)).collect();
+    let mut cfg = lock(&host.recurrence);
+    cfg.holiday_aware = holiday_aware;
+    cfg.marks = cleaned;
+    Ok(())
+}
+
+fn recurrence_config(host: &TodosHost) -> RecurrenceConfig {
+    lock(&host.recurrence).clone()
 }
 
 fn host() -> Result<&'static TodosHost, String> {
@@ -195,7 +214,7 @@ fn merge_archive_entry(outside: &TodoArchive, incoming: &TodoArchive) -> TodoArc
     let mut seen = HashSet::new();
     let mut todos = Vec::with_capacity(outside.todos.len() + incoming.todos.len());
     for todo in outside.todos.iter().chain(incoming.todos.iter()) {
-        if seen.insert(todo.id.clone()) {
+        if seen.insert(rollover::origin_entity_id(todo).to_string()) {
             todos.push(todo.clone());
         }
     }
@@ -254,6 +273,10 @@ pub(crate) fn without_conflicts(
     };
     let mut kept = change.clone();
     let mut conflicts = Vec::new();
+    if kept.date.is_some() && outside.date > base {
+        kept.date = None;
+        conflicts.push("date");
+    }
     if kept.todos.is_some() && outside.todos > base {
         kept.todos = None;
         conflicts.push("todos");
@@ -322,25 +345,131 @@ fn stamped(old: &TodosData, next: TodosData) -> TodosData {
 pub struct AppliedTodosChange {
     pub revision: u64,
     pub conflicts: Vec<&'static str>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub updated_fields: Vec<&'static str>,
     pub data: Option<TodosData>,
+}
+
+pub(crate) fn apply_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    change: &TodosChange,
+    recurrence_cfg: &RecurrenceConfig,
+    now_ms: u64,
+) -> Result<(AppliedTodosChange, bool), String> {
+    let (change, conflicts) = without_conflicts(change, &loaded.outside, &loaded.file.data.archives);
+    let mut next_data = patched(&loaded.file.data, &change);
+    let mut updated_fields = Vec::new();
+    if change.todos.is_some() {
+        let completed = calls::newly_completed(&loaded.file.data, &next_data);
+        if !completed.is_empty() {
+            let spawned = recurrence::spawn_next_for_completed(&mut next_data, &completed, recurrence_cfg, now_ms);
+            if spawned.backfilled_todos && !conflicts.contains(&"todos") {
+                updated_fields.push("todos");
+            }
+            if spawned.spawned_scheduled && !conflicts.contains(&"scheduled") {
+                updated_fields.push("scheduled");
+            }
+        }
+    }
+    if change.notes.is_some() && change.daily_note.is_none() {
+        if let Some(projected) = calls::project_daily_note_from_notes(
+            &loaded.file.data.notes,
+            &next_data.notes,
+            &next_data.date,
+            &next_data.daily_note,
+        ) {
+            next_data.daily_note = projected;
+            if !conflicts.contains(&"dailyNote") && !updated_fields.contains(&"dailyNote") {
+                updated_fields.push("dailyNote");
+            }
+        }
+    } else if change.daily_note.is_some()
+        && change.notes.is_none()
+        && calls::sync_daily_note_into_notes(&mut next_data.notes, &next_data.date, &next_data.daily_note, now_ms)
+        && !conflicts.contains(&"notes")
+        && !updated_fields.contains(&"notes")
+    {
+        updated_fields.push("notes");
+    }
+    let data = stamped(&loaded.file.data, next_data);
+    let mut saved = false;
+    if data != loaded.file.data {
+        let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+        store::save(&dir.join(FILE_NAME), &next)?;
+        loaded.file = next;
+        saved = true;
+    }
+    let data = (!conflicts.is_empty() || !updated_fields.is_empty()).then(|| loaded.file.data.clone());
+    Ok((AppliedTodosChange { revision: loaded.file.revision, conflicts, updated_fields, data }, saved))
 }
 
 pub(crate) fn apply(change: &TodosChange) -> Result<AppliedTodosChange, String> {
     let host = host()?;
+    let recurrence_cfg = recurrence_config(host);
     let mut source = lock(&host.source);
     let Source::File(loaded) = &mut *source else {
         return Err("The todos are not kept in todos.json right now.".into());
     };
-    let (change, conflicts) = without_conflicts(change, &loaded.outside, &loaded.file.data.archives);
-    let data = stamped(&loaded.file.data, patched(&loaded.file.data, &change));
-    if data != loaded.file.data {
-        let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
-        store::save(&host.dir.join(FILE_NAME), &next)?;
-        loaded.file = next;
+    let (result, saved) = apply_loaded(loaded, &host.dir, change, &recurrence_cfg, now_ms())?;
+    if saved {
         crate::sync::notify_local_change();
     }
-    let data = (!conflicts.is_empty()).then(|| loaded.file.data.clone());
-    Ok(AppliedTodosChange { revision: loaded.file.revision, conflicts, data })
+    Ok(result)
+}
+
+pub(crate) fn rollover_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    req: &RolloverTodosRequest,
+    recurrence_cfg: &RecurrenceConfig,
+    now_ms: u64,
+    announce: bool,
+) -> Result<RolloverTodosResult, String> {
+    let Some(plan) = rollover::plan_rollover(&loaded.file.data, req, recurrence_cfg, now_ms)? else {
+        return Ok(RolloverTodosResult {
+            rolled_over: false,
+            revision: loaded.file.revision,
+            data: loaded.file.data.clone(),
+            archived_date: None,
+            archived_todos: Vec::new(),
+            archived_daily_note: String::new(),
+            promoted_due: Vec::new(),
+        });
+    };
+    let data = stamped(&loaded.file.data, plan.next);
+    let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+    store::save(&dir.join(FILE_NAME), &next)?;
+    if announce {
+        announce_outside_change(loaded, next, Vec::new());
+    } else {
+        let old = std::mem::replace(&mut loaded.file, next);
+        let fields = changed_fields(&old.data, &loaded.file.data);
+        loaded.outside.record(&fields, loaded.file.revision);
+    }
+    Ok(RolloverTodosResult {
+        rolled_over: true,
+        revision: loaded.file.revision,
+        data: loaded.file.data.clone(),
+        archived_date: plan.archived_date,
+        archived_todos: plan.archived_todos,
+        archived_daily_note: plan.archived_daily_note,
+        promoted_due: plan.promoted_due,
+    })
+}
+
+pub(crate) fn rollover(req: &RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
+    let host = host()?;
+    let recurrence_cfg = recurrence_config(host);
+    let mut source = lock(&host.source);
+    let Source::File(loaded) = &mut *source else {
+        return Err("The todos are not kept in todos.json right now.".into());
+    };
+    let result = rollover_loaded(loaded, &host.dir, req, &recurrence_cfg, now_ms(), true)?;
+    if result.rolled_over {
+        crate::sync::notify_local_change();
+    }
+    Ok(result)
 }
 
 pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallError>> {
@@ -348,23 +477,48 @@ pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallErr
         return None;
     }
     let host = host().ok()?;
+    let recurrence_cfg = recurrence_config(host);
     let mut source = lock(&host.source);
     let Source::File(loaded) = &mut *source else { return None };
-    Some(call_loaded(host, loaded, method, params))
+    let result = call_on_loaded(loaded, &host.dir, method, params, &recurrence_cfg, now_ms(), true);
+    if result.as_ref().is_ok_and(|(_, saved)| *saved) {
+        crate::sync::notify_local_change();
+    }
+    Some(result.map(|(value, _)| value))
 }
 
-fn call_loaded(host: &TodosHost, loaded: &mut Loaded, method: &str, params: &Value) -> Result<Value, CallError> {
+pub(crate) fn call_on_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    method: &str,
+    params: &Value,
+    recurrence_cfg: &RecurrenceConfig,
+    now: u64,
+    announce: bool,
+) -> Result<(Value, bool), CallError> {
     let id = if method == "todos.add" { calls::new_todo_id().map_err(|error| (500, error))? } else { String::new() };
-    let outcome = calls::run(method, params, &loaded.file.data, &id, now_ms())?;
-    let Some(data) = outcome.next.map(|next| stamped(&loaded.file.data, next)).filter(|data| *data != loaded.file.data) else {
-        return Ok(outcome.result);
+    let outcome = calls::run(method, params, &loaded.file.data, &id, now)?;
+    let Some(mut next_data) = outcome.next else {
+        return Ok((outcome.result, false));
     };
-    let completed = calls::newly_completed(&loaded.file.data, &data);
+    let completed = calls::newly_completed(&loaded.file.data, &next_data);
+    if !completed.is_empty() {
+        recurrence::spawn_next_for_completed(&mut next_data, &completed, recurrence_cfg, now);
+    }
+    let data = stamped(&loaded.file.data, next_data);
+    if data == loaded.file.data {
+        return Ok((outcome.result, false));
+    }
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
-    store::save(&host.dir.join(FILE_NAME), &next).map_err(|error| (500, error))?;
-    announce_outside_change(loaded, next, completed);
-    crate::sync::notify_local_change();
-    Ok(outcome.result)
+    store::save(&dir.join(FILE_NAME), &next).map_err(|error| (500, error))?;
+    if announce {
+        announce_outside_change(loaded, next, Vec::new());
+    } else {
+        let old = std::mem::replace(&mut loaded.file, next);
+        let fields = changed_fields(&old.data, &loaded.file.data);
+        loaded.outside.record(&fields, loaded.file.revision);
+    }
+    Ok((outcome.result, true))
 }
 
 fn announce_outside_change(loaded: &mut Loaded, next: TodosFile, completed: Vec<String>) {

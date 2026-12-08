@@ -105,10 +105,11 @@ pub(super) fn safe_file_name(name: &str) -> String {
         Some((stem, extension)) if !stem.is_empty() && extension.chars().count() <= 16 => (stem.to_string(), format!(".{extension}")),
         _ => (cleaned.clone(), String::new()),
     };
+    let bytes = stem.as_bytes();
     let reserved = ["CON", "PRN", "AUX", "NUL"].iter().any(|device| stem.eq_ignore_ascii_case(device))
-        || (stem.len() == 4
-            && (stem[..3].eq_ignore_ascii_case("COM") || stem[..3].eq_ignore_ascii_case("LPT"))
-            && stem.as_bytes()[3].is_ascii_digit());
+        || (bytes.len() == 4
+            && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
+            && bytes[3].is_ascii_digit());
     let stem = if stem.is_empty() { "attachment".to_string() } else if reserved { format!("_{stem}") } else { stem };
     let room = MAX_NAME_CHARS.saturating_sub(extension.chars().count()).max(1);
     format!("{}{extension}", stem.chars().take(room).collect::<String>())

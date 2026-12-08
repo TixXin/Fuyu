@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, CheckCheck, Send, SquareTerminal, Undo2, X } from "lucide-react";
+import { Check, CheckCheck, Send, ShieldOff, SquareTerminal, Undo2, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
 import { sessionProject } from "../sessionList";
@@ -28,11 +28,12 @@ export function AgentPlanCard({
   statusInBand?: boolean;
 }) {
   const t = useTranslation();
-  const request = approvals.current;
+  const receipt = approvals.receipt ?? null;
+  const request = receipt?.request ?? approvals.current;
   const id = request?.id;
   const [expanded, setExpanded] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const { armed, cardRef, actRef } = useApprovalCard(approvals, APPROVAL_HOTKEYS, !inPreview);
+  const { armed, cardRef, actRef } = useApprovalCard(approvals, APPROVAL_HOTKEYS, !inPreview && !receipt);
 
   useEffect(() => {
     setExpanded(false);
@@ -66,7 +67,17 @@ export function AgentPlanCard({
     else if (action === "allow") approvals.decide("allow");
   };
   const keyOf = (action: AgentApprovalDecision) => (options.showKeys ? APPROVAL_HOTKEYS.find((hotkey) => hotkey.action === action)?.shortcut : undefined);
-  const actions: NoticeAction[] = feedback !== null
+  const receiptLabel = receipt
+    ? receipt.decision === "allow"
+      ? labels.pluginReceipt.allowed(receipt.decidedBy.displayName)
+      : labels.pluginReceipt.denied(receipt.decidedBy.displayName)
+    : null;
+  const actions: NoticeAction[] = receipt
+    ? [
+      { id: "revoke", label: labels.pluginReceipt.revoke, icon: ShieldOff, onClick: () => approvals.revokePluginGrant?.(receipt.decidedBy.pluginId) },
+      { id: "dismiss", label: labels.pluginReceipt.dismiss, icon: Check, primary: true, onClick: () => approvals.dismissReceipt?.() },
+    ]
+    : feedback !== null
     ? [
       { id: "cancel", label: copy.cancel, icon: X, disabled: !armed, onClick: () => setFeedback(null) },
       { id: "send", label: copy.send, icon: Send, disabled: !armed, primary: true, shortcut: keyOf("deny"), onClick: () => reject(feedback) },
@@ -80,20 +91,30 @@ export function AgentPlanCard({
 
   return (
     <AgentNoticeCard
-      key={request.id}
+      key={receipt ? `receipt-${request.id}` : request.id}
       className={`agent-approval agent-plan${expanded ? " agent-plan--expanded" : ""}`}
       noticeStyle={options.style}
-      tone="needs"
+      tone={receipt ? (receipt.decision === "allow" ? "done" : "failed") : "needs"}
       provider={request.agent}
       headline={statusInBand ? "" : copy.headline}
-      state={t.agentNotice.state.needs}
+      state={receiptLabel ?? t.agentNotice.state.needs}
       title={title}
       titlePrefix={prefix}
       scrollbar={options.scrollbar}
       count={approvals.queued > 0 ? labels.more(approvals.queued) : null}
       role="alertdialog"
-      ariaLabel={`${title} · ${copy.label}`}
+      ariaLabel={receiptLabel ? `${title} · ${receiptLabel}` : `${title} · ${copy.label}`}
       cardRef={cardRef}
+      meta={receipt && receiptLabel ? (
+        <p
+          className={`agent-approval__receipt agent-approval__receipt--${receipt.decision}`}
+          data-plugin-receipt={receipt.decidedBy.pluginId}
+          data-plugin-decision={receipt.decision}
+          title={receipt.decidedBy.pluginId}
+        >
+          {receiptLabel}
+        </p>
+      ) : undefined}
       body={
         <>
           <NoticeMessage text={plan} lines={expanded ? PLAN_EXPANDED_LINES : options.messageLines} markdown={options.markdown} />

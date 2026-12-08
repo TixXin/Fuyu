@@ -1,5 +1,12 @@
 import { isMacOS } from "../../../lib/platform.ts";
 import { shortcutLabel } from "../../../lib/shortcut/shortcut.ts";
+import type { AgentApprovalDecision } from "./api";
+
+export const APPROVAL_HOTKEYS: { action: AgentApprovalDecision; shortcut: string }[] = [
+  { action: "allow", shortcut: "Ctrl+Alt+Y" },
+  { action: "deny", shortcut: "Ctrl+Alt+N" },
+  { action: "terminal", shortcut: "Ctrl+Alt+E" },
+];
 
 const ARIA_NAMES: Readonly<Record<string, string>> = { Ctrl: "Control", Win: "Meta" };
 

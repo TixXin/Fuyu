@@ -161,10 +161,18 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(super) fn data_dir(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        let nested = custom.join("data");
+        return if nested.join("opencode.db").is_file() || nested.is_dir() { nested } else { custom };
+    }
     xdg_dir(home_dir, &env, "XDG_DATA_HOME", &[".local", "share"]).join("opencode")
 }
 
 pub(super) fn config_dir(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        let nested = custom.join("config");
+        return if nested.is_dir() { nested } else { custom };
+    }
     xdg_dir(home_dir, &env, "XDG_CONFIG_HOME", &[".config"]).join("opencode")
 }
 

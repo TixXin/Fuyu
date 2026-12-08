@@ -78,12 +78,16 @@ pub(super) fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 
+fn edition_dir(edition: &Edition, home_dir: &Path) -> PathBuf {
+    super::config_dirs::override_for(edition.provider).unwrap_or_else(|| home_dir.join(edition.dir))
+}
+
 fn lives_here(edition: &Edition, home_dir: &Path) -> bool {
-    home_dir.join(edition.dir).is_dir()
+    edition_dir(edition, home_dir).is_dir()
 }
 
 fn hooks_path(edition: &Edition, home_dir: &Path) -> PathBuf {
-    home_dir.join(edition.dir).join("hooks.json")
+    edition_dir(edition, home_dir).join("hooks.json")
 }
 
 pub(super) fn hook_entries(edition: &Edition, env: &HookEnv) -> Vec<(&'static str, Value)> {

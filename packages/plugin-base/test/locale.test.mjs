@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createLoader, createLocaleStore, createSlots, normalizeLocale, pickLocale } from "../src/client/index.mjs";
+import { bindDocumentLocale, createLoader, createLocaleStore, createPluginLocaleClient, createSlots, normalizeLocale, pickLocale } from "../src/client/index.mjs";
 import { startHost } from "../src/host/index.mjs";
 
 test("normalizeLocale and pickLocale follow slotTitle fallback rules", () => {
@@ -93,4 +93,98 @@ test("client loader injects ctx.locale and unsubscribes when the plugin unloads"
   await loader.sync([]);
   store.set("en");
   assert.deepEqual(seen, ["zh-CN"]);
+});
+
+test("bindDocumentLocale keeps LocaleStore synchronized with documentElement.lang and storage events", () => {
+  const store = createLocaleStore("zh-CN");
+  const observed = [];
+  store.onChange((next) => observed.push(next));
+
+  const doc = { documentElement: { lang: "en" } };
+  let storageValue = null;
+  let observerCallback = null;
+  let disconnected = false;
+  const storageListeners = new Set();
+
+  class FakeMutationObserver {
+    constructor(cb) {
+      observerCallback = cb;
+    }
+    observe() {}
+    disconnect() {
+      disconnected = true;
+    }
+  }
+
+  const win = {
+    localStorage: { getItem: (key) => (key === "fuyu-locale" ? storageValue : null) },
+    addEventListener: (type, fn) => {
+      if (type === "storage") storageListeners.add(fn);
+    },
+    removeEventListener: (type, fn) => {
+      if (type === "storage") storageListeners.delete(fn);
+    },
+  };
+
+  const stop = bindDocumentLocale(store, { document: doc, window: win, MutationObserver: FakeMutationObserver });
+  assert.equal(store.current(), "en");
+  assert.deepEqual(observed, ["en"]);
+
+  doc.documentElement.lang = "zh-CN";
+  observerCallback();
+  assert.equal(store.current(), "zh-CN");
+
+  storageValue = "en";
+  for (const fn of storageListeners) fn({ key: "fuyu-locale" });
+  assert.equal(store.current(), "en");
+  assert.deepEqual(observed, ["en", "zh-CN", "en"]);
+
+  stop();
+  assert.equal(disconnected, true);
+  assert.equal(storageListeners.size, 0);
+});
+
+test("createPluginLocaleClient binds ctx.locale, picks localized copy, and cleans up on rebind", () => {
+  const storeA = createLocaleStore("en");
+  const storeB = createLocaleStore("zh-CN");
+  const ctxA = {
+    locale: {
+      get current() {
+        return storeA.current();
+      },
+      onChange: (listener) => storeA.onChange(listener),
+    },
+  };
+  const ctxB = {
+    locale: {
+      get current() {
+        return storeB.current();
+      },
+      onChange: (listener) => storeB.onChange(listener),
+    },
+  };
+
+  const client = createPluginLocaleClient(ctxA);
+  const events = [];
+  const off = client.onChange((next) => events.push(next));
+
+  assert.equal(client.current(), "en");
+  assert.equal(client.pick({ "zh-CN": "天气", en: "Weather" }), "Weather");
+
+  storeA.set("zh-CN");
+  assert.deepEqual(events, ["zh-CN"]);
+
+  const unbindB = client.bind(ctxB);
+  storeA.set("en");
+  assert.equal(client.current(), "zh-CN");
+  assert.deepEqual(events, ["zh-CN"]);
+
+  storeB.set("en");
+  assert.deepEqual(events, ["zh-CN", "en"]);
+  assert.equal(client.pick({ "zh-CN": "天气", en: "Weather" }), "Weather");
+
+  off();
+  unbindB();
+  storeB.set("zh-CN");
+  assert.deepEqual(events, ["zh-CN", "en"]);
 });

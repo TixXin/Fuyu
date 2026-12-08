@@ -62,7 +62,7 @@ impl DataKey {
 
     pub(crate) fn from_hex(hex: &str) -> Option<Self> {
         let trimmed = hex.trim();
-        if trimmed.len() != KEY_LEN * 2 {
+        if trimmed.len() != KEY_LEN * 2 || !trimmed.is_ascii() {
             return None;
         }
         let mut bytes = [0u8; KEY_LEN];

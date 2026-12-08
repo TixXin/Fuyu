@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import type { ImageTargetFormat } from "./convert";
 
 export type FileShelfItem = {
   id: string;
@@ -16,6 +17,11 @@ export type FileShelfItem = {
 
 export type FileShelfSnapshot = {
   items: FileShelfItem[];
+};
+
+export type FileShelfTransformResult = {
+  snapshot: FileShelfSnapshot;
+  createdPath: string;
 };
 
 export type FileShelfOptions = {
@@ -75,8 +81,23 @@ export function revealFileShelfItem(id: string) {
   return invoke<void>("reveal_file_shelf_item", { id });
 }
 
+export function convertFileShelfImage(id: string, format: ImageTargetFormat, quality?: number) {
+  return invoke<FileShelfTransformResult>(
+    "convert_file_shelf_image",
+    quality === undefined ? { id, format } : { id, format, quality },
+  );
+}
+
+export function packFileShelfZip(ids: string[]) {
+  return invoke<FileShelfTransformResult>("pack_file_shelf_zip", { ids });
+}
+
 export function startFileShelfDrag(ids: string[], removeAfter: boolean) {
   return invoke<FileShelfSnapshot>("start_file_shelf_drag", { ids, removeAfter });
+}
+
+export function dragFileShelfPaths(paths: string[]) {
+  return invoke<boolean>("start_file_shelf_paths_drag", { paths });
 }
 
 export function quickLookFileShelfItem(id: string) {

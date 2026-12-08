@@ -18,6 +18,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.screenshot-notice__action--guarded {
+  opacity: 0.45;
+  cursor: default;
+}
+
 @keyframes recording-notice-pulse {
   50% {
     opacity: 0.35;

@@ -22,6 +22,53 @@ function sameExactly(a: RimBox | null, b: RimBox) {
   return a !== null && a.width === b.width && a.height === b.height && a.fillet === b.fillet && a.corner === b.corner && a.k === b.k;
 }
 
+export function observeRimBox(shell: HTMLElement, probe: HTMLElement, onBox: (next: RimBox) => void, initial: RimBox | null = null) {
+  let frame = 0;
+  let size: { width: number; height: number } | null = null;
+  let last = initial;
+  let exact = false;
+  let resized = false;
+  const measure = () => {
+    frame = 0;
+    const next = readBox(shell, probe, size);
+    const settled = exact;
+    if (resized) exact = false;
+    if (settled ? sameExactly(last, next) : sameRimBox(last, next)) return;
+    last = next;
+    onBox(next);
+  };
+  const schedule = () => {
+    if (frame === 0) frame = requestAnimationFrame(measure);
+  };
+  const markSettled = () => {
+    exact = true;
+    resized = false;
+    schedule();
+  };
+  const observer = new ResizeObserver((entries) => {
+    const border = entries[0]?.borderBoxSize?.[0];
+    size = border ? { width: border.inlineSize, height: border.blockSize } : null;
+    resized = true;
+    schedule();
+  });
+  observer.observe(shell);
+  const mutations = new MutationObserver(markSettled);
+  mutations.observe(shell, { attributes: true, attributeFilter: ["style", "class"] });
+  const onTransitionDone = (event: TransitionEvent) => {
+    if (event.target === shell) markSettled();
+  };
+  shell.addEventListener("transitionend", onTransitionDone);
+  shell.addEventListener("transitioncancel", onTransitionDone);
+  schedule();
+  return () => {
+    observer.disconnect();
+    mutations.disconnect();
+    shell.removeEventListener("transitionend", onTransitionDone);
+    shell.removeEventListener("transitioncancel", onTransitionDone);
+    if (frame !== 0) cancelAnimationFrame(frame);
+  };
+}
+
 export function useRimBox(probeRef: RefObject<HTMLElement | null>): RimBox | null {
   const [box, setBox] = useState<RimBox | null>(null);
   const lastRef = useRef<RimBox | null>(null);
@@ -30,42 +77,10 @@ export function useRimBox(probeRef: RefObject<HTMLElement | null>): RimBox | nul
     const probe = probeRef.current;
     const shell = probe?.parentElement?.parentElement;
     if (!probe || !shell) return;
-    let frame = 0;
-    let size: { width: number; height: number } | null = null;
-    let exact = false;
-    let resized = false;
-    const measure = () => {
-      frame = 0;
-      const next = readBox(shell, probe, size);
-      const settled = exact;
-      if (resized) exact = false;
-      if (settled ? sameExactly(lastRef.current, next) : sameRimBox(lastRef.current, next)) return;
+    return observeRimBox(shell, probe, (next) => {
       lastRef.current = next;
       setBox(next);
-    };
-    const schedule = () => {
-      if (frame === 0) frame = requestAnimationFrame(measure);
-    };
-    const observer = new ResizeObserver((entries) => {
-      const border = entries[0]?.borderBoxSize?.[0];
-      size = border ? { width: border.inlineSize, height: border.blockSize } : null;
-      resized = true;
-      schedule();
-    });
-    observer.observe(shell);
-    const onTransitionEnd = (event: TransitionEvent) => {
-      if (event.target !== shell) return;
-      exact = true;
-      resized = false;
-      schedule();
-    };
-    shell.addEventListener("transitionend", onTransitionEnd);
-    schedule();
-    return () => {
-      observer.disconnect();
-      shell.removeEventListener("transitionend", onTransitionEnd);
-      if (frame !== 0) cancelAnimationFrame(frame);
-    };
+    }, lastRef.current);
   }, [probeRef]);
 
   return box;

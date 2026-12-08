@@ -4,6 +4,8 @@ import "../../src/styles/tokens.css";
 import { WindowCrashBoundary, type WindowCrashOutcome } from "../../src/components/window-crash/WindowCrashBoundary";
 import { clearCompileError, showCompileError } from "../../src/devCompileError";
 import { I18nProvider } from "../../src/i18n/runtime";
+import { DIAGNOSTIC_ACK_STORAGE_KEY } from "../../src/lib/crash-report/diagnostics";
+import { RecentCrashBanner } from "../../src/windows/settings/RecentCrashBanner";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -149,6 +151,85 @@ try {
   check(document.querySelectorAll(".dev-compile-error").length === 1 && document.querySelector(".dev-compile-error")?.textContent === "Failed to resolve import", "A newer compile error replaces the old one");
   clearCompileError();
   check(document.querySelector(".dev-compile-error") === null && getComputedStyle(card.slot.querySelector(".window-crash")!).display !== "none", "Once the code compiles again the strip goes away and the card is back");
+
+  const diagHost = document.createElement("div");
+  const diagSlot = document.createElement("div");
+  diagHost.append(diagSlot);
+  page.append(diagHost);
+  let diagCopied = 0;
+  let diagReported: string[] = [];
+  const diagRoot = createRoot(diagSlot, { onCaughtError: () => undefined });
+  await act(async () => {
+    diagRoot.render(
+      <StrictMode>
+        <I18nProvider>
+          <WindowCrashBoundary
+            variant="window"
+            onCrash={() => first}
+            actions={{
+              reload: () => undefined,
+              autoReload: () => undefined,
+              restart: () => undefined,
+              openLog: () => undefined,
+              close: () => undefined,
+              copySummary: async () => {
+                diagCopied += 1;
+                return true;
+              },
+              reportIssue: (locale, msg) => {
+                diagReported = [...diagReported, `${locale}:${msg}`];
+              },
+            }}
+          >
+            <Broken />
+          </WindowCrashBoundary>
+        </I18nProvider>
+      </StrictMode>,
+    );
+  });
+  await click(diagSlot.querySelector("[data-action='copy-summary']"));
+  await wait(20);
+  check(diagCopied === 1 && diagSlot.querySelector("[data-action='copy-summary']")?.textContent?.includes("已复制"), "Crash card copy summary button copies and shows copied feedback");
+  await click(diagSlot.querySelector("[data-action='report-issue']"));
+  check(diagReported.length === 1 && diagReported[0].includes("the shell lost its settings"), "Crash card prefill issue button passes locale and error message");
+  await act(async () => diagRoot.unmount());
+  diagHost.remove();
+
+  localStorage.removeItem(DIAGNOSTIC_ACK_STORAGE_KEY);
+  const bannerHost = document.createElement("div");
+  page.append(bannerHost);
+  let bannerCopies = 0;
+  let bannerIssues = 0;
+  const bannerRoot = createRoot(bannerHost);
+  await act(async () => {
+    bannerRoot.render(
+      <StrictMode>
+        <I18nProvider>
+          <RecentCrashBanner
+            initialHome={{ home: "C:\\Users\\demo\\.fuyu", crashLog: "C:\\Users\\demo\\.fuyu\\crash.log", latestCrashAtMs: 1700000001000 }}
+            onCopySummary={async () => {
+              bannerCopies += 1;
+              return true;
+            }}
+            onReportIssue={() => {
+              bannerIssues += 1;
+            }}
+          />
+        </I18nProvider>
+      </StrictMode>,
+    );
+  });
+  check(bannerHost.querySelector("[data-recent-crash-banner]") !== null && bannerHost.textContent?.includes("crash.log"), "RecentCrashBanner shows when a new unacknowledged crash log exists");
+  await click(named(bannerHost, "复制诊断摘要"));
+  await wait(20);
+  check(bannerCopies === 1 && bannerHost.textContent?.includes("已复制摘要"), "RecentCrashBanner copies summary and displays confirmation");
+  await click(named(bannerHost, "预填 Issue"));
+  check(bannerIssues === 1, "RecentCrashBanner triggers prefill issue handler");
+  await click(bannerHost.querySelector("[data-action='recent-crash-dismiss']"));
+  check(bannerHost.querySelector("[data-recent-crash-banner]") === null && localStorage.getItem(DIAGNOSTIC_ACK_STORAGE_KEY) === "1700000001000", "Dismissing RecentCrashBanner hides it and persists ack timestamp");
+  localStorage.removeItem(DIAGNOSTIC_ACK_STORAGE_KEY);
+  await act(async () => bannerRoot.unmount());
+  bannerHost.remove();
 
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

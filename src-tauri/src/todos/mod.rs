@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 mod calls;
 mod history;
 mod host;
@@ -5,6 +7,8 @@ mod host;
 mod hotkey;
 mod migration;
 mod model;
+mod recurrence;
+mod rollover;
 mod service;
 mod shortcut;
 mod stamps;
@@ -14,6 +18,8 @@ mod tests;
 
 pub use migration::{LocalTodoKeys, TodosSnapshot};
 pub use model::TodosData;
+pub use recurrence::HolidayMark;
+pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
 pub use service::{AppliedTodosChange, TodosChange};
 pub(crate) use service::{call, for_sync, replace_from_sync, wait_until_decided};
 #[cfg(windows)]
@@ -51,12 +57,32 @@ pub async fn apply_todos_change(app: tauri::AppHandle, change: TodosChange) -> R
         .map_err(|error| format!("The save task failed: {error}"))?
 }
 
+#[tauri::command]
+pub async fn rollover_todos_day(app: tauri::AppHandle, request: RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
+    service::init(&app)?;
+    tauri::async_runtime::spawn_blocking(move || service::rollover(&request))
+        .await
+        .map_err(|error| format!("The rollover task failed: {error}"))?
+}
+
+#[tauri::command]
+pub fn set_todo_holiday_marks(
+    app: tauri::AppHandle,
+    marks: HashMap<String, HolidayMark>,
+    holiday_aware: bool,
+) -> Result<(), String> {
+    service::init(&app)?;
+    service::set_holiday_marks(marks, holiday_aware)
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::todos::migrate_todos,
             crate::todos::get_todos_state,
             crate::todos::apply_todos_change,
+            crate::todos::rollover_todos_day,
+            crate::todos::set_todo_holiday_marks,
             crate::todos::get_todo_shortcut_problem,
         ] $($rest)*)
     };

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/weather",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "description": "Current weather and the next few days' forecast on the island, with a heads-up before it rains.",
   "keywords": [
@@ -106,7 +106,9 @@
       "photon.komoot.io",
       "www.nmc.cn",
       "api.met.no",
-      "wttr.in"
+      "wttr.in",
+      "ipwho.is",
+      "get.geojs.io"
     ]
   }
 }
