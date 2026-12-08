@@ -35,6 +35,9 @@ export type ClipboardActionsText = {
   pastePath: string;
   pasteFile: string;
   pasteOcr: string;
+  readOcr: string;
+  noOcr: string;
+  translateImage: string;
   pasteQr: string;
   noQr: string;
   favorite: string;
@@ -118,6 +121,9 @@ export const zhCN: ClipboardActionsText = {
   pastePath: "粘贴图片路径",
   pasteFile: "粘贴为文件",
   pasteOcr: "粘贴识别出的文字",
+  readOcr: "离线识别并粘贴图片文字",
+  noOcr: "图片里没有识别到文字",
+  translateImage: "原位翻译图片",
   pasteQr: "粘贴二维码内容",
   noQr: "图片里没有找到二维码",
   favorite: "收藏",
@@ -229,6 +235,9 @@ export const en: ClipboardActionsText = {
   pastePath: "Paste the image's path",
   pasteFile: "Paste as a file",
   pasteOcr: "Paste the text in the image",
+  readOcr: "Read and paste text in the image (offline)",
+  noOcr: "No text found in the image",
+  translateImage: "Translate image in place",
   pasteQr: "Paste the QR code's content",
   noQr: "No QR code found in the image",
   favorite: "Star",

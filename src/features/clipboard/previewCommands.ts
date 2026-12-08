@@ -6,7 +6,7 @@ export type ClipboardPreviewSizeRequest = "standard" | "medium" | "full" | "next
 export type ClipboardPreviewEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 export type ClipboardPreviewDragPhase = "start" | "move" | "end";
 
-export type ClipboardPreviewCommand = { type: "zoom"; zoom: "in" | "out" | "reset" } | { type: "edit" };
+export type ClipboardPreviewCommand = { type: "zoom"; zoom: "in" | "out" | "reset" } | { type: "edit" } | { type: "translate" };
 export type ClipboardPreviewEditEnd = "refocus" | "leave" | "blur";
 
 export type ClipboardPreviewReport =
@@ -25,6 +25,7 @@ const ZOOM_KEYS: Record<string, "in" | "out" | "reset"> = { "+": "in", "=": "in"
 export function previewCommandForKey(event: KeyLike, mac = isMacOS): ClipboardPreviewCommand | null {
   if (!event.altKey && isPrimaryKey(event, mac) && event.key.toLowerCase() === "e") return { type: "edit" };
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (event.key.toLowerCase() === "t") return { type: "translate" };
   const zoom = ZOOM_KEYS[event.key];
   return zoom ? { type: "zoom", zoom } : null;
 }

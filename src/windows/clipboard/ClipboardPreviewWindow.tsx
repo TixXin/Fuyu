@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "../../i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useErrorText, useTranslation } from "../../i18n";
 import { ClipboardPopupPreview } from "../../features/clipboard/ClipboardPopupPreview";
 import { ClipboardPreviewEditor } from "../../features/clipboard/ClipboardPreviewEditor";
+import { showsImage } from "../../features/clipboard/fileEntry";
 import { useClipboardPreviewCommand } from "../../features/clipboard/useClipboardPreviewCommand";
 import {
   clipboardImageUrl, listenClipboardPreviewClosing, pasteClipboardText, listenClipboardPreviewItem, listenClipboardPreviewLayout, listenClipboardPreviewOpened,
-  reportClipboardPreview, setClipboardPreviewSize, type ClipboardPreviewPayload, type ClipboardPreviewSide,
+  readClipboardImageWords, reportClipboardPreview, setClipboardPreviewSize, type ClipboardPreviewPayload, type ClipboardPreviewSide,
 } from "../../features/clipboard/api";
 import type { ClipboardPreviewReport, ClipboardPreviewSize, ClipboardPreviewSizeRequest } from "../../features/clipboard/previewCommands";
+import type { CoverAnnotation } from "../../features/screenshot/annotations";
+import type { PicturePixels } from "../../features/screenshot/translateInPlace";
 import { addBoundedSet } from "../../lib/boundedCache";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useInPlaceTranslation } from "../screenshot/useInPlaceTranslation";
 import { ClipboardPreviewBar } from "./ClipboardPreviewBar";
 import { ClipboardPreviewEdges } from "./ClipboardPreviewEdges";
 import { ClipboardImageEditor } from "./ClipboardImageEditor";
@@ -18,6 +22,7 @@ import "../../features/clipboard/ClipboardPopup.css";
 import "./ClipboardPreviewWindow.css";
 
 const PREFETCHED_LIMIT = 256;
+const NOTICE_MS = 3_500;
 const prefetched = new Set<string>();
 
 function prefetch(ids: readonly string[]) {
@@ -33,10 +38,27 @@ function prefetch(ids: readonly string[]) {
   }
 }
 
+function samplePixels(image: HTMLImageElement | null): PicturePixels | null {
+  if (!image || image.naturalWidth === 0 || image.naturalHeight === 0) return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    return { width: canvas.width, height: canvas.height, data };
+  } catch {
+    return null;
+  }
+}
+
 const report = (message: ClipboardPreviewReport) => void reportClipboardPreview(message).catch((error: unknown) => console.error("Failed to report to the clipboard window", error));
 
 export function ClipboardPreviewWindow() {
   const t = useTranslation();
+  const errorText = useErrorText();
   const text = t.clipboard.popup.actions;
   const light = useWindowLight();
   useWindowAccent();
@@ -47,6 +69,9 @@ export function ClipboardPreviewWindow() {
   const [opened, setOpened] = useState(0);
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [covers, setCovers] = useState<readonly CoverAnnotation[]>([]);
+  const [translateNotice, setTranslateNotice] = useState<string | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,10 +114,53 @@ export function ClipboardPreviewWindow() {
   };
 
   const item = payload?.item;
+  const itemId = item?.id ?? "";
+  const hasImage = Boolean(item && showsImage(item));
   const editable = item?.kind === "text" || (item?.kind === "image" && Boolean(item.image));
+
+  useEffect(() => {
+    imageRef.current = null;
+    setCovers([]);
+    setTranslateNotice(null);
+  }, [itemId, editing]);
+
+  useEffect(() => {
+    if (!translateNotice) return;
+    const timer = window.setTimeout(() => setTranslateNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [translateNotice]);
+
+  const inPlace = useInPlaceTranslation(hasImage && !editing ? `${itemId}:${opened}` : "none", covers, {
+    readWords: () => readClipboardImageWords(itemId),
+    picture: () => samplePixels(imageRef.current),
+    add: (next) => setCovers((current) => [...current, ...next]),
+    remove: (drop) => setCovers((current) => current.filter((entry) => !drop.includes(entry))),
+    notify: setTranslateNotice,
+    errorText,
+    words: {
+      translating: t.screenshot.inPlace.translating,
+      nothing: t.clipboard.popup.preview.noOcr,
+      notConfigured: t.screenshot.inPlace.notConfigured,
+    },
+  });
+
   useClipboardPreviewCommand((command) => {
     if (command.type === "edit" && editable) setEditing(true);
+    else if (command.type === "translate" && hasImage && !editing) inPlace.toggle();
   });
+
+  useEffect(() => {
+    if (!hasImage || editing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
+      if (event.key.toLowerCase() === "t") {
+        event.preventDefault();
+        inPlace.toggle();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing, hasImage, inPlace]);
 
   const words = t.clipboard.previewWindow;
   const hint = editing && editable
@@ -113,6 +181,10 @@ export function ClipboardPreviewWindow() {
           pinned={pinned}
           editing={editing}
           editLabel={item?.kind === "image" ? words.image.edit : undefined}
+          translateLabel={t.screenshot.inPlace.labels[inPlace.state]}
+          translating={inPlace.state === "busy"}
+          translated={inPlace.state === "shown"}
+          onTranslate={hasImage ? inPlace.toggle : undefined}
           onEdit={editable ? () => setEditing(true) : undefined}
           onSize={changeSize}
           onTogglePin={togglePin}
@@ -126,6 +198,9 @@ export function ClipboardPreviewWindow() {
             <ClipboardPopupPreview
               entry={item}
               imageZoom
+              covers={covers}
+              translateNotice={translateNotice}
+              onImageReady={(image) => { imageRef.current = image; }}
               linkPreview={payload.linkPreview}
               onPasteText={(value) => void pasteClipboardText(value).catch((error: unknown) => console.error("Failed to paste from the preview", error))}
             />
