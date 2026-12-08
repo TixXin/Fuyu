@@ -10,6 +10,7 @@ use super::geometry::{
     DEFAULT_EXPANDED_ISLAND_HEIGHT, DEFAULT_EXPANDED_SCALE, DEFAULT_MARGIN_Y,
     EXPANDED_ISLAND_WIDTH, EXPANDED_RADIUS, MIN_PREVIEW_ISLAND_WIDTH, PREVIEW_ISLAND_HEIGHT, PREVIEW_RADIUS,
     SIDE_COLUMN_MIN_HEIGHT, SIDE_COLUMN_WIDTH, SIDE_HANDLE_HEIGHT, SIDE_HANDLE_RADIUS, SIDE_HANDLE_WIDTH,
+    STAGE_WINDOW_HEIGHT,
 };
 
 pub(super) static WINDOW_STATE: OnceLock<Mutex<IslandWindowState>> = OnceLock::new();
@@ -159,6 +160,7 @@ pub(crate) struct IslandWindowState {
     pub(super) custom_position: Option<IslandPosition>,
     pub(super) out_at_top: bool,
     pub(super) top_tuck_clipped: bool,
+    pub(super) bottom_tuck_clipped: bool,
     pub(super) is_dragging: bool,
     pub(super) attached_edge: Option<Edge>,
     pub(super) glass_enabled: bool,
@@ -285,6 +287,17 @@ impl IslandWindowState {
         }
     }
 
+    pub(super) fn bottom_tuck_clipped_height(self) -> Option<f64> {
+        if !self.bottom_tuck_clipped
+            || !self.is_tucked
+            || !matches!(self.mode, IslandMode::Collapsed)
+            || self.attached_edge != Some(Edge::Bottom)
+        {
+            return None;
+        }
+        Some(self.tuck_style.visible_height(self.tuck_lip_height).unwrap_or(0.0))
+    }
+
     pub(super) fn stage_shrink_delay(self) -> Duration {
         stage_shrink_delay(self.motion_speed)
     }
@@ -330,6 +343,16 @@ impl IslandPosition {
     pub(super) fn at(x: i32, y: i32) -> Self {
         Self { x, y, edge: None, along: None, taskbar: false }
     }
+
+    pub(super) fn center(self, stage_w: f64, scale: f64) -> (f64, f64) {
+        let center_x = self.x as f64 + stage_w * scale / 2.0;
+        let center_y = if self.edge == Some(Edge::Bottom) {
+            self.y as f64 + (STAGE_WINDOW_HEIGHT - COLLAPSED_ISLAND_HEIGHT / 2.0) * scale
+        } else {
+            self.y as f64 + COLLAPSED_ISLAND_HEIGHT * scale / 2.0
+        };
+        (center_x, center_y)
+    }
 }
 
 impl Default for IslandWindowState {
@@ -357,6 +380,7 @@ impl Default for IslandWindowState {
             custom_position: None,
             out_at_top: false,
             top_tuck_clipped: false,
+            bottom_tuck_clipped: false,
             is_dragging: false,
             attached_edge: Some(Edge::Top),
             glass_enabled: false,

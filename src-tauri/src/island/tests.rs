@@ -957,6 +957,88 @@ fn stacked_monitors_clip_lower_top_tuck_without_entering_upper_screen() {
 }
 
 #[test]
+fn stacked_monitors_clip_upper_bottom_tuck_without_entering_lower_screen() {
+    use super::bottom_edge::{stage_y, tuck_depth};
+    use super::side::is_outer;
+
+    let upper = (0, -1080, 1920, 1080);
+    let lower = (0, 0, 1920, 1080);
+    let offset_upper = (-320, -1440, 2560, 1440);
+    let offset_lower = (0, 0, 1920, 1080);
+
+    assert!(!is_outer(Edge::Bottom, upper, &[upper, lower]));
+    assert!(is_outer(Edge::Bottom, lower, &[upper, lower]));
+    assert!(!is_outer(Edge::Bottom, offset_upper, &[offset_upper, offset_lower]));
+
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let stage_width = (STAGE_WINDOW_WIDTH * scale).round();
+        let stage_height = (STAGE_WINDOW_HEIGHT * scale).round();
+        let center_x = stage_width / 2.0;
+
+        for work in [(0, -1080, 1920, 1032), (0, -1080, 1920, 1080)] {
+            let work_bottom = work.1 + work.3;
+            let edge_offset = tucked_top_offset(1.0, scale, TuckStyle::Edge, None);
+            assert!(stage_y(work, stage_height as i32, tuck_depth(true, edge_offset, true)) + stage_height as i32 > work_bottom);
+            assert_eq!(stage_y(work, stage_height as i32, tuck_depth(true, edge_offset, false)) + stage_height as i32, work_bottom);
+        }
+
+        let work_bottom = -48.0;
+        let window_top = work_bottom - stage_height;
+        let mut clipped = state(IslandMode::Collapsed, 1.0, DEFAULT_EXPANDED_ISLAND_HEIGHT);
+        clipped.is_tucked = true;
+        clipped.attached_edge = Some(Edge::Bottom);
+        clipped.bottom_tuck_clipped = true;
+
+        clipped.tuck_style = TuckStyle::Edge;
+        let edge_rect = island_rect(0.0, window_top, stage_width, stage_height, clipped);
+        assert!((edge_rect.top + edge_rect.height - work_bottom).abs() < 1e-9);
+        assert!((edge_rect.height - TUCKED_VISIBLE_EDGE_HEIGHT * scale).abs() < 1e-9);
+        assert!(!cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom + 1.0, clipped));
+        assert!(cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 1.0 * scale, clipped));
+        assert!(cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 9.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 11.0 * scale, clipped));
+
+        clipped.tuck_style = TuckStyle::Line;
+        clipped.tuck_lip_height = Some(7.0);
+        clipped.tuck_lip_width = Some(120.0);
+        let custom_rect = island_rect(0.0, window_top, stage_width, stage_height, clipped);
+        assert!((custom_rect.width - 120.0 * scale).abs() < 1e-9);
+        assert!((custom_rect.height - 7.0 * scale).abs() < 1e-9);
+        assert!((custom_rect.top + custom_rect.height - work_bottom).abs() < 1e-9);
+        assert!(cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 6.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 8.0 * scale, clipped));
+
+        clipped.tuck_style = TuckStyle::Hidden;
+        clipped.tuck_lip_height = None;
+        clipped.tuck_lip_width = None;
+        assert!(!cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom + 1.0, clipped));
+        assert!(cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom, clipped));
+        assert!(cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 2.0 * scale, clipped));
+        assert!(!cursor_on_island(0.0, window_top, stage_width, stage_height, center_x, work_bottom - 2.5 * scale, clipped));
+
+        let mut revealed = clipped;
+        revealed.is_tucked = false;
+        let shown_rect = island_rect(0.0, window_top, stage_width, stage_height, revealed);
+        assert!((shown_rect.height - COLLAPSED_ISLAND_HEIGHT * scale).abs() < 1e-9);
+        assert!((shown_rect.top + shown_rect.height - work_bottom).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn bottom_position_center_stays_on_upper_monitor_at_high_scale() {
+    use super::bottom_edge::stage_y;
+
+    let upper_work = (0, -1080, 1920, 1020);
+    for scale in [1.0, 1.5, 2.0, 2.5] {
+        let stage_h = (STAGE_WINDOW_HEIGHT * scale).round() as i32;
+        let y = stage_y(upper_work, stage_h, 0);
+        let position = IslandPosition { x: 100, y, edge: Some(Edge::Bottom), along: None, taskbar: false };
+        let (_, center_y) = position.center(STAGE_WINDOW_WIDTH, scale);
+        assert!((-1080.0..0.0).contains(&center_y), "scale={scale}, y={y}, center_y={center_y}");
+    }
+}
+
+#[test]
 fn point_in_notch_handles_rounding_inverted_top_radius_bounds_without_panicking() {
     let _ = point_in_notch(137.02, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Squircle);
     let _ = point_in_notch(137.08, 0.01, 137.0, 0.0, 0.1, 20.0, 4.0, 10.0, CornerShape::Round);
