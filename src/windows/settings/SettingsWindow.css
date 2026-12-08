@@ -4,6 +4,7 @@
   height: 100%;
   color: var(--color-page-text);
   background: #131417;
+  color-scheme: dark;
   transition:
     background-color var(--motion-medium) var(--motion-ease),
     color var(--motion-medium) var(--motion-ease);
@@ -13,6 +14,7 @@
   --settings-card: #ffffff;
   --settings-card-line: rgba(0, 0, 0, 0.08);
   background: #eceef2;
+  color-scheme: light;
 }
 
 .settings-stage--light :is(.settings-group__card, .settings-section:not(.settings-section--list), .plugin-card, .plugin-market__item, .theme-market__item, .settings-overview__feature) {
