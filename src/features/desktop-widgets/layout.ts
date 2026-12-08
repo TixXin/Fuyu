@@ -1,38 +1,82 @@
 import {
+  DEFAULT_DESKTOP_OPACITY,
+  MAX_DESKTOP_OPACITY,
+  MIN_DESKTOP_OPACITY,
+  clampDesktopOpacity,
+  normalizeAppearance,
+  normalizeWidgetConfig,
+  updateDesktopWidgetAppearance,
+  updateDesktopWidgetConfig,
+} from "./appearance.ts";
+import {
   STARTER_DESKTOP_WIDGETS,
-  type DesktopMonitorInfo,
   type DesktopWidgetItem,
   type DesktopWidgetSize,
   type DesktopWidgetsSettings,
 } from "./types.ts";
 
+export {
+  nextMonitorKey,
+  requestedMonitorKeys,
+  resolveWidgetMonitorKey,
+  setDesktopWidgetMonitor,
+  widgetsForMonitor,
+} from "./monitors.ts";
+
+export {
+  DEFAULT_DESKTOP_OPACITY,
+  MAX_DESKTOP_OPACITY,
+  MIN_DESKTOP_OPACITY,
+  clampDesktopOpacity,
+  updateDesktopWidgetAppearance,
+  updateDesktopWidgetConfig,
+};
+
 export const DESKTOP_GRID_STEP = 16;
 export const DESKTOP_CANVAS_MARGIN = 16;
 export const DESKTOP_CARD_GAP = 16;
-export const MIN_DESKTOP_OPACITY = 40;
-export const MAX_DESKTOP_OPACITY = 100;
-export const DEFAULT_DESKTOP_OPACITY = 84;
+export const MIN_DESKTOP_WIDTH = 128;
+export const MAX_DESKTOP_WIDTH = 960;
+export const MIN_DESKTOP_HEIGHT = 96;
+export const MAX_DESKTOP_HEIGHT = 720;
 
 export const DESKTOP_WIDGET_BOX: Readonly<Record<DesktopWidgetSize, { width: number; height: number }>> = {
   s: { width: 208, height: 144 },
   m: { width: 320, height: 176 },
   l: { width: 320, height: 272 },
+  w: { width: 480, height: 160 },
+  xl: { width: 480, height: 304 },
 };
 
-const VALID_SIZES = new Set<DesktopWidgetSize>(["s", "m", "l"]);
+const VALID_SIZES = new Set<DesktopWidgetSize>(["s", "m", "l", "w", "xl"]);
+
+export function widgetIdOf(item: Pick<DesktopWidgetItem, "id" | "widgetId">): string {
+  return item.widgetId && item.widgetId.trim() !== "" ? item.widgetId.trim() : item.id;
+}
 
 export function snapToDesktopGrid(value: number): number {
   if (!Number.isFinite(value)) return DESKTOP_CANVAS_MARGIN;
   return Math.round(value / DESKTOP_GRID_STEP) * DESKTOP_GRID_STEP;
 }
 
-export function clampDesktopOpacity(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_DESKTOP_OPACITY;
-  return Math.max(MIN_DESKTOP_OPACITY, Math.min(MAX_DESKTOP_OPACITY, Math.round(value)));
+export function clampDesktopDimension(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  const snapped = Math.round(value / DESKTOP_GRID_STEP) * DESKTOP_GRID_STEP;
+  return Math.max(min, Math.min(max, snapped));
 }
 
-export function desktopWidgetDimensions(size: DesktopWidgetSize): { width: number; height: number } {
-  return DESKTOP_WIDGET_BOX[size] ?? DESKTOP_WIDGET_BOX.m;
+export function desktopWidgetDimensions(
+  size: DesktopWidgetSize,
+  custom?: Pick<DesktopWidgetItem, "width" | "height">,
+): { width: number; height: number } {
+  const base = DESKTOP_WIDGET_BOX[size] ?? DESKTOP_WIDGET_BOX.m;
+  const width = typeof custom?.width === "number" && Number.isFinite(custom.width)
+    ? clampDesktopDimension(custom.width, MIN_DESKTOP_WIDTH, MAX_DESKTOP_WIDTH)
+    : base.width;
+  const height = typeof custom?.height === "number" && Number.isFinite(custom.height)
+    ? clampDesktopDimension(custom.height, MIN_DESKTOP_HEIGHT, MAX_DESKTOP_HEIGHT)
+    : base.height;
+  return { width, height };
 }
 
 export function clampDesktopWidgetPosition(
@@ -41,8 +85,9 @@ export function clampDesktopWidgetPosition(
   size: DesktopWidgetSize,
   canvasWidth: number,
   canvasHeight: number,
+  custom?: Pick<DesktopWidgetItem, "width" | "height">,
 ): { x: number; y: number } {
-  const { width, height } = desktopWidgetDimensions(size);
+  const { width, height } = desktopWidgetDimensions(size, custom);
   const safeCanvasW = Number.isFinite(canvasWidth) && canvasWidth > 0 ? canvasWidth : 1280;
   const safeCanvasH = Number.isFinite(canvasHeight) && canvasHeight > 0 ? canvasHeight : 800;
   const maxX = Math.max(
@@ -107,17 +152,35 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
       const id = typeof item.id === "string" ? item.id.trim() : "";
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      const size = normalizeSize(item.size, id);
+      const widgetId = typeof item.widgetId === "string" && item.widgetId.trim() !== "" && item.widgetId.trim() !== id
+        ? item.widgetId.trim()
+        : undefined;
+      const size = normalizeSize(item.size, widgetId ?? id);
       const x = typeof item.x === "number" && Number.isFinite(item.x) ? snapToDesktopGrid(item.x) : DESKTOP_CANVAS_MARGIN;
       const y = typeof item.y === "number" && Number.isFinite(item.y) ? snapToDesktopGrid(item.y) : DESKTOP_CANVAS_MARGIN;
+      const width = typeof item.width === "number" && Number.isFinite(item.width)
+        ? clampDesktopDimension(item.width, MIN_DESKTOP_WIDTH, MAX_DESKTOP_WIDTH)
+        : undefined;
+      const height = typeof item.height === "number" && Number.isFinite(item.height)
+        ? clampDesktopDimension(item.height, MIN_DESKTOP_HEIGHT, MAX_DESKTOP_HEIGHT)
+        : undefined;
       const itemMonitorKey = typeof item.monitorKey === "string" && item.monitorKey.trim() !== ""
         ? item.monitorKey.trim()
         : undefined;
-      widgets.push(
-        itemMonitorKey
-          ? { id, size, x: Math.max(0, x), y: Math.max(0, y), monitorKey: itemMonitorKey }
-          : { id, size, x: Math.max(0, x), y: Math.max(0, y) },
-      );
+      const appearance = normalizeAppearance(item.appearance);
+      const config = normalizeWidgetConfig(item.config);
+      widgets.push({
+        id,
+        ...(widgetId ? { widgetId } : {}),
+        size,
+        x: Math.max(0, x),
+        y: Math.max(0, y),
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
+        ...(itemMonitorKey ? { monitorKey: itemMonitorKey } : {}),
+        ...(appearance ? { appearance } : {}),
+        ...(config ? { config } : {}),
+      });
     }
   } else {
     widgets.push(...defaultDesktopWidgetItems());
@@ -135,7 +198,7 @@ function nextFreePlacement(
   const startX = snapToDesktopGrid(Math.max(DESKTOP_CANVAS_MARGIN, canvasWidth - width - 32));
   let y = 32;
   for (const item of existing) {
-    const box = desktopWidgetDimensions(item.size);
+    const box = desktopWidgetDimensions(item.size, item);
     const sameColumn = Math.abs(item.x - startX) < width;
     if (sameColumn) {
       y = Math.max(y, item.y + box.height + DESKTOP_CARD_GAP);
@@ -148,6 +211,43 @@ function nextFreePlacement(
   return clampDesktopWidgetPosition(secondColX, 32, size, canvasWidth, canvasHeight);
 }
 
+export function nextInstanceId(existing: readonly DesktopWidgetItem[], widgetId: string): string {
+  const taken = new Set(existing.map((item) => item.id));
+  if (!taken.has(widgetId)) return widgetId;
+  let seq = 2;
+  while (taken.has(`${widgetId}#${seq}`)) seq += 1;
+  return `${widgetId}#${seq}`;
+}
+
+export function addDesktopWidgetInstance(
+  settings: DesktopWidgetsSettings,
+  widgetId: string,
+  preferredSize?: DesktopWidgetSize,
+  canvasWidth = 1280,
+  canvasHeight = 800,
+): DesktopWidgetsSettings {
+  const size = preferredSize && VALID_SIZES.has(preferredSize) ? preferredSize : starterSizeFor(widgetId);
+  const id = nextInstanceId(settings.widgets, widgetId);
+  const pos = nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight);
+  const item: DesktopWidgetItem = {
+    id,
+    ...(id !== widgetId ? { widgetId } : {}),
+    size,
+    x: pos.x,
+    y: pos.y,
+    ...(settings.monitorKey ? { monitorKey: settings.monitorKey } : {}),
+  };
+  return { ...settings, widgets: [...settings.widgets, item] };
+}
+
+export function removeDesktopWidgetInstance(
+  settings: DesktopWidgetsSettings,
+  instanceId: string,
+): DesktopWidgetsSettings {
+  if (!settings.widgets.some((item) => item.id === instanceId)) return settings;
+  return { ...settings, widgets: settings.widgets.filter((item) => item.id !== instanceId) };
+}
+
 export function toggleDesktopWidget(
   settings: DesktopWidgetsSettings,
   widgetId: string,
@@ -155,26 +255,21 @@ export function toggleDesktopWidget(
   canvasWidth = 1280,
   canvasHeight = 800,
 ): DesktopWidgetsSettings {
-  const exists = settings.widgets.some((item) => item.id === widgetId);
+  const exists = settings.widgets.some((item) => item.id === widgetId || widgetIdOf(item) === widgetId);
   if (!enabled) {
     if (!exists) return settings;
-    return { ...settings, widgets: settings.widgets.filter((item) => item.id !== widgetId) };
+    return {
+      ...settings,
+      widgets: settings.widgets.filter((item) => item.id !== widgetId && widgetIdOf(item) !== widgetId),
+    };
   }
   if (exists) return settings;
-  const size = starterSizeFor(widgetId);
-  const pos = nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight);
-  const item: DesktopWidgetItem = settings.monitorKey
-    ? { id: widgetId, size, x: pos.x, y: pos.y, monitorKey: settings.monitorKey }
-    : { id: widgetId, size, x: pos.x, y: pos.y };
-  return {
-    ...settings,
-    widgets: [...settings.widgets, item],
-  };
+  return addDesktopWidgetInstance(settings, widgetId, undefined, canvasWidth, canvasHeight);
 }
 
 export function updateDesktopWidgetPosition(
   settings: DesktopWidgetsSettings,
-  widgetId: string,
+  instanceId: string,
   x: number,
   y: number,
   canvasWidth: number,
@@ -183,16 +278,41 @@ export function updateDesktopWidgetPosition(
   return {
     ...settings,
     widgets: settings.widgets.map((item) => {
-      if (item.id !== widgetId) return item;
-      const clamped = clampDesktopWidgetPosition(x, y, item.size, canvasWidth, canvasHeight);
+      if (item.id !== instanceId) return item;
+      const clamped = clampDesktopWidgetPosition(x, y, item.size, canvasWidth, canvasHeight, item);
       return { ...item, x: clamped.x, y: clamped.y };
+    }),
+  };
+}
+
+export function updateDesktopWidgetDimensions(
+  settings: DesktopWidgetsSettings,
+  instanceId: string,
+  width: number,
+  height: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  bounds?: { minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number },
+): DesktopWidgetsSettings {
+  const minW = Math.max(MIN_DESKTOP_WIDTH, bounds?.minWidth ?? MIN_DESKTOP_WIDTH);
+  const maxW = Math.min(MAX_DESKTOP_WIDTH, bounds?.maxWidth ?? MAX_DESKTOP_WIDTH);
+  const minH = Math.max(MIN_DESKTOP_HEIGHT, bounds?.minHeight ?? MIN_DESKTOP_HEIGHT);
+  const maxH = Math.min(MAX_DESKTOP_HEIGHT, bounds?.maxHeight ?? MAX_DESKTOP_HEIGHT);
+  const nextW = clampDesktopDimension(width, minW, maxW);
+  const nextH = clampDesktopDimension(height, minH, maxH);
+  return {
+    ...settings,
+    widgets: settings.widgets.map((item) => {
+      if (item.id !== instanceId) return item;
+      const clamped = clampDesktopWidgetPosition(item.x, item.y, item.size, canvasWidth, canvasHeight, { width: nextW, height: nextH });
+      return { ...item, width: nextW, height: nextH, x: clamped.x, y: clamped.y };
     }),
   };
 }
 
 export function cycleDesktopWidgetSize(
   settings: DesktopWidgetsSettings,
-  widgetId: string,
+  instanceId: string,
   supportedSizes: readonly DesktopWidgetSize[],
   canvasWidth = 1280,
   canvasHeight = 800,
@@ -202,11 +322,12 @@ export function cycleDesktopWidgetSize(
   return {
     ...settings,
     widgets: settings.widgets.map((item) => {
-      if (item.id !== widgetId) return item;
+      if (item.id !== instanceId) return item;
       const index = usable.indexOf(item.size);
       const nextSize = usable[(index + 1) % usable.length] ?? item.size;
+      const { width: _w, height: _h, ...rest } = item;
       const clamped = clampDesktopWidgetPosition(item.x, item.y, nextSize, canvasWidth, canvasHeight);
-      return { ...item, size: nextSize, x: clamped.x, y: clamped.y };
+      return { ...rest, size: nextSize, x: clamped.x, y: clamped.y };
     }),
   };
 }
@@ -216,79 +337,10 @@ export function resetDesktopWidgetLayout(
   canvasWidth = 1280,
   canvasHeight = 800,
 ): DesktopWidgetsSettings {
-  const ids = settings.widgets.length > 0 ? settings.widgets.map((item) => item.id) : ["todos", "system-status"];
+  const ids = settings.widgets.length > 0 ? settings.widgets.map((item) => widgetIdOf(item)) : ["todos", "system-status"];
   let next: DesktopWidgetsSettings = { ...settings, widgets: [] };
   for (const id of ids) {
-    next = toggleDesktopWidget(next, id, true, canvasWidth, canvasHeight);
+    next = addDesktopWidgetInstance(next, id, undefined, canvasWidth, canvasHeight);
   }
   return next;
-}
-
-export function resolveWidgetMonitorKey(
-  item: Pick<DesktopWidgetItem, "monitorKey">,
-  fallbackMonitorKey: string | null,
-  monitors: readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[],
-): string | null {
-  const preferred = item.monitorKey ?? fallbackMonitorKey;
-  if (monitors.length === 0) return preferred;
-  const connected = new Set(monitors.map((monitor) => monitor.key));
-  if (preferred && connected.has(preferred)) return preferred;
-  return monitors.find((monitor) => monitor.isPrimary)?.key ?? monitors[0].key;
-}
-
-export function widgetsForMonitor(
-  settings: DesktopWidgetsSettings,
-  canvasMonitorKey: string | null,
-  monitors: readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[],
-): DesktopWidgetItem[] {
-  if (!canvasMonitorKey) return settings.widgets;
-  return settings.widgets.filter(
-    (item) => resolveWidgetMonitorKey(item, settings.monitorKey, monitors) === canvasMonitorKey,
-  );
-}
-
-export function requestedMonitorKeys(settings: DesktopWidgetsSettings): string[] {
-  if (settings.widgets.length === 0) {
-    return settings.monitorKey ? [settings.monitorKey] : [];
-  }
-  const seen = new Set<string>();
-  const keys: string[] = [];
-  for (const item of settings.widgets) {
-    const key = item.monitorKey ?? settings.monitorKey ?? "";
-    if (!seen.has(key)) {
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  return keys;
-}
-
-export function setDesktopWidgetMonitor(
-  settings: DesktopWidgetsSettings,
-  widgetId: string,
-  monitorKey: string | null,
-  canvasWidth?: number,
-  canvasHeight?: number,
-): DesktopWidgetsSettings {
-  return {
-    ...settings,
-    widgets: settings.widgets.map((item) => {
-      if (item.id !== widgetId) return item;
-      const clamped = canvasWidth && canvasHeight
-        ? clampDesktopWidgetPosition(item.x, item.y, item.size, canvasWidth, canvasHeight)
-        : { x: item.x, y: item.y };
-      return monitorKey
-        ? { ...item, x: clamped.x, y: clamped.y, monitorKey }
-        : { id: item.id, size: item.size, x: clamped.x, y: clamped.y };
-    }),
-  };
-}
-
-export function nextMonitorKey(
-  currentKey: string | null,
-  monitors: readonly Pick<DesktopMonitorInfo, "key">[],
-): string | null {
-  if (monitors.length === 0) return null;
-  const index = currentKey ? monitors.findIndex((monitor) => monitor.key === currentKey) : -1;
-  return monitors[(index + 1) % monitors.length]?.key ?? monitors[0].key;
 }

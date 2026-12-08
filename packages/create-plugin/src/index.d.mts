@@ -1,6 +1,9 @@
+export type ScaffoldTemplate = "island" | "desktop-widget";
+
 export interface ScaffoldInput {
   owner?: string;
   name?: string;
+  template?: ScaffoldTemplate;
   repository?: string;
   displayName?: string;
   displayNameZh?: string;
@@ -13,6 +16,7 @@ export interface ScaffoldInput {
 export interface ScaffoldOptions {
   owner: string;
   name: string;
+  template: ScaffoldTemplate;
   packageName: string;
   repository: string;
   displayName: { "zh-CN": string; en: string };
@@ -35,6 +39,7 @@ export declare const TOOLS: Readonly<Record<string, string>>;
 export declare const FUYU_PACKAGES: Readonly<Record<string, string>>;
 export declare const OWN_CHECKOUT: string;
 export declare const TEMPLATE_DIR: string;
+export declare const TEMPLATES: readonly ScaffoldTemplate[];
 export declare const SLOTS_USED: readonly string[];
 export declare const SERVICES_USED: readonly string[];
 export declare const EXPERIMENTAL: readonly string[];

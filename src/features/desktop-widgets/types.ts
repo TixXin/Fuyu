@@ -1,13 +1,42 @@
 export const DESKTOP_WIDGETS_STORAGE_KEY = "fuyu-desktop-widgets";
 
-export type DesktopWidgetSize = "s" | "m" | "l";
+export type DesktopWidgetSize = "s" | "m" | "l" | "w" | "xl";
+
+export type DesktopWidgetMaterial = "solid" | "liquid-glass" | "image" | "frameless";
+
+export type DesktopWidgetImageFit = "cover" | "contain" | "fill";
+
+export type DesktopWidgetImageOrder = "sequential" | "shuffle";
+
+export type DesktopWidgetImageBackground = {
+  grantId: string;
+  mode: "file" | "folder";
+  label: string;
+  fit: DesktopWidgetImageFit;
+  intervalSec: number;
+  order: DesktopWidgetImageOrder;
+  scrim: number;
+  blur: number;
+};
+
+export type DesktopWidgetAppearance = {
+  material?: DesktopWidgetMaterial;
+  opacity?: number;
+  blur?: number;
+  image?: DesktopWidgetImageBackground | null;
+};
 
 export type DesktopWidgetItem = {
   id: string;
+  widgetId?: string;
   size: DesktopWidgetSize;
   x: number;
   y: number;
+  width?: number;
+  height?: number;
   monitorKey?: string | null;
+  appearance?: DesktopWidgetAppearance;
+  config?: Record<string, unknown>;
 };
 
 export type DesktopWidgetsSettings = {
@@ -48,6 +77,14 @@ export type DesktopWidgetsVisibility = {
   visible: boolean;
   occluded: boolean;
   suspended: boolean;
+};
+
+export type DesktopMediaGrantInfo = {
+  grantId: string;
+  mode: "file" | "folder";
+  label: string;
+  count: number;
+  paths: string[];
 };
 
 export type StarterDesktopWidgetSpec = {

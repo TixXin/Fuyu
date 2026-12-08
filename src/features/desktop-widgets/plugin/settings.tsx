@@ -36,7 +36,7 @@ import "./settings.css";
 
 const AUTO_MONITOR_VALUE = "__auto__";
 
-function DesktopWidgetsSettingsSection() {
+function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDesktopWidgetMarket?: () => void }) {
   const t = useTranslation().desktopWidgets;
   const layoutResetLabel = useTranslation().settings.layout.resetToDefault;
   const { settings, save } = useDesktopWidgetsSettings();
@@ -226,6 +226,18 @@ function DesktopWidgetsSettingsSection() {
               </SettingsLinkButton>
             )}
           />
+          {onOpenDesktopWidgetMarket && (
+            <SettingsRow
+              title={t.openMarketTitle}
+              description={t.openMarketDescription}
+              indent
+              control={(
+                <SettingsLinkButton onClick={onOpenDesktopWidgetMarket}>
+                  {t.openMarketAction}
+                </SettingsLinkButton>
+              )}
+            />
+          )}
         </>
       )}
       </SettingsGroup>
@@ -233,7 +245,7 @@ function DesktopWidgetsSettingsSection() {
   );
 }
 
-settingsSections<object, "appearance">().add({
+settingsSections<{ onOpenDesktopWidgetMarket?: () => void }, "appearance">().add({
   id: "appearance.desktopWidgets",
   category: "appearance",
   order: 20,

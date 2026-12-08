@@ -88,6 +88,7 @@ function ConnectedMarket({ host, onOpenPage }: { host: PluginMarketHost; onOpenP
       onReload={catalog.reload}
       onOpenPage={onOpenPage}
       initialQuery={request?.query}
+      initialSurface={request?.surface}
       initialDetail={request?.detail ?? null}
       initialCategory={request?.category ?? null}
       initialBundle={request?.bundle ?? null}

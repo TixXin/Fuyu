@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Context, HttpFetch, PluginSetupState } from "@fuyu/plugin-base";
+import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
@@ -13,30 +13,13 @@ import { fetchWeatherWithFallback } from "./sources.ts";
 import { loadCacheStore, lookupCityCache, placeToSaved, pruneCacheEntries, readJson, savedToPlace, writeJson, type CityCache } from "./store.ts";
 import { SETUP_HINT, textFor } from "./text.ts";
 import { METHODS, TOPICS, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
+import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherService.ts";
 
 export const name = "@fuyu/weather";
 export const inject = { clients: null, commands: null, "messages/v1": null, http: { required: false }, settings: { required: false } };
 
 const CONFIG_FILE = "config.json";
 const CACHE_FILE = "cache.json";
-
-type SetupApi = { settings?: { setup?: (state: PluginSetupState) => Promise<void> | void } };
-type HttpApi = { http?: { fetch?: HttpFetch } };
-
-function reportSetup(ctx: Context, state: PluginSetupState): void {
-  try {
-    void Promise.resolve((ctx as unknown as SetupApi).settings?.setup?.(state)).catch(() => {});
-  } catch {
-    return;
-  }
-}
-
-function resolveFetcher(ctx: Context): HttpFetch {
-  return (input, init) => {
-    const httpFetch = (ctx as unknown as HttpApi).http?.fetch;
-    return httpFetch ? httpFetch(input, init) : fetch(input, init);
-  };
-}
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
@@ -97,12 +80,15 @@ export function apply(ctx: Context) {
 
   const publish = () => {
     if (disposed) return;
+    const state = snapshot();
     try {
-      ctx.clients.publish(TOPICS.state, snapshot());
+      ctx.clients.publish(TOPICS.state, state);
+      weatherService.notifyChanged(state);
     } catch {
       return;
     }
   };
+  const weatherService = registerWeatherService(ctx, snapshot);
   const saveConfigFile = () => {
     if (!disposed) writeJson(dataDir, CONFIG_FILE, config);
   };

@@ -1,5 +1,15 @@
 export type LocalizedText = Record<string, string>;
 
+export type PluginKind = "island" | "desktop-widget" | "hybrid";
+
+export type DesktopWidgetSizeName = "s" | "m" | "l" | "w" | "xl";
+
+export interface PluginDesktopWidgetsMeta {
+  defaultSize?: DesktopWidgetSizeName;
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+}
+
 export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps";
 
 export type PluginPermission = "approvals:read" | "approvals:decide" | "system:read" | SystemControlWritePermission;
@@ -18,6 +28,7 @@ export interface PluginScreenshot {
 
 export interface AppManifest {
   manifest: 1;
+  kind?: PluginKind;
   displayName: LocalizedText;
   description: LocalizedText;
   icon: string;
@@ -36,6 +47,7 @@ export interface AppManifest {
   network?: string[];
   permissions?: PluginPermission[];
   config?: string;
+  desktopWidgets?: PluginDesktopWidgetsMeta;
   experimental?: string[];
   nodeApis?: string[];
   builtWith?: string;
@@ -92,6 +104,8 @@ export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
+export declare const PLUGIN_KINDS: readonly PluginKind[];
+export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;

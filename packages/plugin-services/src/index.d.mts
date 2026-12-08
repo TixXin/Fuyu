@@ -10,6 +10,7 @@ export * from "./services/clipboard.mjs";
 export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/fileShelf.mjs";
+export * from "./services/fuyuWeather.mjs";
 export * from "./services/lyrics.mjs";
 export * from "./services/market.mjs";
 export * from "./services/media.mjs";
@@ -39,6 +40,7 @@ export declare const SERVICES: readonly [
   "clipboard.actions/v1",
   "commands/v1",
   "file-shelf/v1",
+  "fuyu.weather/v1",
   "lyrics/v1",
   "market/v1",
   "media/v1",

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { isMacOS } from "../../lib/platform";
 import type {
+  DesktopMediaGrantInfo,
   DesktopMonitorInfo,
   DesktopWidgetRect,
   DesktopWidgetSize,
@@ -52,6 +54,23 @@ export function openDesktopWidgetIslandPage(page: string): Promise<void> {
   return invoke("open_desktop_widget_island_page", { page });
 }
 
+export function pickDesktopWidgetMedia(mode: "file" | "folder"): Promise<DesktopMediaGrantInfo | null> {
+  return invoke<DesktopMediaGrantInfo | null>("pick_desktop_widget_media", { mode });
+}
+
+export function listDesktopWidgetMedia(grantId: string): Promise<DesktopMediaGrantInfo> {
+  return invoke<DesktopMediaGrantInfo>("list_desktop_widget_media", { grantId });
+}
+
+export function removeDesktopWidgetMedia(grantId: string): Promise<boolean> {
+  return invoke<boolean>("remove_desktop_widget_media", { grantId });
+}
+
+export function desktopMediaUrl(relativePath: string): string {
+  const base = isMacOS ? "fuyu-plugin://localhost" : "http://fuyu-plugin.localhost";
+  return `${base}${relativePath.startsWith("/") ? relativePath : `/${relativePath}`}`;
+}
+
 export function listenDesktopWidgetsVisibility(
   handler: (payload: DesktopWidgetsVisibility) => void,
 ): Promise<UnlistenFn> {
@@ -66,11 +85,14 @@ export function listenDesktopWidgetsMonitors(
 
 function parsePluginWidgets(payload: unknown): PluginDesktopWidgetInfo[] {
   if (!payload || typeof payload !== "object") return [];
-  const raw = (payload as { widgets?: unknown }).widgets;
-  if (!Array.isArray(raw)) return [];
+  const data = payload as { widgets?: unknown; desktopWidgets?: unknown };
+  const combined = [
+    ...(Array.isArray(data.desktopWidgets) ? data.desktopWidgets : []),
+    ...(Array.isArray(data.widgets) ? data.widgets : []),
+  ];
   const seen = new Set<string>();
   const out: PluginDesktopWidgetInfo[] = [];
-  for (const item of raw) {
+  for (const item of combined) {
     if (!item || typeof item !== "object") continue;
     const record = item as Record<string, unknown>;
     const id = typeof record.id === "string" ? record.id.trim() : "";
@@ -78,7 +100,7 @@ function parsePluginWidgets(payload: unknown): PluginDesktopWidgetInfo[] {
     const name = typeof record.name === "string" ? record.name.trim() : "";
     const plugin = typeof record.plugin === "string" ? record.plugin.trim() : owner;
     const sizes = Array.isArray(record.sizes)
-      ? record.sizes.filter((size): size is DesktopWidgetSize => size === "s" || size === "m" || size === "l")
+      ? record.sizes.filter((size): size is DesktopWidgetSize => size === "s" || size === "m" || size === "l" || size === "w" || size === "xl")
       : [];
     if (!id || !owner || !name || sizes.length === 0 || seen.has(id)) continue;
     seen.add(id);

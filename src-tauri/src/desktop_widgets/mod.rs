@@ -1,4 +1,5 @@
 pub(crate) mod geometry;
+pub(crate) mod media;
 #[cfg(any(windows, target_os = "macos"))]
 mod runtime;
 #[cfg(test)]
@@ -11,6 +12,7 @@ use tauri::{AppHandle, WebviewWindow};
 
 use crate::user_error::UserError;
 use geometry::WidgetRect;
+use media::{DesktopMediaGrantInfo, DesktopMediaMode};
 
 #[cfg(any(windows, target_os = "macos"))]
 use runtime as imp;
@@ -75,6 +77,31 @@ pub async fn open_desktop_widget_island_page(app: AppHandle, page: String) {
     imp::open_island_page(&app, page);
 }
 
+#[tauri::command]
+pub async fn pick_desktop_widget_media(
+    app: AppHandle,
+    window: WebviewWindow,
+    mode: DesktopMediaMode,
+) -> Result<Option<DesktopMediaGrantInfo>, UserError> {
+    media::pick_media(app, window.label(), mode).await
+}
+
+#[tauri::command]
+pub async fn list_desktop_widget_media(
+    window: WebviewWindow,
+    grant_id: String,
+) -> Result<DesktopMediaGrantInfo, UserError> {
+    media::list_media(window.label(), &grant_id)
+}
+
+#[tauri::command]
+pub async fn remove_desktop_widget_media(
+    window: WebviewWindow,
+    grant_id: String,
+) -> Result<bool, UserError> {
+    media::remove_media(window.label(), &grant_id)
+}
+
 pub(crate) fn shutdown() {
     imp::shutdown();
 }
@@ -88,6 +115,9 @@ macro_rules! tauri_commands {
             crate::desktop_widgets::set_desktop_widget_rects,
             crate::desktop_widgets::set_desktop_widgets_interactive,
             crate::desktop_widgets::open_desktop_widget_island_page,
+            crate::desktop_widgets::pick_desktop_widget_media,
+            crate::desktop_widgets::list_desktop_widget_media,
+            crate::desktop_widgets::remove_desktop_widget_media,
         ] $($rest)*)
     };
 }

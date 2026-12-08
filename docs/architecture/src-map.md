@@ -19,7 +19,7 @@ src/
 │   ├── tray-menu/           # 托盘卡片（?window=tray-menu）：点托盘 / 菜单栏图标弹出的卡片，以及岛收起态的右键菜单（IslandMenuCard），几种布局、Agent / 媒体 / 会议块、功能按钮和卡片偏好（窗口的创建和定位在 src-tauri/src/tray_menu/）
 │   ├── drag-grid/           # 拖岛时的中线辅助线（?window=drag-grid）：只画横竖两条线，状态由 Rust 经 api.ts 推来
 │   ├── taskbar-lyrics/      # Win11 任务栏上的歌词条（?window=taskbar-lyrics）：收岛的音乐 runner 推来的数据（features/media/taskbar/），挂到任务栏、按任务栏状态显示或隐藏；按钮经事件转回岛执行
-│   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233）：复用 island.widget/v1 按屏渲染卡片，支持 16px 网格拖动、移屏、锁定、不透明度、上报卡片矩形实现空白桌面穿透，并随 desktop-widgets-visibility / desktop-widgets-monitors-changed 同步
+│   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233 / E109）：同时承载 desktop.widget/v1 专槽与 island.widget/v1，支持多实例、16px 网格拖动与自由拉伸（useDesktopCardTransform.ts）、单卡外观/真壁纸液态玻璃/单图与文件夹轮播（DesktopWidgetBackdrop.tsx / DesktopWidgetAppearancePopover.tsx / useDesktopWallpapers.ts）、遮挡暂停与动态穿透
 │   ├── plugin-try/          # 插件市场「试用」的试用窗口（?window=plugin-try&id=&theme=&title=）：系统标题栏，里面是 sandbox="allow-scripts" 的框架开协议的 try/<id>/ 路由，深浅色切换，只收来源是 null 的尺寸消息；api.ts 是设置窗口打开、关闭它的命令和关闭事件（E77.8.5）
 │   ├── plugin-window/       # 第 3 版插件的独立窗口（?window=plugin-window，宿主代码的 ctx.windows，windows/v1）：overlay 带宿主受控护栏标题条（显示插件名与关闭按钮），渲染 plugin-window.view/v1 插槽
 │   └── translation/         # 快捷翻译窗口
@@ -31,7 +31,7 @@ src/
 │   ├── system-levels/       # 音量、亮度变化时收起的小岛上显示的提示、Windows 隐藏原生 OSD 开关与配置（SystemLevelsSettings.tsx / systemLevelsConfig.ts）；Fuyu 面板的音量亮度组件（读当前值、拖动调音量与一键切换音频输出）
 │   ├── system-widgets/      # Fuyu 面板的系统状态（CPU、内存）、电池、网速和快捷启动组件，几个组件共用一个 2 秒的轮询（statsStore.ts）
 │   ├── daily-widgets/       # Fuyu 面板的「日常」组件：今日、番茄钟、打卡、专注统计、习惯、喝水、便签、倒数日、世界时钟、日出日落、年进度，数据在 fuyu-daily-widgets
-│   ├── desktop-widgets/     # 桌面组件配置、布局与多屏回落/恢复纯计算（layout.ts）、IPC 封装、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
+│   ├── desktop-widgets/     # 桌面组件配置、多实例布局（layout.ts）、单卡外观/配置归一化（appearance.ts）、多屏回落/恢复（monitors.ts）、IPC 与受控背景媒体封装（api.ts）、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
 │   ├── caps-lock/           # 大写锁定提示（内置插件 caps-lock，默认关）：按 Caps Lock 时收起的小岛上的提示、开着时收起条上的角标（点它关大写）、设置项；图标是自己画的「箭头加锁」
 │   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）

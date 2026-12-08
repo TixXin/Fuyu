@@ -4,8 +4,11 @@ export interface AppClientService {
   options(options: Record<string, any>): unknown;
 }
 
+export type BuiltinIslandPageTarget = "todo" | "calendar" | "timer" | "agent" | "music" | "search";
+
 export interface IslandControl {
   open(plugin: string, page?: string): Promise<void>;
+  openBuiltin?(plugin: string, target: BuiltinIslandPageTarget): Promise<void>;
   collapse(plugin: string): Promise<boolean>;
 }
 

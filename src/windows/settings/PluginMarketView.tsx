@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloudOff, LoaderCircle, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
-import type { PluginMarketScope, PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
+import type { PluginMarketScope, PluginMarketSort, PluginMarketSurface } from "../../i18n/sections/settings/pluginMarket";
 import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionMarketModel";
 import { ActionMarketDetail } from "../../features/actions/settings/market/ActionMarketDetail";
 import { ActionMarketSection } from "../../features/actions/settings/market/ActionMarketSection";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
+import { setDesktopWidgetsEnabled } from "../../features/desktop-widgets/api";
+import { requestedMonitorKeys, toggleDesktopWidget } from "../../features/desktop-widgets/layout";
+import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
 import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
 import { PluginBundleModal } from "./PluginBundleModal";
@@ -15,7 +18,7 @@ import { PluginMarketEmpty } from "./PluginMarketEmpty";
 import { PluginMarketToolbar } from "./PluginMarketToolbar";
 import { marketClient } from "./pluginMarketActions";
 import { announceMarketPackage } from "./pluginMarketBus";
-import { bundledPluginNames, categoryCounts, filterPluginsByScope, formatMarketTime, isCuratedPlugin, localized, newListings } from "./pluginMarketModel";
+import { bundledPluginNames, categoryCounts, filterPluginsByScope, filterPluginsBySurface, formatMarketTime, isCuratedPlugin, isDesktopWidgetPlugin, localized, newListings } from "./pluginMarketModel";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { onMarketViewRequest, requestPluginDetail, takeMarketViewRequest, type OpenedPluginPackage } from "./pluginPageHandoff";
 import { pluginPlaces } from "./pluginReach";
@@ -38,6 +41,7 @@ export interface PluginMarketViewProps {
   onOpenPage?: (page: SettingsCategory) => void;
   initialQuery?: string;
   initialScope?: PluginMarketScope;
+  initialSurface?: PluginMarketSurface;
   initialDetail?: string | null;
   initialCategory?: string | null;
   initialBundle?: string | null;
@@ -49,24 +53,36 @@ export interface PluginMarketViewProps {
   onConsumeInstall?: (name: string) => void;
 }
 
-export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialDetail = null, initialCategory = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
+export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialSurface, initialDetail = null, initialCategory = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
   const text = useTranslation().settings.pluginHost.marketPage;
   const { locale } = useLocale();
+  const resolvedInitialSurface: PluginMarketSurface = initialSurface ?? (initialCategory === ACTIONS_CATEGORY ? "actions" : "island");
   const [query, setQuery] = useState(initialQuery);
+  const [surface, setSurface] = useState<PluginMarketSurface>(resolvedInitialSurface);
   const [scope, setScope] = useState<PluginMarketScope>(initialScope);
-  const [category, setCategory] = useState<string | null>(initialCategory);
+  const [category, setCategory] = useState<string | null>(initialCategory === ACTIONS_CATEGORY ? null : initialCategory);
   const [sort, setSort] = useState<PluginMarketSort>("recommended");
   const [detailName, setDetailName] = useState<string | null>(initialDetail);
   const [bundleId, setBundleId] = useState<string | null>(initialBundle);
   const [actionId, setActionId] = useState<string | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
+  const desktopWidgets = useDesktopWidgetsSettings();
   useEffect(() => {
     if (!followRequests) return;
     return onMarketViewRequest(() => {
       const request = takeMarketViewRequest();
       if (!request) return;
       setQuery(request.query ?? "");
-      setCategory(request.category ?? null);
+      if (request.surface) {
+        setSurface(request.surface);
+        setCategory(request.category === ACTIONS_CATEGORY ? null : request.category ?? null);
+      } else if (request.category === ACTIONS_CATEGORY) {
+        setSurface("actions");
+        setCategory(null);
+      } else {
+        setSurface("island");
+        setCategory(request.category ?? null);
+      }
       setDetailName(request.detail ?? null);
       setBundleId(request.bundle ?? null);
     });
@@ -109,14 +125,33 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
 
   const categoryName = (id: string) => (id === ACTIONS_CATEGORY ? text.actions.chip : text.categories[id] ?? id);
   const bundledNames = bundledPluginNames(bundles);
-  const curatedPlugins = filterPluginsByScope(plugins, "curated", bundledNames);
-  const scopedPlugins = scope === "all" ? plugins : curatedPlugins;
-  const categories = actions.length > 0 ? [...categoryCounts(scopedPlugins), { id: ACTIONS_CATEGORY, count: actions.length }] : categoryCounts(scopedPlugins);
+  const islandPlugins = filterPluginsBySurface(plugins, "island");
+  const desktopWidgetPlugins = filterPluginsBySurface(plugins, "desktop-widget");
+  const surfacePlugins = surface === "desktop-widget" ? desktopWidgetPlugins : islandPlugins;
+  const curatedPlugins = filterPluginsByScope(surfacePlugins, "curated", bundledNames);
+  const scopedPlugins = scope === "all" ? surfacePlugins : curatedPlugins;
+  const categories = categoryCounts(scopedPlugins);
+  const surfaceCounts: Record<PluginMarketSurface, number> = {
+    island: islandPlugins.length,
+    "desktop-widget": desktopWidgetPlugins.length,
+    actions: actions.length,
+  };
   const nameOf = (id: string) => {
     const found = plugins.find((plugin) => plugin.name === id);
     return found ? localized(found.displayName, locale, id) : id;
   };
   const islandPages = new Set((snapshot?.installed ?? []).filter((item) => item.enabled && pluginPlaces(item.reach, null).includes("page")).map((item) => item.id));
+  const desktopWidgetIds = new Set(desktopWidgets.settings.widgets.map((item) => item.id));
+  const targetWidgetIdFor = (plugin: MarketCatalogPlugin) => (plugin.name === "@fuyu/weather" ? "weather" : plugin.name);
+  const pinPluginToDesktop = (plugin: MarketCatalogPlugin) => {
+    const widgetId = targetWidgetIdFor(plugin);
+    const next = desktopWidgets.save((current) => {
+      const toggled = toggleDesktopWidget(current, widgetId, true);
+      return { ...toggled, enabled: true };
+    });
+    void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+    if (onOpenPage) onOpenPage("appearance");
+  };
   const handlers = {
     onOpen: (plugin: MarketCatalogPlugin) => setDetailName(plugin.name),
     onInstall: (plugin: MarketCatalogPlugin) => {
@@ -132,9 +167,22 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     onGoUpdate: onOpenPage ? () => onOpenPage("about") : undefined,
     canOpenOnIsland: (plugin: MarketCatalogPlugin) => plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
     onOpenOnIsland: (plugin: MarketCatalogPlugin) => void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error)),
+    canAddToDesktop: (plugin: MarketCatalogPlugin) => plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
+    isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.settings.enabled && desktopWidgetIds.has(targetWidgetIdFor(plugin)),
+    onAddToDesktop: pinPluginToDesktop,
+  };
+  const pickSurface = (next: PluginMarketSurface) => {
+    setSurface(next);
+    setCategory(null);
+    if (next !== "actions") setQuery("");
   };
   const pickCategory = (id: string | null) => {
     setQuery("");
+    if (id === ACTIONS_CATEGORY) {
+      setSurface("actions");
+      setCategory(null);
+      return;
+    }
     setCategory((current) => (current === id ? null : id));
   };
   const openBundle = bundleId ? bundles.find((bundle) => bundle.id === bundleId) ?? null : null;
@@ -167,7 +215,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     body = (
       <>
         <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>
-        <PluginMarketToolbar query="" scope={scope} category={null} sort={sort} curatedCount={0} allCount={0} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onScope={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
+        <PluginMarketToolbar query="" surface={surface} scope={scope} category={null} sort={sort} surfaceCounts={{ island: 0, "desktop-widget": 0, actions: 0 }} curatedCount={0} allCount={0} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onSurface={() => undefined} onScope={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
         <div className="market-grid" aria-busy="true" data-market-loading>
           {[46, 38, 52, 30, 44, 36].map((width) => (
             <div key={width} className="market-card market-card--skeleton">
@@ -213,11 +261,19 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
           {time ? <span>{marketError ? text.cachedAt(time) : text.indexUpdated(time)}</span> : null}
           {onOpenPage && installed > 0 ? <button className="plugin-link" type="button" data-action="market-installed" onClick={() => onOpenPage("pluginsV3")}>{text.installedLink(installed)}</button> : null}
         </div>
-        <PluginMarketToolbar query={query} scope={scope} category={category} sort={sort} curatedCount={curatedPlugins.length} allCount={plugins.length} total={scopedPlugins.length} categories={categories} categoryName={categoryName} onQuery={setQuery} onScope={setScope} onCategory={pickCategory} onSort={setSort} />
-        {category === ACTIONS_CATEGORY ? (
+        <PluginMarketToolbar query={query} surface={surface} scope={scope} category={category} sort={sort} surfaceCounts={surfaceCounts} curatedCount={curatedPlugins.length} allCount={surfacePlugins.length} total={scopedPlugins.length} categories={categories} categoryName={categoryName} onQuery={setQuery} onSurface={pickSurface} onScope={setScope} onCategory={pickCategory} onSort={setSort} />
+        {surface === "desktop-widget" ? (
+          <div className="market-surface-banner" data-market-desktop-banner>
+            <span>{text.sections.desktopWidgetsBanner}</span>
+            {onOpenPage ? <button className="plugin-link" type="button" data-action="market-open-desktop-settings" onClick={() => onOpenPage("appearance")}>{text.sections.openDesktopWidgetsSettings}</button> : null}
+          </div>
+        ) : null}
+        {surface === "actions" ? (
           <ActionMarketSection actions={actions} query={query} sort={sort} available={snapshot?.actionsAvailable !== false} onOpen={setActionId} />
+        ) : surface === "desktop-widget" && surfacePlugins.length === 0 && !query.trim() ? (
+          <p className="plugin-foot" data-market-desktop-empty>{text.sections.emptyDesktopWidgets}</p>
         ) : (
-          <PluginMarketBrowse plugins={plugins} scopedPlugins={scopedPlugins} bundles={bundles} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
+          <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
       </>

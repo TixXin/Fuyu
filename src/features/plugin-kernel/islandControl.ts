@@ -4,7 +4,7 @@ import type { IslandPageRefusal } from "./islandPageRequest.ts";
 type HostCall = (method: string, params?: unknown) => Promise<unknown>;
 
 export type IslandRequest =
-  | { id: number; action: "open" | "collapse"; plugin: string; page?: string }
+  | { id: number; action: "open" | "openBuiltin" | "collapse"; plugin: string; page?: string }
   | { id: number; action: "notify"; plugin: string; notice: object };
 
 export type IslandNoticeHandler = (notice: unknown) => boolean;
@@ -55,16 +55,29 @@ export function sendIslandNoticeAction(pluginId: string, action: string): Promis
 
 const localControl: IslandControl = {
   open: (plugin, page) => (local ? local.open(plugin, page) : Promise.reject(islandFailure("not-ready", "the island is not ready yet"))),
+  openBuiltin: (plugin, target) =>
+    local?.openBuiltin
+      ? local.openBuiltin(plugin, target)
+      : Promise.reject(islandFailure("not-ready", "the island is not ready yet")),
   collapse: (plugin) => (local ? local.collapse(plugin) : Promise.reject(islandFailure("not-ready", "the island is not ready yet"))),
 };
 
 export function islandControlFor(window: string, call: HostCall): IslandControl {
-  if (window === "island") return localControl;
-  return {
+  const remote: IslandControl = {
     open: async (plugin, page) => {
       await call("island.open", page ? { plugin, page } : { plugin });
     },
+    openBuiltin: async (plugin, target) => {
+      await call("island.openBuiltin", { plugin, page: target });
+    },
     collapse: async (plugin) => (await call("island.collapse", { plugin })) === true,
+  };
+  if (window !== "island") return remote;
+  return {
+    open: (plugin, page) => (local ? local.open(plugin, page) : remote.open(plugin, page)),
+    openBuiltin: (plugin, target) =>
+      local?.openBuiltin ? local.openBuiltin(plugin, target) : remote.openBuiltin!(plugin, target),
+    collapse: (plugin) => (local ? local.collapse(plugin) : remote.collapse(plugin)),
   };
 }
 
@@ -73,7 +86,7 @@ export function readIslandRequest(data: unknown): IslandRequest | null {
   const { id, action, plugin, page, notice } = data as Record<string, unknown>;
   if (typeof id !== "number" || typeof plugin !== "string" || plugin === "") return null;
   if (action === "notify") return notice && typeof notice === "object" ? { id, action, plugin, notice } : null;
-  if (action !== "open" && action !== "collapse") return null;
+  if (action !== "open" && action !== "openBuiltin" && action !== "collapse") return null;
   return typeof page === "string" && page !== "" ? { id, action, plugin, page } : { id, action, plugin };
 }
 
@@ -83,6 +96,10 @@ async function runIslandRequest(request: IslandRequest): Promise<unknown> {
     return noticeHandler(request.notice) === true;
   }
   if (request.action === "open") return (await localControl.open(request.plugin, request.page), null);
+  if (request.action === "openBuiltin") {
+    if (!request.page) throw islandFailure("bad-params", "target page is required");
+    return (await localControl.openBuiltin?.(request.plugin, request.page as "todo" | "calendar" | "timer" | "agent" | "music" | "search"), null);
+  }
   return localControl.collapse(request.plugin);
 }
 

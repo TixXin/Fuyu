@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../src/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isFirstFromPublisher, newListings, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginSurfaceKind, primaryCategory, sortPlugins } from "../../src/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -187,4 +187,27 @@ test("curated scope keeps runnable official, installed, cooled or bundled plugin
 
   assert.deepEqual(filterPluginsByScope(list, "curated", bundled).map((item) => item.name), ["@fuyu/rss", "@a/owned", "@a/linear", "@a/bundled"]);
   assert.equal(filterPluginsByScope(list, "all", bundled).length, list.length);
+});
+
+test("surface classification separates island plugins, pure desktop widgets, and hybrid plugins", () => {
+  const pureIsland = plugin("@fuyu/launcher", { slots: ["island.page/v1"] });
+  const pureDesktop = plugin("@a/zen-clock", { kind: "desktop-widget", slots: ["desktop.widget/v1"] });
+  const inferredDesktop = plugin("@a/photo-frame", { slots: ["desktop.widget/v1"] });
+  const inferredHybrid = plugin("@fuyu/weather", { slots: ["island.page/v1", "island.widget/v1"] });
+  const explicitHybrid = plugin("@a/all-in-one", { kind: "hybrid", slots: ["island.page/v1", "desktop.widget/v1"] });
+  const list = [pureIsland, pureDesktop, inferredDesktop, inferredHybrid, explicitHybrid];
+
+  assert.equal(pluginSurfaceKind(pureIsland), "island");
+  assert.equal(pluginSurfaceKind(pureDesktop), "desktop-widget");
+  assert.equal(pluginSurfaceKind(inferredDesktop), "desktop-widget");
+  assert.equal(pluginSurfaceKind(inferredHybrid), "hybrid");
+  assert.equal(pluginSurfaceKind(explicitHybrid), "hybrid");
+
+  assert.equal(isDesktopWidgetPlugin(pureIsland), false);
+  assert.equal(isDesktopWidgetPlugin(pureDesktop), true);
+  assert.equal(isIslandMarketPlugin(pureDesktop), false);
+  assert.equal(isIslandMarketPlugin(inferredHybrid), true);
+
+  assert.deepEqual(filterPluginsBySurface(list, "island").map((item) => item.name), ["@fuyu/launcher", "@fuyu/weather", "@a/all-in-one"]);
+  assert.deepEqual(filterPluginsBySurface(list, "desktop-widget").map((item) => item.name), ["@a/zen-clock", "@a/photo-frame", "@fuyu/weather", "@a/all-in-one"]);
 });

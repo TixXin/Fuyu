@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addDesktopWidgetInstance,
   clampDesktopOpacity,
   clampDesktopWidgetPosition,
   cycleDesktopWidgetSize,
@@ -9,13 +10,18 @@ import {
   DESKTOP_GRID_STEP,
   nextMonitorKey,
   normalizeDesktopWidgetsSettings,
+  removeDesktopWidgetInstance,
   requestedMonitorKeys,
   resetDesktopWidgetLayout,
   resolveWidgetMonitorKey,
   setDesktopWidgetMonitor,
   snapToDesktopGrid,
   toggleDesktopWidget,
+  updateDesktopWidgetAppearance,
+  updateDesktopWidgetConfig,
+  updateDesktopWidgetDimensions,
   updateDesktopWidgetPosition,
+  widgetIdOf,
   widgetsForMonitor,
 } from "../../src/features/desktop-widgets/layout.ts";
 
@@ -34,7 +40,8 @@ test("snapToDesktopGrid and clampDesktopWidgetPosition keep cards aligned and in
   assert.equal(snapToDesktopGrid(23), 16);
   assert.equal(snapToDesktopGrid(24), 32);
   assert.equal(snapToDesktopGrid(Number.NaN), DESKTOP_CANVAS_MARGIN);
-  assert.equal(clampDesktopOpacity(10), 40);
+  assert.equal(clampDesktopOpacity(-10), 0);
+  assert.equal(clampDesktopOpacity(10), 10);
   assert.equal(clampDesktopOpacity(120), 100);
   assert.equal(clampDesktopOpacity(73.4), 73);
 
@@ -61,7 +68,7 @@ test("normalizeDesktopWidgetsSettings sanitizes corrupted, duplicate, and unknow
   assert.equal(normalized.enabled, true);
   assert.equal(normalized.monitorKey, "0,0:1920x1080");
   assert.equal(normalized.locked, true);
-  assert.equal(normalized.opacity, 40);
+  assert.equal(normalized.opacity, 20);
   assert.deepEqual(normalized.widgets, [
     { id: "todos", size: "l", x: 32, y: 48 },
     { id: "weather", size: "m", x: 0, y: 64 },
@@ -143,4 +150,49 @@ test("multi-monitor card placement remembers screen, falls back on unplug, and r
   assert.equal(nextMonitorKey(secondary.key, both), primary.key);
   settings = setDesktopWidgetMonitor(settings, "todos", secondary.key, 2560, 1440);
   assert.equal(settings.widgets[0].monitorKey, secondary.key);
+});
+
+test("multi-instance cards, free resizing, per-card appearance, and config normalize and persist cleanly", () => {
+  let state = normalizeDesktopWidgetsSettings(null);
+  state = addDesktopWidgetInstance(state, "weather", "m", 1280, 800);
+  state = addDesktopWidgetInstance(state, "weather", "s", 1280, 800);
+  const weatherInstances = state.widgets.filter((item) => widgetIdOf(item) === "weather");
+  assert.equal(weatherInstances.length, 2);
+  assert.equal(weatherInstances[0].id, "weather");
+  assert.equal(weatherInstances[1].id, "weather#2");
+  assert.equal(weatherInstances[1].widgetId, "weather");
+
+  state = updateDesktopWidgetDimensions(state, "weather#2", 355, 215, 1280, 800, { minWidth: 160, minHeight: 112 });
+  const resized = state.widgets.find((item) => item.id === "weather#2");
+  assert.equal(resized?.width, 352);
+  assert.equal(resized?.height, 208);
+
+  state = updateDesktopWidgetAppearance(state, "weather#2", {
+    material: "image",
+    opacity: 0,
+    blur: 18,
+    image: {
+      grantId: "0123456789abcdef",
+      mode: "folder",
+      label: "Wallpapers",
+      fit: "cover",
+      intervalSec: 60,
+      order: "shuffle",
+      scrim: 32,
+      blur: 4,
+    },
+  });
+  state = updateDesktopWidgetConfig(state, "weather#2", { style: "minimal", hour12: true });
+
+  const reparsed = normalizeDesktopWidgetsSettings(JSON.parse(JSON.stringify(state)));
+  const card = reparsed.widgets.find((item) => item.id === "weather#2");
+  assert.equal(card?.appearance?.material, "image");
+  assert.equal(card?.appearance?.opacity, 0);
+  assert.equal(card?.appearance?.image?.grantId, "0123456789abcdef");
+  assert.equal(card?.appearance?.image?.order, "shuffle");
+  assert.deepEqual(card?.config, { style: "minimal", hour12: true });
+
+  state = removeDesktopWidgetInstance(reparsed, "weather#2");
+  assert.equal(state.widgets.some((item) => item.id === "weather#2"), false);
+  assert.equal(state.widgets.some((item) => item.id === "weather"), true);
 });

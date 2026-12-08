@@ -39,6 +39,7 @@ export type SlotName =
   | "island.collapsed/v1"
   | "island.collapsed-center/v1"
   | "island.widget/v1"
+  | "desktop.widget/v1"
   | "island.alert/v1"
   | "island.notice/v1"
   | "island.line/v1"
