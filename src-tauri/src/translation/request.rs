@@ -50,6 +50,23 @@ pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Opti
     target_with(provider, base_url, model, reasoning_effort, read_secret)
 }
 
+pub(super) async fn target_async(
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    reasoning_effort: Option<&str>,
+) -> Result<Target, UserError> {
+    let provider = provider.map(str::to_owned);
+    let base_url = base_url.map(str::to_owned);
+    let model = model.map(str::to_owned);
+    let reasoning_effort = reasoning_effort.map(str::to_owned);
+    tauri::async_runtime::spawn_blocking(move || {
+        target(provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref())
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
 pub(super) fn target_with(
     provider: Option<&str>,
     base_url: Option<&str>,
@@ -97,7 +114,7 @@ pub(super) async fn complete(
     reasoning_effort: Option<&str>,
     on_chunk: Option<Pieces<'_>>,
 ) -> Result<Translated, UserError> {
-    let target = target(provider, base_url, model, reasoning_effort)?;
+    let target = target_async(provider, base_url, model, reasoning_effort).await?;
     request(&target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
 }
 

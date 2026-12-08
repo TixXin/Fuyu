@@ -1,9 +1,10 @@
-use super::ask::{conversation, readiness_with, Readiness};
+use super::ask::{ai_status, conversation, readiness_with, Readiness};
 use super::provider::{completions_url, find_provider};
 use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use super::saved_settings::{self, DefaultEngine, SavedSettings};
 use super::{
-    address, engines_with, parse_optional_shortcut, save_translation_secret, secret_store,
+    address::{self, save_translation_custom_address}, delete_translation_secret, engines_with,
+    has_translation_secret, parse_optional_shortcut, save_translation_secret, secret_store,
     EngineSecret, TranslatorEngines, WantedBinding, DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
 };
 use crate::user_error::UserError;
@@ -576,7 +577,7 @@ fn host_methods_use_saved_settings_and_reasoning_effort() {
         "imageModels": ["custom:qwen3.5:4b"],
         "reasoningEfforts": { "custom:qwen3.5:4b": "none" }
     })));
-    save_translation_secret(SECRET.into(), Some("deepseek".into())).unwrap();
+    tauri::async_runtime::block_on(save_translation_secret(SECRET.into(), Some("deepseek".into()))).unwrap();
 
     let mut host = Host::start();
     assert_eq!(
@@ -624,7 +625,7 @@ fn host_ask_status_uses_saved_non_deepseek_provider_without_deepseek_key() {
         "models": { "siliconflow": "Qwen/Qwen3-8B" },
         "imageModels": ["siliconflow:Qwen/Qwen3-8B"]
     })));
-    save_translation_secret(SECRET.into(), Some("siliconflow".into())).unwrap();
+    tauri::async_runtime::block_on(save_translation_secret(SECRET.into(), Some("siliconflow".into()))).unwrap();
     let mut host = Host::start();
     assert_eq!(
         host.ok("translator.askStatus", json!({})),
@@ -634,4 +635,40 @@ fn host_ask_status_uses_saved_non_deepseek_provider_without_deepseek_key() {
         host.ok("translator.askStatus", json!({ "provider": "deepseek" })),
         json!({ "engine": "deepseek", "ready": false, "local": false, "images": false })
     );
+}
+
+#[test]
+fn async_secret_address_and_ai_status_commands_roundtrip_and_validate() {
+    let _scope = HostTestScope::new(None);
+    tauri::async_runtime::block_on(async {
+        assert!(!has_translation_secret(Some("deepseek".into())).await.unwrap());
+        assert_eq!(
+            save_translation_secret("   ".into(), Some("deepseek".into())).await.unwrap_err().code(),
+            "translation.key"
+        );
+        assert_eq!(
+            ai_status(Some("deepseek".into()), None, None).await.unwrap(),
+            Readiness { engine: "deepseek", ready: false, local: false }
+        );
+
+        save_translation_secret(SECRET.into(), Some("deepseek".into())).await.unwrap();
+        assert!(has_translation_secret(Some("deepseek".into())).await.unwrap());
+        assert_eq!(
+            ai_status(Some("deepseek".into()), None, None).await.unwrap(),
+            Readiness { engine: "deepseek", ready: true, local: false }
+        );
+
+        delete_translation_secret(Some("deepseek".into())).await.unwrap();
+        assert!(!has_translation_secret(Some("deepseek".into())).await.unwrap());
+
+        assert_eq!(
+            save_translation_custom_address("a".repeat(2_100)).await.unwrap_err().code(),
+            "translation.urlLong"
+        );
+        save_translation_custom_address("http://127.0.0.1:11434/v1".into()).await.unwrap();
+        assert_eq!(
+            ai_status(Some("custom".into()), None, Some("qwen3.5:4b".into())).await.unwrap(),
+            Readiness { engine: "custom", ready: true, local: true }
+        );
+    });
 }

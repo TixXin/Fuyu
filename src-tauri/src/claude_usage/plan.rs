@@ -361,7 +361,10 @@ pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
             return usage.clone();
         }
     }
-    let saved = read_key(provider);
+    let saved = match tauri::async_runtime::spawn_blocking(move || read_key(provider)).await {
+        Ok(result) => result,
+        Err(error) => Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)),
+    };
     let failed = saved.as_ref().err().map(ToString::to_string);
     let chosen = choose(provider, saved.ok().flatten(), || plan_config::find(provider));
     let print = chosen.as_ref().map(|(key, url)| fingerprint(url, key));

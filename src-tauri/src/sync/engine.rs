@@ -80,9 +80,7 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
     }
     let (sender, receiver) = mpsc::channel();
     let config = config::load(&home);
-    let has_pw = webdav::secret::has_password();
-    let has_enc = crypto::keychain::has_data_key();
-    let status = SyncStatus::new(&config, device::id().ok(), has_pw, has_enc);
+    let status = SyncStatus::new(&config, device::id().ok(), false, false);
     let engine = Engine {
         app: app.clone(),
         home,
@@ -96,6 +94,7 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
         return;
     }
     let spawned = thread::Builder::new().name("fuyu-sync".into()).spawn(move || {
+        refresh_credential_flags();
         thread::sleep(STARTUP_PAUSE);
         crate::todos::wait_until_decided(STARTUP_WAIT);
         work(&receiver);
@@ -103,6 +102,18 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
     if let Err(error) = spawned {
         eprintln!("could not start the sync thread: {error}");
     }
+}
+
+fn refresh_credential_flags() {
+    let Some(engine) = ENGINE.get() else { return };
+    let has_pw = webdav::secret::has_password();
+    let has_enc = crypto::keychain::has_data_key();
+    engine.update(|status| {
+        if let Some(webdav) = status.webdav.as_mut() {
+            webdav.has_password = has_pw;
+        }
+        status.encryption.has_local_key = has_enc;
+    });
 }
 
 fn work(receiver: &Receiver<Wake>) {
@@ -548,16 +559,22 @@ pub(crate) async fn test_webdav(
     if trimmed_user.is_empty() {
         return Err(UserError::new("sync.webdavNeedUsername", "Enter the WebDAV username."));
     }
-    let saved_webdav = ENGINE
-        .get()
-        .map(|engine| config::load(&engine.home).webdav)
-        .unwrap_or(None);
-    let resolved_password = resolve_webdav_password_for_saved(
-        saved_webdav.as_ref(),
-        &parsed_url,
-        &trimmed_user,
-        password.as_deref(),
-    )?;
+    let parsed_for_blocking = parsed_url.clone();
+    let user_for_blocking = trimmed_user.clone();
+    let resolved_password = tauri::async_runtime::spawn_blocking(move || {
+        let saved_webdav = ENGINE
+            .get()
+            .map(|engine| config::load(&engine.home).webdav)
+            .unwrap_or(None);
+        resolve_webdav_password_for_saved(
+            saved_webdav.as_ref(),
+            &parsed_for_blocking,
+            &user_for_blocking,
+            password.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     let backend = WebdavBackend::new(parsed_url.as_str(), &trimmed_user, &resolved_password)?;
     backend.test_connection().await
 }
