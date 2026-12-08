@@ -1,14 +1,29 @@
 import { useEffect, useRef } from "react";
-import { takeIslandClickFocus } from "./api";
-import { CLICK_FOCUS_MAX_TRIES, CLICK_FOCUS_RETRY_MS, expandedByClick } from "./clickFocus";
+import { islandWindowVisible, showReadyIsland, takeIslandClickFocus } from "./api";
+import { createClickFocusController, expandedByClick, startClickFocus } from "./clickFocus";
 
 function logFocusError(error: unknown) {
   console.error("Failed to focus the island after a click", error);
-  return true;
+}
+
+const clickFocusController = createClickFocusController({
+  isVisible: islandWindowVisible,
+  showReady: showReadyIsland,
+  takeFocus: takeIslandClickFocus,
+  onError: logFocusError,
+});
+
+export function isClickFocusPending(): boolean {
+  return clickFocusController.isPending();
+}
+
+export function focusIslandOnClick(): Promise<boolean> {
+  return clickFocusController.focus();
 }
 
 export function useClickFocus(expanded: boolean) {
   const pressedAt = useRef<number | null>(null);
+  const wasExpanded = useRef(expanded);
 
   useEffect(() => {
     const note = () => {
@@ -19,21 +34,11 @@ export function useClickFocus(expanded: boolean) {
   }, []);
 
   useEffect(() => {
+    const collapsedNow = wasExpanded.current && !expanded;
+    wasExpanded.current = expanded;
+    if (collapsedNow) clickFocusController.cancel();
     if (!expanded || !expandedByClick(pressedAt.current, performance.now())) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    const run = (triesLeft: number) => {
-      void takeIslandClickFocus()
-        .catch(logFocusError)
-        .then((settled) => {
-          if (settled || cancelled || triesLeft <= 1) return;
-          timer = window.setTimeout(() => run(triesLeft - 1), CLICK_FOCUS_RETRY_MS);
-        });
-    };
-    run(CLICK_FOCUS_MAX_TRIES);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    const { cancel } = startClickFocus(takeIslandClickFocus, { onError: logFocusError });
+    return cancel;
   }, [expanded]);
 }

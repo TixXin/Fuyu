@@ -6,6 +6,7 @@ import { defineSlot } from "../../features/plugin-kernel/slots";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { openSettingsWindow } from "../settings/api";
 import type { takeIslandClickFocus } from "./api";
+import { focusIslandOnClick } from "./useClickFocus";
 import type { IslandFeatures } from "./features";
 import type { IslandMode, IslandPage } from "./types";
 import { QuitGuardToast } from "../../components/quit-guard/QuitGuardToast";
@@ -31,6 +32,7 @@ export type IslandRunnerProps = {
   setSettings: Dispatch<SetStateAction<IslandSettings>>;
   openSettings: typeof openSettingsWindow;
   takeClickFocus: typeof takeIslandClickFocus;
+  focusIslandOnClick?: typeof focusIslandOnClick;
   host: IslandHost;
   features: IslandFeatures;
   openIslandPage: (page: IslandPage) => void;
@@ -118,6 +120,7 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
           targetPage={targetPage}
           active={page === targetPage}
           {...base}
+          focusIslandOnClick={runnerId === "media.runner" ? focusIslandOnClick : undefined}
         />
       ))}
       <LivePageRunners {...base} page={page} />

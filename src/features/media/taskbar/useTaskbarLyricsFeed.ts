@@ -10,8 +10,8 @@ import {
   sendTaskbarLyricsFeed,
   setTaskbarLyricsOpen,
   type TaskbarLyricsFeed,
-  type TaskbarLyricsRequest,
 } from "./api";
+import { handleTaskbarLyricsRequest } from "./taskbarLyricsRequest";
 
 const INK = "var(--taskbar-lyrics-ink)";
 
@@ -21,19 +21,14 @@ type FeedSource = {
   lyrics: PlayingLyrics | undefined;
   runMediaCommand: (command: MediaCommand) => Promise<void> | void;
   openMusic: () => void;
-};
-
-const COMMANDS: Partial<Record<TaskbarLyricsRequest, MediaCommand>> = {
-  previous: "media_previous",
-  "play-pause": "media_play_pause",
-  next: "media_next",
+  focusIsland?: () => Promise<boolean>;
 };
 
 export function taskbarLyricsWanted(settings: IslandSettings): boolean {
   return settings.musicEnabled && settings.lyricsTaskbar && isTauri() && currentWindowLabel() === "main";
 }
 
-export function useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic }: FeedSource) {
+export function useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic, focusIsland }: FeedSource) {
   const wanted = taskbarLyricsWanted(settings);
   const lines = lyrics?.lines ?? null;
   const offsetMs = lyrics?.offsetMs ?? 0;
@@ -46,8 +41,8 @@ export function useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCom
     () => ({ state: mediaState, lines, offsetMs, karaoke: karaokeOn ? { even, look } : null, content, idle }),
     [mediaState, lines, offsetMs, karaokeOn, even, look, content, idle],
   );
-  const latest = useRef({ feed, runMediaCommand, openMusic });
-  latest.current = { feed, runMediaCommand, openMusic };
+  const latest = useRef({ feed, runMediaCommand, openMusic, focusIsland });
+  latest.current = { feed, runMediaCommand, openMusic, focusIsland };
 
   useEffect(() => {
     if (!wanted) return;
@@ -62,11 +57,10 @@ export function useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCom
     let didCancel = false;
     let unlisten: (() => void) | null = null;
     void listenTaskbarLyricsRequests((request) => {
-      const { feed: current, runMediaCommand: run, openMusic: open } = latest.current;
-      const command = COMMANDS[request];
-      if (command) void run(command);
-      else if (request === "open") open();
-      else void sendTaskbarLyricsFeed(current);
+      handleTaskbarLyricsRequest(request, {
+        ...latest.current,
+        sendFeed: sendTaskbarLyricsFeed,
+      });
     })
       .then((nextUnlisten) => {
         if (didCancel) nextUnlisten();
