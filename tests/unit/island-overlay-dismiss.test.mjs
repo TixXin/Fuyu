@@ -11,20 +11,21 @@ const Fragment = Symbol("Fragment");
 const transpileCache = new Map();
 const RECT = { x: 100, y: 40, left: 100, top: 40, right: 140, bottom: 68, width: 40, height: 28 };
 
-function makeElementStub(tagName = "DIV", props = {}) {
+function makeElementStub(tagName = "DIV", props = {}, hooks = {}) {
   let focused = false;
   const el = {
     tagName: tagName.toUpperCase(), props, offsetWidth: 200, offsetHeight: 160, offsetTop: 0, clientWidth: 200, clientHeight: 160,
     scrollTop: 0, isConnected: true, dataset: {}, style: { getPropertyValue: () => "", setProperty() {}, removeProperty() {} },
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     get isFocused() { return focused; }, focus() { focused = true; }, blur() { focused = false; }, scrollIntoView() {},
-    contains: (node) => node === el, closest: () => null, querySelector: () => null, querySelectorAll: () => [],
-    getAnimations: () => [], getBoundingClientRect: () => RECT, addEventListener() {}, removeEventListener() {},
+    contains: (node) => node === el || Boolean(hooks.contains?.(el, node)), closest: (sel) => hooks.closest?.(el, sel) ?? null,
+    querySelector: () => null, querySelectorAll: () => [],
+    getAnimations: () => [], getBoundingClientRect: () => hooks.rect?.(el) ?? RECT, addEventListener() {}, removeEventListener() {},
   };
   return el;
 }
 
-function createEnv() {
+function createEnv(hooks = {}) {
   const win = new EventTarget(), doc = new EventTarget(), slotRegistry = new Map(), instances = new Set(), cache = new Map();
   let seq = 1, active = null;
   class ElementStub {}
@@ -108,7 +109,7 @@ function createEnv() {
 
   const jsx = (type, props) => {
     if (typeof type === "string" && props?.ref) {
-      const el = makeElementStub(type, props);
+      const el = Object.setPrototypeOf(makeElementStub(type, props, hooks), ElementStub.prototype);
       if (typeof props.ref === "function") props.ref(el); else if (props.ref) props.ref.current = el;
     }
     return { type, props: props ?? {} };
@@ -361,5 +362,38 @@ test("dismissOverlays direct subscription and CollapsedMore hidden guard clean u
   assert.equal(confirmState.confirmTodoId, "t1");
   dismissIslandSurfaceOverlays({ target: env.win, doc: env.doc });
   assert.equal(confirmState.confirmTodoId, null);
+  env.unmountAll();
+});
+
+test("ScreenshotButton delay menu portals to .stage and clamps within narrow and short island bounds", () => {
+  const box = (left, top, width, height) => ({ x: left, y: top, left, top, right: left + width, bottom: top + height, width, height });
+  let panelRect = box(360, 12, 560, 140), anchorRect = box(400, 22, 34, 26), panelLight = false;
+  const stageEl = { tagName: "MAIN", closest: () => null }, panelEl = { tagName: "DIV", getBoundingClientRect: () => panelRect }, lightEl = { tagName: "DIV" };
+  const capWidth = (el, natural) => Math.min(natural, Number.isFinite(el.props.style?.maxWidth) ? el.props.style.maxWidth : natural);
+  const env = createEnv({
+    rect: (el) => (el.props?.role === "menu" ? box(0, 0, capWidth(el, 132), 96) : anchorRect),
+    closest: (_el, sel) => (sel === ".stage" ? stageEl : sel === ".island-light" ? (panelLight ? lightEl : null) : [".island__expanded", ".island__surface", ".island"].includes(sel) ? panelEl : null),
+  });
+  env.load("src/features/screenshot/plugin/island.tsx", {
+    "./islandState": { screenshotIsland: { use: () => ({ startDelayed: noop, recording: null, delay: null, notice: null }) } },
+  });
+  const ScreenshotButton = env.slotRegistry.get("island.header/v1")?.find((e) => e.id === "screenshot")?.component;
+  const shot = env.mount(ScreenshotButton, {});
+  const button = () => findNode(shot.tree, (n) => n.type === "button" && n.props?.["aria-haspopup"] === "menu");
+  button().props.onContextMenu(ev);
+  const shotPortal = findNode(shot.tree, (n) => n.type === "Portal");
+  assert.ok(shotPortal && shotPortal.props.container === stageEl, "ScreenshotButton delay menu portals to .stage");
+  let shotMenu = findNode(shotPortal, (n) => n.props?.role === "menu");
+  assert.ok(shotMenu.props.style.left >= panelRect.left && shotMenu.props.style.left + 132 <= panelRect.right && shotMenu.props.style.maxHeight <= panelRect.bottom - shotMenu.props.style.top);
+  env.win.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  assert.equal(findNode(shot.tree, (n) => n.props?.role === "menu"), null, "Escape closes delay menu");
+
+  panelRect = box(470, 12, 120, 240);
+  anchorRect = box(550, 22, 34, 26);
+  panelLight = true;
+  button().props.onContextMenu(ev);
+  shotMenu = findNode(shot.tree, (n) => n.props?.role === "menu");
+  assert.ok(shotMenu.props.style.maxWidth <= 120 - 16 && shotMenu.props.style.left >= panelRect.left + 8, `narrow panel clamps delay menu: left=${shotMenu.props.style.left}`);
+  assert.match(shotMenu.props.className, /\bisland-light\b/);
   env.unmountAll();
 });
