@@ -1,9 +1,28 @@
+import { FiberState } from "cordis";
 import { runAs } from "./access.mjs";
 import { kindOf } from "./gate.mjs";
 import { SOURCE } from "./sources.mjs";
 
-const STATES = ["pending", "loading", "running", "failed", "stopped", "unloading"];
+export const FIBER_UNLOADING_STATE = "unloading";
+
+const STATES = Object.freeze({
+  [FiberState.PENDING]: "pending",
+  [FiberState.LOADING]: "loading",
+  [FiberState.ACTIVE]: "running",
+  [FiberState.FAILED]: "failed",
+  [FiberState.DISPOSED]: "stopped",
+  [FiberState.UNLOADING]: FIBER_UNLOADING_STATE,
+});
+
 export const IMPORT_ERROR = Symbol("plugin-base.importError");
+
+export function fiberStateName(fiber) {
+  return STATES[fiber?.state] ?? "pending";
+}
+
+export function isPluginUnloading(ctx) {
+  return fiberStateName(ctx?.fiber) === FIBER_UNLOADING_STATE;
+}
 
 export function trackImportErrors(ctx) {
   return ctx.on("loader/entry-init", (entry) => {
@@ -55,7 +74,7 @@ function describe(entry, logs, gate) {
     const failure = [...logs].reverse().find((log) => log.type === "error" && log.text.includes(file));
     return { id, name, state: "failed", error: failure?.text ?? "the plugin did not load" };
   }
-  const state = STATES[fiber.state] ?? "pending";
+  const state = fiberStateName(fiber);
   if (state === "failed") return { id, name, state, error: explain(entry, fiber._error) };
   if (state === "pending") return { id, name, state: "waiting", waitingFor: waitingFor(fiber) };
   return { id, name, state };

@@ -7,10 +7,11 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { agentsV1, commandsV1 } from "@fuyu/plugin-services";
+import { agentsV1, commandsV1, systemContextV1 } from "@fuyu/plugin-services";
 import { connect } from "../../packages/plugin-base/src/host/rpc.mjs";
-import { focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../src/features/agent-status/host/index.mjs";
-import { agentFeedOf } from "../../src/features/agent-status/plugin/agentFeed.ts";
+import { CHANGE_SETTLE_MS, changeKey, changedEvent, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../src/features/agent-status/host/index.mjs";
+import { createAgentSourceRegistry } from "../../src/features/agent-status/host/sources.mjs";
+import { agentFeedOf, announceAgentsChanged, watchWindowAgentsFeed } from "../../src/features/agent-status/plugin/agentFeed.ts";
 import { activityOf } from "../../src/features/center-pattern/centerSettings.ts";
 
 const BUILTINS = fileURLToPath(new URL("../../src/features/", import.meta.url));
@@ -38,7 +39,11 @@ function fakeRust(methods) {
     }
   });
   const rpc = connect({ input: toHost, write: (text) => fromHost.write(text) });
-  return { rpc, asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params) };
+  return {
+    rpc,
+    asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params),
+    send: (name, data) => write({ method: "event", params: { name, data } }),
+  };
 }
 
 async function open(methods) {
@@ -217,4 +222,173 @@ test("the next-waiting shortcut is a command with a default key that asks the is
   assert.ok(await until(() => asked.length === 1));
   assert.deepEqual(asked[0], {});
   await off();
+});
+
+test("subscribing to agents/v1 changed starts on-demand Rust watching, coalesces bursts, ignores updatedAt-only ticks, and stops when disposed", async () => {
+  let current = { sessions: [ENTRY], others: [] };
+  let rustDigest = JSON.stringify(current);
+  const { host, rust, agents } = await open({
+    "agents.sessions": () => {
+      const nextDigest = JSON.stringify(current);
+      if (nextDigest !== rustDigest) {
+        rustDigest = nextDigest;
+        rust.send("agents.changed", {});
+      }
+      return current;
+    },
+    "agents.usage": () => ({ claude: null, codex: null }),
+    "agents.focus": () => ({ found: false }),
+    "agents.remoteHosts": () => ({ hosts: [] }),
+    "agents.watch": ({ watching }) => ({ watching }),
+  });
+
+  const heard = [];
+  const watcherPlugin = await host.ctx.plugin({
+    name: "desk-pet",
+    apply(ctx) {
+      ctx.services.get(agentsV1).on("changed", (event) => {
+        heard.push(event);
+      });
+    },
+  });
+
+  assert.ok(await until(() => rust.asked("agents.watch").some((item) => item?.watching === true), 500));
+
+  for (const phase of ["running", "waiting"]) {
+    current = {
+      sessions: [{ ...ENTRY, phase, light: phase === "waiting" ? "needs" : "working" }],
+      others: [{ id: "ext/one", name: "Ext", phase: "failed", updatedAt: 10 }],
+    };
+    rustDigest = JSON.stringify(current);
+    rust.send("agents.changed", {});
+  }
+
+  assert.ok(await until(() => heard.length === 1, 800));
+  assert.deepEqual(heard[0], { count: 2, running: 0, waiting: 1, failed: 1 });
+
+  current = { sessions: [{ ...ENTRY, phase: "failed", light: "failed" }], others: [] };
+  assert.equal((await agents.sessions()).sessions[0].phase, "failed");
+  assert.ok(await until(() => heard.length === 2, 800));
+  assert.deepEqual(heard[1], { count: 1, running: 0, waiting: 0, failed: 1 });
+
+  current = { sessions: [{ ...current.sessions[0], updatedAt: 999 }], others: [] };
+  rustDigest = JSON.stringify(current);
+  rust.send("agents.changed", {});
+  await sleep(350);
+  assert.equal(heard.length, 2);
+
+  await watcherPlugin.dispose();
+  assert.ok(await until(() => rust.asked("agents.watch").at(-1)?.watching === false, 500));
+
+  current = { sessions: [], others: [] };
+  rust.send("agents.changed", {});
+  await sleep(350);
+  assert.equal(heard.length, 2);
+});
+
+test("unsubscribed hosts ignore agents.changed without polling Rust, and disabling the agents plugin turns watching off", async () => {
+  assert.deepEqual(
+    changedEvent({
+      sessions: [ENTRY, { ...ENTRY, key: "codex:b2", provider: "codex", sessionId: "b2", phase: "waiting", light: "needs" }],
+      others: [{ id: "ext/f", name: "Ext", phase: "failed", updatedAt: 1 }],
+    }),
+    { count: 3, running: 1, waiting: 1, failed: 1 },
+  );
+  assert.equal(
+    changeKey({ sessions: [ENTRY], others: [] }),
+    changeKey({ sessions: [{ ...ENTRY, updatedAt: 999 }], others: [] }),
+  );
+
+  let current = { sessions: [ENTRY], others: [] };
+  let failWatchOnce = true;
+  const { host, rust } = await open({
+    "agents.sessions": () => current,
+    "agents.usage": () => ({ claude: null, codex: null }),
+    "agents.focus": () => ({ found: false }),
+    "agents.remoteHosts": () => ({ hosts: [] }),
+    "systemContext.watch": ({ events }) => events,
+    "agents.watch": ({ watching }) => {
+      if (watching && failWatchOnce) {
+        failWatchOnce = false;
+        throw Object.assign(new Error("The agents plugin is switched off."), { code: "inactive" });
+      }
+      return { watching };
+    },
+  });
+
+  rust.send("agents.changed", {});
+  await sleep(CHANGE_SETTLE_MS * 2);
+  assert.equal(rust.asked("agents.sessions").length, 0);
+
+  await host.ctx.plugin({
+    name: "first-subscriber",
+    apply(ctx) {
+      ctx.services.get(agentsV1).on("changed", () => {});
+    },
+  });
+  assert.ok(await until(() => rust.asked("agents.watch").some((item) => item?.watching === true), 500));
+  await sleep(30);
+  await host.ctx.plugin({
+    name: "subscriber",
+    apply(ctx) {
+      ctx.services.get(agentsV1).on("changed", () => {});
+    },
+  });
+  assert.ok(await until(() => rust.asked("agents.watch").filter((item) => item?.watching === true).length >= 2, 500));
+  assert.equal(rust.asked("agents.watch").at(-1)?.watching, true);
+
+  [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "agents").update({ disabled: true });
+  assert.ok(await until(() => !host.services().some((service) => service.name === "agents/v1")));
+  assert.ok(await until(() => rust.asked("agents.watch").at(-1)?.watching === false, 500));
+  const askedBefore = rust.asked("agents.sessions").length;
+
+  current = { sessions: [], others: [] };
+  rust.send("agents.changed", {});
+  await sleep(CHANGE_SETTLE_MS * 2);
+  assert.equal(rust.asked("agents.sessions").length, askedBefore);
+
+  await host.ctx.plugin({
+    name: "context-subscriber",
+    apply(ctx) {
+      ctx.services.get(systemContextV1).on("idle", () => {});
+    },
+  });
+  assert.ok(await until(() => rust.asked("systemContext.watch").some((item) => item?.events?.includes("idle")), 500));
+  [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "device-events").update({ disabled: true });
+  assert.ok(await until(() => Array.isArray(rust.asked("systemContext.watch").at(-1)?.events) && rust.asked("systemContext.watch").at(-1).events.length === 0, 500));
+  assert.equal(host.logs.filter((entry) => entry.type === "error").length, 0);
+});
+
+test("window agents feed coalesces bursts, ignores updatedAt-only ticks, and serializes slow async sources without out-of-order summaries", async () => {
+  const sources = createAgentSourceRegistry();
+  let base = { sessions: [ENTRY], others: [] };
+  let calls = 0;
+  sources.register({
+    provider: "slowext",
+    sessions: async () => {
+      calls += 1;
+      if (calls === 1) {
+        await sleep(70);
+        return [{ sessionId: "e1", phase: "running", light: "working", updatedAt: 1 }];
+      }
+      return [{ sessionId: "e1", phase: "waiting", light: "needs", updatedAt: 2 }];
+    },
+  });
+  const heard = [];
+  const watcher = watchWindowAgentsFeed({ getBase: () => base, sources, emit: (event) => heard.push(event), settleMs: 25 });
+  cleanup.push(() => watcher.stop());
+
+  announceAgentsChanged(base);
+  await sleep(35);
+  base = { sessions: [{ ...ENTRY, phase: "failed", light: "failed" }], others: [] };
+  announceAgentsChanged(base);
+  assert.ok(await until(() => heard.length === 2 || (calls >= 2 && heard.at(-1)?.failed === 1), 600));
+  await sleep(80);
+  assert.deepEqual(heard.at(-1), { count: 2, running: 0, waiting: 1, failed: 1 });
+
+  const settledCount = heard.length;
+  base = { sessions: [{ ...base.sessions[0], updatedAt: 9_999 }], others: [] };
+  announceAgentsChanged(base);
+  await sleep(80);
+  assert.equal(heard.length, settledCount);
 });

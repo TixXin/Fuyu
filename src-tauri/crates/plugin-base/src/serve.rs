@@ -165,6 +165,18 @@ impl Call {
         self.slot.done.load(Ordering::SeqCst)
     }
 
+    pub fn connection_id(&self) -> u64 {
+        self.rpc.connection_id()
+    }
+
+    pub fn peer_gone(&self) -> bool {
+        self.rpc.gone().is_some()
+    }
+
+    pub fn on_peer_gone(&self, callback: impl FnOnce() + Send + 'static) {
+        self.rpc.on_close(callback);
+    }
+
     pub fn progress(&self, data: Value) -> bool {
         !self.cancelled() && self.rpc.notify("progress", json!({ "id": self.id, "data": data })).is_ok()
     }

@@ -40,11 +40,16 @@ impl fmt::Display for RpcError {
 impl std::error::Error for RpcError {}
 
 type Reply = mpsc::Sender<Result<Value, RpcError>>;
+type CloseHook = Box<dyn FnOnce() + Send>;
+
+static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 struct Shared {
+    id: u64,
     outbox: Mutex<Option<mpsc::Sender<String>>>,
     waiting: Mutex<HashMap<u64, Reply>>,
     gone: Mutex<Option<String>>,
+    on_close: Mutex<Vec<CloseHook>>,
     next: AtomicU64,
 }
 
@@ -87,7 +92,15 @@ impl Rpc {
         on_gone: impl FnOnce(&str) + Send + 'static,
     ) -> Self {
         let (outbox, lines) = mpsc::channel();
-        let shared = Arc::new(Shared { outbox: Mutex::new(Some(outbox)), waiting: Mutex::new(HashMap::new()), gone: Mutex::new(None), next: AtomicU64::new(0) });
+        let id = NEXT_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
+        let shared = Arc::new(Shared {
+            id,
+            outbox: Mutex::new(Some(outbox)),
+            waiting: Mutex::new(HashMap::new()),
+            gone: Mutex::new(None),
+            on_close: Mutex::new(Vec::new()),
+            next: AtomicU64::new(0),
+        });
         let rpc = Self { shared: shared.clone() };
         if let Err(error) = thread::Builder::new().name("plugin-host-rpc-writer".into()).spawn(move || write_lines(writer, lines)) {
             close(&shared, format!("could not start the writer: {error}"));
@@ -145,8 +158,27 @@ impl Rpc {
         lock(&self.shared.outbox).take();
     }
 
+    pub fn connection_id(&self) -> u64 {
+        self.shared.id
+    }
+
     pub fn gone(&self) -> Option<String> {
         lock(&self.shared.gone).clone()
+    }
+
+    pub fn on_close(&self, callback: impl FnOnce() + Send + 'static) {
+        let mut callback = Some(callback);
+        {
+            let gone = lock(&self.shared.gone);
+            if gone.is_none() {
+                if let Some(pending) = callback.take() {
+                    lock(&self.shared.on_close).push(Box::new(pending));
+                }
+            }
+        }
+        if let Some(now) = callback {
+            now();
+        }
     }
 
     pub(crate) fn send_raw(&self, message: &Value) -> Result<(), RpcError> {
@@ -196,10 +228,19 @@ fn read(reader: impl Read, rpc: &Rpc, session: Option<&Session>, on_notification
 }
 
 fn close(shared: &Shared, reason: String) {
-    lock(&shared.gone).get_or_insert(reason.clone());
+    let callbacks = {
+        let mut gone = lock(&shared.gone);
+        if gone.is_none() {
+            *gone = Some(reason.clone());
+        }
+        std::mem::take(&mut *lock(&shared.on_close))
+    };
     lock(&shared.outbox).take();
     for (_, reply) in lock(&shared.waiting).drain() {
         let _ = reply.send(Err(RpcError::PeerGone(reason.clone())));
+    }
+    for callback in callbacks {
+        callback();
     }
 }
 
@@ -267,5 +308,27 @@ mod tests {
         let rpc = Rpc::start(rust_reads, rust_writes, |_, _| {});
         let result = rpc.call("slow", Value::Null, Duration::from_millis(50));
         assert!(matches!(result, Err(RpcError::Timeout { .. })), "{result:?}");
+    }
+
+    #[test]
+    fn close_hooks_fire_on_disconnect_or_at_once_after_close() {
+        let (_host_reads, rust_writes) = pipe();
+        let (rust_reads, host_writes) = pipe();
+        let rpc = Rpc::start(rust_reads, rust_writes, |_, _| {});
+        let (_other_reads, other_writes) = pipe();
+        let (other_rust_reads, _other_host_writes) = pipe();
+        let other = Rpc::start(other_rust_reads, other_writes, |_, _| {});
+        assert_ne!(rpc.connection_id(), other.connection_id());
+        let (tx, rx) = mpsc::channel();
+        let tx_before = tx.clone();
+        rpc.on_close(move || {
+            let _ = tx_before.send("before");
+        });
+        drop(host_writes);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "before");
+        rpc.on_close(move || {
+            let _ = tx.send("after");
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), "after");
     }
 }
