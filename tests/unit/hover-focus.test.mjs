@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hoverFocusAction } from "../../src/windows/island/hoverFocus.ts";
-import { CLICK_EXPAND_WINDOW_MS, expandedByClick } from "../../src/windows/island/clickFocus.ts";
+import { CLICK_EXPAND_WINDOW_MS, expandedByClick, openIslandPageWithFocus, retryClickFocus } from "../../src/windows/island/clickFocus.ts";
 import { gameModeEffects } from "../../src/windows/island/gameMode.ts";
 import { holdsOpen, MAX_HOVER_HOLD_MS } from "../../src/features/plugin-kernel/hoverHold.ts";
 
@@ -70,4 +70,92 @@ test("an auto-opened popup stays only while the cursor is on the island", () => 
 test("hovering holds an auto-opened popup for a limited time", () => {
   assert.equal(holdsOpen(true, 0, MAX_HOVER_HOLD_MS - 1), true);
   assert.equal(holdsOpen(true, 0, MAX_HOVER_HOLD_MS), false);
+});
+
+test("retryClickFocus retries while the mouse button is still down and stops once settled or cancelled", async () => {
+  const scheduled = [];
+  const cancelled = [];
+  let attempts = 0;
+  const stop = retryClickFocus(
+    async () => {
+      attempts += 1;
+      return attempts >= 3;
+    },
+    {
+      maxTries: 5,
+      retryMs: 50,
+      schedule: (fn, ms) => {
+        const token = { fn, ms };
+        scheduled.push(token);
+        return token;
+      },
+      cancel: (token) => {
+        cancelled.push(token);
+      },
+    },
+  );
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await flush();
+  assert.equal(attempts, 1);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].ms, 50);
+
+  scheduled[0].fn();
+  await flush();
+  assert.equal(attempts, 2);
+  assert.equal(scheduled.length, 2);
+
+  scheduled[1].fn();
+  await flush();
+  assert.equal(attempts, 3);
+  assert.equal(scheduled.length, 2);
+
+  stop();
+  assert.equal(cancelled.length, 1);
+});
+
+test("openIslandPageWithFocus opens the page, shows a hidden island, and takes click focus with cancel support", async () => {
+  const events = [];
+  let releaseShow;
+  const showPromise = new Promise((resolve) => {
+    releaseShow = resolve;
+  });
+  const cancel = openIslandPageWithFocus("music", {
+    openPage: (page) => events.push(`open:${page}`),
+    showIfHidden: async () => {
+      events.push("show:start");
+      await showPromise;
+      events.push("show:done");
+    },
+    takeFocus: async () => {
+      events.push("focus");
+      return true;
+    },
+  });
+
+  assert.deepEqual(events, ["open:music", "show:start"]);
+  releaseShow();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(events, ["open:music", "show:start", "show:done", "focus"]);
+  cancel();
+
+  const cancelledEvents = [];
+  let releaseSecondShow;
+  const secondShow = new Promise((resolve) => {
+    releaseSecondShow = resolve;
+  });
+  const cancelSecond = openIslandPageWithFocus("music", {
+    openPage: (page) => cancelledEvents.push(`open:${page}`),
+    showIfHidden: async () => {
+      await secondShow;
+    },
+    takeFocus: async () => {
+      cancelledEvents.push("focus");
+      return true;
+    },
+  });
+  cancelSecond();
+  releaseSecondShow();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(cancelledEvents, ["open:music"]);
 });

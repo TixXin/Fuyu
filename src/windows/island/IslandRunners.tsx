@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -6,13 +6,14 @@ import { defineSlot } from "../../features/plugin-kernel/slots";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { openSettingsWindow } from "../settings/api";
 import type { takeIslandClickFocus } from "./api";
+import { openIslandPageWithFocus } from "./clickFocus";
 import type { IslandFeatures } from "./features";
 import type { IslandMode, IslandPage } from "./types";
 import { QuitGuardToast } from "../../components/quit-guard/QuitGuardToast";
 import { useCustomPanelPages } from "./custom-panels/useCustomPanelPages";
 import { useIslandQuitNotice } from "./useIslandQuitNotice";
 import { usePluginIslandControl } from "./usePluginIslandControl";
-import { usePluginPageRequests } from "./usePluginPageRequests";
+import { showIfHidden, usePluginPageRequests } from "./usePluginPageRequests";
 import { usePluginSpotlightRequests } from "./usePluginSpotlight";
 import { useTrayMenuCommands } from "./useTrayMenuCommands";
 import { useTrayMenuOpenPage } from "./useTrayMenuOpenPage";
@@ -34,6 +35,7 @@ export type IslandRunnerProps = {
   host: IslandHost;
   features: IslandFeatures;
   openIslandPage: (page: IslandPage) => void;
+  openExternalPage?: (page: IslandPage) => void;
   setPage: (page: IslandPage) => void;
   isPeeking: boolean;
   minimizeToEdge: () => void;
@@ -99,7 +101,28 @@ const LivePageRunners = memo(function LivePageRunners(props: IslandRunnerProps) 
   );
 });
 
+function logExternalShowError(error: unknown) {
+  console.error("Failed to show the island for an external request", error);
+}
+
+function logExternalFocusError(error: unknown) {
+  console.error("Failed to focus the island for an external request", error);
+}
+
 export const IslandRunners = memo(function IslandRunners({ page, ...base }: IslandRunnerProps) {
+  const cancelExternalFocus = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelExternalFocus.current?.(), []);
+  const openExternalPage = useCallback((target: IslandPage) => {
+    cancelExternalFocus.current?.();
+    cancelExternalFocus.current = openIslandPageWithFocus(target, {
+      showIfHidden,
+      openPage: base.openIslandPage,
+      takeFocus: base.takeClickFocus,
+      onShowError: logExternalShowError,
+      onError: logExternalFocusError,
+    });
+  }, [base.openIslandPage, base.takeClickFocus]);
+  const runnerBase: BaseRunnerProps = { ...base, openExternalPage };
   useCustomPanelPages();
   useTrayMenuOpenPage(base.openEnabledPage);
   useTrayMenuCommands();
@@ -110,17 +133,17 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
   return (
     <>
       {showQuitToast && <QuitGuardToast visible />}
-      <BackgroundRunners {...base} />
+      <BackgroundRunners {...runnerBase} />
       {MATCHED_PAGE_RUNNER_ENTRIES.map(([runnerId, targetPage]) => (
         <MatchedPageRunner
           key={runnerId}
           runnerId={runnerId}
           targetPage={targetPage}
           active={page === targetPage}
-          {...base}
+          {...runnerBase}
         />
       ))}
-      <LivePageRunners {...base} page={page} />
+      <LivePageRunners {...runnerBase} page={page} />
     </>
   );
 });
