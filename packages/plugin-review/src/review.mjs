@@ -154,6 +154,20 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   if (facts.permissions.includes("approvals:decide")) {
     add("yellow", "sensitive", "声明了 Agent 审批裁决权限（approvals:decide），可代用户允许或拒绝 Agent 命令", { file: "package.json", detail: "approvals:decide", kind: "approvals-decide" });
   }
+  if (facts.permissions.includes("system:read")) {
+    add("yellow", "manifest", "声明了系统状态读取权限（system:read），可读取音量、亮度、音频设备、硬件与防休眠状态", { file: "package.json", detail: "system:read" });
+  }
+  const systemWriteReviews = [
+    ["system:audio", "声明了系统音频控制权限（system:audio），可调节音量、静音或切换默认音频输出设备", "system-audio"],
+    ["system:display", "声明了系统显示控制权限（system:display），可调节屏幕亮度", "system-display"],
+    ["system:power", "声明了系统电源控制权限（system:power），可开关防休眠锁", "system-power"],
+    ["system:apps", "声明了系统应用控制权限（system:apps），可启动应用或触发内存整理", "system-apps"],
+  ];
+  for (const [scope, message, kind] of systemWriteReviews) {
+    if (facts.permissions.includes(scope)) {
+      add("yellow", "sensitive", message, { file: "package.json", detail: scope, kind });
+    }
+  }
   const networkDiff = setDiff(base.facts.network, facts.network);
   for (const host of networkDiff.added) add("yellow", "network", "fuyu.network 新声明的域名", { file: "package.json", detail: host });
 

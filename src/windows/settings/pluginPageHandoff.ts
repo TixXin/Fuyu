@@ -1,3 +1,4 @@
+import type { PluginMarketSurface } from "../../i18n/sections/settings/pluginMarket";
 import { takePendingPluginPackage } from "../../features/plugin-kernel/api";
 
 export interface OpenedPluginPackage {
@@ -17,6 +18,7 @@ export interface MarketViewRequest {
   detail?: string;
   query?: string;
   category?: string;
+  surface?: PluginMarketSurface;
   bundle?: string;
 }
 

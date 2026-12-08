@@ -11,6 +11,7 @@ service, an island page and a settings section, with type checking and lint rule
 Options:
   --owner <name>          your GitHub user or organization (the package is @<owner>/<name>)
   --name <name>           the plugin's name (default: my-plugin)
+  --template <name>       island (default) or desktop-widget
   --repository <repo>     default: github:<owner>/<name>
   --display-name <text>   the name people see, in English
   --display-name-zh <text>  the name people see, in Chinese (default: the English one)
@@ -22,6 +23,7 @@ Options:
 const OPTIONS = {
   owner: { type: "string" },
   name: { type: "string" },
+  template: { type: "string" },
   repository: { type: "string" },
   "display-name": { type: "string" },
   "display-name-zh": { type: "string" },
@@ -62,6 +64,7 @@ export async function main(argv = process.argv.slice(2), io = { cwd: process.cwd
   const input = {
     owner: values.owner,
     name: values.name,
+    template: values.template,
     repository: values.repository,
     displayName: values["display-name"],
     displayNameZh: values["display-name-zh"],

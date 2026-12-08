@@ -82,6 +82,7 @@ const SYSTEM_PROCESS_NAMES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ProtectionReason {
     SelfApp,
@@ -91,10 +92,12 @@ pub enum ProtectionReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TopMemoryApp {
     pub key: String,
     pub name: String,
+    #[cfg_attr(test, ts(type = "number"))]
     pub memory_bytes: u64,
     pub process_count: usize,
     pub protected: Option<ProtectionReason>,
@@ -102,6 +105,7 @@ pub struct TopMemoryApp {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TopMemoryAppsSnapshot {
     pub apps: Vec<TopMemoryApp>,
@@ -110,13 +114,17 @@ pub struct TopMemoryAppsSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryTrimResult {
     pub trimmed_apps: usize,
     pub trimmed_processes: usize,
     pub skipped_protected: usize,
+    #[cfg_attr(test, ts(type = "number"))]
     pub freed_bytes: u64,
+    #[cfg_attr(test, ts(type = "number"))]
     pub before_bytes: u64,
+    #[cfg_attr(test, ts(type = "number"))]
     pub after_bytes: u64,
 }
 
@@ -349,6 +357,28 @@ pub(super) fn execute_trim(
 
 pub(super) fn allowed_window_label(label: &str) -> bool {
     matches!(label, "main" | "desktop-widgets" | "settings" | "side-left" | "side-right")
+}
+
+pub(crate) fn snapshot_top_apps(limit: usize) -> TopMemoryAppsSnapshot {
+    let self_pid = std::process::id();
+    let clamped = limit.clamp(1, 20);
+    let processes = memory_processes::list_processes();
+    let protection = memory_processes::window_protection(self_pid);
+    build_snapshot(&processes, self_pid, &protection, clamped, memory_processes::trim_supported())
+}
+
+pub(crate) fn trim_background_apps() -> Result<MemoryTrimResult, UserError> {
+    let self_pid = std::process::id();
+    let processes = memory_processes::list_processes();
+    let protection = memory_processes::window_protection(self_pid);
+    execute_trim(
+        &processes,
+        self_pid,
+        &protection,
+        None,
+        memory_processes::trim_supported(),
+        memory_processes::trim_process,
+    )
 }
 
 #[tauri::command]

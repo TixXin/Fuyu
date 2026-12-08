@@ -1,5 +1,5 @@
 import { alignToRecurrenceAnchor, sameRecurrenceAnchor } from "./recurrence.ts";
-import { normalizeOptionalToken, normalizeTimeOfDay, normalizeTodoNote, normalizeTodoSubtasks } from "./schedule.ts";
+import { normalizeExternalRef, normalizeOptionalToken, normalizeTimeOfDay, normalizeTodoNote, normalizeTodoSubtasks } from "./schedule.ts";
 import { readTags, withTags, type TodoTags } from "./tags.ts";
 import type { ScheduledTodo, TodoItem, TodoRecurrence } from "./types.ts";
 
@@ -38,6 +38,7 @@ export function rescheduleTaggedTodo(todo: TodoItem, tags: TodoTags, today: stri
     ...normalizeTodoNote(tagged.note),
     ...(seriesId ? { seriesId } : {}),
     ...normalizeTimeOfDay(tagged.timeOfDay),
+    ...normalizeExternalRef(tagged.source, tagged.externalId),
     ...readTags(tagged),
   };
 }

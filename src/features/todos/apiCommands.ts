@@ -1,6 +1,6 @@
 import { readProject } from "../../lib/todo-projects/prefix.ts";
 import { MAX_FOCUS_CREDIT_MINUTES, addTodoFocusMinutes } from "./normalize.ts";
-import { isDateString } from "./schedule.ts";
+import { isDateString, isTodoExternalId, isTodoSource, sortScheduledTodos, todoItemToScheduled, toTodoItems } from "./schedule.ts";
 import { daysBetween, listDay, noteOfDay } from "./todoHistory.ts";
 import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
 
@@ -19,21 +19,16 @@ export type TodoApiState = {
 
 export type TodoApiChange = {
   todos?: TodoItem[];
+  scheduledTodos?: ScheduledTodo[];
   dailyNote?: string;
-  schedule?: { title: string; date: string; project?: string; note?: string; deadline?: string };
+  schedule?: { title: string; date: string; project?: string; note?: string; deadline?: string; source?: string; externalId?: string };
   completed?: TodoItem;
 };
 
 export type TodoApiOutcome = { result: TodoApiResult; change?: TodoApiChange };
 
 export const TODO_API_METHODS = [
-  "todos.list",
-  "todos.days",
-  "todos.add",
-  "todos.update",
-  "todos.remove",
-  "note.get",
-  "note.set",
+  "todos.list", "todos.get", "todos.days", "todos.add", "todos.update", "todos.remove", "note.get", "note.set",
 ] as const;
 export type TodoApiMethod = (typeof TODO_API_METHODS)[number];
 
@@ -60,6 +55,187 @@ function readTitle(value: unknown): string | null {
   return title && title.length <= MAX_TITLE_LENGTH ? title : null;
 }
 
+function readSource(value: unknown): { ok: true; value?: string } | { ok: false; outcome: TodoApiOutcome } {
+  if (value === undefined || value === null) return { ok: true };
+  if (isTodoSource(value)) return { ok: true, value };
+  return { ok: false, outcome: fail(400, `"source" must be 1 to 32 lowercase letters, digits, or '-'.`) };
+}
+
+function readExternalId(value: unknown): { ok: true; value?: string } | { ok: false; outcome: TodoApiOutcome } {
+  if (value === undefined || value === null) return { ok: true };
+  if (isTodoExternalId(value)) return { ok: true, value };
+  return { ok: false, outcome: fail(400, `"externalId" must be 1 to 128 non-whitespace characters.`) };
+}
+
+function readExternalRef(input: Record<string, unknown>): { ok: true; ref?: { source: string; externalId: string } } | { ok: false; outcome: TodoApiOutcome } {
+  const source = readSource(input.source);
+  if (!source.ok) return source;
+  const externalId = readExternalId(input.externalId);
+  if (!externalId.ok) return externalId;
+  if (source.value && externalId.value) return { ok: true, ref: { source: source.value, externalId: externalId.value } };
+  if (!source.value && !externalId.value) return { ok: true };
+  return { ok: false, outcome: fail(400, `"source" and "externalId" must be provided together.`) };
+}
+
+function readTargetDate(value: unknown, minDate: string): { ok: true; value?: string } | { ok: false; outcome: TodoApiOutcome } {
+  if (value === undefined) return { ok: true };
+  if (typeof value !== "string" || !DATE_PATTERN.test(value) || !isDateString(value)) {
+    return { ok: false, outcome: fail(400, `"date" must look like YYYY-MM-DD.`) };
+  }
+  if (value < minDate) {
+    return { ok: false, outcome: fail(400, `"date" cannot be before the list's day (${minDate}).`) };
+  }
+  return { ok: true, value };
+}
+
+function filterListData(data: unknown, source?: string, externalId?: string): unknown {
+  if (!source || !data || typeof data !== "object" || Array.isArray(data)) return data;
+  const record = { ...(data as Record<string, unknown>) };
+  const keep = (item: unknown) => {
+    if (!item || typeof item !== "object") return false;
+    const entry = item as { source?: unknown; externalId?: unknown };
+    return entry.source === source && (externalId === undefined || entry.externalId === externalId);
+  };
+  if (Array.isArray(record.todos)) record.todos = record.todos.filter(keep);
+  if (Array.isArray(record.scheduled)) record.scheduled = record.scheduled.filter(keep);
+  return record;
+}
+
+function readFocusMinutes(value: unknown): { ok: true; value?: number } | { ok: false; outcome: TodoApiOutcome } {
+  if (value === undefined) return { ok: true };
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_FOCUS_CREDIT_MINUTES) {
+    return { ok: true, value };
+  }
+  return { ok: false, outcome: fail(400, `"addFocusMinutes" must be a whole number from 1 to ${MAX_FOCUS_CREDIT_MINUTES}.`) };
+}
+
+function readCompleted(value: unknown): { ok: true; value?: boolean } | { ok: false; outcome: TodoApiOutcome } {
+  if (value === undefined) return { ok: true };
+  if (typeof value === "boolean") return { ok: true, value };
+  return { ok: false, outcome: fail(400, `"completed" must be true or false.`) };
+}
+
+function applyCommonFields<T extends { title: string; project?: string; note?: string; deadline?: string }>(
+  target: T,
+  input: Record<string, unknown>,
+): { ok: true; value: T } | { ok: false; outcome: TodoApiOutcome } {
+  const next = { ...target };
+  if ("title" in input) {
+    const title = readTitle(input.title);
+    if (!title) return { ok: false, outcome: fail(400, `"title" must be a non-empty string of at most ${MAX_TITLE_LENGTH} characters.`) };
+    next.title = title;
+  }
+  if (input.project !== undefined) {
+    if (input.project !== null && typeof input.project !== "string") {
+      return { ok: false, outcome: fail(400, `"project" must be a string.`) };
+    }
+    const project = readProject(input.project);
+    if (project) next.project = project;
+    else delete next.project;
+  }
+  if (input.note !== undefined) {
+    if (input.note !== null && (typeof input.note !== "string" || [...input.note].length > MAX_NOTE_LENGTH)) {
+      return { ok: false, outcome: fail(400, `"note" must be a string of at most ${MAX_NOTE_LENGTH} characters.`) };
+    }
+    const note = typeof input.note === "string" && input.note.trim() ? input.note : undefined;
+    if (note) next.note = note;
+    else delete next.note;
+  }
+  if (input.deadline !== undefined) {
+    if (input.deadline === null || input.deadline === "") {
+      delete next.deadline;
+    } else if (isDateString(input.deadline)) {
+      next.deadline = input.deadline;
+    } else {
+      return { ok: false, outcome: fail(400, `"deadline" must look like YYYY-MM-DD.`) };
+    }
+  }
+  return { ok: true, value: next };
+}
+
+function updateTodo(input: Record<string, unknown>, state: TodoApiState, now: number): TodoApiOutcome {
+  const targetDate = "date" in input ? readTargetDate(input.date, state.date) : { ok: true as const, value: undefined };
+  if (!targetDate.ok) return targetDate.outcome;
+
+  const todayTarget = state.todos.find((todo) => todo.id === input.id);
+  if (todayTarget) {
+    const common = applyCommonFields(todayTarget, input);
+    if (!common.ok) return common.outcome;
+    let next = common.value;
+    const completed = "completed" in input ? readCompleted(input.completed) : { ok: true as const, value: undefined };
+    if (!completed.ok) return completed.outcome;
+    const focus = "addFocusMinutes" in input ? readFocusMinutes(input.addFocusMinutes) : { ok: true as const, value: undefined };
+    if (!focus.ok) return focus.outcome;
+    if (targetDate.value && targetDate.value > state.date) {
+      if (completed.value === true || (!("completed" in input) && next.completed)) {
+        return fail(400, "A completed todo cannot be moved to a later date.");
+      }
+      if (focus.value !== undefined) {
+        return fail(400, "Focus minutes can only be added to a todo on today's list.");
+      }
+      const scheduled = todoItemToScheduled(next, targetDate.value);
+      return {
+        result: ok(scheduled),
+        change: {
+          todos: state.todos.filter((todo) => todo.id !== next.id),
+          scheduledTodos: sortScheduledTodos([...state.scheduledTodos, scheduled]),
+        },
+      };
+    }
+    if (completed.value !== undefined) {
+      next.completed = completed.value;
+      if (next.completed) delete next.startedAt;
+    }
+    if (focus.value !== undefined) next = addTodoFocusMinutes(next, focus.value, now);
+    return {
+      result: ok(next),
+      change: {
+        todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)),
+        ...(next.completed && !todayTarget.completed ? { completed: next } : {}),
+      },
+    };
+  }
+
+  const scheduledTarget = state.scheduledTodos.find((todo) => todo.id === input.id);
+  if (scheduledTarget) {
+    const common = applyCommonFields(scheduledTarget, input);
+    if (!common.ok) return common.outcome;
+    const nextScheduled = common.value;
+    if (targetDate.value === state.date) {
+      let todo = toTodoItems([nextScheduled])[0];
+      const completed = "completed" in input ? readCompleted(input.completed) : { ok: true as const, value: undefined };
+      if (!completed.ok) return completed.outcome;
+      if (completed.value !== undefined) todo.completed = completed.value;
+      const focus = "addFocusMinutes" in input ? readFocusMinutes(input.addFocusMinutes) : { ok: true as const, value: undefined };
+      if (!focus.ok) return focus.outcome;
+      if (focus.value !== undefined) todo = addTodoFocusMinutes(todo, focus.value, now);
+      return {
+        result: ok(todo),
+        change: {
+          todos: [todo, ...state.todos],
+          scheduledTodos: state.scheduledTodos.filter((item) => item.id !== scheduledTarget.id),
+          ...(todo.completed ? { completed: todo } : {}),
+        },
+      };
+    }
+    if ("completed" in input) {
+      return fail(400, `Scheduled todos cannot be marked completed directly; set "date" to today first or delete it.`);
+    }
+    if ("addFocusMinutes" in input) {
+      return fail(400, "Focus minutes can only be added to a todo on today's list.");
+    }
+    if (targetDate.value) nextScheduled.date = targetDate.value;
+    return {
+      result: ok(nextScheduled),
+      change: {
+        scheduledTodos: sortScheduledTodos(state.scheduledTodos.map((item) => (item.id === nextScheduled.id ? nextScheduled : item))),
+      },
+    };
+  }
+
+  return fail(404, "Todo not found.");
+}
+
 export function runTodoApiCall(
   method: TodoApiMethod,
   params: unknown,
@@ -73,112 +249,88 @@ export function runTodoApiCall(
       return { result: daysBetween(input.from, input.to, state) };
 
     case "todos.list": {
+      const source = readSource(input.source);
+      if (!source.ok) return source.outcome;
+      const externalId = readExternalId(input.externalId);
+      if (!externalId.ok) return externalId.outcome;
+      if (externalId.value && !source.value) return fail(400, `"externalId" requires "source".`);
       const day = listDay(input.date, state);
-      if (day) return { result: day };
+      if (day) {
+        return { result: day.ok ? ok(filterListData(day.data, source.value, externalId.value)) : day };
+      }
       return {
-        result: ok({
-          date: state.date,
-          todos: state.todos,
-          scheduled: state.scheduledTodos,
-          activeTodoId: state.activeTodoId,
-        }),
+        result: ok(
+          filterListData(
+            {
+              date: state.date,
+              todos: state.todos,
+              scheduled: state.scheduledTodos,
+              activeTodoId: state.activeTodoId,
+            },
+            source.value,
+            externalId.value,
+          ),
+        ),
       };
     }
 
+    case "todos.get": {
+      const found = state.todos.find((todo) => todo.id === input.id) ?? state.scheduledTodos.find((todo) => todo.id === input.id);
+      return found ? { result: ok(found) } : fail(404, "Todo not found.");
+    }
+
     case "todos.add": {
-      const title = readTitle(input.title);
-      if (!title) {
-        return fail(400, `"title" must be a non-empty string of at most ${MAX_TITLE_LENGTH} characters.`);
-      }
-      if (input.project !== undefined && input.project !== null && typeof input.project !== "string") {
-        return fail(400, `"project" must be a string.`);
-      }
-      const project = readProject(input.project);
-      if (input.note !== undefined && input.note !== null && (typeof input.note !== "string" || [...input.note].length > MAX_NOTE_LENGTH)) {
-        return fail(400, `"note" must be a string of at most ${MAX_NOTE_LENGTH} characters.`);
-      }
-      const note = typeof input.note === "string" && input.note.trim() ? input.note : null;
-      if (input.deadline !== undefined && input.deadline !== null && input.deadline !== "" && !isDateString(input.deadline)) {
-        return fail(400, `"deadline" must look like YYYY-MM-DD.`);
-      }
-      const deadline = isDateString(input.deadline) ? input.deadline : null;
-      const date = input.date;
-      if (date !== undefined && (typeof date !== "string" || !DATE_PATTERN.test(date))) {
-        return fail(400, `"date" must look like YYYY-MM-DD.`);
-      }
-      if (typeof date === "string" && date < state.date) {
-        return fail(400, `"date" cannot be before the list's day (${state.date}).`);
+      const common = applyCommonFields<{ title: string; project?: string; note?: string; deadline?: string }>({ title: "" }, { ...input, title: input.title });
+      if (!common.ok) return common.outcome;
+      const { title, project, note, deadline } = common.value;
+      const dateResult = readTargetDate(input.date, state.date);
+      if (!dateResult.ok) return dateResult.outcome;
+      const date = dateResult.value;
+      const external = readExternalRef(input);
+      if (!external.ok) return external.outcome;
+      const ext = external.ref ? { source: external.ref.source, externalId: external.ref.externalId } : {};
+      if (external.ref) {
+        const existing =
+          state.todos.find((todo) => todo.source === external.ref?.source && todo.externalId === external.ref?.externalId) ??
+          state.scheduledTodos.find((todo) => todo.source === external.ref?.source && todo.externalId === external.ref?.externalId);
+        if (existing) {
+          const patch: Record<string, unknown> = { id: existing.id, title };
+          for (const field of ["project", "note", "deadline", "date"]) {
+            if (field in input) patch[field] = input[field];
+          }
+          return updateTodo(patch, state, create.now);
+        }
       }
       if (typeof date === "string" && date > state.date) {
         return {
-          result: ok({ title, date, ...(note ? { note } : {}), ...(deadline ? { deadline } : {}), scheduled: true }),
-          change: { schedule: { title, date, ...(project ? { project } : {}), ...(note ? { note } : {}), ...(deadline ? { deadline } : {}) } },
+          result: ok({ title, date, ...(note ? { note } : {}), ...(deadline ? { deadline } : {}), ...ext, scheduled: true }),
+          change: { schedule: { title, date, ...(project ? { project } : {}), ...(note ? { note } : {}), ...(deadline ? { deadline } : {}), ...ext } },
         };
       }
       const todo: TodoItem = {
-        id: create.id,
-        title,
-        completed: false,
-        createdAt: create.now,
-        ...(project ? { project } : {}),
-        ...(note ? { note } : {}),
-        ...(deadline ? { deadline } : {}),
+        id: create.id, title, completed: false, createdAt: create.now,
+        ...(project ? { project } : {}), ...(note ? { note } : {}), ...(deadline ? { deadline } : {}), ...ext,
       };
       return { result: ok(todo), change: { todos: [todo, ...state.todos] } };
     }
 
-    case "todos.update": {
-      const target = state.todos.find((todo) => todo.id === input.id);
-      if (!target) {
-        return fail(404, "Todo not found.");
-      }
-      let next = { ...target };
-      if (input.title !== undefined) {
-        const title = readTitle(input.title);
-        if (!title) {
-          return fail(400, `"title" must be a non-empty string of at most ${MAX_TITLE_LENGTH} characters.`);
-        }
-        next.title = title;
-      }
-      if ("deadline" in input) {
-        if (input.deadline === null || input.deadline === "") {
-          delete next.deadline;
-        } else if (isDateString(input.deadline)) {
-          next.deadline = input.deadline;
-        } else {
-          return fail(400, `"deadline" must look like YYYY-MM-DD.`);
-        }
-      }
-      if (input.completed !== undefined) {
-        if (typeof input.completed !== "boolean") {
-          return fail(400, `"completed" must be true or false.`);
-        }
-        next.completed = input.completed;
-      }
-      if (input.addFocusMinutes !== undefined) {
-        const minutes = input.addFocusMinutes;
-        if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_FOCUS_CREDIT_MINUTES) {
-          return fail(400, `"addFocusMinutes" must be a whole number from 1 to ${MAX_FOCUS_CREDIT_MINUTES}.`);
-        }
-        next = addTodoFocusMinutes(next, minutes, create.now);
-      }
-      return {
-        result: ok(next),
-        change: {
-          todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)),
-          ...(next.completed && !target.completed ? { completed: next } : {}),
-        },
-      };
-    }
+    case "todos.update":
+      return updateTodo(input, state, create.now);
 
     case "todos.remove": {
-      if (!state.todos.some((todo) => todo.id === input.id)) {
-        return fail(404, "Todo not found.");
+      if (state.todos.some((todo) => todo.id === input.id)) {
+        return {
+          result: ok({ id: input.id }),
+          change: { todos: state.todos.filter((todo) => todo.id !== input.id) },
+        };
       }
-      return {
-        result: ok({ id: input.id }),
-        change: { todos: state.todos.filter((todo) => todo.id !== input.id) },
-      };
+      if (state.scheduledTodos.some((todo) => todo.id === input.id)) {
+        return {
+          result: ok({ id: input.id }),
+          change: { scheduledTodos: state.scheduledTodos.filter((todo) => todo.id !== input.id) },
+        };
+      }
+      return fail(404, "Todo not found.");
     }
 
     case "note.get":

@@ -13,6 +13,7 @@ export function PluginNotificationActions({
       {actions.map((action) => (
         <button
           className="plugin-notification-action"
+          data-hover-zone="actions"
           type="button"
           key={action.id}
           onClick={(event) => {

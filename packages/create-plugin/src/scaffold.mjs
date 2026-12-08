@@ -3,9 +3,11 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPluginName, parseRepository } from "@fuyu/plugin-manifest";
 import { GITIGNORE, license, packageJson, readme } from "./project.mjs";
+import { desktopWidgetSource, desktopWidgetStyles } from "./desktopWidgetTemplate.mjs";
 import { findCheckout } from "./versions.mjs";
 
 export const TEMPLATE_DIR = fileURLToPath(new URL("../template/", import.meta.url));
+export const TEMPLATES = Object.freeze(["island", "desktop-widget"]);
 const NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 
@@ -41,9 +43,12 @@ export function normalizeOptions(input = {}) {
   if (problem) throw new Error(problem.message);
   const en = (input.displayName ?? "").trim() || words(name);
   const zh = (input.displayNameZh ?? "").trim() || en;
+  const template = (input.template ?? "island").trim() || "island";
+  if (!TEMPLATES.includes(template)) throw new Error(`Unknown template "${template}": use ${TEMPLATES.join(" or ")}.`);
   return {
     owner,
     name,
+    template,
     packageName,
     repository,
     displayName: { "zh-CN": zh, en },
@@ -92,6 +97,13 @@ export function projectFiles(options) {
   const standalone = options.checkout === null;
   const templates = templateFiles().filter(([path]) => standalone || !path.startsWith(".github/"));
   const files = new Map(templates.map(([path, text]) => [path, rewriteStandaloneImports(fillTemplate(text, options), standalone)]));
+  if (options.template === "desktop-widget") {
+    for (const drop of ["src/host.ts", "src/settings.tsx", "src/timers.ts", "tests/host.test.ts", "shots/sample.ts"]) {
+      files.delete(drop);
+    }
+    files.set("src/island.tsx", desktopWidgetSource(options));
+    files.set("src/styles.css", desktopWidgetStyles(options));
+  }
   files.set("package.json", packageJson(options));
   files.set("README.md", readme(options));
   files.set("LICENSE", license(options));

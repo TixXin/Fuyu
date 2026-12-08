@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HIDE_TOOLTIP_EVENT } from "../../components/IconButtonTooltip";
 import { listenIslandHover } from "./api";
+import { shouldDeferForActionZone, type PointerSample } from "./hoverActionZone";
 import { PREVIEW_LEAVE_MS } from "./hoverPreview";
 import type { IslandMode } from "./types";
-
-const TASKBAR_ARMED_SELECTOR = ".island:hover .island-taskbar-handle--armed, .island__quiet-button:hover";
-const OWN_ACTION_SELECTOR = ".island__collapsed button:not(.island__open-button):hover, .island:hover .island-taskbar-handle--armed";
 
 type HoverPreviewOptions = {
   enabled: boolean;
@@ -36,6 +34,8 @@ export function useHoverPreview({
   const [isHovering, setIsHovering] = useState(false);
   const hoveringRef = useRef(false);
   const armedRef = useRef(true);
+  const prevPointerRef = useRef<PointerSample | null>(null);
+  const currPointerRef = useRef<PointerSample | null>(null);
   const openTimerRef = useRef<number | undefined>(undefined);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const autoTimerRef = useRef<number | undefined>(undefined);
@@ -100,12 +100,26 @@ export function useHoverPreview({
   }, [enabled, hasContent, isTucked, mode, paused]);
 
   useEffect(() => {
+    if (!enabled || !isHovering || mode !== "collapsed" || isTucked || paused || previewOpen) {
+      prevPointerRef.current = null;
+      currPointerRef.current = null;
+      return;
+    }
+    const onMove = (event: PointerEvent) => {
+      const next: PointerSample = { x: event.clientX, y: event.clientY, at: Date.now() };
+      prevPointerRef.current = currPointerRef.current;
+      currPointerRef.current = next;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true, capture: true });
+    return () => window.removeEventListener("pointermove", onMove, true);
+  }, [enabled, isHovering, isTucked, mode, paused, previewOpen]);
+
+  useEffect(() => {
     if (!enabled || !isHovering || mode !== "collapsed" || isTucked || paused || !hasContent || previewOpen || !armedRef.current) {
       return;
     }
-    const deferSelector = chipContext ? TASKBAR_ARMED_SELECTOR : OWN_ACTION_SELECTOR;
     const open = () => {
-      if (document.querySelector(deferSelector)) {
+      if (shouldDeferForActionZone(document, { prev: prevPointerRef.current, curr: currPointerRef.current }, Date.now(), { noticeOnly: chipContext })) {
         openTimerRef.current = window.setTimeout(open, Math.max(delayMs, 100));
         return;
       }

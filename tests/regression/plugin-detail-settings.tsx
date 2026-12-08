@@ -26,6 +26,7 @@ window.addEventListener("beforeunload", () => {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const invoked: { command: string; payload: unknown }[] = [];
 const approvalGrants = new Map<string, { pluginId: string; level: string; grantedAt: number }>();
+const systemGrants = new Map<string, { pluginId: string; scopes: string[]; updatedAt: number }>();
 mockIPC((command, payload) => {
   invoked.push({ command, payload });
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
@@ -39,6 +40,25 @@ mockIPC((command, payload) => {
     }
     approvalGrants.delete(pluginId);
     return null;
+  }
+  if (command === "get_plugin_system_grants") return [...systemGrants.values()];
+  if (command === "get_plugin_system_audit") return [];
+  if (command === "set_plugin_system_grant") {
+    const { pluginId, scope, granted } = payload as { pluginId: string; scope: string; granted: boolean };
+    const prev = new Set(systemGrants.get(pluginId)?.scopes ?? []);
+    if (granted) prev.add(scope);
+    else prev.delete(scope);
+    if (prev.size === 0) {
+      systemGrants.delete(pluginId);
+      return null;
+    }
+    const next = { pluginId, scopes: [...prev], updatedAt: 1000 };
+    systemGrants.set(pluginId, next);
+    return next;
+  }
+  if (command === "revoke_plugin_system_grants") {
+    const { pluginId } = payload as { pluginId: string };
+    return systemGrants.delete(pluginId);
   }
   return null;
 });

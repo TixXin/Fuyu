@@ -7,6 +7,7 @@ import { useArchiveMotion } from "./useArchiveMotion";
 import { useListMotion } from "./useListMotion";
 import { sessionLight } from "./sessionLight";
 import { useTranslation } from "../../i18n";
+import { AgentArrangeButton } from "./AgentArrangeButton";
 import { AgentUsageBar } from "./AgentUsageBar";
 import type { AgentUsages, UsageView } from "./usage";
 import type { UsageViewChange } from "./AgentUsageMenu";
@@ -19,16 +20,17 @@ import { sessionKey } from "./unseen";
 import { isTestSession } from "./testNotice";
 import type { UnseenSessions } from "./useUnseenSessions";
 import type { SessionRemoval } from "./useHiddenSessions";
-import type { AlertedNotice, AlertedSession } from "./useAgentAlerts";
+import type { AlertedNotice, AlertedSession, RecentNotice } from "./useAgentAlerts";
 import { AgentApprovalNotice } from "./approvals/AgentApprovalNotice";
 import type { AgentApprovals } from "./approvals/useAgentApprovals";
+import { AgentRecentNotices } from "./notice/AgentRecentNotices";
 import { AgentSessionNotice } from "./notice/AgentSessionNotice";
 import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "./notice/noticeOptions";
 import { AgentNoticeStack } from "./notice/AgentNoticeStack";
 import { AgentNoticeWings } from "./notice/AgentNoticeWings";
 import { stackItemOf } from "./notice/noticeStack";
 import { useNotchBandLive } from "./notice/useNotchBandLive";
-import type { AgentArchiveMotion, AgentCardEffects, AgentHostDisplay, AgentNoticeNotch, AgentNoticeStack as NoticeStackMode, AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
+import type { AgentArchiveMotion, AgentCardEffects, AgentHostDisplay, AgentNoticeNotch, AgentNoticeStack as NoticeStackMode, AgentSessionGroup, AgentSessionSort, AgentSessionView, AgentSettingValues } from "./agentSettings";
 import { useSessionKeyboard } from "./useSessionKeyboard";
 import { useFocusNotFoundReason } from "./useFocusNotFoundReason";
 import { listedSubagents } from "./AgentSubagents";
@@ -62,10 +64,16 @@ export function AgentSessionsPanel({
   showModel = true,
   showActivity = true,
   expandChildren = false,
+  hideFinished,
+  onArrangeChange,
   unseen,
   removal,
   reveal,
   stack = [],
+  recentNotices = [],
+  onRecallRecent,
+  onDismissRecent,
+  onClearRecent,
   stackMode = "peek",
   notch = "band",
   showUsage: usageOn = false,
@@ -87,10 +95,16 @@ export function AgentSessionsPanel({
   showModel?: boolean;
   showActivity?: boolean;
   expandChildren?: boolean;
+  hideFinished?: boolean;
+  onArrangeChange?: (patch: Partial<AgentSettingValues>) => void;
   unseen?: UnseenSessions;
   removal?: SessionRemoval;
   reveal?: AlertedSession | null;
   stack?: readonly AlertedNotice[];
+  recentNotices?: readonly RecentNotice[];
+  onRecallRecent?: (entry: RecentNotice) => void;
+  onDismissRecent?: (key: string) => void;
+  onClearRecent?: () => void;
   stackMode?: NoticeStackMode;
   notch?: AgentNoticeNotch;
   showUsage?: boolean;
@@ -255,6 +269,8 @@ export function AgentSessionsPanel({
                     reveal?.dismiss?.(shown.key);
                   }}
                   onOpenAgentPage={onOpenAgentPage}
+                  expanded={reveal?.expanded === true}
+                  onToggleExpand={reveal?.onToggleExpand}
                   statusInBand={statusInBand}
                 />
               )}
@@ -267,9 +283,14 @@ export function AgentSessionsPanel({
 
   const removedNotice = removal && !reveal && <ArchivedNotice removed={removal.removed} onUndo={motion.undo} />;
 
+  const recentBar = !reveal && recentNotices.length > 0 && onRecallRecent && onDismissRecent && onClearRecent ? (
+    <AgentRecentNotices items={recentNotices} now={now} onRecall={onRecallRecent} onDismiss={onDismissRecent} onClear={onClearRecent} />
+  ) : null;
+
   if (sessions.length === 0) {
     return (
       <section className="agent-sessions" aria-label={t.agent.sessions.title}>
+        {recentBar}
         {empty ?? <>{showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}<div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div></>}
         {removedNotice}
       </section>
@@ -306,6 +327,16 @@ export function AgentSessionsPanel({
     heading,
     items: members.flatMap((root) => [root, ...shownChildren(sessionKey(root)).map((child) => child.session)]).map((session) => buildSessionItem(session, itemContext)),
   }));
+  const headerAction = !reveal && onArrangeChange ? (
+    <AgentArrangeButton
+      view={view}
+      sort={sort}
+      group={group}
+      cardEffects={cardEffects}
+      hideFinished={hideFinished}
+      onChange={onArrangeChange}
+    />
+  ) : undefined;
   const viewProps: SessionViewProps = {
     groups: viewGroups,
     byStatus: group === "status",
@@ -319,6 +350,7 @@ export function AgentSessionsPanel({
     hasMenu: true,
     listRef: list.ref,
     fade: list.fade,
+    headerAction,
     onScroll: list.onScroll,
     onKeyDown: keyboard.onKeyDown,
     onContextMenu: keyboard.onContextMenu,
@@ -346,6 +378,7 @@ export function AgentSessionsPanel({
           <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} />
         </div>
       )}
+      {recentBar}
       <div key={view} className="agent-sessions__stage">
         {renderView()}
       </div>

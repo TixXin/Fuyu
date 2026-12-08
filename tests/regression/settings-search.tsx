@@ -121,10 +121,13 @@ try {
     const entries = searchIndex.entries as SettingsSearchEntry[];
     check(entries.length > 50, "The index lists the settings of every page (run pnpm settings:index if it is empty)");
     const missing: string[] = [];
+    const rowsByPage = new Map<string, ReturnType<typeof rowsOnPage>>();
     for (const category of await allPages()) {
       await openPage(category);
+      const rows = rowsOnPage();
+      rowsByPage.set(category, rows);
       const known = new Set(entries.filter((entry) => entry.page === category).map((entry) => entry["zh-CN"].title));
-      for (const row of rowsOnPage()) if (!known.has(row.title)) missing.push(`${category} › ${row.title}`);
+      for (const row of rows) if (!known.has(row.title)) missing.push(`${category} › ${row.title}`);
     }
     check(missing.length === 0, `Every row the pages show is in searchIndex.json${missing.length ? ` (missing: ${missing.join("; ")}; run pnpm settings:index)` : ""}`);
 
@@ -133,7 +136,7 @@ try {
     const actualWhatsNew = whatsNewEntries.map((entry) => `${entry.page}:${entry.since}:${entry["zh-CN"].title}`);
     check(expectedWhatsNew.join("\n") === actualWhatsNew.join("\n"), "whatsNewIndex.json stays in sync with since entries in searchIndex.json");
     check(
-      whatsNewEntries.some((entry) => entry.page === "general" && entry["zh-CN"].title === "代理模式"),
+      whatsNewEntries.some((entry) => rowsByPage.get(entry.page)?.some((row) => row.title === entry["zh-CN"].title && !row.since)),
       "Auto-detected new settings appear in whatsNewIndex.json without manual since props",
     );
     await type("会话来源");

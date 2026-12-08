@@ -281,6 +281,7 @@ export type PluginWindowState = {
   id: string;
   title: string;
   kind: string;
+  layer: "normal" | "desktop";
   width: number;
   height: number;
   x: number | null;

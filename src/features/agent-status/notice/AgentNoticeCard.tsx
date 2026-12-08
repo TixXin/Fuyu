@@ -1,5 +1,5 @@
 import { useContext, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Maximize2, Minimize2 } from "lucide-react";
 import { IslandHoverCard, type HoverCardLine } from "../../../components/IslandHoverCard";
 import { AgentProviderIcon } from "../AgentProviderIcon";
 import { SessionLightStyleContext } from "../SessionLightMark";
@@ -12,6 +12,12 @@ const HOVER_DELAY_MS = 600;
 const INTERACTIVE = "button, a, input, textarea, fieldset, .agent-notice-message__thumb";
 
 export type AgentNoticeCorner = { label: string; onClick: () => void };
+export type AgentNoticeExpand = { expanded: boolean; label: string; onClick: () => void };
+
+function hasSelectedText() {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+}
 
 export type AgentNoticeCardProps = {
   noticeStyle: AgentNoticeStyle;
@@ -31,6 +37,7 @@ export type AgentNoticeCardProps = {
   hoverLines?: readonly HoverCardLine[] | null;
   onOpen?: (() => void) | null;
   corner?: AgentNoticeCorner | null;
+  expand?: AgentNoticeExpand | null;
   role?: "alertdialog" | "group";
   ariaLabel: string;
   cardRef?: Ref<HTMLElement>;
@@ -38,9 +45,9 @@ export type AgentNoticeCardProps = {
 };
 
 export function AgentNoticeCard(props: AgentNoticeCardProps) {
-  const { noticeStyle, tone, provider, headline, state, title, titlePrefix, scrollbar, count, icon: iconOverride, compacting = false, meta, body, actions, hoverLines, onOpen, corner, role = "group", ariaLabel, cardRef, className } = props;
+  const { noticeStyle, tone, provider, headline, state, title, titlePrefix, scrollbar, count, icon: iconOverride, compacting = false, meta, body, actions, hoverLines, onOpen, corner, expand, role = "group", ariaLabel, cardRef, className } = props;
   const open = (event: MouseEvent<HTMLElement>) => {
-    if (!onOpen || (event.target instanceof Element && event.target.closest(INTERACTIVE))) return;
+    if (!onOpen || hasSelectedText() || (event.target instanceof Element && event.target.closest(INTERACTIVE))) return;
     onOpen();
   };
   const openByKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -55,10 +62,26 @@ export function AgentNoticeCard(props: AgentNoticeCardProps) {
     </span>
   );
   const countChip = count ? <span className="agent-notice__count">{count}</span> : null;
-  const cornerButton = corner ? (
-    <button className="agent-notice__corner" type="button" aria-label={corner.label} title={corner.label} onClick={corner.onClick}>
-      <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
-    </button>
+  const cornerActions = corner || expand ? (
+    <span className="agent-notice__corner-actions">
+      {expand ? (
+        <button
+          className={`agent-notice__corner agent-notice__expand${expand.expanded ? " agent-notice__expand--active" : ""}`}
+          type="button"
+          aria-label={expand.label}
+          aria-pressed={expand.expanded}
+          title={expand.label}
+          onClick={expand.onClick}
+        >
+          {expand.expanded ? <Minimize2 size={13} strokeWidth={2.2} aria-hidden="true" /> : <Maximize2 size={13} strokeWidth={2.2} aria-hidden="true" />}
+        </button>
+      ) : null}
+      {corner ? (
+        <button className="agent-notice__corner" type="button" aria-label={corner.label} title={corner.label} onClick={corner.onClick}>
+          <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      ) : null}
+    </span>
   ) : null;
   const stateText = <span className="agent-notice__state">{state}</span>;
   const jelly = useContext(SessionLightStyleContext) === "mark";
@@ -79,7 +102,7 @@ export function AgentNoticeCard(props: AgentNoticeCardProps) {
           {tone === "working" ? titleText : <span className="agent-notice__spacer" />}
           {stateText}
           {countChip}
-          {cornerButton}
+          {cornerActions}
         </div>
         <div className="agent-notice__drop">
           {tone === "working" ? null : titleText}
@@ -97,7 +120,7 @@ export function AgentNoticeCard(props: AgentNoticeCardProps) {
           {stateText}
           {brand}
           {countChip}
-          {cornerButton}
+          {cornerActions}
         </div>
         {bodyBlock}
         {actions}
@@ -112,7 +135,7 @@ export function AgentNoticeCard(props: AgentNoticeCardProps) {
             <div className="agent-notice__row">
               <span className="agent-notice__headline">{headline}</span>
               {countChip}
-              {cornerButton}
+              {cornerActions}
             </div>
             {titleText}
             {bodyBlock}

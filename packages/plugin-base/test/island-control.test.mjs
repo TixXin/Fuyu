@@ -112,6 +112,14 @@ test("windows other than the island go through the host, and a silent island tim
   assert.equal(await collapsing, false);
   await assert.rejects(host.islandControl.request("open", ""), { code: "bad-params" });
   await assert.rejects(host.islandControl.request("open", "@fuyu/launchpad"), { code: "timeout" });
+
+  await assert.rejects(host.islandControl.request("openBuiltin", "@someone/clock", "settings"), { code: "bad-params" });
+  const builtinOpen = host.islandControl.request("openBuiltin", "@someone/clock", "todo");
+  const lastEvent = published[published.length - 1];
+  assert.deepEqual(lastEvent[1], { id: lastEvent[1].id, action: "openBuiltin", plugin: "@someone/clock", page: "todo" });
+  host.islandControl.settle({ id: lastEvent[1].id, value: null }, "island");
+  await builtinOpen;
+  await assert.rejects(host.islandControl.request("openBuiltin", "@someone/clock", "calendar"), { code: "rate-limited" });
 });
 
 test("a host notice goes to the island once and comes back with the island's shown, or false when the island cannot answer", async () => {

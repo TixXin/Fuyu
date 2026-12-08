@@ -16,10 +16,14 @@ export type DesktopWidgetsText = {
   widgetsDescription: string;
   resetLayout: string;
   resetDone: string;
+  openMarketTitle: string;
+  openMarketDescription: string;
+  openMarketAction: string;
   statusActive: string;
   statusSuspended: string;
   statusOff: string;
   weatherPluginNote: string;
+  pluginWidgetDescription: (pluginName: string) => string;
   starters: {
     todos: { label: string; description: string };
     nextMeeting: { label: string; description: string };
@@ -31,6 +35,9 @@ export type DesktopWidgetsText = {
   canvas: {
     dragAria: (name: string) => string;
     resizeAria: (name: string) => string;
+    resizeHandleAria: (name: string) => string;
+    duplicateAria: (name: string) => string;
+    appearanceAria: (name: string) => string;
     moveMonitorAria: (name: string) => string;
     lockAria: string;
     unlockAria: string;
@@ -38,6 +45,27 @@ export type DesktopWidgetsText = {
     openSettingsAria: string;
     unavailableWidget: (name: string) => string;
     weatherUnavailableHint: string;
+  };
+  appearance: {
+    title: string;
+    close: string;
+    materialLabel: string;
+    materials: Record<"solid" | "liquid-glass" | "image" | "frameless", string>;
+    opacityLabel: string;
+    blurLabel: string;
+    pickImage: string;
+    pickFolder: string;
+    clearImage: string;
+    imageSelected: (label: string, count: number) => string;
+    imageEmpty: string;
+    fitLabel: string;
+    fits: Record<"cover" | "contain" | "fill", string>;
+    intervalLabel: string;
+    intervals: Record<string, string>;
+    orderLabel: string;
+    orders: Record<"sequential" | "shuffle", string>;
+    scrimLabel: string;
+    configHeading: string;
   };
 };
 
@@ -59,10 +87,14 @@ export const zhCN: DesktopWidgetsText = {
   widgetsDescription: "复用浮屿小组件，状态与悬浮岛实时双向同步。",
   resetLayout: "恢复默认排布",
   resetDone: "已恢复默认位置",
+  openMarketTitle: "桌面组件市场",
+  openMarketDescription: "浏览并安装支持桌面展示的官方与社区组件。",
+  openMarketAction: "去逛逛",
   statusActive: "桌面层运行中",
   statusSuspended: "遮挡休眠中",
   statusOff: "未开启",
-  weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather），安装并启用后会自动显示。",
+  weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather）；其他已安装且提供桌面尺寸的插件小组件也会自动出现在列表中。",
+  pluginWidgetDescription: (pluginName) => `来自插件「${pluginName}」的小组件，可在插件详情中管理其系统权限`,
   starters: {
     todos: { label: "今天的待办", description: "查看待办并单击勾选，点添加会唤起悬浮岛" },
     nextMeeting: { label: "下一个会议", description: "倒计时与下一场日程，一键跳转或入会" },
@@ -74,6 +106,9 @@ export const zhCN: DesktopWidgetsText = {
   canvas: {
     dragAria: (name) => `拖动「${name}」`,
     resizeAria: (name) => `切换「${name}」大小`,
+    resizeHandleAria: (name) => `拉伸调整「${name}」尺寸`,
+    duplicateAria: (name) => `再添加一个「${name}」`,
+    appearanceAria: (name) => `调整「${name}」外观与背景`,
     moveMonitorAria: (name) => `把「${name}」移到下一块屏`,
     lockAria: "锁定位置",
     unlockAria: "解锁位置",
@@ -81,6 +116,27 @@ export const zhCN: DesktopWidgetsText = {
     openSettingsAria: "打开桌面组件设置",
     unavailableWidget: (name) => `「${name}」暂未加载`,
     weatherUnavailableHint: "请先在插件市场安装并启用官方天气插件",
+  },
+  appearance: {
+    title: "卡片外观与配置",
+    close: "完成",
+    materialLabel: "材质",
+    materials: { solid: "经典", "liquid-glass": "液态玻璃", image: "背景图", frameless: "无框透明" },
+    opacityLabel: "不透明度",
+    blurLabel: "背景模糊",
+    pickImage: "选单图",
+    pickFolder: "选文件夹轮播",
+    clearImage: "清除",
+    imageSelected: (label, count) => (count > 1 ? `${label}（${count} 张轮播）` : label),
+    imageEmpty: "尚未选择图片或文件夹",
+    fitLabel: "适配",
+    fits: { cover: "填充", contain: "适配", fill: "拉伸" },
+    intervalLabel: "轮播间隔",
+    intervals: { "30": "30 秒", "60": "1 分钟", "300": "5 分钟", "1800": "30 分钟", "3600": "1 小时" },
+    orderLabel: "轮播顺序",
+    orders: { sequential: "顺序", shuffle: "随机" },
+    scrimLabel: "压暗保护",
+    configHeading: "组件自定义项",
   },
 };
 
@@ -102,10 +158,14 @@ export const en: DesktopWidgetsText = {
   widgetsDescription: "Reuses island widgets with instant two-way sync.",
   resetLayout: "Reset layout",
   resetDone: "Layout reset",
+  openMarketTitle: "Desktop widget market",
+  openMarketDescription: "Browse official and community widgets designed for your desktop.",
+  openMarketAction: "Browse",
   statusActive: "Running on desktop",
   statusSuspended: "Suspended while covered",
   statusOff: "Off",
-  weatherPluginNote: "The weather widget comes from the official @fuyu/weather plugin and renders automatically once installed.",
+  weatherPluginNote: "The weather widget comes from @fuyu/weather; other installed plugins providing desktop-sized widgets appear in this list automatically.",
+  pluginWidgetDescription: (pluginName) => `Widget from plugin "${pluginName}"; manage its system permissions in plugin details`,
   starters: {
     todos: { label: "Today's todos", description: "Check off tasks directly; adding opens the island" },
     nextMeeting: { label: "Next meeting", description: "Countdown and upcoming schedule with quick join" },
@@ -117,6 +177,9 @@ export const en: DesktopWidgetsText = {
   canvas: {
     dragAria: (name) => `Drag ${name}`,
     resizeAria: (name) => `Resize ${name}`,
+    resizeHandleAria: (name) => `Drag handle to resize ${name}`,
+    duplicateAria: (name) => `Add another ${name}`,
+    appearanceAria: (name) => `Customize look and background for ${name}`,
     moveMonitorAria: (name) => `Move ${name} to next display`,
     lockAria: "Lock positions",
     unlockAria: "Unlock positions",
@@ -124,5 +187,26 @@ export const en: DesktopWidgetsText = {
     openSettingsAria: "Open desktop widget settings",
     unavailableWidget: (name) => `${name} is not loaded`,
     weatherUnavailableHint: "Install and enable the official Weather plugin in Plugin Market",
+  },
+  appearance: {
+    title: "Card appearance",
+    close: "Done",
+    materialLabel: "Material",
+    materials: { solid: "Classic", "liquid-glass": "Liquid glass", image: "Image", frameless: "Frameless" },
+    opacityLabel: "Opacity",
+    blurLabel: "Backdrop blur",
+    pickImage: "Pick image",
+    pickFolder: "Pick folder",
+    clearImage: "Clear",
+    imageSelected: (label, count) => (count > 1 ? `${label} (${count} photos)` : label),
+    imageEmpty: "No image or folder selected",
+    fitLabel: "Fit",
+    fits: { cover: "Cover", contain: "Contain", fill: "Fill" },
+    intervalLabel: "Rotate every",
+    intervals: { "30": "30s", "60": "1 min", "300": "5 min", "1800": "30 min", "3600": "1 hr" },
+    orderLabel: "Order",
+    orders: { sequential: "Sequential", shuffle: "Shuffle" },
+    scrimLabel: "Contrast scrim",
+    configHeading: "Widget options",
   },
 };

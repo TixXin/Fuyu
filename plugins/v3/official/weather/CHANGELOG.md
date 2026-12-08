@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.8.0
+
+- 对外开放只读天气数据服务 `fuyu.weather/v1`（`current`、`forecast`、`location` 与 `changed` 事件）：其他插件和桌面小组件（例如自定义时钟天气组件）可通过 `inject.optional: ["fuyu.weather/v1"]` 直接复用你在岛上配置好的城市与实时天气数据，无需重复配置城市或重复请求天气接口。
+- 清单声明 `kind: "hybrid"` 与 `desktopWidgets` 元数据，现同时出现在插件市场的「岛插件」与「桌面组件」分栏，安装后可一键添加到桌面。
+- 需要浮屿 0.3.17 或更新（测试版从 0.3.17-beta.1 起）。
+
+- Exposed read-only weather data service `fuyu.weather/v1` (`current`, `forecast`, `location`, and `changed` event) so third-party plugins and desktop widgets (such as custom clock+weather cards) can reuse your configured city and live weather data via `inject.optional: ["fuyu.weather/v1"]` without duplicating city setup or API requests.
+- Declared `kind: "hybrid"` and `desktopWidgets` metadata so the plugin appears in both the Island Plugins and Desktop Widgets market views and can be pinned to the desktop right away.
+- Needs Fuyu 0.3.17 or later (0.3.17-beta.1 or later for betas).
+
 ## 1.7.0
 
 - 设置页新增「定位」按钮：点击后通过免费 HTTPS 接口 `ipwho.is`（失败自动回退 `get.geojs.io`）按当前网络 IP 一键定位并添加当前城市；不点不联网，失败时柔和提示且不影响手动搜索。

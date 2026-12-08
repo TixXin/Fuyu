@@ -13,8 +13,9 @@ const PACKAGES: &str = "packages";
 const PRIVATE_DIR: &str = "data";
 const DEV_DIR: &str = "dev";
 const DEV_ID_SEGMENTS: [usize; 2] = [1, 2];
-const RESERVED_DIRS: [&str; 6] = ["data", "packages", "__shared", "dev", "builtin", "try"];
+const RESERVED_DIRS: [&str; 7] = ["data", "packages", "__shared", "dev", "builtin", "try", "desktop-media"];
 const TRY_DIR: &str = "try";
+const DESKTOP_MEDIA_DIR: &str = "desktop-media";
 const TRY_CACHE: [&str; 3] = [PRIVATE_DIR, "updater", TRY_DIR];
 const TRY_FILES: [&str; 3] = ["index.html", "try.js", "try.css"];
 const TRY_ORIGINS: [&str; 2] = ["fuyu-plugin://localhost", "http://fuyu-plugin.localhost"];
@@ -304,13 +305,36 @@ pub(crate) fn respond(root: Option<&Path>, request: &Request<Vec<u8>>) -> Respon
     serve(root, &registered(), request)
 }
 
+fn desktop_media_file(relative: &str) -> Option<(&str, usize)> {
+    let mut parts = relative.split('/');
+    if parts.next()? != DESKTOP_MEDIA_DIR {
+        return None;
+    }
+    let (grant_id, index_str) = (parts.next()?, parts.next()?);
+    if parts.next().is_some() || !crate::desktop_widgets::media::is_valid_grant_id(grant_id) {
+        return None;
+    }
+    let index = index_str.parse::<usize>().ok()?;
+    Some((grant_id, index))
+}
+
+fn serve_desktop_media(grant_id: &str, index: usize, head: bool) -> Response<Vec<u8>> {
+    match crate::desktop_widgets::media::read_media_asset(grant_id, index) {
+        Some((content_type, bytes)) => respond_with(StatusCode::OK, content_type, bytes, head),
+        None => missing(head),
+    }
+}
+
 fn serve(root: Option<&Path>, allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let head = request.method() == Method::HEAD;
     if request.method() != Method::GET && !head {
         return respond_with(StatusCode::METHOD_NOT_ALLOWED, "text/plain; charset=utf-8", Vec::new(), head);
     }
-    let Some(root) = root else { return missing(head) };
     let Some(relative) = relative_path(request.uri().path()) else { return missing(head) };
+    if let Some((grant_id, index)) = desktop_media_file(&relative) {
+        return serve_desktop_media(grant_id, index, head);
+    }
+    let Some(root) = root else { return missing(head) };
     if let Some((id, name)) = try_file(&relative) {
         return serve_try(root, id, name, head);
     }

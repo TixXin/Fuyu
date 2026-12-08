@@ -6,6 +6,8 @@ import { SettingsFootnote } from "../../../components/settings/SettingsFootnote"
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../../components/settings/SettingsSelect";
+import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
@@ -15,9 +17,15 @@ import {
   AGENT_NOTICE_BUTTON_ORDERS,
   AGENT_NOTICE_CLICKS,
   AGENT_NOTICE_COMMAND_LINES,
+  AGENT_NOTICE_DEFAULT_WIDTH,
+  AGENT_NOTICE_HOVER_LINES,
+  AGENT_NOTICE_HOVER_MAX_SECONDS,
   AGENT_NOTICE_MESSAGE_LINES,
   AGENT_NOTICE_METAS,
+  AGENT_NOTICE_MIN_HEIGHT,
+  AGENT_NOTICE_MIN_WIDTH,
   AGENT_NOTICE_NOTCHES,
+  AGENT_NOTICE_RECENT_LIMITS,
   AGENT_NOTICE_SCROLLBARS,
   AGENT_NOTICE_STACKS,
   AGENT_NOTICE_STYLES,
@@ -29,10 +37,13 @@ import "./NoticeLookGroups.css";
 
 const THUMB_SCALE = 0.6;
 const THUMB_PAD = 14;
+const SLIDER_MAX_WIDTH = 960;
+const SLIDER_AUTO_HEIGHT = AGENT_NOTICE_MIN_HEIGHT - 20;
+const SLIDER_MAX_HEIGHT = 760;
 
 type ChoiceKey = "agentNoticeStyle" | "agentNoticeNotch" | "agentNoticeStack" | "agentNoticeMeta" | "agentNoticeScrollbar" | "agentNoticeClick" | "agentNoticeButtonOrder";
 
-type LinesKey = "agentNoticeMessageLines" | "agentNoticeCommandLines";
+type LinesKey = "agentNoticeMessageLines" | "agentNoticeHoverLines" | "agentNoticeCommandLines";
 
 function NoticeThumb({ event, settings, tone, notch }: { event: PreviewEvent; settings: IslandSettings; tone: ThemeTone; notch: boolean }) {
   const { boxRef, contentRef, scale } = useFitScale({ max: THUMB_SCALE, pad: THUMB_PAD, height: false });
@@ -109,7 +120,7 @@ export function NoticeLookGroups({
     />
   );
 
-  const lines = (key: LinesKey, title: string, values: readonly number[], description?: string) => (
+  const lines = (key: LinesKey, title: string, values: readonly number[], description?: string, autoLabel = text.linesAuto) => (
     <SettingsRow
       className="agent-reminder-wide"
       title={title}
@@ -117,13 +128,24 @@ export function NoticeLookGroups({
       control={
         <SettingsChoice
           value={String(settings[key])}
-          options={values.map((value) => ({ value: String(value), label: value === 0 ? text.linesAuto : text.linesValue(value) }))}
+          options={values.map((value) => ({ value: String(value), label: value === 0 ? autoLabel : text.linesValue(value) }))}
           ariaLabel={title}
           onChange={(value) => onUpdate({ [key]: Number(value) })}
         />
       }
     />
   );
+
+  const hoverMaxLabel = (seconds: number) => {
+    if (seconds === 0) return text.hoverMaxUnlimited;
+    if (seconds >= 60 && seconds % 60 === 0) return text.minutesValue(seconds / 60);
+    return text.secondsValue(seconds);
+  };
+
+  const widthSliderValue = Math.min(SLIDER_MAX_WIDTH, Math.max(AGENT_NOTICE_MIN_WIDTH, settings.agentNoticeWidth));
+  const heightSliderValue = settings.agentNoticeMaxHeight > 0
+    ? Math.min(SLIDER_MAX_HEIGHT, Math.max(AGENT_NOTICE_MIN_HEIGHT, settings.agentNoticeMaxHeight))
+    : SLIDER_AUTO_HEIGHT;
 
   const reset = (
     <SettingsLinkButton disabled={isAgentNoticeDefault(settings)} onClick={onReset}>
@@ -136,14 +158,74 @@ export function NoticeLookGroups({
       <SettingsGroup title={text.lookTitle} action={reset}>
         {cards("agentNoticeStyle", text.style, AGENT_NOTICE_STYLES, text.styleOptions, thumbEvent, notch)}
         {notch && cards("agentNoticeNotch", text.notch, AGENT_NOTICE_NOTCHES, text.notchOptions, thumbEvent, true)}
+        <SettingsSliderRow
+          title={text.width}
+          description={text.widthHint}
+          value={widthSliderValue}
+          min={AGENT_NOTICE_MIN_WIDTH}
+          max={SLIDER_MAX_WIDTH}
+          step={20}
+          defaultValue={AGENT_NOTICE_DEFAULT_WIDTH}
+          resetLabel={text.reset}
+          format={() => text.pxValue(settings.agentNoticeWidth)}
+          onChange={(agentNoticeWidth) => onUpdate({ agentNoticeWidth })}
+        />
+        <SettingsSliderRow
+          title={text.maxHeight}
+          description={text.maxHeightHint}
+          value={heightSliderValue}
+          min={SLIDER_AUTO_HEIGHT}
+          max={SLIDER_MAX_HEIGHT}
+          step={20}
+          defaultValue={SLIDER_AUTO_HEIGHT}
+          resetLabel={text.reset}
+          format={(value) => (value <= SLIDER_AUTO_HEIGHT ? text.heightAuto : text.pxValue(settings.agentNoticeMaxHeight || value))}
+          onChange={(value) => onUpdate({ agentNoticeMaxHeight: value <= SLIDER_AUTO_HEIGHT ? 0 : value })}
+        />
         {lines("agentNoticeMessageLines", text.messageLines, AGENT_NOTICE_MESSAGE_LINES, text.messageLinesHint)}
+        {lines("agentNoticeHoverLines", text.hoverLines, AGENT_NOTICE_HOVER_LINES, text.hoverLinesHint, text.hoverLinesAuto)}
         {lines("agentNoticeCommandLines", text.commandLines, AGENT_NOTICE_COMMAND_LINES)}
         <SettingsToggleRow title={text.markdown} description={text.markdownHint} checked={settings.agentNoticeMarkdown} onChange={(agentNoticeMarkdown) => onUpdate({ agentNoticeMarkdown })} />
         {segments("agentNoticeMeta", text.meta, AGENT_NOTICE_METAS, text.metaOptions)}
         {segments("agentNoticeScrollbar", text.scrollbar, AGENT_NOTICE_SCROLLBARS, text.scrollbarOptions)}
       </SettingsGroup>
       <SettingsGroup title={text.behaviorTitle}>
-        <SettingsToggleRow title={text.hoverHold} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
+        <SettingsToggleRow title={text.hoverHold} description={text.hoverHoldHint} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
+        {settings.agentNoticeHoverHold && (
+          <SettingsRow
+            indent
+            title={text.hoverMax}
+            description={text.hoverMaxHint}
+            control={
+              <SettingsSelect
+                value={String(settings.agentNoticeHoverMaxSeconds)}
+                options={AGENT_NOTICE_HOVER_MAX_SECONDS.map((value) => ({ value: String(value), label: hoverMaxLabel(value) }))}
+                ariaLabel={text.hoverMax}
+                onChange={(value) => onUpdate({ agentNoticeHoverMaxSeconds: Number(value) })}
+              />
+            }
+          />
+        )}
+        <SettingsToggleRow title={text.resizable} description={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
+        {settings.agentNoticeResizable && (
+          <SettingsToggleRow indent title={text.rememberSize} description={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />
+        )}
+        <SettingsToggleRow title={text.recentBar} description={text.recentBarHint} checked={settings.agentNoticeRecentBar} onChange={(agentNoticeRecentBar) => onUpdate({ agentNoticeRecentBar })} />
+        {settings.agentNoticeRecentBar && (
+          <SettingsRow
+            indent
+            className="agent-reminder-wide"
+            title={text.recentLimit}
+            control={
+              <SettingsChoice
+                value={String(settings.agentNoticeRecentLimit)}
+                options={AGENT_NOTICE_RECENT_LIMITS.map((value) => ({ value: String(value), label: text.recentLimitValue(value) }))}
+                ariaLabel={text.recentLimit}
+                onChange={(value) => onUpdate({ agentNoticeRecentLimit: Number(value) })}
+              />
+            }
+          />
+        )}
         {segments("agentNoticeClick", text.click, AGENT_NOTICE_CLICKS, text.clickOptions, text.clickHint)}
         {cards("agentNoticeStack", text.stack, AGENT_NOTICE_STACKS, text.stackOptions, "stack", notch, text.stackHint)}
       </SettingsGroup>

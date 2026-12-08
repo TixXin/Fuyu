@@ -467,6 +467,8 @@ fn build_next_scheduled(
         note: None,
         series_id: Some(series_id),
         time_of_day: todo.time_of_day.clone(),
+        source: None,
+        external_id: None,
         updated_at: None,
         device_id: None,
         extra: Default::default(),

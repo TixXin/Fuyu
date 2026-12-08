@@ -1,3 +1,4 @@
+import { DESKTOP_WIDGET_OPTIONAL_SERVICES, DESKTOP_WIDGET_SLOTS } from "./desktopWidgetTemplate.mjs";
 import { ENGINE, devDependencies } from "./versions.mjs";
 
 export const SLOTS_USED = Object.freeze(["island.page/v1", "settings.section/v1"]);
@@ -6,6 +7,7 @@ export const EXPERIMENTAL = Object.freeze([]);
 
 export function packageJson(options) {
   const experimental = Array.isArray(options.experimental) ? options.experimental : EXPERIMENTAL;
+  const isDesktopWidget = options.template === "desktop-widget";
   const manifest = {
     name: options.packageName,
     version: "0.1.0",
@@ -19,24 +21,38 @@ export function packageJson(options) {
       dev: "fuyu-plugin dev",
       build: "fuyu-plugin build",
       check: "fuyu-plugin check",
-      test: "fuyu-plugin test",
+      test: isDesktopWidget ? "tsc --noEmit" : "fuyu-plugin test",
       package: "fuyu-plugin pack",
       typecheck: "tsc",
       lint: "eslint .",
     },
     devDependencies: devDependencies(options.checkout, options.sdkVersion),
-    fuyu: {
-      manifest: 1,
-      displayName: options.displayName,
-      description: options.description,
-      icon: "assets/icon.svg",
-      categories: ["productivity"],
-      host: "dist/host.js",
-      client: { island: "dist/island.js", settings: "dist/settings.js" },
-      inject: { required: [...SERVICES_USED] },
-      slots: [...SLOTS_USED],
-      ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
-    },
+    fuyu: isDesktopWidget
+      ? {
+          manifest: 1,
+          kind: "desktop-widget",
+          displayName: options.displayName,
+          description: options.description,
+          icon: "assets/icon.svg",
+          categories: ["information"],
+          client: { island: "dist/island.js" },
+          inject: { optional: [...DESKTOP_WIDGET_OPTIONAL_SERVICES] },
+          slots: [...DESKTOP_WIDGET_SLOTS],
+          desktopWidgets: { defaultSize: "m", resizable: true, supportsFrameless: true },
+          ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
+        }
+      : {
+          manifest: 1,
+          displayName: options.displayName,
+          description: options.description,
+          icon: "assets/icon.svg",
+          categories: ["productivity"],
+          host: "dist/host.js",
+          client: { island: "dist/island.js", settings: "dist/settings.js" },
+          inject: { required: [...SERVICES_USED] },
+          slots: [...SLOTS_USED],
+          ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
+        },
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }

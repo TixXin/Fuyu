@@ -2,7 +2,7 @@
 mod native_osd;
 #[cfg(any(windows, test))]
 mod native_osd_state;
-mod outputs;
+pub(crate) mod outputs;
 #[cfg_attr(target_os = "macos", path = "readers_macos.rs")]
 mod readers;
 
@@ -23,8 +23,8 @@ use crate::user_error::UserError;
 use outputs::AudioOutputDevice;
 use readers::{
     brightness_percent, list_outputs_now, open_brightness, open_volume, read_now, read_volume_now,
-    set_brightness_now, set_default_output_now, set_volume_now, should_reopen_volume, start_thread,
-    volume_reading, OutputVolume,
+    set_brightness_now, set_default_output_now, set_muted_now, set_volume_now, should_reopen_volume,
+    start_thread, volume_reading, OutputVolume,
 };
 
 pub(crate) const LEVEL_CHANGED_EVENT: &str = "system-level-changed";
@@ -69,6 +69,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
     let emit = |change: LevelChange| {
         native_osd::notify_level_change();
         let _ = app.emit_to(WINDOW_LABEL, LEVEL_CHANGED_EVENT, change);
+        crate::plugin_kernel::system_control::notify_change("levels");
     };
     let volume_tracker = Arc::new(Mutex::new(LevelTracker::default()));
     let mut brightness_tracker = LevelTracker::default();
@@ -99,6 +100,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
                         LEVEL_CHANGED_EVENT,
                         LevelChange::Volume { level: percent as f32 / 100.0, muted },
                     );
+                    crate::plugin_kernel::system_control::notify_change("levels");
                 }
             });
             let initial = next_volume.as_ref().and_then(volume_reading);
@@ -115,6 +117,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
             let outputs = list_outputs_now();
             if had_volume && last_outputs.as_ref() != Some(&outputs) {
                 let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+                crate::plugin_kernel::system_control::notify_change("audioOutputs");
             }
             last_outputs = Some(outputs);
             volume = next_volume;
@@ -154,18 +157,18 @@ fn watch(app: &AppHandle, stop: &Stop) {
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SystemLevels {
-    volume: Option<f32>,
-    muted: bool,
-    brightness: Option<f32>,
-    brightness_settable: bool,
+    pub(crate) volume: Option<f32>,
+    pub(crate) muted: bool,
+    pub(crate) brightness: Option<f32>,
+    pub(crate) brightness_settable: bool,
 }
 
 static BRIGHTNESS_WRITES: Mutex<()> = Mutex::new(());
 
-#[tauri::command]
-pub async fn get_system_levels() -> SystemLevels {
+pub(crate) fn read_levels_snapshot() -> SystemLevels {
     let (volume, brightness, brightness_settable) = read_now();
     SystemLevels {
         volume: volume.map(|(percent, _)| percent as f32 / 100.0),
@@ -175,10 +178,67 @@ pub async fn get_system_levels() -> SystemLevels {
     }
 }
 
-#[tauri::command]
-pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
+pub(crate) fn set_brightness_value(level: f32) -> bool {
     let _writing = BRIGHTNESS_WRITES.lock().unwrap_or_else(PoisonError::into_inner);
     if level.is_finite() && set_brightness_now(level.clamp(0.0, 1.0)) {
+        crate::plugin_kernel::system_control::notify_change("levels");
+        true
+    } else {
+        false
+    }
+}
+
+pub(crate) fn set_volume_value(level: f32) -> bool {
+    if level.is_finite() && set_volume_now(level.clamp(0.0, 1.0)) {
+        crate::plugin_kernel::system_control::notify_change("levels");
+        true
+    } else {
+        false
+    }
+}
+
+pub(crate) fn set_muted_value(muted: bool) -> bool {
+    if set_muted_now(muted) {
+        crate::plugin_kernel::system_control::notify_change("levels");
+        true
+    } else {
+        false
+    }
+}
+
+pub(crate) fn list_audio_outputs() -> Vec<AudioOutputDevice> {
+    list_outputs_now()
+}
+
+pub(crate) fn set_default_audio_output_by_id(app: Option<&AppHandle>, id: &str) -> Option<Vec<AudioOutputDevice>> {
+    let trimmed = id.trim();
+    if trimmed.is_empty() || !set_default_output_now(trimmed) {
+        return None;
+    }
+    let outputs = list_outputs_now();
+    if let Some(app) = app {
+        let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+        if let Some((percent, muted)) = read_volume_now() {
+            let _ = app.emit_to(
+                WINDOW_LABEL,
+                LEVEL_CHANGED_EVENT,
+                LevelChange::Volume { level: percent as f32 / 100.0, muted },
+            );
+        }
+    }
+    crate::plugin_kernel::system_control::notify_change("audioOutputs");
+    crate::plugin_kernel::system_control::notify_change("levels");
+    Some(outputs)
+}
+
+#[tauri::command]
+pub async fn get_system_levels() -> SystemLevels {
+    read_levels_snapshot()
+}
+
+#[tauri::command]
+pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
+    if set_brightness_value(level) {
         Ok(())
     } else {
         Err(UserError::new("systemLevels.brightness", "Could not change the screen brightness."))
@@ -187,7 +247,7 @@ pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
 
 #[tauri::command]
 pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
-    if level.is_finite() && set_volume_now(level.clamp(0.0, 1.0)) {
+    if set_volume_value(level) {
         Ok(())
     } else {
         Err(UserError::new("systemLevels.volume", "Could not change the system volume."))
@@ -196,7 +256,7 @@ pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
 
 #[tauri::command]
 pub async fn get_audio_outputs() -> Vec<AudioOutputDevice> {
-    list_outputs_now()
+    list_audio_outputs()
 }
 
 #[tauri::command]
@@ -204,23 +264,12 @@ pub async fn set_default_audio_output(
     app: AppHandle,
     id: String,
 ) -> Result<Vec<AudioOutputDevice>, UserError> {
-    let trimmed = id.trim();
-    if trimmed.is_empty() || !set_default_output_now(trimmed) {
-        return Err(UserError::new(
+    set_default_audio_output_by_id(Some(&app), &id).ok_or_else(|| {
+        UserError::new(
             "systemLevels.audioOutput",
             "Could not switch the audio output device.",
-        ));
-    }
-    let outputs = list_outputs_now();
-    let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
-    if let Some((percent, muted)) = read_volume_now() {
-        let _ = app.emit_to(
-            WINDOW_LABEL,
-            LEVEL_CHANGED_EVENT,
-            LevelChange::Volume { level: percent as f32 / 100.0, muted },
-        );
-    }
-    Ok(outputs)
+        )
+    })
 }
 
 #[tauri::command]

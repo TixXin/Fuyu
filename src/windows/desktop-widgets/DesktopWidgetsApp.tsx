@@ -7,9 +7,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
-import { GripHorizontal, Lock, Maximize2, Monitor, Unlock, X } from "lucide-react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
   listDesktopWidgetMonitors,
@@ -17,29 +15,31 @@ import {
   listenDesktopWidgetsVisibility,
   openDesktopWidgetIslandPage,
   setDesktopWidgetRects,
-  setDesktopWidgetsInteractive,
 } from "../../features/desktop-widgets/api";
 import {
+  addDesktopWidgetInstance,
   clampDesktopWidgetPosition,
   cycleDesktopWidgetSize,
   desktopWidgetDimensions,
   nextMonitorKey,
+  removeDesktopWidgetInstance,
   resolveWidgetMonitorKey,
   setDesktopWidgetMonitor,
-  toggleDesktopWidget,
-  updateDesktopWidgetPosition,
+  updateDesktopWidgetAppearance,
+  updateDesktopWidgetConfig,
+  widgetIdOf,
   widgetsForMonitor,
 } from "../../features/desktop-widgets/layout";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
 import type {
   DesktopMonitorInfo,
-  DesktopWidgetItem,
   DesktopWidgetRect,
   DesktopWidgetSize,
 } from "../../features/desktop-widgets/types";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
-import { SlotView } from "../../features/plugin-kernel/SlotView";
-import { useTranslation } from "../../i18n";
+import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
+import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
+import { useLocale } from "../../i18n";
 import { hexToRgba } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import { accentVariables, inkVariables, surfaceThemeColors } from "../../lib/theme/themeMode";
@@ -48,28 +48,20 @@ import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
-import { widgetSlot } from "../island/slots/widget";
 import "../island/slots/builtins";
+import { desktopWidgetSlot } from "./desktopWidgetSlot";
+import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
+import { useDesktopCardTransform } from "./useDesktopCardTransform";
+import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./DesktopWidgetsApp.css";
 
-const CARD_PADDING_X = 14;
-const CARD_PADDING_Y = 12;
-
-type DragState = {
-  id: string;
-  startClientX: number;
-  startClientY: number;
-  originX: number;
-  originY: number;
-  dx: number;
-  dy: number;
-};
-
 function supportedDesktopSizes(sizes: readonly string[] | undefined): DesktopWidgetSize[] {
   if (!sizes) return [];
-  return sizes.filter((size): size is DesktopWidgetSize => size === "s" || size === "m" || size === "l");
+  return sizes.filter(
+    (size): size is DesktopWidgetSize => size === "s" || size === "m" || size === "l" || size === "w" || size === "xl",
+  );
 }
 
 function effectiveWidgetSize(requested: DesktopWidgetSize, available: readonly DesktopWidgetSize[]): DesktopWidgetSize {
@@ -77,9 +69,17 @@ function effectiveWidgetSize(requested: DesktopWidgetSize, available: readonly D
   return available[0];
 }
 
+function parseMonitorOrigin(monitorKey: string | null): { x: number; y: number } {
+  if (!monitorKey) return { x: 0, y: 0 };
+  const [coords] = monitorKey.split(":");
+  const [rawX, rawY] = (coords ?? "").split(",");
+  const x = Number(rawX);
+  const y = Number(rawY);
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
+}
+
 export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?: string | null } = {}) {
-  const t = useTranslation();
-  const copy = t.desktopWidgets.canvas;
+  const { locale } = useLocale();
   const [storedSettings, setStoredSettings] = useIslandSettings();
   const islandSettings = useResolvedTheme(storedSettings);
   const accent = useAccentColor(islandSettings);
@@ -88,27 +88,29 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const panelLook = useMemo(() => surfaceThemeColors(islandSettings, "panel"), [islandSettings]);
   const isLight = isLightIsland(panelLook.islandBackgroundColor);
   const { settings, save } = useDesktopWidgetsSettings();
-  const library = useIslandWidgets();
+  const islandLibrary = useIslandWidgets();
+  const desktopSlotItems = useSlotEntries(desktopWidgetSlot);
   const canvasMonitorKey = propMonitorKey !== undefined
     ? propMonitorKey
     : new URLSearchParams(window.location.search).get("monitor");
   const [monitors, setMonitors] = useState<DesktopMonitorInfo[]>([]);
-
+  const [desktopVisible, setDesktopVisible] = useState(true);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth || 1280,
     height: window.innerHeight || 800,
   }));
-  const [drag, setDrag] = useState<DragState | null>(null);
+  const [popoverId, setPopoverId] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
+  const closePopover = useCallback(() => setPopoverId(null), []);
+  const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
+    useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover });
 
   useEffect(() => {
     void pluginRuntime("island");
   }, []);
 
   useEffect(() => {
-    const onResize = () => {
-      setViewport({ width: window.innerWidth || 1280, height: window.innerHeight || 800 });
-    };
+    const onResize = () => setViewport({ width: window.innerWidth || 1280, height: window.innerHeight || 800 });
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -118,6 +120,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     let active = true;
     setPanelAwake(true);
     void listenDesktopWidgetsVisibility(({ visible }) => {
+      if (!active) return;
+      setDesktopVisible(visible);
       setPanelAwake(visible);
     })
       .then((unlisten) => {
@@ -153,6 +157,14 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     [canvasMonitorKey, monitors, settings],
   );
 
+  const needsWallpaper = useMemo(
+    () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),
+    [visibleWidgets],
+  );
+  const { wallpapers, sizes: wallpaperSizes } = useDesktopWallpapers(needsWallpaper);
+  const monitorOrigin = useMemo(() => parseMonitorOrigin(canvasMonitorKey), [canvasMonitorKey]);
+  const powerMode = islandSettings.powerMode === "saver" ? "saver" : "normal";
+
   const reportRects = useCallback(() => {
     const rects: DesktopWidgetRect[] = [];
     for (const node of cardRefs.current.values()) {
@@ -168,59 +180,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     reportRects();
     const frame = window.requestAnimationFrame(reportRects);
     return () => window.cancelAnimationFrame(frame);
-  }, [drag, reportRects, visibleWidgets, viewport]);
-
-  const beginDrag = useCallback(
-    (item: DesktopWidgetItem) => (event: ReactPointerEvent<HTMLElement>) => {
-      if (settings.locked || event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        undefined;
-      }
-      const clamped = clampDesktopWidgetPosition(item.x, item.y, item.size, viewport.width, viewport.height);
-      setDrag({
-        id: item.id,
-        startClientX: event.clientX,
-        startClientY: event.clientY,
-        originX: clamped.x,
-        originY: clamped.y,
-        dx: 0,
-        dy: 0,
-      });
-      void setDesktopWidgetsInteractive(true).catch(() => undefined);
-    },
-    [settings.locked, viewport.height, viewport.width],
-  );
-
-  const moveDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    setDrag((current) => {
-      if (!current) return null;
-      return {
-        ...current,
-        dx: event.clientX - current.startClientX,
-        dy: event.clientY - current.startClientY,
-      };
-    });
-  }, []);
-
-  const finishDrag = useCallback(
-    (commit: boolean) => {
-      setDrag((current) => {
-        if (!current) return null;
-        if (commit) {
-          const targetX = current.originX + current.dx;
-          const targetY = current.originY + current.dy;
-          save((prev) => updateDesktopWidgetPosition(prev, current.id, targetX, targetY, viewport.width, viewport.height));
-        }
-        return null;
-      });
-      void setDesktopWidgetsInteractive(false).catch(() => undefined);
-    },
-    [save, viewport.height, viewport.width],
-  );
+  }, [drag, popoverId, reportRects, resize, visibleWidgets, viewport]);
 
   const handleCardClickCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -231,7 +191,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     }
   }, []);
 
-  const widgetIds = useMemo(() => visibleWidgets.map((item) => item.id), [visibleWidgets]);
+  const runnerWidgetIds = useMemo(() => visibleWidgets.map((item) => widgetIdOf(item)), [visibleWidgets]);
 
   const rootStyle = useMemo(
     () =>
@@ -256,140 +216,98 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
       className={`desktop-widgets-root stage--font-${islandSettings.fontFamily}${isLight ? " island-light" : ""}`}
       data-locked={settings.locked || undefined}
       data-motion={instantMotion ? "none" : "on"}
+      data-desktop-paused={desktopVisible ? undefined : "true"}
       style={rootStyle}
+      onClick={() => setPopoverId(null)}
     >
       <DesktopWidgetsRunners
-        widgetIds={widgetIds}
+        widgetIds={runnerWidgetIds}
         isLight={isLight}
         accent={accent}
         settings={islandSettings}
         setSettings={setStoredSettings}
       />
       {visibleWidgets.map((item) => {
-        const entry = library.find(item.id);
-        const availableSizes = supportedDesktopSizes(entry?.sizes);
+        const wid = widgetIdOf(item);
+        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
+        const islandEntry = desktopItem ? null : islandLibrary.find(wid);
+        const entry = desktopItem
+          ? {
+              slot: "desktop" as const,
+              id: desktopItem.id,
+              name: localizedTitle(desktopItem.label, locale) ?? desktopItem.id,
+              sizes: supportedDesktopSizes(desktopItem.sizes ?? (desktopItem.defaultSize ? [desktopItem.defaultSize] : ["m"])),
+              desktopMeta: desktopItem,
+            }
+          : islandEntry
+            ? {
+                slot: "island" as const,
+                id: islandEntry.id,
+                name: islandEntry.name,
+                sizes: supportedDesktopSizes(islandEntry.sizes),
+              }
+            : null;
+
+        const availableSizes = entry?.sizes ?? [];
         const renderSize = effectiveWidgetSize(item.size, availableSizes);
-        const dims = desktopWidgetDimensions(renderSize);
-        const clamped = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height);
+        const resizing = resize?.id === item.id ? resize : null;
+        const dims = resizing
+          ? { width: resizing.width, height: resizing.height }
+          : desktopWidgetDimensions(renderSize, item);
+        const clamped = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
         const moving = drag?.id === item.id ? drag : null;
-        const name = entry?.name ?? item.id;
-        const canResize = !settings.locked && availableSizes.length > 1;
         const effectiveMonitor = resolveWidgetMonitorKey(item, settings.monitorKey, monitors);
         const canMoveMonitor = !settings.locked && monitors.length > 1;
-        const cardStyle: CSSProperties = {
-          left: clamped.x,
-          top: clamped.y,
-          width: dims.width,
-          height: dims.height,
-          ...(moving ? { transform: `translate(${moving.dx}px, ${moving.dy}px)` } : {}),
-        };
 
         return (
-          <div
+          <DesktopWidgetCard
             key={item.id}
-            ref={setCardNode(item.id)}
-            className="desktop-widget-card"
-            style={cardStyle}
-            data-widget={item.id}
-            data-size={renderSize}
-            data-dragging={moving ? true : undefined}
-            onClickCapture={handleCardClickCapture}
-          >
-            <div className="desktop-widget-card__bar">
-              {!settings.locked && (
-                <button
-                  type="button"
-                  className="desktop-widget-card__drag"
-                  aria-label={copy.dragAria(name)}
-                  title={copy.dragAria(name)}
-                  onPointerDown={beginDrag(item)}
-                  onPointerMove={moveDrag}
-                  onPointerUp={() => finishDrag(true)}
-                  onPointerCancel={() => finishDrag(false)}
-                >
-                  <GripHorizontal size={13} strokeWidth={2.2} aria-hidden="true" />
-                </button>
-              )}
-              <div className="desktop-widget-card__actions">
-                {canResize && (
-                  <button
-                    type="button"
-                    className="desktop-widget-card__btn"
-                    aria-label={copy.resizeAria(name)}
-                    title={copy.resizeAria(name)}
-                    onClick={() =>
-                      save((prev) =>
-                        cycleDesktopWidgetSize(prev, item.id, availableSizes, viewport.width, viewport.height),
-                      )
-                    }
-                  >
-                    <Maximize2 size={11} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="desktop-widget-card__btn"
-                  aria-label={settings.locked ? copy.unlockAria : copy.lockAria}
-                  title={settings.locked ? copy.unlockAria : copy.lockAria}
-                  onClick={() => save((prev) => ({ ...prev, locked: !prev.locked }))}
-                >
-                  {settings.locked ? (
-                    <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
-                  ) : (
-                    <Unlock size={11} strokeWidth={2.2} aria-hidden="true" />
-                  )}
-                </button>
-                {!settings.locked && (
-                  <button
-                    type="button"
-                    className="desktop-widget-card__btn"
-                    aria-label={copy.removeAria(name)}
-                    title={copy.removeAria(name)}
-                    onClick={() => save((prev) => toggleDesktopWidget(prev, item.id, false))}
-                  >
-                    <X size={11} strokeWidth={2.4} aria-hidden="true" />
-                  </button>
-                )}
-                {canMoveMonitor && (
-                  <button
-                    type="button"
-                    className="desktop-widget-card__btn"
-                    data-action="move-monitor"
-                    aria-label={copy.moveMonitorAria(name)}
-                    title={copy.moveMonitorAria(name)}
-                    onClick={() => {
-                      const target = nextMonitorKey(effectiveMonitor, monitors);
-                      if (target) save((prev) => setDesktopWidgetMonitor(prev, item.id, target));
-                    }}
-                  >
-                    <Monitor size={11} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="desktop-widget-card__body">
-              {entry ? (
-                <SlotView
-                  slot={widgetSlot}
-                  props={{
-                    size: renderSize,
-                    width: dims.width - CARD_PADDING_X * 2,
-                    height: dims.height - CARD_PADDING_Y * 2,
-                  }}
-                  select={(items) =>
-                    items.filter((candidate) => candidate.id === item.id && candidate.sizes.includes(renderSize)).slice(0, 1)
-                  }
-                />
-              ) : (
-                <div className="desktop-widget-card__empty">
-                  <span className="desktop-widget-card__empty-title">{copy.unavailableWidget(name)}</span>
-                  {item.id === "weather" && (
-                    <span className="desktop-widget-card__empty-hint">{copy.weatherUnavailableHint}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+            item={item}
+            entry={entry}
+            renderSize={renderSize}
+            x={clamped.x}
+            y={clamped.y}
+            width={dims.width}
+            height={dims.height}
+            dx={moving?.dx ?? 0}
+            dy={moving?.dy ?? 0}
+            dragging={Boolean(moving)}
+            resizing={Boolean(resizing)}
+            locked={settings.locked}
+            visible={desktopVisible}
+            reducedMotion={instantMotion}
+            powerMode={powerMode}
+            globalOpacity={settings.opacity}
+            baseBgHex={panelLook.islandBackgroundColor}
+            canMoveMonitor={canMoveMonitor}
+            popoverOpen={popoverId === item.id}
+            wallpapers={wallpapers}
+            wallpaperSizes={wallpaperSizes}
+            monitorOrigin={monitorOrigin}
+            setCardNode={setCardNode(item.id)}
+            onCardClickCapture={handleCardClickCapture}
+            onBeginDrag={beginDrag(item)}
+            onMoveDrag={moveDrag}
+            onEndDrag={finishDrag}
+            onBeginResize={beginResize(item, dims.width, dims.height, entry?.desktopMeta?.resizable)}
+            onMoveResize={moveResize}
+            onEndResize={finishResize}
+            onCycleSize={() =>
+              save((prev) => cycleDesktopWidgetSize(prev, item.id, availableSizes, viewport.width, viewport.height))
+            }
+            onToggleLock={() => save((prev) => ({ ...prev, locked: !prev.locked }))}
+            onDuplicate={() =>
+              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height))
+            }
+            onRemove={() => save((prev) => removeDesktopWidgetInstance(prev, item.id))}
+            onMoveMonitor={() => {
+              const target = nextMonitorKey(effectiveMonitor, monitors);
+              if (target) save((prev) => setDesktopWidgetMonitor(prev, item.id, target));
+            }}
+            onTogglePopover={() => setPopoverId((current) => (current === item.id ? null : item.id))}
+            onPatchAppearance={(patch) => save((prev) => updateDesktopWidgetAppearance(prev, item.id, patch))}
+            onPatchConfig={(patch) => save((prev) => updateDesktopWidgetConfig(prev, item.id, patch))}
+          />
         );
       })}
     </div>

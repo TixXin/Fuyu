@@ -16,10 +16,13 @@ pub(crate) mod node_import;
 mod node_status;
 pub(crate) mod package_open;
 pub(crate) mod plugin_windows;
+mod plugin_windows_driver;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
 mod secrets;
+pub(crate) mod system_control;
+pub(crate) mod system_control_grants;
 mod system_context;
 mod v2_builtins;
 pub(crate) mod v2_migration;
@@ -384,6 +387,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 fn cleanup_host_resources() {
     keybindings::clear();
     crate::local_api::activities::clear_plugin(None);
+    system_control::on_host_disconnected();
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {
@@ -554,6 +558,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     keybindings::init(app);
     plugin_windows::init(app);
     system_context::init(app);
+    system_control::init(app);
     accounts::init(app);
     if !switched_on() {
         return Ok(());
@@ -705,6 +710,10 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::market_link::take_pending_market_install,
             crate::plugin_kernel::action_link::take_pending_action_import,
             crate::plugin_kernel::action_link::save_action_file,
+            crate::plugin_kernel::system_control::get_plugin_system_grants,
+            crate::plugin_kernel::system_control::set_plugin_system_grant,
+            crate::plugin_kernel::system_control::revoke_plugin_system_grants,
+            crate::plugin_kernel::system_control::get_plugin_system_audit,
         ] $($rest)*)
     };
 }

@@ -20,7 +20,7 @@ body,
   --desktop-card-border: rgba(var(--overlay-rgb), 0.12);
 }
 
-html.island-light .desktop-widget-card {
+html.island-light .desktop-widget-card--solid {
   background: var(--island-fill);
 }
 
@@ -39,10 +39,69 @@ html.island-light .desktop-widget-card {
   transition: box-shadow var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 
+.desktop-widget-card--liquid-glass {
+  background: transparent;
+  border-color: rgba(var(--overlay-rgb), 0.24);
+  box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.22), var(--desktop-card-shadow);
+}
+
+.desktop-widget-card--image {
+  background: transparent;
+}
+
+.desktop-widget-card--frameless {
+  padding: 4px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.desktop-widget-card--frameless:hover,
+.desktop-widget-card--frameless[data-dragging="true"] {
+  border-color: rgba(var(--overlay-rgb), 0.18);
+}
+
 .desktop-widget-card[data-dragging="true"] {
   z-index: 20;
   transition: none;
   border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+
+.desktop-widget-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.desktop-widget-backdrop__wallpaper {
+  position: absolute;
+  inset: -24px;
+  transform: scale(1.06);
+}
+
+.desktop-widget-backdrop__glass-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--desktop-card-bg);
+}
+
+.desktop-widget-backdrop__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+.desktop-widget-backdrop__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--island-bg);
 }
 
 .desktop-widget-card__bar {
@@ -50,7 +109,7 @@ html.island-light .desktop-widget-card {
   top: 4px;
   left: 8px;
   right: 8px;
-  z-index: 5;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -106,11 +165,121 @@ html.island-light .desktop-widget-card {
 
 .desktop-widget-card__body {
   position: relative;
+  z-index: 2;
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+.desktop-widget-card__resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 7;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  border-right: 2px solid rgba(var(--island-ink-rgb), 0.42);
+  border-bottom: 2px solid rgba(var(--island-ink-rgb), 0.42);
+  border-bottom-right-radius: 6px;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.desktop-widget-card:hover .desktop-widget-card__resize,
+.desktop-widget-card[data-dragging="true"] .desktop-widget-card__resize {
+  opacity: 1;
+}
+
+.desktop-widget-popover {
+  position: absolute;
+  inset: 28px 8px 8px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--island-bg) 92%, transparent);
+  border: 1px solid var(--desktop-card-border);
+  backdrop-filter: blur(18px);
+  color: var(--island-text);
+  font-size: 11.5px;
+}
+
+.desktop-widget-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.desktop-widget-popover__title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.desktop-widget-popover__section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.desktop-widget-popover__label {
+  color: rgba(var(--island-ink-rgb), 0.72);
+  font-size: 11px;
+}
+
+.desktop-widget-popover__meta {
+  color: rgba(var(--island-ink-rgb), 0.68);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-widget-popover__seg,
+.desktop-widget-popover__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.desktop-widget-popover__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.14);
+  background: rgba(var(--overlay-rgb), 0.06);
+  color: var(--island-text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.desktop-widget-popover__chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+.desktop-widget-popover__slider {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: rgba(var(--island-ink-rgb), 0.78);
+}
+
+.desktop-widget-popover__slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--color-accent);
 }
 
 .desktop-widget-card__empty {
@@ -135,10 +304,17 @@ html.island-light .desktop-widget-card {
   color: rgba(var(--island-ink-rgb), 0.72);
 }
 
+.desktop-widgets-root[data-desktop-paused="true"] .desktop-widget-card,
+.desktop-widgets-root[data-desktop-paused="true"] .desktop-widget-card * {
+  animation-play-state: paused !important;
+}
+
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card,
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card__bar,
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card__drag,
-.desktop-widgets-root[data-motion="none"] .desktop-widget-card__btn {
+.desktop-widgets-root[data-motion="none"] .desktop-widget-card__btn,
+.desktop-widgets-root[data-motion="none"] .desktop-widget-card__resize,
+.desktop-widgets-root[data-motion="none"] .desktop-widget-backdrop__img {
   transition: none;
 }
 
@@ -146,7 +322,9 @@ html.island-light .desktop-widget-card {
   .desktop-widget-card,
   .desktop-widget-card__bar,
   .desktop-widget-card__drag,
-  .desktop-widget-card__btn {
+  .desktop-widget-card__btn,
+  .desktop-widget-card__resize,
+  .desktop-widget-backdrop__img {
     transition: none;
   }
 }

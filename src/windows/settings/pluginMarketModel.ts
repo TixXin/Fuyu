@@ -1,5 +1,5 @@
-import type { MarketCatalogBundle, MarketCatalogPlugin, MarketInstallProgress, MarketLocalizedText, MarketVersionCandidate } from "@fuyu/plugin-services";
-import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
+import type { MarketCatalogBundle, MarketCatalogPlugin, MarketCurationTier, MarketInstallProgress, MarketLocalizedText, MarketPluginKind, MarketVersionCandidate } from "@fuyu/plugin-services";
+import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, PluginMarketSurface, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
 
 export interface PluginCapabilities {
@@ -35,6 +35,30 @@ export function hasPluginDescription(plugin: MarketCatalogPlugin): boolean {
   return Boolean(plugin.description?.["zh-CN"]?.trim() || plugin.description?.en?.trim());
 }
 
+export function pluginCurationTier(plugin: MarketCatalogPlugin): MarketCurationTier {
+  if (plugin.official) return "official";
+  const tier = plugin.curation?.tier;
+  if (tier === "recommended" || tier === "verified" || tier === "community") return tier;
+  return "community";
+}
+
+export function pluginInstalls(plugin: MarketCatalogPlugin): number | null {
+  const count = plugin.stats?.installs;
+  return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+export function formatInstallCount(count: number, locale: string): string {
+  if (count >= 10000 && locale !== "en") {
+    const wan = count / 10000;
+    return `${wan >= 100 ? Math.round(wan) : Number(wan.toFixed(1))}万`;
+  }
+  if (count >= 1000) {
+    const kilo = count / 1000;
+    return `${kilo >= 100 ? Math.round(kilo) : Number(kilo.toFixed(1))}k`;
+  }
+  return String(count);
+}
+
 export function isCuratedPlugin(plugin: MarketCatalogPlugin, bundledNames: ReadonlySet<string> = EMPTY_NAMES): boolean {
   if (plugin.blocked || plugin.revoked) return false;
   const action = marketActionCandidate(plugin);
@@ -43,7 +67,48 @@ export function isCuratedPlugin(plugin: MarketCatalogPlugin, bundledNames: Reado
   if (candidate && (candidate.warned || candidate.confirmation.unreviewed)) return false;
   if (plugin.official || plugin.installedVersion) return true;
   if (!hasPluginDescription(plugin)) return false;
+  const tier = pluginCurationTier(plugin);
+  if (tier === "recommended" || tier === "verified") return true;
   return !candidate?.fresh || bundledNames.has(plugin.name);
+}
+
+export function pluginSlots(plugin: MarketCatalogPlugin): readonly string[] {
+  if (Array.isArray(plugin.slots) && plugin.slots.length > 0) return plugin.slots;
+  const candidate = offeredCandidate(plugin);
+  return candidate?.confirmation?.slots ?? [];
+}
+
+export function pluginSurfaceKind(plugin: MarketCatalogPlugin): MarketPluginKind {
+  if (plugin.kind === "island" || plugin.kind === "desktop-widget" || plugin.kind === "hybrid") {
+    return plugin.kind;
+  }
+  const slots = pluginSlots(plugin);
+  const hasDesktopSlot = slots.includes("desktop.widget/v1");
+  const hasWidgetSlot = hasDesktopSlot || slots.includes("island.widget/v1");
+  const hasIslandOnlySlot = slots.some((slot) =>
+    slot === "island.page/v1" || slot === "island.collapsed/v1" || slot === "island.header/v1" || slot === "side-dock.action/v1",
+  );
+  if (hasDesktopSlot && !hasIslandOnlySlot) return "desktop-widget";
+  if (hasWidgetSlot) return "hybrid";
+  return "island";
+}
+
+export function isDesktopWidgetPlugin(plugin: MarketCatalogPlugin): boolean {
+  const kind = pluginSurfaceKind(plugin);
+  return kind === "desktop-widget" || kind === "hybrid";
+}
+
+export function isIslandMarketPlugin(plugin: MarketCatalogPlugin): boolean {
+  return pluginSurfaceKind(plugin) !== "desktop-widget";
+}
+
+export function filterPluginsBySurface(
+  plugins: readonly MarketCatalogPlugin[],
+  surface: PluginMarketSurface,
+): MarketCatalogPlugin[] {
+  if (surface === "desktop-widget") return plugins.filter(isDesktopWidgetPlugin);
+  if (surface === "island") return plugins.filter(isIslandMarketPlugin);
+  return [];
 }
 
 export function filterPluginsByScope(
@@ -160,10 +225,14 @@ export function categoryNameMap(plugins: readonly MarketCatalogPlugin[], categor
 }
 
 function rank(plugin: MarketCatalogPlugin): number {
-  if (plugin.blocked || (plugin.revoked && !plugin.installedVersion)) return 4;
-  if (plugin.installedVersion && !hasUpdate(plugin)) return 2;
-  if (!marketActionCandidate(plugin) && !plugin.installedVersion) return 3;
-  return plugin.official ? 0 : 1;
+  if (plugin.blocked || (plugin.revoked && !plugin.installedVersion)) return 6;
+  if (plugin.installedVersion && !hasUpdate(plugin)) return 4;
+  if (!marketActionCandidate(plugin) && !plugin.installedVersion) return 5;
+  const tier = pluginCurationTier(plugin);
+  if (tier === "official") return 0;
+  if (tier === "recommended") return 1;
+  if (tier === "verified") return 2;
+  return 3;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -197,7 +266,14 @@ export function sortPlugins(plugins: readonly MarketCatalogPlugin[], sort: Plugi
   indexed.sort((a, b) => {
     if (sort === "newest") return firstListedAt(b.plugin) - firstListedAt(a.plugin) || a.index - b.index;
     if (sort === "recent") return publishedAt(b.plugin) - publishedAt(a.plugin) || a.index - b.index;
-    return rank(a.plugin) - rank(b.plugin) || a.index - b.index;
+    const rankDiff = rank(a.plugin) - rank(b.plugin);
+    if (rankDiff !== 0) return rankDiff;
+    const aInstalls = pluginInstalls(a.plugin) ?? 0;
+    const bInstalls = pluginInstalls(b.plugin) ?? 0;
+    if (aInstalls > 0 || bInstalls > 0) {
+      if (bInstalls !== aInstalls) return bInstalls - aInstalls;
+    }
+    return a.index - b.index;
   });
   return indexed.map(({ plugin }) => plugin);
 }

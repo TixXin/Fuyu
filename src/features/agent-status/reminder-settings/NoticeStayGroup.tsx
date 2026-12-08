@@ -3,13 +3,23 @@ import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { useTranslation } from "../../../i18n";
-import { AGENT_ALERT_SECONDS } from "../../../lib/settings/settings";
 import type { IslandSettings } from "../../../lib/settings/types";
-import { AGENT_NOTICE_FAILED_SECONDS, AGENT_NOTICE_YOUR_TURN_SECONDS, AGENT_REMIND_SECONDS } from "../agentSettings";
+import {
+  AGENT_NOTICE_AFTER_HOVER_SECONDS,
+  AGENT_NOTICE_COMPLETED_SECONDS,
+  AGENT_NOTICE_FAILED_SECONDS,
+  AGENT_NOTICE_YOUR_TURN_SECONDS,
+  AGENT_REMIND_SECONDS,
+} from "../agentSettings";
 import { PREVIEW_EVENTS, type PreviewEvent } from "./previewEvents";
 import "./NoticeStayGroup.css";
 
-type SecondsKey = "agentAlertSeconds" | "agentNoticeYourTurnSeconds" | "agentNoticeFailedSeconds" | "agentRemindSeconds";
+type SecondsKey =
+  | "agentAlertSeconds"
+  | "agentNoticeYourTurnSeconds"
+  | "agentNoticeFailedSeconds"
+  | "agentRemindSeconds"
+  | "agentNoticeAfterHoverSeconds";
 
 export function NoticeStayGroup({
   settings,
@@ -68,12 +78,17 @@ export function NoticeStayGroup({
         <SettingsRow
           className={rowClass("done")}
           title={text.completed}
-          control={seconds("agentAlertSeconds", text.completed, AGENT_ALERT_SECONDS, text.closeAfter)}
+          control={seconds("agentAlertSeconds", text.completed, AGENT_NOTICE_COMPLETED_SECONDS, stay)}
         />
         <SettingsRow
           className={rowClass("failed")}
           title={text.failed}
           control={seconds("agentNoticeFailedSeconds", text.failed, AGENT_NOTICE_FAILED_SECONDS, stay)}
+        />
+        <SettingsRow
+          title={text.afterHover}
+          description={text.afterHoverHint}
+          control={seconds("agentNoticeAfterHoverSeconds", text.afterHover, AGENT_NOTICE_AFTER_HOVER_SECONDS, text.secondsValue)}
         />
       </SettingsGroup>
     </div>

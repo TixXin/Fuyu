@@ -5,6 +5,8 @@ import type { AgentNoticeButtonOrder, AgentNoticeClick, AgentNoticeMeta, AgentNo
 export type AgentNoticeOptions = {
   style: AgentNoticeStyle;
   messageLines: number;
+  hoverLines: number;
+  maxHeight: number;
   commandLines: number;
   markdown: boolean;
   meta: AgentNoticeMeta;
@@ -17,6 +19,8 @@ export type AgentNoticeOptions = {
 export const DEFAULT_AGENT_NOTICE_OPTIONS: AgentNoticeOptions = {
   style: "status",
   messageLines: 6,
+  hoverLines: 24,
+  maxHeight: 0,
   commandLines: 3,
   markdown: true,
   meta: "hover",
@@ -29,6 +33,8 @@ export const DEFAULT_AGENT_NOTICE_OPTIONS: AgentNoticeOptions = {
 export type AgentNoticeSettings = {
   agentNoticeStyle: AgentNoticeStyle;
   agentNoticeMessageLines: number;
+  agentNoticeHoverLines: number;
+  agentNoticeMaxHeight: number;
   agentNoticeCommandLines: number;
   agentNoticeMarkdown: boolean;
   agentNoticeMeta: AgentNoticeMeta;
@@ -42,6 +48,8 @@ export function noticeOptionsOf(settings: AgentNoticeSettings): AgentNoticeOptio
   return {
     style: settings.agentNoticeStyle,
     messageLines: settings.agentNoticeMessageLines,
+    hoverLines: settings.agentNoticeHoverLines,
+    maxHeight: settings.agentNoticeMaxHeight,
     commandLines: settings.agentNoticeCommandLines,
     markdown: settings.agentNoticeMarkdown,
     meta: settings.agentNoticeMeta,
@@ -62,10 +70,15 @@ export function noticeTone(session: ToneFields): AgentNoticeTone {
 }
 
 export const AUTO_MESSAGE_LINES = 16;
+export const AUTO_HOVER_LINES = 36;
 export const HOVER_COMMAND_LINES = 8;
 
 export function messageLineCap(lines: number) {
   return lines > 0 ? lines : AUTO_MESSAGE_LINES;
+}
+
+export function hoverLineCap(lines: number) {
+  return lines > 0 ? lines : AUTO_HOVER_LINES;
 }
 
 export function approvalCommandLines(lines: number) {

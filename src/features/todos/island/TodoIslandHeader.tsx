@@ -1,7 +1,8 @@
-import { AlertCircle, ArrowUpDown, Check, ChevronLeft, Download, ListX, LoaderCircle } from "lucide-react";
-import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import { AlertCircle, ArrowUpDown, Check, ChevronDown, ChevronLeft, Download, Eye, ListX, LoaderCircle } from "lucide-react";
+import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../../components/list/RowMenu";
+import "../../../components/list/ViewPill.css";
 import { useTranslation } from "../../../i18n";
-import type { TodoSortBy } from "../todoPrefs.ts";
+import type { TodoDoneDisplay, TodoSortBy } from "../todoPrefs.ts";
 import type { SaveState, TodoArchive, TodoPageMode } from "../types";
 import { useTodoPrefs } from "../useTodoPrefs";
 
@@ -81,11 +82,20 @@ export function TodoIslandHeader({
     disabled: prefs.sortBy === mode,
     onSelect: () => setPrefs((current) => ({ ...current, sortBy: mode })),
   });
+  const doneDisplayItem = (mode: TodoDoneDisplay): RowMenuItem => ({
+    key: `done:${mode}`,
+    label: text.doneDisplay[mode],
+    icon: prefs.doneDisplay === mode ? <Check size={14} strokeWidth={2.2} /> : <Eye size={14} strokeWidth={2} />,
+    disabled: prefs.doneDisplay === mode,
+    onSelect: () => setPrefs((current) => ({ ...current, doneDisplay: mode })),
+  });
+  const viewGroups: RowMenuGroup[] = [
+    { key: "sort", label: text.viewMenu.sortGroup, items: [sortItem("manual"), sortItem("priority"), sortItem("createdDesc")] },
+    { key: "done", label: text.viewMenu.doneGroup, items: [doneDisplayItem("fold"), doneDisplayItem("inline"), doneDisplayItem("hide")] },
+  ];
+  const viewPillText = `${text.sortShort[prefs.sortBy]} · ${text.doneDisplayShort[prefs.doneDisplay]}`;
   const total = openCount + doneCount;
   const menu: RowMenuItem[] = [
-    sortItem("manual"),
-    sortItem("priority"),
-    sortItem("createdDesc"),
     { key: "save", label: text.save.idle, icon: <Download size={14} strokeWidth={2} />, onSelect: onSaveToday },
     {
       key: "clear",
@@ -122,6 +132,11 @@ export function TodoIslandHeader({
         <>
           <Progress done={doneCount} total={total} label={text.todayDone(doneCount, total)} />
           {saveState !== "idle" && <SaveStatus state={saveState} onSave={onSaveToday} />}
+          <RowMenu label={`${text.viewMenu.label} · ${viewPillText}`} groups={viewGroups} buttonClassName="island-view-pill todo-island__view-pill">
+            <ArrowUpDown size={12} strokeWidth={2} aria-hidden="true" />
+            <span className="island-view-pill__label">{viewPillText}</span>
+            <ChevronDown size={12} strokeWidth={2} className="island-view-pill__caret" aria-hidden="true" />
+          </RowMenu>
           <RowMenu label={t.common.more} items={menu} onOpenChange={(open) => { if (!open) onDismissClearConfirm?.(); }} />
         </>
       )}

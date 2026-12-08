@@ -14,18 +14,20 @@ export function useTodoApiHandlers({
   dailyNote,
   archives,
   setTodos,
+  setScheduledTodos,
   setDailyNote,
   scheduleTodo,
   onTodoCompleted,
 }: TodoApiState & {
   setTodos: Dispatch<SetStateAction<TodoItem[]>>;
+  setScheduledTodos: Dispatch<SetStateAction<ScheduledTodo[]>>;
   setDailyNote: Dispatch<SetStateAction<string>>;
   scheduleTodo: (
     title: string,
     date: string,
     project?: string,
     tags?: TodoTags,
-    extra?: { note?: string; createdAt?: number },
+    extra?: { note?: string; createdAt?: number; source?: string; externalId?: string },
   ) => ScheduledTodo;
   onTodoCompleted?: (todo: TodoItem) => void;
 }): TodoApiHandlers {
@@ -53,6 +55,10 @@ export function useTodoApiHandlers({
               setTodos(change.todos);
               stateRef.current = { ...stateRef.current, todos: change.todos };
             }
+            if (change?.scheduledTodos) {
+              setScheduledTodos(change.scheduledTodos);
+              stateRef.current = { ...stateRef.current, scheduledTodos: change.scheduledTodos };
+            }
             if (change?.completed) onTodoCompleted?.(change.completed);
             if (change?.dailyNote !== undefined) {
               setDailyNote(change.dailyNote);
@@ -60,7 +66,14 @@ export function useTodoApiHandlers({
             }
             if (change?.schedule) {
               const tags = change.schedule.deadline ? { deadline: change.schedule.deadline } : undefined;
-              const extra = change.schedule.note ? { note: change.schedule.note } : undefined;
+              const extra =
+                change.schedule.note || change.schedule.source || change.schedule.externalId
+                  ? {
+                      ...(change.schedule.note ? { note: change.schedule.note } : {}),
+                      ...(change.schedule.source ? { source: change.schedule.source } : {}),
+                      ...(change.schedule.externalId ? { externalId: change.schedule.externalId } : {}),
+                    }
+                  : undefined;
               const todo = scheduleTodo(change.schedule.title, change.schedule.date, change.schedule.project, tags, extra);
               stateRef.current = {
                 ...stateRef.current,
@@ -72,6 +85,6 @@ export function useTodoApiHandlers({
           },
         ]),
       ),
-    [onTodoCompleted, scheduleTodo, setDailyNote, setTodos],
+    [onTodoCompleted, scheduleTodo, setDailyNote, setScheduledTodos, setTodos],
   );
 }

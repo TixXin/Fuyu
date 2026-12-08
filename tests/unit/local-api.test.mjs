@@ -89,6 +89,59 @@ test("todos.remove drops the todo", () => {
   assert.deepEqual(change.todos.map(item => item.id), ["b"]);
 });
 
+test("todos.get, todos.update and todos.remove also work on scheduled todos and move across lists", () => {
+  const withScheduled = state({
+    scheduledTodos: [{ id: "s1", title: "Future", date: "2026-11-10", createdAt: 5 }],
+  });
+  assert.equal(run("todos.get", { id: "s1" }, withScheduled).result.data.title, "Future");
+  assert.equal(run("todos.get", { id: "missing" }, withScheduled).result.status, 404);
+
+  const edited = run("todos.update", { id: "s1", title: "  Future 2  ", date: "2026-11-12", project: "work", note: "n" }, withScheduled);
+  assert.equal(edited.result.ok, true);
+  assert.deepEqual(edited.result.data, { id: "s1", title: "Future 2", date: "2026-11-12", createdAt: 5, project: "work", note: "n" });
+  assert.equal(edited.change.scheduledTodos[0].date, "2026-11-12");
+
+  assert.equal(run("todos.update", { id: "s1", completed: true }, withScheduled).result.status, 400);
+  assert.equal(run("todos.update", { id: "s1", addFocusMinutes: 5 }, withScheduled).result.status, 400);
+
+  const promoted = run("todos.update", { id: "s1", date: "2026-11-04", completed: true }, withScheduled);
+  assert.equal(promoted.result.data.completed, true);
+  assert.equal(promoted.change.todos[0].id, "s1");
+  assert.deepEqual(promoted.change.scheduledTodos, []);
+  assert.equal(promoted.change.completed.id, "s1");
+
+  const postponed = run("todos.update", { id: "a", date: "2026-11-09" }, withScheduled);
+  assert.equal(postponed.result.data.date, "2026-11-09");
+  assert.deepEqual(postponed.change.todos.map(item => item.id), ["b"]);
+  assert.deepEqual(postponed.change.scheduledTodos.map(item => item.id), ["a", "s1"]);
+
+  assert.equal(run("todos.update", { id: "b", date: "2026-11-09" }, withScheduled).result.status, 400);
+
+  const removed = run("todos.remove", { id: "s1" }, withScheduled);
+  assert.deepEqual(removed.result, { ok: true, data: { id: "s1" } });
+  assert.deepEqual(removed.change.scheduledTodos, []);
+});
+
+test("source and externalId support idempotent upsert and filtering", () => {
+  assert.equal(run("todos.add", { title: "x", source: "ticktick" }).result.status, 400);
+  assert.equal(run("todos.add", { title: "x", externalId: "id-1" }).result.status, 400);
+  assert.equal(run("todos.list", { externalId: "id-1" }).result.status, 400);
+
+  const syncedState = state({
+    scheduledTodos: [{ id: "s-ext", title: "Old", date: "2026-11-10", createdAt: 7, source: "ticktick", externalId: "tt:1" }],
+  });
+  const upserted = run("todos.add", { title: "Updated", date: "2026-11-04", source: "ticktick", externalId: "tt:1" }, syncedState);
+  assert.equal(upserted.result.data.id, "s-ext");
+  assert.equal(upserted.result.data.title, "Updated");
+  assert.equal(upserted.change.todos[0].id, "s-ext");
+  assert.deepEqual(upserted.change.scheduledTodos, []);
+
+  const filtered = run("todos.list", { source: "ticktick", externalId: "tt:1" }, syncedState);
+  assert.equal(filtered.result.data.todos.length, 0);
+  assert.equal(filtered.result.data.scheduled.length, 1);
+  assert.equal(filtered.result.data.scheduled[0].id, "s-ext");
+});
+
 test("note.get and note.set read, replace and append the daily note", () => {
   assert.deepEqual(run("note.get").result.data, { date: "2026-11-04", note: "line one" });
   assert.equal(run("note.set", { note: "fresh" }).change.dailyNote, "fresh");

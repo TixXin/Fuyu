@@ -21,6 +21,7 @@ export function MinimalSessionsView({
   hasMenu,
   listRef,
   fade,
+  headerAction,
   onScroll,
   onKeyDown,
   onContextMenu,
@@ -36,6 +37,11 @@ export function MinimalSessionsView({
 
   return (
     <div className="agent-view agent-view--minimal">
+      {headerAction && (
+        <div className="agent-v__bar agent-v__bar--end">
+          {headerAction}
+        </div>
+      )}
       <ul
         ref={listRef}
         className={`agent-sessions__list agent-sessions__list--minimal${hasRemoval ? " agent-sessions__list--archivable" : ""}${hasMenu ? " agent-sessions__list--menu" : ""}`}

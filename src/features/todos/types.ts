@@ -43,6 +43,8 @@ export type TodoItem = {
   entityId?: string;
   seriesId?: string;
   timeOfDay?: string;
+  source?: string;
+  externalId?: string;
   updatedAt?: string;
   deviceId?: string;
 };
@@ -62,6 +64,8 @@ export type ScheduledTodo = {
   note?: string;
   seriesId?: string;
   timeOfDay?: string;
+  source?: string;
+  externalId?: string;
   updatedAt?: string;
   deviceId?: string;
 };

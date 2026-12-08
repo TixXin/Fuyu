@@ -29,6 +29,17 @@
   padding: 0 6px 8px;
 }
 
+.agent-v__bar--end {
+  justify-content: flex-end;
+  padding: 0 6px 6px;
+}
+
+.agent-v__bar-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
 .agent-v__tab {
   height: 25px;
   display: inline-flex;

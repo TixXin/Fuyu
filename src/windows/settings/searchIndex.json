@@ -70,8 +70,7 @@
           "Manual",
           "Direct"
         ]
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "general",
@@ -164,8 +163,7 @@
         "group": "",
         "title": "Compatibility software rendering (WARP)",
         "description": "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "generalData",
@@ -178,8 +176,7 @@
         "group": "",
         "title": "Clear WebView graphics cache",
         "description": "Removes only GPU shader caches and restarts; keeps settings, todos, and local data intact."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "generalSync",
@@ -484,8 +481,7 @@
           "Serif",
           "Mono"
         ]
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "themeStyle",
@@ -498,8 +494,7 @@
         "group": "Font",
         "title": "Font size",
         "description": "Scales text across the island and settings."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "themeStyle",
@@ -512,8 +507,7 @@
         "group": "Font",
         "title": "Local fonts",
         "description": "Import a local font file to switch right away; falls back to System if unavailable."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "themeStyle",
@@ -1293,8 +1287,7 @@
           "Percentage",
           "Time left"
         ]
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "islandLayout",
@@ -1307,8 +1300,7 @@
         "group": "",
         "title": "Show battery curve",
         "description": "Display recent battery history at the bottom of the medium battery widget; hover or use arrow keys to inspect samples."
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "islandLayout",
@@ -1610,8 +1602,7 @@
         "group": "Screen side docks",
         "title": "Right dock",
         "description": "Drag tall list pages such as Todos, Clipboard, and File shelf to the left or right screen edge so the top island stays clean. Dropping onto a disabled side enables it automatically."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "sideDocks",
@@ -1622,8 +1613,7 @@
       "en": {
         "group": "Screen side docks",
         "title": "Left dock"
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "behavior",
@@ -1695,8 +1685,7 @@
         "group": "Opening",
         "title": "Scroll header to switch pages",
         "description": "Scroll over the top page icon bar of the open panel to switch pages without interfering with page scrolling"
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "behavior",
@@ -2265,8 +2254,7 @@
         "group": "Page switching",
         "title": "Arrow keys and Tab turn pages and open or close",
         "description": "In the panel, ← → or Tab / Shift+Tab turn pages and ↑ closes it (scrolling back to the top first). ↓ or Enter opens the island while it has focus. Not while a text box has text in it"
-      },
-      "since": "0.3.14"
+      }
     },
     {
       "page": "shortcutsIsland",
@@ -2448,8 +2436,7 @@
         "group": "Island display & sorting",
         "title": "Show carried-over days",
         "description": "Shows a subtle badge (for example, Carried 3d) on tasks carried over for more than one day."
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "todos",
@@ -2648,8 +2635,7 @@
         "group": "Timed and due",
         "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "todosReminders",
@@ -2886,8 +2872,7 @@
         "group": "Your calendars",
         "title": "Regional public holidays",
         "description": "Subscribe to official iCloud public holiday calendars by country or region; multiple regions can be active together without an account."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "calendar",
@@ -2957,8 +2942,7 @@
         "group": "Calendar panel",
         "title": "Show international festivals",
         "description": "Show well-known international holidays and observances (Halloween, Thanksgiving, Easter, Earth Day, etc.) on the month grid and day header."
-      },
-      "since": "0.3.14-beta.2"
+      }
     },
     {
       "page": "calendar",
@@ -3203,8 +3187,7 @@
         "group": "Taskbar",
         "title": "Show lyrics on the taskbar",
         "description": "Puts a lyrics strip in the free space of the Windows 11 taskbar: the cover, the current line and playback buttons. Click it to open the island's music page. When the island is docked to the taskbar too, the strip sits to its left."
-      },
-      "since": "0.3.14"
+      }
     },
     {
       "page": "music",
@@ -3225,8 +3208,7 @@
           "Lyrics only",
           "Song only"
         ]
-      },
-      "since": "0.3.14"
+      }
     },
     {
       "page": "music",
@@ -3245,8 +3227,7 @@
           "Hide",
           "Icon only"
         ]
-      },
-      "since": "0.3.14"
+      }
     },
     {
       "page": "music",
@@ -4164,8 +4145,7 @@
         "group": "While capturing",
         "title": "Delayed screenshot timer",
         "description": "How many seconds to wait before freezing the screen when using the delayed shortcut, so menus or tooltips can open first. Right-click the scissors button on the island or the tray card to pick 3, 5 or 10 s."
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "screenshot",
@@ -4465,8 +4445,7 @@
       "en": {
         "group": "Timer",
         "title": "Timer layout"
-      },
-      "since": "0.3.14-beta.3"
+      }
     },
     {
       "page": "timerAlerts",
@@ -5588,6 +5567,20 @@
     {
       "page": "agentNoticeLook",
       "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留",
+        "description": "指针滑出通知边缘后的缓冲时长，移回即可继续阅读"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves",
+        "description": "Grace window after the pointer leaves the notice; move back in to keep reading"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
         "group": "通知的样子",
         "title": "通知样式"
       },
@@ -5606,6 +5599,34 @@
         "group": "Notice look",
         "title": "With a Mac notch"
       }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度",
+        "description": "决定普通通知的默认宽度；也可直接拖拽通知边缘调整"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width",
+        "description": "Default width for agent notices; you can also drag the edges directly"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度",
+        "description": "「自动」按行数和悬停状态自适应；设为具体像素后长回复可展开至该高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height",
+        "description": "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it"
+      },
+      "since": "0.3.17-beta.1"
     },
     {
       "page": "agentNoticeLook",
@@ -5633,6 +5654,34 @@
           "Fit content"
         ]
       }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至",
+        "description": "鼠标放上通知后自动拉高消息区域，方便直接通读长回复",
+        "options": [
+          "12 行",
+          "16 行",
+          "24 行",
+          "36 行",
+          "随高度展开"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to",
+        "description": "Automatically expands the message area while the pointer rests on the notice",
+        "options": [
+          "12 lines",
+          "16 lines",
+          "24 lines",
+          "36 lines",
+          "Fill height"
+        ]
+      },
+      "since": "0.3.17-beta.1"
     },
     {
       "page": "agentNoticeLook",
@@ -5712,11 +5761,88 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "通知的行为",
-        "title": "鼠标停在岛上时暂停倒计时"
+        "title": "鼠标停在岛上时暂停倒计时",
+        "description": "阅读或滚动长回复时自动保活，避免看到一半收起"
       },
       "en": {
         "group": "Notice behavior",
-        "title": "Pause the countdown while the pointer is on the island"
+        "title": "Pause the countdown while the pointer is on the island",
+        "description": "Keeps the notice open while you read or scroll a long reply"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "悬停保活最长时长",
+        "description": "无滚动或操作时的兜底上限；滚动或选字会自动续期"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Max idle hover hold",
+        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小",
+        "description": "通知弹出时可拖左右边拉宽、拖底边拉高，双击边缘复位"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize",
+        "description": "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "记住调整后的通知尺寸",
+        "description": "关闭后仅本次通知生效，下次通知恢复默认尺寸"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Remember resized notice size",
+        "description": "When off, resizing only applies to the current notice"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知",
+        "description": "通知自动收起后可一键回看刚才的回复，不必再去列表里翻找"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page",
+        "description": "Reopen a recently dismissed notice with one click instead of hunting through the list"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "最多保留最近通知",
+        "options": [
+          "3 条",
+          "5 条",
+          "10 条"
+        ]
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Recent notices to keep",
+        "options": [
+          "3",
+          "5",
+          "10"
+        ]
       }
     },
     {

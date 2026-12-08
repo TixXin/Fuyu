@@ -1,23 +1,29 @@
 <body>
   <section class="dw-stage" id="stage">
     <div class="desktop-widgets-root stage--font-system" data-motion="none" style="--island-ink-rgb: 241, 240, 246; --desktop-card-bg: rgba(3, 3, 3, 0.64)">
-      <div class="desktop-widget-card" data-size="l" data-widget="todos" style="left: 96px; top: 80px; width: 320px; height: 272px">
+      <div class="desktop-widget-card desktop-widget-card--solid" data-instance="todos" data-material="solid" data-size="l" data-widget="todos" style="left: 96px; top: 80px; width: 320px; height: 272px; --desktop-card-bg: rgba(3, 3, 3, 0.64)">
         <div class="desktop-widget-card__bar">
           <button aria-label="拖动「今天的待办」" class="desktop-widget-card__drag" title="拖动「今天的待办」" type="button">
             <svg aria-hidden="true" class="lucide lucide-grip-horizontal" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
           </button>
           <div class="desktop-widget-card__actions">
-            <button aria-label="切换「今天的待办」大小" class="desktop-widget-card__btn" title="切换「今天的待办」大小" type="button">
+            <button aria-expanded="false" aria-label="调整「今天的待办」外观与背景" class="desktop-widget-card__btn" data-action="appearance" title="调整「今天的待办」外观与背景" type="button">
+              <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="再添加一个「今天的待办」" class="desktop-widget-card__btn" data-action="duplicate" title="再添加一个「今天的待办」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-copy-plus" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="切换「今天的待办」大小" class="desktop-widget-card__btn" data-action="resize" title="切换「今天的待办」大小" type="button">
               <svg aria-hidden="true" class="lucide lucide-maximize2 lucide-maximize-2" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-            </button>
-            <button aria-label="锁定位置" class="desktop-widget-card__btn" title="锁定位置" type="button">
-              <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-            </button>
-            <button aria-label="从桌面移除「今天的待办」" class="desktop-widget-card__btn" title="从桌面移除「今天的待办」" type="button">
-              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
             <button aria-label="把「今天的待办」移到下一块屏" class="desktop-widget-card__btn" data-action="move-monitor" title="把「今天的待办」移到下一块屏" type="button">
               <svg aria-hidden="true" class="lucide lucide-monitor" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="锁定位置" class="desktop-widget-card__btn" data-action="lock" title="锁定位置" type="button">
+              <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="从桌面移除「今天的待办」" class="desktop-widget-card__btn" data-action="remove" title="从桌面移除「今天的待办」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
           </div>
         </div>
@@ -44,24 +50,31 @@
             </div>
           </div>
         </div>
+        <div aria-label="拉伸调整「今天的待办」尺寸" class="desktop-widget-card__resize" role="separator"></div>
       </div>
-      <div class="desktop-widget-card" data-size="s" data-widget="system-status" style="left: 32px; top: 240px; width: 208px; height: 144px">
+      <div class="desktop-widget-card desktop-widget-card--solid" data-instance="system-status" data-material="solid" data-size="s" data-widget="system-status" style="left: 32px; top: 240px; width: 208px; height: 144px; --desktop-card-bg: rgba(3, 3, 3, 0.64)">
         <div class="desktop-widget-card__bar">
           <button aria-label="拖动「系统状态」" class="desktop-widget-card__drag" title="拖动「系统状态」" type="button">
             <svg aria-hidden="true" class="lucide lucide-grip-horizontal" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
           </button>
           <div class="desktop-widget-card__actions">
-            <button aria-label="切换「系统状态」大小" class="desktop-widget-card__btn" title="切换「系统状态」大小" type="button">
+            <button aria-expanded="false" aria-label="调整「系统状态」外观与背景" class="desktop-widget-card__btn" data-action="appearance" title="调整「系统状态」外观与背景" type="button">
+              <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="再添加一个「系统状态」" class="desktop-widget-card__btn" data-action="duplicate" title="再添加一个「系统状态」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-copy-plus" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="切换「系统状态」大小" class="desktop-widget-card__btn" data-action="resize" title="切换「系统状态」大小" type="button">
               <svg aria-hidden="true" class="lucide lucide-maximize2 lucide-maximize-2" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-            </button>
-            <button aria-label="锁定位置" class="desktop-widget-card__btn" title="锁定位置" type="button">
-              <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-            </button>
-            <button aria-label="从桌面移除「系统状态」" class="desktop-widget-card__btn" title="从桌面移除「系统状态」" type="button">
-              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
             <button aria-label="把「系统状态」移到下一块屏" class="desktop-widget-card__btn" data-action="move-monitor" title="把「系统状态」移到下一块屏" type="button">
               <svg aria-hidden="true" class="lucide lucide-monitor" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="锁定位置" class="desktop-widget-card__btn" data-action="lock" title="锁定位置" type="button">
+              <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="从桌面移除「系统状态」" class="desktop-widget-card__btn" data-action="remove" title="从桌面移除「系统状态」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
           </div>
         </div>
@@ -107,6 +120,7 @@
             </div>
           </div>
         </div>
+        <div aria-label="拉伸调整「系统状态」尺寸" class="desktop-widget-card__resize" role="separator"></div>
       </div>
     </div>
   </section>
@@ -176,7 +190,7 @@
                   <button aria-label="恢复默认值" class="settings-slider__reset" type="button">
                     <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
-                  <input class="settings-slider" id="_id3_" max="100" min="40" step="2" style="--settings-slider-fill: 40%" type="range" value="64">
+                  <input class="settings-slider" id="_id3_" max="100" min="0" step="2" style="--settings-slider-fill: 64%" type="range" value="64">
                   <output class="settings-slider__value" for="_id3_">
                     64%
                   </output>
@@ -326,7 +340,7 @@
           </div>
           <div class="settings-group__footer">
             <p class="settings-footnote">
-              天气组件来自官方天气插件（@fuyu/weather），安装并启用后会自动显示。
+              天气组件来自官方天气插件（@fuyu/weather）；其他已安装且提供桌面尺寸的插件小组件也会自动出现在列表中。
             </p>
           </div>
         </section>

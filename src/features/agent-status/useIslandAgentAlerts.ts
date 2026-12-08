@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentSessionSummary } from "./api";
 import { sessionKey } from "./unseen";
 import { useAgentApprovals } from "./approvals/useAgentApprovals";
@@ -83,7 +83,7 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
     const event = reminderSound(reminded[reminded.length - 1]);
     if (soundSettings.enabled && soundSettings.events[event]) playAgentSound(event, soundSettings);
   };
-  const { alerted: alertedSession, stack: alertedStack, showTest, dismissTest } = useAgentAlerts({
+  const { alerted: rawAlerted, stack: alertedStack, recent: recentNotices, recallRecent, dismissRecent, clearRecent, pin, showTest, dismissTest } = useAgentAlerts({
     sessions,
     kinds: alertKindsOf(settings),
     dwell: {
@@ -91,7 +91,10 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
       yourTurnMs: settings.agentNoticeYourTurnSeconds * 1000,
       failedMs: settings.agentNoticeFailedSeconds * 1000,
       hoverHold: settings.agentNoticeHoverHold,
+      afterHoverMs: settings.agentNoticeAfterHoverSeconds * 1000,
+      hoverMaxMs: settings.agentNoticeHoverMaxSeconds * 1000,
     },
+    recentLimit: settings.agentNoticeRecentBar ? settings.agentNoticeRecentLimit : 0,
     canAlert: enabled,
     isOpenOnAgents,
     isCollapsed: mode === "collapsed",
@@ -104,11 +107,43 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
     looked: (session) => !unseen.has(sessionKey(session)),
     isHovered,
   });
+  const [expandedReading, setExpandedReading] = useState(false);
+  const alertedKey = rawAlerted?.key ?? null;
+  useEffect(() => {
+    if (alertedKey === null) setExpandedReading(false);
+  }, [alertedKey]);
+  const toggleExpandedReading = useCallback(() => {
+    setExpandedReading((current) => {
+      const next = !current;
+      if (next) pin();
+      return next;
+    });
+  }, [pin]);
+  const alertedSession = useMemo(
+    () => (rawAlerted ? { ...rawAlerted, expanded: expandedReading, onToggleExpand: toggleExpandedReading } : null),
+    [rawAlerted, expandedReading, toggleExpandedReading],
+  );
   const shownApprovals = useAgentTestNotice({ cards: approvalSettings.onIsland, approvals, alerted: alertedSession, showTest, dismissTest, sounds: soundSettings });
   const mustHandle = alertedSession?.session.phase === "waiting";
   useOutsideClick(alertedSession !== null && !mustHandle && !waiting && isOpenOnAgents, collapseIsland, host);
   const agentCardHeight = shownApprovals.current ? shownApprovals.cardHeight : alertedSession?.rowHeight;
   const alertPopup = isOpenOnAgents && (shownApprovals.current !== null || alertedSession !== null);
-  const alertWide = shownApprovals.current !== null;
-  return { alertedSession, alertedStack, approvals: shownApprovals, agentCardHeight, alertPopup, alertWide };
+  const alertWide = shownApprovals.current !== null || expandedReading;
+  const alertWidth = !alertWide && alertedSession !== null ? settings.agentNoticeWidth : undefined;
+  const alertResizable = alertedSession !== null && shownApprovals.current === null && settings.agentNoticeResizable;
+  return {
+    alertedSession,
+    alertedStack,
+    recentNotices,
+    recallRecent,
+    dismissRecent,
+    clearRecent,
+    approvals: shownApprovals,
+    agentCardHeight,
+    alertPopup,
+    alertWide,
+    alertWidth,
+    alertResizable,
+    expandedReading,
+  };
 }

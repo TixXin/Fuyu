@@ -6,7 +6,7 @@
 }
 
 .agent-notice-message__text {
-  max-height: calc(var(--notice-lines, 6) * 1.5em);
+  max-height: calc(var(--notice-drag-height, var(--notice-cap-height, calc(var(--notice-lines, 6) * 1.5em + 92px))) - 92px);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -23,7 +23,13 @@
 
 .agent-notice:hover .agent-notice-message__text,
 .agent-notice:focus-within .agent-notice-message__text {
-  max-height: calc(16 * 1.5em);
+  max-height: calc(var(--notice-drag-height, var(--notice-cap-height, calc(var(--notice-hover-lines, 24) * 1.5em + 92px))) - 92px);
+}
+
+.agent-notice-message--expanded .agent-notice-message__text,
+.agent-notice:hover .agent-notice-message--expanded .agent-notice-message__text,
+.agent-notice:focus-within .agent-notice-message--expanded .agent-notice-message__text {
+  max-height: calc(var(--expanded-island-height, 520px) - 96px);
 }
 
 .agent-notice-message__text[data-fade-top] {

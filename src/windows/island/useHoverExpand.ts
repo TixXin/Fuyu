@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { isIslandHeld, msSinceIslandRelease } from "./islandHold";
 import { listenIslandHover } from "./api";
+import { shouldDeferForActionZone, type PointerSample } from "./hoverActionZone";
 import type { IslandMode } from "./types";
 
 const RELEASE_GRACE_MS = 1000;
-const OWN_ACTION_SELECTOR = ".island__collapsed button:not(.island__open-button):hover, .island:hover .island-taskbar-handle--armed, .island-resize--bar.glow-l, .island-resize--bar.glow-r";
 
 type HoverExpandOptions = {
   expandOnHover: boolean;
@@ -12,6 +12,7 @@ type HoverExpandOptions = {
   openedByHover?: boolean;
   delayMs: number;
   paused: boolean;
+  bannerHovered?: boolean;
   collapseDelayMs: number;
   mode: IslandMode;
   isTucked: boolean;
@@ -33,13 +34,17 @@ export function hasTextSelection() {
   return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
 }
 
-export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover = false, delayMs, paused, collapseDelayMs, mode, isTucked, onExpand, onCollapse }: HoverExpandOptions) {
+export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover = false, delayMs, paused, bannerHovered = false, collapseDelayMs, mode, isTucked, onExpand, onCollapse }: HoverExpandOptions) {
   const [isHovering, setIsHovering] = useState(false);
   const isHoveringRef = useRef(false);
   const modeRef = useRef(mode);
   const armedRef = useRef(true);
   const enteredRef = useRef(false);
   const pressingRef = useRef(false);
+  const bannerHoveredRef = useRef(bannerHovered);
+  bannerHoveredRef.current = bannerHovered;
+  const prevPointerRef = useRef<PointerSample | null>(null);
+  const currPointerRef = useRef<PointerSample | null>(null);
   const expandTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -107,6 +112,21 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
   }, [isTucked]);
 
   useEffect(() => {
+    if (!expandOnHover || !isHovering || mode !== "collapsed" || isTucked) {
+      prevPointerRef.current = null;
+      currPointerRef.current = null;
+      return;
+    }
+    const onMove = (event: PointerEvent) => {
+      const next: PointerSample = { x: event.clientX, y: event.clientY, at: Date.now() };
+      prevPointerRef.current = currPointerRef.current;
+      currPointerRef.current = next;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true, capture: true });
+    return () => window.removeEventListener("pointermove", onMove, true);
+  }, [expandOnHover, isHovering, isTucked, mode]);
+
+  useEffect(() => {
     if (!expandOnHover || !isHovering || mode !== "collapsed" || isTucked || !armedRef.current) {
       return;
     }
@@ -116,7 +136,10 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
     }
 
     const open = () => {
-      if (document.querySelector(OWN_ACTION_SELECTOR)) {
+      if (
+        bannerHoveredRef.current
+        || shouldDeferForActionZone(document, { prev: prevPointerRef.current, curr: currPointerRef.current }, Date.now())
+      ) {
         expandTimerRef.current = window.setTimeout(open, Math.max(delayMs, 100));
         return;
       }

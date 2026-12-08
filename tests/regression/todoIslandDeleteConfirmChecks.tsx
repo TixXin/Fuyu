@@ -122,7 +122,7 @@ export async function runTodoIslandDeleteConfirmChecks({ check }: { check: (cond
     await pointerPress(deleteBtnOf("d1"));
     check(latestTodos.length === 2 && !host.querySelector("[data-todo-id='d1']") && confirmControls().length === 0, "今日待办第二次点击「确认删除」才真正移除该项");
 
-    const moreBtn = () => host.querySelector<HTMLButtonElement>(".todo-island__header button[aria-haspopup='menu']")!;
+    const moreBtn = () => host.querySelector<HTMLButtonElement>(".todo-island__header .island-list-icon-button[aria-haspopup='menu']")!;
     await pointerPress(deleteBtnOf("d2"));
     await pointerPress(moreBtn());
     await settle(() => document.querySelectorAll(".row-menu").length === 1);

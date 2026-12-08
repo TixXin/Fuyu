@@ -32,6 +32,9 @@ export const DEFAULT_MARKET = Object.freeze({
 });
 
 const MANIFEST_LISTS = ["nodeApis", "network", "provides", "replaces", "slots"];
+const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
+const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
+export const CURATION_TIERS = Object.freeze(["official", "recommended", "verified", "community"]);
 
 export { PLATFORMS, parseName };
 
@@ -82,6 +85,15 @@ function checkManifest(report, manifest, path) {
     });
   }
   if (manifest.categories !== undefined) report.check(isTextArray(manifest.categories), `${path}.categories`, "must be a list of strings");
+  if (manifest.kind !== undefined) report.check(PLUGIN_KINDS.includes(manifest.kind), `${path}.kind`, `must be one of ${PLUGIN_KINDS.join(", ")}`);
+  if (manifest.desktopWidgets !== undefined) {
+    if (report.check(isObject(manifest.desktopWidgets), `${path}.desktopWidgets`, "must be an object")) {
+      const dw = manifest.desktopWidgets;
+      if (dw.defaultSize !== undefined) report.check(DESKTOP_WIDGET_SIZES.includes(dw.defaultSize), `${path}.desktopWidgets.defaultSize`, `must be one of ${DESKTOP_WIDGET_SIZES.join(", ")}`);
+      if (dw.resizable !== undefined) report.check(typeof dw.resizable === "boolean", `${path}.desktopWidgets.resizable`, "must be true or false");
+      if (dw.supportsFrameless !== undefined) report.check(typeof dw.supportsFrameless === "boolean", `${path}.desktopWidgets.supportsFrameless`, "must be true or false");
+    }
+  }
   if (manifest.keywords !== undefined) {
     report.check(isTextArray(manifest.keywords) && manifest.keywords.length <= MAX_KEYWORDS, `${path}.keywords`, `must be a list of at most ${MAX_KEYWORDS} strings`);
   }
@@ -159,12 +171,31 @@ export function checkPublisher(report, publisher, path, scope, options) {
   }
 }
 
+function checkCuration(report, curation, path, official) {
+  if (!report.check(isObject(curation), path, "must be an object")) return;
+  const tierValid = CURATION_TIERS.includes(curation.tier);
+  report.check(tierValid, `${path}.tier`, `must be one of ${CURATION_TIERS.join(", ")}`);
+  if (tierValid && curation.tier === "official") {
+    report.check(official, `${path}.tier`, "official tier is only allowed for official plugins");
+  }
+  if (curation.reviewedBy !== undefined) report.check(isText(curation.reviewedBy), `${path}.reviewedBy`, "must be a maintainer GitHub account");
+  if (curation.reviewedAt !== undefined) report.check(isTime(curation.reviewedAt), `${path}.reviewedAt`, "must be an ISO 8601 time with a zone");
+  if (curation.note !== undefined) report.check(isLocalized(curation.note), `${path}.note`, "needs zh-CN and en");
+}
+
+function checkStats(report, stats, path) {
+  if (!report.check(isObject(stats), path, "must be an object")) return;
+  if (stats.installs !== undefined) report.check(isCount(stats.installs), `${path}.installs`, "must be a non-negative integer");
+}
+
 function checkPlugin(report, plugin, path, options) {
   if (!report.check(isObject(plugin), path, "must be an object")) return;
   const parsed = parseName(plugin.name);
   report.check(parsed !== null, `${path}.name`, "must be @<scope>/<name> in lowercase");
   checkPublisher(report, plugin.publisher, `${path}.publisher`, parsed?.scope, options);
   const official = plugin.publisher?.official === true;
+  if (plugin.curation !== undefined) checkCuration(report, plugin.curation, `${path}.curation`, official);
+  if (plugin.stats !== undefined) checkStats(report, plugin.stats, `${path}.stats`);
   const keysOk = Array.isArray(plugin.authorKeys) && plugin.authorKeys.every(isPublicKeyEntry) && (official || plugin.authorKeys.length > 0);
   report.check(keysOk, `${path}.authorKeys`, official ? "must be a list of { keyId, publicKey }" : "must list at least one { keyId, publicKey }");
   if (Array.isArray(plugin.authorKeys)) checkUnique(report, plugin.authorKeys, (key) => key?.keyId, `${path}.authorKeys`, "keyId");

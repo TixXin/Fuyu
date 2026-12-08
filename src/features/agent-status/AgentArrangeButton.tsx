@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownUp } from "lucide-react";
+import { ArrowDownUp, Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
+import "../../components/list/ViewPill.css";
 import "./AgentArrangeButton.css";
-import { AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS } from "./agentSettings";
-import type { AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
+import { AGENT_CARD_EFFECTS, AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS } from "./agentSettings";
+import type { AgentCardEffects, AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
 
 type MenuPlace = {
   top: number;
@@ -28,12 +29,22 @@ export function AgentArrangeButton({
   view,
   sort,
   group,
+  cardEffects,
+  hideFinished,
   onChange,
 }: {
   view?: AgentSessionView;
   sort: AgentSessionSort;
   group: AgentSessionGroup;
-  onChange: (patch: { agentSessionView?: AgentSessionView; agentSessionSort?: AgentSessionSort; agentSessionGroup?: AgentSessionGroup }) => void;
+  cardEffects?: AgentCardEffects;
+  hideFinished?: boolean;
+  onChange: (patch: {
+    agentSessionView?: AgentSessionView;
+    agentSessionSort?: AgentSessionSort;
+    agentSessionGroup?: AgentSessionGroup;
+    agentCardEffects?: AgentCardEffects;
+    agentHideFinished?: boolean;
+  }) => void;
 }) {
   const t = useTranslation();
   const text = t.agent.sessions.arrange;
@@ -117,14 +128,16 @@ export function AgentArrangeButton({
     </div>
   );
 
+  const triggerLabel = view ? `${text.label} · ${text.viewOptions[view]}` : text.label;
+
   return (
     <div className="agent-arrange" data-window-drag="false">
       <button
         ref={triggerRef}
-        className={`icon-button${open ? " agent-arrange__button--open" : ""}`}
+        className={view ? `island-view-pill${open ? " island-view-pill--open" : ""}` : `icon-button${open ? " agent-arrange__button--open" : ""}`}
         type="button"
-        aria-label={text.label}
-        title={text.label}
+        aria-label={triggerLabel}
+        title={triggerLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
         onPointerDown={(event) => event.stopPropagation()}
@@ -134,7 +147,15 @@ export function AgentArrangeButton({
           else show();
         }}
       >
-        <ArrowDownUp size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+        {view ? (
+          <>
+            <LayoutGrid size={12} strokeWidth={2} aria-hidden="true" />
+            <span className="island-view-pill__label">{text.viewOptions[view]}</span>
+            <ChevronDown size={12} strokeWidth={2} className="island-view-pill__caret" aria-hidden="true" />
+          </>
+        ) : (
+          <ArrowDownUp size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+        )}
       </button>
       {place && createPortal(
         <div
@@ -155,6 +176,21 @@ export function AgentArrangeButton({
           {view && row(text.view, AGENT_SESSION_VIEWS, text.viewOptions, view, (agentSessionView) => onChange({ agentSessionView }))}
           {row(text.sort, AGENT_SESSION_SORTS, text.sortOptions, sort, (agentSessionSort) => onChange({ agentSessionSort }))}
           {row(text.group, AGENT_SESSION_GROUPS, text.groupOptions, group, (agentSessionGroup) => onChange({ agentSessionGroup }))}
+          {cardEffects !== undefined && row(text.effects, AGENT_CARD_EFFECTS, text.effectsOptions, cardEffects, (agentCardEffects) => onChange({ agentCardEffects }))}
+          {hideFinished !== undefined && (
+            <div className="agent-arrange__footer">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideFinished}
+                className={`agent-arrange__toggle${hideFinished ? " agent-arrange__toggle--on" : ""}`}
+                onClick={() => onChange({ agentHideFinished: !hideFinished })}
+              >
+                <Check size={12} strokeWidth={2.4} className="agent-arrange__toggle-mark" aria-hidden="true" />
+                <span>{text.hideFinished}</span>
+              </button>
+            </div>
+          )}
         </div>,
         place.root,
       )}
