@@ -5,9 +5,9 @@ import { sessionHoverLines } from "../focusHint";
 import { SessionElapsed } from "../SessionElapsed";
 import { durationParts, isActivePhase, sessionProject, turnElapsedMs } from "../sessionList";
 import { getAgentProviderLabel } from "../status";
-import { AgentNoticeCard, type AgentNoticeCorner } from "./AgentNoticeCard";
+import { AgentNoticeCard, type AgentNoticeCorner, type AgentNoticeExpand } from "./AgentNoticeCard";
 import { NoticeMessage } from "./NoticeMessage";
-import { approvalCommandLines, HOVER_COMMAND_LINES, messageLineCap, noticeTone, type AgentNoticeOptions } from "./noticeOptions";
+import { approvalCommandLines, HOVER_COMMAND_LINES, hoverLineCap, messageLineCap, noticeTone, type AgentNoticeOptions } from "./noticeOptions";
 import "./AgentSessionNotice.css";
 
 function NoticeCommand({ tool, detail, lines, label }: { tool: string; detail: string | null; lines: number; label?: string }) {
@@ -34,6 +34,8 @@ export function AgentSessionNotice({
   icon,
   onOpen,
   onOpenAgentPage,
+  expanded = false,
+  onToggleExpand,
   cardRef,
   statusInBand = false,
 }: {
@@ -44,6 +46,8 @@ export function AgentSessionNotice({
   icon?: ReactNode;
   onOpen: () => void;
   onOpenAgentPage?: (() => void) | null;
+  expanded?: boolean;
+  onToggleExpand?: (() => void) | null;
   cardRef?: Ref<HTMLElement>;
   statusInBand?: boolean;
 }) {
@@ -66,7 +70,16 @@ export function AgentSessionNotice({
   } else if (tone === "needs" && tool) {
     body = <NoticeCommand tool={tool.name} detail={tool.detail ?? tool.name} lines={approvalCommandLines(options.commandLines)} label={copy.wants(tool.name)} />;
   } else if (session.lastMessage && tone !== "working" && tone !== "needs") {
-    body = <NoticeMessage text={session.lastMessage} lines={messageLineCap(options.messageLines)} markdown={options.markdown} />;
+    body = (
+      <NoticeMessage
+        text={session.lastMessage}
+        lines={messageLineCap(options.messageLines)}
+        hoverLines={hoverLineCap(options.hoverLines)}
+        maxHeight={options.maxHeight}
+        expanded={expanded}
+        markdown={options.markdown}
+      />
+    );
   }
 
   const fullTitle = project && project !== title ? `${project} · ${title}` : title;
@@ -87,6 +100,9 @@ export function AgentSessionNotice({
   const corner: AgentNoticeCorner | null = opensPage
     ? { label: copy.focusWindow, onClick: onOpen }
     : toPage ? { label: copy.openPage, onClick: toPage } : null;
+  const expand: AgentNoticeExpand | null = onToggleExpand
+    ? { expanded, label: expanded ? copy.restoreReading : copy.expandReading, onClick: onToggleExpand }
+    : null;
 
   return (
     <AgentNoticeCard
@@ -106,6 +122,7 @@ export function AgentSessionNotice({
       hoverLines={hoverLines}
       onOpen={opensPage ? toPage : onOpen}
       corner={corner}
+      expand={expand}
       ariaLabel={`${fullTitle} · ${isActivePhase(session.phase) ? copy.state[tone] : headline}`}
       cardRef={cardRef}
     />

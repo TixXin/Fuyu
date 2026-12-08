@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AFTER_HOVER_MS, addNotices, hoverNotices, noticeStay, pruneNotices, sortNotices } from "../../src/features/agent-status/noticeDwell.ts";
+import { AFTER_HOVER_MS, addNotices, hoverNotices, noticeStay, pruneNotices, refreshHoverActivity, sortNotices } from "../../src/features/agent-status/noticeDwell.ts";
 
 const session = (sessionId, phase, replyMarker = null) => ({
   provider: "claudeCode", sessionId, cwd: null, title: sessionId, model: null, effort: null,
@@ -112,4 +112,26 @@ test("a notice keeps showing the latest state of its session", () => {
   const after = { ...before, lastMessage: "newer" };
   assert.equal(pruneNotices(entries, [after], never, 10)[0].session, after);
   assert.equal(pruneNotices(entries, [], never, 10)[0].session, before);
+});
+
+test("finished notices can stay until seen, honor custom after-hover and max-hold durations, and refresh on reading activity", () => {
+  const sessions = [session("a", "completed")];
+  assert.equal(noticeStay("completed", sessions[0], { ...DEFAULTS, completedMs: 0 }), "looked");
+
+  const custom = { ...DEFAULTS, completedMs: 8000, afterHoverMs: 5000, hoverMaxMs: 120_000 };
+  let entries = addNotices([], [{ kind: "completed", session: sessions[0] }], custom, 0, true);
+  assert.equal(entries[0].pausedAt, 0, "a notice arriving while already hovered starts paused");
+  assert.equal(pruneNotices(entries, sessions, never, 100_000, custom.hoverMaxMs).length, 1);
+  entries = refreshHoverActivity(entries, 100_000, custom);
+  assert.equal(pruneNotices(entries, sessions, never, 200_000, custom.hoverMaxMs).length, 1, "active scrolling or reading extends the idle hover cap");
+  entries = hoverNotices(entries, false, 200_000, custom);
+  assert.equal(pruneNotices(entries, sessions, never, 204_999, custom.hoverMaxMs).length, 1);
+  assert.equal(pruneNotices(entries, sessions, never, 208_000, custom.hoverMaxMs).length, 0);
+
+  const unlimited = { ...DEFAULTS, hoverMaxMs: 0 };
+  let kept = addNotices([], [{ kind: "completed", session: sessions[0] }], unlimited, 0, true);
+  assert.equal(pruneNotices(kept, sessions, never, 10 * 60_000, unlimited.hoverMaxMs).length, 1, "0 max hover hold keeps the notice paused indefinitely while hovered");
+  kept = hoverNotices(kept, false, 10 * 60_000, { ...unlimited, afterHoverMs: 4000 });
+  assert.equal(pruneNotices(kept, sessions, never, 10 * 60_000 + 3999, unlimited.hoverMaxMs).length, 1);
+  assert.equal(pruneNotices(kept, sessions, never, 10 * 60_000 + 4000, unlimited.hoverMaxMs).length, 0);
 });

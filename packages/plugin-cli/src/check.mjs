@@ -142,18 +142,26 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-function checkApprovals(dir, pkg, appKey) {
+const NON_REPLACEABLE = new Set(["approvals/v1", "system-control/v1"]);
+const SYSTEM_WRITE_RULES = [
+  { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
+  { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
+  { permission: "system:power", pattern: /\.\s*setKeepAwake\s*\(/, label: "keep-awake control" },
+  { permission: "system:apps", pattern: /\.\s*(?:launchApp|trimMemoryApps)\s*\(/, label: "app launch or memory trim" },
+];
+
+function checkPrivilegedServices(dir, pkg, appKey) {
   const app = pkg?.[appKey];
   if (!app || typeof app !== "object" || Array.isArray(app)) return { errors: [], warnings: [] };
   const errors = [];
   const warnings = [];
   const replaces = Array.isArray(app.replaces) ? app.replaces : [];
   replaces.forEach((name, index) => {
-    if (name === "approvals/v1") {
+    if (NON_REPLACEABLE.has(name)) {
       errors.push({
         path: `${appKey}.replaces[${index}]`,
         code: "non-replaceable",
-        message: '"approvals/v1" cannot be replaced by a third-party plugin',
+        message: `"${name}" cannot be replaced by a third-party plugin`,
       });
     }
   });
@@ -182,6 +190,33 @@ function checkApprovals(dir, pkg, appKey) {
       code: "approvals-decide-permission",
       message: `code calls decide() alongside approvals/v1: add "approvals:decide" to ${appKey}.permissions if this plugin decides agent approvals`,
     });
+  }
+  const usesSystemControl = /\bsystemControlV1\b|["']system-control\/v1["']/.test(sources);
+  const injectsSystemControl = inject.includes("system-control/v1");
+  if (usesSystemControl && !injectsSystemControl) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "system-control-inject",
+      message: `code uses system-control/v1: add "system-control/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
+  if ((usesSystemControl || injectsSystemControl) && !permissions.includes("system:read")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "system-control-permission",
+      message: `using system-control/v1 requires "system:read" in ${appKey}.permissions`,
+    });
+  }
+  if (usesSystemControl) {
+    for (const rule of SYSTEM_WRITE_RULES) {
+      if (rule.pattern.test(sources) && !permissions.includes(rule.permission)) {
+        warnings.push({
+          path: `${appKey}.permissions`,
+          code: "system-control-write-permission",
+          message: `code calls ${rule.label} via system-control/v1: add "${rule.permission}" to ${appKey}.permissions`,
+        });
+      }
+    }
   }
   return { errors, warnings };
 }
@@ -222,9 +257,9 @@ export async function check(dir, options = {}) {
     }
     const source = manifest ?? safeReadManifest(root);
     const compat = checkCompat(source, { appKey, modules: sharedModules });
-    const approvals = checkApprovals(root, source, appKey);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...approvals.errors);
-    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...approvals.warnings);
+    const privileged = checkPrivilegedServices(root, source, appKey);
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });

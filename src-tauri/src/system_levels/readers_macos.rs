@@ -92,6 +92,10 @@ pub(super) fn set_volume_now(level: f32) -> bool {
     audio::default_output().is_some_and(|device| audio::set_volume(device, level))
 }
 
+pub(super) fn set_muted_now(muted: bool) -> bool {
+    audio::default_output().is_some_and(|device| audio::set_muted(device, muted))
+}
+
 pub(super) fn read_volume_now() -> Option<(u32, bool)> {
     audio::default_output().map(|device| OutputVolume { device, subscription: None }).as_ref().and_then(volume_reading)
 }

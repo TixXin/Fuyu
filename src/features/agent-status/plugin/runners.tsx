@@ -60,7 +60,7 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
     canPopUp: !quiet && mode === "collapsed" && !isTucked,
     budgets,
   });
-  const { alertedSession, alertedStack, approvals, agentCardHeight, alertPopup, alertWide } = useIslandAgentAlerts({
+  const { alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals, agentCardHeight, alertPopup, alertWide, alertWidth, alertResizable, expandedReading } = useIslandAgentAlerts({
     sessions: agentSessions,
     unseen: unseenAgentSessions.keys,
     settings,
@@ -88,8 +88,8 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   useIslandAction(OPEN_AGENTS_ACTION, features.agents ? () => openIslandPage("agents") : null);
   useEffect(() => announceAgentsChanged(feed), [feed]);
   agentPage.useProvide(useMemo(
-    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, alerted: alertedSession, alertedStack, approvals }),
-    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, alertedSession, alertedStack, approvals],
+    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),
+    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals],
   ));
   quotaAlertState.useProvide(quotaAlert);
   const arrangeChange = useCallback<AgentArrange["onChange"]>((patch) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
@@ -130,9 +130,10 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   const running = agentSessions.some((session) => session.phase === "running");
   const busy = running || waiting;
   const glow = useAgentGlow(agentSessions, features.agents && settings.agentStatusEnabled && !demo.active, hasPendingApproval);
+  const expandedPopupHeight = expandedReading ? Math.max(settings.maxPanelHeight, 520) : (agentCardHeight !== undefined ? getAgentAlertExpandedHeight(agentCardHeight) : undefined);
   const list: IslandContribution[] = [
     { kind: "status", state: agentVisualState, label: agentStatusLabel },
-    { kind: "popup", page: "agents", height: agentCardHeight !== undefined ? getAgentAlertExpandedHeight(agentCardHeight) : undefined, saving: AGENT_POPUP_LIST_SAVING, open: alertPopup, wide: alertWide, urgent: approvals.current !== null },
+    { kind: "popup", page: "agents", height: expandedPopupHeight, width: alertWidth, resizable: alertResizable, expanded: expandedReading, saving: AGENT_POPUP_LIST_SAVING, open: alertPopup, wide: alertWide, urgent: approvals.current !== null },
   ];
   list.push({ kind: "side", item: "agent", height: ISLAND_SIDE_ROW_HEIGHT });
   if (line) list.push(line);

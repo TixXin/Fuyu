@@ -20,6 +20,7 @@ export type DesktopWidgetsText = {
   statusSuspended: string;
   statusOff: string;
   weatherPluginNote: string;
+  pluginWidgetDescription: (pluginName: string) => string;
   starters: {
     todos: { label: string; description: string };
     nextMeeting: { label: string; description: string };
@@ -62,7 +63,8 @@ export const zhCN: DesktopWidgetsText = {
   statusActive: "桌面层运行中",
   statusSuspended: "遮挡休眠中",
   statusOff: "未开启",
-  weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather），安装并启用后会自动显示。",
+  weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather）；其他已安装且提供桌面尺寸的插件小组件也会自动出现在列表中。",
+  pluginWidgetDescription: (pluginName) => `来自插件「${pluginName}」的小组件，可在插件详情中管理其系统权限`,
   starters: {
     todos: { label: "今天的待办", description: "查看待办并单击勾选，点添加会唤起悬浮岛" },
     nextMeeting: { label: "下一个会议", description: "倒计时与下一场日程，一键跳转或入会" },
@@ -105,7 +107,8 @@ export const en: DesktopWidgetsText = {
   statusActive: "Running on desktop",
   statusSuspended: "Suspended while covered",
   statusOff: "Off",
-  weatherPluginNote: "The weather widget comes from the official @fuyu/weather plugin and renders automatically once installed.",
+  weatherPluginNote: "The weather widget comes from @fuyu/weather; other installed plugins providing desktop-sized widgets appear in this list automatically.",
+  pluginWidgetDescription: (pluginName) => `Widget from plugin "${pluginName}"; manage its system permissions in plugin details`,
   starters: {
     todos: { label: "Today's todos", description: "Check off tasks directly; adding opens the island" },
     nextMeeting: { label: "Next meeting", description: "Countdown and upcoming schedule with quick join" },

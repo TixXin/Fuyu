@@ -5,9 +5,11 @@ import type { ScheduledTodo, TodoItem, TodoSubtask } from "./types";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const SOURCE_PATTERN = /^[a-z0-9-]{1,32}$/;
 
 export const MAX_TODO_NOTE_LENGTH = 1000;
 export const MAX_TODO_SUBTASKS = 50;
+export const MAX_EXTERNAL_ID_LENGTH = 128;
 
 export function createTodoId() {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -53,6 +55,25 @@ export function normalizeTimeOfDay(value: unknown): { timeOfDay?: string } {
   return TIME_OF_DAY_PATTERN.test(trimmed) ? { timeOfDay: trimmed } : {};
 }
 
+export function isTodoSource(value: unknown): value is string {
+  return typeof value === "string" && SOURCE_PATTERN.test(value);
+}
+
+export function isTodoExternalId(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const chars = Array.from(value);
+  if (chars.length < 1 || chars.length > MAX_EXTERNAL_ID_LENGTH) return false;
+  for (const ch of chars) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || /\s/.test(ch)) return false;
+  }
+  return true;
+}
+
+export function normalizeExternalRef(source: unknown, externalId: unknown): { source?: string; externalId?: string } {
+  return isTodoSource(source) && isTodoExternalId(externalId) ? { source, externalId } : {};
+}
+
 export function isDateString(value: unknown): value is string {
   if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false;
   const date = new Date(`${value}T00:00:00`);
@@ -78,7 +99,7 @@ export function splitDueTodos(todos: ScheduledTodo[], date: string) {
 }
 
 export function toTodoItems(todos: ScheduledTodo[]): TodoItem[] {
-  return todos.map(({ id, title, createdAt, project, note, carriedFrom, subtasks, seriesId, timeOfDay, ...rest }) => {
+  return todos.map(({ id, title, createdAt, project, note, carriedFrom, subtasks, seriesId, timeOfDay, source, externalId, ...rest }) => {
     const cleanSeriesId = normalizeOptionalToken(seriesId);
     return {
       id,
@@ -91,9 +112,28 @@ export function toTodoItems(todos: ScheduledTodo[]): TodoItem[] {
       ...normalizeTodoNote(note),
       ...(cleanSeriesId ? { seriesId: cleanSeriesId } : {}),
       ...normalizeTimeOfDay(timeOfDay),
+      ...normalizeExternalRef(source, externalId),
       ...readTags(rest),
     };
   });
+}
+
+export function todoItemToScheduled(todo: TodoItem, date: string): ScheduledTodo {
+  const cleanSeriesId = normalizeOptionalToken(todo.seriesId);
+  return {
+    id: todo.id,
+    title: todo.title,
+    date,
+    createdAt: todo.createdAt,
+    ...(todo.project ? { project: todo.project } : {}),
+    ...(isDateString(todo.carriedFrom) ? { carriedFrom: todo.carriedFrom } : {}),
+    ...normalizeTodoSubtasks(todo.subtasks),
+    ...normalizeTodoNote(todo.note),
+    ...(cleanSeriesId ? { seriesId: cleanSeriesId } : {}),
+    ...normalizeTimeOfDay(todo.timeOfDay),
+    ...normalizeExternalRef(todo.source, todo.externalId),
+    ...readTags(todo),
+  };
 }
 
 export function normalizeScheduledTodo(value: Partial<ScheduledTodo>): ScheduledTodo | null {
@@ -112,6 +152,7 @@ export function normalizeScheduledTodo(value: Partial<ScheduledTodo>): Scheduled
     ...normalizeTodoNote(value.note),
     ...(seriesId ? { seriesId } : {}),
     ...normalizeTimeOfDay(value.timeOfDay),
+    ...normalizeExternalRef(value.source, value.externalId),
     ...readTags(value),
   };
 }

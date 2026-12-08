@@ -33,6 +33,7 @@
 | `search/v1` | `searchV1` | `search` | `open({ query? })`、`sources()`、`catalog({ locale? })`、`query({ seq, text, source?, locale? })`、`run({ source, id, text?, locale? })` | `changed`、`results`、`open` | 统一搜索：列出已登记的搜索来源、取目录型来源的全部条目、问查询型来源（250 毫秒内答上的先回，晚到的经 `results` 补）、执行一条结果（返回 `{ keepOpen, message, page, copy }`）；`open` 在快捷键要岛打开搜索页时发（`{ query }`），方法 `open({ query? })` 让岛带着文字打开搜索页（C191.3）。设计见 [search.md](../architecture/plugins/search.md) |
 | `secrets/v1` | `secretsV1` | 宿主内核 | `list()`、`get({ name })`、`set({ name, value })`、`remove({ name })` | 无 | 插件自己的密钥，存在系统凭据里（Windows 凭据管理器、macOS 钥匙串），见下面「存密钥」 |
 | `system-context/v1` | `systemContextV1` | `device-events` | `snapshot()` | `app`、`idle`、`lock`、`sleep`、`power`、`network`、`displays` | 前台应用（只有程序名）、空闲、锁屏、醒来、电源和电量、网络、显示器；有人订阅才开始看，载荷见表下 |
+| `system-control/v1` | `systemControlV1` | `device-events` | `permissions()`、`snapshot()`、`levels()`、`audioOutputs()`、`stats()`、`topMemoryApps({ limit? })`、`keepAwakeStatus()`、`setVolume({ level })`、`setMuted({ muted })`、`setAudioOutput({ id })`、`setBrightness({ level })`、`setKeepAwake({ active, keepDisplay? })`、`launchApp({ target \| path })`、`trimMemoryApps()` | `changed` | 系统硬件状态读取与分级受控系统调控（音量/静音/音频设备切换、亮度、防休眠托管、应用启动与内存整理）；需声明 `system:read` 及对应写权限（`system:audio` / `system:display` / `system:power` / `system:apps`），写操作仅主宿主可调且默认关闭、需用户在插件详情显式授权，不可被第三方 `replaces`，详见下表补充 |
 | `timers/v1` | `timersV1` | `timer` | `list()`、`start({ kind, durationMs?, hidden? })`、`pause({ id })`、`resume({ id })`、`extend({ id, byMs? })`、`remove({ id })`、`dismissRinging()`、`adopt({ timers })` | `changed`、`due` | 倒计时、番茄钟与秒表的增删改查及到点事件。插件建的计时带 `owner`（宿主按调用方填，传了也不认；用户建的没有），不隐藏的在计时器页标出插件名；`hidden: true` 的不进计时器页和收起条，到点不响铃、不弹提醒，只发 `due`。插件只能 `pause`、`resume`、`extend`、`remove` 自己建的计时（`owner` 是它），别人的当作不存在：前三个报 `not-found`，`remove` 返回 `{ removed: false }`；插件调 `dismissRinging()` 只删它自己在响的计时（含隐藏的），用户关提醒时删在响且不隐藏的。`list()` 和事件照旧给全部计时；`adopt` 只加进新 id，已有的计时原样不动 |
 | `todos/v1` | `todosV1` | `todos` | `list({ date? })`、`days({ from, to })`、`add({ title, date?, project?, note? })`、`update({ id, title?, completed?, addFocusMinutes? })`、`remove({ id })`、`note({ date? })`、`setNote({ note } \| { append })` | `changed` | 今日待办、未来排期、历史归档与每日笔记读写 |
 | `translator/v1` | `translatorV1` | `ai-services` | `translate(params)`、`rewrite(params)`（流式 `progress`）、`engines()` | `changed` | 文本翻译、流式 AI 改写、查询已配置引擎列表（不含密钥与自定义地址）；关闭快捷翻译不影响 `translator/v1`；第三方声明 `replaces: ["translator/v1"]` 时 `ai-services` 仅让出此服务，`ai/v1` 照常提供 |
@@ -58,6 +59,11 @@
 - **权限声明与两档授权**：调用 `list()` 或订阅 `arrived` / `closed` 必须在清单 `fuyu.permissions` 声明 `"approvals:read"`（未声明返回 `permission-undeclared`）；调用 `decide({ id, decision, message? })` 必须同时声明 `"approvals:decide"`，且仅限宿主代码调用（窗口代码直接调返回 `forbidden`，应经 `ctx.clients.call` 委托自己的宿主）。`decide` 安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权，分为「只允许拒绝（`deny-only`，弹窗默认选中）」和「允许和拒绝（`allow-and-deny`）」两档；未授权返回 `permission-denied`，仅持 `deny-only` 却调用 `"allow"` 返回 `not-permitted` 并记入审计；可调用 `permission()` 查询 `{ readDeclared, decideDeclared, decideGrant }`。插件卸载时自动清除授权。
 - **限速、单次裁决与回执归属**：同一插件 10 秒滑动窗口内最多调用 5 次 `decide`，超限返回 `rate-limited` 并写入审计；`decision` 仅接受 `"allow"` 或 `"deny"`（不支持 `allowAlways` / `acceptEdits`），`message` 最长 500 字符且滤除控制字符；仅 `canDecide === true`（`kind === "permission"` 且 `agent !== "cursor"`）的队头待审项可裁决，重复裁决返回 `already-decided`。插件裁决后，岛上会展示 4 秒回执卡片（若用户正查看原卡则直接覆盖原卡），标明插件名、命令预览并提供一键「撤销授权」。
 - **按订阅推送与 `whenInFront`**：仅在至少有一个合法订阅者监听 `arrived` / `closed` 时开启 Rust 侧推送；当用户关闭「终端在前台时也在岛上弹出（`whenInFront === false`）」且对应终端在前台时，保持既有行为立即交回终端（插件收到 `closed({ reason: "handedBack" })`）。类型见 `packages/plugin-services/src/services/approvals.d.mts`。
+
+**`system-control/v1`**（`0.3.17-beta.1` 起，由内置 `device-events` 提供，不允许第三方 `replaces`）：
+- **分级权限声明与默认拒绝**：只读方法与 `changed` 事件必须在 `fuyu.permissions` 声明 `"system:read"`（受限宿主声明后也可只读）；写操作按域细分为 `"system:audio"`（`setVolume`、`setMuted`、`setAudioOutput`）、`"system:display"`（`setBrightness`）、`"system:power"`（`setKeepAwake`）和 `"system:apps"`（`launchApp`、`trimMemoryApps`），清单声明任何写权限时须同时声明 `"system:read"`。写操作仅限主宿主中的插件宿主代码调用（窗口与桌面小组件代码直接调回 `forbidden`，须经 `ctx.host.call` 委托自己的宿主；受限宿主一律回 `forbidden`），且安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权并可按域随时撤销。
+- **限速、托管回收与审计**：`setVolume` / `setBrightness` 10 秒最多 40 次；离散控制 10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；`setKeepAwake` 按 `pluginId` 独立托管防休眠持有者，插件停用、权限撤销、卸载或宿主断开时自动释放；所有写操作尝试写入 Rust 审计记录（最近 50 条，插件详情可见），卸载自动清权。类型见 `packages/plugin-services/src/services/systemControl.d.mts`。
+- **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥），将插件独立窗口置于壁纸之上、普通窗口之下，受 `plugin-windows/v1` 的 `hideAll` 护栏统一管控。
 
 ---
 
@@ -554,8 +560,8 @@ export default function apply(ctx) {
 
 | 方法 | 说明 |
 |---|---|
-| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
-| `update(id, patch)` | 改标题、大小、位置、置顶、点击穿透、能否缩放、显隐 |
+| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`layer`（`"normal"` 默认；`"desktop"` 附着在桌面壁纸之上、普通窗口之下，不抢焦点且与 `alwaysOnTop: true` 互斥）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
+| `update(id, patch)` | 改标题、层级（`layer`）、大小、位置、置顶、点击穿透、能否缩放、显隐 |
 | `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
 | `list()` | 本插件开着的窗口 |
 | `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）；用户拖动、缩放后的位置大小会记下 |
@@ -579,6 +585,6 @@ export default function apply(ctx) {
 | 0.3.15-beta.3 | `actions/v1`、`ai/v1`、`ask/v1`、`clipboard.actions/v1`、`search/v1`、`text-actions/v1` | | `activities`、`mcp`、`search.sources` |
 | 0.3.16-beta.1 | `accounts/v1` | | |
 | 0.3.16-beta.2 | `system-context/v1`（0.3.16-beta.1 起是实验接口） | `plugin-window.view/v1`（0.3.11 起是实验接口） | `windows`（同左）、`ui/v1`（`fuyu-plugin/ui`，0.3.16-beta.1 起是实验接口） |
-| 0.3.17-beta.1 | `approvals/v1` | | |
+| 0.3.17-beta.1 | `approvals/v1`、`system-control/v1` | | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

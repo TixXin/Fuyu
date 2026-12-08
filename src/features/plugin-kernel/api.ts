@@ -260,3 +260,51 @@ export function listenIslandPluginSpotlight(handler: (request: IslandSpotlightRe
     if (request) handler(request);
   });
 }
+
+export type SystemControlScope = "audio" | "display" | "power" | "apps";
+
+export type PluginSystemGrant = {
+  pluginId: string;
+  scopes: SystemControlScope[];
+  updatedAt: number;
+};
+
+export type SystemControlAuditOutcome = "succeeded" | "denied" | "rateLimited" | "failed";
+
+export type SystemControlAuditEntry = {
+  at: number;
+  pluginId: string;
+  scope: SystemControlScope;
+  action: string;
+  outcome: SystemControlAuditOutcome;
+};
+
+export const PLUGIN_SYSTEM_GRANTS_CHANGED_EVENT = "system-control-plugin-grants-changed";
+
+export function getPluginSystemGrants(): Promise<PluginSystemGrant[]> {
+  return invoke<PluginSystemGrant[]>("get_plugin_system_grants");
+}
+
+export function setPluginSystemGrant(
+  pluginId: string,
+  scope: SystemControlScope,
+  granted: boolean,
+): Promise<PluginSystemGrant | null> {
+  return invoke<PluginSystemGrant | null>("set_plugin_system_grant", { pluginId, scope, granted });
+}
+
+export function revokePluginSystemGrants(pluginId: string): Promise<boolean> {
+  return invoke<boolean>("revoke_plugin_system_grants", { pluginId });
+}
+
+export function getPluginSystemAudit(): Promise<SystemControlAuditEntry[]> {
+  return invoke<SystemControlAuditEntry[]>("get_plugin_system_audit");
+}
+
+export function listenPluginSystemGrantsChanged(
+  handler: (grants: PluginSystemGrant[]) => void,
+): Promise<UnlistenFn> {
+  return listen<PluginSystemGrant[]>(PLUGIN_SYSTEM_GRANTS_CHANGED_EVENT, ({ payload }) => {
+    handler(Array.isArray(payload) ? payload : []);
+  });
+}

@@ -144,7 +144,7 @@ export function NoticePreviewStage({
             onPointerLeave={() => playback.hover(false)}
           >
             {carded ? (
-              <NoticePreviewCard event={event} settings={settings} tone={tone} notch={notch} onDecide={playback.decide} />
+              <NoticePreviewCard event={event} settings={settings} tone={tone} notch={notch} matchWidth onDecide={playback.decide} />
             ) : (
               <NoticePreviewPill settings={settings} tone={tone} notch={notch} title={titled ? preview.sample.startedTitle : preview.collapsed} state={titled ? preview.running : null} />
             )}

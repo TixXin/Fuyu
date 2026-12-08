@@ -140,7 +140,7 @@ export function useTodos({
   useEffect(() => subscribeTodoCompletions(onApiTodoCompleted), [onApiTodoCompleted]);
   const apiHandlers = useTodoApiHandlers({
     date: currentTodoDate, todos, scheduledTodos, activeTodoId, dailyNote, archives,
-    setTodos, setDailyNote, scheduleTodo, onTodoCompleted: onApiTodoCompleted,
+    setTodos, setScheduledTodos, setDailyNote, scheduleTodo, onTodoCompleted: onApiTodoCompleted,
   });
   const [draftDate, setDraftDate] = useState<string | null>(null);
 

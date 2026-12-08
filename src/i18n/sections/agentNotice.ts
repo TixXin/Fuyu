@@ -12,6 +12,14 @@ export type AgentNoticeText = {
   wants: (tool: string) => string;
   openPage: string;
   focusWindow: string;
+  expandReading: string;
+  restoreReading: string;
+  recentTitle: string;
+  recentCount: (count: number) => string;
+  recentOpen: string;
+  recentClear: string;
+  recentMore: string;
+  recentLess: string;
   count: (index: number, total: number) => string;
   you: (prompt: string) => string;
   model: (label: string) => string;
@@ -31,6 +39,14 @@ export const zhCN: AgentNoticeText = {
   wants: (tool) => `想运行 ${tool}：`,
   openPage: "打开 Agent 页",
   focusWindow: "切到会话所在的窗口",
+  expandReading: "放大并固定阅读",
+  restoreReading: "还原通知大小",
+  recentTitle: "最近通知",
+  recentCount: (count) => `${count} 条最近通知`,
+  recentOpen: "展开回看这条通知",
+  recentClear: "清空最近通知",
+  recentMore: "展开全部最近通知",
+  recentLess: "收起最近通知列表",
   count: (index, total) => `${index}/${total}`,
   you: (prompt) => `你：${prompt}`,
   model: (label) => `模型：${label}`,
@@ -50,6 +66,14 @@ export const en: AgentNoticeText = {
   wants: (tool) => `Wants to run ${tool}:`,
   openPage: "Open the Agent page",
   focusWindow: "Switch to the session's window",
+  expandReading: "Expand and pin to read",
+  restoreReading: "Restore notice size",
+  recentTitle: "Recent notice",
+  recentCount: (count) => `${count} recent notices`,
+  recentOpen: "Reopen this notice",
+  recentClear: "Clear recent notices",
+  recentMore: "Show all recent notices",
+  recentLess: "Hide recent notice list",
   count: (index, total) => `${index}/${total}`,
   you: (prompt) => `You: ${prompt}`,
   model: (label) => `Model: ${label}`,

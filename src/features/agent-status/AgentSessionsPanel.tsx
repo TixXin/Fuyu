@@ -19,9 +19,10 @@ import { sessionKey } from "./unseen";
 import { isTestSession } from "./testNotice";
 import type { UnseenSessions } from "./useUnseenSessions";
 import type { SessionRemoval } from "./useHiddenSessions";
-import type { AlertedNotice, AlertedSession } from "./useAgentAlerts";
+import type { AlertedNotice, AlertedSession, RecentNotice } from "./useAgentAlerts";
 import { AgentApprovalNotice } from "./approvals/AgentApprovalNotice";
 import type { AgentApprovals } from "./approvals/useAgentApprovals";
+import { AgentRecentNotices } from "./notice/AgentRecentNotices";
 import { AgentSessionNotice } from "./notice/AgentSessionNotice";
 import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "./notice/noticeOptions";
 import { AgentNoticeStack } from "./notice/AgentNoticeStack";
@@ -66,6 +67,10 @@ export function AgentSessionsPanel({
   removal,
   reveal,
   stack = [],
+  recentNotices = [],
+  onRecallRecent,
+  onDismissRecent,
+  onClearRecent,
   stackMode = "peek",
   notch = "band",
   showUsage: usageOn = false,
@@ -91,6 +96,10 @@ export function AgentSessionsPanel({
   removal?: SessionRemoval;
   reveal?: AlertedSession | null;
   stack?: readonly AlertedNotice[];
+  recentNotices?: readonly RecentNotice[];
+  onRecallRecent?: (entry: RecentNotice) => void;
+  onDismissRecent?: (key: string) => void;
+  onClearRecent?: () => void;
   stackMode?: NoticeStackMode;
   notch?: AgentNoticeNotch;
   showUsage?: boolean;
@@ -255,6 +264,8 @@ export function AgentSessionsPanel({
                     reveal?.dismiss?.(shown.key);
                   }}
                   onOpenAgentPage={onOpenAgentPage}
+                  expanded={reveal?.expanded === true}
+                  onToggleExpand={reveal?.onToggleExpand}
                   statusInBand={statusInBand}
                 />
               )}
@@ -267,9 +278,14 @@ export function AgentSessionsPanel({
 
   const removedNotice = removal && !reveal && <ArchivedNotice removed={removal.removed} onUndo={motion.undo} />;
 
+  const recentBar = !reveal && recentNotices.length > 0 && onRecallRecent && onDismissRecent && onClearRecent ? (
+    <AgentRecentNotices items={recentNotices} now={now} onRecall={onRecallRecent} onDismiss={onDismissRecent} onClear={onClearRecent} />
+  ) : null;
+
   if (sessions.length === 0) {
     return (
       <section className="agent-sessions" aria-label={t.agent.sessions.title}>
+        {recentBar}
         {empty ?? <>{showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}<div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div></>}
         {removedNotice}
       </section>
@@ -346,6 +362,7 @@ export function AgentSessionsPanel({
           <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} />
         </div>
       )}
+      {recentBar}
       <div key={view} className="agent-sessions__stage">
         {renderView()}
       </div>

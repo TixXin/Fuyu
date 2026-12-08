@@ -41,6 +41,7 @@ test("how long each event stays follows its own setting", () => {
   assert.equal(previewStay("failed", values), 30);
   assert.equal(previewStay("stack", { ...values, agentNoticeFailedSeconds: 0 }), "looked");
   assert.equal(previewStay("done", values), 8);
+  assert.equal(previewStay("done", { ...values, agentAlertSeconds: 0 }), "looked");
   assert.equal(previewStay("started", values), 8);
 });
 

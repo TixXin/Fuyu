@@ -32,6 +32,7 @@ type Run = {
   leaving: boolean;
   seen: boolean;
   held: boolean;
+  afterHoverMs: number;
   after: number;
   countdown: number;
   endsAt: number;
@@ -95,7 +96,8 @@ export function useNoticePlayback({ event, settings, onSound }: { event: Preview
     const show = previewShow(event, settings);
     const remind = (event === "approval" || event === "question") && settings.agentRemindSeconds > 0;
     const total = typeof stay === "number" ? playSeconds(stay) * 1000 : 0;
-    const run: Run = { timers: [], stay, hold: settings.agentNoticeHoverHold, shown: false, leaving: false, seen: false, held: false, after: 0, countdown: 0, endsAt: 0, left: 0, total, turn: 0 };
+    const afterHoverMs = Math.max(500, (settings.agentNoticeAfterHoverSeconds || AFTER_HOVER_MS / 1000) * 1000);
+    const run: Run = { timers: [], stay, hold: settings.agentNoticeHoverHold, shown: false, leaving: false, seen: false, held: false, afterHoverMs, after: 0, countdown: 0, endsAt: 0, left: 0, total, turn: 0 };
     runRef.current = run;
     setState({ phase: "collapsed", step: "collapsed", pops: 0, countdown: null });
     later(run, PLAY_COLLAPSED_MS, () => {
@@ -138,7 +140,7 @@ export function useNoticePlayback({ event, settings, onSound }: { event: Preview
     if (run.stay === "looked") {
       window.clearTimeout(run.after);
       if (inside) run.seen = true;
-      else if (run.seen) run.after = later(run, AFTER_HOVER_MS, () => leave(run, "leaving"));
+      else if (run.seen) run.after = later(run, run.afterHoverMs, () => leave(run, "leaving"));
       return;
     }
     if (typeof run.stay !== "number" || !run.hold) return;
@@ -146,7 +148,7 @@ export function useNoticePlayback({ event, settings, onSound }: { event: Preview
     run.held = inside;
     window.clearTimeout(run.countdown);
     if (!inside) {
-      count(run, Math.max(run.left, AFTER_HOVER_MS));
+      count(run, Math.max(run.left, run.afterHoverMs));
       return;
     }
     run.left = Math.max(0, run.endsAt - performance.now());

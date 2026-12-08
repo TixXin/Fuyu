@@ -7,6 +7,8 @@ use crate::sync::{clock, Hlc, Tombstone};
 pub(crate) const FILE_VERSION: u32 = 2;
 pub(crate) const MAX_SUBTASKS: usize = 50;
 pub(crate) const MAX_NOTE_CHARS: usize = 1000;
+pub(crate) const MAX_SOURCE_CHARS: usize = 32;
+pub(crate) const MAX_EXTERNAL_ID_CHARS: usize = 128;
 
 pub(crate) type Unknown = Map<String, Value>;
 
@@ -73,6 +75,10 @@ pub struct TodoItem {
     pub series_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_of_day: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +126,10 @@ pub struct ScheduledTodo {
     pub series_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_of_day: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<String>,
     #[serde(default, deserialize_with = "clock::lenient", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Hlc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -349,6 +359,7 @@ fn check_scheduled(todo: &ScheduledTodo) -> Result<(), String> {
             return Err(format!("Scheduled todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
         }
     }
+    check_external_ref("Scheduled todo", &todo.id, todo.source.as_deref(), todo.external_id.as_deref())?;
     Ok(())
 }
 
@@ -373,6 +384,35 @@ fn check_todo(todo: &TodoItem) -> Result<(), String> {
     if let Some(note) = &todo.note {
         if note.chars().count() > MAX_NOTE_CHARS {
             return Err(format!("Todo {} has a note longer than {MAX_NOTE_CHARS} characters.", todo.id));
+        }
+    }
+    check_external_ref("Todo", &todo.id, todo.source.as_deref(), todo.external_id.as_deref())?;
+    Ok(())
+}
+
+pub(crate) fn is_source(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SOURCE_CHARS
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+pub(crate) fn is_external_id(value: &str) -> bool {
+    let count = value.chars().count();
+    (1..=MAX_EXTERNAL_ID_CHARS).contains(&count)
+        && value.chars().all(|ch| !ch.is_control() && !ch.is_whitespace())
+}
+
+fn check_external_ref(owner: &str, id: &str, source: Option<&str>, external_id: Option<&str>) -> Result<(), String> {
+    if let Some(source) = source {
+        if !is_source(source) {
+            return Err(format!("{owner} {id} has an invalid source \"{source}\"."));
+        }
+    }
+    if let Some(external_id) = external_id {
+        if !is_external_id(external_id) {
+            return Err(format!("{owner} {id} has an invalid externalId."));
         }
     }
     Ok(())

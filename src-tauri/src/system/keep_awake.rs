@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     sync::{Condvar, Mutex, OnceLock, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -26,6 +27,20 @@ pub struct KeepAwakeSnapshot {
     pub manual_expires_at: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PluginKeepAwakeSnapshot {
+    pub(crate) active: bool,
+    pub(crate) agent_active: bool,
+    pub(crate) manual_active: bool,
+    pub(crate) keep_display: bool,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub(crate) manual_expires_at: Option<u64>,
+    pub(crate) plugin_holders: usize,
+    pub(crate) held_by_plugin: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ManualLock {
     expires_at: Option<u64>,
@@ -47,6 +62,7 @@ impl AwakeBackend for PlatformBackend {
 struct KeepAwakeCore {
     agent_active: bool,
     manual: Option<ManualLock>,
+    plugin_holds: BTreeMap<String, bool>,
     keep_display: bool,
     applied: KeepAwakeLevel,
     stopped: bool,
@@ -58,6 +74,7 @@ impl Default for KeepAwakeCore {
         Self {
             agent_active: false,
             manual: None,
+            plugin_holds: BTreeMap::new(),
             keep_display: false,
             applied: KeepAwakeLevel::Off,
             stopped: false,
@@ -79,10 +96,12 @@ impl KeepAwakeCore {
         let manual_live = self
             .manual
             .is_some_and(|lock| lock.expires_at.is_none_or(|deadline| deadline > now_ms));
-        if !(self.agent_active || manual_live) {
+        let plugin_live = !self.plugin_holds.is_empty();
+        if !(self.agent_active || manual_live || plugin_live) {
             return KeepAwakeLevel::Off;
         }
-        if self.keep_display {
+        let plugin_display = self.plugin_holds.values().any(|&display| display);
+        if self.keep_display || plugin_display {
             KeepAwakeLevel::Display
         } else {
             KeepAwakeLevel::System
@@ -94,13 +113,65 @@ impl KeepAwakeCore {
             .manual
             .filter(|lock| lock.expires_at.is_none_or(|deadline| deadline > now_ms));
         let manual_active = live_manual.is_some();
+        let plugin_live = !self.plugin_holds.is_empty();
+        let plugin_display = self.plugin_holds.values().any(|&display| display);
         KeepAwakeSnapshot {
-            active: self.agent_active || manual_active,
+            active: self.agent_active || manual_active || plugin_live,
             agent_active: self.agent_active,
             manual_active,
-            keep_display: self.keep_display,
+            keep_display: self.keep_display || plugin_display,
             manual_expires_at: live_manual.and_then(|lock| lock.expires_at),
         }
+    }
+
+    fn plugin_snapshot(&self, now_ms: u64, plugin_id: Option<&str>) -> PluginKeepAwakeSnapshot {
+        let base = self.snapshot(now_ms);
+        PluginKeepAwakeSnapshot {
+            active: base.active,
+            agent_active: base.agent_active,
+            manual_active: base.manual_active,
+            keep_display: base.keep_display,
+            manual_expires_at: base.manual_expires_at,
+            plugin_holders: self.plugin_holds.len(),
+            held_by_plugin: plugin_id.is_some_and(|id| self.plugin_holds.contains_key(id)),
+        }
+    }
+
+    fn set_plugin_hold(
+        &mut self,
+        backend: &dyn AwakeBackend,
+        plugin_id: &str,
+        active: bool,
+        keep_display: bool,
+        now_ms: u64,
+    ) -> Result<(KeepAwakeSnapshot, PluginKeepAwakeSnapshot, bool), String> {
+        let prev_core = self.clone();
+        let prev_snapshot = self.snapshot(now_ms);
+        let prev_holders = self.plugin_holds.len();
+        self.prune_expired(now_ms);
+        if active {
+            self.plugin_holds.insert(plugin_id.to_owned(), keep_display);
+        } else {
+            self.plugin_holds.remove(plugin_id);
+        }
+        if let Err(error) = self.commit(backend, now_ms) {
+            *self = prev_core;
+            return Err(error);
+        }
+        let next_snapshot = self.snapshot(now_ms);
+        let next_plugin = self.plugin_snapshot(now_ms, Some(plugin_id));
+        let changed = next_snapshot != prev_snapshot || self.plugin_holds.len() != prev_holders;
+        Ok((next_snapshot, next_plugin, changed))
+    }
+
+    fn clear_plugin_holds(&mut self, backend: &dyn AwakeBackend, now_ms: u64) -> Option<KeepAwakeSnapshot> {
+        if self.plugin_holds.is_empty() {
+            return None;
+        }
+        self.prune_expired(now_ms);
+        self.plugin_holds.clear();
+        let _ = self.commit(backend, now_ms);
+        Some(self.snapshot(now_ms))
     }
 
     fn next_deadline(&self) -> Option<u64> {
@@ -179,6 +250,7 @@ impl KeepAwakeCore {
         self.stopped = true;
         self.agent_active = false;
         self.manual = None;
+        self.plugin_holds.clear();
         if self.applied != KeepAwakeLevel::Off {
             let _ = backend.apply(KeepAwakeLevel::Off);
             self.applied = KeepAwakeLevel::Off;
@@ -212,6 +284,7 @@ fn emit_snapshot(snapshot: &KeepAwakeSnapshot) {
     if let Some(app) = APP.get() {
         let _ = app.emit(KEEP_AWAKE_CHANGED_EVENT, snapshot);
     }
+    crate::plugin_kernel::system_control::notify_change("keepAwake");
 }
 
 fn ensure_timer_thread(core: &mut KeepAwakeCore) {
@@ -261,6 +334,63 @@ pub(crate) fn shutdown() {
         let mut guard = shared.core.lock().unwrap_or_else(PoisonError::into_inner);
         guard.shutdown(&PlatformBackend);
         shared.wake.notify_all();
+    }
+}
+
+pub(crate) fn plugin_snapshot(plugin_id: Option<&str>) -> PluginKeepAwakeSnapshot {
+    let shared = state();
+    let current = now_ms();
+    let (base, snapshot, changed) = {
+        let mut guard = shared.core.lock().unwrap_or_else(PoisonError::into_inner);
+        let (base, changed) = match guard.expire(&PlatformBackend, current) {
+            Ok(outcome) => outcome,
+            Err(_) => (guard.snapshot(current), false),
+        };
+        (base, guard.plugin_snapshot(current, plugin_id), changed)
+    };
+    if changed {
+        emit_snapshot(&base);
+    }
+    snapshot
+}
+
+pub(crate) fn set_plugin_hold(
+    plugin_id: &str,
+    active: bool,
+    keep_display: bool,
+) -> Result<PluginKeepAwakeSnapshot, String> {
+    let shared = state();
+    let current = now_ms();
+    let (base, snapshot, changed) = {
+        let mut guard = shared.core.lock().unwrap_or_else(PoisonError::into_inner);
+        let outcome = guard.set_plugin_hold(&PlatformBackend, plugin_id, active, keep_display, current)?;
+        shared.wake.notify_all();
+        outcome
+    };
+    if changed {
+        emit_snapshot(&base);
+    }
+    Ok(snapshot)
+}
+
+pub(crate) fn release_plugin_hold(plugin_id: &str) {
+    if STATE.get().is_none() {
+        return;
+    }
+    let _ = set_plugin_hold(plugin_id, false, false);
+}
+
+pub(crate) fn release_all_plugin_holds() {
+    let Some(shared) = STATE.get() else {
+        return;
+    };
+    let current = now_ms();
+    let snapshot = {
+        let mut guard = shared.core.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.clear_plugin_holds(&PlatformBackend, current)
+    };
+    if let Some(snapshot) = snapshot {
+        emit_snapshot(&snapshot);
     }
 }
 

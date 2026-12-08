@@ -18,6 +18,10 @@ export type AgentPage = {
   usages: Agents["agentUsages"];
   alerted: Alerts["alertedSession"];
   alertedStack: Alerts["alertedStack"];
+  recentNotices: Alerts["recentNotices"];
+  recallRecent: Alerts["recallRecent"];
+  dismissRecent: Alerts["dismissRecent"];
+  clearRecent: Alerts["clearRecent"];
   approvals: Alerts["approvals"];
 };
 

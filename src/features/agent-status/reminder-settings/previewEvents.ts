@@ -58,13 +58,16 @@ export function previewStay(event: PreviewEvent, settings: AlertValues): Preview
   if (event === "approval" || event === "question") return "handled";
   if (event === "yourTurn") return settings.agentNoticeYourTurnSeconds > 0 ? settings.agentNoticeYourTurnSeconds : "looked";
   if (event === "failed" || event === "stack") return settings.agentNoticeFailedSeconds > 0 ? settings.agentNoticeFailedSeconds : "looked";
-  return settings.agentAlertSeconds;
+  return settings.agentAlertSeconds > 0 ? settings.agentAlertSeconds : "looked";
 }
 
 const MESSAGE_EVENTS: readonly PreviewEvent[] = ["done", "yourTurn", "failed", "stack"];
 
 const FOCUS: Partial<Record<keyof IslandSettings, readonly PreviewEvent[]>> = {
   agentNoticeMessageLines: MESSAGE_EVENTS,
+  agentNoticeHoverLines: MESSAGE_EVENTS,
+  agentNoticeWidth: MESSAGE_EVENTS,
+  agentNoticeMaxHeight: MESSAGE_EVENTS,
   agentNoticeMarkdown: MESSAGE_EVENTS,
   agentNoticeScrollbar: MESSAGE_EVENTS,
   agentNoticeCommandLines: ["approval", "started"],

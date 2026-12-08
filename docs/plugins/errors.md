@@ -225,11 +225,11 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `permission-requires`
 
-`fuyu.permissions` 声明了 `"approvals:decide"`，但没同时声明 `"approvals:read"`。把 `"approvals:read"` 一起写进 `fuyu.permissions`。
+`fuyu.permissions` 声明了高风险写权限（`"approvals:decide"` 或 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`），但没同时声明对应的读权限（`"approvals:read"` 或 `"system:read"`）。补齐对应的读权限即可。
 
 ### `non-replaceable`
 
-`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"approvals/v1"`）。从 `fuyu.replaces` 中移除它。
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"approvals/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
 
 ### `approvals-inject`
 
@@ -242,6 +242,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `approvals-decide-permission`
 
 源码在使用 `approvals/v1` 的同时调用了 `decide()`，但 `fuyu.permissions` 没声明 `"approvals:decide"`（告警）。若插件需要代为裁决审批，把 `"approvals:decide"`（与 `"approvals:read"` 一起）写进 `fuyu.permissions`。
+
+### `system-control-inject`
+
+源码用到了 `systemControlV1` / `"system-control/v1"`，但 `fuyu.inject` 里没声明。把 `"system-control/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `system-control-permission`
+
+注入或使用了 `system-control/v1`，但 `fuyu.permissions` 没声明 `"system:read"`。把 `"system:read"` 写进 `fuyu.permissions`。
+
+### `system-control-write-permission`
+
+源码在使用 `system-control/v1` 的同时调用了音频、亮度、防休眠或应用/内存写方法，但 `fuyu.permissions` 没声明对应的 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`（告警）。补齐对应写权限（与 `"system:read"` 一起）。
 
 ## 上架信息（`listing:`）
 

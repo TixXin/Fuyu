@@ -24,6 +24,12 @@ export type AppVersion = { version: string, platform: string, };
 
 export type AskMessage = { role: string, text: string, images: Array<string>, };
 
+export type AudioOutputDevice = { id: string, name: string, kind: AudioOutputKind, isDefault: boolean, };
+
+export type AudioOutputKind = "bluetooth" | "headphones" | "headset" | "speaker" | "monitor" | "usb" | "other";
+
+export type Battery = { level: number | null, pluggedIn: boolean, charging: boolean, remainingMinutes: number | null, timeToFullMinutes: number | null, currentMwh: number | null, fullChargeMwh: number | null, designMwh: number | null, healthPercent: number | null, rateMw: number | null, };
+
 export type CalendarEvent = { uid: string, title: string, startMs: number, endMs: number, allDay: boolean, location: string | null, meetingLink: string | null, calendar: string, declined: boolean, free: boolean, };
 
 export type CalendarEvents = { events: Array<CalendarEvent>, problems: Array<CalendarProblem>, fetchedAt: number, fromMs: number, toMs: number, sourceCount: number, };
@@ -76,13 +82,33 @@ export type HostApprovalList = { approvals: Array<HostApprovalItem>, at: number,
 
 export type HostApprovalWatch = { watching: boolean, };
 
+export type HostAudioOutputs = { outputs: Array<AudioOutputDevice>, };
+
+export type HostLaunchAppResult = { launched: boolean, };
+
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
+
+export type HostSystemGrantClear = { cleared: boolean, };
+
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, };
+
+export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
+
+export type HostSystemWatch = { watching: boolean, };
+
+export type HostTopMemoryApps = { apps: Array<TopMemoryApp>, trimSupported: boolean, reclaimableCount: number, at: number, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
 export type Lyrics = { source: string, lrc: string, translation: string | null, };
 
 export type LyricsLookupQuery = { title: string, artist: string, album: string, durationMs: number, folder: string, online: boolean, chinese: boolean, trackId: string | null, sourceApp: string | null, };
+
+export type Memory = { used: number, total: number, };
+
+export type MemoryTrimResult = { trimmedApps: number, trimmedProcesses: number, skippedProtected: number, freedBytes: number, beforeBytes: number, afterBytes: number, };
+
+export type Network = { down: number, up: number, };
 
 export type NowPlaying = { available: boolean, playing: boolean, audible: boolean, title: string | null, artist: string | null, album: string | null, sourceApp: string | null, sourceFrontmost: boolean, positionMs: number, durationMs: number, canSeek: boolean, canNext: boolean, canPrevious: boolean, updatedAt: number, };
 
@@ -94,15 +120,19 @@ export type PluginHotkeySpec = { pluginId: string, command: string, shortcut: st
 
 export type PluginHotkeySyncResult = { conflicts: { [key in string]: Array<string> }, };
 
+export type PluginKeepAwakeSnapshot = { active: boolean, agentActive: boolean, manualActive: boolean, keepDisplay: boolean, manualExpiresAt: number | null, pluginHolders: number, heldByPlugin: boolean, };
+
 export type PluginSecretNames = { names: Array<string>, };
 
 export type PluginSecretValue = { value: string | null, };
 
-export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, resizable: boolean, clickThrough: boolean, };
+export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, resizable: boolean, clickThrough: boolean, };
 
 export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 
-export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, };
+export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, layer?: string | null, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, };
+
+export type ProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
 
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
 
@@ -111,6 +141,12 @@ export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, client
 export type SignInStatus = { account: string, signedIn: boolean, expiresAt: number | null, scopes: Array<string>, };
 
 export type SignedResponse = { status: number, contentType: string | null, body: string, };
+
+export type SystemLevels = { volume: number | null, muted: boolean, brightness: number | null, brightnessSettable: boolean, };
+
+export type SystemStats = { cpu: number | null, memory: Memory | null, network: Network | null, battery: Battery | null, };
+
+export type TopMemoryApp = { key: string, name: string, memoryBytes: number, processCount: number, protected: ProtectionReason | null, canTrim: boolean, };
 
 export type Translated = { text: string, engine: string, };
 
@@ -158,11 +194,28 @@ export type RustMethods = {
   "pluginKernel.secretRemove": { params: { plugin: string; name: string }; result: PluginSecretNames };
   "pluginKernel.secretSet": { params: { plugin: string; name: string; value: string }; result: PluginSecretNames };
   "pluginKernel.syncHotkeys": { params: { bindings: PluginHotkeyBindings }; result: PluginHotkeySyncResult };
-  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null }; result: PluginWindowInfo | null };
+  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; layer?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null }; result: PluginWindowInfo | null };
   "pluginKernel.windowList": { params: { pluginId?: string | null }; result: PluginWindowList };
   "pluginKernel.windowOpen": { params: { spec: PluginWindowOpenSpec }; result: PluginWindowInfo };
   "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
+  "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };
+  "systemControl.clearGrant": { params: { pluginId: string }; result: HostSystemGrantClear };
+  "systemControl.grantStatus": { params: { pluginId: string }; result: HostSystemGrantStatus };
+  "systemControl.keepAwakeStatus": { params: { pluginId?: string | null }; result: PluginKeepAwakeSnapshot };
+  "systemControl.launchApp": { params: { pluginId: string; target?: string | null; path?: string | null }; result: HostLaunchAppResult };
+  "systemControl.levels": { params: Record<string, never> | null; result: SystemLevels };
+  "systemControl.releasePlugin": { params: { pluginId: string }; result: HostSystemGrantClear };
+  "systemControl.setAudioOutput": { params: { pluginId: string; id: string }; result: HostAudioOutputs };
+  "systemControl.setBrightness": { params: { pluginId: string; level: number }; result: SystemLevels };
+  "systemControl.setKeepAwake": { params: { pluginId: string; active: boolean; keepDisplay?: boolean | null }; result: PluginKeepAwakeSnapshot };
+  "systemControl.setMuted": { params: { pluginId: string; muted: boolean }; result: SystemLevels };
+  "systemControl.setVolume": { params: { pluginId: string; level: number }; result: SystemLevels };
+  "systemControl.snapshot": { params: { pluginId?: string | null }; result: HostSystemSnapshot };
+  "systemControl.stats": { params: Record<string, never> | null; result: SystemStats };
+  "systemControl.topMemoryApps": { params: { limit?: number | null }; result: HostTopMemoryApps };
+  "systemControl.trimMemoryApps": { params: { pluginId: string }; result: MemoryTrimResult };
+  "systemControl.watch": { params: { watching: boolean; seq?: number | null }; result: HostSystemWatch };
   "todos.add": { params: { title?: JsonValue | null; date?: JsonValue | null; project?: JsonValue | null; note?: JsonValue | null }; result: JsonValue };
   "todos.days": { params: { from?: JsonValue | null; to?: JsonValue | null }; result: JsonValue };
   "todos.list": { params: { date?: JsonValue | null }; result: JsonValue };
@@ -178,4 +231,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];

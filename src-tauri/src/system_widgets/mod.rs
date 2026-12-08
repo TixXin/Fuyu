@@ -28,29 +28,34 @@ struct Sample {
 static LAST: Mutex<Option<Sample>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Memory {
-    used: u64,
-    total: u64,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub(crate) used: u64,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub(crate) total: u64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Network {
-    down: f64,
-    up: f64,
+    pub(crate) down: f64,
+    pub(crate) up: f64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
-    cpu: Option<f32>,
-    memory: Option<Memory>,
-    network: Option<Network>,
-    battery: Option<Battery>,
+    pub(crate) cpu: Option<f32>,
+    pub(crate) memory: Option<Memory>,
+    pub(crate) network: Option<Network>,
+    pub(crate) battery: Option<Battery>,
 }
 
-fn read_stats() -> SystemStats {
+pub(crate) fn read_stats() -> SystemStats {
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
     let (cpu, network) = match last.as_ref() {
         Some(before) if before.at.elapsed() < MIN_SPAN => before.rates,
@@ -83,6 +88,20 @@ fn read_stats() -> SystemStats {
 #[tauri::command]
 pub async fn get_system_stats() -> SystemStats {
     read_stats()
+}
+
+pub(crate) fn launch_quick_target(target: &str) -> Result<(), String> {
+    if !launch::is_target(target) {
+        return Err(format!("Unknown quick launch item: {target}"));
+    }
+    launch::launch(target)
+}
+
+pub(crate) fn launch_app_by_path(path: &str) -> Result<(), String> {
+    if !apps::is_app(path) {
+        return Err(format!("Not a launchable application: {path}"));
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

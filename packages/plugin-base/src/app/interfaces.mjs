@@ -24,6 +24,7 @@ export const APP_INTERFACES = Object.freeze({
   "search/v1": entry("service", "0.3.15-beta.3"),
   "secrets/v1": entry("service", "0.3.12-beta.2"),
   "system-context/v1": entry("service", "0.3.16-beta.2"),
+  "system-control/v1": entry("service", "0.3.17-beta.1"),
   "text-actions/v1": entry("service", "0.3.15-beta.3"),
   "timers/v1": entry("service", BASE),
   "todos/v1": entry("service", BASE),

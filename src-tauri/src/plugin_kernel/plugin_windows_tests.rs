@@ -77,6 +77,7 @@ fn spec(plugin_id: &str, window_id: &str, kind: &str) -> PluginWindowOpenSpec {
         plugin_id: plugin_id.to_owned(),
         window_id: window_id.to_owned(),
         kind: kind.to_owned(),
+        layer: None,
         title: Some(format!("{plugin_id}:{window_id}")),
         width: 320.0,
         height: 200.0,
@@ -251,4 +252,36 @@ fn default_capability_covers_plugin_window_labels() {
     assert!(windows.contains(&pattern.as_str()));
     assert!(parsed["permissions"].as_array().unwrap().iter().any(|entry| entry.as_str() == Some("core:window:allow-close")));
     assert!(parsed["permissions"].as_array().unwrap().iter().any(|entry| entry.as_str() == Some("core:window:allow-start-dragging")));
+}
+
+#[test]
+fn desktop_layer_disables_always_on_top_and_rejects_conflicts() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+
+    let mut bad = spec("@alice/desk", "w1", "widget");
+    bad.layer = Some("desktop".to_owned());
+    bad.always_on_top = Some(true);
+    assert_eq!(manager.open(&driver, bad).unwrap_err().code, "bad-params");
+
+    let mut ok_spec = spec("@alice/desk", "w1", "widget");
+    ok_spec.layer = Some("desktop".to_owned());
+    let info = manager.open(&driver, ok_spec).expect("desktop window opens");
+    assert_eq!(info.layer, "desktop");
+    assert!(!info.always_on_top);
+    assert!(!info.focused);
+
+    let err = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "update".to_owned(),
+                always_on_top: Some(true),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "bad-params");
 }

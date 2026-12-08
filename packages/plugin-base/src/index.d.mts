@@ -27,10 +27,13 @@ export interface PluginLocaleApi {
   pick(map: LocalizedText | null | undefined): string;
 }
 
+export type PluginWindowLayer = "normal" | "desktop";
+
 export interface PluginWindowSpec {
   id: string;
   title?: string;
   kind?: string;
+  layer?: PluginWindowLayer;
   width?: number;
   height?: number;
   x?: number | null;
@@ -43,6 +46,7 @@ export interface PluginWindowSpec {
 
 export interface PluginWindowPatch {
   title?: string;
+  layer?: PluginWindowLayer;
   width?: number;
   height?: number;
   x?: number | null;
