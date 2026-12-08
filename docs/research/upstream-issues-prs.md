@@ -16,7 +16,7 @@
 
 ## 一、立即修复：Fuyu 已实锤存在的同类 Bug 与隐患（P0）
 
-2026-12-07 已建任务：1 + 2 → [D168](/docs/tasks/D/D168.md)（#1646）、3 → [D160](/docs/tasks/D/D160.md)（#1648）、4 → [D161](/docs/tasks/D/D161.md)（#1649）。
+2026-12-07 已建任务：1 + 2 → [D168](/docs/tasks/0-archive/D/D168.md)（#1646）、3 → [D160](/docs/tasks/0-archive/D/D160.md)（#1648）、4 → [D161](/docs/tasks/0-archive/D/D161.md)（#1649）。
 
 | # | 问题 | 上游来源 | Fuyu 实锤位置 | 根因与修复要点 |
 |---|---|---|---|---|
@@ -27,7 +27,7 @@
 
 ## 二、高优先级增强：性能、网络与稳定性（P1）
 
-2026-12-07 已建任务：5 → [D162](/docs/tasks/0-archive/D/D162.md)（#1650）、6 → [D163](/docs/tasks/D/D163.md)（#1651）、7 → [D164](/docs/tasks/D/D164.md)（#1652）、8 → [D165](/docs/tasks/D/D165.md)（#1653）。
+2026-12-07 已建任务：5 → [D162](/docs/tasks/0-archive/D/D162.md)（#1650）、6 → [D163](/docs/tasks/0-archive/D/D163.md)（#1651）、7 → [D164](/docs/tasks/0-archive/D/D164.md)（#1652）、8 → [D165](/docs/tasks/0-archive/D/D165.md)（#1653）。
 
 | # | 吸纳项 | 上游来源 | Fuyu 现状与差距 | 建议做法 |
 |---|---|---|---|---|
@@ -38,7 +38,7 @@
 
 ## 三、值得吸纳的新功能与插件点子（P2）
 
-2026-12-07 已建任务：外部存储 → [C222](/docs/tasks/C/C222.md)（#1656）、健康提醒 → [C223](/docs/tasks/C/C223.md)（#1657）、下班倒计时 → [C224](/docs/tasks/C/C224.md)（#1658）、外设低电量阈值 → [C225](/docs/tasks/C/C225.md)（#1659）、露边圆角与平滑 → [C226](/docs/tasks/C/C226.md)（#1660）、天气增强 → [C227](/docs/tasks/C/C227.md)（#1661）、滚轮切页流畅度 → [C228](/docs/tasks/C/C228.md)（复用群反馈 #1622）、录屏交付增强 → [C229](/docs/tasks/C/C229.md)（#1662）、IM 增量（LINE / 微信白名单）→ [C230](/docs/tasks/C/C230.md)（#1663）、最大化自动贴边与浏览器识别防误判 → [C231](/docs/tasks/C/C231.md)（#1664）、Agent 增量（豆包 / Hermes / Sub2API）→ [B109](/docs/tasks/B/B109.md)（#1665）、SignPath 政策与干跑 CI → [D166](/docs/tasks/D/D166.md)（#1654）。
+2026-12-07 已建任务：外部存储 → [C222](/docs/tasks/0-archive/C/C222.md)（#1656）、健康提醒 → [C223](/docs/tasks/0-archive/C/C223.md)（#1657）、下班倒计时 → [C224](/docs/tasks/0-archive/C/C224.md)（#1658）、外设低电量阈值 → [C225](/docs/tasks/0-archive/C/C225.md)（#1659）、露边圆角与平滑 → [C226](/docs/tasks/0-archive/C/C226.md)（#1660）、天气增强 → [C227](/docs/tasks/0-archive/C/C227.md)（#1661）、滚轮切页流畅度 → [C228](/docs/tasks/0-archive/C/C228.md)（复用群反馈 #1622）、录屏交付增强 → [C229](/docs/tasks/0-archive/C/C229.md)（#1662）、IM 增量（LINE / 微信白名单）→ [C230](/docs/tasks/0-archive/C/C230.md)（#1663）、最大化自动贴边与浏览器识别防误判 → [C231](/docs/tasks/0-archive/C/C231.md)（#1664）、Agent 增量（豆包 / Hermes / Sub2API）→ [B109](/docs/tasks/0-archive/B/B109.md)（#1665）、SignPath 政策与干跑 CI → [D166](/docs/tasks/0-archive/D/D166.md)（#1654）。
 
 ### 1. 「外部存储」官方 v3 插件（高亮点）
 
