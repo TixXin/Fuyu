@@ -218,7 +218,7 @@ export function provideSystemControlService(ctx) {
     },
   });
 
-  if (ctx.root && typeof ctx.on === "function") {
+  if (typeof ctx.on === "function") {
     ctx.on("internal/status", () => {
       if (heldPowerPlugins.size === 0 || !ctx.loader) return;
       const activeIds = new Set(
