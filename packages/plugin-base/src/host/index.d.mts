@@ -249,6 +249,7 @@ export function shareModules(entries: Record<string, string>): void;
 export interface WindowSocket {
   port: number;
   token: string;
+  peerConnected(): boolean;
   publish(name: string, data: unknown): void;
   windows(): string[];
   subscribers(): string[];
