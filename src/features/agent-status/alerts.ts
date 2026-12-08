@@ -32,7 +32,10 @@ const turnOf = (session: AgentSessionSummary): Turn => ({ startedAt: session.tur
 
 export function endedBetweenLooks(before: Turn | undefined, session: AgentSessionSummary, now: number) {
   if (session.phase !== "completed" || !Number.isFinite(session.updatedAt)) return false;
-  if (!before) return Math.abs(now - session.updatedAt) <= RECENT_COMPLETION_MS;
+  if (!before) {
+    if (session.turnStartedAt == null && session.lastMessage == null && session.replyMarker == null) return false;
+    return Math.abs(now - session.updatedAt) <= RECENT_COMPLETION_MS;
+  }
   if (session.turnStartedAt != null && before.startedAt != null) return session.turnStartedAt > before.startedAt;
   return session.updatedAt > before.endedAt && session.lastMessage !== before.reply;
 }

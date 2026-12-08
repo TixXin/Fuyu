@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { reportClipboardPreview, saveClipboardHistoryImage, type ClipboardHistoryItem } from "../../features/clipboard/api";
+import { readClipboardImageWords, reportClipboardPreview, saveClipboardHistoryImage, type ClipboardHistoryItem } from "../../features/clipboard/api";
 import { imageEditKey, toImagePoint, type ImageSize } from "../../features/clipboard/imageEdit";
 import { usePreviewEditSession } from "../../features/clipboard/usePreviewEditSession";
 import { textSize } from "../../features/screenshot/annotations";
 import { drawAnnotations } from "../../features/screenshot/drawAnnotations";
-import { useTranslation } from "../../i18n";
+import type { PicturePixels } from "../../features/screenshot/translateInPlace";
+import { useErrorText, useTranslation } from "../../i18n";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut";
 import { AnnotationTextInput } from "../screenshot/AnnotationTextInput";
+import { useInPlaceTranslation } from "../screenshot/useInPlaceTranslation";
 import { ClipboardImageEditorBar } from "./ClipboardImageEditorBar";
 import { useImageEditor } from "./useImageEditor";
 import "../../features/clipboard/ClipboardPopupPanels.css";
@@ -29,6 +31,7 @@ function useBoxSize() {
 
 export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryItem; onDone: () => void }) {
   const t = useTranslation();
+  const errorText = useErrorText();
   const words = t.clipboard.previewWindow.image;
   const actions = t.clipboard.popup.actions;
   const finish = usePreviewEditSession(item.id, onDone);
@@ -37,6 +40,20 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
   const { base, annotations, crop } = editor;
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [translateNotice, setTranslateNotice] = useState<string | null>(null);
+  const inPlace = useInPlaceTranslation(item.id, annotations.items, {
+    readWords: () => readClipboardImageWords(item.id),
+    picture: (): PicturePixels | null => {
+      if (!base || base.width === 0 || base.height === 0) return null;
+      const context = base.getContext("2d");
+      return context ? { width: base.width, height: base.height, data: context.getImageData(0, 0, base.width, base.height).data } : null;
+    },
+    add: annotations.addMany,
+    remove: annotations.removeMany,
+    notify: setTranslateNotice,
+    errorText,
+    words: { translating: t.screenshot.inPlace.translating, nothing: t.clipboard.popup.preview.noOcr, notConfigured: t.screenshot.inPlace.notConfigured },
+  });
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLCanvasElement>(null);
@@ -144,7 +161,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
 
   return (
     <div className={`clipboard-image-editor${saving ? " clipboard-image-editor--saving" : ""}`}>
-      <ClipboardImageEditorBar editor={editor} saving={saving} />
+      <ClipboardImageEditorBar editor={editor} saving={saving} translateState={inPlace.state} onTranslate={inPlace.toggle} />
       <div ref={frame.ref} className="clipboard-image-editor__frame">
         {editor.failed && <p className="clipboard-image-editor__message">{words.unreadable}</p>}
         {base && (
@@ -201,7 +218,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
           </div>
         )}
       </div>
-      {(saving || failed) && <p className="clipboard-image-editor__status" role="status">{saving ? words.saving : words.failed}</p>}
+      {(saving || failed || translateNotice) && <p className="clipboard-image-editor__status" role="status">{saving ? words.saving : failed ? words.failed : translateNotice}</p>}
       <div className="clipboard-editor__buttons">
         <button type="button" tabIndex={-1} className="clipboard-editor__primary" disabled={!base || saving} onClick={() => void save("replace")}>{actions.saveInPlace}<kbd>{PRIMARY_KEY} S</kbd></button>
         <button type="button" tabIndex={-1} disabled={!base || saving} onClick={() => void save("new")}>{actions.saveAsNew}<kbd>{PRIMARY_KEY} ⇧ S</kbd></button>

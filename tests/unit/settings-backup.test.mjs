@@ -6,6 +6,7 @@ import {
   SETTINGS_FILE_WRITE_DEBOUNCE_MS,
   createSettingsFileSyncController,
   shouldSyncStorageKey,
+  syncedKeys,
 } from "../../src/lib/settings-backup/useSettingsFileSync.ts";
 
 test("a backup holds the set settings keys and nothing else", () => {
@@ -224,4 +225,22 @@ test("settings file sync ignores non-backup storage keys, coalesces rapid slider
   assert.equal(timers.size, 0);
   assert.equal(written.length, 3);
   assert.equal(written[2].keys["fuyu-settings"], '{"opacity":92}');
+});
+
+test("syncedKeys merges only remotely changed fields so unpersisted local geometry survives sync", () => {
+  const localStore = new Map([
+    ["fuyu-settings", JSON.stringify({ panelWidth: 1080, expandedScale: 0.92, opacity: 90, removedField: "old" })],
+  ]);
+  const merged = syncedKeys(
+    {
+      keys: { "fuyu-settings": JSON.stringify({ panelWidth: 480, expandedScale: 0.85, opacity: 80 }) },
+      previous: { "fuyu-settings": JSON.stringify({ panelWidth: 480, expandedScale: 0.85, opacity: 90, removedField: "old" }) },
+    },
+    (key) => localStore.get(key) ?? null,
+  );
+  assert.deepEqual(JSON.parse(merged["fuyu-settings"]), {
+    panelWidth: 1080,
+    expandedScale: 0.92,
+    opacity: 80,
+  });
 });

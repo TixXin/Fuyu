@@ -104,7 +104,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
             }
 
             let sliding = sliding();
-            emit_hover(&window, (hover.inside(is_inside, sliding), hover.on_banner(is_on_banner, sliding)));
+            emit_hover(&window, (hover.inside(is_inside, sliding, is_near_island), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();
             if held != was_held {
@@ -188,7 +188,7 @@ fn read_pointer(hwnd: Option<HWND>) -> Option<Pointer> {
 fn resolve_pointer_state(pointer: Option<Pointer>) -> PointerState {
     let state = read_window_state();
     let Some(pointer) = pointer else {
-        return (state, !state.dimmed_passthrough(), false, None, None);
+        return (state, false, false, None, None);
     };
     let inside = super::taskbar::cursor_on_bar_or_panel(
         (pointer.left, pointer.top, pointer.width, pointer.height),

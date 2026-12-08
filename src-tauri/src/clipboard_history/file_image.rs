@@ -16,14 +16,28 @@ pub(super) fn is_image_file(path: &str) -> bool {
         .is_some_and(|extension| IMAGE_EXTENSIONS.iter().any(|known| extension.eq_ignore_ascii_case(known)))
 }
 
-pub(super) fn single_image_file(item: &ClipboardHistoryItem) -> Option<&str> {
-    if item.kind != ClipboardHistoryItemKind::Files || item.file_image.is_some() {
+pub(super) fn image_file_path(item: &ClipboardHistoryItem) -> Option<&str> {
+    if item.kind != ClipboardHistoryItemKind::Files {
         return None;
     }
     match item.files.as_deref() {
         Some([path]) if is_image_file(path) => Some(path.as_str()),
         _ => None,
     }
+}
+
+pub(super) fn single_image_file(item: &ClipboardHistoryItem) -> Option<&str> {
+    if item.file_image.is_some() {
+        return None;
+    }
+    image_file_path(item)
+}
+
+pub(super) fn item_image_path(item: &ClipboardHistoryItem) -> Option<&str> {
+    item.image
+        .as_ref()
+        .map(|image| image.original_path.as_str())
+        .or_else(|| image_file_path(item))
 }
 
 pub(super) fn read(path: &str) -> Option<ClipboardFileImage> {

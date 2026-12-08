@@ -273,7 +273,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
             }
             let mut state = read_window_state();
             let pointer = frame.and_then(pointer_from_frame);
-            let raw_inside = pointer.map_or(!state.dimmed_passthrough(), |pointer| {
+            let raw_inside = pointer.is_some_and(|pointer| {
                 cursor_on_island(pointer.left, pointer.top, pointer.width, pointer.height, pointer.cursor_x, pointer.cursor_y, state)
             });
             let is_near_island = raw_inside
@@ -313,7 +313,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
                     let _ = window.run_on_main_thread(move || perform_strength(strength));
                 }
             }
-            emit_hover(&window, (hover.inside(is_inside, sliding), hover.on_banner(is_on_banner, sliding)));
+            emit_hover(&window, (hover.inside(is_inside, sliding, is_near_island), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();
             if held != was_held {

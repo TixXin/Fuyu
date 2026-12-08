@@ -15,10 +15,39 @@ import {
 const CHECK_MS = 2_000;
 export const SETTINGS_FILE_WRITE_DEBOUNCE_MS = 800;
 
-export function syncedKeys(applied: SettingsSyncApplied): SettingsKeys {
+function parseJsonObject(text: string | null | undefined): Record<string, unknown> | null {
+  if (typeof text !== "string") return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeJsonKey(currentRaw: string | null, previousRaw: unknown, nextRaw: string): string {
+  const current = parseJsonObject(currentRaw);
+  const previous = typeof previousRaw === "string" ? parseJsonObject(previousRaw) : null;
+  const next = parseJsonObject(nextRaw);
+  if (!current || !previous || !next) return nextRaw;
+  const merged: Record<string, unknown> = { ...current };
+  for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+    const hadBefore = Object.prototype.hasOwnProperty.call(previous, key);
+    const hasAfter = Object.prototype.hasOwnProperty.call(next, key);
+    if (hadBefore && hasAfter && JSON.stringify(previous[key]) === JSON.stringify(next[key])) continue;
+    if (hasAfter) merged[key] = next[key];
+    else delete merged[key];
+  }
+  return JSON.stringify(merged);
+}
+
+export function syncedKeys(applied: SettingsSyncApplied, readKey?: (key: string) => string | null): SettingsKeys {
   const keys: SettingsKeys = {};
   for (const [key, value] of Object.entries(applied.keys)) {
-    if (isBackupKey(key) && typeof value === "string") keys[key] = value;
+    if (!isBackupKey(key) || typeof value !== "string") continue;
+    keys[key] = readKey ? mergeJsonKey(readKey(key), applied.previous?.[key], value) : value;
   }
   return keys;
 }
@@ -135,7 +164,7 @@ export function useSettingsFileSync() {
     let active = true;
     let stop: (() => void) | null = null;
     void onSettingsSyncApplied((applied) => {
-      restoreBackup(syncedKeys(applied));
+      restoreBackup(syncedKeys(applied, readString));
       saveSettingsFileSynced(fingerprint(currentKeys(readString, readBackupSwitchSnapshot())));
     }).then((unlisten) => {
       if (active) stop = unlisten;

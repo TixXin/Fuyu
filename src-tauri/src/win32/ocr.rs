@@ -115,10 +115,7 @@ fn read_lines(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<ReadLine>> {
     if width == 0 || height == 0 || width > max || height > max || rgba.len() != (width * height * 4) as usize {
         return None;
     }
-    let mut bgra = rgba.to_vec();
-    for pixel in bgra.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
+    let bgra = rgba_to_bgra_on_white(rgba);
     let writer = DataWriter::new().ok()?;
     writer.WriteBytes(&bgra).ok()?;
     let buffer = writer.DetachBuffer().ok()?;
@@ -165,14 +162,36 @@ pub(crate) fn join_cjk(line: &str) -> String {
     joined
 }
 
+fn rgba_to_bgra_on_white(rgba: &[u8]) -> Vec<u8> {
+    let mut bgra = Vec::with_capacity(rgba.len());
+    for pixel in rgba.as_chunks::<4>().0 {
+        let a = u32::from(pixel[3]);
+        if a == 255 {
+            bgra.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        } else {
+            let inv = 255 - a;
+            let blend = |c: u8| ((u32::from(c) * a + 255 * inv + 127) / 255) as u8;
+            bgra.extend_from_slice(&[blend(pixel[2]), blend(pixel[1]), blend(pixel[0]), 255]);
+        }
+    }
+    bgra
+}
+
 #[cfg(test)]
 mod tests {
-    use super::join_cjk;
+    use super::{join_cjk, rgba_to_bgra_on_white};
 
     #[test]
     fn spaces_between_chinese_characters_go() {
         assert_eq!(join_cjk("你 好 世 界"), "你好世界");
         assert_eq!(join_cjk("发 票 Invoice 2026 年"), "发票 Invoice 2026 年");
         assert_eq!(join_cjk("hello world"), "hello world");
+    }
+
+    #[test]
+    fn transparent_pixels_composite_onto_white_bgra() {
+        assert_eq!(rgba_to_bgra_on_white(&[10, 20, 30, 255]), vec![30, 20, 10, 255]);
+        assert_eq!(rgba_to_bgra_on_white(&[0, 0, 0, 0]), vec![255, 255, 255, 255]);
+        assert_eq!(rgba_to_bgra_on_white(&[0, 0, 0, 128]), vec![127, 127, 127, 255]);
     }
 }

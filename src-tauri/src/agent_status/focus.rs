@@ -584,6 +584,9 @@ pub(super) fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef])
     sessions
         .iter()
         .filter(|session| {
+            if session.provider == super::doubao::PROVIDER && front_app.as_deref() == Some(super::doubao::APP) {
+                return true;
+            }
             let id = session.session_id.as_str();
             let mut log = Attempt::new(&session.provider, Some(id));
             let seen = session_memory::get(app_dir, id);

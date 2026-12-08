@@ -90,7 +90,6 @@
         "resizable": true,
         "decorations": false,
         "shadow": true,
-        "theme": "Dark",
         "backgroundColor": "#131417",
         "dragDropEnabled": false
       },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../i18n";
 import {
-  addClipboardHistoryText, deleteClipboardItems, restoreClipboardItems, ignoreNextClipboardCopy, pasteClipboardText, pauseClipboardCapture, readClipboardImageQr,
+  addClipboardHistoryText, deleteClipboardItems, restoreClipboardItems, ignoreNextClipboardCopy, pasteClipboardText, pauseClipboardCapture, readClipboardImageOcr, readClipboardImageQr,
   resumeClipboardCapture, saveClipboardSnippet, setClipboardItemNote, setClipboardPinKey, type ClipboardCopyAs, type ClipboardHistoryItem,
 } from "./api";
 import type { PopupActionHandlers } from "./popupActions";
@@ -10,10 +10,11 @@ import { usePendingEdit } from "./usePendingEdit";
 
 const NOTICE_MS = 2_500;
 
-export function usePopupHandlers({ onPaste, onToggleFavorite, onEdit }: {
+export function usePopupHandlers({ onPaste, onToggleFavorite, onEdit, onTranslateImage }: {
   onPaste: (id: string, plain: boolean, options?: { enter?: boolean; copyAs?: ClipboardCopyAs }) => void;
   onToggleFavorite: (id: string) => void;
   onEdit: () => void;
+  onTranslateImage?: (id: string) => void;
 }) {
   const text = useTranslation().clipboard.popup.actions;
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,12 +40,17 @@ export function usePopupHandlers({ onPaste, onToggleFavorite, onEdit }: {
   const edits = usePendingEdit(attempt);
   const editRef = useRef(onEdit);
   editRef.current = onEdit;
+  const translateRef = useRef(onTranslateImage);
+  translateRef.current = onTranslateImage;
 
   const pasteText = useCallback((value: string, enter = false) => attempt("paste text", pasteClipboardText(value, enter)), [attempt]);
 
   const handlers = useMemo<PopupActionHandlers>(() => ({
     paste: (id, options = {}) => onPaste(id, options.plain ?? false, { enter: options.enter, copyAs: options.copyAs }),
     pasteText,
+    readOcr: (id) =>
+      attempt("read image text", readClipboardImageOcr(id).then((content) => (content.trim() ? pasteText(content) : say(text.noOcr)))),
+    translateImage: onTranslateImage ? (id) => translateRef.current?.(id) : undefined,
     pasteQr: (id) =>
       attempt("read a QR code", readClipboardImageQr(id).then((content) => (content ? pasteClipboardText(content) : say(text.noQr)))),
     edit: () => editRef.current(),
@@ -58,7 +64,7 @@ export function usePopupHandlers({ onPaste, onToggleFavorite, onEdit }: {
     pause: (minutes) => attempt("pause the history", pauseClipboardCapture(minutes)),
     resume: () => attempt("resume the history", resumeClipboardCapture()),
     ignoreNext: () => attempt("skip the next copy", ignoreNextClipboardCopy()),
-  }), [attempt, deletion.remove, onPaste, onToggleFavorite, pasteText, say, text.noQr, text.snippetSaved]);
+  }), [attempt, deletion.remove, onPaste, onToggleFavorite, onTranslateImage, pasteText, say, text.noOcr, text.noQr, text.snippetSaved]);
 
   const saveNote = useCallback((id: string, note: string) => attempt("save a note", setClipboardItemNote(id, note)), [attempt]);
   const saveAsNew = useCallback((value: string) => attempt("save an edit", addClipboardHistoryText(value)), [attempt]);

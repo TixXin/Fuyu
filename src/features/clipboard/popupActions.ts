@@ -1,6 +1,7 @@
 import type { ClipboardActionsText } from "../../i18n/sections/clipboardActions";
 import type { ClipboardCaptureStatus, ClipboardCopyAs, ClipboardHistoryItem } from "./api";
 import { colorFormats, contentKind } from "./contentKind.ts";
+import { showsImage } from "./fileEntry.ts";
 import { getClipboardActionsForItem, resolveClipboardActionLabel, type ClipboardActionContext, type ClipboardActionSpec } from "./host/actions.mjs";
 import { PRIMARY_KEY } from "../../lib/shortcut/shortcut.ts";
 
@@ -16,11 +17,13 @@ export type PopupAction = {
   next?: "transforms" | "note" | "ai" | "pinKey" | "split";
 };
 
-export type ActionIcon = "paste" | "plain" | "enter" | "edit" | "wand" | "file" | "image" | "qr" | "star" | "tag" | "snippet" | "trash" | "pause" | "play" | "skip" | "ai" | "key" | "eraser" | "split";
+export type ActionIcon = "paste" | "plain" | "enter" | "edit" | "wand" | "file" | "image" | "qr" | "star" | "tag" | "snippet" | "trash" | "pause" | "play" | "skip" | "ai" | "key" | "eraser" | "split" | "translate";
 
 export type PopupActionHandlers = {
   paste: (id: string, options?: { plain?: boolean; enter?: boolean; copyAs?: ClipboardCopyAs }) => void;
   pasteText: (text: string, enter?: boolean) => void;
+  readOcr?: (id: string) => void;
+  translateImage?: (id: string) => void;
   pasteQr: (id: string) => void;
   edit: () => void;
   toggleFavorite: (id: string) => void;
@@ -57,10 +60,14 @@ export function popupActions(item: ClipboardHistoryItem | undefined, capture: Cl
     if (item.kind === "image") {
       add({ id: "file", group: "paste", label: text.pasteFile, icon: "file", run: () => handlers.paste(item.id, { copyAs: "file" }) });
       add({ id: "path", group: "paste", label: text.pastePath, icon: "image", run: () => handlers.paste(item.id, { copyAs: "path" }) });
-      if (item.ocrText) add({ id: "ocr", group: "paste", label: text.pasteOcr, icon: "plain", run: () => handlers.paste(item.id, { copyAs: "text" }) });
-      add({ id: "qr", group: "paste", label: text.pasteQr, icon: "qr", run: () => handlers.pasteQr(item.id) });
     }
     if (item.kind === "files") add({ id: "path", group: "paste", label: text.pastePath, icon: "plain", run: () => handlers.paste(item.id, { copyAs: "path" }) });
+    if (showsImage(item)) {
+      if (item.ocrText) add({ id: "ocr", group: "paste", label: text.pasteOcr, icon: "plain", run: () => handlers.paste(item.id, { copyAs: "text" }) });
+      else if (handlers.readOcr) add({ id: "ocr", group: "paste", label: text.readOcr, keywords: ["ocr", "text", "识别", "文字"], icon: "plain", run: () => handlers.readOcr?.(item.id) });
+      if (handlers.translateImage) add({ id: "translateImage", group: "paste", label: text.translateImage, keywords: ["translate", "翻译", "原位"], icon: "translate", run: () => handlers.translateImage?.(item.id) });
+      add({ id: "qr", group: "paste", label: text.pasteQr, icon: "qr", run: () => handlers.pasteQr(item.id) });
+    }
     add({ id: "favorite", group: "entry", label: item.favorite ? text.unfavorite : text.favorite, keys: `${PRIMARY_KEY} S`, icon: "star", run: () => handlers.toggleFavorite(item.id) });
     add({ id: "note", group: "entry", label: text.note, keys: `${PRIMARY_KEY} M`, icon: "tag", next: "note" });
     if (isText && !item.masked) add({ id: "snippet", group: "entry", label: text.saveSnippet, icon: "snippet", run: () => handlers.saveSnippet(item) });
