@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createServiceProxy, createWindowServices, HostCallError } from "@fuyu/plugin-base/client";
 import { defineService } from "@fuyu/plugin-base/services";
 
-const echoV1 = defineService("demo.echo/v1", { methods: { echo: true, slow: { timeoutMs: 40 }, stream: { progress: true } }, events: { said: true } });
+const echoV1 = defineService("demo.echo/v1", { methods: { echo: true, slow: { timeoutMs: 40 }, stream: { progress: true } }, events: { said: true, bell: true } });
 const otherV1 = defineService("demo.other/v1", { methods: { ping: true } });
 
 const echoImpl = (extra = {}) => ({
@@ -35,7 +35,7 @@ test("with no host, a service provided in the window answers callers in the same
   const chunks = [];
   assert.equal(await echo.stream({}, { onProgress: (chunk) => chunks.push(chunk) }), "done");
   assert.deepEqual(chunks, [1, 2]);
-  assert.deepEqual(services.list(), [{ name: "demo.echo/v1", plugin: "timer", methods: ["echo", "slow", "stream"], events: ["said"] }]);
+  assert.deepEqual(services.list(), [{ name: "demo.echo/v1", plugin: "timer", methods: ["echo", "slow", "stream"], events: ["said", "bell"] }]);
   assert.equal(services.has("demo.echo/v1"), true);
   const heard = [];
   const off = echo.on("said", (data) => heard.push(data));
@@ -149,4 +149,71 @@ test("watchers hear when the attached host updates its services or disconnects",
   host.proxy.update([]);
   assert.equal(notifications, 3);
   unwatch();
+});
+
+test("events listed in localEvents stay local until the window provider yields or is replaced on the host", async () => {
+  const host = fakeHost();
+  const services = createWindowServices();
+  const provider = services.provide(echoV1, echoImpl(), { owner: "agents", localEvents: ["said"] });
+  services.attach(host.proxy);
+  host.proxy.update([{ name: "demo.echo/v1", plugin: "agents", methods: ["echo", "slow", "stream"], events: ["said", "bell"] }]);
+
+  const said = [];
+  const bells = [];
+  const offSaid = services.get(echoV1).on("said", (data) => said.push(data.n));
+  const offBell = services.get(echoV1).on("bell", (data) => bells.push(data.n));
+
+  assert.deepEqual(
+    host.calls.map((call) => [call.method, call.params.event]),
+    [["service.on", "bell"]],
+  );
+  provider.emit("said", { n: 1 });
+  host.proxy.deliver({ service: "demo.echo/v1", event: "said", data: { n: 99 } });
+  host.proxy.deliver({ service: "demo.echo/v1", event: "bell", data: { n: 10 } });
+  assert.deepEqual(said, [1]);
+  assert.deepEqual(bells, [10]);
+
+  host.proxy.update([{ name: "demo.echo/v1", plugin: "custom-agents", methods: ["echo", "slow", "stream"], events: ["said", "bell"] }]);
+  assert.deepEqual(
+    host.calls.map((call) => [call.method, call.params.event]),
+    [
+      ["service.on", "bell"],
+      ["service.on", "said"],
+    ],
+  );
+  host.proxy.deliver({ service: "demo.echo/v1", event: "said", data: { n: 2 } });
+  assert.deepEqual(said, [1, 2]);
+
+  host.proxy.update([{ name: "demo.echo/v1", plugin: "agents", methods: ["echo", "slow", "stream"], events: ["said", "bell"] }]);
+  await Promise.resolve();
+  assert.deepEqual(
+    host.calls.map((call) => [call.method, call.params.event]),
+    [
+      ["service.on", "bell"],
+      ["service.on", "said"],
+      ["service.off", "said"],
+    ],
+  );
+
+  await offSaid();
+  await offBell();
+});
+
+test("while the owner of a window provider is switched off, its local events still stay off the host", async () => {
+  const host = fakeHost();
+  const services = createWindowServices();
+  services.provide(echoV1, echoImpl(), { owner: "agents", localEvents: ["said"] });
+  services.attach(host.proxy);
+  const entry = { name: "demo.echo/v1", plugin: "agents", methods: ["echo", "slow", "stream"], events: ["said", "bell"] };
+  host.proxy.update([entry]);
+  const off = services.get(echoV1).on("said", () => {});
+
+  services.setDisabledOwners(["agents"]);
+  host.proxy.update([]);
+  services.setDisabledOwners([]);
+  host.proxy.update([entry]);
+  await Promise.resolve();
+
+  assert.deepEqual(host.calls.filter((call) => call.method === "service.on"), []);
+  await off();
 });

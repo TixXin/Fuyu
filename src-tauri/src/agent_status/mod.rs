@@ -95,7 +95,7 @@ pub(crate) mod per_agent_hooks;
 mod uninstall;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{fs, path::Path};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -108,6 +108,7 @@ pub(crate) use claude_compat::{claimed_elsewhere, compat_input, compat_reply, Re
 pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
 pub use uninstall::AgentHooksUninstallResult;
 pub(crate) use uninstall::cleanup_for_app_uninstall;
+pub(crate) use external::{clear_external_owner, clear_external_status, report_external_status};
 use uninstall::restore_hooks_after_reinstall;
 use snapshot::{
     agent_status_snapshot_from_persisted, current_unix_millis, default_agent_phase,
@@ -217,6 +218,10 @@ fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStat
             .map_err(|error| format!("Failed to create app data directory: {error}"))?;
     }
 
+    Ok(read_agent_status_in(&app_dir))
+}
+
+pub(super) fn read_agent_status_in(app_dir: &Path) -> AgentStatusSnapshot {
     let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
     let status_path_display = status_path.to_string_lossy().to_string();
     let mut snapshot = match fs::read_to_string(&status_path) {
@@ -226,9 +231,8 @@ fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStat
         },
         Err(_) => default_agent_status_snapshot(status_path_display),
     };
-    apply_agent_running_markers(&app_dir, &mut snapshot);
-
-    Ok(snapshot)
+    apply_agent_running_markers(app_dir, &mut snapshot);
+    snapshot
 }
 
 #[tauri::command]
@@ -236,6 +240,7 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     let builtin = harness::with_status_light().find(|(id, _)| *id == provider);
     if builtin.is_none() && !third_party::is_third_party_id(&provider) {
         return if external::clear_by_id(&provider) {
+            host::notify_changed();
             read_agent_status(app)
         } else {
             Err("Unsupported agent provider.".to_string())
@@ -285,6 +290,7 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     let content = serde_json::to_string_pretty(&persisted)
         .map_err(|error| format!("Failed to serialize agent status: {error}"))?;
     write_text_file(&status_path, &content)?;
+    host::notify_changed();
 
     Ok(agent_status_snapshot_from_persisted(
         persisted,
@@ -312,25 +318,6 @@ pub fn init() {
             reply_marker::upgrade_installed();
         });
     }
-}
-
-pub(crate) fn report_external_status(owner: &str, default_name: &str, params: &Value) -> Result<Value, (u16, String)> {
-    let report = external::parse_report(params).map_err(|message| (400, message))?;
-    let status = external::report(owner, default_name, report).map_err(|message| (429, message))?;
-    serde_json::to_value(status).map_err(|error| (500, error.to_string()))
-}
-
-pub(crate) fn clear_external_status(owner: &str, params: &Value) -> Result<Value, (u16, String)> {
-    let source = match params.get("source") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(source)) => Some(source.as_str()),
-        Some(_) => return Err((400, "\"source\" must be a string.".into())),
-    };
-    Ok(json!({ "cleared": external::clear(owner, source) }))
-}
-
-pub(crate) fn clear_external_owner(owner: &str) {
-    external::clear(owner, None);
 }
 
 #[tauri::command]
@@ -446,9 +433,8 @@ pub async fn list_agent_sessions(
     app: AppHandle,
     window_hours: Option<u32>,
 ) -> Result<Vec<subagents::ListedSession>, String> {
-    let window_ms = window_hours
-        .map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000)
-        .unwrap_or(session_scan::ACTIVE_WINDOW_MS);
+    let island_window = window_hours.map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000);
+    let window_ms = island_window.unwrap_or(session_scan::ACTIVE_WINDOW_MS);
     let app_dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
     let agent_dir = crate::home_dir::agent_home(app.path())
@@ -456,6 +442,9 @@ pub async fn list_agent_sessions(
     tauri::async_runtime::spawn_blocking(move || {
         windows_home_dir().map(|home_dir| {
             let sessions = host::local_and_remote(&home_dir, &app_dir, &agent_dir, window_ms);
+            if island_window.is_some() {
+                host::observe_scan(&sessions, &agent_dir, window_ms);
+            }
             subagents::with_subagents(&home_dir, sessions, snapshot::current_unix_millis())
         })
     })

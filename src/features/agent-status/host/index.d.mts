@@ -1,6 +1,8 @@
 import type { Context } from "@fuyu/plugin-base";
 import type { AgentReportEntry, AgentSessionEntry, AgentUsageReport, ServiceErrorCode } from "@fuyu/plugin-services";
 
+export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
+
 export const name: "agents";
 export const inject: { commands: null };
 export const NEXT_WAITING_COMMAND: "next-waiting";
