@@ -163,6 +163,20 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     const firstOption = find<HTMLButtonElement>(".agent-arrange__menu .agent-arrange__option");
     if (firstOption) await act(async () => { firstOption.click(); });
     check(arrangePicked.length === 1 && find("#island-panel")?.getAttribute("aria-hidden") === "false", "FB-79：点 Agent 排列菜单内选项生效且不触发岛收起");
+    const activeRadio = find<HTMLButtonElement>(".agent-arrange__menu [role='radiogroup'] [role='radio'][aria-checked='true']");
+    if (activeRadio) {
+      await act(async () => {
+        activeRadio.focus();
+        activeRadio.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      });
+    }
+    check(arrangePicked.length === 2, "DisplayPopover：radiogroup 内按方向键可切换选项");
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    check(!find(".agent-arrange__menu[role='dialog']") && document.activeElement === find(".agent-arrange button"), "DisplayPopover：按 Esc 关闭并将焦点归还触发胶囊");
+    await press(find(".agent-arrange button")!);
+    check(await until(() => Boolean(find(".agent-arrange__menu[role='dialog']"))), "收起联动检查：再次打开 Agent 排列弹窗");
     await collapseByHoverLeave();
     check(!find(".agent-arrange__menu[role='dialog']"), "收起联动检查：岛收起时内联 Agent 排列弹窗立即重置");
     await expandAgain();

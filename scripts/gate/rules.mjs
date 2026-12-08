@@ -74,4 +74,25 @@ export const RULES = [
     require: { skill: "fuyu-official-plugin" },
     hint: "改 {target} 是在开发官方插件",
   },
+  {
+    id: "fuyu-view-controls",
+    when: {
+      paths: [
+        "src/components/list/ViewPill.tsx",
+        "src/components/list/ViewPill.css",
+        "src/components/list/DisplayPopover.tsx",
+        "src/components/list/DisplayPopover.css",
+        "src/components/list/RowMenu.tsx",
+        "src/components/list/RowMenu.css",
+        "src/features/agent-status/AgentArrangeButton.tsx",
+        "src/features/agent-status/AgentArrangeButton.css",
+        "src/features/agent-status/AgentUsageMenu.tsx",
+        "src/features/messages/layouts/FeedMenus.tsx",
+        "src/features/timer/layouts/TimerChrome.tsx",
+        "src/features/todos/island/TodoIslandHeader.tsx",
+      ],
+    },
+    require: { skill: "fuyu-view-controls" },
+    hint: "改 {target} 动的是岛内视图/风格切换控件",
+  },
 ];

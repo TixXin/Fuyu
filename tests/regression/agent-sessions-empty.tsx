@@ -50,8 +50,12 @@ export async function checkUsageViewAndEmpty({ root, sessions, check }: Context)
     document.querySelector(".agent-usage-box")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     await wait(20);
   });
-  const items = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role=menuitem]")];
-  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,小方块,最紧的领头,水位刻度,表格,形态：数字,形态：进度条,形态：圆环,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
+  const groupLabels = [...document.querySelectorAll<HTMLElement>(".row-menu .row-menu__group-label")].map((entry) => entry.textContent);
+  check(groupLabels.join() === "布局,展示形态,数据来源,显示项", `额度菜单按语义分组：${groupLabels}`);
+  const items = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']")];
+  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,小方块,最紧的领头,水位刻度,表格,数字,进度条,圆环,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
+  check(items[5].getAttribute("role") === "menuitemradio" && items[5].getAttribute("aria-checked") === "true" && !items[5].disabled, "当前选中的额度布局标为 menuitemradio 且未禁用");
+  check(items[9].getAttribute("role") === "menuitemcheckbox" && items[9].getAttribute("aria-checked") === "true", "额度来源项标为 menuitemcheckbox 并带 aria-checked");
   await act(async () => { items[8].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageStyle: "ring" }) && document.querySelector(".row-menu"), "在菜单里点圆环改展示形态，菜单不关");
   await act(async () => { items[10].click(); });

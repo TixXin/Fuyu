@@ -157,6 +157,7 @@ export type AgentText = {
     windowNames: Readonly<Record<string, string>>;
     layouts: Record<"strip" | "chips" | "tiles" | "lead" | "ruler" | "table", string>;
     styles: Record<"number" | "bar" | "ring", string>;
+    groups: { layout: string; style: string; sources: string; fields: string };
     lead: (name: string) => string;
     showAll: string;
     collapse: string;
@@ -441,7 +442,8 @@ export const zhCN: AgentText = {
     balanceUnit: "余额",
     windowNames: { month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
     layouts: { strip: "极简细条", chips: "一行胶囊", tiles: "小方块", lead: "最紧的领头", ruler: "水位刻度", table: "表格" },
-    styles: { number: "形态：数字", bar: "形态：进度条", ring: "形态：圆环" },
+    styles: { number: "数字", bar: "进度条", ring: "圆环" },
+    groups: { layout: "布局", style: "展示形态", sources: "数据来源", fields: "显示项" },
     lead: (name) => `最紧 · ${name}`,
     showAll: "全部额度",
     collapse: "收起",
@@ -732,7 +734,8 @@ export const en: AgentText = {
     balanceUnit: "balance",
     windowNames: { month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
     layouts: { strip: "Minimal strip", chips: "Chips", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },
-    styles: { number: "Style: Numbers", bar: "Style: Bars", ring: "Style: Rings" },
+    styles: { number: "Numbers", bar: "Bars", ring: "Rings" },
+    groups: { layout: "Layout", style: "Style", sources: "Sources", fields: "Display" },
     lead: (name) => `Tightest · ${name}`,
     showAll: "All usage",
     collapse: "Less",
