@@ -42,10 +42,8 @@ import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyle
 import { SettingsWhatsNewContext } from "../../components/settings/whatsNewContext";
 import { useSettingsWhatsNew } from "./useSettingsWhatsNew";
 import { useSettingsPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
+import { syncSettingsWindowTone } from "./windowTone";
 import "./SettingsWindow.css";
-
-const SETTINGS_DARK_FILL = "#131417";
-const SETTINGS_LIGHT_FILL = "#eceef2";
 
 export function SettingsWindow() {
   const t = useTranslation();
@@ -168,10 +166,7 @@ export function SettingsWindow() {
   const switchMotion = { effect: settings.pageSwitchSettings, indicator: settings.pageSwitchIndicator, speed: settings.pageSwitchSpeed, directional: settings.pageSwitchDirectional };
   const light = activeTone(settings.themeMode, systemDark) === "light";
   useEffect(() => {
-    const window = getCurrentWindow();
-    const failed = (error: unknown) => console.error("Failed to set the settings window's tone", error);
-    if (!isMacOS) void window.setBackgroundColor(light ? SETTINGS_LIGHT_FILL : SETTINGS_DARK_FILL).catch(failed);
-    void window.setTheme(light ? "light" : "dark").catch(failed);
+    syncSettingsWindowTone(getCurrentWindow(), { light, isMacOS });
   }, [light]);
 
   const titleAction =

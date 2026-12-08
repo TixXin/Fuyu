@@ -15,8 +15,8 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    utils::config::WindowConfig, AppHandle, Emitter, Manager, Monitor, PhysicalPosition, Theme,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 pub const WINDOW_LABEL: &str = "settings";
@@ -41,15 +41,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     }
     let mut trace = WindowTrace::begin(WINDOW_LABEL, "create");
 
-    let config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|window| window.label == WINDOW_LABEL)
-        .ok_or_else(|| "Settings window config was not found.".to_string())?
-        .clone();
-    let mut config = config;
+    let mut config = window_config_for(&app.config().app.windows, cfg!(target_os = "macos"))?;
     #[cfg(target_os = "macos")]
     mac_chrome::apply(&mut config);
     let min = Size {
@@ -115,6 +107,16 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 
 fn lock_pending() -> std::sync::MutexGuard<'static, Option<WindowTrace>> {
     PENDING_TRACE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn window_config_for(windows: &[WindowConfig], is_macos: bool) -> Result<WindowConfig, String> {
+    let mut config = windows
+        .iter()
+        .find(|window| window.label == WINDOW_LABEL)
+        .ok_or_else(|| "Settings window config was not found.".to_string())?
+        .clone();
+    config.theme = is_macos.then_some(Theme::Dark);
+    Ok(config)
 }
 
 fn lock_layout() -> std::sync::MutexGuard<'static, SettingsLayout> {
@@ -243,7 +245,8 @@ pub(crate) use tauri_commands;
 #[cfg(test)]
 mod tests {
     use super::bounds::{parse, title_bar_on_screen};
-    use super::SettingsLayout;
+    use super::{window_config_for, SettingsLayout, WINDOW_LABEL};
+    use tauri::{Config, Theme};
 
     #[test]
     fn a_saved_place_on_a_screen_is_reused() {
@@ -275,5 +278,29 @@ mod tests {
             island.and_then(|bounds| bounds.layout),
             Some(SettingsLayout::Island)
         );
+    }
+
+    #[test]
+    fn windows_settings_config_clears_webview_theme_while_macos_keeps_dark() {
+        let config: Config =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        for window in config
+            .app
+            .windows
+            .iter()
+            .filter(|window| window.label != WINDOW_LABEL)
+        {
+            assert_eq!(
+                window.theme, None,
+                "window {} must not force a WebView2 theme",
+                window.label
+            );
+        }
+        let windows_settings = window_config_for(&config.app.windows, false).unwrap();
+        assert_eq!(windows_settings.theme, None);
+        assert!(windows_settings.background_color.is_some());
+
+        let macos_settings = window_config_for(&config.app.windows, true).unwrap();
+        assert_eq!(macos_settings.theme, Some(Theme::Dark));
     }
 }

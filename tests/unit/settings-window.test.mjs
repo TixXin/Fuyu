@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../src/lib/settings/settings.ts";
 import { AGENT_LIGHT_JELLYFISH_MIGRATION_KEY, COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, STORAGE_KEY } from "../../src/lib/settings/storage.ts";
@@ -10,6 +11,7 @@ import {
   parsePanelPreview,
   requestPanelPreview,
 } from "../../src/windows/settings/storage.ts";
+import { SETTINGS_DARK_FILL, SETTINGS_LIGHT_FILL, syncSettingsWindowTone } from "../../src/windows/settings/windowTone.ts";
 
 function withMockStorage(initial, run) {
   const store = new Map(Object.entries(initial));
@@ -162,4 +164,53 @@ test("external StorageEvent updates state without writing back to localStorage o
       assert.equal(writes.length, 3);
     },
   );
+});
+
+test("settings stage declares explicit dark and light CSS color-scheme without relying on WebView2 window theme", () => {
+  const css = readFileSync(new URL("../../src/windows/settings/SettingsWindow.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector) => new RegExp(`^${selector.replace(/\./g, "\\.")} \\{([^}]*)\\}`, "m").exec(css)?.[1] ?? "";
+  assert.match(rule(".settings-stage"), /color-scheme:\s*dark;/);
+  assert.match(rule(".settings-stage--light"), /color-scheme:\s*light;/);
+});
+
+test("syncSettingsWindowTone avoids setTheme on Windows while keeping native theme sync on macOS", async () => {
+  const calls = [];
+  const errors = [];
+  const appWindow = {
+    async setBackgroundColor(color) {
+      calls.push({ method: "setBackgroundColor", color });
+    },
+    async setTheme(theme) {
+      calls.push({ method: "setTheme", theme });
+    },
+  };
+
+  syncSettingsWindowTone(appWindow, { light: false, isMacOS: false, onError: (error) => errors.push(error) });
+  syncSettingsWindowTone(appWindow, { light: true, isMacOS: false, onError: (error) => errors.push(error) });
+  assert.deepEqual(calls, [
+    { method: "setBackgroundColor", color: SETTINGS_DARK_FILL },
+    { method: "setBackgroundColor", color: SETTINGS_LIGHT_FILL },
+  ]);
+
+  calls.length = 0;
+  syncSettingsWindowTone(appWindow, { light: false, isMacOS: true, onError: (error) => errors.push(error) });
+  syncSettingsWindowTone(appWindow, { light: true, isMacOS: true, onError: (error) => errors.push(error) });
+  assert.deepEqual(calls, [
+    { method: "setTheme", theme: "dark" },
+    { method: "setTheme", theme: "light" },
+  ]);
+  assert.equal(errors.length, 0);
+
+  const failingWindow = {
+    async setBackgroundColor() {
+      throw new Error("bg failed");
+    },
+    async setTheme() {
+      throw new Error("theme failed");
+    },
+  };
+  syncSettingsWindowTone(failingWindow, { light: false, isMacOS: false, onError: (error) => errors.push(error.message) });
+  syncSettingsWindowTone(failingWindow, { light: true, isMacOS: true, onError: (error) => errors.push(error.message) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(errors, ["bg failed", "theme failed"]);
 });
