@@ -56,6 +56,10 @@ export type TodoIslandText = {
   newProjectPlaceholder: string;
   addToProject: (project: string) => string;
   projectCount: (project: string, open: number) => string;
+  pinProject: (project: string) => string;
+  unpinProject: (project: string) => string;
+  moveProjectUp: (project: string) => string;
+  moveProjectDown: (project: string) => string;
   subtaskProgress: (done: number, total: number) => string;
   hasNote: string;
   hasImages: (count: number) => string;
@@ -232,6 +236,10 @@ export const zhCN: TodoIslandText = {
   newProjectPlaceholder: "项目名，回车保存",
   addToProject: (project) => `新待办加到「${project}」`,
   projectCount: (project, open) => `${project}，${open} 件未完成`,
+  pinProject: (project) => `置顶项目「${project}」`,
+  unpinProject: (project) => `取消置顶「${project}」`,
+  moveProjectUp: (project) => `上移项目「${project}」`,
+  moveProjectDown: (project) => `下移项目「${project}」`,
   subtaskProgress: (done, total) => `子步骤已完成 ${done}/${total}`,
   hasNote: "含备注",
   hasImages: (count) => (count > 1 ? `含 ${count} 张图片` : "含图片"),
@@ -406,6 +414,10 @@ export const en: TodoIslandText = {
   newProjectPlaceholder: "Project name, Enter to save",
   addToProject: (project) => `New tasks go to ${project}`,
   projectCount: (project, open) => `${project}, ${open} open`,
+  pinProject: (project) => `Pin project ${project}`,
+  unpinProject: (project) => `Unpin project ${project}`,
+  moveProjectUp: (project) => `Move project ${project} up`,
+  moveProjectDown: (project) => `Move project ${project} down`,
   subtaskProgress: (done, total) => `${done} of ${total} subtasks done`,
   hasNote: "Has note",
   hasImages: (count) => (count > 1 ? `${count} images` : "Has image"),

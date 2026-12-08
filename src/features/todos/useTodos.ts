@@ -4,7 +4,7 @@ import { setTodoHolidayMarks } from "./api";
 import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
-import { MAX_TODO_PROJECTS, readProject } from "./project.ts";
+import { MAX_TODO_PROJECTS, readProject, sortTodoProjects } from "./project.ts";
 import { planNextOccurrence, recurrencesLeftBehind } from "./recurrence.ts";
 import { sortScheduledTodos } from "./schedule.ts";
 import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote } from "./storage.ts";
@@ -118,14 +118,23 @@ export function useTodos({
   const editProjects = useTodoProjectSync({
     projects, onProjectsChange, currentDate: currentTodoDate, todos, setTodos, scheduledTodos, setScheduledTodos, archives, setArchives,
   });
-  const projectNames = useMemo(() => projects.map((project) => project.name), [projects]);
-  const defaultProject = useMemo(() => defaultProjectName(prefs.defaultProject, projects), [prefs.defaultProject, projects]);
+  const orderedProjects = useMemo(() => sortTodoProjects(projects), [projects]);
+  const projectNames = useMemo(() => orderedProjects.map((project) => project.name), [orderedProjects]);
+  const pinnedProjects = useMemo(() => orderedProjects.filter((project) => project.pinned).map((project) => project.name), [orderedProjects]);
+  const defaultProject = useMemo(() => defaultProjectName(prefs.defaultProject, orderedProjects), [prefs.defaultProject, orderedProjects]);
   const createProject = useCallback((value: string) => {
     const name = readProject(value);
     if (!name) return undefined;
     if (projects.some((project) => project.name === name)) return name;
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
+  const togglePinProject = useCallback((name: string) => {
+    const found = projects.find((project) => project.name === name);
+    if (found) editProjects({ type: "togglePin", id: found.id });
+  }, [editProjects, projects]);
+  const reorderProject = useCallback((sourceName: string, targetName: string) => {
+    editProjects({ type: "reorder", sourceName, targetName });
+  }, [editProjects]);
   const tagTodo = useCallback((id: string, tags: TodoTags) => {
     const target = latestSourcesRef.current.todos.find((todo) => todo.id === id);
     const moved = target ? rescheduleTaggedTodo(target, tags, currentTodoDate) : null;
@@ -312,9 +321,12 @@ export function useTodos({
       onDraftDateChange: setDraftDate,
       onAddTodo: addTodo,
       projects: projectNames,
+      pinnedProjects,
       defaultProject,
       canCreateProject: projects.length < MAX_TODO_PROJECTS,
       onCreateProject: createProject,
+      onTogglePinProject: togglePinProject,
+      onReorderProject: reorderProject,
       onShowUpcoming: showUpcoming,
       onDeleteScheduledTodo: deleteScheduledTodo,
       onTagScheduledTodo: tagScheduledTodo,
@@ -324,6 +336,7 @@ export function useTodos({
       onStartTodo: list.startTodo,
       onDeleteTodo: list.deleteTodo,
       onReorderTodo: list.reorderTodo,
+      onMoveTodoProject: list.moveTodoProject,
       onAddSubtask: list.addSubtask,
       onToggleSubtask: list.toggleSubtask,
       onDeleteSubtask: list.deleteSubtask,
