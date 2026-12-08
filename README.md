@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-windows.svg" alt="下载 Windows 版（x64）" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="docs/assets/readme/download-msstore.svg" alt="从 Microsoft Store 获取（Windows x64）" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases"><img src="docs/assets/readme/download-macos.svg" alt="下载 macOS 版（Apple 芯片）" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：第一次打开要手动放行，照着做约 3 分钟" width="94" height="22"></a>

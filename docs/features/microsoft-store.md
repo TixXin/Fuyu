@@ -19,7 +19,7 @@
 
 - 完全信任的桌面应用：`runFullTrust`，`uap10:RuntimeBehavior="packagedClassicApp"`，`mediumIL`，最低 Windows 10 19041，只出 x64。
 - 能力：`userNotificationListener`（QQ 和即时通讯来源读系统通知）、`graphicsCaptureProgrammatic` 和 `graphicsCaptureWithoutBorder`（截图、录屏不弹黄框）、`microphone`（语音输入、录屏收音）、`bluetooth`（蓝牙电量）。提交时 `runFullTrust` 要写用途说明。
-- 扩展：开机自启任务、`.fuyu` 插件包的文件关联。
+- 扩展：开机自启任务、`.fuyu` 插件包和 `.fuyuaction` 动作文件关联、`fuyu://` 自定义协议（`windows.protocol`）。
 
 商店身份（包名、Publisher、发布者显示名、商店产品 ID）在 `src-tauri/msix/store-identity.json`，要在 Partner Center 保留名字后从「产品标识」页抄进来；一旦用了就不要再改，换身份等于换一个应用，自启设置和商店版的数据都会丢。
 
@@ -30,7 +30,7 @@ pnpm build:exe
 pnpm msix
 ```
 
-`pnpm msix` 读 `tauri.conf.json` 的版本（`0.3.12` → `0.3.12.0`，商店要求第四段是 0，测试版本默认拒绝），把 `fuyu.exe`、图标和名称资源放进 `src-tauri/target/msix/work/stage`，用 Windows SDK 的 MakePri 生成 `resources.pri`、MakeAppx 打成 `src-tauri/target/msix/<包名>_<版本>_x64.msix`，旁边写一份 `.sha256`。要装 Windows SDK（10.0.26100 或更新）。参数见 `pnpm msix --help`：
+`pnpm msix` 读 `tauri.conf.json` 的版本（`0.3.12` → `0.3.12.0`，商店要求第四段是 0，测试版本默认拒绝），把 `fuyu.exe`、`plugins-v3/host`、`plugins-v3/builtins`、`bin/fuyu.exe`（`fuyu` 命令行，缺少时自动构建）、图标和名称资源放进临时打包目录，用 Windows SDK 的 MakePri 生成 `resources.pri`、MakeAppx 打成 `src-tauri/target/msix/<包名>_<版本>_x64.msix`，旁边写一份 `.sha256`。要装 Windows SDK（10.0.26100 或更新）。参数见 `pnpm msix --help`：
 
 - `--test-identity`：身份还没填时用本地测试身份 `Fuyu.LocalTest` / `CN=FuyuLocalTest`。
 - `--allow-prerelease`：允许测试版本号，只用于本地测试。
@@ -66,9 +66,14 @@ Add-AppxPackage -Path .\src-tauri\target\msix\Fuyu.LocalTest_0.3.12.0_x64.msix
 
 用完卸载：`Get-AppxPackage Fuyu.LocalTest | Remove-AppxPackage`，再从 `Cert:\LocalMachine\TrustedPeople` 删掉那张证书。
 
-## 提交到商店（只有用户本人能做）
+## 已上架与后续发版更新
 
-1. 注册 Partner Center 开发者账号，保留「浮屿」和「Fuyu - Island」两个名字（清单的 `DisplayName` 要和保留的名字一致，`Strings` 里的中英文名就是这两个；「Fuyu」已被别的应用占用，2026-11-20 保留了「Fuyu - Island」）。
-2. 把「产品标识」页的包名、Publisher、发布者显示名、商店产品 ID 填进 `src-tauri/msix/store-identity.json` 并提交。
-3. 准备中英文隐私政策（浮屿读剪贴板、系统通知、邮箱、AI 代理会话，要写清楚只在本机处理、哪些会联网），填年龄分级问卷，说明 `runFullTrust` 和 `userNotificationListener` 的用途。
-4. `pnpm build:exe` 后 `pnpm msix`，在 Partner Center 上传 `.msix`。
+浮屿已上架 Microsoft Store（2026-12-08 首次过审发布 v0.3.15.0）：
+
+- **商店页面**：<https://apps.microsoft.com/detail/9NBVDB94KX37>（中文名「浮屿」，英文名「Fuyu - Island」，产品 ID `9NBVDB94KX37`）
+- **winget 安装**：`winget install --id 9NBVDB94KX37 --source msstore`
+
+后续每次发布**正式版**（测试版不提交商店）：
+
+1. 正常走 `pnpm release`：Windows CI（`release-windows.yml`）在 `collect` 阶段会用同一次构建的 `fuyu.exe`、v3 插件资源和 `fuyu` CLI 自动打好未签名的 `.msix` 和 `.msix.sha256`，下载回本机后复制到主工作区的 `src-tauri/target/msix/tixxin.32360F23C93D_<版本>.0_x64.msix`（无论在 Windows 还是 Mac 上发版都会落地；未签名包不上传到 GitHub Release，免得用户误下无法直接安装）。
+2. 在 Partner Center 新建一次应用提交，上传上述 `.msix` 并填写更新说明即可。商店身份（`src-tauri/msix/store-identity.json`）切勿修改。
