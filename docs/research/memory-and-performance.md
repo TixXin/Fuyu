@@ -171,7 +171,7 @@
 
 | 任务 | issue | 做什么 | 对应建议 |
 |---|---|---|---|
-| [D47](../tasks/D/D47.md) | [#255](https://github.com/TixXin/fuyu/issues/255) | 内存和 GDI 句柄的长时间测量，按进程类型拆分，8 小时以上 | 1 |
+| [D47](../tasks/0-archive/D/D47.md) | [#255](https://github.com/TixXin/fuyu/issues/255) | 内存和 GDI 句柄的长时间测量，按进程类型拆分，8 小时以上 | 1 |
 | [D48](../tasks/0-archive/D/D48.md) | [#256](https://github.com/TixXin/fuyu/issues/256) | 隐藏的窗口用 `MemoryUsageTargetLevel` / `TrySuspend` | 2、3 |
 | [D49](../tasks/0-archive/D/D49.md) | [#257](https://github.com/TixXin/fuyu/issues/257) | 核对 `emit` 的频率，去重或改成拉取 | 4 |
 | [D50](../tasks/0-archive/D/D50.md) | [#258](https://github.com/TixXin/fuyu/issues/258) | 翻译窗口和截图选区窗口按需创建、空闲销毁 | 5 |
