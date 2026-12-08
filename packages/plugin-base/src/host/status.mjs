@@ -121,6 +121,8 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
       if (blocked.length > 0) extra.unreachableClients = blocked;
       const declaredProvides = entry.options[SOURCE]?.provides ?? entry.options[SOURCE]?.declared?.provides ?? [];
       if (declaredProvides.length > 0) extra.provides = declaredProvides;
+      const declaredPermissions = entry.options[SOURCE]?.permissions ?? entry.options[SOURCE]?.declared?.permissions ?? [];
+      if (declaredPermissions.length > 0) extra.permissions = declaredPermissions;
       const replacedServices = declaredProvides
         .map((svc) => {
           const active = provided.find((item) => item.name === svc);

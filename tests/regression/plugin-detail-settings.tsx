@@ -316,9 +316,25 @@ try {
   await click(grantModal.querySelector("[data-action='confirm-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "deny-only", "the deny-only status");
   check(approvalGrants.get("@ann/approval-guard")?.level === "deny-only", "Confirming saves the selected deny-only grant");
+  await click(dialog.querySelector("[data-action='open-approval-grant']"));
+  await until(() => Boolean(document.querySelector("[data-approval-grant-modal='@ann/approval-guard']")), "the approval grant modal to reopen");
+  const upgradeModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
+  await click(upgradeModal.querySelector("input[value='allow-and-deny']"));
+  await click(upgradeModal.querySelector("[data-action='confirm-approval-grant']"));
+  await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "allow-and-deny", "the allow-and-deny status");
+  check(approvalGrants.get("@ann/approval-guard")?.level === "allow-and-deny", "Switching to allow-and-deny upgrades the grant level");
   await click(dialog.querySelector("[data-action='revoke-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "none", "the revoked status");
   check(!approvalGrants.has("@ann/approval-guard"), "Revoking removes the approval grant immediately");
+
+  const readerEntry = entry("@ann/approval-reader", "审批观察者", "running");
+  readerEntry.plugin.permissions = ["approvals:read"];
+  dialog = await show(readerEntry, "overview");
+  await until(() => Boolean(dialog.querySelector("[data-plugin-approval-grant='@ann/approval-reader']")), "the read-only approval group");
+  check(
+    !dialog.querySelector("[data-action='open-approval-grant']") && Boolean(dialog.querySelector("[data-plugin-approval-grant='@ann/approval-reader'] .plugin-callout")),
+    "A plugin declaring only approvals:read shows a read-only notice without a grant button",
+  );
 
   dialog = await show(clock, "settings");
   check(dialog.querySelector("[data-plugin-sections='@someone/clock']"), "Ends on the plugin's settings for the snapshot");

@@ -1,5 +1,6 @@
 import { agentsV1 } from "@fuyu/plugin-services";
 import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
+import { provideApprovalsService } from "./approvalsHost.mjs";
 import { createAgentSourceRegistry, normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
 
 export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed };
@@ -136,4 +137,5 @@ export function apply(ctx) {
   });
   ctx.effect(() => stopAccessor, "agentSources.accessor");
   ctx.provide("agents.sources", Object.freeze({ register: (spec) => registry.register(spec) }));
+  provideApprovalsService(ctx);
 }

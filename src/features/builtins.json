@@ -11,7 +11,7 @@
     { "id": "ai-services", "kind": "builtin", "root": "ai-services", "host": "host/index.mjs", "background": [], "provides": ["translator/v1", "ai/v1"] },
     { "id": "voice-input", "kind": "builtin", "root": "voice-input", "host": "host/index.mjs", "background": ["shortcuts"] },
     { "id": "timer", "kind": "builtin", "root": "timer", "host": "host/index.mjs", "background": ["shortcuts"], "provides": ["timers/v1", "reminders/v1"] },
-    { "id": "agents", "kind": "builtin", "root": "agent-status", "host": "host/index.mjs", "background": ["approvals", "opencode", "remote", "hotkeys"], "provides": ["agents/v1"] },
+    { "id": "agents", "kind": "builtin", "root": "agent-status", "host": "host/index.mjs", "background": ["approvals", "opencode", "remote", "hotkeys"], "provides": ["agents/v1", "approvals/v1"] },
     { "id": "session-ring", "kind": "builtin", "defaultOff": true, "root": "session-ring", "host": "host/index.mjs", "background": [] },
     { "id": "claude-usage", "kind": "builtin", "defaultOff": true, "root": "claude-usage", "host": "host/index.mjs", "background": ["poller"] },
     { "id": "cc-connect", "kind": "builtin", "defaultOff": true, "root": "cc-connect", "host": "host/index.mjs", "background": ["runner"], "provides": ["cc-connect/v1"] },

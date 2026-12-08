@@ -34,7 +34,6 @@ pub(crate) enum CloseReason {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[cfg_attr(not(test), allow(dead_code))]
 pub enum DecidedBy {
     User,
     #[serde(rename_all = "camelCase")]
@@ -55,6 +54,10 @@ pub(super) struct Outcome {
 impl Outcome {
     pub(super) fn user(decision: Decision, message: Option<String>, answers: Option<Answers>) -> Self {
         Self { decision, message, answers, decided_by: DecidedBy::User }
+    }
+
+    pub(super) fn plugin(decision: Decision, message: Option<String>, plugin_id: String, display_name: String) -> Self {
+        Self { decision, message, answers: None, decided_by: DecidedBy::Plugin { plugin_id, display_name } }
     }
 }
 
@@ -194,6 +197,13 @@ impl Queue {
     pub fn shown(&self) -> Vec<ApprovalRequest> {
         let ids = self.shown_ids();
         self.entries.iter().filter(|entry| ids.contains(&entry.request.id)).map(|entry| entry.request.clone()).collect()
+    }
+
+    pub fn find_shown(&self, id: u64) -> Option<(ApprovalRequest, bool)> {
+        if !self.shown_ids().contains(&id) {
+            return None;
+        }
+        self.entries.iter().find(|entry| entry.request.id == id).map(|entry| (entry.request.clone(), entry.outcome.is_some()))
     }
 
     fn shown_ids(&self) -> Vec<u64> {

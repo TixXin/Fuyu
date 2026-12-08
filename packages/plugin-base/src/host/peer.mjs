@@ -133,11 +133,13 @@ export class PeerHub {
     }
     if (method === "service.call") {
       if (!this.isRestricted(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
+      if (params?.service === "approvals/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: "approvals/v1" });
       return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
     }
     if (method === "service.on" || method === "service.off") {
       const plugin = typeof params?.plugin === "string" ? params.plugin : "";
       if (!plugin || (method === "service.on" && !this.isRestricted(plugin))) throw serviceError("forbidden", `the restricted plugin host cannot subscribe for ${String(params?.plugin)}`);
+      if (method === "service.on" && params?.service === "approvals/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: "approvals/v1" });
       return serviceHub.windowCall(method, params, PEER_WINDOW, plugin);
     }
     throw serviceError("forbidden", `the restricted plugin host cannot call ${method}`);

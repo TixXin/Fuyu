@@ -227,6 +227,7 @@ export class Services {
     }
     client.on = (event, listener) => {
       if (!declared(definition.events, event)) throw serviceError("no-event", `${definition.name} declares no event ${String(event)}`);
+      this.allowed?.({ ctx, event }, definition.name);
       this.onUse?.(caller.plugin, definition.name, `on(${event})`);
       const provider = this.providers.get(definition.name) ?? this.builtins.get(definition.name);
       if (provider && !declared(provider.definition.events, event)) throw undeclaredEvent(provider, event);
@@ -326,7 +327,7 @@ export class Services {
 
   windowCall(method, params, window, plugin) {
     if (method === "service.call") return this.callFromWindow(params, window, plugin);
-    if (plugin && method === "service.on" && typeof params?.service === "string") this.allowed?.({ plugin }, params.service);
+    if (method === "service.on" && typeof params?.service === "string" && (plugin || window)) this.allowed?.({ plugin, window, event: params.event }, params.service);
     if (!params || typeof params !== "object") throw serviceError("bad-params", `${method} needs { service, event }`);
     checkName(params.service);
     if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) throw serviceError("bad-params", `${method} needs the name of an event`);
@@ -354,7 +355,7 @@ export class Services {
   async callFromWindow(params, window, plugin) {
     if (!params || typeof params !== "object" || typeof params.method !== "string") throw serviceError("bad-params", "service.call needs { service, method, params }");
     const caller = typeof plugin === "string" && plugin ? { window, plugin } : { window };
-    if (caller.plugin) this.allowed?.({ plugin: caller.plugin }, params.service);
+    if (caller.plugin) this.allowed?.({ plugin: caller.plugin, window, method: params.method }, params.service);
     const result = await this.invoke(params.service, params.method, params.params, caller);
     try {
       if (result !== undefined) JSON.stringify(result);
@@ -397,4 +398,3 @@ export class Services {
     for (const listener of this.watchers) listener(list);
   }
 }
-

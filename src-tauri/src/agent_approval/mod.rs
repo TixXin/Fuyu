@@ -5,6 +5,7 @@ mod external;
 pub(crate) mod grants;
 #[cfg(test)]
 mod grants_tests;
+pub(crate) mod host;
 mod http;
 mod lane_file;
 mod opencode;
@@ -41,6 +42,7 @@ const RESUME_PAUSE: Duration = Duration::from_millis(200);
 struct Service {
     shared: Arc<Shared>,
     grants: Mutex<GrantStore>,
+    emit_grants: Arc<dyn Fn(Vec<PluginApprovalGrant>) + Send + Sync>,
     port: AtomicU16,
     token: String,
     path: PathBuf,
@@ -83,6 +85,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     let app_dir = path.parent().map(PathBuf::from);
     let notify: server::Notify = Arc::new(move |event| {
         crate::webview_memory::wake(&emitter, crate::island::WINDOW_LABEL);
+        host::notify_event(&event);
         let _ = match event {
             ApprovalEvent::Requested(request) => {
                 if let Some(dir) = &app_dir {
@@ -94,7 +97,13 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
                 if let Some(dir) = &app_dir {
                     waiting::clear(dir, id);
                 }
-                emitter.emit(CLOSED_EVENT, ClosedPayload { id, reason, decision, decided_by, request })
+                let is_plugin = matches!(decided_by, Some(DecidedBy::Plugin { .. }));
+                let payload = if is_plugin {
+                    ClosedPayload { id, reason, decision, decided_by, request }
+                } else {
+                    ClosedPayload { id, reason, decision: None, decided_by: None, request: None }
+                };
+                emitter.emit(CLOSED_EVENT, payload)
             }
         };
     });
@@ -106,10 +115,15 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     if changed {
         config::save_config(&path, &saved)?;
     }
+    let grants_emitter = app.clone();
+    let emit_grants: Arc<dyn Fn(Vec<PluginApprovalGrant>) + Send + Sync> = Arc::new(move |all| {
+        let _ = grants_emitter.emit(grants::GRANTS_CHANGED_EVENT, all);
+    });
     let grants_path = path.parent().map_or_else(|| PathBuf::from(grants::GRANTS_FILE_NAME), |dir| dir.join(grants::GRANTS_FILE_NAME));
     let _ = SERVICE.set(Service {
         shared,
         grants: Mutex::new(GrantStore::load(grants_path)),
+        emit_grants,
         port: AtomicU16::new(saved.port),
         token: saved.token,
         path,

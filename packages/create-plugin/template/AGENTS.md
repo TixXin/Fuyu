@@ -100,6 +100,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `accounts/v1` | `accountsV1` | sign in to the user's account at a web service and send requests as it (host part only) |
 | `agents/v1` | `agentsV1` | AI agent sessions (Claude Code, Codex, …), usage, focus a session's window |
 | `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
+| `approvals/v1` | `approvalsV1` | AI agent approval queue & events (requires `fuyu.permissions`, `decide` needs explicit user grant) |
 | `ask/v1` | `askV1` | open the island's quick-ask page with text |
 | `text-actions/v1` | `textActionsV1` | the selected-text action bar: list and run text actions |
 | `actions/v1` | `actionsV1` | the user's no-code action files: list, run |
