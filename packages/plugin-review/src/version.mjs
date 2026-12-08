@@ -36,6 +36,7 @@ function manifestFacts(manifest) {
     network: list(fuyu.network).map((host) => host.toLowerCase()),
     provides: list(fuyu.provides),
     replaces: list(fuyu.replaces),
+    permissions: list(fuyu.permissions),
     experimental: list(fuyu.experimental),
     nodeApis: Array.isArray(fuyu.nodeApis) ? list(fuyu.nodeApis) : null,
     dependencies,

@@ -49,6 +49,7 @@ export interface PluginStatus extends AppPluginStatus {
   undeclared?: { provides?: string[]; client?: string[]; slots?: string[]; commands?: string[]; network?: string[] };
   disabledServices?: string[];
   provides?: string[];
+  permissions?: string[];
   replacedServices?: Array<{ service: string; by: string }>;
 }
 
@@ -280,6 +281,7 @@ export interface DeclaredUse {
   slots: string[];
   commands: string[];
   network: string[];
+  permissions?: string[];
   experimental: string[];
 }
 
@@ -304,6 +306,7 @@ export interface PluginPackage {
   clients: PluginWindowFile[];
   commands: Array<{ id: string; title: Record<string, string>; keybinding?: string }>;
   network: string[];
+  permissions?: string[];
   experimental: string[];
   configSchema: Record<string, unknown> | null;
   declared: DeclaredUse;

@@ -148,6 +148,12 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     for (const item of diff.added) add("yellow", "manifest", `fuyu.${field} 新增`, { file: "package.json", detail: item });
     for (const item of diff.removed) add("yellow", "manifest", `fuyu.${field} 删除`, { file: "package.json", detail: item });
   }
+  if (facts.permissions.includes("approvals:read")) {
+    add("yellow", "manifest", "声明了 Agent 审批读取权限（approvals:read），可查看待审命令与审批事件", { file: "package.json", detail: "approvals:read" });
+  }
+  if (facts.permissions.includes("approvals:decide")) {
+    add("yellow", "sensitive", "声明了 Agent 审批裁决权限（approvals:decide），可代用户允许或拒绝 Agent 命令", { file: "package.json", detail: "approvals:decide", kind: "approvals-decide" });
+  }
   const networkDiff = setDiff(base.facts.network, facts.network);
   for (const host of networkDiff.added) add("yellow", "network", "fuyu.network 新声明的域名", { file: "package.json", detail: host });
 
@@ -193,7 +199,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       nodeApis: { all: [...next.modules.keys()].sort(), added: modules.added, removed: modules.removed, declared: facts.nodeApis },
       network: { declared: facts.network, used: [...next.domains.keys()].sort(), added: setDiff(base.domains.keys(), next.domains.keys()).added, undeclared: undeclaredDomains },
       dependencies,
-      manifest: { provides: facts.provides, replaces: facts.replaces, experimental: facts.experimental },
+      manifest: { provides: facts.provides, replaces: facts.replaces, permissions: facts.permissions, experimental: facts.experimental },
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),

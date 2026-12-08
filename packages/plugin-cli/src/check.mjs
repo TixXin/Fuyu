@@ -8,6 +8,7 @@ import { checkCompat, stableNames } from "./compat.mjs";
 import { BuildError } from "./errors.mjs";
 import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
+import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
@@ -141,6 +142,50 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
+function checkApprovals(dir, pkg, appKey) {
+  const app = pkg?.[appKey];
+  if (!app || typeof app !== "object" || Array.isArray(app)) return { errors: [], warnings: [] };
+  const errors = [];
+  const warnings = [];
+  const replaces = Array.isArray(app.replaces) ? app.replaces : [];
+  replaces.forEach((name, index) => {
+    if (name === "approvals/v1") {
+      errors.push({
+        path: `${appKey}.replaces[${index}]`,
+        code: "non-replaceable",
+        message: '"approvals/v1" cannot be replaced by a third-party plugin',
+      });
+    }
+  });
+  const inject = app.inject && typeof app.inject === "object" ? [app.inject.required, app.inject.optional].flatMap((list) => (Array.isArray(list) ? list : [])) : [];
+  const permissions = Array.isArray(app.permissions) ? app.permissions : [];
+  const sources = readSources(dir).join("\n");
+  const usesApprovals = /\bapprovalsV1\b|["']approvals\/v1["']/.test(sources);
+  const injectsApprovals = inject.includes("approvals/v1");
+  if (usesApprovals && !injectsApprovals) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "approvals-inject",
+      message: `code uses approvals/v1: add "approvals/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
+  if ((usesApprovals || injectsApprovals) && !permissions.includes("approvals:read")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "approvals-permission",
+      message: `using approvals/v1 requires "approvals:read" in ${appKey}.permissions`,
+    });
+  }
+  if (usesApprovals && /\.\s*decide\s*\(/.test(sources) && !permissions.includes("approvals:decide")) {
+    warnings.push({
+      path: `${appKey}.permissions`,
+      code: "approvals-decide-permission",
+      message: `code calls decide() alongside approvals/v1: add "approvals:decide" to ${appKey}.permissions if this plugin decides agent approvals`,
+    });
+  }
+  return { errors, warnings };
+}
+
 function checkEngines(pkg, appKey) {
   const range = pkg?.engines?.[appKey];
   if (!APP_LATEST_VERSION || typeof range !== "string" || !isValidRange(range)) return [];
@@ -177,8 +222,9 @@ export async function check(dir, options = {}) {
     }
     const source = manifest ?? safeReadManifest(root);
     const compat = checkCompat(source, { appKey, modules: sharedModules });
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors);
-    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings);
+    const approvals = checkApprovals(root, source, appKey);
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...approvals.errors);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...approvals.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });

@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use tauri::ipc::Channel;
 
 use super::provider::{find_provider, is_loopback_url, Provider};
-use super::request::{request, target, target_with, Pieces, Wait};
+use super::request::{request, target_async, target_with, Pieces, Wait};
 use super::{read_secret, saved_settings};
 use crate::user_error::UserError;
 
@@ -57,14 +57,20 @@ pub(crate) struct HostReadiness {
 const NOT_SET_UP: [&str; 4] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty", "translation.noModel"];
 
 #[tauri::command]
-pub fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
-    readiness(provider.as_deref(), base_url.as_deref(), model.as_deref())
+pub async fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
+    tauri::async_runtime::spawn_blocking(move || readiness(provider.as_deref(), base_url.as_deref(), model.as_deref()))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[host_service("translator.askStatus")]
 async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Ask, provider.as_deref(), model.as_deref());
-    let base = readiness(Some(&choice.provider), None, choice.model.as_deref())?;
+    let provider = choice.provider;
+    let model = choice.model;
+    let base = tauri::async_runtime::spawn_blocking(move || readiness(Some(&provider), None, model.as_deref()))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     Ok(HostReadiness {
         engine: base.engine,
         ready: base.ready,
@@ -126,7 +132,7 @@ async fn ask(
     on_piece: Pieces<'_>,
 ) -> Result<Answer, UserError> {
     let conversation = conversation(messages, system)?;
-    let target = target(provider, base_url, model, reasoning_effort)?;
+    let target = target_async(provider, base_url, model, reasoning_effort).await?;
     let local = is_loopback_url(&target.endpoint);
     let name = target.provider.name;
     let answered = request(&target, conversation, Wait::Conversation, Some(on_piece)).await.map_err(|error| for_answers(error, name))?;

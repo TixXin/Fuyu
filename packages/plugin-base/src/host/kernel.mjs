@@ -7,7 +7,7 @@ import NodeFs from "@cordisjs/fs-node";
 import Loader from "@cordisjs/loader";
 import { Context } from "cordis";
 import { APP_HOST_EXTENSIONS } from "../app/host.mjs";
-import { EXPERIMENTAL_SERVICES, HOST_SHARED_MODULES } from "../protocol.mjs";
+import { EXPERIMENTAL_SERVICES, HOST_SHARED_MODULES, PEER_WINDOW } from "../protocol.mjs";
 import { SAVE_AFTER_MS } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
 import { Activation } from "./activation.mjs";
@@ -134,9 +134,24 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
   const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => recorded.access.service(plugin, name, member), activate: (name) => activation.forService(name), remote });
   services.allowed = (who, name) => {
-    if (!EXPERIMENTAL_SERVICES.includes(name)) return;
-    const entry = who.ctx ? entryOf(who.ctx) : ctx.loader ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin) : null;
+    const entry = who.ctx ? entryOf(who.ctx) : who.plugin && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin) : null;
     const meta = entry?.options?.[SOURCE];
+    if (name === "approvals/v1") {
+      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
+        throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: name });
+      }
+      if (who.event) {
+        const isBuiltin = meta?.source === "builtin";
+        const isAppWindow = Boolean(who.window && !who.plugin);
+        if (!isBuiltin && !isAppWindow) {
+          const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
+          if (!declared.includes("approvals:read")) {
+            throw serviceError("permission-undeclared", 'approvals/v1 requires "approvals:read" in fuyu.permissions', { service: name, permission: "approvals:read" });
+          }
+        }
+      }
+    }
+    if (!EXPERIMENTAL_SERVICES.includes(name)) return;
     if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, { service: name });
   };

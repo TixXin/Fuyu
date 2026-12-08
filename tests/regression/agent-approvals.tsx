@@ -337,6 +337,28 @@ try {
   await until(() => revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed");
   check(revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed", "回执卡点「撤销授权」立即撤销该插件权限并收起卡片");
 
+  const fastReq = request("p-fast", "s1", { toolInput: { command: "echo fast-plugin" } });
+  await act(async () => {
+    await emit("agent-approval-closed", {
+      id: fastReq.id,
+      reason: "decided",
+      decision: "deny",
+      decidedBy: { kind: "plugin", pluginId: "@ann/fast-guard", displayName: "极速守卫" },
+      request: fastReq,
+    });
+  });
+  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@ann/fast-guard']")));
+  const fastBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@ann/fast-guard']");
+  check(
+    fastBadge?.dataset.pluginDecision === "deny"
+      && fastBadge.textContent?.includes("极速守卫")
+      && Boolean(document.querySelector("#fixture .agent-approval__preview")?.textContent?.includes("echo fast-plugin")),
+    "插件在卡片打开前已完成裁决时，仍附带原命令预览弹出拒绝回执卡",
+  );
+  await click(button("知道了"));
+  await until(() => current() === null && island.mode === "collapsed");
+  check(current() === null && island.mode === "collapsed", "回执卡点「知道了」立即关闭并收起岛屿");
+
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
 } catch (error) {

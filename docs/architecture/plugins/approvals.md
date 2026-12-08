@@ -1,6 +1,6 @@
 # 插件审批服务 `approvals/v1`（设计）
 
-> 状态：**设计已确认（含 3 条安全补充），分两阶段实现**（2026-12-07）。任务 [E99](/docs/tasks/E/E99.md)（issue #1576 / 群反馈 `FB-71`）。第一阶段先落不依赖 PR #1621 的清单校验、Rust 授权表/限速与前端授权/回执界面；待 PR #1621（`agents/v1` 实时推送）合入 `main` 后再基于其宿主事件与按订阅启停链路完成 `approvals/v1` 宿主接线与 `docs/plugins/services-and-slots.md`（与 `INTERFACES`、`.d.mts` 保持三处一致）。
+> 状态：**已实现**（2026-12-07）。任务 [E99](/docs/tasks/0-archive/E/E99.md)（issue #1576 / 群反馈 `FB-71`）。已完成两阶段全部落地：清单 `fuyu.permissions` 校验与审查、Rust 两档授权表 / 10 秒 5 次限速 / 审计 / `#[host_service]` 与按订阅推送（`emit_to_host`）、内置 `agents` 的 `approvals/v1` 宿主提供者、插件卸载清权、插件详情授权弹窗、Agent 设置页撤销列表、岛上 4 秒覆盖回执卡片以及 `docs/plugins/services-and-slots.md` / `package.md` / `contracts.md` 同步更新。
 
 ## 一、目标与原则
 
