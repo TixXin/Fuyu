@@ -6,10 +6,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 import { commandLine } from "./command-line.mjs";
 import { finishMacBuild } from "./mac-build.mjs";
+import {
+  DEFAULT_PARENT_POLL_MS,
+  DEFAULT_PREFETCH_TIMEOUT_MS,
+  killProcessTree,
+  processAlive,
+  readPositiveInt,
+  startExitGuard,
+} from "./process-guard.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
 import { sleep, startSmoke } from "./smoke-test.mjs";
 import { clockText, releaseClock } from "./timing.mjs";
 import { finishWindowsBuild } from "./windows-build.mjs";
+
+export { DEFAULT_PARENT_POLL_MS, DEFAULT_PREFETCH_TIMEOUT_MS, killProcessTree, processAlive, startExitGuard };
 
 const REPO = "TixXin/fuyu";
 const SELF = fileURLToPath(import.meta.url);
@@ -87,8 +97,8 @@ export function smokeAhead(record, root = PREFETCH_ROOT) {
   return started && started.buildRun === record.windows && Number.isInteger(started.databaseId) ? started : null;
 }
 
-function startSmokeAhead(base, buildRun) {
-  const found = startSmoke(childRun, `build_run=${buildRun}`, REPO);
+function startSmokeAhead(base, buildRun, run = childRun) {
+  const found = startSmoke(run, `build_run=${buildRun}`, REPO);
   if (typeof found === "string") {
     console.error(`  Could not start the smoke test ahead (${found}); pnpm release will test the draft.`);
     return;
@@ -102,14 +112,7 @@ export function prefetchSummary(manifest) {
 }
 
 export function fetchRunning(base) {
-  const pid = Number(readJson(lockFile(base))?.pid);
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
+  return processAlive(Number(readJson(lockFile(base))?.pid));
 }
 
 export function pendingPlatforms(record, platforms, { version, root = PREFETCH_ROOT }) {
@@ -118,7 +121,7 @@ export function pendingPlatforms(record, platforms, { version, root = PREFETCH_R
     && manifestProblem(readJson(manifestFile(base, platform)), { runId: record[platform], version }));
 }
 
-export async function readyPrefetch(record, platforms, { version, root = PREFETCH_ROOT, pause = 5000, timeout = 40 * 60_000, log = console.log } = {}) {
+export async function readyPrefetch(record, platforms, { version, root = PREFETCH_ROOT, pause = 5000, timeout = DEFAULT_PREFETCH_TIMEOUT_MS, log = console.log } = {}) {
   const base = prefetchDir(record, root);
   if (fetchRunning(base)) {
     log(`${releaseClock.stamp()} Waiting for the download pnpm release:prebuild started in the background (log: ${logFile(base)}).`);
@@ -129,28 +132,38 @@ export async function readyPrefetch(record, platforms, { version, root = PREFETC
   const pending = pendingPlatforms(record, platforms, { version, root });
   if (pending.length > 0) {
     log(`${releaseClock.stamp()} Downloading ${pending.map((platform) => PLATFORMS[platform].label).join(" and ")} in parallel.`);
-    await prefetch(record, { root, platforms: pending });
+    await prefetch(record, { root, platforms: pending, timeout });
     releaseClock.done("parallel download", `Parallel download of ${pending.length} build(s) is over.`);
   }
 }
 
-function childRun(command, args, options = {}) {
+function childRun(command, args, options = {}, deadline = Infinity) {
+  const remaining = Number.isFinite(deadline) ? deadline - Date.now() : undefined;
+  if (remaining !== undefined && remaining <= 0) {
+    return { status: 124, stdout: "", stderr: "prefetch timed out" };
+  }
   const windows = process.platform === "win32";
   const result = spawnSync(windows ? commandLine(command, args) : command, windows ? [] : args, {
-    stdio: options.capture ? "pipe" : "inherit", encoding: "utf8", shell: windows, windowsHide: true,
+    stdio: options.capture ? "pipe" : "inherit",
+    encoding: "utf8",
+    shell: windows,
+    windowsHide: true,
+    ...(remaining !== undefined ? { timeout: Math.max(1, remaining) } : {}),
   });
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? result.error?.message ?? "" };
 }
 
-function fetchOne(platform, runId, version, base) {
+function fetchOne(platform, runId, version, base, { timeoutMs = DEFAULT_PREFETCH_TIMEOUT_MS } = {}) {
   const dir = join(base, platform);
   rmSync(dir, { recursive: true, force: true });
+  const deadline = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
+  const run = (command, args, options) => childRun(command, args, options, deadline);
   let problem;
   try {
     Object.assign(process.env, loadSigningEnvironment());
     const finish = platform === "windows" ? finishWindowsBuild : finishMacBuild;
-    const onBuilt = platform === "windows" ? () => startSmokeAhead(base, runId) : null;
-    problem = finish(childRun, { repo: REPO, version, runId, releaseDir: dir, dir, onBuilt });
+    const onBuilt = platform === "windows" ? () => startSmokeAhead(base, runId, run) : null;
+    problem = finish(run, { repo: REPO, version, runId, releaseDir: dir, dir, onBuilt });
   } catch (error) {
     problem = error.message;
   }
@@ -162,28 +175,134 @@ function fetchOne(platform, runId, version, base) {
   return problem ? 1 : 0;
 }
 
-export async function prefetch(record, { root = PREFETCH_ROOT, platforms = Object.keys(PLATFORMS), script = SELF } = {}) {
+export async function prefetch(
+  record,
+  {
+    root = PREFETCH_ROOT,
+    platforms = Object.keys(PLATFORMS),
+    script = SELF,
+    timeout = readPositiveInt(process.env.FUYU_PREFETCH_TIMEOUT_MS, DEFAULT_PREFETCH_TIMEOUT_MS),
+    parentPid = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_PID, 0),
+    parentPollMs = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_POLL_MS, DEFAULT_PARENT_POLL_MS),
+  } = {},
+) {
   const base = prefetchDir(record, root);
   mkdirSync(base, { recursive: true });
   writeFileSync(lockFile(base), JSON.stringify({ pid: process.pid }));
+  const targetPlatforms = platforms.filter((platform) => Number.isInteger(record[platform]));
+  const active = new Map();
+  let aborted = false;
+  let timeoutHandle = null;
+  let parentHandle = null;
+
+  const abortAll = (reason) => {
+    if (aborted) return;
+    aborted = true;
+    console.error(`✗ ${reason}`);
+    for (const [platform, entry] of active.entries()) {
+      if (entry.done) continue;
+      killProcessTree(entry.child.pid);
+      const existing = readJson(manifestFile(base, platform));
+      if (!existing || existing.runId !== record[platform] || existing.version !== record.version) {
+        const manifest = { platform, runId: record[platform], version: record.version, problem: reason };
+        try {
+          writeFileSync(manifestFile(base, platform), `${JSON.stringify(manifest, null, 2)}\n`);
+        } catch {}
+      }
+      entry.forceFinish();
+    }
+  };
+
+  const onSignal = (signal) => {
+    abortAll(`prefetch interrupted by ${signal}`);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
+  const childEnv = {
+    ...process.env,
+    FUYU_PREFETCH_PARENT_PID: String(process.pid),
+    FUYU_PREFETCH_PARENT_POLL_MS: String(parentPollMs),
+  };
+  if (Number.isFinite(timeout) && timeout > 0) {
+    childEnv.FUYU_PREFETCH_TIMEOUT_MS = String(timeout);
+  } else {
+    delete childEnv.FUYU_PREFETCH_TIMEOUT_MS;
+  }
+
   try {
-    const codes = await Promise.all(platforms.filter((platform) => Number.isInteger(record[platform])).map((platform) => new Promise((resolve) => {
-      const child = spawn(process.execPath, [script, "one", platform, String(record[platform]), record.version, base], { stdio: "inherit", windowsHide: true });
-      child.on("error", () => resolve(1));
-      child.on("exit", (code) => resolve(code ?? 1));
-    })));
-    return codes.every((code) => code === 0);
+    const promises = targetPlatforms.map((platform) => new Promise((resolve) => {
+      const child = spawn(process.execPath, [script, "one", platform, String(record[platform]), record.version, base], {
+        stdio: "inherit",
+        windowsHide: true,
+        detached: process.platform !== "win32",
+        env: childEnv,
+      });
+      let settled = false;
+      let fallbackTimer = null;
+      const finish = (code) => {
+        if (settled) return;
+        settled = true;
+        entry.done = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        resolve(code);
+      };
+      const entry = {
+        child,
+        done: false,
+        forceFinish: () => {
+          if (settled || fallbackTimer) return;
+          fallbackTimer = setTimeout(() => finish(124), 1500);
+          fallbackTimer.unref();
+        },
+      };
+      active.set(platform, entry);
+      child.on("error", () => finish(1));
+      child.on("exit", (code) => finish(code ?? 1));
+    }));
+
+    if (Number.isFinite(timeout) && timeout > 0) {
+      timeoutHandle = setTimeout(() => abortAll(`prefetch timed out after ${clockText(timeout)}`), timeout);
+      timeoutHandle.unref();
+    }
+    if (Number.isInteger(parentPid) && parentPid > 0) {
+      const checkParent = () => {
+        if (!processAlive(parentPid)) abortAll(`prefetch stopped because parent process ${parentPid} exited`);
+      };
+      checkParent();
+      if (!aborted) {
+        parentHandle = setInterval(checkParent, Math.max(25, parentPollMs));
+        parentHandle.unref();
+      }
+    }
+
+    const codes = await Promise.all(promises);
+    return !aborted && codes.every((code) => code === 0);
   } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    if (parentHandle) clearInterval(parentHandle);
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
     rmSync(lockFile(base), { force: true });
   }
 }
 
-export function startPrefetch(record, { root = PREFETCH_ROOT, script = SELF } = {}) {
+export function startPrefetch(record, { root = PREFETCH_ROOT, script = SELF, timeout } = {}) {
   rmSync(root, { recursive: true, force: true });
   const base = prefetchDir(record, root);
   mkdirSync(base, { recursive: true });
   const out = openSync(logFile(base), "a");
-  const child = spawn(process.execPath, [script, "all", JSON.stringify(record), root], { detached: true, stdio: ["ignore", out, out], windowsHide: true });
+  const env = { ...process.env };
+  delete env.FUYU_PREFETCH_PARENT_PID;
+  if (Number.isFinite(timeout) && timeout > 0) {
+    env.FUYU_PREFETCH_TIMEOUT_MS = String(timeout);
+  }
+  const child = spawn(process.execPath, [script, "all", JSON.stringify(record), root], {
+    detached: true,
+    stdio: ["ignore", out, out],
+    windowsHide: true,
+    env,
+  });
   writeFileSync(lockFile(base), JSON.stringify({ pid: child.pid }));
   child.unref();
   return logFile(base);
@@ -197,7 +316,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, ...rest] = process.argv.slice(2);
   if (command === "one") {
     const [platform, runId, version, base] = rest;
-    process.exitCode = fetchOne(platform, Number(runId), version, base);
+    const timeoutMs = readPositiveInt(process.env.FUYU_PREFETCH_TIMEOUT_MS, DEFAULT_PREFETCH_TIMEOUT_MS);
+    const parentPid = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_PID, 0);
+    const pollMs = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_POLL_MS, DEFAULT_PARENT_POLL_MS);
+    const guard = startExitGuard({ timeoutMs, parentPid, pollMs });
+    try {
+      process.exitCode = fetchOne(platform, Number(runId), version, base, { timeoutMs });
+    } finally {
+      await guard.stop();
+    }
   } else if (command === "all") {
     const ok = await prefetch(JSON.parse(rest[0]), { root: rest[1] });
     console.log(ok ? "\n✓ Both builds are downloaded and signed; pnpm release will use them." : "\n✗ Some downloads failed; pnpm release will download them again.");
