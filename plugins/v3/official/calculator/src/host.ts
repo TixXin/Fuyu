@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { RATES_URL, parseRatesResponse } from "./currency.ts";
+import { FALLBACK_RATES_URL, RATES_URL, parseRatesResponse } from "./currency.ts";
 import { islandApi } from "./island-api.ts";
 import { EMPTY_RATES, METHODS, PAGE_ID, PLUGIN_NAME, TOPICS, defaultPrefs, mergePrefs, normalizePrefs, openingTab, type Prefs, type RatesSnapshot } from "./model.ts";
 import { calculatorSearchSource, withSearchSources } from "./searchSource.ts";
@@ -51,15 +51,20 @@ export function apply(ctx: Context) {
     return rates;
   }
 
+  async function download(url: string) {
+    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const parsed = parseRatesResponse(await response.json());
+    if (!parsed) throw new Error("bad response");
+    return parsed;
+  }
+
   async function fetchRates(): Promise<RatesSnapshot> {
     rates = { ...rates, loading: true, error: null };
     publishRates();
     try {
-      const response = await fetch(RATES_URL, { headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const parsed = parseRatesResponse(await response.json());
-      if (!parsed) throw new Error("bad response");
-      rates = { base: "USD", rates: parsed.rates, updatedAt: parsed.updatedAt, fetchedAt: Date.now(), loading: false, error: null };
+      const parsed = await download(RATES_URL).catch((reason) => download(FALLBACK_RATES_URL).catch(() => Promise.reject(reason)));
+      rates = { base: "USD", rates: { ...rates.rates, ...parsed.rates }, updatedAt: parsed.updatedAt, fetchedAt: Date.now(), loading: false, error: null };
       write(ratesFile, { base: rates.base, rates: rates.rates, updatedAt: rates.updatedAt, fetchedAt: rates.fetchedAt });
     } catch (reason) {
       rates = { ...rates, loading: false, error: errorText(reason) };

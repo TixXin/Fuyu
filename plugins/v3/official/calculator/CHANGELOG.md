@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.2
+
+- open.er-api.com 连不上或返回错误时，改从 allratestoday.com 取汇率（同样的数据格式，欧洲央行参考汇率，约 30 种货币）；它没有的货币沿用上次存下的汇率。
+
+- When open.er-api.com can't be reached or answers with an error, rates come from allratestoday.com instead (same response format, ECB reference rates, about 30 currencies); currencies it lacks keep their last saved rate.
+
 ## 1.2.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

@@ -42,7 +42,7 @@
 
 ### 开销和数据来源
 
-- 只有用到汇率时（打开汇率分类，或在计算页换算货币）才联网，从 [open.er-api.com](https://open.er-api.com) 取一次以美元为基准的汇率，按设置的间隔缓存在插件数据目录；取不到时用上次的，页面上写明更新时间。汇率仅供参考。
+- 只有用到汇率时（打开汇率分类，或在计算页换算货币）才联网，从 [open.er-api.com](https://open.er-api.com) 取一次以美元为基准的汇率（它连不上时改从 allratestoday.com 取欧洲央行参考汇率，没有的货币沿用上次的），按设置的间隔缓存在插件数据目录；取不到时用上次的，页面上写明更新时间。汇率仅供参考。
 - 其他计算都在本机完成。个税按 2019 年起的综合所得税率表和每月 5000 元减除费用，房贷利率的默认值可以改，结果仅供参考。
 
 ## English
@@ -74,5 +74,5 @@ On the plugin page in Fuyu's settings, click the gear next to Calculator.
 
 ### Cost and data sources
 
-- It only goes online when rates are needed (the Currency category, or a currency conversion on the calc page): it fetches US-dollar based rates from [open.er-api.com](https://open.er-api.com) and keeps them in the plugin's data folder for the interval you set. When it can't fetch, it uses the last rates and shows when they are from. Rates are for reference only.
+- It only goes online when rates are needed (the Currency category, or a currency conversion on the calc page): it fetches US-dollar based rates from [open.er-api.com](https://open.er-api.com) (or, when that can't be reached, ECB reference rates from allratestoday.com, keeping the last rate for currencies it lacks) and keeps them in the plugin's data folder for the interval you set. When it can't fetch, it uses the last rates and shows when they are from. Rates are for reference only.
 - Everything else is worked out on your computer. Income tax uses the 2019 comprehensive income brackets and the ¥5,000 monthly deduction; mortgage rates have editable defaults. Results are for reference only.

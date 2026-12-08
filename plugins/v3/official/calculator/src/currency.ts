@@ -5,6 +5,7 @@ export const CURRENCIES = [
 
 export const DEFAULT_FROM = "CNY";
 export const RATES_URL = "https://open.er-api.com/v6/latest/USD";
+export const FALLBACK_RATES_URL = "https://allratestoday.com/api/open/latest/USD";
 
 export function convertCurrency(rates: Record<string, number>, value: number, from: string, to: string): number | null {
   const source = rates[from];
