@@ -14,11 +14,13 @@ export function useTodoApiHandlers({
   dailyNote,
   archives,
   setTodos,
+  setScheduledTodos,
   setDailyNote,
   scheduleTodo,
   onTodoCompleted,
 }: TodoApiState & {
   setTodos: Dispatch<SetStateAction<TodoItem[]>>;
+  setScheduledTodos?: Dispatch<SetStateAction<ScheduledTodo[]>>;
   setDailyNote: Dispatch<SetStateAction<string>>;
   scheduleTodo: (
     title: string,
@@ -53,6 +55,10 @@ export function useTodoApiHandlers({
               setTodos(change.todos);
               stateRef.current = { ...stateRef.current, todos: change.todos };
             }
+            if (change?.scheduledTodos) {
+              setScheduledTodos?.(change.scheduledTodos);
+              stateRef.current = { ...stateRef.current, scheduledTodos: change.scheduledTodos };
+            }
             if (change?.completed) onTodoCompleted?.(change.completed);
             if (change?.dailyNote !== undefined) {
               setDailyNote(change.dailyNote);
@@ -72,6 +78,6 @@ export function useTodoApiHandlers({
           },
         ]),
       ),
-    [onTodoCompleted, scheduleTodo, setDailyNote, setTodos],
+    [onTodoCompleted, scheduleTodo, setDailyNote, setScheduledTodos, setTodos],
   );
 }

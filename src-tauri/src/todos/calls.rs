@@ -80,6 +80,78 @@ fn read_title(value: Option<&Value>) -> Option<String> {
     (!title.is_empty() && title.encode_utf16().count() <= MAX_TITLE_LENGTH).then(|| title.to_string())
 }
 
+fn read_update_date(value: Option<&Value>, today: &str) -> Result<String, CallError> {
+    match value {
+        Some(Value::String(date)) if is_date(date) => {
+            if date.as_str() < today {
+                Err(bad(format!("\"date\" cannot be before the list's day ({today}).")))
+            } else {
+                Ok(date.clone())
+            }
+        }
+        _ => Err(bad("\"date\" must look like YYYY-MM-DD.")),
+    }
+}
+
+fn read_focus_minutes(value: Option<&Value>) -> Result<Option<u64>, CallError> {
+    match value {
+        None => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|minutes| (1..=MAX_FOCUS_CREDIT_MINUTES).contains(minutes))
+            .map(Some)
+            .ok_or_else(|| bad(format!("\"addFocusMinutes\" must be a whole number from 1 to {MAX_FOCUS_CREDIT_MINUTES}."))),
+    }
+}
+
+fn scheduled_to_today(item: ScheduledTodo, completed: bool) -> TodoItem {
+    TodoItem {
+        id: item.id,
+        title: item.title,
+        completed,
+        created_at: item.created_at,
+        project: item.project,
+        started_at: None,
+        priority: item.priority,
+        color: item.color,
+        recurrence: item.recurrence,
+        deadline: item.deadline,
+        carried_from: item.carried_from,
+        subtasks: item.subtasks,
+        note: item.note,
+        focus_minutes: None,
+        focused_at: None,
+        entity_id: None,
+        series_id: item.series_id,
+        time_of_day: item.time_of_day,
+        updated_at: item.updated_at,
+        device_id: item.device_id,
+        extra: item.extra,
+    }
+}
+
+fn today_to_scheduled(item: TodoItem, date: String) -> ScheduledTodo {
+    ScheduledTodo {
+        id: item.id,
+        title: item.title,
+        date,
+        created_at: item.created_at,
+        project: item.project,
+        priority: item.priority,
+        color: item.color,
+        recurrence: item.recurrence,
+        deadline: item.deadline,
+        carried_from: item.carried_from,
+        subtasks: item.subtasks,
+        note: item.note,
+        series_id: item.series_id,
+        time_of_day: item.time_of_day,
+        updated_at: item.updated_at,
+        device_id: item.device_id,
+        extra: item.extra,
+    }
+}
+
 pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now: u64) -> Result<CallOutcome, CallError> {
     let input = params.as_object().cloned().unwrap_or_default();
     let unchanged = |result: Value| Ok(CallOutcome { result, next: None });
@@ -165,50 +237,123 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
             }
         }
         "todos.update" => {
-            let index = target_id
-                .and_then(|target| data.todos.iter().position(|todo| todo.id == target))
-                .ok_or((404, "Todo not found.".to_string()))?;
-            let mut todo = data.todos[index].clone();
-            if input.contains_key("title") {
-                todo.title = read_title(input.get("title")).ok_or_else(title_error)?;
-            }
-            if input.contains_key("deadline") {
-                todo.deadline = read_deadline(input.get("deadline"))?;
-            }
-            match input.get("completed") {
-                None => {}
-                Some(Value::Bool(completed)) => {
-                    todo.completed = *completed;
-                    if todo.completed {
-                        todo.started_at = None;
-                    }
+            let target = target_id.ok_or((404, "Todo not found.".to_string()))?;
+            if let Some(index) = data.todos.iter().position(|todo| todo.id == target) {
+                let mut todo = data.todos[index].clone();
+                if input.contains_key("title") {
+                    todo.title = read_title(input.get("title")).ok_or_else(title_error)?;
                 }
-                Some(_) => return Err(bad("\"completed\" must be true or false.")),
+                if input.contains_key("deadline") {
+                    todo.deadline = read_deadline(input.get("deadline"))?;
+                }
+                match input.get("completed") {
+                    None => {}
+                    Some(Value::Bool(completed)) => {
+                        todo.completed = *completed;
+                        if todo.completed {
+                            todo.started_at = None;
+                        }
+                    }
+                    Some(_) => return Err(bad("\"completed\" must be true or false.")),
+                }
+                let focus_minutes = read_focus_minutes(input.get("addFocusMinutes"))?;
+                let target_date = if input.contains_key("date") {
+                    Some(read_update_date(input.get("date"), &data.date)?)
+                } else {
+                    None
+                };
+                if let Some(date) = target_date.filter(|date| date.as_str() > data.date.as_str()) {
+                    if todo.completed {
+                        return Err(bad("Completed todos cannot be moved to a later date."));
+                    }
+                    if focus_minutes.is_some() {
+                        return Err(bad("\"addFocusMinutes\" is only supported for today's todos."));
+                    }
+                    let moved = today_to_scheduled(todo, date);
+                    let mut next = data.clone();
+                    next.todos.remove(index);
+                    if next.active_todo_id.as_deref() == Some(moved.id.as_str()) {
+                        next.active_todo_id = latest_started(&next.todos);
+                    }
+                    next.scheduled.push(moved.clone());
+                    sort_scheduled(&mut next.scheduled);
+                    return changed(json!(moved), next);
+                }
+                if let Some(minutes) = focus_minutes {
+                    add_focus_minutes(&mut todo, minutes, now);
+                }
+                let mut next = data.clone();
+                next.todos[index] = todo.clone();
+                if todo.completed && next.active_todo_id.as_deref() == Some(todo.id.as_str()) {
+                    next.active_todo_id = latest_started(&next.todos);
+                }
+                changed(json!(todo), next)
+            } else if let Some(index) = data.scheduled.iter().position(|todo| todo.id == target) {
+                let mut item = data.scheduled[index].clone();
+                if input.contains_key("title") {
+                    item.title = read_title(input.get("title")).ok_or_else(title_error)?;
+                }
+                if input.contains_key("deadline") {
+                    item.deadline = read_deadline(input.get("deadline"))?;
+                }
+                let completed = match input.get("completed") {
+                    None => None,
+                    Some(Value::Bool(value)) => Some(*value),
+                    Some(_) => return Err(bad("\"completed\" must be true or false.")),
+                };
+                let focus_minutes = read_focus_minutes(input.get("addFocusMinutes"))?;
+                let target_date = if input.contains_key("date") {
+                    Some(read_update_date(input.get("date"), &data.date)?)
+                } else {
+                    None
+                };
+                if let Some(date) = target_date.as_deref().filter(|date| *date > data.date.as_str()) {
+                    if completed == Some(true) {
+                        return Err(bad("Completed todos cannot be moved to a later date."));
+                    }
+                    if focus_minutes.is_some() {
+                        return Err(bad("\"addFocusMinutes\" is only supported for today's todos."));
+                    }
+                    item.date = date.to_string();
+                    let mut next = data.clone();
+                    next.scheduled[index] = item.clone();
+                    sort_scheduled(&mut next.scheduled);
+                    return changed(json!(item), next);
+                }
+                if target_date.as_deref() == Some(data.date.as_str()) || completed == Some(true) || focus_minutes.is_some() {
+                    let mut todo = scheduled_to_today(item, completed.unwrap_or(false));
+                    if let Some(minutes) = focus_minutes {
+                        add_focus_minutes(&mut todo, minutes, now);
+                    }
+                    let mut next = data.clone();
+                    next.scheduled.remove(index);
+                    next.todos.insert(0, todo.clone());
+                    return changed(json!(todo), next);
+                }
+                let mut next = data.clone();
+                next.scheduled[index] = item.clone();
+                sort_scheduled(&mut next.scheduled);
+                changed(json!(item), next)
+            } else {
+                Err((404, "Todo not found.".to_string()))
             }
-            if let Some(value) = input.get("addFocusMinutes") {
-                let minutes = value
-                    .as_u64()
-                    .filter(|minutes| (1..=MAX_FOCUS_CREDIT_MINUTES).contains(minutes))
-                    .ok_or_else(|| bad(format!("\"addFocusMinutes\" must be a whole number from 1 to {MAX_FOCUS_CREDIT_MINUTES}.")))?;
-                add_focus_minutes(&mut todo, minutes, now);
-            }
-            let mut next = data.clone();
-            next.todos[index] = todo.clone();
-            if todo.completed && next.active_todo_id.as_deref() == Some(todo.id.as_str()) {
-                next.active_todo_id = latest_started(&next.todos);
-            }
-            changed(json!(todo), next)
         }
         "todos.remove" => {
-            let target = target_id
-                .filter(|target| data.todos.iter().any(|todo| todo.id == *target))
-                .ok_or((404, "Todo not found.".to_string()))?;
-            let mut next = data.clone();
-            next.todos.retain(|todo| todo.id != target);
-            if next.active_todo_id.as_deref() == Some(target) {
-                next.active_todo_id = latest_started(&next.todos);
+            let target = target_id.ok_or((404, "Todo not found.".to_string()))?;
+            if data.todos.iter().any(|todo| todo.id == target) {
+                let mut next = data.clone();
+                next.todos.retain(|todo| todo.id != target);
+                if next.active_todo_id.as_deref() == Some(target) {
+                    next.active_todo_id = latest_started(&next.todos);
+                }
+                changed(json!({ "id": target }), next)
+            } else if data.scheduled.iter().any(|todo| todo.id == target) {
+                let mut next = data.clone();
+                next.scheduled.retain(|todo| todo.id != target);
+                changed(json!({ "id": target }), next)
+            } else {
+                Err((404, "Todo not found.".to_string()))
             }
-            changed(json!({ "id": target }), next)
         }
         "note.get" => match history::note(&input, data)? {
             Some(day) => unchanged(day),
@@ -326,7 +471,11 @@ pub(crate) fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static 
 pub(crate) fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
     new.todos
         .iter()
-        .filter(|todo| todo.completed && old.todos.iter().any(|before| before.id == todo.id && !before.completed))
+        .filter(|todo| {
+            todo.completed
+                && (old.todos.iter().any(|before| before.id == todo.id && !before.completed)
+                    || old.scheduled.iter().any(|before| before.id == todo.id))
+        })
         .map(|todo| todo.id.clone())
         .collect()
 }

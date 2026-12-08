@@ -40,7 +40,16 @@ fn access_rejects_browser_requests() {
 #[test]
 fn routes_map_to_methods() {
     let list = route("GET", "/v1/todos?x=1", b"").expect("list");
-    assert_eq!((list.method, list.writes), ("todos.list", false));
+    assert_eq!((list.method, list.writes, list.params), ("todos.list", false, serde_json::Value::Null));
+
+    let dated = route("GET", "/v1/todos?date=2026-12-09&x=1", b"").expect("dated list");
+    assert_eq!((dated.method, dated.writes, dated.params), ("todos.list", false, json!({ "date": "2026-12-09" })));
+
+    let empty_date = route("GET", "/v1/todos?date=", b"").expect("empty date");
+    assert_eq!(empty_date.params, json!({ "date": "" }));
+
+    let bare_date = route("GET", "/v1/todos?date#frag", b"").expect("bare date");
+    assert_eq!(bare_date.params, json!({ "date": "" }));
 
     let add = route("POST", "/v1/todos", br#"{"title":"Buy milk"}"#).expect("add");
     assert_eq!((add.method, add.writes), ("todos.add", true));

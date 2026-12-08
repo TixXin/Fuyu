@@ -19,7 +19,22 @@ fn caller_comes_from_client_info() {
 #[test]
 fn tool_names_are_the_contract() {
     let names: Vec<String> = list().as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names, ["notify", "add_todo", "append_note", "read_clipboard", "activity", "ask_user", "change_clipboard"]);
+    assert_eq!(
+        names,
+        [
+            "notify",
+            "add_todo",
+            "append_note",
+            "read_clipboard",
+            "list_todos",
+            "update_todo",
+            "complete_todo",
+            "delete_todo",
+            "activity",
+            "ask_user",
+            "change_clipboard"
+        ]
+    );
 }
 
 #[test]
@@ -81,4 +96,49 @@ fn clipboard_changes_name_the_entry_and_the_caller() {
     assert!(request_body(&args(json!({ "id": "a", "action": "wipe" })), &caller).is_err());
     assert!(answer(&json!({ "status": "denied" })).contains("declined"));
     assert!(answer(&json!({ "status": "unanswered" })).contains("Nobody answered"));
+}
+
+#[test]
+fn todo_mcp_tools_validate_arguments_and_map_to_local_api() {
+    let caller = Caller::default();
+
+    let list_all = request_for("list_todos", &args(json!({})), &caller).unwrap();
+    assert_eq!((list_all.method, list_all.path.as_str(), list_all.body, list_all.needs), ("GET", "/v1/todos", None, Needs::Nothing));
+    let list_day = request_for("list_todos", &args(json!({ "date": "2026-12-09" })), &caller).unwrap();
+    assert_eq!((list_day.method, list_day.path.as_str(), list_day.needs), ("GET", "/v1/todos?date=2026-12-09", Needs::Nothing));
+    assert!(matches!(request_for("list_todos", &args(json!({ "date": "2026-02-30" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("list_todos", &args(json!({ "date": "../x" })), &caller), Err(ToolError::Invalid(_))));
+
+    let update = request_for(
+        "update_todo",
+        &args(json!({ "id": "abc-123", "title": " 新标题 ", "date": "2026-12-10", "deadline": "", "completed": false, "addFocusMinutes": 25 })),
+        &caller,
+    )
+    .unwrap();
+    assert_eq!((update.method, update.path.as_str(), update.needs), ("PATCH", "/v1/todos/abc-123", Needs::Write));
+    assert_eq!(
+        update.body.unwrap(),
+        json!({ "title": "新标题", "date": "2026-12-10", "deadline": null, "completed": false, "addFocusMinutes": 25 })
+    );
+    assert!(matches!(request_for("update_todo", &args(json!({ "id": "abc-123" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("update_todo", &args(json!({ "id": "../bad", "title": "x" })), &caller), Err(ToolError::Invalid(_))));
+    assert!(matches!(request_for("update_todo", &args(json!({ "id": "abc", "date": "2026-13-01" })), &caller), Err(ToolError::Invalid(_))));
+
+    let complete = request_for("complete_todo", &args(json!({ "id": "abc-123" })), &caller).unwrap();
+    assert_eq!((complete.method, complete.path.as_str(), complete.needs), ("PATCH", "/v1/todos/abc-123", Needs::Write));
+    assert_eq!(complete.body.unwrap(), json!({ "completed": true }));
+    let uncomplete = request_for("complete_todo", &args(json!({ "id": "abc-123", "completed": false })), &caller).unwrap();
+    assert_eq!(uncomplete.body.unwrap(), json!({ "completed": false }));
+    assert!(matches!(request_for("complete_todo", &args(json!({ "id": "abc-123", "completed": "yes" })), &caller), Err(ToolError::Invalid(_))));
+
+    let delete = request_for("delete_todo", &args(json!({ "id": "abc-123" })), &caller).unwrap();
+    assert_eq!((delete.method, delete.path.as_str(), delete.body, delete.needs), ("DELETE", "/v1/todos/abc-123", None, Needs::Write));
+    assert!(matches!(request_for("delete_todo", &args(json!({ "id": "" })), &caller), Err(ToolError::Invalid(_))));
+
+    let list_json: Value = serde_json::from_str(&answer_for("list_todos", &Map::new(), &caller, json!({ "date": "2026-12-08", "todos": [], "scheduled": [] }))).unwrap();
+    assert_eq!(list_json["date"], "2026-12-08");
+    assert!(answer_for("update_todo", &Map::new(), &caller, json!({ "id": "abc-123" })).contains("Updated todo"));
+    assert!(answer_for("complete_todo", &Map::new(), &caller, json!({ "id": "abc-123" })).contains("Completed todo"));
+    assert!(answer_for("complete_todo", &args(json!({ "id": "abc-123", "completed": false })), &caller, json!({ "id": "abc-123" })).contains("incomplete"));
+    assert!(answer_for("delete_todo", &Map::new(), &caller, json!({ "id": "abc-123" })).contains("Deleted todo"));
 }

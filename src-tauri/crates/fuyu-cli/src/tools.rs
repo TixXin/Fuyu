@@ -108,6 +108,7 @@ pub fn list() -> Value {
         }
     ]);
     if let Some(list) = tools.as_array_mut() {
+        list.extend(crate::todo_tools::schemas());
         list.push(crate::activity_tool::schema());
         list.push(crate::ask_tool::schema());
         list.push(crate::clipboard_tool::schema());
@@ -148,6 +149,9 @@ pub struct Request {
 }
 
 pub fn request_for(name: &str, args: &Map<String, Value>, caller: &Caller) -> Result<Request, ToolError> {
+    if let Some(result) = crate::todo_tools::request_for(name, args) {
+        return result;
+    }
     match name {
         "notify" => {
             let mut body = json!({ "source": caller.source, "name": caller.name });
@@ -183,6 +187,9 @@ pub fn request_for(name: &str, args: &Map<String, Value>, caller: &Caller) -> Re
 }
 
 pub fn answer_for(name: &str, args: &Map<String, Value>, caller: &Caller, data: Value) -> String {
+    if let Some(answer) = crate::todo_tools::answer_for(name, args, &data) {
+        return answer;
+    }
     match name {
         "notify" if data.get("shown").and_then(Value::as_bool) == Some(true) => "Shown on the Fuyu island.".to_string(),
         "notify" => format!(

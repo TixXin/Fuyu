@@ -1,6 +1,6 @@
 import { readProject } from "../../lib/todo-projects/prefix.ts";
 import { MAX_FOCUS_CREDIT_MINUTES, addTodoFocusMinutes } from "./normalize.ts";
-import { isDateString } from "./schedule.ts";
+import { isDateString, sortScheduledTodos, toTodoItems } from "./schedule.ts";
 import { daysBetween, listDay, noteOfDay } from "./todoHistory.ts";
 import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
 
@@ -19,6 +19,7 @@ export type TodoApiState = {
 
 export type TodoApiChange = {
   todos?: TodoItem[];
+  scheduledTodos?: ScheduledTodo[];
   dailyNote?: string;
   schedule?: { title: string; date: string; project?: string; note?: string; deadline?: string };
   completed?: TodoItem;
@@ -128,57 +129,172 @@ export function runTodoApiCall(
     }
 
     case "todos.update": {
+      const readUpdateDate = (): { ok: true; date?: string } | { ok: false; outcome: TodoApiOutcome } => {
+        if (!("date" in input)) return { ok: true };
+        if (typeof input.date !== "string" || !isDateString(input.date)) {
+          return { ok: false, outcome: fail(400, `"date" must look like YYYY-MM-DD.`) };
+        }
+        if (input.date < state.date) {
+          return { ok: false, outcome: fail(400, `"date" cannot be before the list's day (${state.date}).`) };
+        }
+        return { ok: true, date: input.date };
+      };
       const target = state.todos.find((todo) => todo.id === input.id);
-      if (!target) {
+      if (target) {
+        let next = { ...target };
+        if (input.title !== undefined) {
+          const title = readTitle(input.title);
+          if (!title) {
+            return fail(400, `"title" must be a non-empty string of at most ${MAX_TITLE_LENGTH} characters.`);
+          }
+          next.title = title;
+        }
+        if ("deadline" in input) {
+          if (input.deadline === null || input.deadline === "") {
+            delete next.deadline;
+          } else if (isDateString(input.deadline)) {
+            next.deadline = input.deadline;
+          } else {
+            return fail(400, `"deadline" must look like YYYY-MM-DD.`);
+          }
+        }
+        if (input.completed !== undefined) {
+          if (typeof input.completed !== "boolean") {
+            return fail(400, `"completed" must be true or false.`);
+          }
+          next.completed = input.completed;
+        }
+        let focusMinutes: number | undefined;
+        if (input.addFocusMinutes !== undefined) {
+          const minutes = input.addFocusMinutes;
+          if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_FOCUS_CREDIT_MINUTES) {
+            return fail(400, `"addFocusMinutes" must be a whole number from 1 to ${MAX_FOCUS_CREDIT_MINUTES}.`);
+          }
+          focusMinutes = minutes;
+        }
+        const dateChoice = readUpdateDate();
+        if (!dateChoice.ok) return dateChoice.outcome;
+        if (dateChoice.date && dateChoice.date > state.date) {
+          if (next.completed) {
+            return fail(400, "Completed todos cannot be moved to a later date.");
+          }
+          if (focusMinutes !== undefined) {
+            return fail(400, `"addFocusMinutes" is only supported for today's todos.`);
+          }
+          const { completed: _completed, startedAt: _startedAt, focusMinutes: _focus, focusedAt: _focusedAt, entityId: _entityId, ...rest } = next;
+          const moved: ScheduledTodo = { ...rest, date: dateChoice.date };
+          return {
+            result: ok(moved),
+            change: {
+              todos: state.todos.filter((todo) => todo.id !== next.id),
+              scheduledTodos: sortScheduledTodos([...state.scheduledTodos, moved]),
+            },
+          };
+        }
+        if (focusMinutes !== undefined) {
+          next = addTodoFocusMinutes(next, focusMinutes, create.now);
+        }
+        return {
+          result: ok(next),
+          change: {
+            todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)),
+            ...(next.completed && !target.completed ? { completed: next } : {}),
+          },
+        };
+      }
+      const scheduledTarget = state.scheduledTodos.find((todo) => todo.id === input.id);
+      if (!scheduledTarget) {
         return fail(404, "Todo not found.");
       }
-      let next = { ...target };
+      const nextScheduled: ScheduledTodo = { ...scheduledTarget };
       if (input.title !== undefined) {
         const title = readTitle(input.title);
         if (!title) {
           return fail(400, `"title" must be a non-empty string of at most ${MAX_TITLE_LENGTH} characters.`);
         }
-        next.title = title;
+        nextScheduled.title = title;
       }
       if ("deadline" in input) {
         if (input.deadline === null || input.deadline === "") {
-          delete next.deadline;
+          delete nextScheduled.deadline;
         } else if (isDateString(input.deadline)) {
-          next.deadline = input.deadline;
+          nextScheduled.deadline = input.deadline;
         } else {
           return fail(400, `"deadline" must look like YYYY-MM-DD.`);
         }
       }
+      let completedChoice: boolean | undefined;
       if (input.completed !== undefined) {
         if (typeof input.completed !== "boolean") {
           return fail(400, `"completed" must be true or false.`);
         }
-        next.completed = input.completed;
+        completedChoice = input.completed;
       }
+      let focusMinutes: number | undefined;
       if (input.addFocusMinutes !== undefined) {
         const minutes = input.addFocusMinutes;
         if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_FOCUS_CREDIT_MINUTES) {
           return fail(400, `"addFocusMinutes" must be a whole number from 1 to ${MAX_FOCUS_CREDIT_MINUTES}.`);
         }
-        next = addTodoFocusMinutes(next, minutes, create.now);
+        focusMinutes = minutes;
+      }
+      const dateChoice = readUpdateDate();
+      if (!dateChoice.ok) return dateChoice.outcome;
+      if (dateChoice.date && dateChoice.date > state.date) {
+        if (completedChoice === true) {
+          return fail(400, "Completed todos cannot be moved to a later date.");
+        }
+        if (focusMinutes !== undefined) {
+          return fail(400, `"addFocusMinutes" is only supported for today's todos.`);
+        }
+        nextScheduled.date = dateChoice.date;
+        return {
+          result: ok(nextScheduled),
+          change: {
+            scheduledTodos: sortScheduledTodos(
+              state.scheduledTodos.map((todo) => (todo.id === nextScheduled.id ? nextScheduled : todo)),
+            ),
+          },
+        };
+      }
+      if (dateChoice.date === state.date || completedChoice === true || focusMinutes !== undefined) {
+        let promoted: TodoItem = { ...toTodoItems([nextScheduled])[0], completed: completedChoice ?? false };
+        if (focusMinutes !== undefined) {
+          promoted = addTodoFocusMinutes(promoted, focusMinutes, create.now);
+        }
+        return {
+          result: ok(promoted),
+          change: {
+            todos: [promoted, ...state.todos],
+            scheduledTodos: state.scheduledTodos.filter((todo) => todo.id !== nextScheduled.id),
+            ...(promoted.completed ? { completed: promoted } : {}),
+          },
+        };
       }
       return {
-        result: ok(next),
+        result: ok(nextScheduled),
         change: {
-          todos: state.todos.map((todo) => (todo.id === next.id ? next : todo)),
-          ...(next.completed && !target.completed ? { completed: next } : {}),
+          scheduledTodos: sortScheduledTodos(
+            state.scheduledTodos.map((todo) => (todo.id === nextScheduled.id ? nextScheduled : todo)),
+          ),
         },
       };
     }
 
     case "todos.remove": {
-      if (!state.todos.some((todo) => todo.id === input.id)) {
-        return fail(404, "Todo not found.");
+      if (state.todos.some((todo) => todo.id === input.id)) {
+        return {
+          result: ok({ id: input.id }),
+          change: { todos: state.todos.filter((todo) => todo.id !== input.id) },
+        };
       }
-      return {
-        result: ok({ id: input.id }),
-        change: { todos: state.todos.filter((todo) => todo.id !== input.id) },
-      };
+      if (state.scheduledTodos.some((todo) => todo.id === input.id)) {
+        return {
+          result: ok({ id: input.id }),
+          change: { scheduledTodos: state.scheduledTodos.filter((todo) => todo.id !== input.id) },
+        };
+      }
+      return fail(404, "Todo not found.");
     }
 
     case "note.get":

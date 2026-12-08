@@ -76,7 +76,13 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
 
     match (method, segments.as_slice()) {
         ("GET", ["v1", "health"]) => Ok(call("health", Value::Null, false)),
-        ("GET", ["v1", "todos"]) => Ok(call("todos.list", Value::Null, false)),
+        ("GET", ["v1", "todos"]) => {
+            let params = match query_param(url, "date") {
+                Some(date) => json!({ "date": date }),
+                None => Value::Null,
+            };
+            Ok(call("todos.list", params, false))
+        }
         ("POST", ["v1", "todos"]) => Ok(call("todos.add", body_object(body)?, true)),
         ("PATCH", ["v1", "todos", id]) => {
             let mut params = body_map(body)?;
@@ -123,15 +129,19 @@ pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, Api
     }
 }
 
+fn query_param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+    let query = url.split_once('?')?.1.split('#').next().unwrap_or("");
+    query.split('&').find_map(|pair| {
+        if let Some((key, value)) = pair.split_once('=') {
+            (key == name).then_some(value)
+        } else {
+            (pair == name).then_some("")
+        }
+    })
+}
+
 fn query_number(url: &str, name: &str) -> u64 {
-    url.split_once('?')
-        .map(|(_, query)| query)
-        .unwrap_or("")
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .find(|(key, _)| *key == name)
-        .and_then(|(_, value)| value.parse().ok())
-        .unwrap_or(0)
+    query_param(url, name).and_then(|value| value.parse().ok()).unwrap_or(0)
 }
 
 pub(super) fn body_object(body: &[u8]) -> Result<Value, ApiError> {

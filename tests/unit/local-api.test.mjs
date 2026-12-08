@@ -89,6 +89,40 @@ test("todos.remove drops the todo", () => {
   assert.deepEqual(change.todos.map(item => item.id), ["b"]);
 });
 
+test("todos.update and todos.remove also handle scheduled todos and date moves", () => {
+  const withScheduled = state({
+    scheduledTodos: [{ id: "s1", title: "Future", date: "2026-11-10", createdAt: 10 }],
+  });
+  const renamed = run("todos.update", { id: "s1", title: "Renamed", date: "2026-11-12" }, withScheduled);
+  assert.equal(renamed.result.ok, true);
+  assert.equal(renamed.result.data.title, "Renamed");
+  assert.equal(renamed.result.data.date, "2026-11-12");
+  assert.equal(renamed.change.scheduledTodos[0].date, "2026-11-12");
+
+  assert.equal(run("todos.update", { id: "s1", date: "2026-11-03" }, withScheduled).result.status, 400);
+  assert.equal(run("todos.update", { id: "s1", date: "2026-11-12", completed: true }, withScheduled).result.status, 400);
+
+  const movedToday = run("todos.update", { id: "s1", date: "2026-11-04" }, withScheduled);
+  assert.equal(movedToday.result.ok, true);
+  assert.equal(movedToday.change.todos[0].id, "s1");
+  assert.equal(movedToday.change.scheduledTodos.length, 0);
+
+  const movedLater = run("todos.update", { id: "a", date: "2026-11-15" }, withScheduled);
+  assert.equal(movedLater.result.ok, true);
+  assert.equal(movedLater.change.todos.map(item => item.id).includes("a"), false);
+  assert.equal(movedLater.change.scheduledTodos.some(item => item.id === "a" && item.date === "2026-11-15"), true);
+
+  const completed = run("todos.update", { id: "s1", completed: true }, withScheduled);
+  assert.equal(completed.result.ok, true);
+  assert.equal(completed.result.data.completed, true);
+  assert.equal(completed.change.completed.id, "s1");
+  assert.equal(completed.change.scheduledTodos.length, 0);
+
+  const removed = run("todos.remove", { id: "s1" }, withScheduled);
+  assert.deepEqual(removed.result, { ok: true, data: { id: "s1" } });
+  assert.deepEqual(removed.change.scheduledTodos, []);
+});
+
 test("note.get and note.set read, replace and append the daily note", () => {
   assert.deepEqual(run("note.get").result.data, { date: "2026-11-04", note: "line one" });
   assert.equal(run("note.set", { note: "fresh" }).change.dailyNote, "fresh");

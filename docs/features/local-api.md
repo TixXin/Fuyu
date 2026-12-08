@@ -47,10 +47,10 @@
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
 | GET | `/v1/health` | — | `{ app, version, apiVersion, allowWrite, allowNotify, allowActivities }` |
-| GET | `/v1/todos` | — | `{ date, todos, scheduled, activeTodoId }` |
+| GET | `/v1/todos` | — | `{ date, todos, scheduled, activeTodoId }`；支持可选查询参数 `?date=YYYY-MM-DD`：不传或传今天返回今天与全部「以后」列表，传未来日期只返回该日的 `scheduled`（`todos` 为空），传过去日期返回对应归档（无归档 404），非法日期回 400 |
 | POST | `/v1/todos` | `{ "title": "...", "date"?: "YYYY-MM-DD", "project"?: "..." }` | 添加到今天列表的顶部；`date` 晚于今天时加入"以后"列表；`project` 是项目名（2026-11-16 起，多于 20 个字截断） |
-| PATCH | `/v1/todos/{id}` | `{ "title"?: "...", "completed"?: true, "addFocusMinutes"?: 25 }` | 只修改给出的字段；`addFocusMinutes` 是 1–600 的整数，给这条待办加专注分钟数（0.3.11 起），一次最多加从上次记到现在经过的分钟数，不是这个范围的整数回 400 |
-| DELETE | `/v1/todos/{id}` | — | 删除 |
+| PATCH | `/v1/todos/{id}` | `{ "title"?: "...", "completed"?: true, "date"?: "YYYY-MM-DD", "deadline"?: "YYYY-MM-DD" \| null, "addFocusMinutes"?: 25 }` | 同时解析今日 `todos` 与以后 `scheduled` 列表，只修改给出的字段；传 `date` 可在今日与以后列表间迁移（不早于当前列表日期）；对 `scheduled` 标记 `completed: true` 会移入今日列表并标为已完成；`addFocusMinutes` 是 1–600 的整数，给今日待办加专注分钟数（0.3.11 起），一次最多加从上次记到现在经过的分钟数，不是这个范围的整数回 400 |
+| DELETE | `/v1/todos/{id}` | — | 删除今日 `todos` 或以后 `scheduled` 列表中的对应条目，并记录同步 tombstone 防止复活 |
 | GET | `/v1/note` | — | `{ date, note }` |
 | PUT | `/v1/note` | `{ "note": "..." }` 或 `{ "append": "..." }` | `note` 整体替换；`append` 追加一行 |
 | GET | `/v1/clipboard?limit=20` | — | `{ items: [{ id, text, truncated, copiedAt, favorite }] }`：最近的文字记录（最多 50 条，每条最多 4000 字），打码的密钥只给打码后的样子。**默认关**，要在「设置 → 剪贴板」打开「允许本地接口读取历史」，否则 403（C38） |
@@ -265,7 +265,11 @@ esac
 | 工具 | 参数 | 转成 | 需要 |
 |---|---|---|---|
 | `notify` | `title`（必填，120 字以内）、`body`（500 字以内）、`durationMs`（1000–30000） | `POST /v1/notify` | 允许弹消息 |
+| `list_todos` | `date`（可选，`YYYY-MM-DD`；不传返回今天与全部「以后」列表，传未来或归档日期按日筛选） | `GET /v1/todos`（或 `/v1/todos?date=...`） | 只读，无需「允许修改」 |
 | `add_todo` | `title`（必填，500 字以内）、`date`（`YYYY-MM-DD`）、`project` | `POST /v1/todos` | 允许修改 |
+| `update_todo` | `id`（必填）、`title`、`completed`、`date`（`YYYY-MM-DD`）、`deadline`（`YYYY-MM-DD` 或 `null` / `""` 清空）、`addFocusMinutes`（1–600）；至少传一项修改字段，同时支持今日与以后列表 | `PATCH /v1/todos/{id}` | 允许修改 |
+| `complete_todo` | `id`（必填）、`completed`（布尔，默认 `true`）；同时支持今日与以后列表 | `PATCH /v1/todos/{id}` | 允许修改 |
+| `delete_todo` | `id`（必填）；同时支持今日与以后列表 | `DELETE /v1/todos/{id}` | 允许修改 |
 | `append_note` | `text`（必填） | `PUT /v1/note`（`append`） | 允许修改 |
 | `read_clipboard` | `limit`（1–50，默认 20）、`query`（不分大小写的包含）；每条带 `id`（C207 起） | `GET /v1/clipboard` | 剪贴板的「允许本地接口读取历史」 |
 | `change_clipboard` | `id`（来自 `read_clipboard`）、`action`（`copy` / `pin` / `unpin` / `delete`） | `POST /v1/clipboard/{id}` | 同上，另外每次都要用户在岛上点「允许」；工具最多等 135 秒（C207） |
@@ -276,14 +280,14 @@ esac
 - 参数不对回 JSON-RPC 错误 `-32602`；接口没开、浮屿没在运行、令牌不对、被拒（403）、功能关着（503）、太频繁（429）都回 `isError` 的结果，文字写明该去哪里打开哪个开关，不会悄悄成功。
 - `activity`（2026-12-01 起，C190.2）的来源和显示名同 `notify`；`end` 默认 `success`、进度拉满、按钮清掉；`wait` 回「用户点了某个按钮」「活动已结束」或「没等到」，代理可以据此决定下一步（比如问用户要不要部署）。
 - `ask_user`（2026-12-01 起，C190.4）带上 `fuyu mcp` 所在的工作目录，用户选了什么就原样告诉代理（「选了 X（id x）」「写了：…」）；没答就说「没人回答，什么都没选，自己决定，别当成同意」，**从不替用户选**。为了不被 Codex 默认 60 秒的工具超时掐断（`activity` 的 `wait` 最长 300 秒也一样），一键配置给 Codex 写上 `tool_timeout_sec = 630`（已经配过的显示「指向别处」，点「更新」换成新的）。
-- 插件提供的工具排在这 6 个后面，见下一节。
+- 插件提供的工具排在这 11 个内置工具后面，见下一节。
 
 ### 插件提供的工具
 
 2026-12-01 起（C190.6）插件可以用 `ctx.mcp.tool(...)` 给 AI 代理提供自己的工具（写法见 [插件文档](../plugins/services-and-slots.md)「给 AI 代理提供工具」）。
 
-- **名字**：代理看到的是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`（`@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`），总长不超过 64；浮屿自己的 6 个工具名字里没有 `__`，所以不会撞。两个插件的 id 转出来一样时，先列出的那个算数。
-- **链路**：`fuyu mcp` 回 `tools/list` 时先列自己的 6 个，再问 `GET /v1/mcp/tools` 补上插件的（接口没开、浮屿没在运行时就只有自己的 6 个）；名字带 `__` 的 `tools/call` 转成 `POST /v1/mcp/tools/call`，Rust 在这次请求自己的线程上把调用交给插件宿主执行，最长等 120 秒，不经过岛窗口。
+- **名字**：代理看到的是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`（`@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`），总长不超过 64；浮屿自己的内置工具名字里没有 `__`，所以不会撞。两个插件的 id 转出来一样时，先列出的那个算数。
+- **链路**：`fuyu mcp` 回 `tools/list` 时先列自己的 11 个，再问 `GET /v1/mcp/tools` 补上插件的（接口没开、浮屿没在运行时就只有自己的 11 个）；名字带 `__` 的 `tools/call` 转成 `POST /v1/mcp/tools/call`，Rust 在这次请求自己的线程上把调用交给插件宿主执行，最长等 120 秒，不经过岛窗口。
 - **开关**：不另设总开关，本机接口开着就能用；插件工具默认开着。设置 → 本机接口最下面「插件提供的工具」列出每个正在运行的插件工具（本机接口关着或没有插件注册工具时这一组不显示），可以逐个关掉，关掉的记在 `plugins.yml` 里 `local-api` 的配置 `toolsOff`（`"插件 id/工具名"` 的 JSON 数组字符串）。关掉的不出现在 `tools/list`，直接调回 403。
 - **结果**：插件返回的字符串原样给代理，别的值转成 JSON，什么都没返回时是「Done.」；超过 10 万字截断。插件抛出的错误以 `isError` 的结果交给代理，带插件自己的错误信息。
 - 代理一般只在启动时读一次工具列表，插件装好、启用或开关改过之后要重开代理。
