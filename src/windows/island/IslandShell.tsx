@@ -41,6 +41,7 @@ import "./IslandOutline.css";
 import { IslandTaskbarHandle, type TaskbarHandleShow } from "./IslandTaskbarHandle";
 import { NotchRim, type NotchRimView } from "./notch-rim/NotchRim";
 import { NotchRing, type NotchRingView } from "./notch-ring/NotchRing";
+import { NoticeRimPulse } from "./NoticeRimPulse";
 
 export type IslandShellPart = "bar" | "panel";
 
@@ -160,17 +161,9 @@ export function IslandShell({
   glass,
   isTucked, isDimmed = false, hoverGrow = "near", hoverBounce = "regular",
   tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
-  isDetached,
-  side = null,
-  sideHeight = null,
-  showTitle,
-  showCollapsedText,
-  overflowMore = true,
-  notchWingMax,
-  barCap,
-  notchText = false,
-  notchRim = null,
-  notchRing = null,
+  isDetached, side = null, sideHeight = null,
+  showTitle, showCollapsedText, overflowMore = true,
+  notchWingMax, barCap, notchText = false, notchRim = null, notchRing = null,
   features,
   onOpenPage,
   onWindowDragStart,
@@ -258,7 +251,8 @@ export function IslandShell({
   const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
   useCollapseOverlays(isExpanded && part !== "bar");
   const leadPage = (lead?.page ?? page) as IslandPage;
-  const showTuckHint = isTucked && tuckStyle === "hidden" && !notch && !isExpanded && tuckHint !== undefined && tuckHint.tuckHintStyle !== "none";
+  const openPreview = () => (contributed.preview?.open ? runIslandAction(contributed.preview.open) : onOpenPage(homePage));
+  const showNoticePulse = !isExpanded && !isTucked && !side && part !== "panel" && !(notch && notchRim && notchRim.island.style !== "off");
 
   return (
     <>
@@ -297,6 +291,7 @@ export function IslandShell({
       >
         <div className="island__surface">
           {isLiquidGlass && <IslandGlassLayer glass={glass} collapsed={!isExpanded} />}
+          <NoticeRimPulse enabled={showNoticePulse} />
           {notchRing && notch && !notch.simulated && !side && !part && !isDetached && !isTucked && <NotchRing view={notchRing} expanded={isExpanded} notch={notch} glow={contributed.glow} playback={contributed.playback} />}
           {side && (
             <IslandSideHandle
@@ -386,14 +381,14 @@ export function IslandShell({
             summary={contributed.summary}
             previewing={contributed.preview !== null}
             alert={activeAlert && <AlertPopup alert={activeAlert} sources={NO_SOURCES} />}
-            onOpenPreview={() => (contributed.preview?.open ? runIslandAction(contributed.preview.open) : onOpenPage(homePage))}
+            onOpenPreview={openPreview}
           />
         )}
         {part === undefined && resize}
         {part !== "panel" && <IslandDragHint />}
         {part !== "panel" && <IconButtonTooltip />}
       </section>
-      {showTuckHint && <IslandTuckHint hint={tuckHint} side={side} />}
+      {isTucked && tuckStyle === "hidden" && !notch && !isExpanded && tuckHint !== undefined && tuckHint.tuckHintStyle !== "none" && <IslandTuckHint hint={tuckHint} side={side} />}
     </>
   );
 }
