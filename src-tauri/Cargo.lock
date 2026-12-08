@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu"
-version = "0.3.16-beta.12"
+version = "0.3.16-beta.13"
 dependencies = [
  "aes",
  "aes-gcm",
