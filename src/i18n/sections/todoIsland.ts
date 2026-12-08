@@ -76,6 +76,10 @@ export type TodoIslandText = {
   imageTooLarge: string;
   imageCorrupt: string;
   sort: { manual: string; priority: string; createdDesc: string };
+  sortShort: { manual: string; priority: string; createdDesc: string };
+  doneDisplay: { fold: string; inline: string; hide: string };
+  doneDisplayShort: { fold: string; inline: string; hide: string };
+  viewMenu: { label: string; sortGroup: string; doneGroup: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
   itemNoteLabel: string;
@@ -260,6 +264,26 @@ export const zhCN: TodoIslandText = {
     priority: "排序：按优先级",
     createdDesc: "排序：创建时间（新 → 旧）",
   },
+  sortShort: {
+    manual: "手动",
+    priority: "优先级",
+    createdDesc: "最新",
+  },
+  doneDisplay: {
+    fold: "已完成：折叠到底部",
+    inline: "已完成：留在原位",
+    hide: "已完成：隐藏",
+  },
+  doneDisplayShort: {
+    fold: "折叠",
+    inline: "原位",
+    hide: "隐藏",
+  },
+  viewMenu: {
+    label: "排序与显示方式",
+    sortGroup: "排序方式",
+    doneGroup: "已完成显示",
+  },
   addSubtaskPlaceholder: "添加子步骤，回车继续",
   itemNotePlaceholder: "添加一行简短备注…",
   itemNoteLabel: "任务备注",
@@ -437,6 +461,26 @@ export const en: TodoIslandText = {
     manual: "Sort: Manual order",
     priority: "Sort: By priority",
     createdDesc: "Sort: Newest first",
+  },
+  sortShort: {
+    manual: "Manual",
+    priority: "Priority",
+    createdDesc: "Newest",
+  },
+  doneDisplay: {
+    fold: "Completed: Fold at bottom",
+    inline: "Completed: Keep in place",
+    hide: "Completed: Hide",
+  },
+  doneDisplayShort: {
+    fold: "Fold",
+    inline: "Inline",
+    hide: "Hide",
+  },
+  viewMenu: {
+    label: "Sort and display",
+    sortGroup: "Sort",
+    doneGroup: "Completed tasks",
   },
   addSubtaskPlaceholder: "Add a step, press Enter",
   itemNotePlaceholder: "Add a short note…",

@@ -7,6 +7,7 @@ import { useArchiveMotion } from "./useArchiveMotion";
 import { useListMotion } from "./useListMotion";
 import { sessionLight } from "./sessionLight";
 import { useTranslation } from "../../i18n";
+import { AgentArrangeButton } from "./AgentArrangeButton";
 import { AgentUsageBar } from "./AgentUsageBar";
 import type { AgentUsages, UsageView } from "./usage";
 import type { UsageViewChange } from "./AgentUsageMenu";
@@ -29,7 +30,7 @@ import { AgentNoticeStack } from "./notice/AgentNoticeStack";
 import { AgentNoticeWings } from "./notice/AgentNoticeWings";
 import { stackItemOf } from "./notice/noticeStack";
 import { useNotchBandLive } from "./notice/useNotchBandLive";
-import type { AgentArchiveMotion, AgentCardEffects, AgentHostDisplay, AgentNoticeNotch, AgentNoticeStack as NoticeStackMode, AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
+import type { AgentArchiveMotion, AgentCardEffects, AgentHostDisplay, AgentNoticeNotch, AgentNoticeStack as NoticeStackMode, AgentSessionGroup, AgentSessionSort, AgentSessionView, AgentSettingValues } from "./agentSettings";
 import { useSessionKeyboard } from "./useSessionKeyboard";
 import { useFocusNotFoundReason } from "./useFocusNotFoundReason";
 import { listedSubagents } from "./AgentSubagents";
@@ -63,6 +64,8 @@ export function AgentSessionsPanel({
   showModel = true,
   showActivity = true,
   expandChildren = false,
+  hideFinished,
+  onArrangeChange,
   unseen,
   removal,
   reveal,
@@ -92,6 +95,8 @@ export function AgentSessionsPanel({
   showModel?: boolean;
   showActivity?: boolean;
   expandChildren?: boolean;
+  hideFinished?: boolean;
+  onArrangeChange?: (patch: Partial<AgentSettingValues>) => void;
   unseen?: UnseenSessions;
   removal?: SessionRemoval;
   reveal?: AlertedSession | null;
@@ -322,6 +327,16 @@ export function AgentSessionsPanel({
     heading,
     items: members.flatMap((root) => [root, ...shownChildren(sessionKey(root)).map((child) => child.session)]).map((session) => buildSessionItem(session, itemContext)),
   }));
+  const headerAction = !reveal && onArrangeChange ? (
+    <AgentArrangeButton
+      view={view}
+      sort={sort}
+      group={group}
+      cardEffects={cardEffects}
+      hideFinished={hideFinished}
+      onChange={onArrangeChange}
+    />
+  ) : undefined;
   const viewProps: SessionViewProps = {
     groups: viewGroups,
     byStatus: group === "status",
@@ -335,6 +350,7 @@ export function AgentSessionsPanel({
     hasMenu: true,
     listRef: list.ref,
     fade: list.fade,
+    headerAction,
     onScroll: list.onScroll,
     onKeyDown: keyboard.onKeyDown,
     onContextMenu: keyboard.onContextMenu,

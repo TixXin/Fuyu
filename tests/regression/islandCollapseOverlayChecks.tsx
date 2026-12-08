@@ -32,7 +32,11 @@ function ScreenshotHeaderFixture({ onDelay }: { onDelay: (seconds: number) => vo
 
 function ArrangeProviderFixture() {
   agentArrange.useProvide(ARRANGE_FIXTURE);
-  return <div style={{ height: 120 }} />;
+  return (
+    <div style={{ padding: 12, display: "flex", justifyContent: "flex-end", height: 120 }}>
+      <AgentArrangeButton view="bento" sort="status" group="computer" cardEffects="sparkle" hideFinished={false} onChange={noop} />
+    </div>
+  );
 }
 
 type CollapseOverlayContext = {
@@ -184,35 +188,34 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     check(await until(() => Boolean(leadButton())), "FB-79：页头前置操作区含消息/翻译按钮");
     const leadLeftBefore = leadButton()!.getBoundingClientRect().left;
     await act(async () => { setShellPage?.("agents"); });
-    check(await until(() => Boolean(find(".island__header .agent-arrange button"))), "FB-79：切到 Agent 页后页头显示排列按钮");
+    check(await until(() => Boolean(find("#island-panel .agent-arrange button"))), "FB-79：切到 Agent 页后内容区显示布局切换胶囊");
     const leadLeftAfter = leadButton()!.getBoundingClientRect().left;
     check(
-      Boolean(find(".island__header > .window-actions:not(.window-actions--lead) .agent-arrange"))
-        && !find(".island__header .window-actions--lead .agent-arrange")
+      !find(".island__header .agent-arrange")
         && Math.abs(leadLeftAfter - leadLeftBefore) < 0.5,
-      "FB-79：切到 Agent 页时排列按钮挂在右侧操作区（设置旁），不插进页签栏且不顶偏消息/翻译按钮",
+      "FB-79：切到 Agent 页时布局切换移至内容区，不占顶栏也不顶偏消息/翻译按钮",
     );
-    await press(find(".island__header .agent-arrange button")!);
+    await press(find("#island-panel .agent-arrange button")!);
     check(
       await until(() => {
         const menu = find(".agent-arrange__menu[role='dialog']");
         const panel = find("#island-panel");
         return Boolean(menu && panel && menuFitsPanel(menu, panel));
       }, 1500),
-      "FB-79：默认 560px 岛宽下点页头排列按钮，全部布局/排序/分组选项完整落在岛内",
+      "FB-79：默认 560px 岛宽下点布局切换胶囊，全部布局/排序/分组/动效选项完整落在岛内",
     );
     await act(async () => {
       setShellWidth?.(360);
     });
-    await press(find(".island__header .agent-arrange button")!);
-    await press(find(".island__header .agent-arrange button")!);
+    await press(find("#island-panel .agent-arrange button")!);
+    await press(find("#island-panel .agent-arrange button")!);
     check(
       await until(() => {
         const menu = find(".agent-arrange__menu[role='dialog']");
         const panel = find("#island-panel");
         return Boolean(menu && panel && menuFitsPanel(menu, panel));
       }, 1500),
-      "FB-79：窄岛宽 360px 下点页头排列按钮，选项自动换行且不溢出左右边界",
+      "FB-79：窄岛宽 360px 下点布局切换胶囊，选项自动换行且不溢出左右边界",
     );
 
     await mount(

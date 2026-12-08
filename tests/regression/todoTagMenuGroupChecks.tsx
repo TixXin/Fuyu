@@ -166,7 +166,7 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     await mountStage({ light: false, pageMode: "today" });
     const rows = () => [...host.querySelectorAll<HTMLElement>(".todo-list [data-todo-id]")];
 
-    await click(host.querySelector<HTMLElement>(".todo-island__header button[aria-haspopup='menu']"));
+    await click(host.querySelector<HTMLElement>(".todo-island__header .island-list-icon-button[aria-haspopup='menu']"));
     await settle(() => Boolean(menu()));
     const flatMenuStyle = getComputedStyle(menu()!);
     const flatItemStyle = getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!);
