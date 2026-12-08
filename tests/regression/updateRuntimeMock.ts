@@ -4,7 +4,7 @@ import { UPDATE_STATE_EVENT } from "../../src/features/updater/api";
 import { DEMO_UPDATE, playDemoDownload } from "./updateDemo";
 
 let snapshot: UpdateSnapshot = {
-  revision: 0, stage: "idle", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
+  revision: 0, stage: "idle", operation: "upgrade", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
   detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now(), checkFailures: 0, errorKind: null,
 };
 let failNext: "check" | "install" | null = null;
@@ -33,11 +33,24 @@ export async function updateRuntimeMock(command: string, args: Record<string, un
   if (command === "updater_diagnostics") return { osVersion: "Windows build 26100.1", architecture: "x86_64" };
   if (command === "updater_check") {
     if (["checking", "downloading", "installing"].includes(snapshot.stage)) throw { code: "updater.busy", message: "busy" };
-    await update({ stage: "checking", lastAttemptAt: Date.now(), detail: "", errorKind: null });
+    await update({ stage: "checking", operation: "upgrade", lastAttemptAt: Date.now(), detail: "", errorKind: null });
     if (failNext === "check") return fail("check", "offline");
-    await update({ stage: demo ? "available" : "latest", channel: args.channel === "beta" ? "beta" : "stable",
+    await update({ stage: demo ? "available" : "latest", operation: "upgrade", channel: args.channel === "beta" ? "beta" : "stable",
       nextVersion: demo ? DEMO_UPDATE.version : "", notes: demo ? DEMO_UPDATE.body ?? "" : "", lastCheckedAt: Date.now(), checkFailures: 0 });
     return demo ? DEMO_UPDATE : null;
+  }
+  if (command === "updater_rollback_prepare") {
+    if (["checking", "downloading", "installing"].includes(snapshot.stage)) throw { code: "updater.busy", message: "busy" };
+    const targetVersion = String(args.targetVersion ?? "");
+    await update({ stage: "downloading", operation: "rollback", nextVersion: targetVersion, downloaded: 0, total: 0, detail: "", errorKind: null });
+    if (failNext === "install") return fail("install", "failed to download rollback");
+    await update({ stage: "ready", operation: "rollback", nextVersion: targetVersion });
+    return null;
+  }
+  if (command === "updater_rollback_install") {
+    await update({ stage: "installing", operation: "rollback" });
+    await update({ stage: "done", operation: "rollback" });
+    return null;
   }
   if (command === "updater_install") {
     if (args.expectedVersion !== snapshot.nextVersion || args.expectedChannel !== snapshot.channel) throw { code: "updater.targetChanged", message: "target changed" };
