@@ -382,6 +382,7 @@ fn apply_stage_position(
     let notch = super::notch::settle(window, &monitor, state);
     let top_is_outer = super::top_edge::is_outer_monitor(window, &monitor);
     super::top_edge::set_tuck_clipped(window, !top_is_outer);
+    let bottom_is_outer = super::bottom_edge::is_outer_monitor(window, &monitor);
     let tucked_y = super::top_edge::tuck_y(monitor_position.y, top_inset, normal_y, tucked_top_offset, notch, scale, top_is_outer);
     let mut positioned_state = state;
     positioned_state.notch = notch;
@@ -393,6 +394,9 @@ fn apply_stage_position(
     let bottom = positioned_state.custom_position.filter(|position| super::bottom_edge::is_bottom(*position));
     let stage_size = (physical_width, (stage_height * scale).round() as i32);
     let on_taskbar = super::taskbar::stage_position(window, &monitor, positioned_state, stage_size);
+    let bottom_tuck_clipped = bottom.is_some() && on_taskbar.is_none() && !bottom_is_outer;
+    super::bottom_edge::set_tuck_clipped(window, bottom_tuck_clipped);
+    positioned_state.bottom_tuck_clipped = bottom_tuck_clipped;
     let (x, y) = match (side, bottom) {
         (Some((edge, along)), _) => {
             let mut sided = positioned_state;
@@ -403,7 +407,7 @@ fn apply_stage_position(
         }
         (_, Some(position)) => {
             super::edge::set_attached(window, Some(Edge::Bottom));
-            let tuck_depth = if state.is_tucked { -tucked_top_offset } else { 0 };
+            let tuck_depth = super::bottom_edge::tuck_depth(state.is_tucked, tucked_top_offset, bottom_is_outer);
             let work = screen::monitor_work_rect(&monitor);
             on_taskbar.unwrap_or((position.x, super::bottom_edge::stage_y(work, stage_size.1, tuck_depth)))
         }
@@ -538,8 +542,7 @@ pub(super) fn monitor_for_island_position(
 
     Ok(monitors.into_iter().find(|monitor| {
         let scale = screen::monitor_scale(monitor);
-        let island_center_x = position.x as f64 + stage_width() * scale / 2.0;
-        let island_center_y = position.y as f64 + COLLAPSED_ISLAND_HEIGHT * scale / 2.0;
+        let (island_center_x, island_center_y) = position.center(stage_width(), scale);
         let monitor_position = screen::monitor_origin(monitor);
         let monitor_size = screen::monitor_size(monitor);
 
@@ -675,6 +678,7 @@ pub(super) fn island_rect(
     let width = base_width * state.active_scale() * physical_scale;
     let height = state
         .top_tuck_clipped_height()
+        .or_else(|| state.bottom_tuck_clipped_height())
         .map_or(base_height * state.active_scale() * physical_scale, |clipped| clipped * physical_scale);
     IslandOnScreen {
         left: window_left + island_left_in_stage(state.side(), window_width, width),
@@ -768,24 +772,26 @@ pub(super) fn cursor_on_island(
         return point_in_notch(local_y, depth, 0.0, 0.0, island_height, island_width, radius, 0.0, state.corner_shape);
     }
 
-    let clipped_top = state.top_tuck_clipped_height();
+    let clipped = state.top_tuck_clipped_height().or_else(|| state.bottom_tuck_clipped_height());
     if state.is_tucked && state.tuck_style == TuckStyle::Hidden && state.notch.is_none() {
         if local_x < island_left || local_x > island_left + island_width { return false; }
         let hotzone = TUCKED_HIDDEN_HOTZONE_HEIGHT * physical_scale;
-        let hidden_depth = if clipped_top.is_some() { 0.0 } else { island_height.ceil() };
+        let hidden_depth = if clipped.is_some() { 0.0 } else { island_height.ceil() };
         return if state.attached_edge == Some(Edge::Bottom) {
             local_y >= (window_height - hidden_depth).max(0.0) - hotzone && local_y <= window_height
         } else {
             local_y >= 0.0 && local_y <= hidden_depth + hotzone
         };
     }
-    if let Some(clipped) = clipped_top {
-        let clipped_radius = (state.bottom_corner_radius() * state.active_scale()).min(clipped) * physical_scale;
-        return point_in_notch(local_x, local_y, island_left, island_top, island_width, clipped * physical_scale, clipped_radius, 0.0, state.corner_shape);
-    }
-    if state.attached_edge == Some(Edge::Bottom) {
-        let mirrored_y = 2.0 * island_top + island_height - local_y;
-        return point_in_notch(local_x, mirrored_y, island_left, island_top, island_width, island_height, radius, 0.0, state.corner_shape);
-    }
-    point_in_notch(local_x, local_y, island_left, island_top, island_width, island_height, radius, top_radius, state.corner_shape)
+    let (hit_height, hit_top, hit_radius, hit_top_radius) = match clipped {
+        Some(visible) => {
+            let height = visible * physical_scale;
+            let top = island_top_in_stage(state.attached_edge, window_height, height);
+            let corner = (state.bottom_corner_radius() * state.active_scale()).min(visible) * physical_scale;
+            (height, top, corner, 0.0)
+        }
+        None => (island_height, island_top, radius, if state.attached_edge == Some(Edge::Bottom) { 0.0 } else { top_radius }),
+    };
+    let hit_y = if state.attached_edge == Some(Edge::Bottom) { 2.0 * hit_top + hit_height - local_y } else { local_y };
+    point_in_notch(local_x, hit_y, island_left, hit_top, island_width, hit_height, hit_radius, hit_top_radius, state.corner_shape)
 }

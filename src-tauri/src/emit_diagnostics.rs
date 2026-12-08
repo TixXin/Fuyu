@@ -45,6 +45,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "foreground-fullscreen-changed",
     "island-auto-form-changed",
     "island-banner-hover-changed",
+    "island-bottom-tuck-clipped-changed",
     "island-cursor-moved",
     "island-drag-edge-hint",
     "island-edge-changed",

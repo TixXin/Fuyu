@@ -18,7 +18,7 @@ pub(crate) struct DragEdgeHint {
 
 pub(super) fn hint_for(rect: IslandOnScreen, work: Rect, top: TopEdge, snap: f64, collapsed: bool, outer: impl Fn(Edge) -> bool) -> Option<Edge> {
     let side = collapsed.then(|| near_side(rect.left, rect.width, work, snap)).flatten().filter(|edge| outer(*edge));
-    side.or_else(|| (bottom_edge::near_bottom(rect.top + rect.height, work, snap) && outer(Edge::Bottom)).then_some(Edge::Bottom))
+    side.or_else(|| bottom_edge::near_bottom(rect.top + rect.height, work, snap).then_some(Edge::Bottom))
         .or_else(|| top.near(rect.top, snap).then_some(Edge::Top))
 }
 
@@ -105,6 +105,7 @@ mod tests {
         assert_eq!(hint_for(rect(800.0, 12.0, 300.0, 34.0), WORK, TOP, 16.0, true, all), Some(Edge::Top));
         assert_eq!(hint_for(rect(800.0, 400.0, 300.0, 34.0), WORK, TOP, 16.0, true, all), None);
         assert_eq!(hint_for(rect(8.0, 400.0, 300.0, 34.0), WORK, TOP, 16.0, true, |edge| edge != Edge::Left), None);
+        assert_eq!(hint_for(rect(800.0, 1000.0, 300.0, 34.0), WORK, TOP, 16.0, true, |edge| edge != Edge::Bottom), Some(Edge::Bottom));
     }
 
     #[test]

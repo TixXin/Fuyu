@@ -152,7 +152,10 @@ impl TaskbarDrop {
         let size = screen::window_size(window).ok()?;
         let rect = island_rect(f64::from(position.x), f64::from(position.y), f64::from(size.width), f64::from(size.height), self.state);
         let center = ((rect.left + rect.width / 2.0).round() as i32, (rect.top + rect.height / 2.0).round() as i32);
-        let scale = screen::window_scale(window).unwrap_or(1.0);
+        let scale = monitor_at(window, center)
+            .ok()
+            .flatten()
+            .map_or_else(|| screen::window_scale(window).unwrap_or(1.0), |monitor| screen::monitor_scale(&monitor));
         Some((center, super::taskbar::collapsed_size(self.state, scale).0))
     }
 
@@ -178,8 +181,16 @@ impl TaskbarDrop {
     }
 
     pub(crate) fn finish(&mut self, window: &WebviewWindow) -> Option<IslandPosition> {
-        let drop = self.target.take()?;
-        drag_grid_window::dismiss(window.app_handle());
+        let had_target = self.target.take().is_some();
+        let drop = if self.enabled {
+            self.center(window).and_then(|(center, width)| taskbar_host::drop_at(center, width))
+        } else {
+            None
+        };
+        if had_target || drop.is_some() {
+            drag_grid_window::dismiss(window.app_handle());
+        }
+        let drop = drop?;
         let center = ((drop.slot.left + drop.slot.right) / 2, (drop.slot.top + drop.slot.bottom) / 2);
         let monitor = monitor_at(window, center).ok().flatten()?;
         let placed = super::bottom_edge::placed_on(&monitor);
