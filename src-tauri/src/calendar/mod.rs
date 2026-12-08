@@ -371,19 +371,28 @@ pub async fn add_calendar_source(
     let (from, to) = window(Local::now());
     let (_, calendars) = read_source(&source, &secret, from, to).await?;
     source.calendars = calendars;
-    sources::save_secret(&source.id, &secret)?;
-    saved.push(source.clone());
-    sources::write(&dir, &saved)?;
-    Ok(source)
+    let source_to_return = source.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        sources::save_secret(&source.id, &secret)?;
+        saved.push(source);
+        sources::write(&dir, &saved)
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    Ok(source_to_return)
 }
 
 #[tauri::command]
-pub fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), UserError> {
+pub async fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), UserError> {
     let dir = app_dir(&app)?;
-    let mut saved = sources::read(&dir)?;
-    saved.retain(|source| source.id != id);
-    sources::write(&dir, &saved)?;
-    sources::delete_secret(&id)
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut saved = sources::read(&dir)?;
+        saved.retain(|source| source.id != id);
+        sources::write(&dir, &saved)?;
+        sources::delete_secret(&id)
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 macro_rules! tauri_commands {

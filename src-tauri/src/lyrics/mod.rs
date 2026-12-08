@@ -341,7 +341,11 @@ async fn find_lyrics(query: LyricsQuery, home: Result<PathBuf, String>) -> Resul
         return Ok(None);
     }
     let cache_dir = home?.join(CACHE_DIR_NAME);
-    let apple_token = if apple_wanted(&query) { apple_token::read().ok().flatten() } else { None };
+    let apple_token = if apple_wanted(&query) {
+        tauri::async_runtime::spawn_blocking(apple_token::read).await.ok().and_then(Result::ok).flatten()
+    } else {
+        None
+    };
     let key = lyrics_cache_key(&query, apple_token.is_some());
     let answer = match read_cache(&cache_dir, &key, now_secs()) {
         Some(cached) => cached,
@@ -374,19 +378,26 @@ struct AppleTokenChanged {
 
 #[tauri::command]
 pub async fn has_apple_music_token() -> Result<bool, UserError> {
-    Ok(apple_token::read()?.is_some())
+    let token = tauri::async_runtime::spawn_blocking(apple_token::read)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    Ok(token.is_some())
 }
 
 #[tauri::command]
 pub async fn save_apple_music_token(app: AppHandle, token: String) -> Result<(), UserError> {
-    apple_token::save(&token)?;
+    tauri::async_runtime::spawn_blocking(move || apple_token::save(&token))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     let _ = app.emit(APPLE_TOKEN_EVENT, AppleTokenChanged { saved: true });
     Ok(())
 }
 
 #[tauri::command]
 pub async fn delete_apple_music_token(app: AppHandle) -> Result<(), UserError> {
-    apple_token::delete()?;
+    tauri::async_runtime::spawn_blocking(apple_token::delete)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     let _ = app.emit(APPLE_TOKEN_EVENT, AppleTokenChanged { saved: false });
     Ok(())
 }
